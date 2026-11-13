@@ -3133,8 +3133,9 @@ def collagevideo_part(rig, kb, ptr):
               vol and last is not None and last < 100 and not others, (last, others))
         # ---- a reshape keeps every playing cell drawn ----
         worst, late, took, gap = {}, {}, {}, {}
+        n0 = len(b.out)
         for k in ("minus", "space", "BackSpace", "equal", "v"):
-            n0, t_key = len(b.out), time.monotonic()
+            n_prev, n0, t_key = n0, len(b.out), time.monotonic()  # n_prev: the key before's first line
             tap(b, k)
 
             def lowest():
@@ -3177,16 +3178,18 @@ def collagevideo_part(rig, kb, ptr):
                 dropped = [i for i in started if i not in live(n0)
                            and f"blik: collage cell first frame {i}" not in b.out[n0:]]
                 if dropped:
-                    # T-281: the order of the starts, stops and the layout's cursor after the key
+                    # T-281: the order of the starts, stops and the layout's cursor from the key before
                     order = []
-                    for x in b.out[n0:]:
+                    for j, x in enumerate(b.out[n_prev:], n_prev):
+                        if j == n0:
+                            order.append(f"<{k}>")
                         if m := re.match(r"blik: collage cell (plays|stop) (\S+)(?: at (\d+))?", x):
                             order.append(f"{m.group(1)} {m.group(2)}" + (f"@{m.group(3)}" if m.group(3) else ""))
                         elif x.startswith("blik: collage ") and " cells cursor " in x:
                             order.append("layout " + x.split(" cells ", 1)[0].rsplit(" ", 1)[1] + " cells cursor "
                                          + x.split(" cells cursor ", 1)[1].split(":", 1)[0])
                     print(f"NOTE  collagevideo: {k} started {len(started)} cores, {len(dropped)} stopped before "
-                          f"its first frame: {order[:24]}", flush=True)
+                          f"its first frame: {order[-40:]}", flush=True)
                 gap[k] = (min((v for v in seen if v is not None), default=None), len(seen),
                           f"{len(started)} new cores" + (f", {len(dropped)} stopped before a frame" if dropped
                                                          else "") + ("" if came else ", a first frame missing"))
