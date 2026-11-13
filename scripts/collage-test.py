@@ -254,12 +254,20 @@ def run(rig, kb):
         def grab_len():
             screen.grab()
             return bar_length(screen)
-        steps = n_steps()
-        wait_for(lambda: n_steps() > steps, 5.0)
-        a1 = grab_until(grab_len, lambda n: n > 0, 1.2)  # the new picture's bar drawn
-        hold(0.6, "measured: two grabs 0.6 s apart, the bar must grow between them")
-        a2 = grab_len()
-        check("the bar grows over the picture's time", 0 < a1 < a2, f"{a1} then {a2}")
+        # the two grabs fall inside one picture's time: a step between them (under the other suites' load
+        # the first grab came late in a picture, 3438 then 1429 on testpc, T-241) takes a new pair on the
+        # next picture, at most three pairs
+        for _ in range(3):
+            steps = n_steps()
+            wait_for(lambda: n_steps() > steps, 5.0)
+            s0 = n_steps()
+            a1 = grab_until(grab_len, lambda n: n > 0, 1.2)  # the new picture's bar drawn
+            hold(0.6, "measured: two grabs 0.6 s apart, the bar must grow between them")
+            a2 = grab_len()
+            if n_steps() == s0:
+                break
+        check("the bar grows over the picture's time", n_steps() == s0 and 0 < a1 < a2,
+              f"{a1} then {a2}" + ("" if n_steps() == s0 else ", a step between the grabs in each of 3 pairs"))
         mid = wait_for(lambda: (lambda n: n if 0.45 * screen.w <= n <= 0.75 * screen.w else None)(grab_len()), 3.0, 0.05)
         key("p")
         wait_for(lambda: ipc.get("pause") is True, 0.9)
