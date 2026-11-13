@@ -654,7 +654,8 @@ def loadlist_part(rig):
 def grid_part(rig):
     """D-186: the grid shows a frame of every S22 clip (libmpv in software, the keyframe before 10 %),
     not the X of a failed thumbnail and not black, in at most this box's bar a video (median; D-295,
-    scripts/speed-bars.txt: D-186's 150 ms on desktop)."""
+    scripts/speed-bars.txt: D-186's 150 ms on desktop). It runs alone on rig 1 (SOLO_PARTS, D-303): beside
+    another rig's videos the median FAILed 2 of 10 (121-154 ms), alone 0 of 10 (journal 0313)."""
     folder = SCRATCH / "gridclips"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -6244,7 +6245,9 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 37, "c
 # 1080p tiles dropped 63-169 frames in 10 s beside three other rigs, 0 alone (journal 0301)
 # clipsync: its in-step reads are timing bars (T-217)
 # collageload: six cells' frame gaps FAILed 2 of 3 four-rig runs (75-180 ms), 6 of 6 alone at 8-9 ms (T-243)
-SOLO_PARTS = ("tiles", "clipsync", "clipzoom", "collageload")
+# grid: its median grid frame FAILed 2 of 10 beside collagevideo (121-154 ms, bar 150), 0 of 10 on one rig with
+# the owner's browsers busy (106-122 ms; T-250, D-303, journal 0313)
+SOLO_PARTS = ("tiles", "clipsync", "clipzoom", "collageload", "grid")
 
 
 def default_rigs():
