@@ -558,6 +558,11 @@ struct Mirror {
     /// The properties a socket observes (T-192).
     #[cfg(feature = "ipc")]
     observed: Mutex<Observed>,
+    /// A tile's list number (T-270): each `load_list` takes the next one before its `loadfile replace`,
+    /// and the calls thread appends a list's files only while its number is the current one, holding
+    /// the lock over each `loadfile`; mpv's replace clears its playlist, so an older list's files left
+    /// in the queue would land in the new list.
+    list_epoch: Mutex<u64>,
 }
 
 impl Mirror {
@@ -577,6 +582,7 @@ impl Mirror {
             info: Mutex::new(Default::default()),
             #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
+            list_epoch: Mutex::new(0),
         }
     }
 
@@ -753,6 +759,13 @@ fn moved_dir(seen: i64, pos: &mut i64, synced: &mut bool) -> Option<i64> {
 /// may wait on the core, so the window thread never does.
 enum Call {
     Command(Vec<String>),
+    /// A tile's files after its first, `loadfile FILE MODE` each, in order, while list `epoch` is the
+    /// current one (T-270): 50000 of them held the window thread 0.5 s.
+    Append {
+        files: Vec<String>,
+        mode: &'static str,
+        epoch: u64,
+    },
     #[cfg(feature = "ipc")]
     Observe(u64, String),
     /// A socket request libmpv answers (T-264), answered from the calls thread.
@@ -1494,6 +1507,29 @@ impl Video {
                                     );
                                 }
                             }
+                            Call::Append { files, mode, epoch } => {
+                                let t0 = std::time::Instant::now();
+                                let (added, refused) =
+                                    append_files(&m.list_epoch, epoch, &files, |f| {
+                                        command(h.0, &["loadfile", f, mode])
+                                    });
+                                if verbose {
+                                    println!(
+                                        "blik: tile list appended {added} ({mode}) in {} ms{}{}",
+                                        t0.elapsed().as_millis(),
+                                        if refused > 0 {
+                                            format!(", {refused} refused")
+                                        } else {
+                                            String::new()
+                                        },
+                                        if added + refused < files.len() {
+                                            ", the rest dropped: a later list replaced it"
+                                        } else {
+                                            ""
+                                        }
+                                    );
+                                }
+                            }
                             #[cfg(feature = "ipc")]
                             Call::Observe(id, name) => {
                                 if let Ok(n) = CString::new(name) {
@@ -1560,6 +1596,20 @@ impl Video {
             blik_core::besteffort::send(
                 c,
                 Call::Command(args.iter().map(|a| (*a).to_owned()).collect()),
+            );
+        }
+    }
+
+    /// A list's files to the calls thread, appended there in order (T-270), behind every call before.
+    fn append_soon(&self, files: &[String], mode: &'static str, epoch: u64) {
+        if let (Some(c), false) = (&self.calls, files.is_empty()) {
+            blik_core::besteffort::send(
+                c,
+                Call::Append {
+                    files: files.to_vec(),
+                    mode,
+                    epoch,
+                },
             );
         }
     }
@@ -1796,12 +1846,21 @@ impl Video {
         let Some(first) = files.first() else {
             return false;
         };
+        // T-270: a new list number first, so an older list's files still queued are dropped (this
+        // waits at most for the one `loadfile` the calls thread runs now)
+        let epoch = {
+            let mut e = self
+                .mirror
+                .list_epoch
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *e += 1;
+            *e
+        };
         if self.command(&["loadfile", first, "replace"]) < 0 {
             return false;
         }
-        for f in &files[1..] {
-            self.command(&["loadfile", f, "append"]);
-        }
+        self.append_soon(&files[1..], "append", epoch);
         self.current = Some(PathBuf::from(first));
         self.end_taken = false;
         self.near = None;
@@ -1816,9 +1875,12 @@ impl Video {
     #[cfg(feature = "ipc")]
     pub fn append_list(&mut self, files: &[String], play: bool) {
         let mode = if play { "append-play" } else { "append" };
-        for f in files {
-            self.command(&["loadfile", f, mode]);
-        }
+        let epoch = *self
+            .mirror
+            .list_epoch
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.append_soon(files, mode, epoch);
         if self.verbose {
             println!("blik: tile list +{} ({mode})", files.len());
         }
@@ -2525,6 +2587,33 @@ const INVALID_PARAMETER: c_int = -4;
 /// libmpv's MPV_ERROR_UNINITIALIZED: the answer to a socket request whose core closed first (T-264).
 #[cfg(feature = "ipc")]
 const UNINITIALIZED: c_int = -3;
+
+/// T-270: `files` through `add` in order while list `epoch` is the current one, the lock held over each
+/// add, so a `load_list` that takes the next number waits at most for one add, and none of this list's
+/// lands after its replace. Returns (added, refused); the rest were dropped.
+fn append_files(
+    current: &Mutex<u64>,
+    epoch: u64,
+    files: &[String],
+    mut add: impl FnMut(&str) -> i32,
+) -> (usize, usize) {
+    let (mut added, mut refused) = (0, 0);
+    for f in files {
+        let now = current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *now != epoch {
+            break;
+        }
+        if add(f) < 0 {
+            refused += 1;
+        } else {
+            added += 1;
+        }
+        drop(now);
+    }
+    (added, refused)
+}
 
 fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
     let Ok(owned) = args
@@ -3547,6 +3636,36 @@ mod tests {
         assert_eq!(n.step(4, true, at(21_300)), None);
         assert_eq!(n.step(4, true, at(21_900)), None);
         assert!(n.step(4, true, at(22_300)).is_some());
+    }
+
+    /// T-270: a list's files after its first, appended off the window thread.
+    #[test]
+    fn a_lists_files_append_in_order_only_while_it_is_the_current_list() {
+        // T-270: the calls thread appends list 3's files while list 3 is the current one
+        let current = Mutex::new(3);
+        let files: Vec<String> = ["b", "c", "d"].map(String::from).to_vec();
+        let mut seen = Vec::new();
+        let got = append_files(&current, 3, &files, |f| {
+            seen.push(f.to_owned());
+            if f == "c" {
+                -4
+            } else {
+                0
+            }
+        });
+        assert_eq!(got, (2, 1), "c refused, b and d added");
+        assert_eq!(seen, files, "in the list's order");
+        // a later load_list took number 4 before its replace: list 3's files still queued are dropped
+        *current.lock().unwrap() = 4;
+        let mut late = 0;
+        assert_eq!(
+            append_files(&current, 3, &files, |_| {
+                late += 1;
+                0
+            }),
+            (0, 0)
+        );
+        assert_eq!(late, 0, "nothing of the replaced list reaches mpv");
     }
 
     /// T-269: a gap is logged only while the video plays and only from `RENDER_GAP` on.

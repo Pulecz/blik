@@ -3866,8 +3866,10 @@ def codecswitch_part(rig, kb, ptr):
     5th switch three more shots 1 s apart. CODECSWITCH_HWDEC=no takes the vaapi interop out. The owner's
     plays load uosc and thumbfast (their logs: `load_script`, `overlay_add`, `subprocess`) and move the
     pointer (1084 `mouse` lines in one play): the profile loads both from mpvtender's plugin folder and
-    the pointer sweeps the timeline between switches; CODECSWITCH_OSC=0 leaves both out. By name only
-    (PARTS=codecswitch), about 1 min a run."""
+    the pointer sweeps the timeline between switches; CODECSWITCH_OSC=0 leaves both out. T-270: each play
+    times its `loadlist` to the first file's picture lit on the screen, as do three more plays of a 3-line
+    list, and its tile log holds no render gap before the jump (the list's files go to the core off the
+    window thread). By name only (PARTS=codecswitch), about 1 min a run."""
     import random
 
     drv = rig.driver_env()
@@ -3897,18 +3899,23 @@ def codecswitch_part(rig, kb, ptr):
     pl = folder / "list.pl"
     names = [c[0] for c in CODECSWITCH_CLIPS]
     pl.write_text("".join(f"{folder / names[i % len(names)]}\n" for i in range(lines)))
+    # T-270's yardstick: the same first file in a list of 3
+    short = folder / "list3.pl"
+    short.write_text("".join(f"{folder / names[i % len(names)]}\n" for i in range(3)))
     sizes = {c[0]: c[1] for c in CODECSWITCH_CLIPS}
     # the owner's pattern: mostly forward, a step back now and then (one of them from AV1 onto H.264)
     rnd = random.Random(269)
     keys = [("shift+comma" if rnd.random() < 0.3 else "shift+period") for _ in range(switches)]
     gaps = [round(rnd.uniform(0.4, 1.5), 2) for _ in range(switches)]
 
-    def run(k):
+    def run(k, first_only=False):
         """One play: per switch (from, to, s to lit or None, [shot shares]); the tile log's stuck count;
-        the hwdec; whether every key moved the list."""
+        the hwdec; whether every key moved the list; its thumbnails, file samples and render gaps; the
+        seconds from the `loadlist` to the first file's picture lit (T-270). `first_only`: the 3-line list,
+        its first picture only."""
         env = rig.env_for(f"blik-video-codecswitch-{k}", fresh=True)
         win, sock, log = folder / f"w{k}.sock", folder / f"t{k}.sock", folder / f"t{k}.mpv.log"
-        procs, ip, rows, hw, moved = [], None, [], None, True
+        procs, ip, rows, hw, moved, first = [], None, [], None, True, None
         try:
             w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
             procs.append(w)
@@ -3916,17 +3923,33 @@ def codecswitch_part(rig, kb, ptr):
             procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={sock}",
                                f"--log-file={log}", *flags], env))
             if not wait_for(lambda: sock.exists(), 10):
-                return rows, None, hw, False, 0, [], None
+                print(f"NOTE  codecswitch play {k}: no tile socket in 10 s", flush=True)
+                return rows, None, hw, False, 0, [], None, first
             ip = Ipc(sock, timeout=10)
-            ip.cmd("loadlist", str(pl), "replace")
+            # T-270: the first file's area from the window's own layout line, not the socket (a request on
+            # it waits behind the list's files)
+            wait_for(lambda: len(tile_rects(w)[2]) == 1, 5)
+            x0, y0, _, _ = window_rect(drv, w.proc.pid)
+            fx, fy, fw, fh = fitted(tile_rects(w)[2][0], sizes[names[0]], inset=0.1)
+            box0 = (int(x0 + fx), int(y0 + fy), max(1, int(fw)), max(1, int(fh)))
+            t_load = time.monotonic()
+            ip.cmd("loadlist", str(short if first_only else pl), "replace")
+            got0 = suite_waits.grab_until(lambda: pixels(drv, *box0), lambda g: lit_share(g) >= 0.9, 5.0,
+                                          period=0.01)
+            first = round(time.monotonic() - t_load, 3) if lit_share(got0) >= 0.9 else None
+            if first is None:
+                print(f"NOTE  codecswitch play {k}: the first picture's area {lit_share(got0):.2f} lit after 5 s "
+                      f"(box {box0}, cells {tile_rects(w)[2]})", flush=True)
+            if first_only:
+                return rows, None, hw, True, 0, [], None, first
             if not wait_for(lambda: ip.get("playlist-count") == lines, 30):
-                return rows, None, hw, False, 0, [], None
+                return rows, None, hw, False, 0, [], None, first
             # a media library organizer's jump to the clicked item (`set_property playlist-pos`): an H.264 one mid-list, so each `<`
             # and `>` has an item (mpv's `playlist-prev` is weak: none before the list's start)
             start = lines // 2 // len(names) * len(names)
             ip.cmd("set_property", "playlist-pos", start)
             if not wait_for(lambda: ip.get("playlist-pos") == start and (ip.get("time-pos") or 0) > 0.3, 15):
-                return rows, None, hw, False, 0, [], None
+                return rows, None, hw, False, 0, [], None, first
             hw = ip.get("hwdec-current")
 
             def gap_ms():
@@ -3992,7 +4015,7 @@ def codecswitch_part(rig, kb, ptr):
             thumbs = text.count("Run command: overlay-add")
             files = [min(float(v) for v in m) for m in
                      re.findall(r"blik: render [0-9]+x[0-9]+ file lit ([0-9.]+) ([0-9.]+) ([0-9.]+) after", text)]
-            return rows, stuck, hw, moved, thumbs, files, gap_lines
+            return rows, stuck, hw, moved, thumbs, files, gap_lines, first
         finally:
             if ip is not None:
                 ip.cmd("quit")
@@ -4003,12 +4026,13 @@ def codecswitch_part(rig, kb, ptr):
                 os.kill(pid, signal.SIGTERM)
 
     plays = [run(k) for k in range(1, runs + 1)]
-    for k, (rows, stuck, hw, moved, thumbs, files, gap_lines) in enumerate(plays, 1):
+    shorts = [run(runs + k, first_only=True)[7] for k in range(1, 4)]
+    for k, (rows, stuck, hw, moved, thumbs, files, gap_lines, first) in enumerate(plays, 1):
         dark = [(i, a, b, lit, shots) for i, (a, b, lit, shots) in enumerate(rows, 1)
                 if lit is None or (shots and min(shots) < 0.9)]
         lits = sorted(r[2] for r in rows if r[2] is not None)
         print(f"      play {k}: file samples {len(files)} (least {min(files) if files else None}), render gaps "
-              f"{gap_lines}", flush=True)
+              f"{gap_lines}, loadlist to the first picture {first} s", flush=True)
         print(f"      play {k}: {len(rows)} switches, hwdec {hw}, thumbnails {thumbs}, every key moved the list "
               f"{moved}, vo stuck "
               f"{stuck}, s to lit median {lits[len(lits) // 2] if lits else None} max {lits[-1:]}, dark "
@@ -4032,6 +4056,19 @@ def codecswitch_part(rig, kb, ptr):
         during = [(k, p[6]["switches"]) for k, p in enumerate(plays, 1) if p[6] and p[6]["switches"]]
         check("T-269: no render gap during the switches (blik's passes went on at each next / previous)",
               not during, during)
+    # T-270: the list's files reach the core off the window thread
+    longs = [p[7] for p in plays]
+    print(f"      loadlist to the first picture: {lines} lines {longs} s, 3 lines {shorts} s", flush=True)
+    if None not in longs and None not in shorts:
+        med = (sorted(longs)[len(longs) // 2], sorted(shorts)[len(shorts) // 2])
+    else:
+        med = None
+    check(f"T-270: the {lines}-line list's first picture lit on the screen within 50 ms of a 3-line list's "
+          "(medians)", med is not None and med[0] - med[1] <= 0.05, {"medians": med, "long": longs, "3": shorts})
+    if notes:
+        starts = [(k, p[6]["start"]) for k, p in enumerate(plays, 1) if not p[6] or p[6]["start"]]
+        check(f"T-270: no render gap while the {lines}-line list loads (each play's log before its jump)",
+              not starts, starts)
     if osc:
         check("... uosc asked thumbfast for thumbnails on the timeline in every play (the owner's `overlay_add`)",
               all(p[4] >= 1 for p in plays), [p[4] for p in plays])
