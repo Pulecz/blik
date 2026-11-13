@@ -3,8 +3,10 @@ its seconds from the start to the exit, and the checks that ran while it was up.
 where a suite's time goes, launch by launch, before checks are merged into fewer launches.
 
 A suite calls `part(name)` as a part begins (a suite without parts: its own name once), `check()` from
-its check function, `started(pid, name)` after each launch, and `part_line(name)` / `report(scratch,
-suite)` to print `launches PART: N, S s, C checks` and write `launches.json` into its scratch folder.
+its check function, `started(pid, name)` after each launch, and `part_line(name)` / `report(suite)` to
+print `launches PART: N, S s, C checks` and write `SUITE-PID.json` into bench/scratch/launches/ (one
+folder every suite and every rig of a parallel run writes, which no suite's cleanup removes;
+installed-test empties it as it starts).
 The exit is read from a pidfd in a thread of its own, which reaps nothing (Popen still waits for its
 child); a launch still up at the report counts to the report's time."""
 
@@ -15,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+DIR = Path(__file__).resolve().parent.parent / "bench" / "scratch" / "launches"
 _lock = threading.Lock()
 _part = ["-"]
 _checks = []
@@ -88,17 +91,19 @@ def part_line(name):
     return f"launches {name}: {len(mine)}, {s:.1f} s, {c} checks"
 
 
-def report(scratch, suite):
-    """Every part's line, then `launches.json` in `scratch`."""
+def report(suite, folder=DIR):
+    """Every part's line, then the suite's file (`write`)."""
     for name in dict.fromkeys(r["part"] for r in rows()):
         print(part_line(name), flush=True)
-    write(scratch, suite)
+    write(suite, folder)
 
 
-def write(scratch, suite):
-    """`launches.json` in `scratch`: the suite's name and every launch's row."""
-    Path(scratch).mkdir(parents=True, exist_ok=True)
-    Path(scratch, "launches.json").write_text(json.dumps({"suite": suite, "launches": rows()}, indent=1) + "\n")
+def write(suite, folder=DIR):
+    """`SUITE-PID.json` in `folder`: the suite's name, the rig slot of a parallel run, every launch's row."""
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    body = {"suite": suite, "slot": os.environ.get("RIG_SLOT"), "parts": os.environ.get("PARTS"),
+            "launches": rows()}
+    Path(folder, f"{suite}-{os.getpid()}.json").write_text(json.dumps(body, indent=1) + "\n")
 
 
 def selftest():
@@ -121,8 +126,8 @@ def selftest():
     ok = (len(got) == 2 and got[0]["part"] == "a" and got[0]["checks"] == 1 and 0.15 < got[0]["s"] < 1.0
           and got[1]["part"] == "b" and got[1]["checks"] == 0 and not any(r["up_at_report"] for r in got))
     with tempfile.TemporaryDirectory() as d:
-        report(d, "selftest")
-        ok = ok and json.loads(Path(d, "launches.json").read_text())["suite"] == "selftest"
+        report("selftest", d)
+        ok = ok and json.loads(Path(d, f"selftest-{os.getpid()}.json").read_text())["suite"] == "selftest"
     print("launch_ledger selftest:", "PASS" if ok else f"FAIL {got}")
     return 0 if ok else 1
 

@@ -116,6 +116,8 @@ if [ -n "$FORCE_FLEET" ] || ! python -I scripts/rig-preflight.py; then
     fi
     exit 1
 fi
+# T-241: each suite's launch ledger (scripts/launch_ledger.py), this run's only
+rm -rf bench/scratch/launches
 fail=0
 total=0
 for t in $suites; do
@@ -123,7 +125,7 @@ for t in $suites; do
     echo "== $t-test (blik $v)"
     t0=$(date +%s)
     if BLIK="$blik" BLIK_OLD=none SINCE="$since" python -I -u "scripts/$t-test.py" 2>&1 | tee "$out" \
-        | grep --line-buffered -E '^(PASS|FAIL|NOTE) ' | sed -u -E 's/ -- .*//; s/^/  /' \
+        | grep --line-buffered -E '^(PASS|FAIL|NOTE|launches) ' | sed -u -E 's/ -- .*//; s/^/  /' \
         && tail -1 "$out" | grep -qE '^[0-9]+/[0-9]+ checks PASS$'; then
         echo "CHECK ok: $t-test ($(tail -1 "$out"), $(( $(date +%s) - t0 )) s)"
     else

@@ -345,7 +345,7 @@ def main():
         rig.down(quiet=True)
     results = ct.RESULTS
     failed = [n for n, ok in results if not ok]
-    ct.launch_ledger.report(SCRATCH, "chrome")
+    ct.launch_ledger.report("chrome")
     print(f"\n{len(results) - len(failed)}/{len(results)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0
 

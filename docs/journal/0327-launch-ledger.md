@@ -6,8 +6,8 @@
 - **Decisions:** none new (D-290 the suites' budgets, D-300 desktop's video budget until T-241)
 - **Done when:** (T-241's first part, this session's plan step 7) every suite records each launch's
   part, seconds from start to exit and the checks that ran while it was up, prints `launches PART:
-  N, S s, C checks` per part and writes `launches.json` into its scratch folder; 0.6.96's
-  `just installed-test` collects it, and the inventory (per suite and part, the slowest launches
+  N, S s, C checks` per part and writes `SUITE-PID.json` into bench/scratch/launches/; `just
+  installed-test` collects it, and the inventory (per suite and part, the slowest launches
   first) goes into this entry and T-241's row.
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
@@ -30,8 +30,15 @@ launch that carries 40 checks is not.
 - `check()`: called from each suite's check function; a check counts toward every launch up at
   that moment.
 - `part_line` / `report` / `write`: the `launches PART: N, S s, C checks` lines and
-  `launches.json` (each launch's part, name, seconds, checks, and whether it was still up at the
-  report).
+  `SUITE-PID.json` in bench/scratch/launches/ (the rig slot and parts of a parallel run's child,
+  each launch's part, name, seconds, checks, and whether it was still up at the report).
+
+**The first run lost half of it.** 0.6.96's installed-test kept no `launches` line and only part
+of the files: installed-test passes only a suite's PASS / FAIL / NOTE lines to its own output and
+deletes each suite's full output after a green run; chrome- and dialog-test's scratch folders (with
+their files) are removed at its end; and the video suite's solo parts run as rig 1 again, so their
+file overwrote rig 1's. Now every suite and rig writes `SUITE-PID.json` into one folder no cleanup
+touches, installed-test empties that folder as it starts and passes the `launches` lines through.
 
 Hooks, one or two lines each: the launch classes of compare-, ipc-, plugin- and video-test, ipc-test's
 one raw launch, and the parts / report calls of all seven suites (chrome-, dialog- and collage-test
@@ -62,5 +69,6 @@ Filled after the release's run, plan step 7.
 
 ## How to verify
 - `python -I scripts/launch_ledger.py`: `launch_ledger selftest: PASS`.
-- `just installed-test`: a `launches ...` line before each part's time line (video) or before the
-  summary (the others), and `launches.json` in each suite's scratch folder.
+- `just installed-test`: a `launches ...` line for each part of the video suite and one per
+  other suite, and one `SUITE-PID.json` per suite (the video suite: one per rig and one for its
+  solo parts) in bench/scratch/launches/.

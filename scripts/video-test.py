@@ -7207,7 +7207,7 @@ def main():
         if not slot:  # a parallel run's rigs are the parent's to take down
             rig.down(quiet=True)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
-    launch_ledger.write(SCRATCH, "video")
+    launch_ledger.write("video")
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     # T-228: each FAIL again with its numbers, so a long run's summary says what missed by how much
     for n, d in failed:

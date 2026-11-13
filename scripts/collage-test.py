@@ -392,7 +392,7 @@ def main():
             kb.close()
         rig.down(quiet=True)
     failed = [n for n, ok in ct.RESULTS if not ok]
-    ct.launch_ledger.report(SCRATCH, "collage")
+    ct.launch_ledger.report("collage")
     print(f"\n{len(ct.RESULTS) - len(failed)}/{len(ct.RESULTS)} checks PASS"
           + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0

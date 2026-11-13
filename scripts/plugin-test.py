@@ -1024,7 +1024,7 @@ def main():
             kb.close()
         rig.down(quiet=True)
     failed = [n for n, ok in RESULTS if not ok]
-    launch_ledger.report(SCRATCH, "plugin")
+    launch_ledger.report("plugin")
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0
 
