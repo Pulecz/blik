@@ -6,12 +6,14 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
-journal 0294); 2026-09-01 measured section replaced by the published
-2026-09-01 numbers; 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29
-refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added).
-Source: reference/imv/ (read behavior + ideas only). License: MIT (confirmed). Lang: C,
-X11+Wayland, GL-rendered, keyboard-driven.
+verified: 2026-11-14 (round 2 section, reference/imv 7832b8c). Changelog: 2026-11-14 round 2
+(T-089): the decoders, big pictures, archives and the first paint read from the clone, the
+licence from its source; 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal
+0294); 2026-09-01 measured section replaced by the published 2026-09-01 numbers; 2026-08-27
+written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 +
+rulings, citations re-checked, measured section added). Source: reference/imv/ (read
+behavior + ideas only). License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered,
+keyboard-driven.
 
 - Source read: `reference/imv/` at 7832b8c (2025-08-06). WARNING found on re-check: the
   clone's remote is github.com/diniamo/imv, a self-described SOFT-FORK ("the original author
@@ -154,3 +156,25 @@ file-ops model; the `:` console, live `bind`, and aliases; per-pid socket IPC (u
 GL immediate-mode rendering without a toolkit (blik is on egui/wgpu); the fork/upstream
 split itself - do not cite imv as a "maintained" reference until the sr.ht 5.x release is
 verified.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/imv/ (HEAD 7832b8c, 2025-08-06; no newer commit on 2026-11-14). Licence
+MIT-style: LICENSE:1-3. Under D-159 the code may be copied with its notice.
+- **JPEG through libturbojpeg's TurboJPEG API, full size, fast DCT** [src/backend_libjpeg.c:93-100
+  `tjInitDecompress`, `tjDecompressHeader`; :49-50 `tjDecompress2(..., TJPF_RGBA,
+  TJFLAG_FASTDCT)`]. No scaling factor. `TJFLAG_FASTDCT` trades a little accuracy for speed in
+  the full-size IDCT; blik passes no such flag (crates/blik-core uses turbojpeg's scaling factor
+  for thumbs, jpeg_thumb.rs:266-267, and the default DCT). That is one finding below.
+- **JPEG XL through libjxl, one thread** [src/backend_libjxl.c:87-88 `JxlDecoderCreate`,
+  events basic info and full image only]: no parallel runner is set, so one core decodes (blik
+  uses libjxl with its thread pool, D-168).
+- **WebP and the rest through FreeImage** [src/backend_freeimage.c:154-156 `FreeImage_Load`].
+- **Big pictures: one texture at full size** [src/canvas.c:306 `glTexImage2D(GL_TEXTURE_RECTANGLE,
+  ...)` with the bitmap's width and height]: no tiles, so a picture over the GPU's texture limit
+  cannot show.
+- **Archives:** none.
+- **The first paint:** the source sends its decoded picture as a message [src/imv.c:353
+  `source_callback`; src/source.c:45 its own threads], and the canvas uploads the whole bitmap once
+  it arrives; no scaled preview first.
+- Findings for blik: `TJFLAG_FASTDCT` on blik's full-size JPEG decode, measured before any
+  change (T-291).

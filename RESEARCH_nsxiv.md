@@ -6,15 +6,17 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbnail cache and the JPEG
-embedded-thumbnail fast path flipped to HAVE (T-015, T-050); 2026-09-16 rotate/flip write-back flipped (v0.6, journal
-0029); 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree] landed
-(v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX);
-2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs
-v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/
-(behavior + ideas only). License: GPL-2.0-or-later (confirmed) - described behavior + ideas
-ONLY, no code copied. Lang: C, Imlib2, raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one
-global `files[]` array.
+verified: 2026-11-14 (round 2 section, reference/nsxiv 691574e). Changelog: 2026-11-14 round
+2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
+licence from its source; 2026-10-08 on-disk thumbnail cache and the JPEG embedded-thumbnail
+fast path flipped to HAVE (T-015, T-050); 2026-09-16 rotate/flip write-back flipped (v0.6,
+journal 0029); 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree]
+landed (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n
+INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik
+status vs v0.4.1 + rulings, citations re-checked, measured section added). Source:
+reference/nsxiv/ (behavior + ideas only). License: GPL-2.0-or-later (confirmed) - described
+behavior + ideas ONLY, no code copied. Lang: C, Imlib2, raw Xlib. Two modes: MODE_IMAGE,
+MODE_THUMB, over one global `files[]` array.
 
 - Source read: `reference/nsxiv/` at c279758 (2026-05-01, "README: update loc badge", `git
   describe` = v34-7), cloned from the github.com/nsxiv/nsxiv mirror; the primary host is
@@ -144,3 +146,22 @@ Compile-time config.h; the external key-handler as THE file-op mechanism (blocki
 stat-diff inference, dropped input); the vim digit prefix (collides with the 1-9 cull
 slots); a private thumb cache tree instead of the freedesktop layout; raw Xlib/X11 (blik is
 native Wayland); color-correction keys in a viewer.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/nsxiv/ (HEAD 691574e, 2026-09-15). Licence GPL-2.0-or-later: main.c:8-9
+("either version 2 of the License, or (at your option) any later version"); LICENSE is the GPL-2.0
+text. Under D-159 the code may be copied with its notice.
+- **Every format through Imlib2** [image.c:191, :270 `imlib_load_image_frame`]: animated GIF and
+  WebP frame by frame through Imlib2's own multi-frame API since Imlib2 1.7.5 (the comment at
+  :301). JPEG XL, WebP and HEIF come from Imlib2's loaders. JPEG at full size.
+- **EXIF orientation:** Imlib2 turns JPEGs itself since 1.7.5; libexif only for the rest
+  [image.c:93-106, :301-306].
+- **No progressive display, no tiles:** the picture is decoded whole, then drawn by Imlib2 at
+  the shown size [image.c:518 `imlib_render_image_part_on_drawable_at_size`], anti-aliasing off
+  in thumbnail mode (:172).
+- **Thumbnails cached on disk** [thumbs.c:37-49 `cache_dir`, `tns_cache_filepath`], skipping
+  pictures that are inside the cache folder itself.
+- **Archives:** none.
+- **The first paint:** load on the main thread, then draw; no prefetch of the neighbours (no
+  preload code in the clone).
+- Findings for blik: none new.

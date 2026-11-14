@@ -6,13 +6,15 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-01 crop flipped to BUILT (v0.6, journal 0032);
-2026-09-16 rotate/flip write-back flipped (v0.6, journal 0029); 2026-09-01 recursive flipped
-to HAVE (v0.5.1); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27
-written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 +
-rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior +
-ideas only). License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) -
-confirmed; behavior-only study triggers no obligation. Lang: C, Imlib2, X11.
+verified: 2026-11-14 (round 2 section, reference/feh 4852b6f). Changelog: 2026-11-14 round 2
+(T-089): the decoders, big pictures, archives and the first paint read from the clone, the
+licence from its source; 2026-10-01 crop flipped to BUILT (v0.6, journal 0032); 2026-09-16
+rotate/flip write-back flipped (v0.6, journal 0029); 2026-09-01 recursive flipped to HAVE
+(v0.5.1); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written;
+2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings,
+citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas
+only). License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) - confirmed;
+behavior-only study triggers no obligation. Lang: C, Imlib2, X11.
 
 - Source read: `reference/feh/` = a 1-commit shallow clone of the tag `v3.12.3` (commit
   8a743ab, "Release v3.12.3", 2026-08-26) from github.com/derf/feh. Every `file:line` below
@@ -192,3 +194,20 @@ nsxiv's calibrate-only run and is the lowest-RSS viewer measured.
 it in v3.12); 10 fixed action slots; hard unlink with no trash/undo; X11 keysym key names
 and argv[0] theme dispatch; wallpaper/root-window, Xinerama, curl/HTTPS loading, ImageMagick
 fallback; command-output overlays; caption sidecar editing (blik never writes sidecars).
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/feh/ (HEAD 4852b6f, 2026-09-16). Licence MIT-style: COPYING:1-4. Under D-159
+the code may be copied with its notice.
+- **Every format through Imlib2's loaders** [src/imlib.c:375 `imlib_load_image_with_error_return`].
+  The decoders are Imlib2's, not feh's: Arch's imlib2 1.12.7 ships jpeg, webp, jxl, heif, svg and
+  others (`pacman -Ql imlib2`, 2026-11-14). JPEG at full size, no scaled decode.
+- **No progressive display:** the progress callback is set to none [src/imlib.c:163;
+  src/gib_imlib.c:36], so a picture appears once whole.
+- **Big pictures:** decoded whole, scaled in software by Imlib2 for each draw (X11, no GPU). No
+  tiles.
+- **URLs through libcurl** [src/imlib.c:50, :368-371 `feh_http_load_image`, a temporary file].
+- **Archives:** none.
+- **The first paint:** the load happens on the main thread before the window draws; no
+  prefetch of the neighbours. `--preload` loads every file first only to sort it or drop the
+  broken ones [src/filelist.c:310, :497-499].
+- Findings for blik: none new.

@@ -6,16 +6,18 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-11 RAW previews flipped
-to HAVE (0.6.84, T-053, journal 0294); 2026-11-07 books in a folder's list, Enter opens,
-alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped to PARTIAL (T-086,
-journal 0237); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural sort flipped to HAVE
-(v0.5 default); 2026-09-01 measured section replaced by the published
-2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change);
-2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured
-section added). Source: reference/pqiv/ (behavior + ideas only). License: GPL-3.0-or-later
-(confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/). Identity: a fast viewer
-whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
+verified: 2026-11-14 (round 2 section, reference/pqiv 275c7c0). Changelog: 2026-11-14 round
+2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
+licence from its source; 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal
+0294); 2026-11-07 books in a folder's list, Enter opens, alt+Up back (T-182, journal 0238);
+2026-11-06 archive viewing flipped to PARTIAL (T-086, journal 0237); 2026-09-01 [keys.tree]
+landed (v0.5); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured
+section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written;
+2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings,
+citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas
+only). License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c
++ lib/). Identity: a fast viewer whose spine is ONE sorted nav list that unifies loose
+files, archive members, and PDF pages.
 
 - Source read: `reference/pqiv/`, a 1-commit shallow clone at 275c7c0 (2026-01-24, "Fix for
   only build error with C23") from github.com/phillipberndt/pqiv; `PQIV_VERSION "2.13.3"`
@@ -163,3 +165,26 @@ GTK3 + Xwayland; the custom pqivrc binding mini-language; dlopen backend plugins
 PDF/PostScript/video backends (poppler/spectre/libav) and ImageMagick (wand);
 whole-archive-in-RAM with linear rescans; `|` image-filter pipes and hardlink buckets;
 `--actions-from-stdin` until O-3.
+
+## Round 2 (2026-11-14, T-089): the decoders, archives and the first paint
+Source: reference/pqiv/ (HEAD 275c7c0, 2026-01-24; no newer commit on 2026-11-14). Licence
+GPL-3.0-or-later: pqiv.c:7-9. Under D-159 the code may be copied with its notice.
+- **Backends** [backends/*.c]: gdk-pixbuf (JPEG, PNG and whatever gdk-pixbuf's loaders read,
+  JPEG XL among them where its loader is installed), libwebp, libarchive, poppler (PDF), spectre
+  (PS), ImageMagick's wand, libav (video).
+- **WebP through libwebp's simple API** [backends/webp.c:72 `WebPGetFeatures`, :91-94
+  `WebPDecodeARGBInto` / `WebPDecodeBGRAInto`, straight into the cairo surface's memory]: no
+  copy between the decoder's buffer and the drawn one. blik decodes WebP through libwebp too
+  (T-083).
+- **gdk-pixbuf by chunks** [backends/gdkpixbuf.c:124 `gdk_pixbuf_loader_new`, :143
+  `gdk_pixbuf_loader_write`]: the file goes to the loader in pieces, but pqiv shows the picture
+  only once it is whole, so no progressive display.
+- **Archives through libarchive** [backends/archive.c:40-45 zip, rar, 7z, tar, every filter;
+  :50 `archive_read_open_memory`, the whole archive in memory; :88-95 each page found by walking
+  the headers from the start until its name matches]. So page N costs a walk over N headers.
+  blik's books are on libarchive too (T-086, DESIGN 26); its page reads are a check for the
+  findings (below).
+- **Big pictures:** decoded whole into one cairo surface [backends/gdkpixbuf.c:222]; no tiles.
+- **The first paint:** one image loader thread [pqiv.c:146 `image_loader_thread_ref`]; the
+  neighbours preloaded [pqiv.c:782 `preload_adjacent_images`], and `--thumbnail-preload COUNT` [pqiv.c:470] for the montage.
+- Findings for blik: none new; blik's book reads are checked under T-089's record (journal 0343).

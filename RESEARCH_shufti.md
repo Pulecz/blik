@@ -1,7 +1,9 @@
 # RESEARCH: shufti
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change);
+verified: 2026-11-14 (round 2 section, reference/shufti 48c98e9). Changelog: 2026-11-14
+round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
+clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened).
 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/shufti/shufti.py (ONE file, 420 lines, Python 3 + PyQt5 QtWidgets/QtSql;
@@ -120,3 +122,13 @@ All of it POST-1.0 by ruling.
 ## Reject / overkill for blik
 Window-geometry persistence, raw-string keys, string-built SQL, config-dir state, glob-order
 navigation, synchronous loads, PyQt5.
+
+## Round 2 (2026-11-14, T-089): the decoders and the first paint
+Source: reference/shufti/ (HEAD 48c98e9, 2024-08-08; no newer commit on 2026-11-14), one file,
+shufti.py (420 lines). Licence BSD-2-Clause: LICENSE:1. Under D-159 the code may be copied with its
+notice.
+- **Every picture through `QPixmap(path)`** [shufti.py:142, :377]: Qt's own image plugins (JPEG,
+  WebP and JPEG XL only where qt6-imageformats or a kimageformats plugin is installed), full size,
+  on the window thread. No scaled decode, no progressive display, no tiles, no prefetch.
+- **Archives:** none.
+- Findings for blik: none new.
