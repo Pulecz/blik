@@ -104,6 +104,32 @@ line split at its first colon) crashed the part in testpc runs 12-13 and desktop
 fixed in 8024f37. testpc's video suite runs 14-18 on the 0.6.97 package then PASSed the
 check five in a row (T-278 done).
 
+## The other FAILs the runs met (T-279 .. T-281)
+desktop's full runs on the 0.6.97 package after T-278's fix: p4 green, p5 and p6 not; then
+p7-p11 and the video suite alone, 28 runs by 2026-11-14 01:30 (three more refused by the
+load check before they began), some loaded by other work on the box (an ffmpeg at 2.8 cores,
+others, podman; the grid frame's bar FAILed twice on that, its runs not counted). Each FAIL
+became a row, its check widened to say whether the window painted (`painting`: the window's
+frame lines, the cores' passes, `blik: why:`), T-241 waiting:
+- **T-279** (open): Enter on a collage video cell plays the clip full size and unmuted, the
+  window painting at 50 frames a second and blik drawing 306-310 video frames, yet the
+  window's middle stays 0.016 lit for 6 s. The viewer's texture is made once, before
+  libmpv's first frame, and never resized (its first passes: `0:0/1/1`, then new frames), so
+  it is not T-258's trigger; hwdec is vaapi. 7 of those 28 runs on desktop (the video suite
+  alone 6 of 20, 3 of them in 5 runs with `CV_LOG=1`; full runs 1 of 8), never on testpc (21
+  runs). With `CV_LOG=1` each of the part's launches writes a libmpv log and the FAIL reads
+  its `blik: render ... lit` samples: whether libmpv drew black into blik's framebuffer or
+  blik painted something else; `CV_HWDEC=no` plays the part without vaapi.
+- **T-280** (open): p6, one rig: uosc's next moved the core and not blik's list in 5 s, then
+  a view tile's frames 134 ms apart; not seen again in 27 runs; its checks now name the
+  painting.
+- **T-281** (done, the check's): T-277's check waited 10 s for a first frame that could not
+  come. Its NOTE's order showed space's page turn closing page 1's six cores in one pass
+  (each core's vo first, T-267), the check's Backspace sent inside that pass: blik then
+  started page 2's own core and the next pass, Backspace's page, stopped it. Each reshape
+  key now waits until a `collage playing` line follows its last layout line (bc5c2f8). The
+  10 s waits were also the video suite's 140-145 s against 131-135 s.
+
 ## The budgets
 D-314: after three green runs in a row, each suite's longest + 25 %, rounded up; desktop's video
 150 s (D-300's 160 s ends). testpc's rows from its green runs above: video 309, plugin 59 (41 s
