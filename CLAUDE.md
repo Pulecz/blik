@@ -388,7 +388,7 @@ T-283 (a SIGSEGV at q under vaapi-copy), T-284 (clipzoom's Alt+BS); T-281 the ch
 H-139 FAILed on 0.6.97 (never tagged): collage cells black after a page turn; h140 and the owner's route
 placed it in libmpv's VA-API decoder (the first core started after a close; vaapi-copy too); a core that
 reads black twice on a hardware decoder decodes in software (T-285, D-316, journal 0334, `PARTS=blackheal`)
-= 0.6.98 (B-78: software costs 1.4-1.5 cores for six cells); H-141 passed: run 1 reproduced
+= 0.6.98 TAGGED (B-78: software costs 1.4-1.5 cores for six cells); H-141 passed: run 1 reproduced
 it, both cores back within 1-2 s (its logs lost to the rerun, POSTMORTEM 2026-11-14); its cause is
 T-286, spike S34, next (split from T-265).
 
