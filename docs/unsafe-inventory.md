@@ -1,0 +1,299 @@
+# blik's `unsafe` inventory (T-294)
+
+Last verified: 2026-11-14 (blik 0.6.101, after T-296)
+
+Every `unsafe` block, function, impl and extern block in `crates/`, with the SAFETY note that
+says what it relies on. Two checks keep it whole:
+- **clippy's `undocumented_unsafe_blocks`** (workspace lints, Cargo.toml): a block or impl
+  without a `// SAFETY:` comment directly above it is a warning, and both clippy runs stay at
+  zero warnings.
+- **`just unsafe-check`** (`scripts/unsafe-inventory.py --check`): the table below is written
+  from the code. A site added, removed or given another note makes it stale until the row is
+  read and the table written again (`python -I scripts/unsafe-inventory.py --write`). The table
+  names no line numbers, so an edit above a site does not make it stale;
+  `python -I scripts/unsafe-inventory.py` prints it with line numbers for reading the code.
+
+## Where the `unsafe` is, and why
+blik has no `unsafe` of its own for speed. Every site is a call into a C library or the
+kernel that no safe crate wraps the way blik needs:
+- **libmpv** (crates/blik/src/video.rs, video/ring.rs: 145 sites). libmpv is opened at the
+  first video (`dlopen`, D-214), so every client and render call goes through a function
+  pointer looked up by name. The 26 `unsafe fn` wrappers in `mod ffi` each call one pointer
+  and carry libmpv's contract (client.h, render.h). The rest are the calls themselves, the
+  event data read by its format, the GL calls on the window's context, and the software
+  renderer of the grid's frames.
+- **libarchive** (blik-core archive.rs: 19), opened at the first comic book (D-235), the same
+  `dlopen` way.
+- **libheif** (heif_tiles.rs: 12), the tile-by-tile decode of HEIF grids (D-216), which
+  libheif-rs does not offer.
+- **libwebp** (webp.rs: 12), the system library through blik's own mirrored structs (T-083).
+- **libjpeg-turbo** (jpeg_turn.rs: 5), the cropped row decode for the byte-exact rotate undo
+  (D-108); turbojpeg's safe crate has no cropping region.
+- **The kernel and libc** (signals.rs, ipc.rs, tile_into.rs, video_tiles.rs, main.rs,
+  fileops.rs, organize.rs, xmp.rs: 21): the signal pipe, the socket's umask, `setsid` before
+  `exec`, `pidfd_open` / `poll`, `mallopt`, `getuid`, `localtime_r`, a test's `mkfifo`.
+
+## The review, 2026-11-14
+Each note was read against its code. The sites where a file blik opens sets the sizes got a
+closer read, because a hostile file reaches them:
+- **heif_tiles.rs `Tile::paste`:** the slice over libheif's plane covers
+  `stride * (rows - 1) + cols * 4` bytes. It is checked first that the stride is at least
+  `tw * 4`, that the tile is at least `cols x rows`, and that neither is 0, so the slice stays
+  inside the plane's `th` rows. Sound.
+- **archive.rs `data`:** libarchive writes at most the buffer's length. A larger count would
+  make `buf[..n]` panic, not read past the buffer, and the total is capped (`too_big`). Sound.
+- **jpeg_turn.rs `rows`:** `out` must be exactly `w * rows * 4` bytes, and the region is
+  `rows` rows of the full width at that pitch. libjpeg-turbo refuses a region outside the
+  picture. The doc of the crop had said the opposite of the real behaviour (S9, journal 0031);
+  the note follows the measured behaviour, and the unit tests pin it. Sound.
+- **webp.rs:** the mirrored structs follow `<webp/decode.h>` of decoder ABI 0x0210. libwebp
+  checks that version in both `Internal` calls and refuses a mismatch, so a changed system
+  library fails loudly instead of writing a wrong layout. Each encoder buffer is copied out
+  before libwebp's own free, once. Sound.
+- **video.rs, the software renderer (`ThumbCore::render`):** the buffer is
+  `stride * hgt + 64` bytes, and the frame starts at a 64-byte boundary `off` bytes in. The
+  note needs `off < 64`. **Fixed in this review:** `off` came from `align_offset(64)`, which
+  std allows to return `usize::MAX` ("Only your algorithm's performance can depend on getting
+  a usable offset here, not its correctness"). It never does that for a `u8` pointer at run
+  time, but the note did not hold by std's contract. `off` is now computed from the address.
+- **video.rs, the event data and nodes:** a `PROPERTY_CHANGE` event's data is read only under
+  the format libmpv gives with it, and a node's union only under its own format. The lists'
+  slices are made only for a non-null pointer and a count above 0. `node_json` recurses over
+  nodes libmpv made, never over a client's JSON (blik parses that itself). Sound.
+- **video.rs, `Handle`'s `Send` / `Sync`:** libmpv's client API may be called from any thread
+  (client.h, "Threading"). The one call that may not, `mpv_wait_event`, runs only on the
+  core's event thread (`blik-mpv-events`); the grid's `ThumbCore` waits on its own handle, on
+  its own thread. Sound.
+- **The libmpv wrappers:** each `unsafe fn` in `mod ffi` calls a pointer looked up in
+  libmpv.so.2 with the type client.h / render.h give it. A major ABI change would come as
+  libmpv.so.3, which blik does not open. Sound.
+- **signals.rs:** the handler only writes one byte to a non-blocking pipe (`write(2)` is
+  async-signal-safe). **tile_into.rs:** only `setsid` runs between `fork` and `exec`. Sound.
+
+Not covered here: the C libraries' own bugs. A hostile file can still crash or exploit
+libheif, libwebp, libjxl, libjpeg-turbo, libarchive or libmpv's decoders inside blik's
+process. Those come from Arch's packages and their own advisories (journal 0344). The fuzz
+targets (T-295) run these libraries through blik's own wrappers.
+
+## The table
+
+<!-- generated by scripts/unsafe-inventory.py: begin -->
+214 sites in code (0 without a SAFETY note found by this scan; clippy's undocumented_unsafe_blocks is the strict check), 39 function-pointer types not counted.
+
+| file | kind | in | SAFETY note |
+|---|---|---|---|
+| crates/blik/src/ipc.rs | block | `bind` | umask only swaps the process's file-creation mask, put back at once; with 077 a file or folder another thread creates meanwhile is still its owner'... |
+| crates/blik/src/ipc.rs | block | `bind` | as above; the mask the swap returned goes back |
+| crates/blik/src/main.rs | block | `new` | a plain string query on eframe's current context |
+| crates/blik/src/main.rs | block | `new` | a plain integer query on eframe's current context |
+| crates/blik/src/main.rs | block | `pin_malloc_mmap_threshold` | mallopt only sets an allocator parameter; called first thing in main, before any thread. |
+| crates/blik/src/signals.rs | block | `on_signal` | write(2) on a valid fd from a stack byte is async-signal-safe; the write end is non-blocking, so a full pipe drops the byte instead of hanging the ... |
+| crates/blik/src/signals.rs | block | `install` | pipe2 fills the two-element array it is given. |
+| crates/blik/src/signals.rs | block | `install` | fcntl on the fd pipe2 just made. |
+| crates/blik/src/signals.rs | block | `install` | the read end is ours alone from here on; File closes it if the thread ends. |
+| crates/blik/src/signals.rs | block | `install` | a zeroed sigaction is a valid start; the handler is a plain extern "C" fn that only writes to the pipe. |
+| crates/blik/src/signals.rs | block | `to_dev_null` | dup2 onto the standard fds from a file we hold open for the call. |
+| crates/blik/src/signals.rs | block | `a_sigterm_reaches_the_window_as_a_pending_signal` | raise(2) to this test process, whose handler only writes to the pipe. |
+| crates/blik/src/signals.rs | block | `a_sigterm_reaches_the_window_as_a_pending_signal` | signal(2) back to the default action. |
+| crates/blik/src/tile_into.rs | block | `start_window` | only setsid runs between fork and exec; its failure comes back as the spawn's error. |
+| crates/blik/src/video/ring.rs | block | `free` | our own objects on the current context, deleted once |
+| crates/blik/src/video/ring.rs | block | `make_slot` | plain object creation on the current context |
+| crates/blik/src/video/ring.rs | block | `blit` | our own framebuffers on the current context; the scissor test (which clips a blit) is put back as found, and eframe's own framebuffer bound again |
+| crates/blik/src/video.rs | block | `open` | a NUL-terminated name; the handle stays open for the life of the process |
+| crates/blik/src/video.rs | block | `sym` | a live handle from dlopen and a NUL-terminated name |
+| crates/blik/src/video.rs | block | `sym` | T is the function pointer type client.h / render.h give this symbol (the fields above) |
+| crates/blik/src/video.rs | block | `dlerror` | dlerror's text is NUL-terminated and valid until the next dl call on this thread |
+| crates/blik/src/video.rs | block | `dlerror` | non-null and NUL-terminated (above) |
+| crates/blik/src/video.rs | fn | `mpv_create` | the caller keeps libmpv's contract for `mpv_create` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_create` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_initialize` | the caller keeps libmpv's contract for `mpv_initialize` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_initialize` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_terminate_destroy` | the caller keeps libmpv's contract for `mpv_terminate_destroy` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_terminate_destroy` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_set_option_string` | the caller keeps libmpv's contract for `mpv_set_option_string` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_set_option_string` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_get_property` | the caller keeps libmpv's contract for `mpv_get_property` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_get_property` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_free_node_contents` | the caller keeps libmpv's contract for `mpv_free_node_contents` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_free_node_contents` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_set_property_string` | the caller keeps libmpv's contract for `mpv_set_property_string` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_set_property_string` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_command` | the caller keeps libmpv's contract for `mpv_command` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_command` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_command_async` | the caller keeps libmpv's contract for `mpv_command_async` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_command_async` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_get_property_string` | the caller keeps libmpv's contract for `mpv_get_property_string` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_get_property_string` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_get_property_osd_string` | the caller keeps libmpv's contract for `mpv_get_property_osd_string` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_get_property_osd_string` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_free` | the caller keeps libmpv's contract for `mpv_free` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_free` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_observe_property` | the caller keeps libmpv's contract for `mpv_observe_property` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_observe_property` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_wait_event` | the caller keeps libmpv's contract for `mpv_wait_event` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_wait_event` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_error_string` | the caller keeps libmpv's contract for `mpv_error_string` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_error_string` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_create` | the caller keeps libmpv's contract for `mpv_render_context_create` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_create` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_set_update_callback` | the caller keeps libmpv's contract for `mpv_render_context_set_update_callback` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_set_update_callback` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_update` | the caller keeps libmpv's contract for `mpv_render_context_update` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_update` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_render` | the caller keeps libmpv's contract for `mpv_render_context_render` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_render` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_report_swap` | the caller keeps libmpv's contract for `mpv_render_context_report_swap` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_report_swap` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_get_info` | the caller keeps libmpv's contract for `mpv_render_context_get_info` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_get_info` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | fn | `mpv_render_context_free` | the caller keeps libmpv's contract for `mpv_render_context_free` (client.h, render.h). |
+| crates/blik/src/video.rs | block | `mpv_render_context_free` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
+| crates/blik/src/video.rs | block | `err` | mpv_error_string returns a static string for any code |
+| crates/blik/src/video.rs | block | `hwdec_interop` | a NUL-terminated name; the handle stays open on success, as libmpv opens it next |
+| crates/blik/src/video.rs | fn | `store` | `prop` is the event's property, its data valid for its format until the next mpv_wait_event. |
+| crates/blik/src/video.rs | block | `store` | a FLAG's data points at an int |
+| crates/blik/src/video.rs | block | `store` | an INT64's data points at an int64 |
+| crates/blik/src/video.rs | block | `store` | a FLAG's data points at an int |
+| crates/blik/src/video.rs | block | `store` | a DOUBLE's data points at a double |
+| crates/blik/src/video.rs | fn | `on_update` | `data` is the leaked `Wake` given to `mpv_render_context_set_update_callback`; it lives for the process. |
+| crates/blik/src/video.rs | block | `on_update` | `data` is the leaked `Wake` (this fn's contract above), never freed, only read |
+| crates/blik/src/video.rs | fn | `get_proc` | libmpv's `get_proc_address` callback: `ctx` is the `ProcFn` `Video::new` passed in `mpv_opengl_init_params`, `name` a NUL-terminated GL function na... |
+| crates/blik/src/video.rs | block | `get_proc` | `ctx` points at the `ProcFn` on `Video::new`'s stack, alive through the create call |
+| crates/blik/src/video.rs | block | `get_proc` | libmpv passes a NUL-terminated name that lives through this call (render_gl.h) |
+| crates/blik/src/video.rs | block | `retire` | our own framebuffer and texture on the current context |
+| crates/blik/src/video.rs | block | `clear_black` | our own framebuffer on the current context; the scissor test is put back as found |
+| crates/blik/src/video.rs | impl | `clear_black` | libmpv's client API may be called from any thread (client.h, "Threading") |
+| crates/blik/src/video.rs | impl | `clear_black` | as above; `mpv_wait_event`, the one call that is not, runs only on the event thread |
+| crates/blik/src/video.rs | block | `new` | plain constructor; null on failure |
+| crates/blik/src/video.rs | block | `new` | valid handle, NUL-terminated strings |
+| crates/blik/src/video.rs | block | `new` | the handle is ours and not yet shared |
+| crates/blik/src/video.rs | block | `new` | valid handle; reads the config in dir (if any) |
+| crates/blik/src/video.rs | block | `new` | the handle mpv_create gave, no render context on it yet, not used after this |
+| crates/blik/src/video.rs | block | `new` | valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here) |
+| crates/blik/src/video.rs | block | `new` | `wake` lives for the process |
+| crates/blik/src/video.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video.rs | block | `new` | the only thread that waits on this handle |
+| crates/blik/src/video.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `new` | the format says what the data points at (NONE: unavailable) |
+| crates/blik/src/video.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `new` | valid handle; the event's name is NUL-terminated and valid until the next mpv_wait_event |
+| crates/blik/src/video.rs | block | `new` | libmpv's NUL-terminated string, ours to free |
+| crates/blik/src/video.rs | block | `new` | allocated by libmpv for this call |
+| crates/blik/src/video.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `new` | a NODE's data points at an mpv_node, valid until the next mpv_wait_event |
+| crates/blik/src/video.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `new` | a DOUBLE's data points at a double |
+| crates/blik/src/video.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `new` | a FLAG's data points at an int |
+| crates/blik/src/video.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video.rs | block | `take_undrawn` | valid render context |
+| crates/blik/src/video.rs | block | `take_undrawn` | valid render context; as `frame`, each render call follows a reported swap |
+| crates/blik/src/video.rs | block | `take_undrawn` | valid render context, params alive through the call |
+| crates/blik/src/video.rs | block | `frame` | valid render context; tells libmpv a frame was presented (its timing) |
+| crates/blik/src/video.rs | block | `frame` | valid render context |
+| crates/blik/src/video.rs | block | `frame` | valid render context, params alive through the call |
+| crates/blik/src/video.rs | block | `frame` | back to eframe's own framebuffer |
+| crates/blik/src/video.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video.rs | block | `read_lit` | our own framebuffer on the current context; `row` holds one row of RGBA8 |
+| crates/blik/src/video.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video.rs | block | `target` | our own texture on the current context |
+| crates/blik/src/video.rs | block | `target` | plain object creation on the current context |
+| crates/blik/src/video.rs | block | `close` | the render context is ours; freed once |
+| crates/blik/src/video.rs | block | `close` | the event thread is gone; nothing else uses the handle |
+| crates/blik/src/video.rs | block | `quit_and_destroy` | no event thread exists yet; the handle is destroyed once |
+| crates/blik/src/video.rs | block | `command_async` | valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies before it returns |
+| crates/blik/src/video.rs | block | `command` | valid handle; a NULL-terminated array of NUL-terminated strings alive through the call |
+| crates/blik/src/video.rs | block | `next_frame_flags` | a live render context; `info` outlives the call |
+| crates/blik/src/video.rs | block | `set` | valid handle, NUL-terminated strings |
+| crates/blik/src/video.rs | block | `get` | valid handle; the returned string is ours to free |
+| crates/blik/src/video.rs | block | `get` | a non-null answer is a NUL-terminated string that lives until mpv_free |
+| crates/blik/src/video.rs | block | `get` | libmpv's own allocation, freed once, not read after (copied into `s` above) |
+| crates/blik/src/video.rs | block | `get_json` | valid handle; libmpv fills the node on success and we free it once below |
+| crates/blik/src/video.rs | block | `get_json` | filled by libmpv above (r >= 0) |
+| crates/blik/src/video.rs | block | `get_json` | a node libmpv made, read before it is freed |
+| crates/blik/src/video.rs | block | `get_json` | freed once, by the library that made it |
+| crates/blik/src/video.rs | fn | `node_json` | `node` is a node libmpv returned and has not freed yet. |
+| crates/blik/src/video.rs | block | `node_json` | a NUL-terminated string inside the node |
+| crates/blik/src/video.rs | block | `node_json` | each union field is read only under its format |
+| crates/blik/src/video.rs | block | `with_options` | plain constructor; null on failure |
+| crates/blik/src/video.rs | block | `with_options` | valid handle, NUL-terminated strings |
+| crates/blik/src/video.rs | block | `with_options` | the handle mpv_create gave, no render context on it yet, not used after this |
+| crates/blik/src/video.rs | block | `with_options` | valid handle, options set |
+| crates/blik/src/video.rs | block | `with_options` | the handle mpv_create gave, no render context on it yet, not used after this |
+| crates/blik/src/video.rs | block | `with_options` | valid handle; the params array ends with PARAM_INVALID and outlives the call |
+| crates/blik/src/video.rs | block | `with_options` | the handle mpv_create gave, no render context on it yet, not used after this |
+| crates/blik/src/video.rs | block | `with_options` | valid handle, a static NUL-terminated name |
+| crates/blik/src/video.rs | block | `load` | valid handle; a NULL-terminated array of strings alive through the call |
+| crates/blik/src/video.rs | block | `take_frame` | valid handle; only this thread waits on it; the event lives until the next wait |
+| crates/blik/src/video.rs | block | `take_frame` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `take_frame` | checked above |
+| crates/blik/src/video.rs | block | `take_frame` | the render context is ours; flip_page's second wait is for this report |
+| crates/blik/src/video.rs | block | `wait_duration` | valid handle; only this thread waits on it; the event lives until the next wait |
+| crates/blik/src/video.rs | block | `wait_duration` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video.rs | block | `wait_duration` | checked above |
+| crates/blik/src/video.rs | block | `has_frame` | the render context is ours; called on its own thread |
+| crates/blik/src/video.rs | block | `next_is_redraw` | the render context is ours; info outlives the call |
+| crates/blik/src/video.rs | block | `take_pending` | the render context is ours |
+| crates/blik/src/video.rs | block | `render` | off < 64 and the buffer holds stride * hgt bytes past it |
+| crates/blik/src/video.rs | block | `render` | every pointer in rp is alive through the call; the buffer fits size x stride |
+| crates/blik/src/video.rs | block | `drop` | the render context goes before its core (render.h); both are ours |
+| crates/blik/src/video.rs | block | `nodes_come_back_in_mpv_ipc_json` | every pointer above lives to the end of the test |
+| crates/blik/src/video_tiles.rs | block | `watch_until_gone` | pidfd_open takes a pid and flags and returns a new close-on-exec fd or -1 |
+| crates/blik/src/video_tiles.rs | block | `watch_until_gone` | getppid has no arguments and cannot fail |
+| crates/blik/src/video_tiles.rs | block | `watch_until_gone` | one valid pollfd for the call; no timeout, the helper's end makes it readable |
+| crates/blik/src/video_tiles.rs | block | `watch_until_gone` | our own fd, closed once |
+| crates/blik-core/src/archive.rs | block | `open_lib` | a NUL-terminated name; the handle stays open for the life of the process |
+| crates/blik-core/src/archive.rs | block | `sym` | a live handle from dlopen and a NUL-terminated name |
+| crates/blik-core/src/archive.rs | block | `sym` | T is the function pointer type archive.h / archive_entry.h give this symbol |
+| crates/blik-core/src/archive.rs | block | `dlerror` | dlerror's text is NUL-terminated and valid until the next dl call on this thread |
+| crates/blik-core/src/archive.rs | block | `dlerror` | non-null, NUL-terminated (above) |
+| crates/blik-core/src/archive.rs | block | `set` | a NUL-terminated name; a null base makes the other categories "C". Kept for the life of the process (one object, shared read-only by every thread). |
+| crates/blik-core/src/archive.rs | block | `set` | a live locale object from newlocale (never freed) |
+| crates/blik-core/src/archive.rs | block | `drop` | the locale this thread had before `set` (LC_GLOBAL_LOCALE or a live object) |
+| crates/blik-core/src/archive.rs | block | `open` | plain constructor; checked for null below |
+| crates/blik-core/src/archive.rs | block | `open` | a live reader; a NUL-terminated path that outlives the call |
+| crates/blik-core/src/archive.rs | block | `error` | a live reader; the text is NUL-terminated and lives until the next call |
+| crates/blik-core/src/archive.rs | block | `error` | non-null, NUL-terminated (above) |
+| crates/blik-core/src/archive.rs | block | `next` | a live reader and an out pointer for the entry it owns |
+| crates/blik-core/src/archive.rs | block | `name` | a live entry of this reader; the texts are NUL-terminated and owned by it |
+| crates/blik-core/src/archive.rs | block | `is_file` | a live entry of this reader |
+| crates/blik-core/src/archive.rs | block | `is_encrypted` | a live entry of this reader |
+| crates/blik-core/src/archive.rs | block | `size` | a live entry of this reader |
+| crates/blik-core/src/archive.rs | block | `data` | a live reader and a buffer of buf.len() writable bytes |
+| crates/blik-core/src/archive.rs | block | `drop` | a live reader, freed once |
+| crates/blik-core/src/fileops.rs | block | `trash_places` | getuid has no preconditions and cannot fail |
+| crates/blik-core/src/heif_tiles.rs | block | `check` | libheif's error text is a NUL-terminated static string |
+| crates/blik-core/src/heif_tiles.rs | block | `new` | a fresh context; libheif reads `bytes` without copying, and `Opened` borrows them for its whole life ('a), so they outlive the context |
+| crates/blik-core/src/heif_tiles.rs | block | `new` | a live context and a pointer / length of live bytes |
+| crates/blik-core/src/heif_tiles.rs | block | `new` | a context that read the file; the handle is released in Drop |
+| crates/blik-core/src/heif_tiles.rs | block | `tiling` | a live handle and context |
+| crates/blik-core/src/heif_tiles.rs | block | `tiling` | a live handle and a version-1 struct to fill |
+| crates/blik-core/src/heif_tiles.rs | block | `decode_tile` | a live handle; libheif allocates the tile's picture, which `Tile` releases |
+| crates/blik-core/src/heif_tiles.rs | block | `drop` | the picture libheif gave `decode_tile`, released once |
+| crates/blik-core/src/heif_tiles.rs | block | `paste` | a live decoded picture; the plane stays valid until the picture is released |
+| crates/blik-core/src/heif_tiles.rs | block | `paste` | as above |
+| crates/blik-core/src/heif_tiles.rs | block | `paste` | libheif's plane holds `th` rows of `stride` bytes (stride >= tw * 4); the slice covers the first `rows` rows up to `cols * 4` bytes in the last, al... |
+| crates/blik-core/src/heif_tiles.rs | block | `drop` | release what `new` took, each once; a null handle (a failed read) is skipped |
+| crates/blik-core/src/jpeg_turn.rs | block | `new` | tj3Init takes a plain integer and returns a handle or null. |
+| crates/blik-core/src/jpeg_turn.rs | block | `header` | the handle is alive; `bytes` is a valid slice of the length given. |
+| crates/blik-core/src/jpeg_turn.rs | block | `header` | tj3Get reads a parameter of a live handle. |
+| crates/blik-core/src/jpeg_turn.rs | block | `rows` | the handle is alive; a cropping region needs the header read again first (each call reads it, as `header` did). With the region set, libjpeg-turbo ... |
+| crates/blik-core/src/jpeg_turn.rs | block | `drop` | created by tj3Init, destroyed exactly once here. |
+| crates/blik-core/src/organize.rs | block | `local_time` | `tm` is a plain C struct that localtime_r fully writes on success; both pointers are to live locals; localtime_r is the thread-safe variant (no sha... |
+| crates/blik-core/src/webp.rs | block | `encode_lossy` | `pixels` holds height rows of `stride` bytes (checked above: RGBA length, or the RGB copy made from it); width / height fit in c_int (check_size ca... |
+| crates/blik-core/src/webp.rs | block | `encode_lossy` | libwebp returned `len` valid bytes at `out`; they are copied before the buffer is released with libwebp's own free, exactly once. |
+| crates/blik-core/src/webp.rs | block | `decode_still` | the structs above mirror <webp/decode.h> of decoder ABI 0x0210 field for field; libwebp checks that ABI in both Internal calls and refuses a mismat... |
+| crates/blik-core/src/webp.rs | block | `drop` | created by WebPAnimEncoderNewInternal, deleted exactly once here. |
+| crates/blik-core/src/webp.rs | block | `error` | the encoder is alive; libwebp returns a static or encoder-owned C string. |
+| crates/blik-core/src/webp.rs | block | `error` | a NUL-terminated string owned by the encoder, read before it is freed. |
+| crates/blik-core/src/webp.rs | block | `encode` | init writes every field of the (zeroed) struct; ABI matches the mirrored layout. |
+| crates/blik-core/src/webp.rs | block | `encode` | a fully initialised config. |
+| crates/blik-core/src/webp.rs | block | `encode` | init fills the options; loop_count 0 = forever. |
+| crates/blik-core/src/webp.rs | block | `encode` | valid size and options; the result is owned by `Encoder`. |
+| crates/blik-core/src/webp.rs | block | `encode` | init fills the picture; import copies the pixels into libwebp's buffer, which WebPPictureFree releases on every path below. |
+| crates/blik-core/src/webp.rs | block | `encode` | a NULL frame marks the end (its timestamp is the last frame's end); Assemble allocates `data`, freed with WebPFree after the copy. |
+| crates/blik-core/src/xmp.rs | block | `a_fifo_a_folder_or_a_huge_file_under_the_name_is_no_sidecar` | a valid NUL-terminated path; mkfifo touches nothing else. |
+<!-- generated by scripts/unsafe-inventory.py: end -->

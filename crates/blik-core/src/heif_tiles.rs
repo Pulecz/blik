@@ -133,8 +133,8 @@ impl<'a> Opened<'a> {
             handle: std::ptr::null_mut(),
             _bytes: std::marker::PhantomData,
         };
-        // SAFETY: a live context and a pointer / length of live bytes
         check(
+            // SAFETY: a live context and a pointer / length of live bytes
             unsafe {
                 heif_context_read_from_memory_without_copy(
                     ctx,
@@ -145,8 +145,8 @@ impl<'a> Opened<'a> {
             },
             "read",
         )?;
-        // SAFETY: a context that read the file; the handle is released in Drop
         check(
+            // SAFETY: a context that read the file; the handle is released in Drop
             unsafe { heif_context_get_primary_image_handle(ctx, &mut opened.handle) },
             "primary picture",
         )?;
@@ -171,8 +171,8 @@ impl<'a> Opened<'a> {
             version: 1,
             ..Tiling::default()
         };
-        // SAFETY: a live handle and a version-1 struct to fill
         check(
+            // SAFETY: a live handle and a version-1 struct to fill
             unsafe { heif_image_handle_get_image_tiling(self.handle, 0, &mut t) },
             "tiling",
         )?;
@@ -188,8 +188,8 @@ impl<'a> Opened<'a> {
     /// Decode tile (x, y) of the grid into a picture of its own (released when dropped).
     fn decode_tile(&self, x: u32, y: u32) -> Result<Tile, DecodeError> {
         let mut image = std::ptr::null_mut();
-        // SAFETY: a live handle; libheif allocates the tile's picture, which `Tile` releases
         check(
+            // SAFETY: a live handle; libheif allocates the tile's picture, which `Tile` releases
             unsafe {
                 heif_image_handle_decode_image_tile(
                     self.handle,

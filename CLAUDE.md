@@ -654,8 +654,9 @@ file in the KB's root: the KB pulls it with `make intake`.
 - `git add` explicit paths, never `-A`. Push only when asked.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
-  pkgver, pkgrel=1; packaging-only change = pkgrel + 1; `just deny` passes first, since 0.6.40 ..
-  0.6.100 shipped known rustls / wasmtime advisories, journal 0344) -> the agent runs `namcap
+  pkgver, pkgrel=1; packaging-only change = pkgrel + 1; `just deny` and `just unsafe-check`
+  pass first, since 0.6.40 .. 0.6.100 shipped known rustls / wasmtime advisories, journal 0344,
+  and 0345's inventory is read at each new site) -> the agent runs `namcap
   dist/PKGBUILD`, then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no
   root; only the agent runs makepkg there, since two runs in one dist/ clobbered each other on
   2026-09-01; its check() is the package's test gate, no `just test-package` before it, D-258),

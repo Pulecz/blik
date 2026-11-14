@@ -83,6 +83,10 @@ fmt-check:
 deny:
     cargo deny check
 
+# T-294: docs/unsafe-inventory.md's table against the code's `unsafe` sites and their SAFETY notes
+unsafe-check:
+    python -I scripts/unsafe-inventory.py --check
+
 # cargo clean the workspace AND every spike's own target/ (they are separate workspaces, some nested one
 # level deeper: spikes/gui_hotpath/egui), then the bench's disposable scratch (rebuilt by bench.py)
 clean:

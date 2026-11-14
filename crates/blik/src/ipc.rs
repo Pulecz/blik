@@ -200,6 +200,7 @@ pub fn bind(path: &Path) -> Result<UnixListener, String> {
     // folder another thread creates meanwhile is still its owner's to use.
     let old = unsafe { libc::umask(0o077) };
     let bound = UnixListener::bind(path);
+    // SAFETY: as above; the mask the swap returned goes back
     unsafe { libc::umask(old) };
     bound.map_err(|e| format!("--input-ipc-server: cannot bind {}: {e}", path.display()))
 }

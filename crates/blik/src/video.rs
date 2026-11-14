@@ -267,21 +267,25 @@ mod ffi {
         }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_create` (client.h, render.h).
     pub unsafe fn mpv_create() -> *mut mpv_handle {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_create)() }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_initialize` (client.h, render.h).
     pub unsafe fn mpv_initialize(ctx: *mut mpv_handle) -> c_int {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_initialize)(ctx) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_terminate_destroy` (client.h, render.h).
     pub unsafe fn mpv_terminate_destroy(ctx: *mut mpv_handle) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_terminate_destroy)(ctx) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_set_option_string` (client.h, render.h).
     pub unsafe fn mpv_set_option_string(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -291,6 +295,7 @@ mod ffi {
         unsafe { (lib().mpv_set_option_string)(ctx, name, data) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_get_property` (client.h, render.h).
     pub unsafe fn mpv_get_property(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -301,11 +306,13 @@ mod ffi {
         unsafe { (lib().mpv_get_property)(ctx, name, format, data) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_free_node_contents` (client.h, render.h).
     pub unsafe fn mpv_free_node_contents(node: *mut Node) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_free_node_contents)(node) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_set_property_string` (client.h, render.h).
     pub unsafe fn mpv_set_property_string(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -315,11 +322,13 @@ mod ffi {
         unsafe { (lib().mpv_set_property_string)(ctx, name, data) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_command` (client.h, render.h).
     pub unsafe fn mpv_command(ctx: *mut mpv_handle, args: *mut *const c_char) -> c_int {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_command)(ctx, args) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_command_async` (client.h, render.h).
     pub unsafe fn mpv_command_async(
         ctx: *mut mpv_handle,
         reply_userdata: u64,
@@ -329,6 +338,7 @@ mod ffi {
         unsafe { (lib().mpv_command_async)(ctx, reply_userdata, args) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_get_property_string` (client.h, render.h).
     pub unsafe fn mpv_get_property_string(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -338,6 +348,7 @@ mod ffi {
     }
 
     /// A property as mpv's own OSD prints it (`29.970`, `1830 kbps`); the caller frees it.
+    /// # Safety: the caller keeps libmpv's contract for `mpv_get_property_osd_string` (client.h, render.h).
     pub unsafe fn mpv_get_property_osd_string(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -346,11 +357,13 @@ mod ffi {
         unsafe { (lib().mpv_get_property_osd_string)(ctx, name) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_free` (client.h, render.h).
     pub unsafe fn mpv_free(data: *mut c_void) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_free)(data) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_observe_property` (client.h, render.h).
     pub unsafe fn mpv_observe_property(
         ctx: *mut mpv_handle,
         reply_userdata: u64,
@@ -361,16 +374,19 @@ mod ffi {
         unsafe { (lib().mpv_observe_property)(ctx, reply_userdata, name, format) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_wait_event` (client.h, render.h).
     pub unsafe fn mpv_wait_event(ctx: *mut mpv_handle, timeout: c_double) -> *mut mpv_event {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_wait_event)(ctx, timeout) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_error_string` (client.h, render.h).
     pub unsafe fn mpv_error_string(error: c_int) -> *const c_char {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_error_string)(error) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_create` (client.h, render.h).
     pub unsafe fn mpv_render_context_create(
         res: *mut *mut mpv_render_context,
         mpv: *mut mpv_handle,
@@ -380,6 +396,7 @@ mod ffi {
         unsafe { (lib().mpv_render_context_create)(res, mpv, params) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_set_update_callback` (client.h, render.h).
     pub unsafe fn mpv_render_context_set_update_callback(
         ctx: *mut mpv_render_context,
         callback: Option<unsafe extern "C" fn(*mut c_void)>,
@@ -389,11 +406,13 @@ mod ffi {
         unsafe { (lib().mpv_render_context_set_update_callback)(ctx, callback, callback_ctx) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_update` (client.h, render.h).
     pub unsafe fn mpv_render_context_update(ctx: *mut mpv_render_context) -> u64 {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_render_context_update)(ctx) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_render` (client.h, render.h).
     pub unsafe fn mpv_render_context_render(
         ctx: *mut mpv_render_context,
         params: *mut mpv_render_param,
@@ -402,11 +421,13 @@ mod ffi {
         unsafe { (lib().mpv_render_context_render)(ctx, params) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_report_swap` (client.h, render.h).
     pub unsafe fn mpv_render_context_report_swap(ctx: *mut mpv_render_context) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_render_context_report_swap)(ctx) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_get_info` (client.h, render.h).
     pub unsafe fn mpv_render_context_get_info(
         ctx: *mut mpv_render_context,
         param: mpv_render_param,
@@ -415,6 +436,7 @@ mod ffi {
         unsafe { (lib().mpv_render_context_get_info)(ctx, param) }
     }
 
+    /// # Safety: the caller keeps libmpv's contract for `mpv_render_context_free` (client.h, render.h).
     pub unsafe fn mpv_render_context_free(ctx: *mut mpv_render_context) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_render_context_free)(ctx) }
@@ -957,6 +979,7 @@ const START_LINES: u32 = 40;
 /// `data` is the leaked `Wake` given to `mpv_render_context_set_update_callback`; it lives for the
 /// process.
 unsafe extern "C" fn on_update(data: *mut c_void) {
+    // SAFETY: `data` is the leaked `Wake` (this fn's contract above), never freed, only read
     let w = unsafe { &*(data as *const Wake) };
     w.pending.store(true, Ordering::Release);
     w.mirror.nudge();
@@ -976,9 +999,13 @@ unsafe extern "C" fn on_update(data: *mut c_void) {
 
 type ProcFn<'a> = &'a (dyn Fn(&CStr) -> *const c_void + Send + Sync);
 
+/// # Safety
+/// libmpv's `get_proc_address` callback: `ctx` is the `ProcFn` `Video::new` passed in
+/// `mpv_opengl_init_params`, `name` a NUL-terminated GL function name (render_gl.h).
 unsafe extern "C" fn get_proc(ctx: *mut c_void, name: *const c_char) -> *mut c_void {
     // SAFETY: `ctx` points at the `ProcFn` on `Video::new`'s stack, alive through the create call
     let f = unsafe { &*(ctx as *const ProcFn<'_>) };
+    // SAFETY: libmpv passes a NUL-terminated name that lives through this call (render_gl.h)
     f(unsafe { CStr::from_ptr(name) }) as *mut c_void
 }
 
@@ -1062,6 +1089,7 @@ struct Target {
 struct Handle(*mut ffi::mpv_handle);
 // SAFETY: libmpv's client API may be called from any thread (client.h, "Threading")
 unsafe impl Send for Handle {}
+// SAFETY: as above; `mpv_wait_event`, the one call that is not, runs only on the event thread
 unsafe impl Sync for Handle {}
 
 /// The mpv core and its OpenGL renderer.
@@ -1317,6 +1345,7 @@ impl Video {
         // SAFETY: valid handle; reads the config in dir (if any)
         let r = unsafe { ffi::mpv_initialize(h) };
         if r < 0 {
+            // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
             unsafe { ffi::mpv_terminate_destroy(h) };
             return Err(format!("libmpv: initialize: {}", err(r)));
         }
@@ -2898,7 +2927,9 @@ fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
     if p.is_null() {
         return None;
     }
+    // SAFETY: a non-null answer is a NUL-terminated string that lives until mpv_free
     let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    // SAFETY: libmpv's own allocation, freed once, not read after (copied into `s` above)
     unsafe { ffi::mpv_free(p.cast()) };
     Some(s)
 }
@@ -3117,6 +3148,7 @@ impl ThumbCore {
             // SAFETY: valid handle, NUL-terminated strings
             let r = unsafe { ffi::mpv_set_option_string(h, kc.as_ptr(), vc.as_ptr()) };
             if r < 0 {
+                // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
                 unsafe { ffi::mpv_terminate_destroy(h) };
                 return Err(format!("libmpv: option {k}={v}: {}", err(r)));
             }
@@ -3124,6 +3156,7 @@ impl ThumbCore {
         // SAFETY: valid handle, options set
         let r = unsafe { ffi::mpv_initialize(h) };
         if r < 0 {
+            // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
             unsafe { ffi::mpv_terminate_destroy(h) };
             return Err(format!("libmpv: initialize: {}", err(r)));
         }
@@ -3142,6 +3175,7 @@ impl ThumbCore {
         // SAFETY: valid handle; the params array ends with PARAM_INVALID and outlives the call
         let r = unsafe { ffi::mpv_render_context_create(&mut rc, h, params.as_mut_ptr()) };
         if r < 0 {
+            // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
             unsafe { ffi::mpv_terminate_destroy(h) };
             return Err(format!("libmpv: software renderer: {}", err(r)));
         }
@@ -3380,7 +3414,9 @@ impl ThumbCore {
         // render.h's fast paths want a 64-byte-aligned start and stride
         let stride = (w * 4).div_ceil(64) * 64;
         let mut buf = vec![0u8; stride * hgt + 64];
-        let off = buf.as_ptr().align_offset(64);
+        // from the address, not `align_offset`: std lets that return usize::MAX, and the SAFETY
+        // note below needs off < 64 (T-294)
+        let off = (64 - buf.as_ptr().addr() % 64) % 64;
         let fmt = CString::new("rgb0").unwrap();
         let mut size: [c_int; 2] = [w as c_int, hgt as c_int];
         let mut stride_v: usize = stride;

@@ -34,6 +34,9 @@ string_slice = "warn"
 # std::sync::MutexGuard held across .await: compile error under spawn, deadlock elsewhere.
 # async-tokio.md#stdsyncmutex-never-crosses-await
 await_holding_lock = "deny"
+# T-294: every `unsafe` block and impl names what it relies on (`// SAFETY:`); docs/unsafe-inventory.md
+# lists them for review (scripts/unsafe-inventory.py).
+undocumented_unsafe_blocks = "warn"
 # let_underscore_must_use is left out, as a private repo did (lints.md's noise note): it fired 162 times
 # here, on the same `let _ =` sites let_underscore_drop below finds; T-112 reviewed them (journal 0298).
 

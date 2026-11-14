@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0345 | 2026-11-14 | T-294 the unsafe inventory: 214 sites with their SAFETY notes (docs/unsafe-inventory.md, `just unsafe-check`, clippy's `undocumented_unsafe_blocks`); the software render's offset no longer leans on `align_offset` | (this) | D-171 |
 | 0344 | 2026-11-14 | T-293 cargo-deny's first run: 0.6.40 .. 0.6.100 shipped rustls / rustls-webpki / webpki-root-certs / wasmtime advisories; T-296 updates them for 0.6.101; `just deny` before every release | (this) | D-319, D-171 |
 | 0343 | 2026-11-14 | T-089 slice 2: viewer research round 2 for sixteen viewers (fourteen clones, two vendors' pages); SURVEY's licence table complete; T-291 the fast DCT; D-236 checked against four readers, stands | (this) | D-159, D-236 |
 | 0342 | 2026-11-14 | T-287: S34 with the picture's upload (arms E, F) stays lit on testpc and desktop, 297 core opens; the upload alone blacks nothing outside blik, the bisect moves into blik (T-290); no 0.6.101 | (this) | D-316, D-317 |
