@@ -3434,10 +3434,17 @@ def collagevideo_part(rig, kb, ptr):
         esc = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
         tap(b, "w")
         wait_for(lambda: len(collage_playing(b)) == 6, 15)
+        qstops = len(b.lines("blik: collage cell stop "))
         tap(b, "q")
         code = exit_code(b.proc, 8)
         check("Esc closes the collage and its cores end; q with the collage open quits blik with 0",
               esc and code == 0, (esc, code))
+        # T-283: q's exit closes each cell's core first (on 0.6.99 they still decoded while the process
+        # ended: a SIGSEGV in vaGetImage on vaapi-copy, once in 7 runs)
+        # (the reader thread may still hand over blik's last lines after the exit)
+        wait_for(lambda: len(b.lines("blik: collage cell stop ")) - qstops >= 6, 2)
+        atq = len(b.lines("blik: collage cell stop ")) - qstops
+        check("q with the collage open stops each of its six cores before blik exits (T-283)", atq >= 6, atq)
         # ---- a folder of clips only: w opens the collage by key (D-264) ----
         only = SCRATCH / "collagevideo-only"
         shutil.rmtree(only, ignore_errors=True)

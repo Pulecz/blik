@@ -5840,6 +5840,11 @@ impl eframe::App for App {
         if let Some(v) = self.video.as_mut() {
             v.close();
         }
+        // T-283: the collage's cores too, on the same context; left playing, a core's decode thread
+        // still copied a frame back from VA-API while the process exited (SIGSEGV in `vaGetImage` on
+        // hwdec=vaapi-copy)
+        #[cfg(feature = "video")]
+        self.cell_cores.close_all(self.verbose);
         #[cfg(feature = "video")]
         self.tiles_exit();
         // IPC (T-063): `shutdown` to every controller, then the socket file goes.
