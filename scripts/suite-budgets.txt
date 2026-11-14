@@ -1,21 +1,22 @@
 # T-238 (D-290, D-294): each headless suite's time budget in seconds, per box (`uname -n`).
 # `just installed-test` FAILs a suite that takes longer and refuses a suite with no row here.
-# The video suite: D-290's 150 s (desktop 160 s until T-241's merged launches, D-300); every other
-# suite its own run's time + 25 %, rounded up.
+# The video suite: D-290's 150 s on desktop (D-300's 160 s ended with T-241, D-314); every other suite
+# its own run's time + 25 %, rounded up.
 # A box's numbers are its own (bench_kit's fleet rule): each box's rows come from its own run.
 # `lanes` (T-276, D-314): the wall time of the non-video suites side by side, their timing checks alone
-# included; until T-241's three runs measure it, the sum of those suites' rows (one after another).
-# desktop (Ryzen 9 9950X3D, 32 threads, 4 video rigs): the 0.6.86 package's run of 2026-11-11 12:23, its
-# encodes paused (journal 0302), + 25 %
+# included; a lane suite's row is its seconds beside the others plus its timing checks alone.
+# desktop (Ryzen 9 9950X3D, 32 threads, 4 video rigs, 4 lanes): the longest of T-241's three green full runs
+# in a row of 2026-11-14 04:07-04:17 on the 0.6.97 package's binary (video 133-137 s, lanes 55-56 s,
+# 189-193 s in all; D-315's KNOWN counts as green, none came) + 25 %, rounded up; video D-290's 150
 # box    suite    seconds
-desktop   video    160
-desktop   plugin   80
-desktop   ipc      38
+desktop   video    150
+desktop   plugin   47
+desktop   ipc      39
 desktop   compare  13
-desktop   collage  40
-desktop   chrome   18
+desktop   collage  37
+desktop   chrome   19
 desktop   dialog   40
-desktop   lanes    229
+desktop   lanes    70
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 2 lanes): the longest of its fleet runs of 2026-11-13
 # (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
 # suite's row is its seconds beside the others plus its timing checks alone (D-314)
