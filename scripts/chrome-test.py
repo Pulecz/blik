@@ -104,6 +104,41 @@ def decode_max_for_this_box():
     return min(max(gib * 256, 256), 65536)
 
 
+def levels_picture(path):
+    """D-318's picture: 256 x 64, every red level along a row, green and blue mixed by row and column."""
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    img = Image.new("RGB", (256, 64))
+    img.putdata([(x, (x + 4 * y) % 256, (3 * x + y) % 256) for y in range(64) for x in range(256)])
+    img.save(path)
+    return img
+
+
+def find_exact(shot, src):
+    """(differing bytes, the largest difference, the picture's top-left on screen) of `src` inside the
+    screen grab `shot`, placed where its first row shows byte for byte; None when that row shows nowhere
+    (a scaled or a sub-pixel placed picture)."""
+    sw, sh = shot.size
+    sb, pb = shot.tobytes(), src.tobytes()
+    row = len(pb) // src.height
+    for y in range(sh - src.height + 1):
+        line = sb[y * sw * 3:(y + 1) * sw * 3]
+        x = line.find(pb[:row])
+        while x >= 0 and x % 3:
+            x = line.find(pb[:row], x + 1)
+        if x < 0:
+            continue
+        x //= 3
+        n, big = 0, 0
+        for k in range(src.height):
+            a = sb[((y + k) * sw + x) * 3:((y + k) * sw + x) * 3 + row]
+            b = pb[k * row:(k + 1) * row]
+            for u, v in zip(a, b):
+                n += u != v
+                big = max(big, abs(u - v))
+        return n, big, (x, y)
+    return None
+
+
 def stop(b, started):
     b.stop()
     if b in started:
@@ -288,6 +323,31 @@ def run(rig, kb):
                       wait_for(lambda: any(l.startswith("blik: first-run: chrome menus not written:") for l in b.out))
                       and wait_for(lambda: chrome_line(b) == ("menus", MENUS, "hidden")))
             stop(b, started)
+
+        # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
+        exact = SCRATCH / "rig" / "exact"
+        if exact.exists():
+            rig.scratch_rmtree(exact)
+        exact.mkdir(parents=True)
+        src = levels_picture(exact / "levels.png")
+        b = start(env, "--config", config("exact", '[ui]\nchrome = "minimal"\n\n[keys.viewer]\nf7 = "scale_actual"\n'),
+                  str(exact / "levels.png"))
+        shown = wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out))
+
+        def focus():
+            return blik_focused(drv)
+        wait_for(focus)
+        key("F7", focus)
+        seen = []
+
+        def same():
+            scr = Screen(drv)
+            scr.grab()
+            seen[:] = [find_exact(scr.img, src), (scr.w, scr.h)]
+            return seen[0] is not None and seen[0][0] == 0
+        check("a 256 x 64 picture of every level at 100 % shows byte for byte on screen (D-318)",
+              shown and wait_for(same, 4, step=0.1), f"(differing bytes, largest, at) and the window: {seen}")
+        stop(b, started)
 
         # ---- minimal costs nothing: 10 headless starts against the installed blik ----
         if os.environ.get("BLIK_OLD") == "none":

@@ -9929,6 +9929,9 @@ fn main() -> eframe::Result<()> {
         } else {
             cpu_renderer()
         },
+        // D-318 (T-245): no dither noise by screen position; an in-between value of a scaled picture or
+        // a video tile rounds to nearest, the same at every place on screen
+        dithering: false,
         ..Default::default()
     };
     let playlist = Playlist::new(sources, start);

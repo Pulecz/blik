@@ -6181,7 +6181,7 @@ def clipsync_part(rig, kb):
     blik's barrier waits until every tile has drawn the target frame: after the start, a pause, five `.`,
     five `,`, a seek and the socket's ops every tile's band shows the same frame, the one blik names;
     playing at 1x and 0.25x and over three A-B loop wraps every sample of the window has the tiles within 1
-    frame; HDR decodes in software, its two tiles alike paused (1 level: eframe's dither), SDR's two within 1 on a
+    frame; HDR decodes in software, its two tiles byte-identical paused (no dither, D-318), SDR's two within 1 on a
     hardware decoder; a screen shown again resumes where it was, paused or playing; the socket's pause, seek,
     frame-step, frame-back-step, speed and time-pos act on the screen. Each core's drops per op are
     reported (D-296), with `framedrop=no` and with mpv's `vo`, never judged."""
@@ -6332,11 +6332,11 @@ def clipsync_part(rig, kb):
                         big, at = d, (round(0.1 + 0.8 * (j // 3) / max(1, len(ra) // 3), 2),
                                       round(0.3 + 0.4 * k / max(1, len(a)), 2))
             return big, n, at
-        # mpv draws both alike; on screen eframe dithers every painted pixel by its position (its default
-        # `dithering`, T-245), so two places differ by 1 at most; vaapi showed one HDR source 47 apart (S29b)
+        # mpv draws both alike, and since D-318 eframe adds no dither by screen position (T-245: it moved
+        # in-between values by 1, 3586 bytes); vaapi showed one HDR source 47 apart (S29b)
         diff = differ(pic(rects[2]), pic(rects[3]))
-        check("clipsync: the HDR source's two tiles show alike paused, within eframe's 1-level dither (software, "
-              "D-292)", diff[0] <= 1, diff)
+        check("clipsync: the HDR source's two tiles show byte-identical paused (software, D-292, no dither "
+              "D-318)", diff[0] == 0, diff)
         frame = p[1] if p else 0
         for k in range(1, 6):
             n0 = tap(b, "period")
@@ -6445,9 +6445,9 @@ def clipsync_part(rig, kb):
         g, ww = grab(b)
         rects = tile_rects(b)[2]
         sdiff = differ(pic(rects[0]), pic(rects[1]))
-        # S29b's hardware bound (1, mpv's own frames) plus eframe's dither on screen (1, T-245): 2
-        check("clipsync: the SDR source's two tiles differ by at most 2 levels paused (S29b's hardware bound 1, "
-              "eframe's dither 1)", sdiff[0] <= 2, sdiff)
+        # S29b's hardware bound (1, mpv's own frames); eframe's dither is off (D-318)
+        check("clipsync: the SDR source's two tiles differ by at most 1 level paused (S29b's hardware bound, "
+              "no dither D-318)", sdiff[0] <= 1, sdiff)
         n0 = tap(b, "Page_Up")
         back, way = watch_show(b, n0)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
