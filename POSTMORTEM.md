@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - the T-280 / T-282 / T-284 hunt planned on this busy PC, then a question (short)
+- What failed: the plan put the 10-run hunt on this PC; the rig preflight refused it on the
+  owner's browser load, and the session asked "wait / force / drop" instead of moving it.
+- Caught by: the owner: "why don't you do the HUNT on testpc????", "WHY DIDN'T YOU
+  SUGGESTED IT IN THE FIRST PLACE, YOU KNOW THIS PC WILL BE BUSY!!!!" (the same slip as
+  0.6.85's 18-minute wait, 2026-11-11).
+- Cause: the plan named no box; this PC was the default, and the 2026-11-11 lesson covered a
+  preflight FAIL, not the plan.
+- Fix: no code; the hunt ran on testpc through the fleet (journal 0341, 49 min, 2 rigs); the
+  session's memory now says every box-bound run is planned on testpc from the start.
+- Lesson: a plan step that loads the box names its box, testpc by default, this PC only for
+  its own hardware (radeonsi on the RX 9070 XT, DP-1) with that reason; a long hunt splits
+  over the fleet's boxes that can reproduce it.
+
 ## 2026-11-14 - h141's rerun deleted the only logs of the run that reproduced T-285 (short)
 - What failed: the owner ran h141.sh twice; its first step `rm -rf`'d ~/tmp/blik_test/h141, so run 1's
   logs, the one run that showed the black, were gone. Its count of cores switched to software is lost.
