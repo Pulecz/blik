@@ -411,11 +411,11 @@ T-301), an SVG reads no outside file (T-300, D-320), the threat model DESIGN 34 
 TAGGED (H-145; 0.6.101 never installed). The fast DCT measured (B-79); the cull loop
 measured (B-80). T-272's UI / UX audit (DESIGN 35, journal 0352, rows T-302 .. T-312);
 eframe 0.37 ported on branch t292-egui037, held by egui-phosphor (journal 0353); T-110
-closed on DP-1 (B-81, journal 0354). The fuzz crate (T-295) sits uncommitted in the tree;
-its split of check / image / libheif runs next session (the owner). Rulings: the accurate
-DCT stays (D-321); blik carries the Phosphor font, egui-phosphor dropped, for eframe 0.37 in
-0.6.103 (D-322, T-292; back to the crate T-314); a URL picture says "fetching" first
-(T-313).
+closed on DP-1 (B-81, journal 0354). The fuzz crate (T-295) sits uncommitted in the tree; its split of check / image / libheif
+runs next session (the owner). Rulings: the accurate DCT stays (D-321); blik carries the
+Phosphor font, egui-phosphor dropped (D-322; back to the crate T-314). eframe 0.37 (T-292,
+journals 0353, 0355) and a URL picture's "fetching" line (T-313, journal 0356) = 0.6.103
+TAGGED (H-146); collage-test's bar check waits for the reset bar (T-315).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
