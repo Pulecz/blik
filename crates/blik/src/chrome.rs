@@ -131,7 +131,7 @@ impl App {
             .fill(fill)
             .inner_margin(egui::Margin::symmetric(6, 2));
         if menu_bar {
-            egui::Panel::top(egui::Id::new("menu_bar"))
+            egui::Panel::top("menu_bar")
                 .frame(bar_frame)
                 .show(ui, |ui| {
                     egui::MenuBar::new().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
@@ -139,16 +139,14 @@ impl App {
         }
         let mut buttons = Vec::new();
         if toolbar {
-            egui::Panel::top(egui::Id::new("toolbar"))
-                .frame(bar_frame)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
-                    });
+            egui::Panel::top("toolbar").frame(bar_frame).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
                 });
+            });
         }
         if floating {
-            egui::Area::new(egui::Id::new("menu_bar_floating"))
+            egui::Area::new(egui::Id::unique("menu_bar_floating"))
                 .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, 0.0))
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
@@ -427,7 +425,7 @@ impl App {
         }
         let mut preview = None;
         let mut ok = false;
-        let modal = egui::Modal::new(egui::Id::new("first_run")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("first_run")).show(ctx, |ui| {
             ui.heading("How should blik look?");
             ui.label("Asked once. View > Chrome or [ui] chrome in the config changes it later.");
             ui.add_space(6.0);

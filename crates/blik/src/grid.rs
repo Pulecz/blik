@@ -201,7 +201,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 }
             }
         });
-    app.grid_scroll_y = out.state.offset.y;
+    app.grid_scroll_y = out.state.clamped_offset().y;
     app.grid_scroll_to_cursor = false;
 
     // Apply the click after the paint pass (the closure only reads `app`). The state changed after this

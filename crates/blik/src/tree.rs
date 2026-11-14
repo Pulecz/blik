@@ -432,7 +432,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(w, ROW_H), egui::Sense::empty());
                 let resp = ui.interact(
                     rect,
-                    egui::Id::new(&row.key),
+                    egui::Id::unique(&row.key),
                     egui::Sense::CLICK | egui::Sense::DRAG,
                 );
                 if pending == Some(i) && last_range.contains(&i) {
@@ -618,7 +618,7 @@ pub fn draw_drag_ghost(ctx: &egui::Context) {
         .unwrap_or(0);
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
-        egui::Id::new("dnd_ghost"),
+        egui::Id::unique("dnd_ghost"),
     ));
     let text = format!("{n} image{}", if n == 1 { "" } else { "s" });
     let anchor = pos + egui::vec2(14.0, 14.0);
@@ -653,7 +653,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
             )
         })
         .collect();
-    let modal = egui::Modal::new(egui::Id::new("recent_dirs")).show(ctx, |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("recent_dirs")).show(ctx, |ui| {
         ui.heading("Recent folders");
         ui.label("j/k move   Enter = open   Esc = close");
         for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
@@ -695,7 +695,7 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
     };
     let mut done = false;
     let mut create = false;
-    let modal = egui::Modal::new(egui::Id::new("new_folder")).show(ctx, |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("new_folder")).show(ctx, |ui| {
         ui.label(format!("New folder in {}", prompt.parent.display()));
         let out = egui::TextEdit::singleline(&mut prompt.text)
             .hint_text("name")

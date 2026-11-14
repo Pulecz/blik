@@ -24,9 +24,9 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   lazy-load + prefetch obsession (principle 2).
 - The organizer is FILE OPERATIONS, not metadata. Culling = move files to target folders by
   keypress.
-- GUI toolkit was chosen by spike S1 = egui/eframe on wgpu (crates.io eframe 0.36.2, which
-  carries the PR #8398 Wayland occluded-CPU fix; blik vendored it until T-017, D-212). blik-core
-  stays toolkit-agnostic (R-1) so a future
+- GUI toolkit was chosen by spike S1 = egui/eframe on wgpu (crates.io eframe 0.37.0 since
+  0.6.103, T-292; 0.36.2 first carried the PR #8398 Wayland occluded-CPU fix; blik vendored
+  it until T-017, D-212). blik-core stays toolkit-agnostic (R-1) so a future
   TUI/softbuffer front-end can reuse it.
 - The reusable decode crates (image, fast_image_resize, kamadak-exif, libheif-rs, resvg,
   thumbhash, notify, sqlx) were chosen on their own merit, not copied from any other
@@ -41,8 +41,9 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
    verdict go? (Answer: finding -> RESEARCH_<tool>.md, a LIVING inventory with a `Last
    verified:` header (unfrozen 2026-08-29); verdict -> DESIGN feature catalog. A code change
    that flips a `blik:` status line in a RESEARCH file updates it in the same commit.)
-3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - crates.io eframe 0.36.2,
-   which carries the PR #8398 Wayland occluded-CPU fix (vendored until T-017) - decided by spike S1 (D-005). blik-core
+3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - crates.io eframe 0.37.0
+   (T-292); 0.36.2 first carried the PR #8398 Wayland occluded-CPU fix (vendored until
+   T-017) - decided by spike S1 (D-005). blik-core
    stays toolkit-agnostic so a TUI/softbuffer front-end can follow; the app paints one
    full-rect canvas via the fork's `ui()`. S6 proved `egui::Panel::left(..).show(ui, ..)` +
    `CentralPanel` work inside that root `Ui` - there is no `SidePanel` in egui 0.36 - which

@@ -18,8 +18,9 @@ blik-core = { path = "../blik-core", default-features = false }
 # Use eframe's re-exported egui (eframe::egui) - do NOT add a separate egui dep (avoids a 2nd egui crate).
 # crates.io eframe 0.36.2 carries egui PR #8398 (native Wayland, reactive, 0% idle / occluded); blik vendored
 # 0.36.1 + that fix until T-017 (D-212, O-7). Pinned: an eframe update is re-measured idle and occluded.
+# 0.37.0 (T-292): `clipboard` is its own feature now; idle-test re-measured on the port (journal 0353).
 # glow: eframe's own OpenGL renderer, `[perf] renderer = "glow"`, what videos play through (D-179, T-117).
-eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu", "glow", "wayland", "x11"] }
+eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "clipboard", "wgpu", "glow", "wayland", "x11"] }
 # glibc mallopt (M_MMAP_THRESHOLD, see main.rs `pin_malloc_mmap_threshold`) and dlopen (video.rs
 # `hwdec_interop`, D-195).
 libc = "0.2"
@@ -31,8 +32,8 @@ arboard = { version = "3.6.1", default-features = false, features = ["wayland-da
 # The IPC replies and events (T-063, D-135): the same serde_json blik-core parses with.
 serde_json = { version = "1", optional = true }
 # File > Open / Save a copy as (T-079, D-145): the in-app picker. Default features off (serde,
-# default_fonts: eframe brings the fonts); its egui ^0.36 is the one eframe re-exports.
-egui-file-dialog = { version = "=0.15.0", default-features = false }
+# default_fonts: eframe brings the fonts); 0.16.0's egui ^0.37 is the one eframe re-exports.
+egui-file-dialog = { version = "=0.16.0", default-features = false }
 # Videos (T-116, D-182): the window's Wayland display for libmpv's VA-API. Already in the tree through
 # winit and eframe (the same 0.6.2); named here because eframe does not re-export it.
 raw-window-handle = { version = "=0.6.2", optional = true }

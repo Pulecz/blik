@@ -104,3 +104,17 @@ after the release's own suites confirm it.
   blik/heif,blik/libwebp,blik/wasm`, `cargo test --workspace --no-default-features`, `just
   idle-test`.
 - `cargo tree -d -e normal -p blik` there lists egui 0.36.2 and 0.37.0.
+
+## Outcome (2026-11-14, later the same day)
+The owner ruled option (c) and confirmed 0.37 for 0.6.103 (D-322):
+- the font is carried in blik first, on 0.36.2, pixel-identical (journal 0355, c64974f);
+- the port's commit was applied onto main (`git cherry-pick -n 4ac7d80`), its egui-phosphor
+  lines dropped;
+- one more duplicate showed up: blik-core's `blik sheet` labels took `epaint_default_fonts`
+  0.36, so the binary carried egui's default fonts twice, part of the branch's +1.35 MB.
+  blik-core now asks for 0.37 (its Ubuntu-Light.ttf is byte-identical, sha256 80307b8d...).
+- `cargo tree -d -e normal -p blik` lists no egui, epaint, eframe or skrifa twice.
+- On main with the carried font: `just test` and `just test-minimal` 1169 tests pass (13
+  ignored), both clippy runs zero warnings, `just fmt-check` and `just deny` pass, `just
+  idle-test` 14 of 14 PASS (the vulkan hidden socket answers too).
+The branch `t292-egui037` is spent once this commit is on main.

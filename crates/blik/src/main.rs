@@ -1775,8 +1775,8 @@ impl App {
     /// two tiles' prompts never share egui's memory (T-208).
     fn ui_id(&self, name: &'static str) -> egui::Id {
         match self.host {
-            Host::Window => egui::Id::new(name),
-            Host::Tile(n) => egui::Id::new(name).with(n),
+            Host::Window => egui::Id::unique(name),
+            Host::Tile(n) => egui::Id::unique(name).with(n),
         }
     }
 
@@ -6467,7 +6467,7 @@ impl App {
         // the tiles take the whole window (T-161): the tree stays hidden under them
         let tree_shown = self.tree.open && !self.tiles_on() && window;
         if tree_shown {
-            let inner = egui::Panel::left(egui::Id::new("tree_panel"))
+            let inner = egui::Panel::left("tree_panel")
                 .resizable(true)
                 .default_size(self.tree.width)
                 .min_size(160.0)
