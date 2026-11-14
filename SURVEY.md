@@ -421,6 +421,29 @@ Searches in DESIGN 1. (R) = named, not read yet. mcomix, YACReader and pqiv are 
 - Web readers: jangrewe/cbreader, afzafri/Web-Comic-Reader (JavaScript, cbr / cbz / cbt in a
   browser) (R).
 
+## UI / UX of viewers (searched 2026-11-14, T-272)
+Searches in DESIGN 1. (R) = named, not read yet. PIC, Loupe, gThumb, Gwenview, qView, nomacs,
+qimgv and vimiv are rows above; their look is read in T-272.
+- GNOME HIG "overlaid controls" and Loupe's control visibility (GNOME Teams/Design/app-mockups
+  issue 85, per the search's summary: the header bar stays, only the on-screen controls hide;
+  good for touch, less for a pointer) (R).
+- KDE HIG (develop.kde.org/hig): principles, no viewer pattern; Gwenview's thumbnail bar is in
+  its handbook and bug tracker (bugs 445203, 479216, 508393) (R).
+- Koko (KDE "Image gallery application", Arch extra 26.08.3, GPL-2.0-or-later): the gallery a
+  2026-09 KDE forum thread proposes as Gwenview's replacement ("Photos: a proposed replacement
+  for Gwenview") (R).
+- COSMIC Viewer (pop-os/cosmic-viewer, GPL-3.0-only, Arch extra 1.11.0: "Image viewer for the
+  COSMIC desktop environment") (R).
+- ImageGlass (d2phap/ImageGlass, C#, Windows; the most starred viewer in `gh search repos "image
+  viewer"`, 14960) (R), for its themes.
+- Photo cullers on GitHub: ShotSieve (cfelicio), teststrip (prime-radiant-inc, Apache-2.0),
+  fyf-photo-culler (MIT), PickShot (igz0, MIT), keepers (skykery, AGPL-3.0), swift-cull-mac
+  (RXNova); 2 to 15 stars each (R), for their cull screens.
+- Viewnior, immagine (mfnch/immagine) and ojo (peterlevi/ojo): older minimal-chrome and
+  browse-first viewers the web search named (R).
+- "Image viewers 1" (slides dated 2026-03-26, mirror.vpsfree.cz/videohrach): viewers' input and
+  rendering compared (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

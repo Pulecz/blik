@@ -120,6 +120,15 @@ core/detectors/pixel_comparison.py (8a80e75) and kumiko lib/page.py (9d587ae). R
 web and mpv's and Mesa's issue trackers (no matching report); the closest is Mozilla bug 1850615
 (several VADisplays in one process, one terminated while another is in use; fixed by one shared
 VADisplay). It names no tool, so no SURVEY row.
+2026-11-14, the UI / UX audit (T-272): the web "image viewer UI design critique keyboard-driven
+minimal chrome Linux 2026", "GNOME HIG image viewer Loupe design overlay controls header bar" and
+"KDE Human Interface Guidelines Gwenview image viewer thumbnail bar design"; `pacman -Ss 'image
+viewer'` (cosmic-viewer 1.11.0 and koko 26.08.3 new to SURVEY); `gh search repos` "image viewer"
+(by stars: ImageGlass, qView, nomacs, qimgv), "image viewer egui" and "image viewer gtk4
+libadwaita" (nothing), "photo culling app" (ShotSieve, teststrip, fyf-photo-culler, PickShot,
+keepers, swift-cull-mac); to read from their own repositories in T-272: PIC (its themes, gallery
+layouts and render log), Loupe (GNOME's overlay controls) and gThumb. Rows: SURVEY "UI / UX of
+viewers".
 
 ## 2. Scope - IS / IS NOT
 
