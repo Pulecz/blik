@@ -15,7 +15,7 @@ version (`blik --version`).
 ## What happens next
 - A reply that the report was seen; no fix time is promised. The code was vibecoded and may be
   dangerous by design (see the README's first block).
-- The fix lands with a commit message that does not carry the recipe; a release follows.
+- The fix ships in a commit whose message does not carry the recipe; a release follows.
 - About a week after the release the details are published as an advisory, crediting you unless
   you ask not to be named.
 

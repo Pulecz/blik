@@ -3566,3 +3566,63 @@ Against: the run measures a rename on one filesystem; a cull to another disk is 
 is the disk's, not the viewer's. One cull a run, so a held cull key (a run of moves) is not
 measured. The headless rig's numbers stand in for blik's timers, never screen times
 (bench_kit:D-040).
+
+## 34. Threat model (T-107; D-171)
+What blik trusts, what it does not, and where a crafted input is held. The claim blik wants
+to make at 1.0 is narrow: a crafted file, URL or socket line should not run code or exhaust
+the machine; it is not "blik is safe on hostile input". The code was vibecoded (the README's
+first block), so this is the shape of the defence, not a proof.
+
+### The attack surfaces
+- **A crafted image file** (the main one: blik opens whatever the user points at, and the
+  read-ahead decodes the neighbours of the shown picture). Decoders run in-process:
+  libjpeg-turbo, libwebp, libheif, libjxl (system C libraries through blik's own FFI), the
+  pure-Rust `image` crate, resvg for SVG. A bug in any of them is a bug in blik's address
+  space; blik has no per-decoder sandbox (Loupe's glycin runs each decoder in a sandboxed
+  process; blik does not). blik's lever is the decode ceiling (D-202, `[perf]
+  decode_max_mb`): the pixel count times four is checked against it before any buffer, with
+  the size from both the `image` crate's header reader and the C library's own (T-299), so a
+  crafted size is refused, not allocated.
+- **A URL picture** (`http(s)://`, D-134, D-135). ureq with rustls and the platform's root
+  certificates; connect 10 s, the whole request 60 s, at most 5 redirects, at most `[http]
+  max_mb` (200) read. A default feature with a run-time switch (`[plugins] http = false`).
+  The fetched bytes are then a crafted-image input like any other.
+- **The control socket** (mpv's JSON protocol, D-132). A Unix socket at the path given to
+  `--input-ipc-server`, bound under umask 077 so only the owner connects (ipc.rs; never a
+  chmod); a line is at most 1 MiB (`MAX_LINE`). The commands are a fixed list
+  (`ipc::parse_command`): loadfile / loadlist, playlist moves, get / set / observe of named
+  properties, keybind, script-message, show-text, osd-overlay, quit, `blik` with one of
+  blik's own commands, blik-tile-open. No command runs a shell; a keybind binds a key to a
+  script-message, not to a program. A peer is as trusted as the user (it can load any file
+  the user can read, and the `blik` command can cull); the boundary is other users on the
+  box.
+- **WASM plugins** (D-160, D-167). Built in only: the eleven plugins under `plugins/` are
+  compiled at build time and embedded (plugin.rs `include_bytes!`); blik loads no `.wasm`
+  from disk. Each runs in wasmtime with a 256 MiB memory cap and a 2 s epoch deadline, and
+  four host functions (data_get, params_get, log, progress) that hand over only the pixels
+  and parameters blik gives it: no files, no network.
+- **A comic archive** (.cbz / .cbr / .cbt / .cb7, D-157). The system libarchive through
+  dlopen at the first book. A page is at most 1 GiB (`PAGE_MAX_BYTES`), ComicInfo.xml at
+  most 64 KiB (`COMICINFO_MAX_BYTES`); pages are view-only and never written out. A bomb is
+  bounded per page, not across the book.
+- **What blik parses itself** (config.toml; EXIF, MPF, XMP, RIFF, ComicInfo, the RAW walk,
+  IPC lines, URLs): Rust without `unsafe` on these paths; a malformed one errors, it should
+  never crash. These and the C decoders' wrappers are T-295's fuzz targets.
+- **The config** is the user's own file and trusted: `[open_with]` runs the programs it
+  names (D-089). Unknown keys warn (strict config).
+
+### Gaps (what the claim does not cover)
+- No decoder sandbox: a memory-safety bug in a system C decoder (libheif, libjpeg-turbo,
+  libwebp, libjxl, libarchive) runs with blik's rights. blik relies on the distribution's
+  updates and does not isolate them.
+- An SVG's image references: resvg's default options read a local file by path with no size
+  limit, and embedded images are decoded by resvg outside blik's ceiling (T-300, found
+  2026-11-14: `blik check` on a 160-byte SVG ran into a 512 MB cap; fixed in 0.6.102).
+- The ceiling counts the output picture, not a decoder's working memory (a VP8L transform, a
+  progressive JPEG's coefficients); a decoder can still use more for a while.
+- Videos (the `video` build) are decoded by libmpv / FFmpeg in-process, with the user's mpv
+  config and scripts (D-180); blik adds no limit there beyond mpv's own.
+Against a sandbox now: it is a large change (a helper process per decode, or seccomp) for a
+tool with one owner and a handful of users, and blik is rewritten after the polish (D-293);
+the ceiling plus fuzzing is the bar before 1.0 (D-171). The sandbox stays named here as the
+gap.
