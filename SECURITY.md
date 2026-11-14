@@ -16,8 +16,9 @@ section 34.
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
   (journal 0344).
-- `unsafe`: each of the 214 sites carries a SAFETY note, listed in docs/unsafe-inventory.md
-  and checked against the code before every release (`just unsafe-check`, journal 0345).
+- `unsafe`: each of the 215 sites (0.6.104) carries a SAFETY note, listed in
+  docs/unsafe-inventory.md and checked against the code before every release (`just
+  unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
   set to a quarter of the RAM at the first start) before any buffer is made: at the image
   crate's header, at each C decoder's own allocation (libjpeg-turbo, libwebp, libheif,
