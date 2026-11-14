@@ -6970,11 +6970,12 @@ PART_AREAS = {
                           "crates/blik-core/src/config.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "tileinfo": _TILES + [_MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
-    "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+    # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
+    "collagevideo": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
-    "collageload": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+    "collageload": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                     "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
-    "blackheal": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+    "blackheal": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                   "crates/blik-core/src/collage.rs"],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
