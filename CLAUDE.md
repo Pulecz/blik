@@ -388,7 +388,9 @@ T-283 (a SIGSEGV at q under vaapi-copy), T-284 (clipzoom's Alt+BS); T-281 the ch
 H-139 FAILed on 0.6.97 (never tagged): collage cells black after a page turn; h140 and the owner's route
 placed it in libmpv's VA-API decoder (the first core started after a close; vaapi-copy too); a core that
 reads black twice on a hardware decoder decodes in software (T-285, D-316, journal 0334, `PARTS=blackheal`)
-= 0.6.98 for H-141; its cause is T-265, next (B-78: software costs 1.4-1.5 cores for six cells).
+= 0.6.98 (B-78: software costs 1.4-1.5 cores for six cells); H-141 passed: run 1 reproduced
+it, both cores back within 1-2 s (its logs lost to the rerun, POSTMORTEM 2026-11-14); its cause is
+T-286, spike S34, next (split from T-265).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -484,6 +486,9 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   A version mismatch stops the script (exit 1) with the `sudo pacman -U`
   line to run first. Reason: h97 went on past its failed check, and the GUI step on the old
   binary read as "h97 broken" (POSTMORTEM 2026-11-06).
+  A rerun of an hNN.sh never deletes an earlier run: each run writes
+  `~/tmp/blik_test/hNN/run-N/`, and hNN.log is appended under a run header. Reason: h141's
+  rerun deleted the only logs of the run that reproduced T-285 (POSTMORTEM 2026-11-14).
   The log filter passes whole lines only, so a question ends with a newline. A helper that
   forks into the background (wl-copy) gets `> /dev/null 2>&1`, or it holds the log pipe and
   `tee` waits. The redaction hides from a path to the end of its line: `(^| )/.*`. Reason: h34

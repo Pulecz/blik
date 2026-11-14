@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - h141's rerun deleted the only logs of the run that reproduced T-285 (short)
+- What failed: the owner ran h141.sh twice; its first step `rm -rf`'d ~/tmp/blik_test/h141, so run 1's
+  logs, the one run that showed the black, were gone. Its count of cores switched to software is lost.
+- Caught by: the session reading the logs: a 5 s play with no page turn, against the owner's report
+  ("I managed to reproduce it only on first run, then I quit h141.sh and tried again and was not
+  able!").
+- Cause: every hNN.sh starts from a clean folder and a fresh hNN.log, written for one run, while an
+  owner retries a play that did not show the bug.
+- Fix: the rule in CLAUDE.md's owner tests: an hNN.sh rerun writes `hNN/run-N/` and appends hNN.log
+  under a run header, never deletes an earlier run (from h142 on).
+- Lesson: an owner test keeps every run's evidence; a retry is normal, not an edge case.
+
 ## 2026-11-14 - collage cells black after a page turn on 0.6.97, the suite never turned a page (short)
 - What failed: since the video collage (0.6.76), the first cell core started after a close could go
   black or show blocks on black for good. H-139 on 0.6.97 showed it, after Backspace to page 1.

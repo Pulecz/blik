@@ -1,7 +1,8 @@
 # 0334 - A video core that reads black on VA-API decodes in software (T-285)
 
 - **Date:** 2026-11-14
-- **Commits:** (this) the heal and the `blackheal` part; the release 0.6.98 follows
+- **Commits:** 918c7ba the heal and the `blackheal` part; f8fca9a the release 0.6.98; f05df98
+  the info check
 - **Tier:** 2
 - **Decisions:** D-316 (new), D-315 (amended)
 - **Done when:** T-285's: placed (decode, libmpv's render, or the presentation), fixed if blik's,
@@ -59,6 +60,21 @@ The other cores keep vaapi. The cause is T-265's, next.
 - `scripts/video-test.py` - `blackheal_part`: the owner's route up to that Backspace. Each key
   waits for its layout line, its new cores' first frames and their 1 s samples. After space and the
   Backspace, every playing cell must show lit on screen within 6 s.
+
+## The owner's test (H-141)
+The owner ran h141.sh twice on the installed 0.6.98.
+- Run 1 reproduced H-139's black: v8 alone on page 2 after `-`, then page 1's first video after
+  Backspace. Both showed their video again within 1-2 s. These are the two cores that stay black
+  on 0.6.97, and 1-2 s is the heal's timing: two black reads at about 1 s, then software decoding.
+- The rerun's first step deleted run 1's folder (`rm -rf` of ~/tmp/blik_test/h141), so run 1's
+  count of cores switched is lost. The heal on the owner's display rests on that timing, not on
+  a count (POSTMORTEM 2026-11-14; an hNN.sh rerun now keeps each run).
+- Run 2 turned no page (its blik.log: ten cells throughout, no `-`, space or Backspace), so it could
+  not show the black.
+- installed-test's video part FAILed twice in the info part while the box was loaded. One FAIL
+  was the hwdec check: it compared the overlay against `hwdec-current` read once, before the
+  overlay, and that read returned None during the decoder's start. f05df98 reads it with each
+  overlay line. The part alone passed 17/17 before the fix and after it.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a core that reads black twice in a row on a hardware decoder is the decoder's black,
