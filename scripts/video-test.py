@@ -3045,8 +3045,11 @@ def blackheal_part(rig, kb):
     owner's route, h140); blik switches such a core to software decoding. The route's 26 keys on T-209's page
     with libmpv's log (each cell's `-cellN`): each key waits for its new cores' first frames and their 1 s lit
     sample, both events; after the two keys that blacked a core on 0.6.97, every playing cell must show lit on
-    screen within 6 s. On 0.6.97 the cell stays black (FAIL); a box whose cores never go black passes with no
-    switch."""
+    screen within 6 s, and no core switched to software (D-317: the hidden current picture is no longer uploaded
+    in a page turn's frames, the trigger T-286 placed; on 0.6.97 the cell stays black, on 0.6.98 the heal
+    switches it: both FAIL). Then the pictures the collage held back: Right to a2.jpg, Enter shows it full size,
+    lit; Enter back to the page, Left to a1.jpg, Esc closes the collage and the window shows a1, lit (Esc on a
+    full-size cell would close the collage, D-262)."""
     drv = rig.driver_env()
     folder = collage_page("blackheal")
     if folder is None:
@@ -3100,11 +3103,40 @@ def blackheal_part(rig, kb):
                 return bool(playing) and all(v >= 0.85 for v in lit.values())
 
             ok = wait_for(all_lit, 6)
-            check(f"blackheal: after {BLACKHEAL_CHECKS[step]} every playing cell shows lit >= 0.85 within 6 s "
-                  f"(T-285, D-316)", came and ok,
+            check(f"blackheal: after {BLACKHEAL_CHECKS[step]} every playing cell shows lit >= 0.85 within 6 s, no "
+                  f"core switched to software (T-285, D-316, D-317)", came and ok and not b.lines(heal),
                   {"lit": lit, "first frames": came, "switched to software": len(b.lines(heal)),
                    "lines": b.lines(heal)[:2]})
         print(f"  blackheal: cores switched to software decoding {len(b.lines(heal))}", flush=True)
+
+        def picture_lit():
+            x, y, w, h = window_rect(drv, b.proc.pid)
+            return lit_share(pixels(drv, int(x + w * 0.2), int(y + h * 0.2), int(w * 0.6), int(h * 0.6)))
+
+        # D-317: the list's current picture the collage held back goes up when a cell goes full size or the
+        # collage closes; each key waits for its own line, then the window's middle is read until lit
+        for keys, line, name, what in ((["Right", "Return"], "blik: collage full size", "a2.jpg",
+                                        "Enter shows a2.jpg full size"),
+                                       (["Return", "Left", "Escape"], "blik: collage off", "a1.jpg",
+                                        "Enter back to the page, Left, Esc closes the collage onto a1.jpg")):
+            n0 = len(b.out)
+            for k in keys:
+                if not has_focus(drv, b):
+                    raise RuntimeError(f"blackheal: blik not focused - {k} not sent")
+                n1 = len(b.out)
+                kb.tap(k)
+                key_taken(b, n1, 1.5)
+            came = wait_for(lambda: any(x.startswith(line) for x in b.out[n0:]), 3)
+            lit = [0.0]
+
+            def shown():
+                lit[0] = picture_lit()
+                return lit[0] >= 0.5
+
+            ok = wait_for(shown, 5)
+            showing = [x[:90] for x in b.out[n0:] if x.startswith("blik: showing ") and name in x]
+            check(f"blackheal: {what}, the window's middle lit >= 0.5 within 5 s (D-317)", came and ok,
+                  {"line": came, "lit": lit[0], "showing": showing[:1]})
     finally:
         b.stop()
         (SCRATCH / "blackheal-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines, beside the logs

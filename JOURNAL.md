@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0337 | 2026-11-14 | T-286, D-317: while the collage covers the window, the list's current picture is not uploaded (it goes up at close or full size); the heal stays as the net; blackheal needs 0 cores switched | (this) | D-317, DESIGN 16 |
 | 0336 | 2026-11-14 | T-286: T-285's black placed in blik's build: no core goes black without the texture upload of the window's current picture while the collage is open (2 of 2 lit, against 3 FAILs: heal off, preload, no vo first); the mechanism and the fix are the owner's ruling | (this) | T-286 |
 | 0335 | 2026-11-14 | T-286, spike S34 FAIL: blik's collage cell open / close order alone, outside blik, blacks no core (27 of 27 lit); the next step bisects from blik's side | (this) | spikes/vaapi_black, T-286 |
 | 0334 | 2026-11-14 | T-285: libmpv's VA-API decoder gives black frames in the first core started after a close (h140 on the owner's display, the owner's route headless 10 of 10); order, delay and vaapi-copy FAIL; a core that reads black twice on a hardware decoder switches to software for its life (D-316), `blackheal` FAILs on 0.6.97 and PASSes | 918c7ba, f8fca9a, f05df98, 61dd490 | DESIGN 16, D-316 |
