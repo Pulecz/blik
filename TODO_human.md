@@ -37,6 +37,14 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-147** (2026-11-14, T-316) Test 0.6.104: a HEIF file whose tile grid says 0 wide (made
+  by blik's fuzzer) no longer panics. 0.6.103 printed a Rust panic and "the decoder crashed
+  on it"; 0.6.104 lets libheif refuse it ("Image reference cycle"). No window opens: the
+  script converts the 1326-byte test file in its own folders and counts the lines.
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.104-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h147.sh`: it runs by itself in
+     about a second and prints CHECK ok or CHECK FAIL.
+  Report back: "h147 done" (the session reads h147.log).
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
