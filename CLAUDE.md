@@ -390,7 +390,12 @@ placed it in libmpv's VA-API decoder (the first core started after a close; vaap
 reads black twice on a hardware decoder decodes in software (T-285, D-316, journal 0334, `PARTS=blackheal`)
 = 0.6.98 TAGGED (B-78: software costs 1.4-1.5 cores for six cells); H-141 passed: run 1 reproduced
 it, both cores back within 1-2 s (its logs lost to the rerun, POSTMORTEM 2026-11-14); its cause is
-T-286, spike S34, next (split from T-265).
+T-286, spike S34, next (split from T-265). S34 FAIL (journal 0335): blik's open / close order alone
+blacks no core outside blik; an experiment build placed the trigger, the hidden current picture's
+upload in a page turn's frames (T-286, journal 0336); D-317 skips that upload while the collage
+covers the window, the heal stays as the net (journal 0337; why an upload blacks a core is T-287)
+= 0.6.99 TAGGED (H-142: no black, 0 cores switched; the collage parts now follow main.rs, the
+collage suite's pick is T-288).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

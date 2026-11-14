@@ -37,14 +37,6 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-142** (2026-11-14, T-286, D-317) blik 0.6.99: no black collage cell after a page turn.
-  0.6.99 no longer uploads the hidden current picture while the collage covers the window; the
-  heal of 0.6.98 stays as the net. Each run keeps its own folder, so run it as often as you like.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.99-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h142.sh`: w, Right nine times, -,
-     Backspace, space, Backspace, then - and + a few times; watch for any black or blocky cell;
-     q, then answer its questions.
-  Report back: "done", and whether any cell went black.
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

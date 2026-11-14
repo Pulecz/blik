@@ -49,6 +49,16 @@ frame, so the first frame after the collage closes uploads the picture as before
   black after `-` (h141 run 1, v8 current) has another trigger. Then the heal still switches that
   core, and h142's count shows it. **DESIGN bet:** D-316, D-317.
 
+## The release and the owner's test (0.6.99, 2026-11-14)
+- installed-test on the package's binary: video 284 / 284, chrome 33 / 33, collage 58 / 58 and
+  1 / 1, dialog 31 / 31 (134 s of 220 s). The pick first skipped blackheal, collagevideo and
+  collageload, though the fix is in main.rs: their areas now name main.rs (1c57aa3); the
+  collage suite was forced with `SUITES`, its own pick is T-288.
+- H-142 run 1: no cell went black or blocky; 14 cells started, 14 first frames, 53 lit samples
+  with 0 black, 0 cores switched to software. The play overlapped the suite's start, so the GPU
+  carried the headless rig's videos too.
+- `/usr/bin/blik` is the package's binary (sha256 aefecf23...); tagged v0.6.99 (41c6718).
+
 ## How to verify
 - `PARTS=blackheal just video-test`: on 0.6.98 (`BLIK=/usr/bin/blik`) the Backspace check FAILs
   with 1 core switched; on the fix every check PASSes with 0 switched.
