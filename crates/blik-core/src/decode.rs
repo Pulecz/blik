@@ -361,7 +361,7 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
         };
     }
     match backend_for(ext, bytes) {
-        Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
+        Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes, max_mb)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes, max_mb)?)),
         Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes, max_mb)?)),
         Backend::Image => {
@@ -454,11 +454,34 @@ fn webp_is_animated(bytes: &[u8]) -> bool {
 /// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
 mod svg {
     use super::{DecodeError, DecodedImage};
+    use resvg::usvg::{ImageHrefResolver, Options};
 
     const MAX_SIDE: f32 = 4096.0;
 
-    pub fn decode_svg(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
-        let opt = resvg::usvg::Options::default();
+    /// usvg's options for a picture blik shows (T-300): an SVG reads no outside file, as a browser
+    /// shows an SVG in an `<img>`, and an embedded picture is held to blik's decode ceiling (D-202)
+    /// before resvg decodes it. usvg's defaults read any path an `<image>` names, whole.
+    pub(super) fn options(max_mb: usize) -> Options<'static> {
+        let embedded = ImageHrefResolver::default_data_resolver();
+        Options {
+            image_href_resolver: ImageHrefResolver {
+                resolve_data: Box::new(move |mime, data, opts| {
+                    match super::header_size(&data) {
+                        Some((w, h)) => super::check_size(w, h, max_mb).ok()?,
+                        // an SVG inside draws at its element's size and holds no images (usvg's rule)
+                        None if super::is_vector(None, &data) => {}
+                        None => return None,
+                    }
+                    embedded(mime, data, opts)
+                }),
+                resolve_string: Box::new(|_, _| None),
+            },
+            ..Options::default()
+        }
+    }
+
+    pub fn decode_svg(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+        let opt = options(max_mb);
         let tree = resvg::usvg::Tree::from_data(bytes, &opt)
             .map_err(|e| DecodeError::Format(format!("svg: {e}")))?;
         let size = tree.size();
@@ -875,6 +898,70 @@ mod tests {
                 .contains("3 frames of 512 x 512 need more than 2 MB"),
             "{e}"
         );
+    }
+
+    /// A red PNG of `w` x `h` and its `data:` form.
+    fn red_png(w: u32, h: u32) -> (Vec<u8>, String) {
+        let img = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 255]));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let url = format!("data:image/png;base64,{}", base64(&png));
+        (png, url)
+    }
+
+    fn base64(b: &[u8]) -> String {
+        const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for c in b.chunks(3) {
+            let n = u32::from(c[0]) << 16
+                | u32::from(*c.get(1).unwrap_or(&0)) << 8
+                | u32::from(*c.get(2).unwrap_or(&0));
+            for i in 0..4 {
+                out.push(if i <= c.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+
+    fn svg_with_image(href: &str) -> Vec<u8> {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32"><image width="32" height="32" xlink:href="{href}"/></svg>"#
+        )
+        .into_bytes()
+    }
+
+    fn has_red(img: &DecodedImage) -> bool {
+        img.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[0] > 200 && p[1] < 50 && p[3] > 200)
+    }
+
+    #[test]
+    fn an_svg_reads_no_outside_file() {
+        let dir = std::env::temp_dir().join(format!("blik-svg-href-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("red.png");
+        std::fs::write(&png, red_png(32, 32).0).unwrap();
+        let img = svg::decode_svg(&svg_with_image(png.to_str().unwrap()), 256).unwrap();
+        crate::testutil::remove_tree(&dir);
+        assert_eq!((img.width, img.height), (32, 32));
+        assert!(!has_red(&img), "the SVG drew a file from outside");
+    }
+
+    #[test]
+    fn an_svgs_embedded_picture_is_held_to_the_ceiling() {
+        // 640 x 480 x 4 = 1.17 MB: over a 1 MB ceiling, under 2 MB
+        let (_, url) = red_png(640, 480);
+        let svg = svg_with_image(&url);
+        assert!(!has_red(&svg::decode_svg(&svg, 1).unwrap()));
+        assert!(has_red(&svg::decode_svg(&svg, 2).unwrap()));
     }
 
     /// T-299: the fuzzer's 13-byte VP8L stream in a RIFF container. The image crate's parser reads

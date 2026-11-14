@@ -134,9 +134,19 @@ fn check_kind(kind: Kind, ext: Option<&str>, bytes: &[u8]) -> Verdict {
 
 #[cfg(feature = "turbo")]
 fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
+    jpeg_decode_within(bytes, crate::decode::max_mb())
+}
+
+/// [`jpeg_decode`] under `max_mb`: the size libjpeg-turbo reads from the header is held to blik's
+/// decode ceiling (D-202) before the buffer exists (T-301, the class of T-299).
+#[cfg(feature = "turbo")]
+fn jpeg_decode_within(bytes: &[u8], max_mb: usize) -> Result<(), String> {
     // A libjpeg warning (premature end, corrupt data) is an error at this API (S12 finding 1).
     let mut d = turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
     let h = d.read_header(bytes).map_err(|e| e.to_string())?;
+    let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
+    crate::decode::check_size(side(h.width)?, side(h.height)?, max_mb)
+        .map_err(|e| e.to_string())?;
     let mut px = vec![0u8; h.width * h.height * 3];
     d.decompress(
         bytes,
@@ -703,6 +713,23 @@ mod tests {
 
     fn cut(b: &[u8], pct: usize) -> Vec<u8> {
         b[..b.len() * pct / 100].to_vec()
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn the_jpeg_check_is_held_to_the_ceiling() {
+        let s = Settings {
+            quality: 85,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        // 640 x 480 x 4 = 1.17 MB: over a 1 MB ceiling, under 2 MB
+        let b = encode(&photo(640, 480), Format::Jpeg, s, None)
+            .unwrap()
+            .bytes;
+        let e = jpeg_decode_within(&b, 1).unwrap_err();
+        assert!(e.contains("over the 1 MB limit"), "{e}");
+        assert_eq!(jpeg_decode_within(&b, 2), Ok(()));
     }
 
     #[test]

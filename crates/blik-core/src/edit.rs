@@ -697,12 +697,25 @@ mod jpeg {
         net: Orient,
         quality: u8,
     ) -> Result<Vec<u8>, String> {
+        reencode_bytes_within(bytes, net, quality, crate::decode::max_mb())
+    }
+
+    /// [`reencode_bytes`] under `max_mb`: the size libjpeg-turbo reads from the header is held to
+    /// blik's decode ceiling (D-202) before the pixel buffer exists (T-301, the class of T-299).
+    pub(super) fn reencode_bytes_within(
+        bytes: &[u8],
+        net: Orient,
+        quality: u8,
+        max_mb: usize,
+    ) -> Result<Vec<u8>, String> {
         let mut decompressor =
             turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
         let header = decompressor
             .read_header(bytes)
             .map_err(|e| format!("read JPEG header: {e}"))?;
         let (w, h) = (header.width, header.height);
+        let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
+        crate::decode::check_size(side(w)?, side(h)?, max_mb).map_err(|e| e.to_string())?;
         let mut pixels = vec![0u8; w * h * 3];
         decompressor
             .decompress(
@@ -1352,6 +1365,15 @@ mod tests {
             compressor.set_subsamp(subsamp).unwrap();
             compressor.set_quality(90).unwrap();
             compressor.compress_to_vec(image).unwrap()
+        }
+
+        #[test]
+        fn the_lossy_fallback_is_held_to_the_ceiling() {
+            // 640 x 480 x 4 = 1.17 MB: over a 1 MB ceiling, under 2 MB
+            let b = synth_jpeg(640, 480, turbojpeg::Subsamp::Sub2x2);
+            let e = jpeg::reencode_bytes_within(&b, Orient::IDENTITY, 90, 1).unwrap_err();
+            assert!(e.contains("over the 1 MB limit"), "{e}");
+            assert!(jpeg::reencode_bytes_within(&b, Orient::IDENTITY, 90, 2).is_ok());
         }
 
         /// Wrap `jpeg` with a minimal little-endian Exif APP1 whose IFD0 carries Orientation=`orient`.

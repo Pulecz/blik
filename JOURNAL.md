@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0351 | 2026-11-14 | T-300 an SVG reads no outside file and its embedded pictures are held to the ceiling (a 160-byte SVG ran `blik check` into a 512 MB cap); T-301 `blik check`'s JPEG decode and the lossy rotate under the ceiling | (this) | D-320, D-202, D-171 |
 | 0350 | 2026-11-14 | T-067 part 3, the cull loop measured (B-80): bench.py `--cull`; blik moves the file 25 ms after the key and shows the next picture at 27 ms, headless | (this) | D-131, D-107 |
 | 0349 | 2026-11-14 | T-299 libjpeg-turbo and libwebp under blik's ceiling at their own allocation: the fuzzer's 23 KB JPEG asked 13 GB, a 34-byte WebP read 16142 x 0 by the image crate and 16142 x 16384 by libwebp | (this) | D-202, D-171 |
 | 0348 | 2026-11-14 | T-291 libjpeg-turbo's fast DCT measured (B-79): 0.8-1.6 % faster, pixels up to 10-19 levels off; keep the accurate one (the owner's ruling) | (this) | D-162 |
