@@ -46,6 +46,24 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - T-295's fuzz reruns loaded the owner's PC unasked, the fan loud (short)
+- What failed: the fuzz targets' 900 s reruns (real and planted) ran as six and more
+  libFuzzer processes at once on this PC while the owner was at it; the fan spun up loudly.
+- Caught by: the owner: "how much longer are these PROCESSES GOING TO RUN FOR?", "I
+  NEVER APPROVED THIS CPU DEMANDING [THING]!", "why didn't you ran this processes in series
+  with nice?"
+- Cause: the plan's "15 min per target" was read as approval of the CPU load too; no step
+  named the load (cores x minutes) or its box, and the runs were not announced before they
+  started. `nice` alone would not have helped: on an otherwise idle box niced work still
+  takes every core.
+- Fix: no code; the owner let the running ones finish, then ruled the rest ("Parallel, I am
+  not at the pc, use it", desktop free); the session's memory now says a run of several
+  CPU-bound processes is announced with its cores and minutes and asked first when the owner
+  is at the PC.
+- Lesson: approval of a task is not approval of its load; a step that holds many cores for
+  minutes says so in its plan line (cores x minutes, the box) and waits for the owner's word
+  on this PC, or goes to the fleet.
+
 ## 2026-11-14 - 0.6.40 .. 0.6.100 shipped crates with known security advisories (short)
 - What failed: rustls 0.23.45, rustls-webpki 0.103.15, webpki-root-certs 1.0.9 and wasmtime 49.0.2 carried
   RustSec advisories published 2026-10-14 .. 2026-10-20; every release from 0.6.40 to 0.6.100 had some.
