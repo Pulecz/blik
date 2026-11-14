@@ -429,8 +429,8 @@ editing to these.
 ## Licences and code reuse (D-159, T-089)
 Read from each clone in reference/, not from a package description. Under D-159, "copy"
 means the code may be copied with its notices; "per case" means only with the owner's yes,
-because it would make blik GPL-3.0-only. Started 2026-10-13 (T-089 slice 1); the other
-clones in reference/ are pending, and T-089 adds a row as it reads each.
+because it would make blik GPL-3.0-only. T-089 slice 1 (2026-10-13) and slice 2
+(2026-11-14): every viewer of T-089's round 2 has its row; a program read later adds one.
 
 | program | licence, from its source | evidence | reuse |
 |---|---|---|---|
@@ -440,12 +440,20 @@ clones in reference/ are pending, and T-089 adds a row as it reads each.
 | qView | GPL-3.0, no "or later" grant | LICENSE; no header in src/, nothing in the README | per case |
 | Loupe | GPL-3.0-or-later | Cargo.toml; SPDX in 49 files | copy |
 | glycin | MPL-2.0 OR LGPL-2.1-or-later | Cargo.toml; LICENSE-MPL-2.0, LICENSE-LGPL-2.1 | copy |
-| Geeqie | GPL-2.0-or-later | SPDX in 15 files | copy |
+| Geeqie | GPL-2.0-or-later | SPDX in 60 files of src/ (284c855) | copy |
+| gThumb | GPL-2.0-or-later | meson.build:4 `'GPL2+'`; src/lib/jpeg/jmemorydest.c:10-11 | copy |
+| nsxiv | GPL-2.0-or-later | main.c:6-9 | copy |
+| swiv | GPL-2.0-or-later | main.c:8-10 | copy |
+| vimiv-qt | GPL-3.0-or-later | vimiv/version.py:95-98 | copy |
+| mcomix | GPL-2.0-or-later | mcomix/__main__.py:4-8 | copy |
+| YACReader | GPL-3.0, no "or later" grant | README.md:14-16; COPYING.txt the GPL-3.0 text | per case |
 | emulsion, oculante, oxipng | MIT | Cargo.toml | copy |
 | feh | MIT-style | COPYING:4 | copy |
 | imv | MIT-style | LICENSE:3 | copy |
 | shufti | BSD-2-Clause | LICENSE:1 | copy |
 | Qt image plugins (qView's WebP / JPEG) | GPL-3.0-only / LGPL-3.0-only | `pacman -Qi qt6-imageformats` | LGPL parts copy |
+| IrfanView | proprietary (Irfan Skiljan) | irfanview.com, "Freeware for non-commercial use" | behaviour only |
+| XnView MP | proprietary (XnSoft) | xnview.com/en/xnviewmp/#license | behaviour only |
 
 D-159's own list stays the rule for programs without a clone here: proprietary viewers are
 behaviour only, AGPL is per case, unrar never.

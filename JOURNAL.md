@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0343 | 2026-11-14 | T-089 slice 2: viewer research round 2 for sixteen viewers (fourteen clones, two vendors' pages); SURVEY's licence table complete; T-291 the fast DCT; D-236 checked against four readers, stands | (this) | D-159, D-236 |
 | 0342 | 2026-11-14 | T-287: S34 with the picture's upload (arms E, F) stays lit on testpc and desktop, 297 core opens; the upload alone blacks nothing outside blik, the bisect moves into blik (T-290); no 0.6.101 | (this) | D-316, D-317 |
 | 0341 | 2026-11-14 | The hunt on testpc: T-280 / T-282 / T-284 not reproduced in 10 full video suite runs (2 rigs); T-254's overlay check FAILed 4 of 10 on a stale paused frame, T-289 waits for two equal grabs | (this) | D-290, D-294 |
 | 0340 | 2026-11-14 | T-288: the plugin, ipc, compare and collage suites also run when a changed main.rs item names their word (rule B by item); v0.6.98..v0.6.99 picks collage and plugin | (this) | D-258, D-289 |

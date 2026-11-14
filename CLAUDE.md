@@ -402,7 +402,8 @@ journal 0338; its SIGSEGV not reproduced in 90 runs, waits on the next), eframe'
 waits on its next FAIL; T-254's overlay check read a stale paused frame, 4 of 10 (T-289 done).
 T-287 (journal 0342): S34 with the picture's upload stays lit on testpc and desktop, so the upload
 alone blacks nothing outside blik; the bisect moves into blik's experiment build (T-290, parked by
-the owner); no 0.6.101. Next: T-089 slice 2, the viewers' code read for round 2.
+the owner); no 0.6.101. T-089 done (journal 0343): round 2 read the other sixteen viewers,
+SURVEY's licence table complete, one task (T-291, the fast DCT measured); D-236 stands.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

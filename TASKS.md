@@ -104,7 +104,7 @@ T-192 (done 0250, B-64) -> the video line T-193 -> T-128 -> T-194 -> T-171 (done
 T-195 (D-247) -> T-197; B-60 / B-61 filed (journal 0258): T-187 (D-250, upstream), T-198 (B-65 asked)
 -> B-65 filed (journal 0260, T-198 done, T-201 after T-164);
 a media library organizer's asks (journal 0260): T-202 (done 0261), T-203 (done 0262) = 0.6.72 -> T-164 (done 0263) -> T-204, T-201;
-T-089 alongside; then the plugin line (Plugins), then "Before 1.0".
+T-089 alongside (done 0343); then the plugin line (Plugins), then "Before 1.0".
 Waiting: T-132 (Arch's mpv after 0.41), T-144 (parked, D-205).
 The rulings behind the order: D-158, D-166, D-177, D-179, D-196, D-205, D-207 (superseded by
 D-213), D-210, D-211, D-212, D-213, D-233, D-234; how it grew is in git and the journals. Each category lists
@@ -326,7 +326,7 @@ T-113, so its slot is UNVERIFIED.
 ## Research (D-159, D-166)
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
-| T-089 | open (slice 1 of 2026-10-13 finished: swayimg, qView, the SURVEY licence table started; pqiv and nomacs are GPL-3.0-or-later) | L | Viewer research, round 2: read the code (D-159) | D-159, owner 2026-10-13 ("we must redo research of every image viewer") | Every RESEARCH_<viewer>.md re-done: the exact licence from its source, the code read where D-159 allows (behaviour only for XnView MP and IrfanView), and the techniques of this round: big JPEG (scaled decode, progressive display), JPEG XL and WebP decoders, tall images and tiles, archives, first paint. done when: each file's `Last verified` and `Changelog` updated, a SURVEY.md table of licences and what may be copied, findings filed as tasks |
+| T-089 | done 0343 (2026-11-14: slice 2 read the other sixteen viewers, fourteen from their clones, IrfanView and XnView MP from their pages; SURVEY's licence table complete; one task, T-291) | L | Viewer research, round 2: read the code (D-159) | D-159, owner 2026-10-13 ("we must redo research of every image viewer") | Every RESEARCH_<viewer>.md re-done: the exact licence from its source, the code read where D-159 allows (behaviour only for XnView MP and IrfanView), and the techniques of this round: big JPEG (scaled decode, progressive display), JPEG XL and WebP decoders, tall images and tiles, archives, first paint. done when: each file's `Last verified` and `Changelog` updated, a SURVEY.md table of licences and what may be copied, findings filed as tasks |
 
 ## Plugins (D-160, D-163, D-196)
 Split out of "Next, in order" by the owner, 2026-10-24 (D-196). The order the line had (D-158, D-166):

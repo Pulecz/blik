@@ -276,7 +276,9 @@ Source: reference/geeqie/ (HEAD 284c855, 2026-11-13). Licence GPL-2.0-or-later: 
 - **JPEG through libjpeg, scaled to the asked size** [src/image-load-jpeg.cc:340-352]: the loader
   reports the size (`size_prepared_cb`), then picks the largest `scale_denom` of 2, 4, 8 whose
   output is still at least the requested width and height (`jpeg_calc_output_dimensions` in a
-  loop). The same move as blik's scaled first paint (D-162), from libjpeg's own scaled IDCT.
+  loop). Only thumbnails and the pan view ask a size [src/thumb.cc:269,
+  src/thumb-standard.cc:649-653, src/pan-view/pan-view.cc:253]; the main view asks none, so
+  the shown picture decodes at full size. blik's first paint is scaled (D-162).
 - **Rows as they decode** [image-load-jpeg.cc:424, :429 `area_updated_cb` per scanline batch]:
   the picture draws top to bottom while it decodes. A progressive JPEG gets a buffer of the full
   picture for its passes (:360-361 `progressive_working_bytes`), but no pass-by-pass display.
