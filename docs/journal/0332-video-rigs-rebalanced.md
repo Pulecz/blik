@@ -155,15 +155,19 @@ frame lines, the cores' passes, `blik: why:`), T-241 waiting:
   10 s waits were also the video suite's 140-145 s against 131-135 s.
 
 ## The budgets
-D-314: after three green runs in a row, each suite's longest + 25 %, rounded up; desktop's video
-150 s (D-300's 160 s ends). testpc's rows from its green runs above: video 309, plugin 59 (41 s
-beside the others + 6 s alone), ipc 45, compare 17, collage 39 (25 + 6), chrome 19, dialog 38,
-lanes 128 (before: 282, 100, 45, 17, 42, 19, 38, 261).
+D-314: after three green runs in a row, each suite's longest + 25 %, rounded up; desktop's
+video 150 s (D-300's 160 s ends). testpc's rows from its green runs above: video 309, plugin
+59 (41 s beside the others + 6 s alone), ipc 45, compare 17, collage 39 (25 + 6), chrome 19,
+dialog 38, lanes 128 (before: 282, 100, 45, 17, 42, 19, 38, 261).
 
-desktop's rows wait: its video suite took 131-138 s in green runs (140-145 s with a FAIL's
-waits), its lanes 55 s, but no three runs in a row were green; T-279 alone FAILs about two in
-five loaded runs. Its rows come after the owner rules T-279 (the interop off, the FAIL as known,
-or the wait for T-265).
+desktop's rows after the owner's ruling on T-279 (D-315: its exact signature KNOWN, counted
+as green; T-265 next): three full runs in a row green on the 0.6.97 package's binary, q3-q5
+of 2026-11-14 04:07-04:17 (q1-q2 refused by the load check, the box's AUR build ending):
+video 137 / 133 / 134 s, lanes 55 / 56 / 56 s, 189-193 s in all; no KNOWN came in them. The
+rows: video 150 (D-290's, D-300's 160 s ends; 13 s over the longest run), plugin 47 (33 + 4
+alone), ipc 39, compare 13, collage 37 (23 + 6), chrome 19, dialog 40, lanes 70 (before:
+160, 80, 38, 13, 40, 18, 40, 229). The release's suites on desktop: 323 s on 0.6.96's run,
+193 s now.
 
 ## Concepts explained
 - **Weights for a split are measurements, not constants.** The longest-first split is only as

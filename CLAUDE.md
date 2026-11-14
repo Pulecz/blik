@@ -380,10 +380,11 @@ alone after): plugin- and chrome-test merges (T-273, journal 0328), the overlaps
 (T-276, journal 0331: 152 -> 55 s), the video rigs rebalanced and tiles split (journal 0332:
 323 -> 191 s on desktop, testpc's budgets set); a collage cell keeps its still until its core drew
 (T-277, journal 0333) = 0.6.97 (H-139 open). The view tile check's race (T-278, journal 0332);
-desktop's three green runs wait on T-279: libmpv's vaapi GL interop draws a full-size video black
-with the GPU loaded by other videos (16 FAILs in 42 runs, without the interop 0 in 28; journal 0332;
-the owner's ruling), T-280, T-282 (a tile black for 1 s), T-284 (clipzoom's Alt+BS); T-281 the
-check's race; T-283 a SIGSEGV at q under vaapi-copy.
+T-279: libmpv's vaapi GL interop draws a full-size video black with the GPU loaded by other videos
+(16 FAILs in 42 runs, without the interop 0 in 28; journal 0332); its exact signature KNOWN in the
+suite, T-265 next (D-315). T-241 done: three green desktop runs, its budgets set (video 150 s, D-300
+ends; the release's suites 323 -> 193 s). Open from the runs: T-280, T-282 (a tile black for 1 s),
+T-283 (a SIGSEGV at q under vaapi-copy), T-284 (clipzoom's Alt+BS); T-281 the check's race.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
