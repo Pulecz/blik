@@ -398,7 +398,8 @@ covers the window, the heal stays as the net (journal 0337; why an upload blacks
 collage suite's pick is T-288). The S batch: q closes the collage's cores before the exit (T-283,
 journal 0338; its SIGSEGV not reproduced in 90 runs, waits on the next), eframe's dithering off
 (T-245, D-318, journal 0339), the area suites follow main.rs's items (T-288, journal 0340)
-= 0.6.100 TAGGED (H-143); the hunt for T-280 / T-282 / T-284 on testpc.
+= 0.6.100 TAGGED (H-143). The hunt on testpc (journal 0341): T-280 / T-282 / T-284 0 of 10 full runs, each
+waits on its next FAIL; T-254's overlay check read a stale paused frame, 4 of 10 (T-289 done).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

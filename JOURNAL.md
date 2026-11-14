@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0341 | 2026-11-14 | The hunt on testpc: T-280 / T-282 / T-284 not reproduced in 10 full video suite runs (2 rigs); T-254's overlay check FAILed 4 of 10 on a stale paused frame, T-289 waits for two equal grabs | (this) | D-290, D-294 |
 | 0340 | 2026-11-14 | T-288: the plugin, ipc, compare and collage suites also run when a changed main.rs item names their word (rule B by item); v0.6.98..v0.6.99 picks collage and plugin | (this) | D-258, D-289 |
 | 0339 | 2026-11-14 | T-245, D-318: eframe's dithering off; an exact level never moved, in-between values now round to nearest at every place; clipsync's HDR pair byte-identical, chrome-test's 100 % picture byte for byte | (this) | D-318 |
 | 0338 | 2026-11-14 | T-283: q with the collage open closes its cores before blik exits (a decode thread still in `vaGetImage` died on SIGSEGV under vaapi-copy); collagevideo counts the six stops | (this) | D-262 |
