@@ -1265,6 +1265,21 @@ mod tests {
         assert!(crate::heif_tiles::decode(&std::fs::read(path).unwrap(), 0).is_err());
     }
 
+    /// T-316: T-295's fuzzer made a grid whose own output size is 0 wide (its picture item still
+    /// says 200 x 130); the tile path cut the empty buffer into bands of 0 bytes and panicked. It is
+    /// left to the whole-picture path, and the open's error is libheif's, not "the decoder crashed".
+    #[cfg(feature = "heif")]
+    #[test]
+    fn a_grid_zero_wide_is_not_tiled() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata/fuzz-grid-zero-width.heic");
+        let bytes = std::fs::read(path).unwrap();
+        assert!(crate::heif_tiles::decode(&bytes, 64).unwrap().is_none());
+        if let Err(e) = decode_bytes(Some("heic"), &bytes) {
+            assert!(!e.to_string().contains("crashed"), "{e}");
+        }
+    }
+
     #[cfg(feature = "heif")]
     #[test]
     fn avif_yuv444_alpha_decodes() {

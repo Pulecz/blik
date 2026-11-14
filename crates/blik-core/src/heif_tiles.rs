@@ -179,9 +179,15 @@ impl<'a> Opened<'a> {
         let covers = u64::from(t.num_columns) * u64::from(t.tile_width) >= u64::from(t.image_width)
             && u64::from(t.num_rows) * u64::from(t.tile_height) >= u64::from(t.image_height);
         let plain = t.number_of_extra_dimensions == 0 && t.top_offset == 0 && t.left_offset == 0;
-        // more than one tile, and few enough to count in a u32 (a grid holds at most 256 x 256)
+        // more than one tile, and few enough to count in a u32 (a grid holds at most 256 x 256);
+        // a grid whose own size is 0 wide or high is no picture to cut in bands (T-316: the bands of
+        // 0 bytes panicked), so the whole-picture path answers for it
         let tiles = u64::from(t.num_columns) * u64::from(t.num_rows);
-        let tiled = (2..=1 << 20).contains(&tiles) && t.tile_width > 0 && t.tile_height > 0;
+        let tiled = (2..=1 << 20).contains(&tiles)
+            && t.tile_width > 0
+            && t.tile_height > 0
+            && t.image_width > 0
+            && t.image_height > 0;
         Ok((covers && plain && tiled).then_some(t))
     }
 
