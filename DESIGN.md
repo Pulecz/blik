@@ -3533,3 +3533,27 @@ Against:
 - 3 to 4 working days plus two spikes, after the release;
 - the shipped libmpv compare (D-296's barrier, S31's outcome) stays until the switch and is then
   deleted, its work lost.
+
+## 33. The cull loop measured (T-067 part 3; D-131)
+What a culling session waits for, per picture: the key, the file leaving the folder, the next
+picture on screen. bench.py's `--cull` times both ends of one cull on a viewer's own move key.
+- **The run.** A warm run (run 1 on) starts the viewer on picture 1 with a config the driver
+  writes: the viewer's seed config plus its `cull_config` from viewers.toml, its target an empty
+  folder under the bench's scratch (the same filesystem as the copies, so the move is a rename,
+  as a cull into a sibling folder is). blik's: `[cull] arm_on_start = true` (the digits move
+  without `c` first) and `[targets] 1`. After the dwell and the focus guard the driver taps the
+  cull key.
+- **The numbers.** `cull_moved_ms`: key -> the source name gone and the target name present (both
+  polled every ms; what a file manager or a second viewer sees). `cull_t_image`: key -> the next
+  picture's content on screen (the probe, as `next_t_image`). `cull_cpu_ms`: the viewer's CPU
+  time over the same span.
+- **The sandbox.** The driver moves the file back right after the measurement, before the
+  integrity check; a file the viewer moved elsewhere, or did not move, is drift and the set is
+  rebuilt (the existing check).
+- **Other viewers.** A viewer joins with a `cull_cmd` / `cull_key` / `cull_config` of its own:
+  swayimg's `exec` binding (`mv` then `skip_file`) and the GUI viewers' copy / move-to-folder
+  actions are candidates, each read first (UNVERIFIED which of them move without a dialog).
+Against: the run measures a rename on one filesystem; a cull to another disk is a copy whose time
+is the disk's, not the viewer's. One cull a run, so a held cull key (a run of moves) is not
+measured. The headless rig's numbers stand in for blik's timers, never screen times
+(bench_kit:D-040).

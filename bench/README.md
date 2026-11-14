@@ -121,12 +121,21 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
   17-point LUT, on the fit copy and after one `=` (the full decode): `lut_fit_ms` / `lut_zoom_ms` key ->
   the inverted picture on screen, and blik's own `lut` stamps of that press (`..._stamp1_ms`,
   `..._stamp2_ms` when the full decode lands later and gets the LUT again).
+- `--cull` (T-067 part 3, DESIGN 33; viewers with a `cull_cmd` in viewers.toml: blik): on every warm
+  run the viewer starts with a config of the driver's (the seed's plus `cull_config`: blik's `[cull]
+  arm_on_start = true` and `[targets] 1` = an empty folder under the scratch, on its filesystem, so
+  the move is a rename) and the cull key (`1`) is pressed on picture 1: `cull_moved_ms` key -> the
+  file gone from the folder and in the target (the driver polls both names every ms),
+  `cull_t_image` key -> the next picture on screen (the probe), `cull_cpu_ms`. The driver moves
+  the file back at once, before the sandbox's integrity check. A run of its own: never with
+  `--next` or `--riffle` (picture 1 leaves the folder).
 
 ## Safety
 - A probe grab that times out (grim gave no frame within 2 s) is tried once more after 1 s; a second
   timeout ends only that run, recorded as one `open_t_map` row with valid=no and the reason "run
   lost: ...", and the batch goes on (T-174: on z20 one timeout had ended B-46's and B-48's batches).
-- Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
+- Never sends q / Esc / Delete / Enter, and a digit only in a `--cull` run (to a target folder
+  under the scratch the driver wrote into the viewer's config); every run ends with SIGTERM then SIGKILL to the viewer's
   whole process group (each viewer starts in its own session, so wrappers such as `/usr/bin/imv` and forked
   helpers die with it); then stragglers PROVEN ours - every contender's environment carries the batch's
   `BLIK_BENCH_TOKEN`, and only processes whose `/proc/<pid>/environ` holds it are swept. NEVER by name

@@ -14,6 +14,9 @@
 # seed_into  "data" = bench/seed/<viewer>/ goes into the private XDG_DATA_HOME (oculante keeps config.json
 #            there); default = XDG_CONFIG_HOME.
 # note       what is unequal about this viewer (printed into the CSV note + BENCHMARKS.md per-viewer notes).
+# cull_cmd   argv template of a `--cull` run (T-067 part 3, DESIGN 33): {cull_config} is a config file the driver
+#            writes (the seed's config plus `cull_config`, {cull_dir} = the run's target folder, on the scratch's
+#            filesystem); cull_key = the key that moves the picture on screen there. Omit = not culled.
 #
 # Never put a quit / delete key here. The driver ends every run with SIGTERM.
 
@@ -24,6 +27,10 @@ next_key = "Right"
 panel_key = "t"
 bin = "blik"
 pkg = "self"
+# T-067 part 3: the digit 1 moves the picture on screen to target 1, armed from the start (no `c` first)
+cull_cmd = ["{blik}", "--verbose", "--config", "{cull_config}", "{file}"]
+cull_key = "1"
+cull_config = "[cull]\narm_on_start = true\n[targets]\n1 = \"{cull_dir}\"\n"
 note = "default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived) plus the seed's `[ui] chrome = \"minimal\"` (no bars, no first-run question; T-062) and `[view] strip_detect = false` (a strip fits whole, as in every other viewer; journal 0203); prints an internal first-paint stamp the probe is validated against"
 
 [swayimg]

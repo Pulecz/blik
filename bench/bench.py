@@ -15,6 +15,8 @@ What it measures, from OUTSIDE the viewer (so every contender is measured the sa
             dropped, gaps, settle after key up, memory growth (T-146, DESIGN 23)
   lut       (opt-in, blik only, the kit's rig) shift+l with an inverting LUT -> the changed picture on
             screen, on the fit copy and once zoomed in, beside blik's own `lut` stamp (T-167)
+  cull      (opt-in, viewers with a cull_cmd) the cull key -> the file gone from the folder, and -> the
+            next picture on screen; the driver moves the file back (T-067 part 3, DESIGN 33)
 
 The probe is `grim` sampling one small off-centre region of the output in a loop (a sample every
 ~10-25 ms on this rig). Detection times are the mid-point of the grim call that saw the change; the
@@ -354,12 +356,14 @@ class Viewer:
         r = sh(["pacman", "-Q", self.spec["pkg"]])
         return r.stdout.strip() if r.returncode == 0 else "?"
 
-    def argv(self, key, file, dir_, index=1):
-        """{index} = 1-based position of {file} in the name-sorted folder (viewers that start at a NUMBER)."""
+    def argv(self, key, file, dir_, index=1, cull_config=""):
+        """{index} = 1-based position of {file} in the name-sorted folder (viewers that start at a NUMBER);
+        {cull_config} = the config file of a `--cull` run (T-067 part 3)."""
         tmpl = self.spec.get(key)
         if not tmpl:
             return None
-        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_)).replace("{index}", str(index)) for a in tmpl]
+        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_))
+                .replace("{index}", str(index)).replace("{cull_config}", str(cull_config)) for a in tmpl]
 
 
 class Bench:
@@ -956,9 +960,12 @@ class Bench:
         finally:
             self.live = None
 
-    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False):
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False, cull=False):
         file, dir_ = self.file1, self.img_dir
-        argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
+        cull = cull and not grid and bool(viewer.spec.get("cull_cmd"))
+        cull_config = self.cull_setup(viewer) if cull else ""
+        argv = viewer.argv("grid_cmd" if grid else ("cull_cmd" if cull else "cmd"), file,
+                           dir_ if not grid else self.gallery_dir, index=self.index1, cull_config=cull_config)
         if self.args.no_net:
             # No network for any contender (bench_kit NO_NET: a user + network namespace with only loopback,
             # every capability dropped; the same pid, so the window is still found by it). XnViewMP 1.11.5
@@ -1140,6 +1147,8 @@ class Bench:
             self.run_lut(viewer, run, proc, add)
         if riffle and not grid:
             self.run_riffle(viewer, run, proc, add)
+        if cull:
+            self.run_cull(viewer, cond, run, proc, gray1, dwell_ms, add)
         durs = self.probe.durs_since(cap_mark)
         if self.args.probe_trace:
             # T-152: the probe's own frame times, to tell a viewer that never drew from a probe that never looked
@@ -1522,6 +1531,63 @@ class Bench:
         log(f"{viewer.name} run {run}: riffle {len(during) / held:.1f}/s, {len(changes)} changes, settle "
             f"{(last_change - t_up) * 1000:.0f} ms, keys {rep}")
 
+    def cull_setup(self, viewer):
+        """T-067 part 3: the run's config file (the viewer's seed config plus its `cull_config`) and an empty
+        target folder on the scratch's own filesystem, so the move is a rename. Returns the config's path."""
+        cull = self.scratch / "cull"
+        target = cull / "target"
+        self.scratch_rmtree(target) if target.exists() else None
+        target.mkdir(parents=True)
+        # the seed the run's XDG config holds (env_for: the viewer's own, a blik entry falls back to blik's)
+        seed = HERE / "seed" / viewer.name
+        if not seed.exists() and viewer.bin == "blik":
+            seed = HERE / "seed" / "blik"
+        seed = seed / viewer.bin / "config.toml"
+        text = seed.read_text() if seed.exists() else ""
+        conf = cull / f"{viewer.name}.toml"
+        conf.write_text(text + "\n# T-067 part 3: the cull run\n" + viewer.spec["cull_config"].replace("{cull_dir}", str(target)))
+        return conf
+
+    def run_cull(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
+        """T-067 part 3 (DESIGN 33): the cull key on the picture on screen; the file gone from the folder (and in
+        the target), then the next picture's content on screen; the file goes back before the sandbox check."""
+        src = self.file1
+        dst = self.scratch / "cull" / "target" / src.name
+        time.sleep(dwell_ms / 1000)
+        if kit_window.focused_pid() != proc.pid:
+            add("cull_t_image", "ms", "", f"dwell={dwell_ms}; focus guard failed")
+            return
+        base = self.grab(self.region)[0]
+        self.probe.clear()
+        before = tree_usage(proc.pid)
+        t_key = time.monotonic()
+        self.trace_keys.append(("cull", t_key))
+        try:
+            self.keys.tap(viewer.spec["cull_key"])
+        except Exception as ex:  # noqa: BLE001
+            add("cull_t_image", "ms", "", f"key injection failed: {ex}")
+            return
+        moved = wait_moved(src, dst, t_key, timeout)
+        add("cull_moved_ms", "ms", "" if moved is None else (moved - t_key) * 1000,
+            f"key {viewer.spec['cull_key']} -> the file gone from the folder and in the target (a rename on one filesystem)"
+            if moved is not None else f"the file did not move within {timeout} s")
+        det = self.detect_image(self.probe, t_key, base, timeout, prev_image=gray1, proc=proc)
+        if det is None:
+            why = f"exited with code {proc.returncode} after the key" if proc.poll() is not None else f"no change within {timeout}s"
+            add("cull_t_image", "ms", "", f"dwell={dwell_ms}; {why}")
+            log(f"{viewer.name} run {run}: the picture after the cull not detected ({why})")
+            self.fail_shot(viewer, cond, run, "cull")
+        else:
+            _, t_img, _gray2, dur_max = det
+            after = tree_usage(proc.pid)
+            add("cull_t_image", "ms", (t_img - t_key) * 1000,
+                f"key {viewer.spec['cull_key']} -> the next picture on screen; probe_period_max={dur_max * 1000:.0f}ms")
+            if before and after:
+                add("cull_cpu_ms", "ms", after[1] - before[1], "CPU time of the tree, key -> next picture on screen; 10 ms steps")
+            log(f"{viewer.name} {cond} run {run}: cull moved {((moved or t_key) - t_key) * 1000:.0f} ms, next on screen "
+                f"{(t_img - t_key) * 1000:.0f} ms")
+        restore_culled(src, dst)
+
     def blik_shown(self):
         """blik's `showing` lines so far (one per picture uploaded first, --verbose) and the last one's place
         in the list ("17/200"), from its stdout file."""
@@ -1701,7 +1767,7 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle or self.args.lut or self.args.riffle:
+                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle or self.args.lut or self.args.riffle or self.args.cull:
                     if self.kit_rig:
                         from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
                         self.keys = VirtualKeyboard(os.environ)  # made before any contender starts
@@ -1731,7 +1797,8 @@ class Bench:
                             do_zoom = self.args.zoom and cond == "warm" and 1 <= run <= self.args.idle_runs
                             do_lut = self.args.lut and cond == "warm" and run >= 1
                             do_riffle = self.args.riffle and cond == "warm" and run >= 1
-                            self.run_open_guarded(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle)
+                            do_cull = self.args.cull and cond == "warm" and run >= 1
+                            self.run_open_guarded(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle, cull=do_cull)
                             fh.flush()
                             if self.probe.error:
                                 raise SystemExit(f"probe died: {self.probe.error}")
@@ -1819,6 +1886,7 @@ def parse():
     ap.add_argument("--zoom", action="store_true", help="on the idle runs, also measure zoom steps for viewers with a zoom_key")
     ap.add_argument("--zoom-steps", type=int, default=10)
     ap.add_argument("--riffle", action="store_true", help="T-146: on every warm run, the next key held 10 s (use --set public-riffle)")
+    ap.add_argument("--cull", action="store_true", help="T-067 part 3 (DESIGN 33): on every warm run, the viewer's cull key moves the picture on screen to a folder (viewers with a cull_cmd: blik); its own runs, never with --next or --riffle")
     ap.add_argument("--lut", action="store_true", help="T-167, blik only, the kit's rig: on every warm run, shift+l with an inverting LUT on the fit copy and zoomed in")
     ap.add_argument("--panel-idle", action="store_true", help="on the idle runs (needs --idle), also sample idle CPU with the side panel open, for viewers with a panel_key (D-049)")
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")
@@ -1860,6 +1928,9 @@ def parse():
             a.runs = 10
         a.next = True
         a.idle = True
+    if a.cull and (a.next or a.riffle):
+        # T-067 part 3: the cull moves picture 1 away, which a next or riffle run of the same open reads
+        ap.error("--cull runs alone: not with --next or --riffle (or --quick)")
     return a
 
 
@@ -1986,6 +2057,43 @@ SHOWING_RE = re.compile(r"^blik: showing .* \((\d+)/(\d+)\) .* decode_ms=([\d.]+
 FRAME_RE = re.compile(r"^blik: frame unix_ms=(\d+) since_ms=([\d.]+) keys=(\d+) repeats=(\d+)$")
 
 
+def wait_moved(src, dst, t0, timeout):
+    """T-067 part 3: the monotonic time at which `src` is gone and `dst` exists (polled every ms), None after
+    `timeout` s from `t0`."""
+    while time.monotonic() - t0 < timeout:
+        if not src.exists() and dst.exists():
+            return time.monotonic()
+        time.sleep(0.001)
+    return None
+
+
+def restore_culled(src, dst):
+    """Put a culled file back where the sandbox expects it (the driver's move, never the viewer's)."""
+    if dst.exists() and not src.exists():
+        os.rename(dst, src)
+
+
+def selftest_cull():
+    """T-067 part 3: wait_moved sees a rename made 50 ms later, and restore_culled puts the same bytes back."""
+    import tempfile
+    import threading
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "a.jpg", Path(d) / "t" / "a.jpg"
+        dst.parent.mkdir()
+        src.write_bytes(b"\xff\xd8 picture")
+        t0 = time.monotonic()
+        threading.Timer(0.05, lambda: os.rename(src, dst)).start()
+        moved = wait_moved(src, dst, t0, 2)
+        took = None if moved is None else (moved - t0) * 1000
+        late = wait_moved(Path(d) / "none", Path(d) / "t" / "none", time.monotonic(), 0.05)
+        restore_culled(src, dst)
+        back = src.read_bytes() == b"\xff\xd8 picture" and not dst.exists()
+    ok = took is not None and 50 <= took < 80 and late is None and back
+    print(f"cull selftest: {'ok' if ok else 'FAIL'} (moved after {took} ms, a file that never moves: {late}, "
+          f"restored: {back})")
+    return 0 if ok else 1
+
+
 def riffle_lines(text, unix_down_ms):
     """T-175: blik's own per-picture lines of one riffle, numbers only (the location in a `showing` line is
     never kept). `landed`: [ms after key down, center (1 = the picture on screen, a read-ahead miss), ok,
@@ -2046,4 +2154,6 @@ if __name__ == "__main__":
         sys.exit(selftest_grab())
     if sys.argv[1:] == ["--selftest-riffle-lines"]:
         sys.exit(selftest_riffle_lines())
+    if sys.argv[1:] == ["--selftest-cull"]:
+        sys.exit(selftest_cull())
     sys.exit(Bench(parse()).main())
