@@ -133,10 +133,11 @@ def main():
     ap.add_argument("--log", default=str(LOG), help="a blik log of the blackheal route")
     ap.add_argument("--upload", help="arm E (T-287): WxH put in at each step that opens cores")
     ap.add_argument("--upload-how", default="egui", choices=["egui", "raw", "unpack", "delete"])
+    ap.add_argument("--upload-frames", type=int, default=1, help="arm F: the upload in each of N frames from the opens")
     a = ap.parse_args()
     if not SPIKE.is_file():
         raise SystemExit(f"no {SPIKE}: cargo build --release in spikes/vaapi_black first")
-    arm = f"{a.seq}-{a.hwdec}" + ("-nowl" if a.no_wl else "") + (f"-up{a.upload}-{a.upload_how}" if a.upload else "")
+    arm = f"{a.seq}-{a.hwdec}" + ("-nowl" if a.no_wl else "") + (f"-up{a.upload}-{a.upload_how}" if a.upload else "") + (f"-f{a.upload_frames}" if a.upload_frames > 1 else "")
     out_dir = SCRATCH / arm
     shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True)
@@ -155,7 +156,7 @@ def main():
         if a.no_wl:
             argv.append("--no-wl")
         if a.upload:
-            argv += ["--upload", a.upload, "--upload-how", a.upload_how]
+            argv += ["--upload", a.upload, "--upload-how", a.upload_how, "--upload-frames", str(a.upload_frames)]
         t0 = time.monotonic()
         with open(out_dir / "out.txt", "w") as f:
             p = subprocess.Popen(argv, env=rig.env_for("s34", fresh=True), cwd=out_dir, stdin=subprocess.DEVNULL,
@@ -195,7 +196,7 @@ def main():
               + ("  BLACK fbo" if fb else "") + ("  BLACK decoder" if db else "") + ("  NO SAMPLE" if f is None else ""))
     print(f"arm {arm}: black or unsampled cores {len(black)} of {len(opens)}: {black}")
     ups = [int(x.split()[2]) for x in lines if x.startswith("spike: upload ")]
-    print(f"arm {arm}: uploads {len(ups)} at steps {ups}")
+    print(f"arm {arm}: uploads {len(ups)} at steps {sorted(set(ups))}")
     for line in lines:
         if line.startswith("spike: gl "):
             print(f"arm {arm}: {line[7:].split(';')[0][:160]}")

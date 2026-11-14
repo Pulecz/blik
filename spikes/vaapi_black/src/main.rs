@@ -29,10 +29,12 @@
 //! `--upload-how` picks the path: `egui` (`load_texture`, the step before's freed, as blik's
 //! `texture_of`), `raw` (glow: `UNPACK_ALIGNMENT 1`, `tex_image_2d`, the previous deleted), `unpack`
 //! (only the unpack state) or `delete` (only the delete of a 1x1 texture made the frame before). Each
-//! prints `spike: upload STEP W H HOW`.
+//! prints `spike: upload STEP W H HOW`. Arm F: `--upload-frames N` repeats it in each of the N frames from
+//! the open frame on (blik's upload comes once its picture is decoded, a frame or more after the opens,
+//! while the new cores' decoders start).
 //!
 //! usage: blik-vaapi-black-spike --steps FILE [--hwdec auto-safe|vaapi-copy|no] [--no-wl] [--log-dir DIR]
-//!        [--upload WxH] [--upload-how egui|raw|unpack|delete]
+//!        [--upload WxH] [--upload-how egui|raw|unpack|delete] [--upload-frames N]
 
 mod ffi;
 
@@ -350,6 +352,9 @@ struct App {
     /// arm E: the size to put in at each step that opens cores, its path, its pixels
     upload: Option<(usize, usize)>,
     upload_how: Upload,
+    /// arm F: frames from the open frame on that each get the upload, and how many are left of the step's
+    upload_frames: u32,
+    upload_left: u32,
     pixels: Vec<u8>,
     /// the `egui` path's texture: replaced at each upload, so egui frees the one before; held, never read
     #[allow(dead_code)]
@@ -807,10 +812,15 @@ impl eframe::App for App {
                 // T-287: in the frame of the step's opens, before the cells render (blik's order)
                 if opens {
                     self.put_upload(self.next);
+                    self.upload_left = self.upload_frames.saturating_sub(1);
                 }
                 self.next += 1;
                 self.frames_in_step = 0;
             }
+        } else if self.upload_left > 0 {
+            // arm F: the frames after the opens, while the new cores' decoders start
+            self.upload_left -= 1;
+            self.put_upload(self.next - 1);
         }
         if self.frames_in_step == 1 {
             self.make_one_pixel();
@@ -907,6 +917,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut log_dir: Option<PathBuf> = None;
     let mut upload: Option<(usize, usize)> = None;
     let mut upload_how = Upload::Egui;
+    let mut upload_frames: u32 = 1;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -917,6 +928,14 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "--no-wl" => wl_on = false,
             "--upload" => {
                 upload = Some(parse_size(&args.next().ok_or("--upload needs WxH")?)?)
+            }
+            "--upload-frames" => {
+                upload_frames = args
+                    .next()
+                    .ok_or("--upload-frames needs N")?
+                    .parse::<u32>()
+                    .map_err(|e| format!("--upload-frames: {e}"))?
+                    .max(1)
             }
             "--upload-how" => {
                 upload_how = Upload::parse(&args.next().ok_or("--upload-how needs a path")?)?
@@ -931,7 +950,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let steps_file = steps_file.ok_or(
         "usage: blik-vaapi-black-spike --steps FILE [--hwdec H] [--no-wl] [--log-dir DIR] [--upload WxH] \
-         [--upload-how egui|raw|unpack|delete]",
+         [--upload-how egui|raw|unpack|delete] [--upload-frames N]",
     )?;
     let steps = parse_steps(&std::fs::read_to_string(&steps_file)?)?;
     let options = eframe::NativeOptions {
@@ -968,7 +987,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 steps.len(),
                 if wl_on { "given" } else { "not given" },
                 match upload {
-                    Some((w, h)) => format!("{w}x{h} {}", upload_how.name()),
+                    Some((w, h)) => format!("{w}x{h} {} for {upload_frames} frames", upload_how.name()),
                     None => "none".to_string(),
                 }
             );
@@ -987,6 +1006,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 t0: Instant::now(),
                 upload,
                 upload_how,
+                upload_frames,
+                upload_left: 0,
                 pixels: upload.map(|(w, h)| gradient(w, h)).unwrap_or_default(),
                 photo: None,
                 raw_tex: None,

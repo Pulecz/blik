@@ -79,6 +79,13 @@ Each upload prints `spike: upload STEP W H HOW`.
   the arms that stay lit. A report draft goes to docs/upstream/.
 - E stays lit on both boxes: no E1-E4; the next difference to blik goes into T-287's row.
 
+**Arm F** (added 2026-11-14 after E stayed lit on testpc and desktop, 0 of 33 cores black in each
+of its four runs): `--upload 1888x1416 --upload-frames N`, the same upload in each of the N frames
+from the open frame on. In blik the picture's upload waits for its JPEG decode (4864x3648, on a
+worker), so it lands a frame or more after the opens, while the new cores' decoders start. F30
+(about 0.5 s) and F120 (about 2 s), one run each; a black repeats once, then E1-E4 run with
+`--upload-frames` at the size that blacked. Both stay lit: the next difference goes into T-287's row.
+
 **Commands:** `bash spikes/vaapi_black/fleet.sh testpc "ARGS ..."` runs `PARTS=blackheal` (the
 route's blik log) and run.py once per ARGS on testpc, and fetches the outputs into
 `bench/scratch/fleet-s34-testpc/`. Here, after the marker and the preflight: `python -I
