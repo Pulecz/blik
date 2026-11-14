@@ -4,18 +4,20 @@
 > copied. T-089 re-checks the behaviour.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-11 the slideshow line gains T-065 (shuffle, fade, progress line, collage
-pages; journal 0129); 2026-09-01 runtime set-target + recent dirs flipped to HAVE
-(v0.5), three proposals closed; 2026-08-29 written; 2026-08-29 unfrozen (rule change);
-2026-08-29 verified pass (all 9 open labels resolved, FAQ anchors + changelog versions
-corrected, blik/PROPOSED lines re-based on the 2026-08-29 rulings, deepened: cadence,
-hotkeys, F7/F8 flow, command line). 2026-09-01 blik memory-budget / decode-to-fit lines
-superseded (v0.4.2, journal 0024). Source: no source code exists. Vendor pages
-(irfanview.com and irfanview.net both carry "IrfanView - Official Homepage" / "Copyright
-1996-2026 by Irfan Skiljan" [https://www.irfanview.net/, accessed 2026-08-29]):
-https://www.irfanview.com/ , main_what_is_engl.htm , faq.htm , main_history.htm ,
-history_old.htm , plugins.htm , main_formats.htm , 64bit.htm , main_download_engl.htm ;
-help: https://www.irfanview.net/help/guida/hlp_hotkeys.htm , hlp_copy_file.htm ,
+verified: 2026-11-14 (round 2 section, the vendor pages). Changelog: 2026-11-14 round 2
+(T-089): the five techniques from the vendor's history, PlugIns and FAQ pages (behaviour
+only); 2026-10-11 the slideshow line gains T-065 (shuffle, fade, progress line, collage
+pages; journal 0129); 2026-09-01 runtime set-target + recent dirs flipped to HAVE (v0.5),
+three proposals closed; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29
+verified pass (all 9 open labels resolved, FAQ anchors + changelog versions corrected,
+blik/PROPOSED lines re-based on the 2026-08-29 rulings, deepened: cadence, hotkeys, F7/F8
+flow, command line). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2,
+journal 0024). Source: no source code exists. Vendor pages (irfanview.com and irfanview.net
+both carry "IrfanView - Official Homepage" / "Copyright 1996-2026 by Irfan Skiljan"
+[https://www.irfanview.net/, accessed 2026-08-29]): https://www.irfanview.com/ ,
+main_what_is_engl.htm , faq.htm , main_history.htm , history_old.htm , plugins.htm ,
+main_formats.htm , 64bit.htm , main_download_engl.htm ; help:
+https://www.irfanview.net/help/guida/hlp_hotkeys.htm , hlp_copy_file.htm ,
 hlp_propertiesx_copyxmovexdel.htm , hlp_batch_conversion.htm , hlp_thumbnails.htm ,
 hlp_slideshow.htm , hlp_command_line.htm ; https://en.wikipedia.org/wiki/IrfanView ;
 third-party where marked. All accessed 2026-08-29. Unreachable on 2026-08-29:
@@ -33,8 +35,8 @@ Described behavior only. Lang: Windows-only ("Windows XP, Vista, 7, 8, 10 and 11
 "There is no native-Linux version of IrfanView", Wine suggested
 [https://www.irfanview.com/faq.htm#PAGE15, accessed 2026-08-29]; Win32 GUI, "Only one
 EXE-File, no DLLs" [main_what_is_engl.htm, accessed 2026-08-29]. The implementation language
-is not published anywhere (vendor site, Wikipedia infobox, web search 2026-08-29 all
-silent) - do not guess it. Identity: Windows viewer/converter by Irfan Skiljan,
+is not published anywhere (vendor site, Wikipedia infobox, web search 2026-08-29 all silent)
+- do not guess it. Identity: Windows viewer/converter by Irfan Skiljan,
 first release 1 June 1996; stable 4.75 on 15 May 2026
 [https://en.wikipedia.org/wiki/IrfanView (infobox), accessed 2026-08-29;
 https://www.irfanview.com/main_history.htm, accessed 2026-08-29]. One author for 30 years.
@@ -410,3 +412,19 @@ and transition effects, paint / effects / 8BF filters, scanner / TWAIN, email / 
 OCR / Google Earth, 32-bit 1.3 GB image cap, thumbnails-without-a-cache,
 EXIF-thumb-OR-real-thumb toggle (blik does both in sequence), digit keys as fit modes
 (blik's digits are cull slots), fixed non-rebindable hotkeys, Windows-only Win32 + Wine.
+
+## Round 2 (2026-11-14, T-089): the five techniques as the vendor's pages describe them
+Behaviour only (D-159: proprietary, Irfan Skiljan; no code to read, the binary not run). Sources,
+all accessed 2026-11-14: https://www.irfanview.com/main_history.htm (newest 4.76, 2026-09-18),
+https://www.irfanview.com/plugins.htm (PlugIns 4.76), https://www.irfanview.com/faq.htm.
+- **Big JPEG:** the pages name no scaled decode and no progressive display; the FAQ's only JPEG
+  speed answer is to turn off Quant-Smooth or colour management [faq.htm#PAGE14]. Very large
+  pictures need the 64-bit build (section 1).
+- **JPEG XL and WebP:** both through PlugIns: JPEG_XL 4.76.2 "Updated with LibJXL 0.13.0 (Brotli
+  1.2.1 ...)", WEBP 4.76 "read/write WEBP" (no library named); AVIF 4.76.1 "Improved ICC support",
+  and 4.76's history line "Support for animated AVIF files" [plugins.htm; main_history.htm].
+- **Tall pictures and tiles:** nothing on the pages.
+- **Archives:** no archive PlugIn is listed [plugins.htm], and the FAQ has none [faq.htm].
+- **The first paint:** nothing beyond the vendor's "fast" claims (section 1); no read-ahead in the
+  FAQ [faq.htm].
+- Findings for blik: none (no mechanism is documented to compare against).

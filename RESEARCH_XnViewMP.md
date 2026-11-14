@@ -4,18 +4,19 @@
 > copied. T-089 re-checks the behaviour.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
-journal 0294); 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal 0292);
-2026-09-01 tree flipped to HAVE (v0.5 built); 2026-09-01 natural sort flipped to HAVE (v0.5
-default); 2026-09-01 blik RSS/map line updated to the twelve-viewer round; 2026-08-29
-written; 2026-08-29 unfrozen (rule change); 2026-09-01 live checks (tree lazy + compare
-model verified); 2026-08-29 verified pass (6 of 8 open labels resolved from files + forum
-without launching; two items - lazy tree expansion, sec 1, and the 1.11.5 compare model, sec
-4 - left for the driving session; blik/PROPOSED lines re-based on the
-2026-08-29 rulings; measured section added). 2026-09-01 blik memory-budget / decode-to-fit
-lines superseded (v0.4.2, journal 0024). Source: no source code exists. Vendor pages
-https://www.xnview.com/en/xnviewmp/ , https://www.xnview.com/en/faq/ ,
-https://www.xnview.com/mantisbt/changelog_page.php ,
+verified: 2026-11-14 (round 2 section, the change log to 1.12.3). Changelog: 2026-11-14
+round 2 (T-089): the five techniques from the change log (behaviour only); 2026-11-11 RAW
+previews flipped to HAVE (0.6.84, T-053, journal 0294); 2026-11-10 colour management flipped
+to HAVE (0.6.84, T-052, journal 0292); 2026-09-01 tree flipped to HAVE (v0.5 built);
+2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 blik RSS/map line updated
+to the twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change);
+2026-09-01 live checks (tree lazy + compare model verified); 2026-08-29 verified pass (6 of
+8 open labels resolved from files + forum without launching; two items - lazy tree
+expansion, sec 1, and the 1.11.5 compare model, sec 4 - left for the driving session;
+blik/PROPOSED lines re-based on the 2026-08-29 rulings; measured section added). 2026-09-01
+blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024). Source: no
+source code exists. Vendor pages https://www.xnview.com/en/xnviewmp/ ,
+https://www.xnview.com/en/faq/ , https://www.xnview.com/mantisbt/changelog_page.php ,
 http://www.xnview.com/xnviewmp_update.txt , forum threads on https://newsgroup.xnview.com/
 (the "wiki" URL 301-redirects there), all accessed 2026-08-29; plus READ-ONLY inspection of
 the local install /opt/xnviewmp (1.11.5: license.txt, WhatsNew.txt, lib/, Plugins/, AddOn/,
@@ -420,3 +421,24 @@ raster edit stack (levels/curves/paint/watermark), batch-convert XML scripting,
 FTP/email/web upload/Google Earth, video via mdk, bundled Qt5 + X11 fallback, one RAW knob
 for both browser and viewer, display profile baked into saved pixels, dialog-only move/copy
 with no undo (the exact gap blik's 1-9 slots + `u` fill).
+
+## Round 2 (2026-11-14, T-089): the five techniques as the change log describes them
+Behaviour only (D-159: proprietary, XnSoft; no code to read). Source: the change log
+https://www.xnview.com/mantisbt/changelog_page.php (accessed 2026-11-14; newest release 1.12.3,
+2026-10-13; read to the 1.9.0 section). Issue numbers below are its rows.
+- **Big JPEG:** no row on a scaled or progressive JPEG display (section 2 found none in the binary
+  either); the library rows are "LibJpeg 3.1.3" (0003907), "3.1.4.1" (0003988), "3.2.0" (0004089),
+  which version numbers fit libjpeg-turbo's (UNVERIFIED which library). 1.12.4's open rows are
+  big-picture costs: "Zoom&Pan: slow return to the original zoom on large images" (0004172).
+- **JPEG XL and WebP:** "LibJPEGXL 0.11.2" (0003913) then "1.12.0" (0004069), "LibWebP 1.6.0"
+  (0003908); JPEG XL fixes for animation speed (0004086), 48-bit (0004081) and RGB / RGBA
+  (0003959); "Slow AVIF decoding" (0003690).
+- **Tall pictures and tiles:** no row.
+- **Archives through libarchive:** "LibArchive 3.8.6" .. "3.8.10" (0003915, 0003986, 0004088,
+  0004138); archive rows: "Thumbnails not showing in uncompressed zip files" (0003757), "Folder
+  thumbnail for zip" (0004082), "Fullscreen from archive item - no preview - blank" (0003707).
+  How a page is read (in memory or to disk) is not in the log.
+- **The first paint:** the embedded thumbnail feeds the browser only (section 2); no row on a
+  read-ahead among those read.
+- Findings for blik: none new (blik has the libraries' work and the read-ahead; no mechanism here
+  to compare).
