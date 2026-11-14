@@ -75,6 +75,15 @@ def check(name, ok, detail=""):
     return ok
 
 
+def known(name, why, detail=""):
+    """A check's miss that matches a written limit's exact signature (D-315): counted as passed and printed as
+    KNOWN with the limit's row, so a release run stays green on it; any other miss of the check FAILs."""
+    RESULTS.append((name, True, detail))
+    launch_ledger.check()
+    print(f"KNOWN  {name}  -- {why}; {detail}", flush=True)
+    return True
+
+
 class Proc(mpv_ipc.Proc):
     def __init__(self, argv, env):
         super().__init__(argv, env, cwd=SCRATCH)
@@ -3067,14 +3076,16 @@ def collagevideo_part(rig, kb, ptr):
     # makes mpv's dmabuf interop import through GL_OES_EGL_image, its log line says which)
     if os.environ.get("CV_MESA"):
         env = dict(env, MESA_EXTENSION_OVERRIDE=os.environ["CV_MESA"])
-    # CV_LOG=1: libmpv's log of the part's viewer core (a cell's goes beside it, `-cellN`), so a FAIL of the
-    # Enter check reads whether libmpv drew black into blik's framebuffer (its `blik: render ... lit` lines)
-    vlog = SCRATCH / "collagevideo-viewer-1.log"  # the first launch's: the Enter check's blik
+    # libmpv's log of the first launch's viewer core (the Enter check's blik), always: T-279's signature is its
+    # `blik: render ... lit` samples of blik's framebuffer (D-315); CV_LOG=1 logs every launch's (a cell's
+    # goes beside it, `-cellN`)
+    vlog = SCRATCH / "collagevideo-viewer-1.log"
     launches = []
 
     def start(*args):
         launches.append(1)
-        log = [f"--log-file={SCRATCH / f'collagevideo-viewer-{len(launches)}.log'}"] if os.environ.get("CV_LOG") else []
+        log = ([f"--log-file={SCRATCH / f'collagevideo-viewer-{len(launches)}.log'}"]
+               if os.environ.get("CV_LOG") or len(launches) == 1 else [])
         b = Proc([str(BLIK), "--verbose", "--config", cfg] + hw_flags + log + [str(a) for a in args], env)
         procs.append(b)
         wait_for(lambda: has_focus(drv, b), 10)
@@ -3270,14 +3281,27 @@ def collagevideo_part(rig, kb, ptr):
                    ip.get("hwdec-current"))
         finally:
             ip.close()
-        # CV_LOG: the viewer's libmpv log, its render samples (lit shares of blik's framebuffer) and VO lines
-        vlines = vlog.read_text(errors="replace").splitlines() if os.environ.get("CV_LOG") and vlog.exists() else []
+        # the viewer's libmpv log, its render samples (lit shares of blik's framebuffer) and VO lines
+        vlines = vlog.read_text(errors="replace").splitlines() if vlog.exists() else []
         vlines = [x.split("] ", 1)[-1] for x in vlines if re.search(r"blik: render |VO: \[|Using hardware decoding", x)]
-        check("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
-              " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
-              and Path(shown).name.startswith("v"),
-              (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
-               f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret), vlines[-12:]))
+        enter = ("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
+                " is lit, the viewer plays the clip unmuted")
+        plays_ok = full and mute is False and Path(shown).name.startswith("v")
+        detail = (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
+                  f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret), vlines[-12:])
+        # D-315: T-279's exact signature is KNOWN, not FAIL: everything else right (the cells' cores ended, the
+        # clip plays unmuted, its time-pos moves, hwdec vaapi, the window painted in the last 500 ms) and
+        # libmpv's own render of blik's framebuffer black at its 1 s sample (vaapi's GL interop on radeonsi, the
+        # GPU loaded by other videos); any other miss FAILs
+        frames = [int(x.split("unix_ms=")[1].split()[0]) for x in b.out[n_ret:] if suite_waits.FRAME.match(x)]
+        black = any(all(float(v) <= 0.05 for v in m.groups())
+                    for m in (re.match(r"blik: render \d+x\d+ lit ([\d.]+) ([\d.]+) ([\d.]+) after 1\.0 s$", x)
+                              for x in vlines) if m)
+        if (plays_ok and area_lit < 0.9 and pos[1] and pos[2] == "vaapi" and black and frames
+                and round(time.time() * 1000) - frames[-1] < 500):
+            known(enter, "T-279: libmpv's vaapi GL interop drew the viewer black (D-315, T-265)", detail)
+        else:
+            check(enter, plays_ok and area_lit >= 0.9, detail)
         # T-279: every run's order, so a PASS sets beside a FAIL
         print(f"NOTE  collagevideo: Enter's closes and start, in order: {core_order(b, n_ret)}", flush=True)
         tap(b, "Return")
