@@ -22,6 +22,12 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-144** (2026-11-14, T-296) Test 0.6.101, the security update of rustls (https pictures) and
+  wasmtime (the WASM plugins): one CC0 photo over https and its histogram, counted from blik's log.
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.101-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h144.sh`: when the photo shows, press i, i,
+     then q. The script prints CHECK ok or CHECK FAIL.
+  Report back: "h144 done" (the session reads h144.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
