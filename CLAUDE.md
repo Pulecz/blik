@@ -404,14 +404,18 @@ T-287 (journal 0342): S34 with the picture's upload stays lit on testpc and desk
 alone blacks nothing outside blik; the bisect moves into blik's experiment build (T-290, parked by
 the owner); no 0.6.101. T-089 done (journal 0343): round 2 read the other sixteen viewers,
 SURVEY's licence table complete, one task (T-291, the fast DCT measured); D-236 stands.
-2026-11-14, the security batch (T-107 split, D-319): cargo-deny and the shipped advisories (T-293,
-T-296), the unsafe inventory (T-294), one GET per https open (T-297), the decode ceiling held at each
-C decoder's allocation and in GIF / WebP animations (T-298, T-299, T-301), an SVG reads no outside
-file (T-300, D-320), the threat model DESIGN 34 = 0.6.102 built (0.6.101 never installed), waits on
-H-145. The fast DCT measured (B-79, the owner's ruling); the cull loop measured (B-80). T-272's UI /
-UX audit (DESIGN 35, journal 0352, rows T-302 .. T-312); eframe 0.37 ported on branch t292-egui037,
-held by egui-phosphor (journal 0353, the owner's ruling); T-110 closed on DP-1 (B-81, journal 0354).
-The fuzz crate (T-295) sits uncommitted in the tree, its split paused for the owner.
+2026-11-14, the security batch (T-107 split, D-319): cargo-deny and the shipped advisories
+(T-293, T-296), the unsafe inventory (T-294), one GET per https open (T-297), the decode
+ceiling held at each C decoder's allocation and in GIF / WebP animations (T-298, T-299,
+T-301), an SVG reads no outside file (T-300, D-320), the threat model DESIGN 34 = 0.6.102
+TAGGED (H-145; 0.6.101 never installed). The fast DCT measured (B-79); the cull loop
+measured (B-80). T-272's UI / UX audit (DESIGN 35, journal 0352, rows T-302 .. T-312);
+eframe 0.37 ported on branch t292-egui037, held by egui-phosphor (journal 0353); T-110
+closed on DP-1 (B-81, journal 0354). The fuzz crate (T-295) sits uncommitted in the tree;
+its split of check / image / libheif runs next session (the owner). Rulings: the accurate
+DCT stays (D-321); blik carries the Phosphor font, egui-phosphor dropped, for eframe 0.37 in
+0.6.103 (D-322, T-292; back to the crate T-314); a URL picture says "fetching" first
+(T-313).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
