@@ -68,5 +68,5 @@ first and say "over the N MB limit ([perf] decode_max_mb)".
 - `cargo test -p blik-core --features turbo,libwebp,heif,jxl --lib -- held_to_the_ceiling
   outside_file two_parsers`: 8 pass; each new test fails with its guard removed (checked one
   guard at a time in scratch copies, 2026-11-14).
-- On the 0.6.102 package: the 160-byte SVG under a 512 MB cap is decoded or refused, not killed
-  (step 13's check).
+- The 0.6.102 package's own `check()` (makepkg) ran all four tests on the packaged build: blik-core
+  556 passed.
