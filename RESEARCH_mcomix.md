@@ -6,17 +6,19 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-07 books in a folder's
-list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped
-to PARTIAL (T-086, journal 0237); 2026-11-05 sec 3
-re-read at 5b5850f (unchanged rules, manga stored as the next books' default); 2026-10-08
-on-disk thumbnail cache flipped to HAVE (T-015, journal 0095); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
-2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
-claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
-superseded (v0.4.2, journal 0024). Source: reference/mcomix/ (behavior + ideas only) -
-shallow clone of https://git.code.sf.net/p/mcomix/git at 7591c88 (2026-08-24). License:
-GPL-2.0-or-later (confirmed at reference/mcomix/COPYING:1-2 "GNU General Public License ...
-gpl-2.0"; pyproject.toml:15 classifier "GPLv2"; AUR mcomix tags GPL-2.0-or-later
+verified: 2026-11-14 (round 2 section, reference/mcomix 5b5850f). Changelog: 2026-11-14
+round 2 (T-089): archives, the decoders and the first paint read from the clone, the licence
+from mcomix/__main__.py; 2026-11-07 books in a folder's list, Enter opens, alt+Up back
+(T-182, journal 0238); 2026-11-06 archive viewing flipped to PARTIAL (T-086, journal 0237);
+2026-11-05 sec 3 re-read at 5b5850f (unchanged rules, manga stored as the next books'
+default); 2026-10-08 on-disk thumbnail cache flipped to HAVE (T-015, journal 0095);
+2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written; 2026-08-29
+unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status
+refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal
+0024). Source: reference/mcomix/ (behavior + ideas only) - shallow clone of
+https://git.code.sf.net/p/mcomix/git at 7591c88 (2026-08-24). License: GPL-2.0-or-later
+(confirmed at reference/mcomix/COPYING:1-2 "GNU General Public License ... gpl-2.0";
+pyproject.toml:15 classifier "GPLv2"; AUR mcomix tags GPL-2.0-or-later
 [aur.archlinux.org/rpc/v5/info?arg[]=mcomix, accessed 2026-08-29]) - described behavior
 only, no code copied. Lang: Python >= 3.7 + GTK 3 through PyGObject, pycairo, Pillow
 [pyproject.toml:11-25; mcomix/run.py:108-113]; ~20.8k lines of .py [wc over mcomix/].
@@ -274,3 +276,31 @@ but slow - 3.1.0 2024-01-21, 3.1.1 2025-09-06, 3.2.0 2026-08-20 [ChangeLog.md:1-
   watchlist; pickle bookmarks; GdkPixbuf + Pillow union; smart-scroll; manga RTL; the zip
   packer; digits bound to external commands; a thumbnail store that never evicts generated
   pixbufs.
+
+## Round 2 (2026-11-14, T-089): archives first, then the decoders and the first paint
+Source: reference/mcomix/ (HEAD 5b5850f, 2026-09-25; no newer commit on 2026-11-14). Licence
+GPL-2.0-or-later: mcomix/__main__.py:4-8 ("either version 2 of the License, or (at your option)
+any later version"), COPYING the GPL-2.0 text. Under D-159 the code may be copied with its notice.
+Paths below are under mcomix/.
+- **A book is extracted to a temporary folder** [file_handler.py:280 `tempfile.mkdtemp`, :272-316
+  the open], page by page on a worker thread (archive_extractor.py:115-145), each page signalled
+  as it is ready. blik reads pages from the book itself, nothing on disk (D-236).
+- **Backends:** Python's zipfile and tarfile, `unrar`'s library, and the external `7z`, `rar` and
+  `lha` programs [archive/zip.py, tar.py, rar.py, sevenzip_external.py, rar_external.py,
+  lha_external.py]; one archive inside another through archive_recursive.py.
+- **Solid archives in one pass** [archive_extractor.py:125-145: a solid book gets one thread and
+  `_extract_all_files`, :171-192; archive/sevenzip_external.py:162-180 one `7z` run whose output is
+  read entry by entry, skipping the unwanted; tar is always solid, tar.py:18-19]: the whole book
+  is decoded once, in archive order. A non-solid book extracts file by file, up to `max extract
+  threads` (preferences.py:103, default 1).
+- **The shown page first** [file_handler.py:614-627 `_ask_for_files`: the pages asked for move to
+  the front of the extract queue].
+- **Pages decode at full size** [image_handler.py:65 `load_pixbuf`, image_tools.py:345-372: GdkPixbuf
+  or Pillow]; only thumbnails decode scaled [thumbnail_tools.py:148, :162 `load_pixbuf_size`;
+  image_tools.py:410 GdkPixbuf `new_from_file_at_size`, :413 Pillow's `draft`, the JPEG scaled
+  decode]. JPEG XL and WebP only through the installed GdkPixbuf loaders or Pillow.
+- **Pages kept around the shown one** [image_handler.py:111-137, preferences.py:85 `max pages to
+  cache` 7].
+- **Tiles:** none.
+- Findings for blik: none new. mcomix's one-pass solid read is D-236's "unpacking the book to
+  disk", not taken; blik's written limit (a solid LZMA1 7z late in the book) stays.

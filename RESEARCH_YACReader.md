@@ -6,14 +6,15 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-07 books in a folder's
-list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped
-to PARTIAL (T-086, journal 0237); 2026-11-05 sec 3: the
-pairing rule re-read at 552c196 (visited groupings replayed, per-comic manga from the
-library type and ComicInfo.xml); 2026-08-29 written; 2026-08-29 unfrozen (rule change);
-2026-08-29 verified pass (unverified claims resolved, blik status refreshed, deepened).
-2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
-Source: reference/yacreader/ (behavior + ideas only) - shallow clone (depth 1, no tags) of
+verified: 2026-11-14 (round 2 section, reference/yacreader 05dfbd0). Changelog: 2026-11-14
+round 2 (T-089): archives, the decoders and the first paint read from the clone; 2026-11-07
+books in a folder's list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive
+viewing flipped to PARTIAL (T-086, journal 0237); 2026-11-05 sec 3: the pairing rule re-read
+at 552c196 (visited groupings replayed, per-comic manga from the library type and
+ComicInfo.xml); 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified
+pass (unverified claims resolved, blik status refreshed, deepened). 2026-09-01 blik
+memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024). Source:
+reference/yacreader/ (behavior + ideas only) - shallow clone (depth 1, no tags) of
 github.com/YACReader/yacreader, default branch `develop` at aa3ff2d (2026-08-28); the tree
 is 10.3.0 in development [VERSION:1; CHANGELOG.md:5-8]; the last tagged release is 10.2.0
 published 2026-08-08 [api.github.com/repos/YACReader/yacreader/releases, accessed
@@ -376,3 +377,28 @@ shortcuts_management/shortcuts_manager.cpp:97-107].
   ComicInfo.xml; QML grid + QRhi cover flow; Qt 6.9 with fifteen modules for a viewer (see
   issue #588); runtime-loaded 7-Zip; libarchive as an archive reader (no random access);
   continuous scroll; magnifier; manga RTL.
+
+## Round 2 (2026-11-14, T-089): archives first, then the decoders and the first paint
+Source: reference/yacreader/ (HEAD 05dfbd0, 2026-11-13). Licence GPL-3.0-only: README.md:14-16
+"under GPL v3 license", COPYING.txt the GPL-3.0 text, no "or later" in the project's own files
+(2026-11-14). Under D-159 its code is copied only per case with the owner; behaviour may be used.
+- **libarchive on Linux** [CMakeLists.txt:54-66: the backends unarr, 7zip and libarchive; Linux
+  defaults to libarchive, macOS and Windows to 7zip].
+- **One reader per book, read forward, reopened on a jump back**
+  [compressed_archive/libarchive/compressed_archive.cpp:70-104 `archive_seek`: an index before the
+  current one closes and reopens the archive, then skips headers forward with
+  `archive_read_data_skip`]. This is the reader D-236 did not take (it serializes the workers).
+- **The whole book read into memory at open** [common/comic.cpp:676-694: the archive indexes cut
+  into ascending runs (`getSections`, :521), the run holding the first page read first, then the
+  rest; :483-490 `fileExtracted` keeps every page's bytes in `_pages`]. A solid book is decoded
+  once, but every page's file stays in RAM for the book's life. blik keeps only the pages around
+  the shown one (its read-ahead).
+- **Pages decode at full size** [YACReader/render.cpp:378 `QImage::loadFromData`], with Qt's
+  allocation limit off [YACReader/main.cpp:97 `setAllocationLimit(0)`]; only the flow view's
+  covers decode scaled [YACReader/goto_flow_widget.cpp:463-467 `setScaledSize`]. Formats: jpg,
+  png, gif, tiff, bmp, webp [common/comic.cpp:53-69], through Qt's plugins; no JPEG XL in the
+  list.
+- **Four pages buffered each side** [YACReader/render.cpp:398 `numLeftPages(4)`,
+  `numRightPages(4)`].
+- **Tiles:** none.
+- Findings for blik: none new; D-236 stands (its cost note is the one solid LZMA1 case).
