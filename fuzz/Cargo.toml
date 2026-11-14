@@ -1,0 +1,209 @@
+# T-295, D-319: blik's fuzz targets, a crate of its own outside the workspace (its own Cargo.lock),
+# built by cargo-fuzz with RUSTC_BOOTSTRAP=1 on Arch's stable rust. `just fuzz` runs them; never
+# part of the package.
+[package]
+name = "blik-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# `plant`: every target panics on the 3-byte input "PLT", to show a run finds a crash behind a
+# multi-byte check (the Rust KB's cargo-fuzz lesson); `just fuzz-plant` builds with it.
+plant = []
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# The decoders the package ships (heif, libwebp, comics) and the parsers; no http (no fetch is
+# fuzzed, only the URL text) and no encoders.
+blik-core = { path = "../crates/blik-core", default-features = false, features = ["turbo", "jxl", "ipc", "heif", "libwebp", "comics"] }
+
+# Out of blik's workspace: its lints and lock are the app's, this lock is the fuzz build's.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "exif"
+path = "fuzz_targets/exif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xmp"
+path = "fuzz_targets/xmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comicinfo"
+path = "fuzz_targets/comicinfo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipc"
+path = "fuzz_targets/ipc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config"
+path = "fuzz_targets/config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "url"
+path = "fuzz_targets/url.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "raw"
+path = "fuzz_targets/raw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jpeg_header"
+path = "fuzz_targets/jpeg_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "turbojpeg"
+path = "fuzz_targets/turbojpeg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "libwebp"
+path = "fuzz_targets/libwebp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "libjxl"
+path = "fuzz_targets/libjxl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "libarchive"
+path = "fuzz_targets/libarchive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_png"
+path = "fuzz_targets/image_png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_gif"
+path = "fuzz_targets/image_gif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_bmp"
+path = "fuzz_targets/image_bmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_tiff"
+path = "fuzz_targets/image_tiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_svg"
+path = "fuzz_targets/image_svg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_sniff"
+path = "fuzz_targets/image_sniff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_jpeg"
+path = "fuzz_targets/check_jpeg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_png"
+path = "fuzz_targets/check_png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_webp"
+path = "fuzz_targets/check_webp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_gif"
+path = "fuzz_targets/check_gif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_bmff"
+path = "fuzz_targets/check_bmff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "libheif_decode"
+path = "fuzz_targets/libheif_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "libheif_profile"
+path = "fuzz_targets/libheif_profile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lut"
+path = "fuzz_targets/lut.rs"
+test = false
+doc = false
+bench = false

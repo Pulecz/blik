@@ -3624,6 +3624,10 @@ first block), so this is the shape of the defence, not a proof.
   2026-11-14: `blik check` on a 160-byte SVG ran into a 512 MB cap; fixed in 0.6.102).
 - The ceiling counts the output picture, not a decoder's working memory (a VP8L transform, a
   progressive JPEG's coefficients); a decoder can still use more for a while.
+- Fuzzing (T-295, journal 0357) reaches the system C decoders through blik's wrappers only:
+  their copies carry no coverage counters, so libFuzzer cannot steer inside them; their own
+  projects' fuzzing covers their insides. image_svg's runs never found their planted crash in
+  15 minutes, so its clean runs prove less (auditer's longer run is asked).
 - Videos (the `video` build) are decoded by libmpv / FFmpeg in-process, with the user's mpv
   config and scripts (D-180); blik adds no limit there beyond mpv's own.
 Against a sandbox now: it is a large change (a helper process per decode, or seccomp) for a

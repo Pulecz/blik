@@ -1,0 +1,64 @@
+//! Shared by blik's fuzz targets (T-295): the planted crash, the decode ceiling, the book file.
+
+use blik_core::check::Kind;
+use std::borrow::Cow;
+use std::sync::{Arc, Once};
+
+/// The input as a file of one format (T-295's split: one target per format, so its corpus and
+/// coverage are that format's): `sig` in front unless the input already starts with it, as a seed
+/// file does. blik picks a decoder by the bytes (decode.rs `backend_for`, check.rs `sniff`), so a
+/// fixed extension alone would not keep a target on its format.
+pub fn with_magic<'a>(sig: &[u8], data: &'a [u8]) -> Cow<'a, [u8]> {
+    if data.starts_with(sig) {
+        Cow::Borrowed(data)
+    } else {
+        Cow::Owned([sig, data].concat())
+    }
+}
+
+/// With the `plant` feature, a panic behind a 3-byte check: a run must find it (the Rust KB's
+/// cargo-fuzz lesson). Without it, nothing.
+pub fn plant(data: &[u8]) {
+    if cfg!(feature = "plant") && data.len() >= 3 && data[0] == b'P' && data[1] == b'L' && data[2] == b'T' {
+        panic!("planted crash (T-295's budget check)");
+    }
+}
+
+/// Once per process: the decode ceiling at 256 MB, so a header that claims a huge picture is
+/// refused by blik's own check (D-202) instead of running into libFuzzer's memory limit.
+/// `BLIK_FUZZ_MAX_MB` sets another (scripts/fuzz-run.py's `MAX_MB`: a GIF's canvas is filled pixel by
+/// pixel, so a GIF target at 256 MB ran ~150 inputs a second, T-295).
+pub fn init() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let mb = match std::env::var("BLIK_FUZZ_MAX_MB") {
+            Ok(v) => v
+                .parse()
+                .unwrap_or_else(|_| panic!("BLIK_FUZZ_MAX_MB={v}: not a number of MB")),
+            Err(_) => 256,
+        };
+        blik_core::decode::set_max_mb(mb);
+    });
+}
+
+/// Whether blik hands `data` (named `.ext`) to `kind`'s decoder. blik picks a decoder by the bytes
+/// before the extension (decode.rs `backend_for`), so an SVG or HEIF target's input that starts with
+/// another format's magic fuzzes that format instead (T-295: image_svg's corpus filled with GIFs, 29 %
+/// of its time in the GIF decoder); such an input is skipped.
+pub fn stays_on(kind: Kind, ext: &str, data: &[u8]) -> bool {
+    blik_core::check::sniff(Some(ext), data).is_none_or(|k| k == kind)
+}
+
+/// No `--http-header-fields`.
+pub fn no_headers() -> Arc<[(String, String)]> {
+    Arc::from(Vec::new())
+}
+
+/// The input as a book file: libarchive opens a path, so the bytes go to one file per process
+/// in the run's folder (`BLIK_FUZZ_DIR`, else the system's temporary folder), named .cbz.
+pub fn as_book(data: &[u8]) -> Option<std::path::PathBuf> {
+    let dir = std::env::var_os("BLIK_FUZZ_DIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let path = dir.join(format!("blik-fuzz-{}.cbz", std::process::id()));
+    std::fs::write(&path, data).ok()?;
+    Some(path)
+}

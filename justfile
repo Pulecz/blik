@@ -83,11 +83,20 @@ fmt-check:
 deny:
     cargo deny check
 
+# T-295: every fuzz target SECONDS long (900 = the owner's 15 minutes), JOBS at once; a crash lands in
+# fuzz/artifacts/TARGET (scripts/fuzz-run.py, D-319: cargo-fuzz with RUSTC_BOOTSTRAP=1)
+fuzz SECONDS="900" JOBS="8":
+    python -I scripts/fuzz-run.py --seconds {{SECONDS}} --jobs {{JOBS}}
+
+# T-295: each target, built with a crash planted behind a 3-byte check, must find it within SECONDS
+fuzz-plant SECONDS="120":
+    python -I scripts/fuzz-run.py --plant --seconds {{SECONDS}} --jobs 15
+
 # T-294: docs/unsafe-inventory.md's table against the code's `unsafe` sites and their SAFETY notes
 unsafe-check:
     python -I scripts/unsafe-inventory.py --check
 
-# cargo clean the workspace AND every spike's own target/ (they are separate workspaces, some nested one
+# cargo clean the workspace, the fuzz crate AND every spike's own target/ (they are separate workspaces, some nested one
 # level deeper: spikes/gui_hotpath/egui), then the bench's disposable scratch (rebuilt by bench.py)
 clean:
     #!/bin/sh
@@ -97,6 +106,7 @@ clean:
         [ -f "$d" ] || continue
         (cd "$(dirname "$d")" && cargo clean)
     done
+    (cd fuzz && cargo clean)
     rm -rf bench/scratch
 
 # fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
@@ -104,7 +114,8 @@ ascii-check:
     #!/bin/sh
     if grep -RInP '[^\x00-\x7F]' \
         --include='*.rs' --include='*.md' --include='*.toml' \
-        --exclude-dir=target --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git .; then
+        --exclude-dir=target --exclude-dir=target-plant --exclude-dir=corpus --exclude-dir=artifacts \
+        --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git .; then
         echo "non-ASCII found (see above)"; exit 1
     else echo "ASCII clean"; fi
 
