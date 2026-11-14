@@ -5445,25 +5445,34 @@ def info_part(rig, kb):
                 mark = len(b.out)
                 start = int(time.time() * 1000)
                 tap("i")
-                hw = ipc.get("hwdec-current")
+                hw = [None]
 
                 def got():
                     lines = [x for x in b.out[mark:] if x.startswith("blik: video info: ")]
                     return lines[-1][len("blik: video info: "):].split(" | ") if lines else []
 
+                def matches():
+                    # the core's hwdec read with each overlay line: D-316 may switch a core that reads black to
+                    # software meanwhile (its hwdec None during the decoder's restart, then "no")
+                    hw[0] = ipc.get("hwdec-current")
+                    return hw[0] is not None and all(w in got() for w in want + [f"hwdec {hw[0]}"])
+
                 # the lines are rebuilt once a second: a value libmpv reports late is in a later line
-                wait_for(lambda: all(w in got() for w in want + [f"hwdec {hw}"]), 5)
+                wait_for(matches, 5)
                 lines = got()
-                missing = [w for w in want + [f"hwdec {hw}"] if w not in lines]
+                missing = [w for w in want + [f"hwdec {hw[0]}"] if w not in lines]
                 got = lines
+                healed = b.lines("blik: video: frames read black on hwdec ")
                 check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
                       bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
-                      (missing, got))
+                      (missing, got, {"switched to software (D-316)": len(healed)}))
                 hold(2.0, "measured: 2 s of window frames while the overlay shows")
                 gaps = sorted(frame_gaps(b, start + 300))
                 p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
                 check(f"{name}: the window's frames keep their pace while it shows (95 % of gaps under 33 ms)",
-                      p95 is not None and p95 < 33 and len(gaps) > 30, (len(gaps), p95, gaps[-3:]))
+                      p95 is not None and p95 < 33 and len(gaps) > 30,
+                      (len(gaps), p95, gaps[-3:],
+                       {"switched to software (D-316)": len(b.lines("blik: video: frames read black on hwdec "))}))
                 mark = len(b.out)
                 tap("i")
                 hidden = wait_for(lambda: "blik: info off" in b.out[mark:], 3)
