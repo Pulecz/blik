@@ -3146,6 +3146,18 @@ def collagevideo_part(rig, kb, ptr):
             if wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 1.0):
                 took[k] = round(time.monotonic() - t_key, 2)  # T-277: the margin, key to every cell lit
             worst[k] = lowest()
+
+            def settled(n0=n0):
+                """The key's page is in place: a `collage playing` line after its last layout line, so the
+                pass that starts and stops the new page's cores ran. A page turn's closes take one pass
+                (each core's vo first, T-267); a key sent inside it lands after cores the page started
+                (T-281: Backspace inside space's pass stopped page 2's new core before its first frame)."""
+                after = b.out[n0:]
+                lay = [j for j, x in enumerate(after) if x.startswith("blik: collage ") and " cells cursor " in x]
+                return bool(lay) and any(x.startswith("blik: collage playing") for x in after[lay[-1] + 1:])
+
+            if not wait_for(settled, 5.0):
+                late.setdefault(k, {})["page not in place after s"] = 5.0
             started = {m.group(1) for x in b.out[n0:] if (m := re.match(r"blik: collage cell plays (\S+) ", x))}
             if worst[k] is None or worst[k] < 0.9:
                 # T-277: a miss names the dark cells, whether each core started after the key, and when
