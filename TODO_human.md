@@ -22,6 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-146** (2026-11-14, T-292, T-313) Test 0.6.103: eframe 0.37 (a slightly rounder look),
+  the toolbar's Phosphor icons carried inside blik (the same font file), and a picture over
+  http that says "fetching ..." while it downloads. One CC0 photo over https with the
+  toolbar on; the script measures blik's CPU shown and on another workspace and asks two y /
+  n questions.
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.103-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h146.sh`: it says when to press
+     Enter, when to move blik to another workspace and back (your sway keys), and when to
+     press q in blik; then two y / n questions. The script prints CHECK ok or CHECK FAIL.
+  Report back: "h146 done" (the session reads h146.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
