@@ -400,6 +400,8 @@ journal 0338; its SIGSEGV not reproduced in 90 runs, waits on the next), eframe'
 (T-245, D-318, journal 0339), the area suites follow main.rs's items (T-288, journal 0340)
 = 0.6.100 TAGGED (H-143). The hunt on testpc (journal 0341): T-280 / T-282 / T-284 0 of 10 full runs, each
 waits on its next FAIL; T-254's overlay check read a stale paused frame, 4 of 10 (T-289 done).
+T-287 (journal 0342): S34 with the picture's upload stays lit on testpc and desktop, so the upload
+alone blacks nothing outside blik; the bisect moves into blik's experiment build (T-290); no 0.6.101.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
