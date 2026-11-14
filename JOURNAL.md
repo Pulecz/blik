@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0336 | 2026-11-14 | T-286: T-285's black placed in blik's build: no core goes black without the texture upload of the window's current picture while the collage is open (2 of 2 lit, against 3 FAILs: heal off, preload, no vo first); the mechanism and the fix are the owner's ruling | (this) | T-286 |
 | 0335 | 2026-11-14 | T-286, spike S34 FAIL: blik's collage cell open / close order alone, outside blik, blacks no core (27 of 27 lit); the next step bisects from blik's side | (this) | spikes/vaapi_black, T-286 |
 | 0334 | 2026-11-14 | T-285: libmpv's VA-API decoder gives black frames in the first core started after a close (h140 on the owner's display, the owner's route headless 10 of 10); order, delay and vaapi-copy FAIL; a core that reads black twice on a hardware decoder switches to software for its life (D-316), `blackheal` FAILs on 0.6.97 and PASSes | 918c7ba, f8fca9a, f05df98, 61dd490 | DESIGN 16, D-316 |
 | 0333 | 2026-11-13 | T-277: a collage cell whose core starts keeps its still until the core drew a video frame (`video_drawn`, libmpv's next-frame info); 0.6.96 showed black from mpv's position to the first frame, a second beside other rigs (3 of 8 runs); `blik: collage cell first frame ID`, a check that no shot is dark meanwhile | (this) | DESIGN 16 |
