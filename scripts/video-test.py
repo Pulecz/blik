@@ -3045,12 +3045,13 @@ def collagevideo_part(rig, kb, ptr):
         hw_flags = [f"--mpv-config={mpvdir}", "--mpv-profile=cv"]
     # CV_LOG=1: libmpv's log of the part's viewer core (a cell's goes beside it, `-cellN`), so a FAIL of the
     # Enter check reads whether libmpv drew black into blik's framebuffer (its `blik: render ... lit` lines)
-    vlog = SCRATCH / "collagevideo-viewer.log"
-    if os.environ.get("CV_LOG"):
-        hw_flags.append(f"--log-file={vlog}")
+    vlog = SCRATCH / "collagevideo-viewer-1.log"  # the first launch's: the Enter check's blik
+    launches = []
 
     def start(*args):
-        b = Proc([str(BLIK), "--verbose", "--config", cfg] + hw_flags + [str(a) for a in args], env)
+        launches.append(1)
+        log = [f"--log-file={SCRATCH / f'collagevideo-viewer-{len(launches)}.log'}"] if os.environ.get("CV_LOG") else []
+        b = Proc([str(BLIK), "--verbose", "--config", cfg] + hw_flags + log + [str(a) for a in args], env)
         procs.append(b)
         wait_for(lambda: has_focus(drv, b), 10)
         return b
@@ -3233,13 +3234,14 @@ def collagevideo_part(rig, kb, ptr):
                    ip.get("hwdec-current"))
         finally:
             ip.close()
+        # CV_LOG: the viewer's libmpv log, its render samples (lit shares of blik's framebuffer) and VO lines
+        vlines = vlog.read_text(errors="replace").splitlines() if os.environ.get("CV_LOG") and vlog.exists() else []
+        vlines = [x.split("] ", 1)[-1] for x in vlines if re.search(r"blik: render |VO: \[|Using hardware decoding", x)]
         check("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
               " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
               and Path(shown).name.startswith("v"),
               (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
-               f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret),
-               [x.split("] ", 1)[-1] for x in (vlog.read_text(errors="replace").splitlines() if vlog.exists() else [])
-                if re.search(r"blik: render .*lit|blik: render .*texture|VO: \[|Using hardware decoding|interop", x)][-10:]))
+               f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret), vlines[-12:]))
         tap(b, "Return")
         back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
         check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
