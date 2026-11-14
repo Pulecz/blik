@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0347 | 2026-11-14 | T-298 animated GIF / WebP under blik's decode ceiling: the fuzzer's 72-byte GIF asked 2.2 GB (`GifDecoder::new` has no limits in image 0.25; kept frames summed past the ceiling) | (this) | D-202, D-171 |
 | 0346 | 2026-11-14 | T-297 an https picture is fetched once per open: its bytes stay with the read-ahead entry for the refit and the zoom (0.6.101: 3 GETs, now 1) | (this) | D-134, D-030 |
 | 0345 | 2026-11-14 | T-294 the unsafe inventory: 214 sites with their SAFETY notes (docs/unsafe-inventory.md, `just unsafe-check`, clippy's `undocumented_unsafe_blocks`); the software render's offset no longer leans on `align_offset` | (this) | D-171 |
 | 0344 | 2026-11-14 | T-293 cargo-deny's first run: 0.6.40 .. 0.6.100 shipped rustls / rustls-webpki / webpki-root-certs / wasmtime advisories; T-296 updates them for 0.6.101; `just deny` before every release | (this) | D-319, D-171 |

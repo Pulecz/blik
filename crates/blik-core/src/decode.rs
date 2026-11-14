@@ -364,7 +364,7 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
             // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
             // ANMF frames it lacks and fails. Static webp/png/jpeg take the plain decode below.
             if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
-                return anim::decode_animated(bytes, is_gif(bytes));
+                return anim::decode_animated(bytes, is_gif(bytes), max_mb);
             }
             // A big JPEG turned a quarter by its EXIF decodes in strips straight into the turned
             // picture (T-154): one picture at the peak, not two.
@@ -737,23 +737,46 @@ mod anim {
     use crate::{DecodedImage, Frame, Frames};
     use image::AnimationDecoder;
 
-    pub fn decode_animated(bytes: &[u8], is_gif: bool) -> Result<Frames, DecodeError> {
+    /// T-298: a decoder made with `new` has no limits (image 0.25), so blik's ceiling is set on it:
+    /// a GIF frame placed far off its 1 x 0 screen asked 2.2 GB for a 72-byte file. Every frame is
+    /// kept, so their sum is held to the ceiling too.
+    pub fn decode_animated(
+        bytes: &[u8],
+        is_gif: bool,
+        max_mb: usize,
+    ) -> Result<Frames, DecodeError> {
+        use image::ImageDecoder;
         let cursor = std::io::Cursor::new(bytes);
+        let limits = super::limits_for(max_mb);
         let frames_iter = if is_gif {
-            image::codecs::gif::GifDecoder::new(cursor)
-                .map_err(|e| DecodeError::Format(format!("gif: {e}")))?
-                .into_frames()
+            let mut d = image::codecs::gif::GifDecoder::new(cursor)
+                .map_err(|e| DecodeError::Format(format!("gif: {e}")))?;
+            d.set_limits(limits)
+                .map_err(|e| DecodeError::Format(format!("gif: {e}")))?;
+            d.into_frames()
         } else {
-            image::codecs::webp::WebPDecoder::new(cursor)
-                .map_err(|e| DecodeError::Format(format!("webp: {e}")))?
-                .into_frames()
+            let mut d = image::codecs::webp::WebPDecoder::new(cursor)
+                .map_err(|e| DecodeError::Format(format!("webp: {e}")))?;
+            d.set_limits(limits)
+                .map_err(|e| DecodeError::Format(format!("webp: {e}")))?;
+            d.into_frames()
         };
+        let ceiling = max_mb as u64 * 1024 * 1024;
+        let mut kept: u64 = 0;
         let mut out = Vec::new();
         for frame in frames_iter {
             let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
             let (num, den) = frame.delay().numer_denom_ms();
             let buf = frame.into_buffer();
             let (w, h) = (buf.width(), buf.height());
+            kept += u64::from(w) * u64::from(h) * 4;
+            if kept > ceiling {
+                return Err(DecodeError::Format(format!(
+                    "{} frames of {w} x {h} need more than {max_mb} MB decoded, over the limit \
+                     ([perf] decode_max_mb)",
+                    out.len() + 1
+                )));
+            }
             out.push(Frame {
                 image: DecodedImage {
                     width: w,
@@ -786,6 +809,55 @@ mod anim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-298: the fuzzer's 72-byte GIF (a 1 x 0 screen, one frame placed far off it) asked 2.2 GB
+    /// of the allocator; under blik's ceiling it is refused before the frame's buffer exists.
+    #[test]
+    fn a_gif_frame_far_off_its_screen_is_refused_by_the_ceiling() {
+        const GIF: [u8; 72] = [
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x00, 0x00, 0x2c, 0x2c, 0xd2, 0x2c,
+            0x2c, 0x2c, 0x2c, 0x42, 0x42, 0x36, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a,
+            0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x3c, 0x73, 0x76, 0x66, 0xff,
+            0xd8, 0xff, 0xc4, 0xff, 0xf1, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x3e, 0x42, 0x42, 0x42, 0x2c, 0x2c, 0x2c, 0x2c, 0x2c, 0x00,
+            0x00, 0x00,
+        ];
+        let e = anim::decode_animated(&GIF, true, 256)
+            .map(|f| f.frames.len())
+            .unwrap_err();
+        assert!(e.to_string().contains("limit"), "{e}");
+    }
+
+    /// T-298: every frame is kept, so an animation whose frames fit one by one but not together is
+    /// refused at the frame that passes the ceiling.
+    #[test]
+    fn an_animation_whose_frames_sum_past_the_ceiling_is_refused() {
+        use image::codecs::gif::GifEncoder;
+        let mut bytes = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut bytes);
+            for v in [0u8, 120, 240] {
+                let img = image::RgbaImage::from_pixel(512, 512, image::Rgba([v, v, v, 255]));
+                enc.encode_frame(image::Frame::new(img)).unwrap();
+            }
+        }
+        // one frame is 1 MB of RGBA: 3 fit under 16 MB, not under 2
+        assert_eq!(
+            anim::decode_animated(&bytes, true, 16)
+                .unwrap()
+                .frames
+                .len(),
+            3
+        );
+        let e = anim::decode_animated(&bytes, true, 2)
+            .map(|f| f.frames.len())
+            .unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("3 frames of 512 x 512 need more than 2 MB"),
+            "{e}"
+        );
+    }
 
     /// Build a minimal RIFF/WEBP with the given (fourcc, payload-size) chunks (zero-filled payloads).
     fn webp(chunks: &[(&[u8; 4], usize)]) -> Vec<u8> {
