@@ -1,7 +1,7 @@
 //! The menu bar, the toolbar and the first-run question (T-062, D-124..D-126, D-144), drawn from
 //! blik-core's registry (`blik_core::chrome`): every entry runs the same command as its key and shows
-//! that key. The toolbar's icons are the Phosphor font (feature `chrome-icons`), added to egui's fonts
-//! the first time a bar shows, so `minimal` and the bench never load it.
+//! that key. The toolbar's icons are the Phosphor font (feature `chrome-icons`, carried in blik, D-322),
+//! added to egui's fonts the first time a bar shows, so `minimal` and the bench never load it.
 
 use blik_core::chrome::{self, Chrome, Item, Menu};
 use blik_core::input::{Command, Mode};
@@ -13,31 +13,41 @@ use crate::App;
 /// Phosphor's letter glyphs reach ordinary text.
 const ICON_FAMILY: &str = "phosphor";
 
-/// The glyph of a registry icon name (D-144).
+/// Phosphor's regular font, carried in blik (D-322): the bytes egui-phosphor 0.14.0 shipped as
+/// res/Phosphor.ttf, MIT (assets/LICENSE-Phosphor). egui-phosphor 0.14 asks for egui 0.36, so blik
+/// keeps the font and its code points itself and builds one egui (T-292); back to the crate is T-314.
+#[cfg(feature = "chrome-icons")]
+static PHOSPHOR_TTF: &[u8] = include_bytes!("../assets/Phosphor.ttf");
+
+/// The registry's icon names and their code points in Phosphor's font, copied from egui-phosphor
+/// 0.14.0 (src/variants/codepoints.rs). A new toolbar icon is one row here; the test below checks each
+/// code point is in the carried font.
+#[cfg(feature = "chrome-icons")]
+const GLYPHS: [(&str, &str); 18] = [
+    ("caret-left", "\u{E138}"),
+    ("caret-right", "\u{E13A}"),
+    ("magnifying-glass-minus", "\u{E30E}"),
+    ("magnifying-glass-plus", "\u{E310}"),
+    ("arrows-in", "\u{E09A}"),
+    ("arrows-out", "\u{E0A2}"),
+    ("arrow-counter-clockwise", "\u{E038}"),
+    ("arrow-clockwise", "\u{E036}"),
+    ("grid-four", "\u{E296}"),
+    ("tree-structure", "\u{E67C}"),
+    ("columns", "\u{E546}"),
+    ("squares-four", "\u{E464}"),
+    ("play", "\u{E3D0}"),
+    ("arrow-u-up-left", "\u{E08A}"),
+    ("trash", "\u{E4A6}"),
+    ("info", "\u{E2CE}"),
+    ("question", "\u{E3E8}"),
+    ("book", "\u{E0E2}"),
+];
+
+/// The glyph of a registry icon name (D-144, D-322).
 #[cfg(feature = "chrome-icons")]
 fn glyph(name: &str) -> Option<&'static str> {
-    use egui_phosphor::regular as p;
-    Some(match name {
-        "caret-left" => p::CARET_LEFT,
-        "caret-right" => p::CARET_RIGHT,
-        "magnifying-glass-minus" => p::MAGNIFYING_GLASS_MINUS,
-        "magnifying-glass-plus" => p::MAGNIFYING_GLASS_PLUS,
-        "arrows-in" => p::ARROWS_IN,
-        "arrows-out" => p::ARROWS_OUT,
-        "arrow-counter-clockwise" => p::ARROW_COUNTER_CLOCKWISE,
-        "arrow-clockwise" => p::ARROW_CLOCKWISE,
-        "grid-four" => p::GRID_FOUR,
-        "tree-structure" => p::TREE_STRUCTURE,
-        "columns" => p::COLUMNS,
-        "squares-four" => p::SQUARES_FOUR,
-        "play" => p::PLAY,
-        "arrow-u-up-left" => p::ARROW_U_UP_LEFT,
-        "trash" => p::TRASH,
-        "info" => p::INFO,
-        "question" => p::QUESTION,
-        "book" => p::BOOK,
-        _ => return None,
-    })
+    GLYPHS.iter().find(|(n, _)| *n == name).map(|(_, g)| *g)
 }
 
 #[cfg(not(feature = "chrome-icons"))]
@@ -172,7 +182,7 @@ impl App {
             use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
             ctx.add_font(FontInsert::new(
                 ICON_FAMILY,
-                egui::FontData::from_static(egui_phosphor::Variant::Regular.font_bytes()),
+                egui::FontData::from_static(PHOSPHOR_TTF),
                 vec![InsertFontFamily {
                     family: egui::FontFamily::Name(ICON_FAMILY.into()),
                     priority: FontPriority::Highest,
@@ -537,4 +547,43 @@ fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
         2.0,
         egui::Color32::from_rgb(70, 110, 150),
     );
+}
+
+#[cfg(all(test, feature = "chrome-icons"))]
+mod tests {
+    use super::*;
+    use skrifa::{FontRef, MetadataProvider};
+
+    /// D-322: every toolbar icon's code point is in the carried font (a wrong code point copied from
+    /// egui-phosphor shows the replacement box instead), and the registry names no icon the table lacks.
+    #[test]
+    fn every_icon_is_in_the_carried_font() {
+        let font = FontRef::new(PHOSPHOR_TTF).expect("the carried Phosphor font parses");
+        let cmap = font.charmap();
+        for (name, g) in GLYPHS {
+            let mut cs = g.chars();
+            let c = cs.next().expect("one char");
+            assert!(cs.next().is_none(), "{name}: one char");
+            assert!(
+                cmap.map(c).is_some(),
+                "{name}: U+{:04X} is not in Phosphor.ttf",
+                c as u32
+            );
+        }
+        assert!(
+            cmap.map('\u{F8FF}').is_none(),
+            "a code point Phosphor lacks (the private area's last) maps to nothing"
+        );
+        for cmd in chrome::TOOLBAR.iter().flat_map(|group| group.iter()) {
+            let icon = cmd.icon().expect("every toolbar command names an icon");
+            assert!(
+                glyph(icon).is_some(),
+                "the registry's icon {icon:?} has no code point here"
+            );
+        }
+        assert!(
+            glyph("book").is_some(),
+            "the comic book mark's glyph (T-183)"
+        );
+    }
 }

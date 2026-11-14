@@ -1787,7 +1787,8 @@ and toolbar grow from that."
     (switch for the session; the status line names the config key that keeps it, as blik
     never rewrites config.toml after the first run) and `menu_bar` (F10: shows and hides the
     menu bar in `toolbar` mode).
-  - **Icons:** D-144 (PROPOSED): Phosphor, regular weight, through egui-phosphor 0.14 (egui
+  - **Icons:** D-144 (PROPOSED; amended by D-322: the font carried in blik, egui-phosphor
+    dropped): Phosphor, regular weight, through egui-phosphor 0.14 (egui
     ^0.36, MIT / Apache-2.0, +489 KB), behind the cargo feature `chrome-icons` (default on);
     the font is added to egui's fonts only when a bar first shows, so `minimal` and the bench
     pay nothing. Without the feature the toolbar shows short labels. The survey:

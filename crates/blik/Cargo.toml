@@ -33,9 +33,6 @@ serde_json = { version = "1", optional = true }
 # File > Open / Save a copy as (T-079, D-145): the in-app picker. Default features off (serde,
 # default_fonts: eframe brings the fonts); its egui ^0.36 is the one eframe re-exports.
 egui-file-dialog = { version = "=0.15.0", default-features = false }
-# Toolbar icons (T-062, D-144): the Phosphor icon font, regular weight only (+489 KB), added to egui's
-# fonts only when a bar first shows. Its egui ^0.36 is the one eframe re-exports (one egui in Cargo.lock).
-egui-phosphor = { version = "=0.14.0", default-features = false, features = ["regular"], optional = true }
 # Videos (T-116, D-182): the window's Wayland display for libmpv's VA-API. Already in the tree through
 # winit and eframe (the same 0.6.2); named here because eframe does not re-export it.
 raw-window-handle = { version = "=0.6.2", optional = true }
@@ -58,8 +55,10 @@ jxl = ["blik-core/jxl"]
 ipc = ["blik-core/ipc", "dep:serde_json"]
 # Pass-through: plain http:// pictures (T-074, D-135).
 http = ["blik-core/http"]
-# The toolbar's icons (T-062, D-144); without it the toolbar shows words.
-chrome-icons = ["dep:egui-phosphor"]
+# The toolbar's icons (T-062, D-144); without it the toolbar shows words. The Phosphor font is carried
+# in blik (assets/Phosphor.ttf, +489 KB, D-322): egui-phosphor 0.14 asks for egui 0.36, a second egui
+# beside eframe 0.37 (T-292); back to the crate is T-314.
+chrome-icons = []
 # Pass-through: WASM plugins, the histogram first (T-090, T-098, D-167). Not in the default set: the
 # package (PKGBUILD `all`) carries it, +11.3 MB.
 wasm = ["blik-core/wasm"]
@@ -77,3 +76,8 @@ bench-knobs = []
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# chrome.rs's test reads the carried Phosphor font's character map (D-322): the skrifa blik-core and
+# epaint already build, no new crate in Cargo.lock.
+skrifa = "0.44"

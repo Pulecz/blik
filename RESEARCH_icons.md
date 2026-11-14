@@ -1,9 +1,11 @@
 # RESEARCH: an icon set for the toolbar and menus (T-062)
 
 Status: LIVING inventory (D-028; findings only - the verdict lives in DESIGN.md, D-144).
-Last verified: 2026-10-12 on a2f0951 (blik 0.6.31, egui 0.36.1 in vendor/eframe).
+Last verified: 2026-11-14 (blik 0.6.102; egui-phosphor 0.14.0 still its latest, egui ^0.36).
 Changelog: 2026-10-12 written for T-062's prep (DESIGN 13: "an icon set is a new dependency,
-its own D-row, after a short survey").
+its own D-row, after a short survey"). 2026-11-14: egui-phosphor has no release for egui 0.37,
+so blik carries its regular font (the same 488,636 bytes) and 18 code points and drops the
+crate (D-322, T-292; back to the crate T-314).
 
 The question: which icons draw blik's toolbar and menu entries, at what cost? Wanted:
 - an egui 0.36 build (blik's vendored eframe, O-7);
