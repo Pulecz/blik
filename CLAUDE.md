@@ -385,6 +385,10 @@ T-279: libmpv's vaapi GL interop draws a full-size video black with the GPU load
 suite, T-265 next (D-315). T-241 done: three green desktop runs, its budgets set (video 150 s, D-300
 ends; the release's suites 323 -> 193 s). Open from the runs: T-280, T-282 (a tile black for 1 s),
 T-283 (a SIGSEGV at q under vaapi-copy), T-284 (clipzoom's Alt+BS); T-281 the check's race.
+H-139 FAILed on 0.6.97 (never tagged): collage cells black after a page turn; h140 and the owner's route
+placed it in libmpv's VA-API decoder (the first core started after a close; vaapi-copy too); a core that
+reads black twice on a hardware decoder decodes in software (T-285, D-316, journal 0334, `PARTS=blackheal`)
+= 0.6.98 for H-141; its cause is T-265, next (B-78: software costs 1.4-1.5 cores for six cells).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

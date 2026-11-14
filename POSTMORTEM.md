@@ -46,6 +46,37 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - collage cells black after a page turn on 0.6.97, the suite never turned a page (short)
+- What failed: since the video collage (0.6.76), the first cell core started after a close could go
+  black or show blocks on black for good. H-139 on 0.6.97 showed it, after Backspace to page 1.
+- Caught by: the owner's h139 ("after goign to next page, that video broke and then the first video
+  in collage was broken again"); h140 placed it on the owner's display (play A black, play B on
+  hwdec=no clean).
+- Cause: libmpv's VA-API decoder on radeonsi gives black frames in such a core (vaapi-copy too; the
+  root cause is T-265's). collagevideo turned no page with the cursor on a tenth video, and T-279's
+  black viewer was marked KNOWN on the premise that it needed foreign GPU load (D-315), which h140
+  refuted.
+- Fix: 918c7ba (D-316): a core that reads black twice on a hardware decoder decodes in software; the
+  `blackheal` part replays the owner's route (FAIL on 0.6.97, PASS on the fix); 0.6.98.
+- Lesson: a black the suite marks KNOWN is replayed on the owner's own route before the premise of
+  the mark is trusted; a check of a failure class follows the user's keys (page turns), not only the
+  suite's.
+
+## 2026-11-14 - about 40 of 60 minutes of headless runs decided nothing (short)
+- What failed: placing T-285, the owner's route ran 10 x 3.4 min although runs 1-4 had matched
+  exactly (the same cores black in each), with a 4 s hold after each of its 43 keys while the bug
+  came at key 25, and the lever arms ran twice each; a CPU run was lost to a socket path too long for
+  AF_UNIX.
+- Caught by: the owner ("pc can't be busy, you run tests over tests over tests, since 50 last
+  releases, every time, so slow!"; "So you wasted 50 minutes, until I scolded you. Well that's
+  disgusting.").
+- Cause: the run count was fixed in the plan before the result was known to be deterministic, and
+  never cut; the replay held at every key instead of waiting for the events the check reads.
+- Fix: `blackheal` (918c7ba) runs the route's first 26 keys on event waits (14-20 s, one run per
+  build); the session's memory and the GUI KB carry the rule.
+- Lesson: a repeat series stops when two runs agree; a replay holds only at the keys its check reads,
+  on the event it reads.
+
 ## 2026-11-13 - plain tiles from a media library organizer broken since H-112's fix covered view tiles only (short)
 - What failed: a plain tile made its texture at a 16:9 guess before mpv opened the video; libmpv then
   drew it black or in broken lines for good ("only few bottom lines of video show and every few lines
