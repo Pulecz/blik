@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - h146 quoted a line blik does not draw (short)
+- What failed: h146.sh told the owner to watch for "fetching 1 of 1 from
+  upload.wikimedia.org ..." and asked whether it showed; blik draws "fetching 1/1 ...". The
+  owner ran it (run-3 CHECK ok, answered y) before the headless replay had looked.
+- Caught by: the replay's screenshot on the 0.6.103 package ("fetching 1/1 from
+  127.0.0.1:PORT ..."), minutes after the owner had started run-1.
+- Cause: the expected text was copied from T-313's row ("N of M") into the script, not read
+  off the package's screen; the position prints as N/M everywhere (title, `i`).
+- Fix: h146.sh, journal 0356 and T-313 say "1/1" (b06510e); the owner's answer stands, the
+  line was there in a different number format.
+- Lesson: a "you will see" in an hNN.sh is taken from a screenshot of the package before the
+  script reaches the owner, never from the row or the code's format string.
+
 ## 2026-11-14 - T-295's fuzz reruns loaded the owner's PC unasked, the fan loud (short)
 - What failed: the fuzz targets' 900 s reruns (real and planted) ran as six and more
   libFuzzer processes at once on this PC while the owner was at it; the fan spun up loudly.
