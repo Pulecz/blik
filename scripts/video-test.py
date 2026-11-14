@@ -3032,6 +3032,83 @@ def collageload_part(rig, kb):
     finally:
         b.stop()
 
+# T-285: the owner's h139 route (blik.log of H-139) up to the two keys whose first new core went black on
+# 0.6.97 in 10 of 10 runs: space (page 2's one video started at 2517x1416) and the Backspace after it (page
+# 1's first video, row 1 place 3)
+BLACKHEAL_ROUTE = (["w"] + ["Right"] * 9 + ["Left", "Right"] + ["Left"] * 4 + ["Right"] * 4
+                   + ["minus", "BackSpace", "Right", "Right", "space", "BackSpace"])
+BLACKHEAL_CHECKS = {24: "space to page 2", 25: "Backspace to page 1"}
+
+
+def blackheal_part(rig, kb):
+    """T-285, D-316: libmpv's VA-API decoder gives black frames in the first core started after a close (the
+    owner's route, h140); blik switches such a core to software decoding. The route's 26 keys on T-209's page
+    with libmpv's log (each cell's `-cellN`): each key waits for its new cores' first frames and their 1 s lit
+    sample, both events; after the two keys that blacked a core on 0.6.97, every playing cell must show lit on
+    screen within 6 s. On 0.6.97 the cell stays black (FAIL); a box whose cores never go black passes with no
+    switch."""
+    drv = rig.driver_env()
+    folder = collage_page("blackheal")
+    if folder is None:
+        return
+    env = rig.env_for("blik-video-blackheal", fresh=True)
+    cfg = str(config("blackheal", "\n[collage]\ncount = 10\n"))
+    log = SCRATCH / "blackheal.log"
+    for f in SCRATCH.glob("blackheal.log*"):
+        f.unlink()
+    b = Proc([str(BLIK), "--verbose", f"--log-file={log}", "--config", cfg, str(folder)], env)
+
+    def cell_lit_line(n):
+        f = Path(f"{log}-cell{n}")
+        return f.exists() and " lit " in f.read_text(errors="replace")
+
+    def shot(r):
+        x, y, _, _ = window_rect(drv, b.proc.pid)
+        return (int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
+
+    heal = "blik: video: frames read black on hwdec "
+    try:
+        wait_for(lambda: has_focus(drv, b), 10)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        for step, k in enumerate(BLACKHEAL_ROUTE):
+            if not has_focus(drv, b):
+                raise RuntimeError(f"blackheal: blik not focused - {k} not sent")
+            n0, cores0 = len(b.out), len(b.lines("blik: collage cell plays "))
+            kb.tap(k)
+            key_taken(b, n0, 1.5)
+            # each route key lays the collage out again (its cursor or page line); the cores it starts or
+            # stops print in the frames after that line
+            laid = wait_for(lambda: any(re.match(r"blik: collage \S+ \d+ cells cursor ", x) for x in b.out[n0:]), 3)
+            at = max(i for i, x in enumerate(b.out) if re.match(r"blik: collage \S+ \d+ cells cursor ", x)) if laid else n0
+            frames_after(b, at, 2, 3)
+            new = [x.split()[4] for x in b.out[n0:] if x.startswith("blik: collage cell plays ")]
+            came = wait_for(lambda: all(f"blik: collage cell first frame {i}" in b.out[n0:] for i in new), 10)
+            cores = len(b.lines("blik: collage cell plays "))
+            sampled = wait_for(lambda: all(cell_lit_line(n) for n in range(cores0 + 1, cores + 1)), 6)
+            if step not in BLACKHEAL_CHECKS:
+                if not (laid and came and sampled):
+                    check(f"blackheal: key {step + 1} ({k}): laid out, its new cores drew and took their 1 s sample",
+                          False, {"laid out": laid, "new": new, "came": came, "sampled": sampled})
+                    return
+                continue
+            playing = collage_playing(b)
+            lit = {}
+
+            def all_lit():
+                for i, r in playing.items():
+                    lit[i] = lit_share(pixels(drv, *shot(r)))
+                return bool(playing) and all(v >= 0.85 for v in lit.values())
+
+            ok = wait_for(all_lit, 6)
+            check(f"blackheal: after {BLACKHEAL_CHECKS[step]} every playing cell shows lit >= 0.85 within 6 s "
+                  f"(T-285, D-316)", came and ok,
+                  {"lit": lit, "first frames": came, "switched to software": len(b.lines(heal)),
+                   "lines": b.lines(heal)[:2]})
+        print(f"  blackheal: cores switched to software decoding {len(b.lines(heal))}", flush=True)
+    finally:
+        b.stop()
+        (SCRATCH / "blackheal-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines, beside the logs
+
 
 def lit_share(px):
     idx = range(0, len(px) - 2, 3 * 7)
@@ -6856,6 +6933,8 @@ PART_AREAS = {
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
     "collageload": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                     "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
+    "blackheal": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+                  "crates/blik-core/src/collage.rs"],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
@@ -6871,7 +6950,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -7233,7 +7312,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
-                "collageload": 5, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
+                "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -7418,6 +7497,7 @@ def main():
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "collageload": lambda: collageload_part(rig, kb),
+                 "blackheal": lambda: blackheal_part(rig, kb),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),

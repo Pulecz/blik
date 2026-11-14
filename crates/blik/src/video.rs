@@ -1100,10 +1100,11 @@ pub struct Video {
     calls: Option<std::sync::mpsc::Sender<Call>>,
     caller: Option<std::thread::JoinHandle<()>>,
     verbose: bool,
-    /// T-221: with a `--log-file`, each change of the framebuffer's size and the share of it that is
-    /// lit 1 s and 5 s later go into libmpv's own log (`print-text`), so a broken tile on the
-    /// owner's screen leaves numbers in the log a controller keeps. `None` without a log file.
-    render_note: Option<RenderNote>,
+    /// T-221: the share of the framebuffer that is lit 1 s and 5 s after each size change and each
+    /// file's first frame; with a `--log-file` these and the size changes go into libmpv's own log
+    /// (`print-text`), so a broken tile on the owner's screen leaves numbers in the log a controller
+    /// keeps. T-285 (D-316): the samples run on every core, log or not, for the black watch.
+    render_note: RenderNote,
     /// T-217: `frame` drew this core (a new frame, a resize, or a redraw asked) since `take_drawn`.
     drawn: bool,
     /// T-217: draw the current frame again at the next `frame`, new or not.
@@ -1156,6 +1157,8 @@ fn target_step(have: Option<(i32, i32)>, size: (i32, i32), had_frame: bool) -> T
 /// T-221: the last framebuffer size change, and which of its two lit samples are taken.
 #[derive(Debug, Default)]
 struct RenderNote {
+    /// The core has a `--log-file`: the notes go into it as `print-text` lines.
+    logged: bool,
     since: Option<(std::time::Instant, (i32, i32))>,
     taken: u8,
     /// T-253: the last sample read dark: the next render at that size is read again, once.
@@ -1164,6 +1167,28 @@ struct RenderNote {
     file: FileNote,
     /// T-269: this core's last pass (`frame` or `take_hidden_frame`), for `render gap` lines.
     last_pass: Option<std::time::Instant>,
+    /// T-285: lit samples in a row that read black (`black_read`), 0 after any other.
+    black_row: u8,
+    /// T-285: this core switched to software decoding (once for its life).
+    healed: bool,
+}
+
+/// T-285 (D-316): a sample reads black when each of its three rows is lit under this share.
+const BLACK_LIT: f32 = 0.02;
+
+/// T-285: whether a lit sample `lit` (three rows) reads black.
+fn black_read(lit: [f32; 3]) -> bool {
+    lit.iter().all(|&v| v < BLACK_LIT)
+}
+
+/// T-285 (D-316): whether a core switches to software decoding now: `black_row` black samples in a
+/// row (two, a sample and its read again or the next one), the core decodes in hardware (`hwdec`,
+/// mpv's `hwdec-current`: a name other than `no`), and it has not switched before. libmpv's VA-API
+/// decoder gives black frames in some cores (the first started after a close on radeonsi, T-265),
+/// while software decoding in the same core draws the video.
+fn heal_due(black_row: u8, hwdec: Option<&str>, healed: bool) -> bool {
+    let hardware = hwdec.is_some_and(|h| !h.is_empty() && h != "no");
+    !healed && black_row >= 2 && hardware
 }
 
 /// T-269: a core's passes more than this far apart while it plays are a `render gap` line: vo_libmpv
@@ -1654,7 +1679,10 @@ impl Video {
             calls: Some(calls),
             caller: Some(caller),
             verbose,
-            render_note: log.map(|_| RenderNote::default()),
+            render_note: RenderNote {
+                logged: log.is_some(),
+                ..RenderNote::default()
+            },
             drawn: false,
             redraw: false,
             had_frame: false,
@@ -2177,7 +2205,7 @@ impl Video {
             return false;
         }
         self.had_frame = true;
-        if self.render_note.is_some() {
+        if self.render_note.logged {
             self.call(&["print-text", "blik: first frame taken before the shape"]);
         }
         true
@@ -2378,15 +2406,16 @@ impl Video {
         id
     }
 
-    /// T-221: a framebuffer size change, into libmpv's log (without a log file, nothing).
+    /// T-221: a framebuffer size change: its lit samples are due again, and with a log file a line.
     fn note_size(&mut self, was: Option<(i32, i32)>, size: (i32, i32)) {
-        let Some(note) = self.render_note.as_mut() else {
-            return;
-        };
+        let note = &mut self.render_note;
         let size = (size.0.max(1), size.1.max(1));
         note.since = Some((std::time::Instant::now(), size));
         note.taken = 0;
         note.again = false;
+        if !note.logged {
+            return;
+        }
         let was = was.map_or("new".to_string(), |(w, h)| format!("was {w}x{h}"));
         self.call(&[
             "print-text",
@@ -2396,14 +2425,12 @@ impl Video {
 
     /// T-221: 1 s and 5 s after a size change, right after a render into `fbo`, the share of three
     /// rows (a quarter, half and three quarters down) with any channel over 12, into libmpv's log.
-    /// One read of three rows per sample: two per size change, none without a log file. T-253: a
+    /// One read of three rows per sample: two per size change, on every core (T-285). T-253: a
     /// sample under 0.9 reads the next render again (`lit ... again after`), and a sample names the
     /// OpenGL error and pixel-pack buffer it met, when there is one, so a dark line tells a black
-    /// frame drawn by libmpv from a read that failed.
+    /// frame drawn by libmpv from a read that failed. T-285: every sample goes to the black watch.
     fn note_lit(&mut self, fbo: glow::Framebuffer, size: (i32, i32)) {
-        let Some(note) = self.render_note.as_mut() else {
-            return;
-        };
+        let note = &mut self.render_note;
         let Some((at, noted)) = note.since else {
             return;
         };
@@ -2423,18 +2450,56 @@ impl Video {
         let (w, h) = noted;
         let (lit, gl) = self.read_lit(fbo, w, h);
         if !again && lit.iter().any(|&v| v < 0.9) {
-            if let Some(note) = self.render_note.as_mut() {
-                note.again = true;
-            }
+            self.render_note.again = true;
         }
+        if self.render_note.logged {
+            let line = format!(
+                "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
+                lit[0],
+                lit[1],
+                lit[2],
+                if again { "again " } else { "" }
+            );
+            self.call(&["print-text", &line]);
+        }
+        self.watch_black(lit, noted);
+    }
+
+    /// T-285 (D-316): a lit sample `lit` at `size` into the black watch; on its second black sample
+    /// in a row while the core decodes in hardware, the core switches to software decoding for its
+    /// life, says so on stderr (and in its log), and its samples start again, so a log shows the
+    /// video lit after the switch.
+    fn watch_black(&mut self, lit: [f32; 3], size: (i32, i32)) {
+        let note = &mut self.render_note;
+        note.black_row = if black_read(lit) {
+            note.black_row.saturating_add(1)
+        } else {
+            0
+        };
+        let hw = self.hwdec_current();
+        if !heal_due(
+            self.render_note.black_row,
+            hw.as_deref(),
+            self.render_note.healed,
+        ) {
+            return;
+        }
+        let note = &mut self.render_note;
+        note.healed = true;
+        note.black_row = 0;
+        note.since = Some((std::time::Instant::now(), size));
+        note.taken = 0;
+        note.again = false;
+        let logged = note.logged;
+        self.set_soon("hwdec", "no");
         let line = format!(
-            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
-            lit[0],
-            lit[1],
-            lit[2],
-            if again { "again " } else { "" }
+            "blik: video: frames read black on hwdec {}, this video decodes in software (T-285)",
+            hw.unwrap_or_default()
         );
-        self.call(&["print-text", &line]);
+        eprintln!("{line}");
+        if logged {
+            self.call(&["print-text", &line]);
+        }
     }
 
     /// T-269: a pass of this core (`frame` or `take_hidden_frame`) after none for `RENDER_GAP` or more
@@ -2443,11 +2508,12 @@ impl Video {
     /// tile drew nothing. None without a log file.
     fn note_pass(&mut self) {
         let playing = self.mirror.pause.load(Ordering::Acquire) == 1;
-        let Some(note) = self.render_note.as_mut() else {
-            return;
-        };
+        let note = &mut self.render_note;
         let now = std::time::Instant::now();
         let gap = render_gap(note.last_pass.replace(now), now, playing);
+        if !note.logged {
+            return;
+        }
         if let Some(ms) = gap {
             self.call(&["print-text", &format!("blik: render gap {ms} ms")]);
         }
@@ -2456,13 +2522,12 @@ impl Video {
     /// T-269: 1 s and 5 s after each file's first new video frame (`FileNote`), right after a render
     /// into `fbo`, the same three rows' lit share as `note_lit`'s, marked `file`: a next or previous
     /// at one size changes no size, so `note_lit` leaves no number for it. `video_frame`: this
-    /// render drew a new video frame (libmpv's next-frame info). None without a log file.
+    /// render drew a new video frame (libmpv's next-frame info). The line only with a log file; T-285:
+    /// every sample goes to the black watch.
     fn note_file(&mut self, fbo: glow::Framebuffer, size: (i32, i32), video_frame: bool) {
         let loads = self.mirror.loads.load(Ordering::Acquire);
-        let Some(note) = self.render_note.as_mut() else {
-            return;
-        };
-        let Some(after) = note
+        let Some(after) = self
+            .render_note
             .file
             .step(loads, video_frame, std::time::Instant::now())
         else {
@@ -2470,11 +2535,14 @@ impl Video {
         };
         let (w, h) = (size.0.max(1), size.1.max(1));
         let (lit, gl) = self.read_lit(fbo, w, h);
-        let line = format!(
-            "blik: render {w}x{h} file lit {:.2} {:.2} {:.2} after {after:.1} s{gl}",
-            lit[0], lit[1], lit[2]
-        );
-        self.call(&["print-text", &line]);
+        if self.render_note.logged {
+            let line = format!(
+                "blik: render {w}x{h} file lit {:.2} {:.2} {:.2} after {after:.1} s{gl}",
+                lit[0], lit[1], lit[2]
+            );
+            self.call(&["print-text", &line]);
+        }
+        self.watch_black(lit, (w, h));
     }
 
     /// T-221: the share of three rows of `fbo` (a quarter, half and three quarters down, `w` x `h`)
@@ -2532,7 +2600,7 @@ impl Video {
         if step == TargetStep::Replace {
             if let Some(t) = self.target.take() {
                 retire(&self.gl, &t);
-                if self.render_note.is_some() {
+                if self.render_note.logged {
                     self.call(&[
                         "print-text",
                         &format!(
@@ -3755,6 +3823,34 @@ mod tests {
         a.answer(Answer::Code(0));
         assert!(matches!(rx.try_recv(), Ok(Answer::Code(0))));
         assert!(rx.try_recv().is_err(), "answered once");
+    }
+
+    /// T-285 (D-316): a core switches to software decoding on its second black sample in a row, only
+    /// while it decodes in hardware, and only once; one black sample, a lit one between, software
+    /// decoding or an unknown decoder never switch it.
+    #[test]
+    fn heal_due_on_two_black_samples_in_hardware_once() {
+        assert!(heal_due(2, Some("vaapi"), false));
+        assert!(heal_due(3, Some("vaapi-copy"), false));
+        assert!(heal_due(2, Some("nvdec"), false));
+        assert!(
+            !heal_due(1, Some("vaapi"), false),
+            "one black sample: a dark frame"
+        );
+        assert!(!heal_due(0, Some("vaapi"), false));
+        assert!(!heal_due(2, Some("no"), false), "software decoding already");
+        assert!(!heal_due(2, Some(""), false));
+        assert!(!heal_due(2, None, false), "the decoder not known yet");
+        assert!(!heal_due(2, Some("vaapi"), true), "once for a core's life");
+    }
+
+    /// T-285: a sample reads black when each of its three rows is lit under 0.02, never when one is.
+    #[test]
+    fn black_read_needs_all_three_rows_dark() {
+        assert!(black_read([0.0, 0.0, 0.0]));
+        assert!(black_read([0.019, 0.0, 0.01]));
+        assert!(!black_read([0.0, 0.02, 0.0]));
+        assert!(!black_read([1.0, 1.0, 1.0]));
     }
 
     /// T-221: the lit share reads every 4th pixel's colour, never its alpha.
