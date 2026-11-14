@@ -6,7 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
+verified: 2026-11-14 (round 2 section, reference/oculante fdc05eb). Changelog: 2026-11-14
+round 2 (T-089): turbojpeg, jxl-oxide, WebP, the texture grid and the first paint read from
+the clone, licence MIT confirmed; 2026-11-10 colour management flipped to HAVE (0.6.84,
 T-052, journal 0292); 2026-10-01 rotate/flip + crop flipped to BUILT (v0.6, journals
 0029/0032); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
@@ -350,3 +352,29 @@ seven-viewer table and the calibrate-only rows (imv, qView, Geeqie, pqiv, nsxiv)
   Measured].
 - JSON config with key-name sets; always-on-top startup hack; 5 s autosave inside the frame
   loop [sections 1, 6, 7].
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/oculante/ (HEAD fdc05eb, 2026-10-29). Licence MIT: LICENSE, Cargo.toml:19.
+Under D-159 the code may be copied with its notice.
+- **JPEG through libturbojpeg, full size, image crate as the fallback** [src/image_loader.rs:684-698;
+  `load_jpeg_turbojpeg` :1077-1092: `read_header`, then `decompress` into RGB at the full width and
+  height]. turbojpeg is a default feature (`turbo`, Cargo.toml:133-134). No scaling factor is passed,
+  so no scaled first paint and no progressive display.
+- **JPEG XL through jxl-oxide 0.8, pure Rust** [Cargo.toml:52; image_loader.rs:400-406 on its own
+  thread, `load_jxl` :938-963]: `request_color_encoding(srgb)` before the render (:943-944), so the
+  picture comes out sRGB; animation from the header's ticks (:947-957). blik took libjxl instead
+  (S20: 10x, D-168).
+- **WebP two ways** [image_loader.rs:446-470]: a still picture through the image crate's pure-Rust
+  decoder (`WebPDecoder::has_animation` false); an animated one through `webp-animation` 0.9 with
+  libwebp linked statically (Cargo.toml:74, `features = ["static"]`).
+- **Big pictures as a grid of textures** [src/texture_wrapper.rs:604-609]: columns and rows of at
+  most the GPU's `max_texture_size`; mipmaps only under 8192 x 8192 pixels (`MAX_PIXEL_COUNT`,
+  :579, :593-601). The full-size pixels stay on the GPU, as in Emulsion.
+- **SVG at twice its size** [image_loader.rs:274-308, `render_scale = 2.`, resvg 0.46].
+- **Archives:** zip only to read a Krita file's merged picture [image_loader.rs:1066-1073
+  `load_kra`, zip 8.5]; no comic books.
+- **The first paint:** each loader sends frames over a channel from its own thread (`Frame::new_still`,
+  :396, :455); RAW files show their embedded thumbnail (`quickraw` `export_thumbnail_data`, :786-788),
+  which blik does too (T-053).
+- Findings for blik: none new. jxl-oxide's `request_color_encoding` is the pure-Rust route if
+  libjxl ever goes (D-168 keeps libjxl).

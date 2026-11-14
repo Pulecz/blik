@@ -6,12 +6,14 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
-T-052, journal 0292); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
-2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
-claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
-superseded (v0.4.2, journal 0024). Source: reference/emulsion/ (behavior + ideas only), git
-HEAD d04cd67 dated 2026-04-02 [git log -1 in the clone]; GitHub API for release/issue state,
+verified: 2026-11-14 (round 2 section, reference/emulsion d04cd67). Changelog: 2026-11-14
+round 2 (T-089): the decoders, the texture grid, the first paint read from the clone,
+licence MIT confirmed; 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal
+0292); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
+2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
+blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded
+(v0.4.2, journal 0024). Source: reference/emulsion/ (behavior + ideas only), git HEAD
+d04cd67 dated 2026-04-02 [git log -1 in the clone]; GitHub API for release/issue state,
 accessed 2026-08-29. License: MIT (confirmed at reference/emulsion/LICENSE.txt:1 and
 Cargo.toml:7) - described behavior only, no code copied. Lang: Rust; own widget toolkit
 "gelatin" [reference/emulsion/subcrates/gelatin/Cargo.toml:4] over winit 0.30.12 + glium
@@ -206,3 +208,24 @@ PROPOSED: ADD v0.8 the 4x-texel auto threshold as the default rule inside the ru
   GPU cache; stat per cache hit; texture-grid split.
 - Blocking external commands on the UI thread; the network update checker [main.rs:525-589].
 - Bottom bar, help-screen PNGs, dark/light theme chrome - blik keeps no persistent chrome.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/emulsion/ (HEAD d04cd67, 2026-04-02; no newer commit on 2026-11-14). Licence
+MIT: LICENSE.txt:1, Cargo.toml:7. Under D-159 the code may be copied with its notice.
+- **Every format through the `image` crate, full size** [src/image_cache/image_loader.rs:140-143
+  `simple_load_image`: `image::load(...).into_rgba8()`; subcrates/gelatin/Cargo.toml:19 image
+  0.25.1]. So JPEG goes through image 0.25's zune-jpeg and WebP through the pure-Rust image-webp
+  0.1.2 [Cargo.lock:1300-1301]. AVIF only with the `avif` feature [subcrates/gelatin/Cargo.toml:13],
+  off by default [Cargo.toml:59]. No JPEG XL.
+- **Big JPEG:** no scaled decode and no progressive display; the whole picture decodes at full
+  size, then uploads (blik's scaled first paint, D-162, has no counterpart here).
+- **Big pictures as a grid of textures, never shrunk** [src/image_cache/mod.rs:156-176]: each cell
+  at most `min(max_texture_size / 2, 4096)` px a side, the reason in the comment at :151-155 (smaller
+  chunks are easier to swap out of GPU memory). The full-size pixels stay on the GPU, so the
+  memory grows with the picture (blik draws a fit copy and tiles only strips, T-115).
+- **SVG rendered at 4096 px on its long side** [image_loader.rs:154-178, resvg 0.41].
+- **The first paint:** worker threads decode into CPU buffers sent over a channel; the window
+  thread uploads [src/image_cache/mod.rs:270-282 the pipeline's own comment; image_loader.rs:324-336
+  `ImageLoader::new(threads)`]. Prefetch fills the cache in both directions.
+- **Archives:** none.
+- Findings for blik: none new; blik already does each of these or better.
