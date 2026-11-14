@@ -48,10 +48,6 @@ BMP_1X1 = (b"BM" + (58).to_bytes(4, "little") + bytes(4) + (54).to_bytes(4, "lit
 SVG_SMALL = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#c33"/></svg>\n'
 WRITTEN = {"image_gif": ("1x1.gif", GIF_1X1), "check_gif": ("1x1.gif", GIF_1X1), "image_bmp": ("1x1.bmp", BMP_1X1),
            "image_svg": ("small.svg", SVG_SMALL)}
-# a target's decode ceiling in MB, when not fuzz/src/lib.rs's 256 (BLIK_FUZZ_MAX_MB): a GIF's canvas is filled
-# pixel by pixel, so at 256 MB the GIF targets ran ~150 inputs a second and missed the planted crash in 900 s;
-# image_gif's corpus of 1371 replays in 3.42 s at 256 MB, 1.72 s at 16, 0.11 s at 4 (T-295, journal 0357)
-MAX_MB = {"image_gif": 4, "check_gif": 4}
 # how long a run may go past its own time limit before its session is stopped (a decode stuck in C)
 GRACE_S = 120
 
@@ -112,8 +108,6 @@ def start(name, run, seconds, plant):
     cmd = [str(bin_dir(plant) / name), str(corpus), f"-artifact_prefix={arts}/", f"-max_total_time={seconds}",
            "-timeout=10", "-rss_limit_mb=2048", "-use_value_profile=1", "-print_final_stats=1"]
     env = dict(os.environ, BLIK_FUZZ_DIR=str(run))
-    if name in MAX_MB:
-        env["BLIK_FUZZ_MAX_MB"] = str(MAX_MB[name])
     out = log.open("w")
     proc = subprocess.Popen(cmd, cwd=run, env=env, stdin=subprocess.DEVNULL, stdout=out,
                             stderr=subprocess.STDOUT, start_new_session=True)

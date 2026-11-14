@@ -85,8 +85,9 @@ fuzz/work/*.log:
   frame's canvas pixel by pixel (`ImageBuffer::from_fn` in the image crate's
   `GifFrameIterator`, 28 % of a profiled replay), on canvases up to the ceiling.
   image_gif's corpus of 1,371 inputs replays in 3.42 s at 256 MB, 1.72 s at 16 and 0.11 s
-  at 4. The GIF targets now run under a 4 MB ceiling (`MAX_MB` in fuzz-run.py, through
-  `BLIK_FUZZ_MAX_MB`). A larger canvas is refused by the ceiling's check, which the run
+  at 4. The GIF targets now run under a 4 MB ceiling (`init_mb(4)` in the two
+  targets, so auditer's runner gets it too; the runs here set it through the runner first,
+  the same 4 MB). A larger canvas is refused by the ceiling's check, which the run
   still covers; the frame code is the same at any size.
 - Run 2, the four that missed, with the 4 MB GIF ceiling and the SVG / HEIF skip:
   - planted: check_gif found it in 6 s, image_gif in 19 s, libheif_decode in 20 s;
@@ -141,10 +142,10 @@ run.
   with the magic, and a new buffer only when it must add it.
 
 ## Key files walked
-- `fuzz/src/lib.rs`: `plant`, `init` (the ceiling, `BLIK_FUZZ_MAX_MB`), `with_magic`,
+- `fuzz/src/lib.rs`: `plant`, `init` / `init_mb` (the ceiling), `with_magic`,
   `stays_on`.
 - `fuzz/fuzz_targets/*.rs`: one entry point each.
-- `scripts/fuzz-run.py`: `SEEDS`, `WRITTEN`, `MAX_MB`, `seed`, `start`, `finish`, the slot
+- `scripts/fuzz-run.py`: `SEEDS`, `WRITTEN`, `seed`, `start`, `finish`, the slot
   workers.
 - `crates/blik-core/src/heif_tiles.rs`: `Opened::tiling` (T-316's guard).
 

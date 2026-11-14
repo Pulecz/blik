@@ -26,19 +26,17 @@ pub fn plant(data: &[u8]) {
 
 /// Once per process: the decode ceiling at 256 MB, so a header that claims a huge picture is
 /// refused by blik's own check (D-202) instead of running into libFuzzer's memory limit.
-/// `BLIK_FUZZ_MAX_MB` sets another (scripts/fuzz-run.py's `MAX_MB`: a GIF's canvas is filled pixel by
-/// pixel, so a GIF target at 256 MB ran ~150 inputs a second, T-295).
 pub fn init() {
+    init_mb(256);
+}
+
+/// `init` with another ceiling: the GIF targets take 4 MB, since a GIF's canvas is filled pixel by
+/// pixel and at 256 MB they ran ~150 inputs a second and missed the planted crash (T-295, journal
+/// 0357). Set in the target, not by the runner, so any runner of fuzz/ (auditer's `own fuzz`) gets
+/// it. The first call in a process wins.
+pub fn init_mb(mb: usize) {
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        let mb = match std::env::var("BLIK_FUZZ_MAX_MB") {
-            Ok(v) => v
-                .parse()
-                .unwrap_or_else(|_| panic!("BLIK_FUZZ_MAX_MB={v}: not a number of MB")),
-            Err(_) => 256,
-        };
-        blik_core::decode::set_max_mb(mb);
-    });
+    ONCE.call_once(|| blik_core::decode::set_max_mb(mb));
 }
 
 /// Whether blik hands `data` (named `.ext`) to `kind`'s decoder. blik picks a decoder by the bytes
