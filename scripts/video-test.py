@@ -2794,7 +2794,12 @@ def viewtile_part(rig, kb):
         r1, r2 = tile_rects(w)[2][:2]
         box1 = (int(wx + r1[0] + 10), int(wy + r1[1] + 10), 300, 60)
         box2 = (int(wx + r2[0] + 10), int(wy + r2[1] + 10), 300, 60)
-        before1, before2 = pixels(drv, *box1), pixels(drv, *box2)
+        before1 = pixels(drv, *box1)
+        # T-289: the pause's reply can come before the paused tile's last frame reaches the screen (4 of 9
+        # testpc runs read 13.2 / 0.6 against 12.8 / 0.0); `before2` is the first grab equal to the one
+        # before it, the paused frame itself
+        before2 = suite_waits.settled(lambda: pixels(drv, *box2), lambda a, b: a == b, 2)
+        still = before2 == pixels(drv, *box2)
         v2.cmd("osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
         shown = differ(before2, pixels_until(drv, box2, lambda g: differ(before2, g) > 1.0, 1.5))
         other = differ(before1, pixels(drv, *box1))
@@ -2803,7 +2808,7 @@ def viewtile_part(rig, kb):
         v2.cmd("set_property", "pause", False)
         check("T-254: osd-overlay over a view tile's socket draws inside that tile only, and goes",
               shown > 1.0 and other < 0.5 and gone < 0.5,
-              f"tile 2 with {shown:.1f}, after none {gone:.1f}; tile 1 {other:.1f}")
+              f"tile 2 with {shown:.1f}, after none {gone:.1f}; tile 1 {other:.1f}; paused tile still {still}")
         # tile 2's Tab is bound nowhere: it moves the focus as [keys.tiles] says
         tap("Tab")
         back = wait_for(lambda: last_focused(v1) is True, 3)
