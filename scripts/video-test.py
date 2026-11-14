@@ -2939,6 +2939,26 @@ def vpasses(b, n0):
     return f"{before} video loads before; passes {passes[:16]}"
 
 
+def core_order(b, n0):
+    """T-279: the order after output line `n0` of the cells' closes and the viewer core's start, as tokens:
+    `stopN` a cell's core told to stop, `vo:gone/still Nms` a core's vo let go, `freed Nms` its render context
+    freed, `UP` a core made (its hwdec interop loaded), `load` a file loaded, `ff N` a cell's first frame. Whether
+    the six cells' VA teardown overlaps the viewer's interop start (a lead, UNVERIFIED)."""
+    out = []
+    for x in b.out[n0:]:
+        if m := re.match(r"blik: collage cell (stop|first frame) (\S+)", x):
+            out.append(("stop" if m.group(1) == "stop" else "ff ") + m.group(2))
+        elif m := re.match(r"blik: video close vo (gone|still up) in (\d+) ms", x):
+            out.append(f"vo:{m.group(1).split()[0]} {m.group(2)}ms")
+        elif m := re.match(r"blik: video render context freed in (\d+) ms", x):
+            out.append(f"freed {m.group(1)}ms")
+        elif x.startswith("blik: video core up "):
+            out.append("UP")
+        elif x.startswith("blik: video load "):
+            out.append("load")
+    return out[:40]
+
+
 def collage_plays(b):
     """[(id, position, mute)] of every `blik: collage cell plays` line so far."""
     out = []
@@ -3254,6 +3274,8 @@ def collagevideo_part(rig, kb, ptr):
               and Path(shown).name.startswith("v"),
               (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
                f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret), vlines[-12:]))
+        # T-279: every run's order, so a PASS sets beside a FAIL
+        print(f"NOTE  collagevideo: Enter's closes and start, in order: {core_order(b, n_ret)}", flush=True)
         tap(b, "Return")
         back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
         check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
