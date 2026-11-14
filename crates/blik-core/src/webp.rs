@@ -106,9 +106,30 @@ pub fn encode_lossy(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result
 /// `libwebp` feature, for an animation (the image crate decodes those frame by frame) and for
 /// anything libwebp refuses: the caller falls back to the image crate.
 pub fn decode_still(bytes: &[u8]) -> Option<crate::DecodedImage> {
+    decode_still_within(bytes, crate::decode::max_mb())
+}
+
+/// `decode_still` under the ceiling `max_mb` (T-299): `None` as well when the picture's RGBA would
+/// pass it, as libwebp itself reads the size, before the buffer is made.
+pub(crate) fn decode_still_within(bytes: &[u8], max_mb: usize) -> Option<crate::DecodedImage> {
     #[cfg(feature = "libwebp")]
     {
-        dec::decode_still(bytes)
+        dec::decode_still(bytes, max_mb)
+    }
+    #[cfg(not(feature = "libwebp"))]
+    {
+        let _ = (bytes, max_mb);
+        None
+    }
+}
+
+/// libwebp's own reading of a WebP's size (T-299): blik's ceiling check asks it when the image
+/// crate's parser refuses a file libwebp would still decode (the fuzzer's 34-byte VP8L claims
+/// 16142 x 16384). `None` without the `libwebp` feature or when libwebp refuses the bytes.
+pub fn still_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    #[cfg(feature = "libwebp")]
+    {
+        dec::still_size(bytes)
     }
     #[cfg(not(feature = "libwebp"))]
     {
@@ -219,7 +240,28 @@ mod dec {
         fn WebPFreeDecBuffer(buffer: *mut WebPDecBuffer);
     }
 
-    pub fn decode_still(bytes: &[u8]) -> Option<DecodedImage> {
+    pub fn still_size(bytes: &[u8]) -> Option<(u32, u32)> {
+        let mut config = std::mem::MaybeUninit::<WebPDecoderConfig>::zeroed();
+        // SAFETY: as in decode_still below: the struct mirrors decoder ABI 0x0210, which libwebp
+        // checks in both Internal calls; GetFeatures only reads `bytes` (which outlives the call)
+        // and writes `config.input`.
+        unsafe {
+            if WebPInitDecoderConfigInternal(config.as_mut_ptr(), DECODER_ABI) == 0 {
+                return None;
+            }
+            let mut config = config.assume_init();
+            if WebPGetFeaturesInternal(bytes.as_ptr(), bytes.len(), &mut config.input, DECODER_ABI)
+                != VP8_STATUS_OK
+                || config.input.width <= 0
+                || config.input.height <= 0
+            {
+                return None;
+            }
+            Some((config.input.width as u32, config.input.height as u32))
+        }
+    }
+
+    pub fn decode_still(bytes: &[u8], max_mb: usize) -> Option<DecodedImage> {
         let mut config = std::mem::MaybeUninit::<WebPDecoderConfig>::zeroed();
         // SAFETY: the structs above mirror <webp/decode.h> of decoder ABI 0x0210 field for field;
         // libwebp checks that ABI in both Internal calls and refuses a mismatch (returns 0 / an
@@ -240,6 +282,10 @@ mod dec {
                 return None;
             }
             let (width, height) = (config.input.width as u32, config.input.height as u32);
+            // T-299: the size libwebp itself read, held to blik's ceiling at the allocation
+            if crate::decode::check_size(width, height, max_mb).is_err() {
+                return None;
+            }
             let stride = width as usize * 4;
             let mut rgba = vec![0u8; stride * height as usize];
             config.output.colorspace = MODE_RGBA;
@@ -847,6 +893,25 @@ mod tests {
         assert!(
             max <= 3,
             "lossy: libwebp and image-webp differ by {max} levels"
+        );
+    }
+
+    /// T-299: libwebp's still decode is held to blik's ceiling at its allocation (640 x 480 = 1.2 MB
+    /// of RGBA: refused under 1 MB, decoded under 2); `still_size` reads the size libwebp sees.
+    #[cfg(feature = "libwebp")]
+    #[test]
+    fn libwebp_still_decode_is_held_to_the_ceiling() {
+        let (w, h) = (640u32, 480u32);
+        let rgb = vec![90u8; (w * h * 3) as usize];
+        let mut lossless = Vec::new();
+        image::codecs::webp::WebPEncoder::new_lossless(&mut lossless)
+            .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        assert_eq!(still_size(&lossless), Some((w, h)));
+        assert!(decode_still_within(&lossless, 1).is_none());
+        assert_eq!(
+            decode_still_within(&lossless, 2).map(|i| (i.width, i.height)),
+            Some((w, h))
         );
     }
 

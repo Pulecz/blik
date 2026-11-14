@@ -180,6 +180,16 @@ fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
         .ok()
 }
 
+/// The size the C decoder that takes these bytes reads from them (T-299): libwebp for a WebP,
+/// libjpeg-turbo for a JPEG; `None` for anything else or a header it refuses.
+fn native_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if is_webp(bytes) {
+        crate::webp::still_size(bytes)
+    } else {
+        crate::jpeg_thumb::turbo_size(bytes)
+    }
+}
+
 /// Which backend handles these bytes.
 enum Backend {
     Image,
@@ -357,7 +367,14 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
         Backend::Image => {
             // The ceiling first (D-202), from the header: libjpeg-turbo and libwebp have no limit of
             // their own, and the image crate's would fail later with a vaguer message.
-            if let Some((w, h)) = header_size(bytes) {
+            // T-299: the image crate's header parser and the C decoder that takes the file (libwebp,
+            // libjpeg-turbo) can read different sizes from crafted bytes (the fuzzer's VP8L stream:
+            // 16142 x 0 against 16142 x 16384), so both sizes are held to the ceiling here, and the
+            // refusal names the limit; each wrapper also holds it at its own allocation
+            for (w, h) in [header_size(bytes), native_size(bytes)]
+                .into_iter()
+                .flatten()
+            {
                 check_size(w, h, max_mb)?;
             }
             // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
@@ -369,8 +386,9 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
             // A big JPEG turned a quarter by its EXIF decodes in strips straight into the turned
             // picture (T-154): one picture at the peak, not two.
             let orient = exif::read_orientation_bytes(bytes).filter(|&o| o != 1);
-            let turned =
-                orient.and_then(|o| crate::jpeg_turn::decode(bytes, o, crate::jpeg_turn::MIN_PX));
+            let turned = orient.and_then(|o| {
+                crate::jpeg_turn::decode_within(bytes, o, crate::jpeg_turn::MIN_PX, max_mb)
+            });
             let img = match turned {
                 Some(img) => img,
                 None => {
@@ -378,9 +396,9 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
                     // still WebP through libwebp (T-083); otherwise - and whenever either refuses
                     // the file - through the image crate (zune-jpeg, image-webp) as before.
                     let fast = if is_webp(bytes) {
-                        crate::webp::decode_still(bytes)
+                        crate::webp::decode_still_within(bytes, max_mb)
                     } else {
-                        crate::jpeg_thumb::full(bytes)
+                        crate::jpeg_thumb::full_within(bytes, max_mb)
                     };
                     let img = match fast {
                         Some(img) => img,
@@ -857,6 +875,29 @@ mod tests {
                 .contains("3 frames of 512 x 512 need more than 2 MB"),
             "{e}"
         );
+    }
+
+    /// T-299: the fuzzer's 13-byte VP8L stream in a RIFF container. The image crate's parser reads
+    /// 16142 x 0 (no pixels, so its size passed the check), libwebp 16142 x 16384 (1008 MB of
+    /// RGBA): the decode is refused by the ceiling with the limit named, before anything is
+    /// allocated (0.6.101 allocated it).
+    #[cfg(feature = "libwebp")]
+    #[test]
+    fn a_webp_the_two_parsers_size_apart_is_held_to_the_ceiling_by_the_larger() {
+        let mut b = b"RIFF\x19\0\0\0WEBPVP8L\x0d\0\0\0".to_vec();
+        b.extend_from_slice(&[
+            0x2f, 0x0d, 0xff, 0xff, 0x0f, 0x88, 0x88, 0x08, 0xff, 0xff, 0x0f, 0x3a, 0x19, 0x00,
+        ]);
+        assert_eq!(
+            header_size(&b),
+            Some((16142, 0)),
+            "the image crate's reading"
+        );
+        assert_eq!(crate::webp::still_size(&b), Some((16142, 16384)));
+        let e = decode_dispatch(Some("webp"), &b, 256)
+            .map(|f| f.frames.len())
+            .unwrap_err();
+        assert!(e.to_string().contains("over the 256 MB limit"), "{e}");
     }
 
     /// Build a minimal RIFF/WEBP with the given (fourcc, payload-size) chunks (zero-filled payloads).

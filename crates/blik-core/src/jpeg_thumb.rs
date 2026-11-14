@@ -233,7 +233,7 @@ fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
     let mut d = turbojpeg::Decompressor::new().ok()?;
     let header = d.read_header(bytes).ok()?;
     let (num, denom) = scale_for(header.width.max(header.height), px)?;
-    decompress_at(d, header, bytes, (num, denom))
+    decompress_at(d, header, bytes, (num, denom), crate::decode::max_mb())
 }
 
 /// The whole JPEG at full size through libjpeg-turbo, as stored (no orientation applied): the
@@ -242,17 +242,52 @@ fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
 /// unsupported variant): the caller decodes with zune-jpeg as before.
 #[cfg(feature = "turbo")]
 pub fn full(bytes: &[u8]) -> Option<DecodedImage> {
+    full_within(bytes, crate::decode::max_mb())
+}
+
+/// `full` under the ceiling `max_mb` (T-299): `None` as well when the picture's RGBA would pass it.
+#[cfg(feature = "turbo")]
+pub(crate) fn full_within(bytes: &[u8], max_mb: usize) -> Option<DecodedImage> {
     if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return None;
     }
     let mut d = turbojpeg::Decompressor::new().ok()?;
     let header = d.read_header(bytes).ok()?;
-    decompress_at(d, header, bytes, (1, 1))
+    decompress_at(d, header, bytes, (1, 1), max_mb)
 }
 
 /// Without libjpeg-turbo the caller decodes with zune-jpeg.
 #[cfg(not(feature = "turbo"))]
 pub fn full(_: &[u8]) -> Option<DecodedImage> {
+    None
+}
+
+/// Without libjpeg-turbo the caller decodes with zune-jpeg.
+#[cfg(not(feature = "turbo"))]
+pub(crate) fn full_within(_: &[u8], _: usize) -> Option<DecodedImage> {
+    None
+}
+
+/// libjpeg-turbo's own reading of a JPEG's stored size (T-299): blik's ceiling check asks it when
+/// the image crate's header parser refuses a file libjpeg-turbo would still decode.
+#[cfg(feature = "turbo")]
+pub fn turbo_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let header = turbojpeg::Decompressor::new()
+        .ok()?
+        .read_header(bytes)
+        .ok()?;
+    Some((
+        u32::try_from(header.width).ok()?,
+        u32::try_from(header.height).ok()?,
+    ))
+}
+
+/// Without libjpeg-turbo there is no second reader.
+#[cfg(not(feature = "turbo"))]
+pub fn turbo_size(_: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
@@ -262,10 +297,17 @@ fn decompress_at(
     header: turbojpeg::DecompressHeader,
     bytes: &[u8],
     (num, denom): (usize, usize),
+    max_mb: usize,
 ) -> Option<DecodedImage> {
     let factor = turbojpeg::ScalingFactor::new(num, denom);
     d.set_scaling_factor(factor).ok()?;
     let out = header.scaled(factor);
+    // T-299: the size libjpeg-turbo itself read, held to blik's ceiling here, at the allocation; a
+    // caller's own check reads the header with another parser (the image crate's), which a crafted
+    // file can make disagree or fail (the fuzzer's 23 KB JPEG asked 13 GB)
+    let width = u32::try_from(out.width).ok()?;
+    let height = u32::try_from(out.height).ok()?;
+    crate::decode::check_size(width, height, max_mb).ok()?;
     let mut rgba = vec![0u8; out.width * out.height * 4];
     d.decompress(
         bytes,
@@ -279,8 +321,8 @@ fn decompress_at(
     )
     .ok()?;
     Some(DecodedImage {
-        width: out.width as u32,
-        height: out.height as u32,
+        width,
+        height,
         rgba,
     })
 }
@@ -330,7 +372,10 @@ fn cover(bytes: &[u8], fit: (u32, u32), swaps: bool) -> Option<(DecodedImage, (u
         (header.width, header.height),
         (need.0 as usize, need.1 as usize),
     )?;
-    Some((decompress_at(d, header, bytes, scale)?, upright))
+    Some((
+        decompress_at(d, header, bytes, scale, crate::decode::max_mb())?,
+        upright,
+    ))
 }
 
 #[cfg(not(feature = "turbo"))]
@@ -548,5 +593,20 @@ mod tests {
         let bottom =
             t.rgba[((t.height as usize - 1) * t.width as usize + t.width as usize / 2) * 4];
         assert!(top < bottom, "top {top} bottom {bottom}");
+    }
+
+    /// T-299: libjpeg-turbo's full decode is held to blik's ceiling at its allocation: 640 x 480
+    /// (1.2 MB of RGBA) refused under 1 MB, decoded under 2; `turbo_size` reads the stored size.
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn the_full_decode_is_held_to_the_ceiling() {
+        let bytes = jpeg(&picture(640, 480, 200));
+        assert_eq!(turbo_size(&bytes), Some((640, 480)));
+        assert_eq!(turbo_size(b"\x89PNG\r\n\x1a\n"), None);
+        assert!(full_within(&bytes, 1).is_none());
+        assert_eq!(
+            full_within(&bytes, 2).map(|i| (i.width, i.height)),
+            Some((640, 480))
+        );
     }
 }

@@ -29,6 +29,18 @@ const ROW_STEP: usize = 32;
 /// libjpeg-turbo reads, or a strip fails: the caller decodes whole and turns as before.
 #[cfg(feature = "turbo")]
 pub fn decode(bytes: &[u8], orient: u32, min_px: u64) -> Option<DecodedImage> {
+    decode_within(bytes, orient, min_px, crate::decode::max_mb())
+}
+
+/// `decode` under the ceiling `max_mb` (T-299): `None` as well when the turned picture's RGBA
+/// would pass it, read from libjpeg-turbo's own header before the buffer is made.
+#[cfg(feature = "turbo")]
+pub(crate) fn decode_within(
+    bytes: &[u8],
+    orient: u32,
+    min_px: u64,
+    max_mb: usize,
+) -> Option<DecodedImage> {
     if !(5..=8).contains(&orient) || !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return None;
     }
@@ -37,6 +49,7 @@ pub fn decode(bytes: &[u8], orient: u32, min_px: u64) -> Option<DecodedImage> {
     if (w as u64) * (h as u64) < min_px {
         return None;
     }
+    crate::decode::check_size(u32::try_from(w).ok()?, u32::try_from(h).ok()?, max_mb).ok()?;
     let per = h.div_ceil(STRIPS).div_ceil(ROW_STEP) * ROW_STEP;
     let mut out = vec![0u8; w.checked_mul(h)?.checked_mul(4)?];
     let mut strip = vec![0u8; w * per.min(h) * 4];
@@ -59,6 +72,12 @@ pub fn decode(bytes: &[u8], orient: u32, min_px: u64) -> Option<DecodedImage> {
 /// Without libjpeg-turbo the caller decodes and turns as before.
 #[cfg(not(feature = "turbo"))]
 pub fn decode(_: &[u8], _: u32, _: u64) -> Option<DecodedImage> {
+    None
+}
+
+/// Without libjpeg-turbo the caller decodes and turns as before.
+#[cfg(not(feature = "turbo"))]
+pub(crate) fn decode_within(_: &[u8], _: u32, _: u64, _: usize) -> Option<DecodedImage> {
     None
 }
 
@@ -225,5 +244,15 @@ mod tests {
         assert!(decode(&progressive, 6, 0).is_none());
         assert!(decode(b"\xFF\xD8\xFF not a JPEG", 6, 0).is_none());
         assert!(decode(&bytes[..bytes.len() / 2], 6, 0).is_none());
+    }
+
+    /// T-299: the turned buffer is held to blik's ceiling, read from libjpeg-turbo's own header:
+    /// 640 x 480 needs 1.2 MB of RGBA, refused under 1 MB, decoded (turned) under 2.
+    #[test]
+    fn the_turned_buffer_is_held_to_the_ceiling() {
+        let bytes = jpeg(640, 480, turbojpeg::Subsamp::Sub2x2, false);
+        assert!(decode_within(&bytes, 6, 0, 1).is_none());
+        let img = decode_within(&bytes, 6, 0, 2).expect("under the ceiling it decodes");
+        assert_eq!((img.width, img.height), (480, 640));
     }
 }
