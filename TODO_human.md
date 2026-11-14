@@ -22,14 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-139** (2026-11-13, T-277) blik 0.6.97: a collage page turn shows each video cell's still
-  picture until its video plays (before, black between the two: a few frames on an idle PC, about
-  a second with the PC busy).
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.97-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h139.sh`: it
-     copies two CC0 photos and eight CC0 clips to ~/tmp/blik_test/h139, opens blik on them; press
-     w, -, space, Backspace (the script lists what each shows), then q; answer its one yes / no.
-  Report back: "done" (the session reads h139.log).
+- **H-140** (2026-11-14, T-285) blik 0.6.97 (installed): where the collage's "blocks on black" come
+  from. H-139 showed video cells with blocks on black that stayed broken after a page turn; this plays
+  H-139's page twice with libmpv's log per cell: play A on blik's own hardware decoding (vaapi), play B
+  with it off (hwdec=no).
+  1. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h140.sh`: it copies two
+     CC0 photos and eight CC0 clips to ~/tmp/blik_test/h140 and opens blik twice. Each time play as in
+     H-139 (w; the arrows to the tenth cell; -; Backspace; space; Backspace; - and + on page 2) until you
+     see blocks on black or for about a minute, then q. After each play it asks yes / no, and on yes the
+     broken cell's row and place as two numbers and the key it broke after.
+  Report back: "done" (the session reads h140.log and the logs in ~/tmp/blik_test/h140).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
