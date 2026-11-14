@@ -34,7 +34,8 @@ pub enum Source {
     /// A local filesystem path.
     File(PathBuf),
     /// An `http://` or `https://` picture (T-074, T-064): read into memory on each read, never written to
-    /// disk. `headers` are
+    /// disk; the viewer's read-ahead keeps the bytes with the picture's cache entry, so its refit and
+    /// full-size decodes fetch no second time (T-297, prefetch.rs `Ready::source`). `headers` are
     /// the `--http-header-fields` (an `Authorization` for a media library organizer's `/blob` URLs), shared by every URL.
     Url {
         url: String,

@@ -21,6 +21,7 @@ Every blik is started here and stopped by its recorded pid; the rig stops what i
 import http.server
 import importlib.util
 import os
+import re
 import ssl
 import subprocess
 import sys
@@ -125,6 +126,11 @@ def run(rig, kb):
     Pages.files = {"/a.jpg": (pics[0].read_bytes(), "image/jpeg"), "/b.png": (png.read_bytes(), "image/png"),
                    "/c.jpg": (pics[2].read_bytes(), "image/jpeg"), "/moved.jpg": (pics[3].read_bytes(), "image/jpeg"),
                    "/slow.jpg": (pics[4].read_bytes(), "image/jpeg")}
+    # T-297: a picture bigger than the window, so it paints from a fit copy and a zoom decodes it in full
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    zoom = SCRATCH / "pics" / "zoom-4000.jpg"
+    Image.radial_gradient("L").resize((4000, 2500)).convert("RGB").save(zoom, quality=90)
+    Pages.files["/zoom.jpg"] = (zoom.read_bytes(), "image/jpeg")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
@@ -191,6 +197,30 @@ def run(rig, kb):
               not leaks, str(leaks))
         cl.ok("quit", "quit")
         check("blik exits", wait_for(lambda: b.proc.poll() is not None, timeout=5))
+
+        # T-297: the fit copy, then the full frame of one URL picture come from a single GET
+        sock_z = rt / "blik-url-z.sock"
+        zurl = f"{base}/zoom.jpg"
+        z = start(sock_z, "--config", str(cfg), zurl)
+        cz = Client(sock_z)
+        check("Z: the big https JPEG is shown", wait_for(lambda: z.showing(zurl), timeout=20), str(z.err[-3:]))
+        first = next((x for x in z.out if x.startswith(f"blik: showing {zurl} ")), "")
+        m_tex = re.search(r" texture (\d+)x(\d+) (fit|full)", first)
+        check("Z: its first paint is a fit copy, not the full 4000x2500",
+              bool(m_tex) and m_tex.group(3) == "fit" and int(m_tex.group(1)) < 4000, first)
+        if not check("Z: focus guard before keys", wait_for(lambda: cz.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("blik Z is not focused - no key sent")
+        for _ in range(2):
+            if cz.cmd("get_property", "focused").get("data") is not True:
+                raise RuntimeError("focus lost before equal")
+            kb.tap("equal")
+        check("Z: zooming in brings the full frame (texture 4000x2500)",
+              wait_for(lambda: any(x.startswith(f"blik: full {zurl} texture 4000x2500") for x in z.out), timeout=20),
+              str([x for x in z.out if x.startswith("blik: full")][-1:]))
+        gets = Pages.log.count("/zoom.jpg")
+        check("Z: one GET for the fit copy and the full frame (T-297)", gets == 1, f"{gets} GETs")
+        cz.ok("Z: quit", "quit")
+        check("Z: exits", wait_for(lambda: z.proc.poll() is not None, timeout=5))
 
         # without the test CA the server's certificate is refused (the system's certificates only)
         sock2 = rt / "blik-url2.sock"

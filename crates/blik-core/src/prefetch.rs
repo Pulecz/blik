@@ -94,9 +94,18 @@ pub struct Ready {
     pub is_full: bool,
     pub decode_ms: f32,
     pub scale_ms: f32,
+    /// T-297: a URL picture's encoded bytes, kept with its entry so a refit or the full-size decode
+    /// reads no second time (each read of a URL is a GET); `None` for a file, whose re-read comes from
+    /// the page cache. Counted in the cache budget, dropped with the entry.
+    pub source: Option<Arc<[u8]>>,
 }
 
 impl Ready {
+    /// What the entry holds in memory: its decoded frames and the kept source bytes.
+    fn bytes(&self) -> usize {
+        self.frames.bytes() + self.source.as_ref().map_or(0, |b| b.len())
+    }
+
     /// Pixel size of the cached frame 0 (what is uploaded).
     pub fn cached_dims(&self) -> (u32, u32) {
         self.frames
@@ -379,13 +388,14 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     c.ready.get(&fid).map(|r| r.is_full).unwrap_or(false)
                 };
                 if !already_full {
+                    let kept = kept_source(&shared, fid);
                     let full_only = Limits {
                         fit: (0, 0),
                         max_dim: limits.max_dim,
                         scaled_jpeg: false,
                         strips: limits.strips,
                     };
-                    let (entry, _) = decode_entry(source, full_only, false);
+                    let (entry, _) = decode_entry(source, full_only, false, kept);
                     publish(&shared, fid, entry, &want_ids, center);
                     wake();
                 }
@@ -430,7 +440,8 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             }
             // The center is published at full size first so the UI can upload it without waiting for
             // the scale step; its fit copy then replaces it (the UI keeps the full texture it already has).
-            let (entry, fit_copy) = decode_entry(source, limits, i == 0);
+            let kept = kept_source(&shared, *id);
+            let (entry, fit_copy) = decode_entry(source, limits, i == 0, kept);
             publish(&shared, *id, entry, &want_ids, center);
             wake();
             if let Some(fit) = fit_copy {
@@ -450,22 +461,51 @@ fn decode_entry(
     source: &Source,
     limits: Limits,
     full_first: bool,
+    kept: Option<Arc<[u8]>>,
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
-    // One read: the decode and the colour profile (T-052) take the same bytes.
-    let bytes = match source.read_bytes() {
-        Ok(b) => b,
-        Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
+    // One read: the decode and the colour profile (T-052) take the same bytes. A URL's bytes kept
+    // from its first decode are read again from memory, never fetched again (T-297).
+    let read;
+    let bytes: &[u8] = match &kept {
+        Some(b) => b,
+        None => match source.read_bytes() {
+            Ok(b) => {
+                read = b;
+                &read
+            }
+            Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
+        },
     };
-    let mut ext = source.ext();
+    let keep = match (kept.as_ref(), source) {
+        (Some(b), _) => Some(Arc::clone(b)),
+        (None, Source::Url { .. }) => Some(Arc::from(bytes)),
+        (None, _) => None,
+    };
+    let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
+    let with = |mut r: Ready| {
+        r.source = keep.clone();
+        r
+    };
+    (entry.map(with), fit_copy.map(with))
+}
+
+/// The decode of [`decode_entry`] once its bytes are read.
+fn decode_read(
+    mut ext: Option<String>,
+    bytes: &[u8],
+    limits: Limits,
+    full_first: bool,
+    t_decode: std::time::Instant,
+) -> (Result<Ready, DecodeError>, Option<Ready>) {
     // A RAW is its preview JPEG from here on (T-053, D-288): the scaled first paint, the turn and
     // colour management take it as any JPEG.
-    let bytes = match crate::raw::preview_jpeg(ext.as_deref(), &bytes) {
+    let bytes: std::borrow::Cow<'_, [u8]> = match crate::raw::preview_jpeg(ext.as_deref(), bytes) {
         Some((jpeg, _)) => {
             ext = Some("jpg".into());
-            jpeg
+            jpeg.into()
         }
-        None => bytes,
+        None => bytes.into(),
     };
     if limits.scaled_jpeg && limits.fit != (0, 0) {
         // the scaled decode, or the full decode of the same bytes when it cannot help
@@ -487,6 +527,7 @@ fn decode_entry(
                 is_full: false,
                 decode_ms,
                 scale_ms,
+                source: None,
             };
             return (Ok(entry), None);
         }
@@ -524,6 +565,7 @@ fn sized_entry(
             is_full: true,
             decode_ms,
             scale_ms: 0.0,
+            source: None,
         };
         return (Ok(entry), None);
     }
@@ -542,6 +584,7 @@ fn sized_entry(
         is_full: clamped_only,
         decode_ms,
         scale_ms,
+        source: None,
     };
     if full_first && !clamped_only && (w <= limits.max_dim || limits.max_dim == 0) {
         let full_entry = Ready {
@@ -550,6 +593,7 @@ fn sized_entry(
             is_full: true,
             decode_ms,
             scale_ms,
+            source: None,
         };
         return (Ok(full_entry), Some(fit_entry));
     }
@@ -579,7 +623,14 @@ fn shrink_to_fit(entry: &Ready, limits: Limits) -> Option<Ready> {
         is_full: false,
         decode_ms: entry.decode_ms,
         scale_ms: t_scale.elapsed().as_secs_f32() * 1000.0,
+        source: entry.source.clone(),
     })
+}
+
+/// The source bytes `id`'s cached entry kept (a URL's, T-297), for its next decode.
+fn kept_source(shared: &Shared, id: ItemId) -> Option<Arc<[u8]>> {
+    let c = shared.cache.lock().unwrap();
+    c.ready.get(&id).and_then(|r| r.source.clone())
 }
 
 /// Insert a decode result for `id` and re-apply the budget.
@@ -620,7 +671,7 @@ fn publish(
 /// farthest inside the window (by nearest-first position), never the `center`. Failed entries are pruned
 /// to the window (cheap strings, bounded to what is on screen).
 fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId>, cap: usize) {
-    let mut total: usize = cache.ready.values().map(|r| r.frames.bytes()).sum();
+    let mut total: usize = cache.ready.values().map(Ready::bytes).sum();
     if total > cap {
         // Rank by nearest-first position in the window; out-of-window ids get usize::MAX (evicted first).
         let rank = |id: &ItemId| want_ids.iter().position(|w| w == id).unwrap_or(usize::MAX);
@@ -640,7 +691,7 @@ fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId
                         continue;
                     }
                     if let Some(r) = cache.ready.remove(&id) {
-                        total -= r.frames.bytes();
+                        total -= r.bytes();
                     }
                 }
                 None => break,
@@ -671,6 +722,7 @@ mod tests {
             is_full: true,
             decode_ms: 0.0,
             scale_ms: 0.0,
+            source: None,
         }
     }
 
@@ -723,7 +775,7 @@ mod tests {
                 .all(|(a, b)| a.abs_diff(b) <= tolerance)
         };
         let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
-        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false);
+        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None);
         let entry = entry.unwrap();
         assert!(
             matches!(entry.frames.colour, Some(Colour::Converted(_))),
@@ -757,7 +809,7 @@ mod tests {
             scaled_jpeg: true,
             strips: false,
         };
-        let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false);
+        let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false, None);
         std::fs::remove_file(&jpg).ok();
         let entry = entry.unwrap();
         assert!(!entry.is_full, "the scaled fit copy");
@@ -1030,6 +1082,71 @@ mod tests {
             "one wake for the full frame, one for its fit copy: {}",
             wakes.load(Ordering::SeqCst)
         );
+    }
+
+    /// T-297: one URL picture decoded at a fit size, again after the window grew, then at full size
+    /// (a zoom) is fetched once; before, each decode was a GET of its own.
+    #[cfg(feature = "http")]
+    #[test]
+    fn a_url_picture_is_fetched_once_for_its_refit_and_full_decode() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let jpg = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/cc0-camera-01.jpg"),
+        )
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let gets = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&gets);
+        // the server outlives the test's asserts; it ends with the test process
+        std::thread::spawn(move || {
+            for conn in listener.incoming() {
+                let mut conn = conn.unwrap();
+                let mut reader = BufReader::new(conn.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                }
+                counted.fetch_add(1, Ordering::SeqCst);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    jpg.len()
+                );
+                conn.write_all(head.as_bytes()).unwrap();
+                conn.write_all(&jpg).unwrap();
+            }
+        });
+        let url = format!("http://127.0.0.1:{port}/cc0-camera-01.jpg");
+        let src = Source::from_arg(&url, &Arc::from(Vec::new()));
+        let pf = Prefetcher::new(|| {}, 256 << 20);
+        let limits = |fit| Limits {
+            fit,
+            max_dim: 8192,
+            scaled_jpeg: true,
+            strips: false,
+        };
+        pf.set_limits(limits((8, 6)));
+        pf.set_want(vec![(1, src.clone())]);
+        let small = poll_some(|| pf.get(1)).expect("the fit decode lands");
+        assert!(!small.is_full);
+        assert!(small.source.is_some(), "a URL's bytes stay with its entry");
+        // the window grows: the app's set_want after a dirty set_limits re-fits the centre
+        assert!(pf.set_limits(limits((64, 48))));
+        pf.set_want(vec![(1, src)]);
+        let grown = poll_some(|| {
+            pf.get(1)
+                .filter(|r| r.cached_dims().0 > small.cached_dims().0)
+        })
+        .expect("the refit lands");
+        assert!(!grown.is_full);
+        pf.want_full(1);
+        let full = poll_some(|| pf.get(1).filter(|r| r.is_full)).expect("the full decode lands");
+        assert_eq!(full.cached_dims(), full.full_dims);
+        assert_eq!(gets.load(Ordering::SeqCst), 1, "one GET for three decodes");
     }
 
     /// Poll `f` up to ~2s for a `Some`, so the worker has time to run off-thread.
