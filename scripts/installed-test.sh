@@ -143,9 +143,11 @@ for t in $suites; do
     echo "== $t-test (blik $v)"
     t0=$(date +%s)
     if BLIK="$blik" BLIK_OLD=none SINCE="$since" python -I -u "scripts/$t-test.py" 2>&1 | tee "$out" \
-        | grep --line-buffered -E '^(PASS|FAIL|NOTE|launches) ' | sed -u -E 's/ -- .*//; s/^/  /' \
+        | grep --line-buffered -E '^(PASS|FAIL|NOTE|KNOWN|launches) ' | sed -u -E 's/ -- .*//; s/^/  /' \
         && tail -1 "$out" | grep -qE '^[0-9]+/[0-9]+ checks PASS$'; then
-        echo "CHECK ok: $t-test ($(tail -1 "$out"), $(( $(date +%s) - t0 )) s)"
+        # D-315: a written limit's exact signature passes as KNOWN; its count rides on the ok line
+        k=$(grep -c '^KNOWN  ' "$out" || true)
+        echo "CHECK ok: $t-test ($(tail -1 "$out")$([ "$k" -gt 0 ] && echo "; KNOWN: $k, named above"), $(( $(date +%s) - t0 )) s)"
     else
         # the suite's own count (a FAIL's last lines repeat the FAILs, T-228), else its last line
         sum=$(grep -E '^[0-9]+/[0-9]+ checks PASS' "$out" | tail -1)
