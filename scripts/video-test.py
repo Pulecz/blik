@@ -3063,6 +3063,10 @@ def collagevideo_part(rig, kb, ptr):
         mpvdir.mkdir(parents=True)
         (mpvdir / "mpv.conf").write_text(f"[cv]\nhwdec={os.environ['CV_HWDEC']}\n")
         hw_flags = [f"--mpv-config={mpvdir}", "--mpv-profile=cv"]
+    # CV_MESA=<value>: Mesa's MESA_EXTENSION_OVERRIDE for the part's bliks (T-279: `-GL_EXT_EGL_image_storage`
+    # makes mpv's dmabuf interop import through GL_OES_EGL_image, its log line says which)
+    if os.environ.get("CV_MESA"):
+        env = dict(env, MESA_EXTENSION_OVERRIDE=os.environ["CV_MESA"])
     # CV_LOG=1: libmpv's log of the part's viewer core (a cell's goes beside it, `-cellN`), so a FAIL of the
     # Enter check reads whether libmpv drew black into blik's framebuffer (its `blik: render ... lit` lines)
     vlog = SCRATCH / "collagevideo-viewer-1.log"  # the first launch's: the Enter check's blik
