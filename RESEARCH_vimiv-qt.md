@@ -6,12 +6,14 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change);
+verified: 2026-11-14 (round 2 section, reference/vimiv-qt cbce18b). Changelog: 2026-11-14
+round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
+clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, maintenance
-state added). Source: reference/vimiv-qt/ (shallow clone, HEAD cbce18b 2024-07-26;
-behavior + ideas only). All file:line below are relative to that clone and were re-read
-2026-08-29. License: GPL-3.0 (confirmed) - ideas ONLY, no code copied. Lang: Python 3 / PyQt
-(PyQt5 or PyQt6 auto-selected, PySide6 experimental) [vimiv/qt/__init__.py:9-56]. Upstream:
+state added). Source: reference/vimiv-qt/ (shallow clone, HEAD cbce18b 2024-07-26; behavior
++ ideas only). All file:line below are relative to that clone and were re-read 2026-08-29.
+License: GPL-3.0 (confirmed) - ideas ONLY, no code copied. Lang: Python 3 / PyQt (PyQt5 or
+PyQt6 auto-selected, PySide6 experimental) [vimiv/qt/__init__.py:9-56]. Upstream:
 github.com/karlch/vimiv-qt. Maintenance state (GitHub API + PyPI, 2026-08-29): last release
 v0.9.0 2023-07-15 (PyPI upload same day); last commit 2024-07-26 (cbce18b,
 "fix-bind-semicolon"), last push 2024-08-10; 37 open issues + 24 open PRs; not archived;
@@ -193,3 +195,17 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
 The miller-column library (tree + grid is blik's browse surface); MANIPULATE mode; `!`
 shell-out from keys; INI escaping (`%%`, `<colon>`); the exiv2/piexif metadata stack; the
 whole project as a dependency (dormant since 2024-07, Qt6 port never released).
+
+## Round 2 (2026-11-14, T-089): the decoders and the first paint
+Source: reference/vimiv-qt/ (HEAD cbce18b, 2024-07-26; no newer commit on 2026-11-14). Licence
+GPL-3.0-or-later: vimiv/version.py:97 ("either version 3 of the License, or (at your option) any
+later version"); LICENSE is the GPL-3.0 text. Under D-159 the code may be copied with its notice.
+- **Every picture through Qt's QImageReader, full size** [vimiv/imutils/_file_handler.py:86-120
+  `_load`: SVG to QtSvg's widget, an animation to `QMovie`, the rest `reader.get_pixmap()`]. JPEG,
+  WebP and JPEG XL only through the installed Qt image plugins. No scaled decode, no progressive
+  display, no tiles.
+- **Archives:** none.
+- **The first paint:** the load runs on the window thread, in the `new_image_opened` slot
+  [_file_handler.py:42, :48-51]; vimiv's thread pool is only for edits
+  [vimiv/imutils/immanipulate.py:333].
+- Findings for blik: none new.

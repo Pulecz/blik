@@ -6,7 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default);
+verified: 2026-11-14 (round 2 section, reference/geeqie 284c855). Changelog: 2026-11-14
+round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
+clone, the licence from its source; 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-09-01 measured section superseded by the published 2026-09-01 numbers (geeqie -f);
 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs
 v0.4.1 + rulings, citations re-checked, measured section added, deepened). Source:
@@ -267,3 +269,28 @@ sidebar metadata panes, the duplicate finder and its similarity cache, the searc
 search-and-run palette, split/quad/stereo views beyond the v0.9 2-up compare, the collection
 WINDOW (a second grid), a private trash dir, GTK4 (blik is egui/wgpu), CLI-only remote
 control without events.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures, archives and the first paint
+Source: reference/geeqie/ (HEAD 284c855, 2026-11-13). Licence GPL-2.0-or-later: an SPDX line in
+60 files of src/ (2026-11-14). Under D-159 the code may be copied with its notice.
+- **JPEG through libjpeg, scaled to the asked size** [src/image-load-jpeg.cc:340-352]: the loader
+  reports the size (`size_prepared_cb`), then picks the largest `scale_denom` of 2, 4, 8 whose
+  output is still at least the requested width and height (`jpeg_calc_output_dimensions` in a
+  loop). The same move as blik's scaled first paint (D-162), from libjpeg's own scaled IDCT.
+- **Rows as they decode** [image-load-jpeg.cc:424, :429 `area_updated_cb` per scanline batch]:
+  the picture draws top to bottom while it decodes. A progressive JPEG gets a buffer of the full
+  picture for its passes (:360-361 `progressive_working_bytes`), but no pass-by-pass display.
+- **JPEG XL through libjxl, no parallel runner** [src/image-load-jpegxl.cc:96-101: basic info and
+  full image only; :238 a second decoder for the colour encoding].
+- **WebP through libwebp** [src/image-load-webp.cc:80-86 `WebPAnimDecoder` for an animation;
+  :103-107 `WebPDecodeRGBA` / `WebPDecodeRGB` for a still].
+- **Big pictures through tiles** [src/renderer-tiles.cc:150-153 tile width / height and a tile
+  cache, :2178 `options->image.tile_size`; src/pixbuf-renderer.cc:308-310 `cache_tiles`]: the
+  shown part is cut into tiles and only those are rendered and kept.
+- **Archives extracted to a temporary folder** [src/archives.cc:170-200 `open_archive`: a folder
+  under the temp dir per instance and path, libarchive's `archive_write_disk`, :94-101 every
+  filter and format], then browsed as a folder. blik reads pages straight from the book (D-236).
+- **The first paint:** the loader's area callbacks draw as rows come; thumbnails through a cache
+  loader (src/cache-loader.cc).
+- Findings for blik: none new; the row-by-row draw is a first-paint idea blik's scaled decode
+  already beats (the whole picture at a fraction of the size, D-162).

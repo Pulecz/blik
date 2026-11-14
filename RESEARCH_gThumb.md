@@ -6,7 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default);
+verified: 2026-11-14 (round 2 section, reference/gthumb c59700f). Changelog: 2026-11-14
+round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
+clone, the licence from its source; 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs
 v0.4.1 + rulings, citations re-checked, deepened). 2026-09-01 blik memory-budget /
 decode-to-fit lines superseded (v0.4.2, journal 0024). Source: reference/gthumb (shallow
@@ -157,3 +159,24 @@ per-file sidecars, and now a per-file metadata cache.
 Embedded write-back ON BY DEFAULT plus the sidecar-sync tax in every copy/move; the import
 subsystem; the editor / filter stack; saved searches + the query builder; a metadata cache
 for a viewer that shows no persisted metadata; GTK4/libadwaita.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures and the first paint
+Source: reference/gthumb/ (HEAD c59700f, 2026-11-09), now a Vala application over a C library in
+src/lib/. Licence GPL-2.0-or-later: meson.build:4 `license: 'GPL2+'`, COPYING is the GPL-2.0 text,
+and the few files with a header say "either version 2 ... or (at your option) any later version"
+(src/lib/jpeg/jmemorydest.c:10-11). Under D-159 the code may be copied with its notice.
+- **JPEG through libjpeg, scaled only when a size is asked** [src/lib/io/load-jpeg.c:108, :175-191:
+  `scale_denom` stepped 1..16 until the output would go under `requested_size`]. The viewer asks
+  for no size [src/Ext/Image/ImageViewer.vala:86 `load_file` without one], so the shown picture
+  decodes at full size; thumbnails ask for theirs [src/Thumbnailer.vala:235 `cache_size`].
+- **JPEG XL through libjxl with its thread pool** [src/lib/io/load-jxl.c:34-41
+  `JxlThreadParallelRunnerCreate` with the default worker count, `JxlDecoderSetParallelRunner`],
+  as blik does (D-168).
+- **WebP through libwebp's advanced API** [src/lib/io/load-webp.c:11 `WebPDecoderConfig`, :90
+  `WebPDecode`, frames through WebPDemux]; libwebp's own scaling (`use_scaling`, :70-74) is
+  compiled out (`#if SCALING_WORKS`, never defined in the clone).
+- **The output in the monitor's profile:** every load takes `window.monitor_profile`
+  [ImageViewer.vala:86], colour management in the loader.
+- **The next pictures preloaded** [src/Ext/Preloader/Preloader.vala:18].
+- **Archives:** none (no libarchive in the clone).
+- Findings for blik: none new.

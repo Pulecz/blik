@@ -6,7 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-07 JXL flipped to HAVE (D-100); 2026-09-16
+verified: 2026-11-14 (round 2 section, reference/nomacs 4c881488). Changelog: 2026-11-14
+round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
+clone, the licence from its source; 2026-10-07 JXL flipped to HAVE (D-100); 2026-09-16
 rotate/flip write-back flipped (v0.6, journal 0029); 2026-08-27 written; 2026-08-29 unfrozen
 (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
 measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded
@@ -18,19 +20,18 @@ GPL-3.0-or-later (T-089, 2026-10-13, from the source headers: "either version 3 
 License, or (at your option) any later version" [DkCore/DkActionManager.cpp:14-16]; the
 bundled 3rdparty/libqpsd is LGPL-2.1-or-later), so its code may be copied under D-159. Lang:
 C++ / Qt6 ONLY - the build refuses anything else ("only Qt6 is supported")
-[../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded.
-Upstream: github.com/nomacs/nomacs. Maintenance state (GitHub API, 2026-08-29): ACTIVE -
-last push 2026-08-26; two release lines run in parallel: stable 3.22.x (3.22.0 2025-12-28,
-3.22.1 2026-04-17, 3.22.2 2026-08-26 = "security updates in libraries", arm64 AppImage) and
-a beta 3.23.x (3.23.1 2026-06-21, 3.23.2 2026-07-15, 3.23.3 2026-07-21 = "identical to
-3.23.2 but fixes/upgrades in bundled libraries in Windows build", marked pre-release). Arch
-ships the BETA (3.23.3). 326 open issues + 5 open PRs, 3138 stars. The in-tree changelog.txt
-stops at 3.16 and carries no dates - useless as a release source [changelog.txt:1-3];
-default.ini is a 0-byte placeholder, all defaults are hard-coded in DkCore/DkSettings.cpp.
-The owner flagged nomacs as the ORGANIZER study; this seeds blik's organizer half.
-Discipline: blik is NOT a DAM and NOT an editor - reject scope creep. Zero occurrences of
-"wayland" in the whole source tree (grep) - it runs as a native Wayland client only because
-Qt6 does.
+[../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded. Upstream:
+github.com/nomacs/nomacs. Maintenance state (GitHub API, 2026-08-29): ACTIVE - last push
+2026-08-26; two release lines run in parallel: stable 3.22.x (3.22.0 2025-12-28, 3.22.1
+2026-04-17, 3.22.2 2026-08-26 = "security updates in libraries", arm64 AppImage) and a beta
+3.23.x (3.23.1 2026-06-21, 3.23.2 2026-07-15, 3.23.3 2026-07-21 = "identical to 3.23.2 but
+fixes/upgrades in bundled libraries in Windows build", marked pre-release). Arch ships the
+BETA (3.23.3). 326 open issues + 5 open PRs, 3138 stars. The in-tree changelog.txt stops at
+3.16 and carries no dates - useless as a release source [changelog.txt:1-3]; default.ini is
+a 0-byte placeholder, all defaults are hard-coded in DkCore/DkSettings.cpp. The owner
+flagged nomacs as the ORGANIZER study; this seeds blik's organizer half. Discipline: blik is
+NOT a DAM and NOT an editor - reject scope creep. Zero occurrences of "wayland" in the whole
+source tree (grep) - it runs as a native Wayland client only because Qt6 does.
 
 ## Verdict legend
 `blik: HAVE / PARTIAL / MISSING (evidence). PROPOSED: ADD <slice> | REJECT why | POST-1.0 |
@@ -215,3 +216,24 @@ Filmstrip (superseded by grid + Enter), folder-position scrollbar, XMP/EXIF writ
 metadata dock, TCP sync mesh + process-per-window + shared-memory guard, compiled C++
 plugins, PSD / multi-page TIFF / scientific formats, color-tone manipulators, saved batch
 profiles, Windows-only wallpaper, restart-to-go-frameless, menubar/statusbar chrome.
+
+## Round 2 (2026-11-14, T-089): the decoders, big pictures, archives and the first paint
+Source: reference/nomacs/ (HEAD 4c881488, 2026-11-09). Licence GPL-3.0-or-later:
+ImageLounge/src/DkCore/DkActionManager.cpp:14-16 (as SURVEY.md has it). Under D-159 the code may
+be copied with its notice. Paths below are under ImageLounge/src/.
+- **Every raster format through Qt's QImageReader, full size** [DkCore/DkBasicLoader.cpp:553-557:
+  `QImageReader` with auto transform off, no `setScaledSize`]. JPEG, WebP and JPEG XL come from
+  Qt's and KDE's image plugins (:259 `supportedImageFormats`; :437 jxl, heic, avif among the
+  formats nomacs turns itself). RAW through LibRaw [:2077-2139].
+- **An allocation limit for big pictures** [DkCore/DkSettings.cpp:572
+  `QImageReader::setAllocationLimit(maxImageAlloc)`], a setting, as blik's `[perf] decode_max_mb`
+  (D-202, D-203).
+- **A downsampled copy for the screen** [DkCore/DkImageStorage.cpp:2768 `downsampled`, :2844 only
+  ever smaller]: the drawn picture is a scaled copy, as blik's fit copy; no tiles.
+- **Zip files as folders** [DkCore/DkFileInfo.cpp:36 QuaZip, :67-75 `ZipData`: a member is shown
+  as a file inside the zip; :188 the container filter `*.zip *.cbz *.docx`], so a .cbz opens
+  as a zip. No rar or 7z.
+- **The first paint:** the load runs threaded [DkCore/DkImageLoader.cpp:751
+  `loadImageThreaded`], and the next picture is loaded ahead while it fits the cache's memory
+  setting [:1651-1653].
+- Findings for blik: none new.
