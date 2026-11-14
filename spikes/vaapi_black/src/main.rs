@@ -24,7 +24,15 @@
 //!
 //! Spike code, never promoted (CLAUDE.md, SPIKE GATE).
 //!
+//! Arm E (T-287): `--upload WxH` puts a texture of that size in, in the frame of every step that opens
+//! cores, before the cells render (blik's hidden current picture in a page turn's frames, journal 0336);
+//! `--upload-how` picks the path: `egui` (`load_texture`, the step before's freed, as blik's
+//! `texture_of`), `raw` (glow: `UNPACK_ALIGNMENT 1`, `tex_image_2d`, the previous deleted), `unpack`
+//! (only the unpack state) or `delete` (only the delete of a 1x1 texture made the frame before). Each
+//! prints `spike: upload STEP W H HOW`.
+//!
 //! usage: blik-vaapi-black-spike --steps FILE [--hwdec auto-safe|vaapi-copy|no] [--no-wl] [--log-dir DIR]
+//!        [--upload WxH] [--upload-how egui|raw|unpack|delete]
 
 mod ffi;
 
@@ -274,6 +282,58 @@ fn parse_steps(text: &str) -> Result<Vec<Vec<Op>>, String> {
     Ok(steps)
 }
 
+/// Arm E's path for the upload in a step's open frame (T-287).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Upload {
+    Egui,
+    Raw,
+    Unpack,
+    Delete,
+}
+
+impl Upload {
+    fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "egui" => Ok(Self::Egui),
+            "raw" => Ok(Self::Raw),
+            "unpack" => Ok(Self::Unpack),
+            "delete" => Ok(Self::Delete),
+            _ => Err(format!("--upload-how {s}: egui, raw, unpack or delete")),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Egui => "egui",
+            Self::Raw => "raw",
+            Self::Unpack => "unpack",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+/// A fixed gradient of `w` x `h` RGBA pixels (never one colour, so no driver shortcut for a flat fill).
+fn gradient(w: usize, h: usize) -> Vec<u8> {
+    let mut p = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            p.extend_from_slice(&[
+                (x * 255 / w.max(1)) as u8,
+                (y * 255 / h.max(1)) as u8,
+                ((x + y) % 256) as u8,
+                255,
+            ]);
+        }
+    }
+    p
+}
+
+fn parse_size(s: &str) -> Result<(usize, usize), String> {
+    let (w, h) = s.split_once('x').ok_or(format!("--upload {s}: want WxH"))?;
+    let n = |v: &str| v.parse::<usize>().map_err(|e| format!("--upload {s}: {e}"));
+    Ok((n(w)?, n(h)?))
+}
+
 struct App {
     gl: Arc<glow::Context>,
     get_proc: Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>,
@@ -287,9 +347,89 @@ struct App {
     frames_in_step: u32,
     started: usize,
     t0: Instant,
+    /// arm E: the size to put in at each step that opens cores, its path, its pixels
+    upload: Option<(usize, usize)>,
+    upload_how: Upload,
+    pixels: Vec<u8>,
+    /// the `egui` path's texture: replaced at each upload, so egui frees the one before; held, never read
+    #[allow(dead_code)]
+    photo: Option<egui::TextureHandle>,
+    /// the `raw` and `delete` paths' texture
+    raw_tex: Option<glow::Texture>,
 }
 
 impl App {
+    /// Arm E's upload in the frame of `step`'s opens (T-287).
+    fn put_upload(&mut self, step: usize) {
+        let Some((w, h)) = self.upload else { return };
+        match self.upload_how {
+            Upload::Egui => {
+                let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &self.pixels);
+                self.photo = Some(
+                    self.ctx
+                        .load_texture("current", img, egui::TextureOptions::LINEAR),
+                );
+            }
+            // SAFETY: plain GL calls on eframe's current context, inside its frame
+            Upload::Raw => unsafe {
+                let gl = &self.gl;
+                let t = gl.create_texture().expect("a texture");
+                gl.bind_texture(glow::TEXTURE_2D, Some(t));
+                gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+                gl.tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA8 as i32,
+                    w as i32,
+                    h as i32,
+                    0,
+                    glow::RGBA,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(&self.pixels)),
+                );
+                gl.bind_texture(glow::TEXTURE_2D, None);
+                if let Some(old) = self.raw_tex.replace(t) {
+                    gl.delete_texture(old);
+                }
+            },
+            // SAFETY: one GL state call on eframe's current context
+            Upload::Unpack => unsafe { self.gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1) },
+            // SAFETY: deletes a texture this program made a frame or more before
+            Upload::Delete => unsafe {
+                if let Some(old) = self.raw_tex.take() {
+                    self.gl.delete_texture(old);
+                }
+            },
+        }
+        println!("spike: upload {step} {w} {h} {}", self.upload_how.name());
+    }
+
+    /// The `delete` path's 1x1 texture, made in the frame after a step's opens, for the next step's delete.
+    fn make_one_pixel(&mut self) {
+        if self.upload_how != Upload::Delete || self.upload.is_none() || self.raw_tex.is_some() {
+            return;
+        }
+        // SAFETY: plain GL calls on eframe's current context, inside its frame
+        unsafe {
+            let gl = &self.gl;
+            let t = gl.create_texture().expect("a texture");
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                1,
+                1,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(&[0, 0, 0, 255])),
+            );
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            self.raw_tex = Some(t);
+        }
+    }
+
     fn open(
         &mut self,
         id: usize,
@@ -657,13 +797,23 @@ impl eframe::App for App {
                     self.next,
                     self.t0.elapsed().as_secs_f64() * 1000.0
                 );
+                let opens = self.steps[self.next]
+                    .iter()
+                    .any(|o| matches!(o, Op::Open { .. }));
                 if let Err(e) = self.apply(self.next) {
                     eprintln!("spike: step {}: {e}", self.next);
                     std::process::exit(2);
                 }
+                // T-287: in the frame of the step's opens, before the cells render (blik's order)
+                if opens {
+                    self.put_upload(self.next);
+                }
                 self.next += 1;
                 self.frames_in_step = 0;
             }
+        }
+        if self.frames_in_step == 1 {
+            self.make_one_pixel();
         }
         let gl = Arc::clone(&self.gl);
         let cols = 4usize;
@@ -743,6 +893,10 @@ impl eframe::App for App {
         for c in std::mem::take(&mut self.cells) {
             self.close(c);
         }
+        if let Some(t) = self.raw_tex.take() {
+            // SAFETY: this program's texture, eframe's context still current in on_exit
+            unsafe { self.gl.delete_texture(t) };
+        }
     }
 }
 
@@ -751,6 +905,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut hwdec = "auto-safe".to_string();
     let mut wl_on = true;
     let mut log_dir: Option<PathBuf> = None;
+    let mut upload: Option<(usize, usize)> = None;
+    let mut upload_how = Upload::Egui;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -759,6 +915,12 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             }
             "--hwdec" => hwdec = args.next().ok_or("--hwdec needs a value")?,
             "--no-wl" => wl_on = false,
+            "--upload" => {
+                upload = Some(parse_size(&args.next().ok_or("--upload needs WxH")?)?)
+            }
+            "--upload-how" => {
+                upload_how = Upload::parse(&args.next().ok_or("--upload-how needs a path")?)?
+            }
             "--log-dir" => {
                 log_dir = Some(PathBuf::from(
                     args.next().ok_or("--log-dir needs a folder")?,
@@ -768,7 +930,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
     }
     let steps_file = steps_file.ok_or(
-        "usage: blik-vaapi-black-spike --steps FILE [--hwdec H] [--no-wl] [--log-dir DIR]",
+        "usage: blik-vaapi-black-spike --steps FILE [--hwdec H] [--no-wl] [--log-dir DIR] [--upload WxH] \
+         [--upload-how egui|raw|unpack|delete]",
     )?;
     let steps = parse_steps(&std::fs::read_to_string(&steps_file)?)?;
     let options = eframe::NativeOptions {
@@ -798,10 +961,16 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             };
             // SAFETY: a plain GL query on the current context
             let renderer = unsafe { gl.get_parameter_string(glow::RENDERER) };
+            // SAFETY: the same, the driver's version string (Mesa's release on both boxes, T-287)
+            let version = unsafe { gl.get_parameter_string(glow::VERSION) };
             println!(
-                "spike: gl {renderer}; {} steps, hwdec {hwdec}, wl display {}",
+                "spike: gl {renderer}, {version}; {} steps, hwdec {hwdec}, wl display {}, upload {}",
                 steps.len(),
-                if wl_on { "given" } else { "not given" }
+                if wl_on { "given" } else { "not given" },
+                match upload {
+                    Some((w, h)) => format!("{w}x{h} {}", upload_how.name()),
+                    None => "none".to_string(),
+                }
             );
             Ok(Box::new(App {
                 gl,
@@ -816,6 +985,11 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 frames_in_step: 0,
                 started: 0,
                 t0: Instant::now(),
+                upload,
+                upload_how,
+                pixels: upload.map(|(w, h)| gradient(w, h)).unwrap_or_default(),
+                photo: None,
+                raw_tex: None,
             }) as Box<dyn eframe::App>)
         }),
     )
@@ -845,6 +1019,17 @@ mod tests {
             }
         ));
         assert!(super::parse_steps("open 2 /a 1 1\n").is_err());
+    }
+
+    #[test]
+    fn upload_args_parse() {
+        assert_eq!(super::parse_size("1888x1416").unwrap(), (1888, 1416));
+        assert!(super::parse_size("1888").is_err());
+        assert_eq!(super::Upload::parse("raw").unwrap(), super::Upload::Raw);
+        assert!(super::Upload::parse("gl").is_err());
+        let g = super::gradient(4, 2);
+        assert_eq!(g.len(), 4 * 2 * 4);
+        assert_ne!(g[0..4], g[4..8]);
     }
 
     #[test]

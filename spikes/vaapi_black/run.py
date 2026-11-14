@@ -131,10 +131,12 @@ def main():
     ap.add_argument("--hwdec", default="auto-safe")
     ap.add_argument("--no-wl", action="store_true")
     ap.add_argument("--log", default=str(LOG), help="a blik log of the blackheal route")
+    ap.add_argument("--upload", help="arm E (T-287): WxH put in at each step that opens cores")
+    ap.add_argument("--upload-how", default="egui", choices=["egui", "raw", "unpack", "delete"])
     a = ap.parse_args()
     if not SPIKE.is_file():
         raise SystemExit(f"no {SPIKE}: cargo build --release in spikes/vaapi_black first")
-    arm = f"{a.seq}-{a.hwdec}" + ("-nowl" if a.no_wl else "")
+    arm = f"{a.seq}-{a.hwdec}" + ("-nowl" if a.no_wl else "") + (f"-up{a.upload}-{a.upload_how}" if a.upload else "")
     out_dir = SCRATCH / arm
     shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True)
@@ -152,6 +154,8 @@ def main():
         argv = [str(SPIKE), "--steps", str(out_dir / "steps.txt"), "--hwdec", a.hwdec, "--log-dir", str(out_dir)]
         if a.no_wl:
             argv.append("--no-wl")
+        if a.upload:
+            argv += ["--upload", a.upload, "--upload-how", a.upload_how]
         t0 = time.monotonic()
         with open(out_dir / "out.txt", "w") as f:
             p = subprocess.Popen(argv, env=rig.env_for("s34", fresh=True), cwd=out_dir, stdin=subprocess.DEVNULL,
@@ -190,6 +194,20 @@ def main():
         print(f"  step {key[0]:2} cell {key[1]} core {opens[key]:2} hwdec {hw:6} fbo {f} decoder {d}"
               + ("  BLACK fbo" if fb else "") + ("  BLACK decoder" if db else "") + ("  NO SAMPLE" if f is None else ""))
     print(f"arm {arm}: black or unsampled cores {len(black)} of {len(opens)}: {black}")
+    ups = [int(x.split()[2]) for x in lines if x.startswith("spike: upload ")]
+    print(f"arm {arm}: uploads {len(ups)} at steps {ups}")
+    for line in lines:
+        if line.startswith("spike: gl "):
+            print(f"arm {arm}: {line[7:].split(';')[0][:160]}")
+    # the box's VA driver and libva, from the first core log that names them (T-287: both boxes on record)
+    for log in sorted(out_dir.glob("*")):
+        if log.name in ("out.txt", "steps.txt") or not log.is_file():
+            continue
+        va = [x.strip()[:160] for x in log.read_text(errors="replace").splitlines()
+              if "VA-API version" in x or "Trying to open" in x and "drv_video" in x]
+        if va:
+            print(f"arm {arm}: va {' | '.join(dict.fromkeys(v.split('] ', 1)[-1] for v in va[:4]))}")
+            break
     for line in lines:
         if not line.startswith("spike: ") or line.startswith(("spike: gl", "spike: no-first-frame")):
             if not line.startswith(("spike: open", "spike: fbo", "spike: decoder", "spike: close", "spike: step",

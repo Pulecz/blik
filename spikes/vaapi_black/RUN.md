@@ -51,3 +51,36 @@ cd ../.. && python -I ../bench_kit/tools/busy.py -- nice -n 19 python -I spikes/
 
 run.py waits for blik's rig preflight (`scripts/rig-preflight.py`) and runs the spike on bench_kit's
 private headless sway. Raw output and each core's libmpv log: `bench/scratch/s34/ARM/`.
+
+## Arm E, the upload (T-287, 2026-11-14)
+
+**Status:** fixed before arm E's first run, from T-287's approved plan.
+
+**Risk (T-286, journal 0336):** in blik, with the heal off, the list's current picture (1888x1416
+RGBA) uploaded in the frames where six new cores start blacked the first of them, 3 of 3 runs; with
+that upload skipped, 0 of 2. Arm A has no upload and stayed lit. Does an upload in the frame of a
+step's opens black a core outside blik, and which GL call or state does it?
+
+**The arms** (one run each, a second only if a result is unclear; testpc through the fleet first,
+then desktop, the owner's order of 2026-11-14):
+- E `--upload 1888x1416`: in the frame of every step that opens cores, before the cells render, a
+  texture of that size goes in through egui's own path (`ctx.load_texture`, replacing the step
+  before's, so egui frees the old one as blik's does), never painted. Pixels: a fixed gradient.
+- E1 `--upload-how raw`: the same size through glow directly (`UNPACK_ALIGNMENT 1`, `tex_image_2d`,
+  the previous texture deleted), egui left out.
+- E2 `--upload-how unpack`: only `pixel_store_i32(UNPACK_ALIGNMENT, 1)`, no texture.
+- E3 `--upload-how delete`: only the delete of a 1x1 texture created in the frame before.
+- E4 `--upload 64x64`: E at a small size.
+Each upload prints `spike: upload STEP W H HOW`.
+
+**Criterion:**
+- E reproduces when one of its cores reads black at 1 s (all three framebuffer rows under 0.02),
+  again in a second run. E1-E4 then run on that box; the call is named by the arms that black and
+  the arms that stay lit. A report draft goes to docs/upstream/.
+- E stays lit on both boxes: no E1-E4; the next difference to blik goes into T-287's row.
+
+**Commands:** `bash spikes/vaapi_black/fleet.sh testpc "ARGS ..."` runs `PARTS=blackheal` (the
+route's blik log) and run.py once per ARGS on testpc, and fetches the outputs into
+`bench/scratch/fleet-s34-testpc/`. Here, after the marker and the preflight: `python -I
+../bench_kit/tools/busy.py -- nice -n 19 python -I spikes/vaapi_black/run.py full --upload
+1888x1416 --log bench/scratch/fleet-s34-testpc/blackheal-blik.log`.
