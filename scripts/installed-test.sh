@@ -43,6 +43,21 @@ area() {
             crates/blik-core/src/slideshow.rs scripts/collage-test.py ;;
     esac
 }
+# T-288: a suite whose files did not change still runs when a changed main.rs item names its word
+# (D-289's rule B by item; SUITE_WORDS in video-test.py); `hit` holds the items. The video suite's own
+# parts read main.rs's items themselves (D-289).
+main_items() {
+    hit=
+    [ "$1" = video ] && return 1
+    git diff --quiet "$tag"..HEAD -- crates/blik/src/main.rs && return 1
+    hit=$(ITEMS=$1 SINCE=$tag python -I scripts/video-test.py crates/blik/src/main.rs)
+    rc=$?
+    if [ "$rc" -gt 1 ]; then
+        echo "CHECK FAIL: main.rs's items for the $1 suite (exit $rc): $hit"
+        exit 2
+    fi
+    [ "$rc" -eq 0 ]
+}
 if [ -n "$SUITES" ]; then
     suites="$SUITES"
     echo "suites: $suites (SUITES)"
@@ -63,6 +78,9 @@ else
         elif git diff --name-only "$tag"..HEAD -- $(area "$s") | grep -q .; then
             suites="$suites $s"
             echo "$s part: runs ($s code changed since $tag)"
+        elif main_items "$s"; then
+            suites="$suites $s"
+            echo "$s part: runs (main.rs since $tag $hit)"
         else
             echo "NOTE: $s part skipped: no $s code since $tag (D-258)"
         fi

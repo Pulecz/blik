@@ -7179,10 +7179,11 @@ class Items:
         return label, s, e, text
 
 
-def touched_items(old_text, new_text, diff):
-    """({label: names video} for the items a `git diff -U0` touches, the count of changed lines that
-    change no shipped code) (D-289): removed lines by the old file's items, added ones by the new
-    file's; a line that is only a comment or blank, or inside a test, selects nothing."""
+def touched_items(old_text, new_text, diff, words=VIDEO_WORDS):
+    """({label: names one of `words`} for the items a `git diff -U0` touches, the count of changed
+    lines that change no shipped code) (D-289): removed lines by the old file's items, added ones by
+    the new file's; a line that is only a comment or blank, or inside a test, selects nothing.
+    `words` is video's by default; installed-test asks for another suite's (T-288, SUITE_WORDS)."""
     sides = {"old": Items(old_text), "new": Items(new_text)}
     out = {}
     inert = 0
@@ -7199,20 +7200,52 @@ def touched_items(old_text, new_text, diff):
                     inert += 1
                     continue
                 label, _, _, text = found
-                out[label] = out.get(label, False) or bool(VIDEO_WORDS.search(text))
+                out[label] = out.get(label, False) or bool(words.search(text))
     return out, inert
+
+
+# T-288: the word of each area suite in installed-test.sh, for a changed main.rs item (D-289's rule B)
+SUITE_WORDS = {"collage": re.compile(r"collage", re.IGNORECASE),
+               "compare": re.compile(r"compare", re.IGNORECASE),
+               "ipc": re.compile(r"ipc|socket", re.IGNORECASE),
+               "plugin": re.compile(r"plugin|wasm", re.IGNORECASE)}
+
+
+def file_items(path, since, words=VIDEO_WORDS, until="HEAD"):
+    """`touched_items` of `path`'s changes from `since` to `until`."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, check=True).stdout
+    diff = git("diff", "-U0", f"{since}..{until}", "--", path)
+    old = subprocess.run(["git", "show", f"{since}:{path}"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, check=False).stdout
+    return touched_items(old, git("show", f"{until}:{path}"), diff, words)
+
+
+def items_main(word, paths, since, until="HEAD"):
+    """ITEMS=WORD SINCE=REV [UNTIL=REV] video-test.py PATH...: one line naming the touched items that name
+    the suite's word; exit 0 when one does, 1 when none does, 2 on a wrong call (T-288, for
+    installed-test.sh; UNTIL reads a past range)."""
+    words = SUITE_WORDS.get(word)
+    if words is None or not since or not paths:
+        print(f"ITEMS={word!r} SINCE={since!r} {paths}: a suite of {sorted(SUITE_WORDS)}, a revision and a path")
+        return 2
+    named, touched = [], 0
+    for path in paths:
+        items, _ = file_items(path, since, words, until)
+        touched += len(items)
+        named += [f"{Path(path).name} item {label}" for label, v in sorted(items.items()) if v]
+    if named:
+        print(f"names {word}: " + "; ".join(named))
+        return 0
+    print(f"no item names {word} ({touched} touched)")
+    return 1
 
 
 def file_video(path, since):
     """Whether `path`'s changes since `since` touch an item that names video (D-289), and the DRY
     lines that say which items did and did not."""
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, check=True).stdout
-    diff = git("diff", "-U0", f"{since}..HEAD", "--", path)
-    old = subprocess.run(["git", "show", f"{since}:{path}"], cwd=ROOT, stdin=subprocess.DEVNULL,
-                         capture_output=True, text=True, check=False).stdout
-    items, inert = touched_items(old, git("show", f"HEAD:{path}"), diff)
+    items, inert = file_items(path, since)
     name = Path(path).name
     lines = [f"{name}: item {label}: {'names video' if v else 'no video'}" for label, v in sorted(items.items())]
     video = sum(items.values())
@@ -7296,9 +7329,18 @@ def rule_b_selftest():
          "@@ -2 +2 @@\n-    image_x,\n+    image_z,\n", "use a::{\n    image_z,\n    video_y,\n};\n",
          {"(outside functions): field 2-2": False}),
     ]
+    # T-288: another suite's word (installed-test.sh's collage suite)
+    draw = ("fn draw(&mut self) {\n    let up = self.need();\n    let up = up && !self.collage_on();\n}\n"
+            "fn next(&mut self) {\n    self.i += 1;\n}\n")
+    cases += [
+        ("a collage word in the touched function", draw, "@@ -2 +2 @@\n-    let up = self.need();\n+    let up = self.need2();\n",
+         draw.replace("need()", "need2()"), {"draw": True}, SUITE_WORDS["collage"]),
+        ("a function naming no collage", draw, "@@ -6 +6 @@\n-    self.i += 1;\n+    self.i += 2;\n",
+         draw.replace("+= 1", "+= 2"), {"next": False}, SUITE_WORDS["collage"]),
+    ]
     failed = 0
-    for name, before, diff, after, want in cases:
-        got, _ = touched_items(before, after, diff)
+    for name, before, diff, after, want, *words in cases:
+        got, _ = touched_items(before, after, diff, *words)
         ok = got == want
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'}  rule B: {name}  -- {got}")
@@ -7466,6 +7508,9 @@ def run_parallel(run, skipped, n, kit_rig):
 def main():
     if os.environ.get("SELFTEST"):
         return 1 if suite_waits.guard_selftest(__file__) + rule_b_selftest() else 0
+    if os.environ.get("ITEMS"):
+        return items_main(os.environ["ITEMS"], sys.argv[1:], os.environ.get("SINCE", ""),
+                          os.environ.get("UNTIL", "HEAD"))
     suite_waits.guard_or_exit(__file__)
     run, skipped = part_pick()
     if os.environ.get("DRY"):
