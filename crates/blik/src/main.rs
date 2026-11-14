@@ -7105,7 +7105,11 @@ impl App {
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
             let msg = match err {
                 Some(e) => format!("{}: {e}", src.label()),
-                None => format!("decoding {} ...", self.position_text()),
+                // T-313: a URL picture says "fetching" until the worker has its bytes
+                None => {
+                    let bytes_in = cur_id.is_some_and(|id| self.prefetch.fetched(id));
+                    src.waiting_line(bytes_in, &self.position_text())
+                }
             };
             painter.text(
                 view_rect.center(),

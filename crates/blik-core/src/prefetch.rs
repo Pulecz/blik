@@ -166,6 +166,9 @@ impl Limits {
 struct Cache {
     ready: HashMap<ItemId, Ready>,
     failed: HashMap<ItemId, DecodeError>,
+    /// T-313: URL items whose bytes are in and whose decode runs, so the window says "decoding" and
+    /// no longer "fetching"; an id leaves when its result is published (or forgotten, or cleared).
+    fetched: HashSet<ItemId>,
 }
 
 struct Shared {
@@ -305,6 +308,7 @@ impl Prefetcher {
             let mut c = self.shared.cache.lock().unwrap();
             c.ready.remove(&id);
             c.failed.remove(&id);
+            c.fetched.remove(&id);
         }
         let mut w = self.shared.want.lock().unwrap();
         if w.items.iter().any(|(i, _)| *i == id) {
@@ -322,6 +326,7 @@ impl Prefetcher {
             let mut c = self.shared.cache.lock().unwrap();
             c.ready.clear();
             c.failed.clear();
+            c.fetched.clear();
         }
         let mut w = self.shared.want.lock().unwrap();
         w.items.clear();
@@ -333,6 +338,12 @@ impl Prefetcher {
     /// briefly.
     pub fn get(&self, id: ItemId) -> Option<Ready> {
         self.shared.cache.lock().unwrap().ready.get(&id).cloned()
+    }
+
+    /// T-313: whether `id` is a URL picture whose bytes are in and whose decode runs; until then the
+    /// window says it is fetching. False again once its decode is published.
+    pub fn fetched(&self, id: ItemId) -> bool {
+        self.shared.cache.lock().unwrap().fetched.contains(&id)
     }
 
     /// A decode error recorded for `id`, if the file failed (so the UI can show it and not spin).
@@ -395,7 +406,8 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         scaled_jpeg: false,
                         strips: limits.strips,
                     };
-                    let (entry, _) = decode_entry(source, full_only, false, kept);
+                    let read = || mark_fetched(&shared, fid, &wake);
+                    let (entry, _) = decode_entry(source, full_only, false, kept, &read);
                     publish(&shared, fid, entry, &want_ids, center);
                     wake();
                 }
@@ -441,7 +453,8 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             // The center is published at full size first so the UI can upload it without waiting for
             // the scale step; its fit copy then replaces it (the UI keeps the full texture it already has).
             let kept = kept_source(&shared, *id);
-            let (entry, fit_copy) = decode_entry(source, limits, i == 0, kept);
+            let read = || mark_fetched(&shared, *id, &wake);
+            let (entry, fit_copy) = decode_entry(source, limits, i == 0, kept, &read);
             publish(&shared, *id, entry, &want_ids, center);
             wake();
             if let Some(fit) = fit_copy {
@@ -454,14 +467,22 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
     }
 }
 
+/// T-313: `id`'s URL bytes are in, its decode starts: mark it and wake the window to say so.
+fn mark_fetched(shared: &Shared, id: ItemId, wake: &impl Fn()) {
+    shared.cache.lock().unwrap().fetched.insert(id);
+    wake();
+}
+
 /// Decode `source` and size it for `limits`. Returns the entry to publish and, when `full_first` asked for
 /// the full frame to go out first, the fit copy to publish right after it. Animated images are never
-/// scaled (their frames stay as decoded, `is_full`).
+/// scaled (their frames stay as decoded, `is_full`). `on_read` runs once a URL's bytes were fetched,
+/// before the decode (T-313); never for a file or for bytes kept from an earlier fetch.
 fn decode_entry(
     source: &Source,
     limits: Limits,
     full_first: bool,
     kept: Option<Arc<[u8]>>,
+    on_read: &dyn Fn(),
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
     // One read: the decode and the colour profile (T-052) take the same bytes. A URL's bytes kept
@@ -479,7 +500,10 @@ fn decode_entry(
     };
     let keep = match (kept.as_ref(), source) {
         (Some(b), _) => Some(Arc::clone(b)),
-        (None, Source::Url { .. }) => Some(Arc::from(bytes)),
+        (None, Source::Url { .. }) => {
+            on_read();
+            Some(Arc::from(bytes))
+        }
         (None, _) => None,
     };
     let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
@@ -649,6 +673,7 @@ fn publish(
     };
     {
         let mut c = shared.cache.lock().unwrap();
+        c.fetched.remove(&id);
         match result {
             Ok(entry) => {
                 c.failed.remove(&id);
@@ -775,7 +800,7 @@ mod tests {
                 .all(|(a, b)| a.abs_diff(b) <= tolerance)
         };
         let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
-        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None);
+        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None, &|| {});
         let entry = entry.unwrap();
         assert!(
             matches!(entry.frames.colour, Some(Colour::Converted(_))),
@@ -809,7 +834,7 @@ mod tests {
             scaled_jpeg: true,
             strips: false,
         };
-        let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false, None);
+        let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false, None, &|| {});
         std::fs::remove_file(&jpg).ok();
         let entry = entry.unwrap();
         assert!(!entry.is_full, "the scaled fit copy");
@@ -1147,6 +1172,95 @@ mod tests {
         let full = poll_some(|| pf.get(1).filter(|r| r.is_full)).expect("the full decode lands");
         assert_eq!(full.cached_dims(), full.full_dims);
         assert_eq!(gets.load(Ordering::SeqCst), 1, "one GET for three decodes");
+    }
+
+    /// T-313: a URL picture is marked fetched (with a wake) once its bytes are in and before its decode
+    /// lands, so the window can say "decoding" instead of "fetching"; the mark goes with the publish,
+    /// and a refit from the kept bytes sets it never again. A file is never marked.
+    #[cfg(feature = "http")]
+    #[test]
+    fn a_url_picture_is_marked_fetched_between_its_bytes_and_its_decode() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::OnceLock;
+        let jpg = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/cc0-camera-01.jpg"),
+        )
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // the server outlives the test's asserts; it ends with the test process
+        std::thread::spawn(move || {
+            for conn in listener.incoming() {
+                let mut conn = conn.unwrap();
+                let mut reader = BufReader::new(conn.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    jpg.len()
+                );
+                conn.write_all(head.as_bytes()).unwrap();
+                conn.write_all(&jpg).unwrap();
+            }
+        });
+        // each wake records (marked fetched, decoded) for id 1 as the worker sees them at that wake
+        let shared: Arc<OnceLock<Arc<Shared>>> = Arc::new(OnceLock::new());
+        let seen: Arc<Mutex<Vec<(bool, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+        let (sh, sn) = (Arc::clone(&shared), Arc::clone(&seen));
+        let pf = Prefetcher::new(
+            move || {
+                if let Some(s) = sh.get() {
+                    let c = s.cache.lock().unwrap();
+                    let state = (c.fetched.contains(&1), c.ready.contains_key(&1));
+                    sn.lock().unwrap().push(state);
+                }
+            },
+            256 << 20,
+        );
+        shared.set(Arc::clone(&pf.shared)).ok().unwrap();
+        let limits = |fit| Limits {
+            fit,
+            max_dim: 8192,
+            scaled_jpeg: true,
+            strips: false,
+        };
+        let url = format!("http://127.0.0.1:{port}/cc0-camera-01.jpg");
+        let src = Source::from_arg(&url, &Arc::from(Vec::new()));
+        assert!(!pf.fetched(1), "nothing fetched before the want");
+        pf.set_limits(limits((8, 6)));
+        pf.set_want(vec![(1, src.clone())]);
+        let small = poll_some(|| pf.get(1)).expect("the fit decode lands");
+        assert!(!pf.fetched(1), "the mark goes with the publish");
+        let first = seen.lock().unwrap().clone();
+        assert_eq!(
+            first.first(),
+            Some(&(true, false)),
+            "the first wake: bytes in, not decoded yet: {first:?}"
+        );
+        // a refit decodes the kept bytes: no fetch, no mark
+        assert!(pf.set_limits(limits((64, 48))));
+        pf.set_want(vec![(1, src)]);
+        poll_some(|| {
+            pf.get(1)
+                .filter(|r| r.cached_dims().0 > small.cached_dims().0)
+        })
+        .expect("the refit lands");
+        let all = seen.lock().unwrap().clone();
+        assert_eq!(
+            all.iter().filter(|(f, _)| *f).count(),
+            1,
+            "one fetched wake for one GET: {all:?}"
+        );
+        // a file is never marked
+        let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/cc0-camera-01.jpg");
+        pf.set_want(vec![(2, Source::File(file))]);
+        poll_some(|| pf.get(2)).expect("the file decode lands");
+        assert!(!pf.fetched(2));
     }
 
     /// Poll `f` up to ~2s for a `Some`, so the worker has time to run off-thread.

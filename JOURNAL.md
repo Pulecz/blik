@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0356 | 2026-11-14 | T-313 a picture over http says "fetching N of M from HOST ..." until its bytes are in, then "decoding": the prefetch worker marks a URL's bytes read and wakes the window; no password reaches the line | (this) | D-134 |
 | 0355 | 2026-11-14 | T-292's first half: blik carries the Phosphor regular font (the same 488,636 bytes) and its 18 code points, egui-phosphor dropped (D-322); a test reads each code point from the font's character map; the chrome views pixel-identical | (this) | D-322, D-144 |
 | 0354 | 2026-11-14 | T-110 closed (B-81): on DP-1 the next picture is 33.1 / 29.5 / 34.5 ms on 0.6.37 / 0.6.39 / 0.6.102, T-081's step not there; 0.6.102's refresh behind matches B-52's glow cost (UNVERIFIED on DP-1) | (this) | D-162, D-179 |
 | 0353 | 2026-11-14 | T-292 eframe 0.37 ported (on main for 0.6.103 after the owner's option c, journal 0355; blik-core's default fonts on 0.37 too, one egui) on branch t292-egui037: tests, clippy, fmt and idle-test 14/14 pass, the vulkan hidden socket answers; not released: egui-phosphor 0.14.0 needs egui ^0.36 (two eguis, +1.35 MB stripped); the owner's choice: wait, two eguis, or carry the font | (this) | D-212, D-144, D-215 |

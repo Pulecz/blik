@@ -151,6 +151,28 @@ impl Source {
     }
 }
 
+impl Source {
+    /// A URL's host (and port), without any `user:password@` part; `None` for a file or a book page.
+    pub fn host(&self) -> Option<&str> {
+        let Source::Url { url, .. } = self else {
+            return None;
+        };
+        let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
+    }
+
+    /// The viewer's line while this picture is not on screen yet (T-313): a URL whose bytes are not
+    /// in (`bytes_in` false) is still being fetched, from its host; anything else is decoding.
+    /// `position` is the "N of M" of the list.
+    pub fn waiting_line(&self, bytes_in: bool, position: &str) -> String {
+        match self.host() {
+            Some(host) if !bytes_in => format!("fetching {position} from {host} ..."),
+            _ => format!("decoding {position} ..."),
+        }
+    }
+}
+
 /// Whether a command-line or playlist entry is a URL (http or https).
 pub fn is_url(s: &str) -> bool {
     let lower = s.get(..8).unwrap_or(s).to_ascii_lowercase();
@@ -266,6 +288,28 @@ mod tests {
 
     fn no_headers() -> Arc<[(String, String)]> {
         Arc::from(Vec::new())
+    }
+
+    /// T-313: a URL picture says "fetching" from its host until its bytes are in, then "decoding"; a
+    /// file only ever says "decoding"; a password in the URL never reaches the screen.
+    #[test]
+    fn the_waiting_line_says_fetching_until_a_urls_bytes_are_in() {
+        let url = Source::from_arg(
+            "https://upload.wikimedia.org/wikipedia/commons/a/a1/x.jpg?w=1",
+            &no_headers(),
+        );
+        assert_eq!(url.host(), Some("upload.wikimedia.org"));
+        assert_eq!(
+            url.waiting_line(false, "1 of 3"),
+            "fetching 1 of 3 from upload.wikimedia.org ..."
+        );
+        assert_eq!(url.waiting_line(true, "1 of 3"), "decoding 1 of 3 ...");
+        let file = Source::from_arg("/pics/a.jpg", &no_headers());
+        assert_eq!(file.host(), None);
+        assert_eq!(file.waiting_line(false, "2 of 3"), "decoding 2 of 3 ...");
+        let secret = Source::from_arg("http://me:pw@127.0.0.1:9997/blob/ab", &no_headers());
+        assert_eq!(secret.host(), Some("127.0.0.1:9997"));
+        assert!(!secret.waiting_line(false, "1 of 1").contains("pw"));
     }
 
     #[test]
