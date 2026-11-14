@@ -3627,3 +3627,92 @@ Against a sandbox now: it is a large change (a helper process per decode, or sec
 tool with one owner and a handful of users, and blik is rewritten after the polish (D-293);
 the ceiling plus fuzzing is the bar before 1.0 (D-171). The sandbox stays named here as the
 gap.
+
+## 35. The UI / UX audit and the overhaul's proposal (T-272)
+Every view, overlay, dialog and plate was shot by `scripts/ui-shots.py` (25 shots at
+1280x720 and at DP-1's 3440x1440, scale 1.0, on bench_kit's headless sway; the CC0 set
+public-camera, pictures and a book made by the script, the S22 test clips; the 0.6.102
+build). Each shot was read against gui_lessons_learned's house-style.md and its lessons, the
+web KB's house-style (its look rules A1-A11 are the nearest written yardstick for colours,
+type and spacing), and PIC, Loupe and gThumb read from their own repositories (SURVEY "UI /
+UX of viewers"). The side-by-side page for the owner: bench/scratch/ui-shots/t272.html
+(local, gitignored).
+
+### 35.1 Findings
+Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or UNVERIFIED.
+- F1 A picture that cannot open shows the decoder's own text in grey, centred, without a
+  plate or the words "cannot open", with an escaped `\n` from the image crate's message
+  (alert-cannot-open; main.rs's `painter.text(view_rect.center(), ..., from_gray(180))`). It
+  departs from D-150 and the GUI KB's error-line lesson (amber, on a plate, plain words, the
+  way out). A defect, not a look.
+- F2 A filter that hides every picture leaves "no images in <the folder's full path>" in the
+  middle, while the status line says "filter: rated, 0 of 10" (filter; main.rs and grid.rs's
+  `no images in`). The centre line blames the folder for the filter's choice and says no way
+  out.
+- F3 The `i` panel is 420 px wide whatever it holds (`draw_info_panel`): the path line and
+  the assess line run past it onto the picture (info-full, both sizes). It lets 33 % of the
+  picture through (black at alpha 170; measured over the video's red bar: (85, 8, 0) against
+  (255, 24, 0)), the status plates 8 % (alpha 235, D-150): the panel takes the picture's
+  colour.
+- F4 `?` help lists the config's action ids (`cmd.name()`: `spread_toggle`, ...) where a
+  word would do, and each group is its own grid, so the key column moves from group to group
+  (help). The list goes on past the fold at 1280x720; whether egui's scroll bar shows before
+  the pointer moves is UNVERIFIED.
+- F5 F10's floating bar in `minimal` paints a 600 px strip behind 172 px of menu titles
+  (menu-bar-f10).
+- F6 The grid's cell is 160 px on every screen (grid.rs `CELL`): at 3440x1440 ten pictures
+  fill half a row at ~150 px each; no key or setting sizes it (grid, both sizes). gThumb has
+  a thumbnail size setting, PIC a zoom.
+- F7 The folder tree cuts a long name at the panel's edge with no mark (tree); a tooltip
+  with the whole name is UNVERIFIED.
+- F8 No palette and no type scale: 8 font sizes typed where they are used (monospace 11, 13,
+  14; proportional 11, 12, 13, 14, 18), 4 plate alphas (120, 170, 200, 235), 10 greys and 7
+  RGB colours inline in crates/blik/src. A theme cannot exist until these are named (the web
+  KB's A10: every colour a named token, a check fails on one typed by hand).
+- F9 The clip screens show black at both sizes (clip-screens). UNVERIFIED whether the shot
+  came before the cores' first frames (it waits for 30 of blik's frames, not for a frame of
+  each core) or a screen stays black until something plays.
+- F10 The open dialog (egui-file-dialog) lists raw block devices and network mounts as
+  wrapped `user@host:path` lines under "Devices", and its path field shows the path's end,
+  hiding the start (open-dialog). Which of these egui-file-dialog's options turn off is
+  UNVERIFIED.
+- F11 Spreads on a book's cover show one page with the toggle's line ("spreads on - shift+b
+  shifts the pairing by a page"), as D-233 rules for a cover; D-241's "a page alone says
+  why" is not on screen in that shot (UNVERIFIED which line wins when both apply).
+- Ruled out: the 24 px black band at the bottom of every shot is the rig's reservation of
+  the owner's bar (bench_kit rig.py, the DP-1 bar of 2026-10-08), not blik.
+- Reads well, kept: the one-line hint and status plates (collage, video, tiles, cull,
+  rename, book, clip screens), compare's strips, the toolbar's Phosphor icons in groups
+  (D-144), the menus, the first start's question.
+
+### 35.2 Proposal (each part a TASKS row; the owner's rulings at that plan's start, D-270)
+- **Layout:** kept: the picture first, the chrome modes (D-124 .. D-126), plates
+  bottom-left. The `i` panel as wide as its longest line up to a cap, a path cut in its
+  middle (F3); the grid's cell sized by a key and a setting (F6), on PIC's rule: a zoom
+  changes geometry only, never rebuilds the list, and the thumbnail cache's key holds only
+  what the raster depends on (the cell size and the scale, never the window's width; PIC's
+  render log of 2026-11-12).
+- **Type scale:** three sizes at scale 1.0, small 11 (counters), body 13 (plates, the panel,
+  help, menus), large 18 (a centred message); proportional for words, monospace for numbers,
+  keys and paths. The 12 and 14 px uses move to one of the three.
+- **Colours and themes:** a palette of named roles (background, panel, plate, text, dim
+  text, accent, focus, alert, ok) in one module; every paint site reads it; one plate alpha;
+  a test fails on a colour typed elsewhere. Themes are then whole palettes in a file (`[ui]
+  theme = "NAME"`, `<config dir>/themes/NAME.toml`), PIC's way without its 16 layered CSS
+  priorities: a theme is complete or refused (strict config). Shipped: today's dark, a black
+  one for OLED screens, a high-contrast one (the GUI house style's screen-reader line, D-019
+  there). No light theme: the house style's dark ruling (D-018 there). Against: a theme file
+  is one more format to keep strict; egui 0.37's `StyleProvider` styles egui's own widgets
+  only and is experimental, and blik paints its plates, panel, grid and strips itself, so a
+  palette of its own is needed either way.
+- **Spacing:** steps of 4 px (the web KB's A5); today's 8 px pad and 10 px margin named,
+  values kept unless a finding moves them.
+- **Icons:** Phosphor kept (D-144); its egui 0.37 gap is T-292's.
+- **Motion:** none added. Loupe fades its on-screen controls after 3 s; blik's `minimal` has
+  no on-screen controls to fade, and a culling viewer's speed (D-169) wants no transitions.
+- **Discoverability:** `?` in words, one key column (F4); failures and empty states with the
+  way out (F1, F2); the hint plates kept.
+- Rows: T-302 (F1), T-303 (F2), T-304 (F3), T-305 (F4), T-306 (F5), T-307 (F6), T-308 (F7),
+  T-309 (F8, the palette), T-310 (themes, after T-309), T-311 (F9), T-312 (F10). The look
+  rows (T-304, T-309, T-310) are retaken with `scripts/ui-shots.py` before and after; T-309
+  by itself changes no pixel.
