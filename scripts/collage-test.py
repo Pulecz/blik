@@ -256,12 +256,15 @@ def run(rig, kb):
             return bar_length(screen)
         # the two grabs fall inside one picture's time: a step between them (under the other suites' load
         # the first grab came late in a picture, 3438 then 1429 on testpc, T-241) takes a new pair on the
-        # next picture, at most three pairs
+        # next picture, at most three pairs. T-315: the step's log line comes before the frame that resets
+        # the bar, so a grab right after it can still show the old picture's full bar (3430 then 1403 on
+        # testpc with no step between): the first grab waits for the new picture's bar, under half the
+        # width (2 s a picture: 1.2 s of grabs covers the first 60 %)
         for _ in range(3):
             steps = n_steps()
             wait_for(lambda: n_steps() > steps, 5.0)
             s0 = n_steps()
-            a1 = grab_until(grab_len, lambda n: n > 0, 1.2)  # the new picture's bar drawn
+            a1 = grab_until(grab_len, lambda n: 0 < n < 0.5 * screen.w, 1.2)  # the new picture's bar drawn
             hold(0.6, "measured: two grabs 0.6 s apart, the bar must grow between them")
             a2 = grab_len()
             if n_steps() == s0:
