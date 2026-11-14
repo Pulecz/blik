@@ -62,6 +62,14 @@ was wrong and is fixed. T-283 waits on a SIGSEGV at q in a later suite run: one 
 later would show the cause is elsewhere (another thread left at the exit, or the driver's own
 teardown).
 
+## The release and the owner's test (0.6.100, 2026-11-14)
+- installed-test on the package's binary, every suite forced (D-318 changes every painted pixel):
+  video 285 / 285, collage 58 / 58 and 1 / 1, ipc 266 / 266, plugin 92 / 92 and 23 / 23, dialog
+  31 / 31, chrome 34 / 34, compare 60 / 60 (145 s of 220 s).
+- H-143 run 1, the collage's cores on vaapi-copy: 6 cells started, 6 cores closed at q, exit 0,
+  blik closed at once. h143's scripted and minimal routes replayed headless, both CHECK ok.
+- `/usr/bin/blik` is the package's binary (sha256 062b48b9...); tagged v0.6.100 (7ce1fd8).
+
 ## How to verify
 - `PARTS=collagevideo just video-test`: "q with the collage open stops each of its six cores before
   blik exits (T-283)" FAILs on 0.6.99 and PASSes on the fix.

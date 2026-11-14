@@ -395,7 +395,10 @@ blacks no core outside blik; an experiment build placed the trigger, the hidden 
 upload in a page turn's frames (T-286, journal 0336); D-317 skips that upload while the collage
 covers the window, the heal stays as the net (journal 0337; why an upload blacks a core is T-287)
 = 0.6.99 TAGGED (H-142: no black, 0 cores switched; the collage parts now follow main.rs, the
-collage suite's pick is T-288).
+collage suite's pick is T-288). The S batch: q closes the collage's cores before the exit (T-283,
+journal 0338; its SIGSEGV not reproduced in 90 runs, waits on the next), eframe's dithering off
+(T-245, D-318, journal 0339), the area suites follow main.rs's items (T-288, journal 0340)
+= 0.6.100 TAGGED (H-143); the hunt for T-280 / T-282 / T-284 on testpc.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
