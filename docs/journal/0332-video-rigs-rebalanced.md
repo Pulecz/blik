@@ -104,25 +104,49 @@ line split at its first colon) crashed the part in testpc runs 12-13 and desktop
 fixed in 8024f37. testpc's video suite runs 14-18 on the 0.6.97 package then PASSed the
 check five in a row (T-278 done).
 
-## The other FAILs the runs met (T-279 .. T-281)
+## The other FAILs the runs met (T-279 .. T-284)
 desktop's full runs on the 0.6.97 package after T-278's fix: p4 green, p5 and p6 not; then
 p7-p11 and the video suite alone, 28 runs by 2026-11-14 01:30 (three more refused by the
 load check before they began), some loaded by other work on the box (an ffmpeg at 2.8 cores,
 others, podman; the grid frame's bar FAILed twice on that, its runs not counted). Each FAIL
 became a row, its check widened to say whether the window painted (`painting`: the window's
 frame lines, the cores' passes, `blik: why:`), T-241 waiting:
-- **T-279** (open): Enter on a collage video cell plays the clip full size and unmuted, the
-  window painting at 50 frames a second and blik drawing 306-310 video frames, yet the
-  window's middle stays 0.016 lit for 6 s. The viewer's texture is made once, before
-  libmpv's first frame, and never resized (its first passes: `0:0/1/1`, then new frames), so
-  it is not T-258's trigger; hwdec is vaapi. 7 of those 28 runs on desktop (the video suite
-  alone 6 of 20, 3 of them in 5 runs with `CV_LOG=1`; full runs 1 of 8), never on testpc (21
-  runs). With `CV_LOG=1` each of the part's launches writes a libmpv log and the FAIL reads
-  its `blik: render ... lit` samples: whether libmpv drew black into blik's framebuffer or
-  blik painted something else; `CV_HWDEC=no` plays the part without vaapi.
+- **T-279** (open, M): Enter on a collage video cell plays the clip full size and unmuted,
+  the window painting at 50 frames a second and blik drawing 306-310 video frames, yet the
+  window's middle stays 0.016 lit for 6 s. With `CV_LOG=1` (1548d3d) each FAIL's viewer log
+  reads libmpv's render into blik's framebuffer at lit 0.00 after 1 s and 5 s: libmpv draws
+  black, blik paints what it gets. The texture is made once, before libmpv's first frame,
+  and never resized, so it is not T-258's trigger (D-305 holds). Then the A/B, each arm
+  through `CV_HWDEC` (a0c5e17: every core of the part under that hwdec):
+  - hwdec=no: 0 FAILs in 14 runs (7 alone, 7 interleaved run by run with vaapi, which FAILed
+    2 in 6 of those);
+  - vaapi-copy (vaapi decodes, mpv copies each frame back, no GL interop): 0 in 7; that arm
+    met a cell 0.743 lit twice and blik's SIGSEGV at q once (T-283);
+  - `CV_MESA=-GL_EXT_EGL_image_storage` (2f9f8c2): mpv 0.41 has no other dmabuf import
+    path ("VAAPI hwdec only works with OpenGL or Vulkan backends"), so it decoded on the
+    CPU: 0 in 7, the default 2 in 4;
+  - collagevideo alone, no other rig: 0 in 9.
+  In all: vaapi's GL interop on 16 FAILs in 42 loaded runs, without it 0 in 28. Two leads
+  ruled out: mpv's `VO:` coming late (FAIL run 54: 8 ms after the texture, inside the PASS
+  range), and the six cells' VA teardown overlapping the viewer's start (89b1586: every run
+  prints six stops, each core closed whole, then the viewer's core, the same in FAIL and
+  PASS). Never on testpc (21 runs). So: radeonsi's dmabuf import under libmpv's render API,
+  with the GPU loaded by other processes' videos; T-265's family, its minimal repro outside
+  blik after the release (D-308). No lever in blik short of the interop off, which costs CPU
+  per frame: the owner's ruling.
 - **T-280** (open): p6, one rig: uosc's next moved the core and not blik's list in 5 s, then
-  a view tile's frames 134 ms apart; not seen again in 27 runs; its checks now name the
+  a view tile's frames 134 ms apart; not seen again in about 70 runs; its checks name the
   painting.
+- **T-282** (open): `tilechurn`'s tile 4, the one changing shape, lit 0.00-0.03 at its 1 s
+  sample after a file change and 1.00 at the next, three times in about 70 runs (35, 45,
+  83); libmpv's black again, for a second (UNVERIFIED: the same cause as T-279).
+- **T-283** (open): blik's SIGSEGV at q with the collage open under vaapi-copy, in a libmpv
+  thread's copy-back (`av_hwframe_transfer_data` -> `vaGetImage` -> libgallium); reachable
+  through a user's mpv.conf.
+- **T-284** (open): clipzoom (alone, after the parallel phase), run 77: after Alt+BS on a
+  paused compare three tiles misfit 11 against the unzoomed grab, near the check's 0.2-off
+  control, the fourth 0.0; once in about 56 runs on 0.6.97; its detail now names the
+  transport's lines since the pause (2360f33).
 - **T-281** (done, the check's): T-277's check waited 10 s for a first frame that could not
   come. Its NOTE's order showed space's page turn closing page 1's six cores in one pass
   (each core's vo first, T-267), the check's Backspace sent inside that pass: blik then
@@ -135,6 +159,11 @@ D-314: after three green runs in a row, each suite's longest + 25 %, rounded up;
 150 s (D-300's 160 s ends). testpc's rows from its green runs above: video 309, plugin 59 (41 s
 beside the others + 6 s alone), ipc 45, compare 17, collage 39 (25 + 6), chrome 19, dialog 38,
 lanes 128 (before: 282, 100, 45, 17, 42, 19, 38, 261).
+
+desktop's rows wait: its video suite took 131-138 s in green runs (140-145 s with a FAIL's
+waits), its lanes 55 s, but no three runs in a row were green; T-279 alone FAILs about two in
+five loaded runs. Its rows come after the owner rules T-279 (the interop off, the FAIL as known,
+or the wait for T-265).
 
 ## Concepts explained
 - **Weights for a split are measurements, not constants.** The longest-first split is only as
