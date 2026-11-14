@@ -1,0 +1,52 @@
+# cargo-deny for blik (T-293, D-319): `just deny`. blik is GPL-3.0-or-later (D-129); every crate
+# below is permissive or GPL-3.0-compatible. The advisory database (RustSec) is fetched by
+# cargo-deny at check time, never by blik.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every advisory fails the check unless it is listed in `ignore` with its reason.
+yanked = "deny"
+ignore = [
+    # paste is unmaintained and has no successor release; it is a proc macro rav1e uses at
+    # compile time (rav1e <- ravif <- image's avif output), so no paste code runs in blik.
+    { id = "RUSTSEC-2024-0436", reason = "a compile-time proc macro of rav1e, no runtime code" },
+]
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "GPL-3.0-or-later",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "NCSA",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+# Data, not code linked into blik: egui's bundled fonts and the webpki root certificates.
+exceptions = [
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[bans]
+# Two versions of one crate (windows-sys, png, gif ...) come from the toolkit; a warning, not a fail.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

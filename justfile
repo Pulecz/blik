@@ -79,6 +79,10 @@ fmt:
 fmt-check:
     cargo fmt --all -- --check
 
+# cargo-deny: licences, RustSec advisories (fetched by cargo-deny), sources (deny.toml, T-293, D-319)
+deny:
+    cargo deny check
+
 # cargo clean the workspace AND every spike's own target/ (they are separate workspaces, some nested one
 # level deeper: spikes/gui_hotpath/egui), then the bench's disposable scratch (rebuilt by bench.py)
 clean:

@@ -46,6 +46,16 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-14 - 0.6.40 .. 0.6.100 shipped crates with known security advisories (short)
+- What failed: rustls 0.23.45, rustls-webpki 0.103.15, webpki-root-certs 1.0.9 and wasmtime 49.0.2 carried
+  RustSec advisories published 2026-10-14 .. 2026-10-20; every release from 0.6.40 to 0.6.100 had some.
+- Caught by: cargo-deny's first run (T-293, the security audit's first part), not a user.
+- Cause: no release step checked the lock against the advisory database; `just test` and the suites
+  test behaviour, not known vulnerabilities.
+- Fix: the updates and deny.toml (T-296, journal 0344), shipped as 0.6.101.
+- Lesson: `just deny` passes before every release bump (CLAUDE.md's release rule); an advisory is fixed
+  or accepted in deny.toml with its reason, never left.
+
 ## 2026-11-14 - the T-280 / T-282 / T-284 hunt planned on this busy PC, then a question (short)
 - What failed: the plan put the 10-run hunt on this PC; the rig preflight refused it on the
   owner's browser load, and the session asked "wait / force / drop" instead of moving it.
