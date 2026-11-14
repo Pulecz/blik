@@ -1,0 +1,369 @@
+{
+ "manifest_version": 2,
+ "project": "image_viewer_organizator",
+ "bench_kit": "0.2.50 (v0.2.50-24-g4bea7b0)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.14-arch1-1",
+  "installed": "linux 7.2.15.arch1-1",
+  "match": false,
+  "modules_installed": false,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20261019-1"
+ },
+ "graphics": {
+  "packages": {
+   "mesa": "mesa 1:26.2.7-1",
+   "vulkan-radeon": "vulkan-radeon 1:26.2.7-1",
+   "vulkan-icd-loader": "vulkan-icd-loader 1.4.363.0-1",
+   "libdrm": "libdrm 2.4.134-1",
+   "sway": "sway 1:1.12-4",
+   "wlroots0.19": "wlroots0.19 0.19.3-1",
+   "xorg-xwayland": "xorg-xwayland 24.1.15-1",
+   "linux-firmware-amdgpu": "linux-firmware-amdgpu 20261019-1",
+   "linux-firmware-atheros": "linux-firmware-atheros 20261019-1",
+   "linux-firmware-broadcom": "linux-firmware-broadcom 20261019-1",
+   "linux-firmware-cirrus": "linux-firmware-cirrus 20261019-1",
+   "linux-firmware-intel": "linux-firmware-intel 20261019-1",
+   "linux-firmware-mediatek": "linux-firmware-mediatek 20261019-1",
+   "linux-firmware-other": "linux-firmware-other 20261019-1",
+   "linux-firmware-radeon": "linux-firmware-radeon 20261019-1",
+   "linux-firmware-realtek": "linux-firmware-realtek 20261019-1",
+   "linux-firmware-whence": "linux-firmware-whence 20261019-1",
+   "libglvnd": "libglvnd 1.7.0-3",
+   "llvm-libs": "llvm-libs 23.1.4-1",
+   "spirv-tools": "spirv-tools 1:1.4.363.0-1",
+   "wayland": "wayland 1.26.0-1",
+   "pixman": "pixman 0.46.4-1",
+   "grim": "grim 1.5.0-2",
+   "libjpeg-turbo": "libjpeg-turbo 3.2.1-1",
+   "libpng": "libpng 1.6.59-1",
+   "libwebp": "libwebp 1.6.0-2",
+   "libavif": "libavif 1.4.2-1",
+   "dav1d": "dav1d 1.5.4-1",
+   "aom": "aom 3.15.3-1",
+   "libheif": "libheif 1.23.7-1",
+   "libjxl": "libjxl 0.12.0-1",
+   "giflib": "giflib 6.1.3-2",
+   "librsvg": "librsvg 2:2.63.4-1",
+   "libtiff": "libtiff 4.7.2-2",
+   "gdk-pixbuf2": "gdk-pixbuf2 2.44.8-1",
+   "imlib2": "imlib2 1.12.7-3",
+   "glycin": "glycin 2.2.6-1",
+   "gtk3": "gtk3 1:3.24.52-2",
+   "gtk4": "gtk4 1:4.24.1-1",
+   "qt5-base": "qt5-base 5.15.19+kde+r97-1",
+   "qt6-base": "qt6-base 6.12.0-5"
+  },
+  "gpus": [
+   {
+    "card": "card0",
+    "pci": "0000:7d:00.0",
+    "vram_total_mb": 2048,
+    "boot_vga": "0",
+    "vbios": "102-RAPHAEL-008"
+   },
+   {
+    "card": "card1",
+    "pci": "0000:03:00.0",
+    "vram_total_mb": 16304,
+    "boot_vga": "1",
+    "vbios": "113-EXT108828-100"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "HEADLESS-1",
+    "active": true,
+    "mode": "3440x1440@175.000Hz",
+    "scale": 1.0,
+    "adaptive_sync": "disabled",
+    "make_model": "Unknown Unknown"
+   }
+  ],
+  "open_windows": {
+   "count": 0,
+   "by_app_id": {}
+  }
+ },
+ "kind": "gui",
+ "tested": {
+  "describe": "v0.6.100-23-gabef100-dirty",
+  "describe_source": "git",
+  "head": "4ab0e90c208651a9cd89402750798cc9062be73f",
+  "log": [
+   "4ab0e90 fix(decode): libjpeg-turbo and libwebp under blik's ceiling at their own allocation (T-299)",
+   "2c09baf docs(bench): B-79, libjpeg-turbo's fast DCT measured (T-291)",
+   "a3340d5 fix(decode): animated GIF and WebP under blik's decode ceiling (T-298)",
+   "a235783 fix(prefetch): an https picture is fetched once per open, not once per decode (T-297)",
+   "4f356d0 docs(tasks): H-144 for 0.6.101; T-297, an https picture fetched once per decode"
+  ],
+  "status_short": [
+   "M DESIGN.md",
+   " M SURVEY.md",
+   " M bench/README.md",
+   " M bench/bench.py",
+   " M bench/viewers.toml",
+   " M justfile"
+  ],
+  "binary": "~/playground/claude/image_viewer_organizator/target/release/blik",
+  "binary_sha256": "eb9c71760f1771b9f1dd17fdecc596b88b2ff66c4ddba4e8d0fb2cf8b0ab41b9",
+  "binary_mtime": "2026-11-14T11:44:38",
+  "version": "blik 0.6.101 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos)",
+  "package": "? (exit 1)"
+ },
+ "files_sha256": {
+  "bench/bench.py": "2e0ac4a889902a591fe2e0fb1da777a4c6bd34d2d694a82503abfd64e4adc869",
+  "bench/manifest.py": "d414161f10381a9915c74da80b48f6e5efef966b18d0a92146f0f5bc9b4a5c1a",
+  "bench/viewers.toml": "91064f08afd0024d079945a721eea52991c09fb942c2b403da7527c8d2be2e7a",
+  "bench/sets/SOURCES.toml": "156dbbe686062a323b29276e5ff49919b577979bcfe754437df692e2abe69ec0",
+  "bench/sets/public-camera.toml": "0ed33748bc58780c2a34d892df0a5ad5e963578b9d9b91f7b56462fd49c1d815"
+ },
+ "command": [
+  "bench/bench.py",
+  "--rig",
+  "headless",
+  "--set",
+  "public-camera",
+  "--viewers",
+  "blik",
+  "--runs",
+  "10",
+  "--cull"
+ ],
+ "driver": {
+  "path": "~/playground/claude/image_viewer_organizator/bench/bench.py",
+  "sha256": "2e0ac4a889902a591fe2e0fb1da777a4c6bd34d2d694a82503abfd64e4adc869",
+  "repo": {
+   "describe": "v0.6.100-23-gabef100-dirty",
+   "describe_source": "git",
+   "head": "4ab0e90c208651a9cd89402750798cc9062be73f",
+   "log": [
+    "4ab0e90 fix(decode): libjpeg-turbo and libwebp under blik's ceiling at their own allocation (T-299)",
+    "2c09baf docs(bench): B-79, libjpeg-turbo's fast DCT measured (T-291)",
+    "a3340d5 fix(decode): animated GIF and WebP under blik's decode ceiling (T-298)",
+    "a235783 fix(prefetch): an https picture is fetched once per open, not once per decode (T-297)",
+    "4f356d0 docs(tasks): H-144 for 0.6.101; T-297, an https picture fetched once per decode"
+   ],
+   "status_short": [
+    "M DESIGN.md",
+    " M SURVEY.md",
+    " M bench/README.md",
+    " M bench/bench.py",
+    " M bench/viewers.toml",
+    " M justfile"
+   ]
+  }
+ },
+ "contender_versions": {
+  "blik": "blik 0.6.101 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos)"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [
+  {
+   "name": "region",
+   "note": "grim screen copies load the compositor; held (RegionProbe.hold) from each launch until the window maps and while an idle number is taken (blik:D-117, spike S14)"
+  }
+ ],
+ "profile": null,
+ "packages_count": 3571,
+ "packages_sha256": "6449258eb408914ec609b71a05f417f02d92bb1d9b181b8140f8e404880291ac",
+ "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video, comics)",
+ "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Arch Linux rust 1:1.99.1-2)",
+ "contender_cpus": {
+  "mode": "big",
+  "cpus": "big: 0-7,16-23 (L3 96 MB)",
+  "driver": "unpinned"
+ },
+ "probe": "grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)",
+ "rig": {
+  "kind": "headless",
+  "bench_kit": "0.2.50 (v0.2.50-24-g4bea7b0)",
+  "wayland": "wayland-1",
+  "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.2098591.sock",
+  "x11": ":1",
+  "mode": "3440x1440@175Hz",
+  "reserved_top_bottom": [
+   0,
+   24
+  ],
+  "render_node": "/dev/dri/renderD128",
+  "renderer": "gles2",
+  "titlebar": "none (the kit's sway-bench.conf)"
+ },
+ "owner_canaries": {
+  "recorded": 27,
+  "by_comm": {
+   "foot": 24,
+   "claude": 3
+  },
+  "dead_after": []
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-11-14T11:47:29+0100",
+  "uptime_s": 529099,
+  "load": [
+   "1.26",
+   "3.76",
+   "8.47"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 68497,
+   "SwapTotal": 8191,
+   "SwapFree": 7409
+  },
+  "cpu_temp_c": {
+   "Tctl": 66.625,
+   "Tccd1": 46.625,
+   "Tccd2": 58.375
+  },
+  "cpu_thermal": {
+   "clock_mhz_min": 624,
+   "clock_mhz_median": 624,
+   "clock_mhz_max": 5566,
+   "clock_max_mhz": 5756,
+   "temp_c": 66.6,
+   "temp_sensor": "k10temp/Tctl"
+  },
+  "top_cpu_processes": [
+   "claude 5.0%",
+   "pipewire-pulse 3.0%",
+   "program-1 3.0%",
+   "claude 3.0%",
+   "python 2.0%",
+   "program-2 1.0%",
+   "kworker/13:2-mm_percpu_wq 1.0%",
+   "gpu 1.0%",
+   "dbus-broker 1.0%"
+  ],
+  "cpu": {
+   "governor": "powersave",
+   "epp": "balance_performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "S: 0Mhz *"
+   }
+  },
+  "gpuload": {
+   "device": "0000:03:00.0",
+   "before_2s": {
+    "ours_gpu_mean": 0.0,
+    "foreign_gpu_mean": 0.0,
+    "foreign_gpu_peak": 0.0,
+    "gpu_busy_mean": 0.0,
+    "unattributed_gpu_mean": 0.0,
+    "foreign_vram_mib": 1081.3,
+    "gpu_vram_used_mib": 1566
+   }
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-11-14T11:47:51+0100",
+  "uptime_s": 529121,
+  "load": [
+   "1.22",
+   "3.55",
+   "8.27"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 68275,
+   "SwapTotal": 8191,
+   "SwapFree": 7409
+  },
+  "cpu_temp_c": {
+   "Tctl": 68.0,
+   "Tccd1": 50.375,
+   "Tccd2": 55.25
+  },
+  "cpu_thermal": {
+   "clock_mhz_min": 624,
+   "clock_mhz_median": 5480,
+   "clock_mhz_max": 5548,
+   "clock_max_mhz": 5756,
+   "temp_c": 68.0,
+   "temp_sensor": "k10temp/Tctl"
+  },
+  "top_cpu_processes": [
+   "claude 5.0%",
+   "claude 5.0%",
+   "python 3.0%",
+   "program-1 3.0%",
+   "pipewire-pulse 2.0%",
+   "btop 2.0%",
+   "systemd-journal 1.0%",
+   "program-2 1.0%",
+   "ssh 1.0%",
+   "python 1.0%"
+  ],
+  "cpu": {
+   "governor": "powersave",
+   "epp": "balance_performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "rig_load": {
+   "before": {
+    "time": "2026-11-14T11:47:22+0100",
+    "load": [
+     "1.28",
+     "3.81",
+     "8.51"
+    ],
+    "own_l3": "0-7,16-23",
+    "foreign_own_l3": 0.02,
+    "foreign_other_l3": 0.1,
+    "top_foreign": [
+     "claude 4.0%",
+     "program-1 3.0%",
+     "claude 3.0%",
+     "pipewire-pulse 2.0%"
+    ],
+    "bar": 1.5,
+    "above_bar": false,
+    "forced": false
+   },
+   "after": null
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "S: 0Mhz *"
+   }
+  },
+  "gpuload": {
+   "device": "0000:03:00.0",
+   "batch": {
+    "ours_gpu_mean": 0.003,
+    "foreign_gpu_mean": 0.0,
+    "foreign_gpu_peak": 0.0,
+    "gpu_busy_mean": 0.147,
+    "unattributed_gpu_mean": 0.144,
+    "foreign_vram_mib": 1081.3,
+    "gpu_vram_used_mib": 1589
+   },
+   "tick_ms": 6.21
+  }
+ }
+}

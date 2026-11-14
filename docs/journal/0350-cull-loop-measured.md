@@ -57,6 +57,8 @@ on a worker thread (D-107), so the window shows the next picture as soon as it h
   dialog), so T-067's part 3 stays open for them.
 
 ## How to verify
+- The run's own output: bench/results/2026-11-14-desktop-public-camera-headless.csv (its
+  `cull_moved_ms`, `cull_t_image`, `cull_cpu_ms` rows), `.manifest.json`, `.packages.txt`.
 - `python -I bench/bench.py --selftest-cull`: "cull selftest: ok".
 - `python -I bench/bench.py --rig headless --set public-camera --viewers blik --runs 10 --cull`:
   ten "cull moved N ms, next on screen M ms" lines and "sandbox: 0 drift event(s)".
