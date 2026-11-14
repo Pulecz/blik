@@ -6576,6 +6576,7 @@ def clipzoom_part(rig, kb, ptr):
         ipc = Ipc(sock, timeout=10)
         wait_for(lambda: b.lines("blik: clip transport show"), 20)
         n0 = tap("space")
+        n_pause = n0
         wait_for(lambda: any(x.startswith("blik: clip transport pause") for x in b.out[n0:]), 10)
         rects = tile_rects(b)[2]
         g0, ww, (wx, wy) = grab()
@@ -6605,8 +6606,11 @@ def clipzoom_part(rig, kb, ptr):
         reset = wait_for(lambda: "blik: clip view zoom 0.00 pan 0.000 0.000" in b.out[n0:], 5)
         back = [None]
         wait_for(lambda: (back.__setitem__(0, zoomed(g0, ww, rects, (0.5, 0.5), 0)) or all_match(back[0][1])), 4)
+        # T-284: on a FAIL, whether the transport moved a tile's frame since the pause (its lines since space)
+        moved = [x[len("blik: clip "):] for x in b.out[n_pause:] if x.startswith("blik: clip transport")]
         check("clipzoom: Alt+BS gives every tile its unzoomed picture back", reset and all_match(back[0][1]),
-              (reset, back[0][1] if back[0] else None))
+              (reset, back[0][1] if back[0] else None, f"{len(moved)} transport lines since the pause", moved[-8:],
+               painting(b, n_pause)))
         # Ctrl+wheel over a point of tile 2 at (0.3, 0.6) of its picture
         q = (0.3, 0.6)
         qx, qy = at(rects[1], q)
