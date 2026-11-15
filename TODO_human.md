@@ -22,17 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-153** (2026-11-15, T-318, D-326) Test 0.6.110: video tiles start and play with sound as
-  before. On a box with no PipeWire server one tile's core in about six could hang at its audio
-  start and stay black; blik now leaves PipeWire out of the cores' audio list there. Your
-  desktop runs PipeWire, so nothing should change for you, and the script checks that the cores
-  kept mpv's own list. It links three generated test clips into its own folder and runs blik
-  once in its own config folders.
-  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.110-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h153.sh`: blik opens three tiles; the
-     script says what to do (watch, listen, Tab twice, q three times) and asks 2 y / n questions
-     (about 2 minutes).
-  Report back: "h153 done" (the session reads h153.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

@@ -89,6 +89,11 @@ tile passed.
   others' logs go on to their close.
 - The arm (`ao` without pipewire in mpv.conf): 0 of 20 for each case, every tile drawn in
   0.4 s.
+- 0.6.110's package (2026-11-15): the hunt's 20 runs with no `ao` arm, 0 misses in 40 (tiles 20, clip
+  screens 20). H-153 on the owner's desktop: CHECK ok, 3 tiles opened and drew, the cores kept mpv's own
+  list (`ao mpv's`), answers y y; its route and a second order replayed headless on testpc, CHECK ok, the
+  cores on the list without pipewire. installed-test on this PC: 342 of 343, collageload's frame gaps 36.8 ms
+  of 936 frames with foreign builds running (bar 33 ms); alone on a quiet box it PASSed. Tagged v0.6.110.
 - `just test` on this commit: every test passed. It took 16 min, because the RAW test read
   nine files of bench/images on the NAS at a crawl (927.77 s; T-325).
 
