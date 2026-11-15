@@ -118,6 +118,9 @@ decoder crashed on it (chunk size must be non-zero)", since the tile path shippe
 Now a grid 0 wide or high takes the whole-picture path. libheif refuses this file there with
 its own words ("Image reference cycle"). The fuzzer's 1,326-byte input is
 testdata/fuzz-grid-zero-width.heic, and its test fails without the guard.
+On the 0.6.104 package (H-147, 2026-11-15) `blik convert` on that file printed no panic
+line and libheif's "Image reference cycle" once, and wrote nothing; the same script
+replayed on 0.6.103 printed the panic.
 
 ## image_svg, unproven
 image_svg found no crash in 19.6M + 2.5M inputs. But it never found its planted one either.

@@ -415,7 +415,10 @@ closed on DP-1 (B-81, journal 0354). The fuzz crate (T-295) sits uncommitted in 
 runs next session (the owner). Rulings: the accurate DCT stays (D-321); blik carries the
 Phosphor font, egui-phosphor dropped (D-322; back to the crate T-314). eframe 0.37 (T-292,
 journals 0353, 0355) and a URL picture's "fetching" line (T-313, journal 0356) = 0.6.103
-TAGGED (H-146); collage-test's bar check waits for the reset bar (T-315).
+TAGGED (H-146); collage-test's bar check waits for the reset bar (T-315). The fuzz targets per
+format (T-295, journal 0357: 26 targets, 25 of 26 planted crashes found; image_svg's is T-317,
+asked of auditer with `own review`), SECURITY.md's claims and limits (T-107), a HEIF grid 0 wide
+no longer panics (T-316) = 0.6.104 TAGGED (H-147).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
