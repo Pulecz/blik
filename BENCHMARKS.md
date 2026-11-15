@@ -80,7 +80,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | section "B-65, laptop's AV1 without the frame lines": CPU blik / mpv 12.2 / 7.0 % = 1.75x, `--judge` FAIL (B-61 with the lines 12.4 / 6.8; B-55 on 0.6.63 9.2 / 7.2): the lines cost no CPU that shows, T-198 done; blik's main thread 5.8 % (B-55 4.0) and its `lua/osc` thread 2.3 % (mpv's own 1.0) carry the growth (T-201); 0 drops for both | 0260 |
 | B-69 | 2026-11-10 | blik 0.6.77 (the package, /usr/bin/blik) against the T-210 build (the tree before its commit, `just bench-build`), the `i` overlay off and on | desktop headless rig | section "B-69, the `i` overlay's plugins on worker lanes": the frame that shows a new picture with `i` on 99.1 ms median (56-105) on 0.6.77, 3.0 ms median (max 4.8) on T-210, `i` off 2.5 / 3.0; the lines after the key on T-210: shake and phone 3, histogram 4, screenshot 8, colours 13, assess 28, tilt 81 ms (medians) | 0274 |
 | B-70 | 2026-11-10 | blik at HEAD 4558123 (`just bench-build`, its version string still 0.6.81) vs mpv 0.41.0 (`--vo=gpu --gpu-api=opengl`), `video-bench.py --rig headless --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag t201`, one blik pair with `--frame-lines` (`--tag t201f`), one pair of `v4k-crewe-train-hevc10` with `--mpv-log` (`--tag t206`) | desktop headless rig | section "B-70, the AV1 CPU per thread and the HLG clip's log": AV1 CPU blik / mpv 2.6 / 2.1 % = 1.28x (laptop's B-65 1.75x); `lua/osc` 0.2 / 0.2, blik's window thread 1.3 against mpv's `vo` 1.0, core 0.8 / 0.7; 64.9 window frames a second for 59.94 video frames, render 0.23 ms; 0 drops; HLG 5.2 / 4.8 %, peak detection runs (T-206) | 0283 |
-| B-71 | 2026-11-10 | blik 0.6.82 vs mpv 0.41.0, B-65's step (`video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid`, one unrecorded warm-up pair) | laptop | asked of bench_kit at 0.6.82's release (T-201): whether the OSC's extra of B-65 repeats per thread | 0283 |
+| B-71 | 2026-11-15 | blik 0.6.82 (v0.6.82 c0bcd56 rebuilt on desktop as its PKGBUILD builds it, frame pointers, sha256 c5d9e542..., not the package's 75d81a2d...) vs mpv 0.41.0, B-65's step (`video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b71` after one unrecorded warm-up pair) | laptop | section "B-71, laptop's AV1 on 0.6.82": CPU blik / mpv 12.7 / 7.0 % = 1.80x, `--judge` FAIL (B-65 on 0.6.70 12.2 / 7.0, 1.75x); blik's `lua/osc` 2.3 % again against mpv's 0.9 (headless B-70 0.2 / 0.2): the OSC's extra comes with the screen, T-322; blik's main thread 6.2 (B-65 5.8, the frame pointers UNVERIFIED); 0 drops | 0362 |
 | B-73 | 2026-11-10 | blik at dbef128 (`just bench-build`, it prints 0.6.83), `[view] colour_management` on and off, a 24 MP JPEG (6000 x 4000) untagged, sRGB-tagged and Display P3-tagged, the scaled first paint and the full decode, three runs each | desktop headless rig | section "B-73, colour management's cost per open": the scaled first paint 33.1 ms for P3 against 29.8 off (+3.3), the full decode 67.8 against 45.9 (+21.9); untagged and sRGB-tagged files within 1 ms of off | 0292 |
 | B-72 | 2026-11-10 | blik 0.6.83 (the package's binary, sha256 4df3be84...) with `[plugins]` screenshot and colours on (the default) and off, against 0.6.82 (/usr/bin/blik), shift+o's folder pass, three runs each | desktop headless rig | section "B-72, shift+o's pass with the screenshot and colour plugins": 10 photos (4864 x 3648) in 224 ms with the extras (117 ms a file on its worker), 163 ms without (82 ms) and 163 ms on 0.6.82 (82 ms); the window's longest frame 1.3 ms in every run | 0288 |
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
@@ -656,6 +656,40 @@ waited 1 s, pressed shift+o and read the pass's `--verbose` line. Three runs eac
 
 The two plugins add 35 ms a file on its worker (+43 %) and 61 ms to the folder's ten (+37 %);
 with them off the pass is 0.6.82's. The window never waits on them.
+
+## B-71, laptop's AV1 on 0.6.82 (2026-11-15)
+bench_kit ran B-65's step on laptop's own screen on the owner's go (bench_kit journal 0123,
+its handoff of 2026-11-15, applied in journal 0362), 10:20:05-10:23:02. The binary is a
+rebuild: 0.6.82's package was gone from dist/ and the pacman cache, so bench_kit built v0.6.82
+(c0bcd56) on desktop as its PKGBUILD does (`git archive`, `cargo build --frozen --release
+--package blik --no-default-features` with the preset's features, `-C
+force-frame-pointers=yes`, `strip --strip-all`, rustc 1.100.0; makepkg's CFLAGS unset), sha256
+c5d9e542..., not the package's 75d81a2d.... The kit's preflight passed every row; the warm-up
+pair (`--tag b71-warmup`) 18 of 18 rows valid, the long step 90 of 90, `hwdec vaapi` on every
+run, 0 errors. Files on desktop under
+`~/tmp/bench-2026-11-15/laptop/blik-b71/image_viewer_organizator/bench/results/`
+(`2026-11-15-laptop-videos-b71.csv` with its manifest and package list, the warm-up's, and
+`b71-judge.txt`).
+- CPU: blik 12.7 % (11.9-12.9), mpv 7.0 % (6.8-7.1); `--judge` FAIL, 1.80x, +5.6 points (B-65
+  12.2 / 7.0, 1.75x). blik's total +0.5 points; mpv's threads did not move.
+- Per thread, medians of 5 pairs (B-71 / B-65): blik's main thread 6.2 / 5.8; blik's `lua/osc`
+  2.3 / 2.3; blik's `core` 3.0 / 3.0; blik's `vo` 0.5 / 0.5; mpv's `vo` 3.2 / 3.1; mpv's core
+  2.4 / 2.5; mpv's `lua/osc` 0.9 / 1.0.
+- Drops 0 in every pair for both players (719 frames). First frame blik 516 ms (502-732), mpv
+  205. Seek 10 s blik 201 / mpv 124 ms, 2 s 27 / 24.
+- The box: governor performance (the unit's), kernel 6.18.60-lts, 9 days up; foreign cores 0.09
+  mean, 0.30 peak; clock median 400 MHz, 142 s under half clock (as in B-65); 42 -> 47 C, peak
+  48 C, no throttle; the package list equals B-65's. sway logged 3 "Page-flip failed on output
+  eDP-1", each after "Atomic commit failed", all in the long step (B-65: 6); none shows as a
+  drop.
+- **Reading:** libmpv's OSC script costs blik 2.3 % on laptop's screen against mpv's own 0.9,
+  on 0.6.82 as on 0.6.70; headless on desktop it read 0.2 / 0.2 (B-70). So the OSC reacts to
+  something the screen run has and the headless rig lacks (T-322; B-70's reading assumed the
+  rig places the same threads). The main thread's +0.4 may be the rebuild's frame pointers,
+  since B-65's bench-build had none (UNVERIFIED). The first frame (516 ms) predates T-264's fix
+  (0.6.93, 503 -> 118 ms headless).
+- The slow-machine check (exarch:D-039) has no box now: z20 left the fleet on 2026-11-12
+  (exarch:D-133, bench_kit D-103); its return is the owner's word.
 
 ## B-70, the AV1 CPU per thread and the HLG clip's log (2026-11-10)
 T-201's and T-206's done-whens, with the owner's encoder paused: bench_kit's headless rig on desktop
