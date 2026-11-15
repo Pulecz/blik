@@ -174,10 +174,8 @@ impl Tiles {
                     s.view.drag = Some((*pos, s.view.pan));
                     return true;
                 }
-                if !*pressed && s.view.drag.take().is_some() {
-                    return true;
-                }
-                false
+                // a release ends a drag (taken only on a release: `&&` stops at a press)
+                !*pressed && s.view.drag.take().is_some()
             }
             egui::Event::PointerMoved(p) => {
                 let Some((from, pan0)) = self.screens.as_ref().and_then(|s| s.view.drag) else {
