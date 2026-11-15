@@ -147,6 +147,9 @@ struct Tile {
     sync: clip_transport::CoreSync,
     /// The clip screen's view this core was last given (T-218).
     view_applied: clip_view::Applied,
+    /// Its core drew a video frame into its texture, said once under `--verbose` (T-311): until then
+    /// its cell is black, and a shot or a check waits for this.
+    drawn_said: bool,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -178,6 +181,7 @@ impl Tile {
             clip: None,
             sync: clip_transport::CoreSync::default(),
             view_applied: None,
+            drawn_said: false,
         }
     }
 
@@ -1343,6 +1347,12 @@ impl App {
             if let Some(v) = tile.video.as_mut() {
                 if v.aspect().is_some() {
                     tile.tex = Some(v.frame(frame, size));
+                    if !tile.drawn_said && v.video_drawn() {
+                        tile.drawn_said = true;
+                        if verbose {
+                            println!("blik: tile {} first video frame", tile.n);
+                        }
+                    }
                 } else {
                     v.take_hidden_frame();
                 }

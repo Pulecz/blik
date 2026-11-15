@@ -1,7 +1,7 @@
 # 0358 - The UI / UX audit's S rows in 0.6.105 (T-302, T-303, T-304, T-306, T-308, T-311, T-312)
 
 - **Date:** 2026-11-15
-- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; 709d223 T-306; (this) T-308
+- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; 709d223 T-306; e295af2 T-308; (this) T-311
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-323)
 - **Decisions:** D-323 (this batch, its done-whens as written); D-150 (alerts amber on a plate);
   D-270 (S rows first)
@@ -88,6 +88,36 @@ presses t, reads where the cut name is (`blik: tree name cut: NAME at X,Y`), mov
 pointer there and waits for the tooltip line: 41/41, 34 launches in 15.5 s. ui-shots' media
 now holds a folder with a long name, so the tree shot shows the cut.
 
+
+## T-311, the clip screens' black: a core that never draws (T-318)
+T-272's shots showed every clip screen black, and it was not known whether the shot came
+too early (it waited for 30 of blik's window frames, not for a frame of each core) or a
+screen stays black until play. Neither, as it turned out:
+- On 0.6.104 the same shot was lit at both sizes, once each.
+- 0.6.102's binary (from dist/), with the same 30-frame wait, 3 runs at both sizes: 3 of 6
+  clip-screen shots black, the tiles shot part black.
+- blik now says `blik: tile N first video frame` once per tile, when its core first draws a
+  video frame into its texture (`Video::video_drawn`, T-277). ui-shots waits for that line
+  from every tile, then two window frames, before the shot, and prints when each came. When
+  every core drew, it came at window frame 2 to 8. So 30 frames were enough whenever the
+  cores worked.
+- But often a core never drew: 16 runs of the tiles and clip-screens shots at 1280x720 on
+  the dev build, 5 shots with a tile that drew nothing in 15 s. The tile was a different one
+  each time (h264, hevc, av1), once all three. Such a core logs no `clip tile N decoder`
+  line, reports no shape, and blik makes no texture for it, so its cell stays black. The
+  clip transport's barrier (D-296) then holds the other clips at frame 0: their cells show
+  frame 0, paused.
+- With `hwdec=no` in the cores' mpv.conf: 1 miss in 16. Hardware decoding raises the rate
+  but is not the whole cause.
+
+So the black is blik's (with libmpv), not the shot's. D-323 ruled "each screen draws its
+first frame before play" for a screen that stays black until play. A screen whose core
+starts already does that: its cell shows frame 0, paused at the barrier. The black is a core
+that never decodes, which a first frame cannot fix. That is T-318 (M, opened today), with
+the suite's check: the video suite's tile parts check the labels' plates, not that each core
+drew. ui-shots now keeps each shot's blik log beside its picture
+(`bench/scratch/ui-shots/SIZE/NAME.log`).
+
 ## Measured
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
@@ -114,8 +144,13 @@ now holds a folder with a long name, so the tree shot shows the cut.
   `swatch_w`; `fit.rs`: `fit_middle`, `fit_end`.
 - `crates/blik/src/chrome.rs`: `draw_chrome`'s floating area, `Float`, `log_chrome`.
 - `crates/blik/src/tree.rs`: `draw_row`, `name_in`, `RowAction::Tooltip`.
+- `crates/blik/src/video_tiles.rs`: `Tile::drawn_said`; `scripts/ui-shots.py`: `first_frames`,
+  the `("drawn", N)` wait, the log per shot.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** ui-shots' rig shows what the owner's screen would. **Would break if:** the
+  stuck core is the rig's alone (a fresh headless sway, three hardware decoders at once);
+  T-318 places it, and the owner's h148 looks at the clip screens on the real screen.
 - **Assumed:** half the area is wide enough for the panel's lines. **Would break if:** a
   the middle of a path is what tells two folders apart; only the middle is lost on screen
   (`--verbose`'s `picture info:` line keeps the whole path), and a wider window shows more.

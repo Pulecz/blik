@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import suite_waits
-from suite_waits import drawing_stopped, frames_after, key_done, wait_for
+from suite_waits import FRAME, drawing_stopped, frames_after, key_done, wait_for
 
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 BLIK = Path(os.environ.get("BLIK", "/usr/bin/blik"))
@@ -125,7 +125,8 @@ MIN = '[ui]\nchrome = "minimal"\n'
 
 def shots(m):
     """(name, config text or None for the first start's question, argv, keys, wait): wait = "quiet" (frames
-    stop) or a frame count (a playing video)."""
+    stop), a frame count (a playing video), or ("drawn", N): each of N tiles drew its first video frame
+    (T-311: a tile's cell is black until then, whatever the window's frame count)."""
     first = str(m["photos"] / "cc0-camera-01.jpg")
     cull_cfg = MIN + f'[cull]\narm_on_start = true\n[targets]\n1 = "{m["cull"] / "target"}"\n'
     out = [
@@ -155,11 +156,23 @@ def shots(m):
         out += [
             ("video", MIN, [str(m["clips"][0])], [], 30),
             ("video-info", MIN, [str(m["clips"][0])], ["i"], 30),
-            ("tiles", MIN, ["--tiles", *map(str, m["clips"])], [], 30),
+            ("tiles", MIN, ["--tiles", *map(str, m["clips"])], [], ("drawn", len(m["clips"]))),
         ]
         if len(m["clips"]) >= 2:
-            out.append(("clip-screens", MIN, ["--clip-screens", str(m["screens"])], [], 30))
+            out.append(("clip-screens", MIN, ["--clip-screens", str(m["screens"])], [],
+                        ("drawn", len(m["clips"]))))
     return out
+
+
+def first_frames(b):
+    """T-311: for each tile that drew its first video frame, how many window frames had run by then."""
+    out, frames, at = list(b.out), 0, []
+    for line in out:
+        if FRAME.match(line):
+            frames += 1
+        elif line.startswith("blik: tile ") and line.endswith(" first video frame"):
+            at.append(frames)
+    return at
 
 
 def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
@@ -186,6 +199,14 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
         if wait == "quiet":
             if not drawing_stopped(b, QUIET_S, WAIT):
                 return f"still drawing after {WAIT:.0f} s"
+        elif isinstance(wait, tuple):
+            if not wait_for(lambda: len(first_frames(b)) >= wait[1], WAIT):
+                return f"{len(first_frames(b))} of {wait[1]} tiles drew a video frame in {WAIT:.0f} s"
+            # two window frames after the last one: the drawn frames are on screen
+            if not frames_after(b, len(b.out), 2, WAIT):
+                return "no window frame after the tiles' first video frames"
+            print(f"  {name}: each tile's first video frame came at window frame "
+                  f"{', '.join(map(str, first_frames(b)))}", flush=True)
         elif not frames_after(b, len(b.out), wait, WAIT):
             return f"fewer than {wait} frames in {WAIT:.0f} s"
         if b.proc.poll() is not None:
@@ -194,6 +215,8 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
         return None
     finally:
         b.stop()
+        # each shot's blik log beside it (T-311: what a tile did when its cell stayed black)
+        (size_dir / f"{name}.log").write_text("\n".join(b.out + ["--- stderr"] + b.err) + "\n")
 
 
 def main():
