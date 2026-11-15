@@ -295,7 +295,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             app.info_said = Some(lines.clone());
         }
         if !lines.is_empty() {
-            crate::draw_info_panel(painter, full, &lines);
+            crate::draw_info_panel(painter, full, &lines, app.palette.panel_background);
         }
     }
 }

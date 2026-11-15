@@ -1658,7 +1658,12 @@ impl App {
         }
         // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
         if let (Some(lines), Some(r)) = (info.as_ref(), t.shown(t.focus, rect)) {
-            crate::draw_info_panel(&painter.with_clip_rect(r), r, lines);
+            crate::draw_info_panel(
+                &painter.with_clip_rect(r),
+                r,
+                lines,
+                self.palette.panel_background,
+            );
         }
         let starting = t.tiles.iter().any(|tile| tile.pending);
         let waiting = if starting {

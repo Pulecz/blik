@@ -3102,11 +3102,7 @@ impl App {
             let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
             let [r, g, b] = self.palette.panel_background;
             let plate = rect.expand2(egui::vec2(6.0, 3.0));
-            painter.rect_filled(
-                plate,
-                3.0,
-                egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
-            );
+            painter.rect_filled(plate, 3.0, plate_fill([r, g, b]));
             painter.galley(rect.min, galley, color);
             // a running video tool's share done: a bar along the plate's bottom edge (D-200)
             if let Some(f) = self.status_progress(msg) {
@@ -6591,7 +6587,10 @@ impl App {
             let mut top = rect.min.y + 10.0;
             if self.show_info {
                 let lines = self.video_info_lines();
-                top = draw_info_panel(ui.painter(), rect, &lines).max(top);
+                top = draw_info_panel(ui.painter(), rect, &lines, self.palette.panel_background)
+                    .max
+                    .y
+                    .max(top);
             }
             self.draw_ipc_text(ui.painter(), rect, top);
             self.draw_status_line(ui.painter(), rect);
@@ -7337,16 +7336,27 @@ impl App {
                     println!("blik: picture info: {}", lines.join(" | "));
                     self.info_said = Some(lines.clone());
                 }
-                if !lines.is_empty() {
-                    info_bottom = draw_info_panel(painter, rect, &lines);
+                let text_panel = (!lines.is_empty())
+                    .then(|| draw_info_panel(painter, rect, &lines, self.palette.panel_background));
+                if let Some(panel) = text_panel {
+                    info_bottom = panel.max.y;
                 }
+                // the panels under the text take its width (T-304)
+                #[cfg(feature = "wasm")]
+                let info_w = text_panel.map_or(INFO_MIN_W, |panel| panel.width());
                 #[cfg(feature = "wasm")]
                 let plugins_here = fields.contains(&F::Plugins);
                 #[cfg(feature = "wasm")]
                 if self.show_histogram && plugins_here {
                     if let Some((id, res)) = &self.histogram {
                         if Some(*id) == cur_id {
-                            info_bottom = draw_histogram(painter, rect, info_bottom, res);
+                            info_bottom = draw_histogram(
+                                painter,
+                                rect,
+                                (info_bottom, info_w),
+                                res,
+                                self.palette.panel_background,
+                            );
                         }
                     }
                 }
@@ -7354,7 +7364,13 @@ impl App {
                 if self.show_colours && plugins_here {
                     if let Some((id, res, told)) = &mut self.colours {
                         if Some(*id) == cur_id {
-                            let row = draw_swatches(painter, rect, info_bottom, res);
+                            let row = draw_swatches(
+                                painter,
+                                rect,
+                                (info_bottom, info_w),
+                                res,
+                                self.palette.panel_background,
+                            );
                             info_bottom = row.max.y;
                             if self.verbose && *told != Some(row.min) && res.is_ok() {
                                 *told = Some(row.min);
@@ -7362,9 +7378,9 @@ impl App {
                                     "blik: swatches drawn at {:.0} {:.0}, boxes {:.0} x {:.0} every {:.0}",
                                     row.min.x + SWATCH_PAD,
                                     row.min.y + SWATCH_PAD,
-                                    SWATCH_W,
+                                    swatch_w(info_w),
                                     SWATCH_H,
-                                    SWATCH_W + SWATCH_GAP
+                                    swatch_w(info_w) + SWATCH_GAP
                                 );
                             }
                         }
@@ -7655,10 +7671,11 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
 fn draw_histogram(
     painter: &egui::Painter,
     rect: egui::Rect,
-    top: f32,
+    (top, w): (f32, f32),
     res: &Result<blik_core::plugin::Histogram, String>,
+    plate: [u8; 3],
 ) -> f32 {
-    let (pad, w) = (8.0, 420.0);
+    let pad = 8.0;
     let y = if top > rect.min.y {
         top + 6.0
     } else {
@@ -7666,7 +7683,7 @@ fn draw_histogram(
     };
     let h = if res.is_ok() { 96.0 } else { 34.0 };
     let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
-    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+    painter.rect_filled(panel, 4.0, plate_fill(plate));
     match res {
         Ok(hist) => {
             let peak = hist.peak().max(1) as f32;
@@ -7698,16 +7715,20 @@ fn draw_histogram(
     panel.max.y
 }
 
-/// The swatch row's layout (T-103): its padding, each box's size and the gap between boxes; five
-/// boxes fill the 420 px panel the text and the histogram use.
+/// The swatch row's layout (T-103): its padding, each box's height and the gap between boxes; five
+/// boxes fill the width the text panel and the histogram above them take (T-304).
 #[cfg(feature = "wasm")]
 const SWATCH_PAD: f32 = 8.0;
 #[cfg(feature = "wasm")]
 const SWATCH_GAP: f32 = 6.0;
 #[cfg(feature = "wasm")]
-const SWATCH_W: f32 = (420.0 - 2.0 * SWATCH_PAD - 4.0 * SWATCH_GAP) / 5.0;
-#[cfg(feature = "wasm")]
 const SWATCH_H: f32 = 30.0;
+
+/// Each swatch box's width in a row `w` wide.
+#[cfg(feature = "wasm")]
+fn swatch_w(w: f32) -> f32 {
+    (w - 2.0 * SWATCH_PAD - 4.0 * SWATCH_GAP) / 5.0
+}
 
 /// The swatch row of the `i` overlay (T-103) under the panels above it: one box per dominant
 /// colour, the largest share first, its share in the box's corner; or the plugin's error line.
@@ -7716,9 +7737,11 @@ const SWATCH_H: f32 = 30.0;
 fn draw_swatches(
     painter: &egui::Painter,
     rect: egui::Rect,
-    top: f32,
+    (top, w): (f32, f32),
     res: &Result<Vec<blik_core::plugin::Swatch>, String>,
+    plate: [u8; 3],
 ) -> egui::Rect {
+    let sw = swatch_w(w);
     let y = if top > rect.min.y {
         top + 6.0
     } else {
@@ -7729,14 +7752,14 @@ fn draw_swatches(
     } else {
         34.0
     };
-    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(420.0, h));
-    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
+    painter.rect_filled(panel, 4.0, plate_fill(plate));
     match res {
         Ok(swatches) => {
             for (k, s) in swatches.iter().enumerate() {
-                let min = panel.min
-                    + egui::vec2(SWATCH_PAD + k as f32 * (SWATCH_W + SWATCH_GAP), SWATCH_PAD);
-                let bx = egui::Rect::from_min_size(min, egui::vec2(SWATCH_W, SWATCH_H));
+                let min =
+                    panel.min + egui::vec2(SWATCH_PAD + k as f32 * (sw + SWATCH_GAP), SWATCH_PAD);
+                let bx = egui::Rect::from_min_size(min, egui::vec2(sw, SWATCH_H));
                 let [r, g, b] = s.rgb;
                 painter.rect_filled(bx, 2.0, egui::Color32::from_rgb(r, g, b));
                 // dark text on a light swatch, light on a dark one
@@ -7770,30 +7793,64 @@ fn draw_swatches(
 
 /// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
 /// `ls -h` / `du`). Exact bytes below 1 KiB.
-/// The `i` overlay's panel at the area's top left (a picture's and a video's); returns its bottom,
-/// the area's top when there are no lines.
-fn draw_info_panel(painter: &egui::Painter, rect: egui::Rect, lines: &[String]) -> f32 {
+/// The plates' one alpha (D-150): the status line's, the book plate's, the `i` panel's (T-304).
+const PLATE_ALPHA: u8 = 235;
+
+/// A plate's fill: the palette's panel colour at the plates' alpha.
+fn plate_fill([r, g, b]: [u8; 3]) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(r, g, b, PLATE_ALPHA)
+}
+
+/// The `i` panel's narrowest width: the histogram's 255 bins and the five swatches under it fit.
+const INFO_MIN_W: f32 = 280.0;
+
+/// The `i` overlay's panel at the area's top left (a picture's, a video's, the grid's, a tile's): as
+/// wide as its longest line up to half the area, a longer line cut in its middle with `...` (T-304);
+/// returns its rectangle, an empty one at the area's top left when there are no lines.
+fn draw_info_panel(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    lines: &[String],
+    plate: [u8; 3],
+) -> egui::Rect {
     if lines.is_empty() {
-        return rect.min.y;
+        return egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
     }
     let pad = 8.0;
     let lh = 18.0;
+    let font = egui::FontId::monospace(13.0);
+    let ink = egui::Color32::from_gray(235);
+    let width_of = |s: &str| {
+        painter
+            .layout_no_wrap(s.to_owned(), font.clone(), ink)
+            .size()
+            .x
+    };
+    let max_text = (rect.width() / 2.0).max(INFO_MIN_W) - 2.0 * pad;
+    let shown: Vec<String> = lines
+        .iter()
+        .map(|l| info_view::fit_middle(l, max_text, &width_of))
+        .collect();
+    let text_w = shown.iter().map(|l| width_of(l)).fold(0.0, f32::max);
     let origin = rect.min + egui::vec2(10.0, 10.0);
     let panel = egui::Rect::from_min_size(
         origin,
-        egui::vec2(420.0, lines.len() as f32 * lh + pad * 2.0),
+        egui::vec2(
+            (text_w + 2.0 * pad).max(INFO_MIN_W),
+            lines.len() as f32 * lh + pad * 2.0,
+        ),
     );
-    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-    for (k, line) in lines.iter().enumerate() {
+    painter.rect_filled(panel, 4.0, plate_fill(plate));
+    for (k, line) in shown.into_iter().enumerate() {
         painter.text(
             origin + egui::vec2(pad, pad + k as f32 * lh),
             egui::Align2::LEFT_TOP,
             line,
-            egui::FontId::monospace(13.0),
-            egui::Color32::from_gray(235),
+            font.clone(),
+            ink,
         );
     }
-    panel.max.y
+    panel
 }
 
 /// Seconds as mpv's OSD writes a time: `H:MM:SS` from an hour, else `MM:SS`.

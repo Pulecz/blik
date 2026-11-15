@@ -1,7 +1,7 @@
 # 0358 - The UI / UX audit's S rows in 0.6.105 (T-302, T-303, T-304, T-306, T-308, T-311, T-312)
 
 - **Date:** 2026-11-15
-- **Commits:** (this) T-302 + T-303
+- **Commits:** 21aba78 T-302 + T-303; (this) T-304
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-323)
 - **Decisions:** D-323 (this batch, its done-whens as written); D-150 (alerts amber on a plate);
   D-270 (S rows first)
@@ -37,6 +37,30 @@ shot against the GUI KB's house style. It found ten things; seven are small and 
 Both lines come from one small module, `notice.rs` (D-261's advice: a new feature in its own
 module, not in main.rs).
 
+
+## T-304, the `i` panel as wide as its lines
+The panel was 420 px whatever it held, so the path line and the assess line ran past it onto
+the picture. It let 33 % of the picture through (black at alpha 170), where the status plates
+let 8 % through (alpha 235, D-150): over a red picture the panel turned dark red.
+- The panel is now as wide as its longest line, at least 280 px, so the histogram's 255 bins
+  and the five swatches under it still fit. Its cap is half the area (the window, the grid,
+  or a tile's cell).
+- A longer line is cut in its middle with `...`, so a path keeps its start and its file name.
+  The cut measures the text in the panel's font, character by character, so a wide character
+  (a Japanese file name) is not counted as one column.
+- The histogram and the swatch row take the text panel's width; the swatch boxes grow with it
+  (their `--verbose` line says where they are, and plugin-test reads it).
+- The panel, the histogram and the swatches are plates now: the palette's panel colour at the
+  plates' alpha 235 (D-323), one constant `PLATE_ALPHA` that the status line uses too.
+
+Measured on the dev build's shots (ui-shots info-short, info-full, video-info, both sizes):
+- 1280x720: the panel ends at x 644 (half the window plus its 10 px margin) and the path
+  reads `~/playground/claude/image_vi...ots/rig/media/photos/cc0-camera-01.jpg`;
+- 3440x1440: the whole path fits, and the panel ends just after it;
+- over the sky (150, 175, 208) the panel reads (38, 40, 45), the panel colour (28, 28, 32) at
+  92 %. Before: (46, 56, 68) over (158, 181, 209), a third of the picture through;
+- plugin-test 115/115, the swatch colours (check J) included.
+
 ## Measured
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
@@ -59,8 +83,13 @@ module, not in main.rs).
 - `crates/blik/src/main.rs`: `content`'s branch for a picture not decoded (or failed), and
   the `alerted_fail` field.
 - `scripts/chrome-test.py`: the T-302 case.
+- `crates/blik/src/main.rs`: `draw_info_panel`, `PLATE_ALPHA`, `plate_fill`, `INFO_MIN_W`,
+  `swatch_w`; `info_view.rs`: `fit_middle`.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** half the area is wide enough for the panel's lines. **Would break if:** a
+  the middle of a path is what tells two folders apart; only the middle is lost on screen
+  (`--verbose`'s `picture info:` line keeps the whole path), and a wider window shows more.
 - **Assumed:** a decoder's reason fits the plate's one line. **Would break if:** a long reason
   on a small window runs past its edge; the plate does not wrap (as before, where the centre
   text did not either).
