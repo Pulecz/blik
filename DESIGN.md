@@ -1692,6 +1692,10 @@ missing here.
 | D-327 | 2026-11-15 | The unit tests read the CC0 RAW set from a local copy, `bench/local/public-raw` (gitignored, on this disk, kept by `just clean`), never from bench/images on the NAS. `just test-sets` fills it: a copy from bench/images/public-raw when the NAS answers, else `bench/fetch.py --manifest bench/sets/SOURCES-raw.toml` from raw.pixls.us; each file checked against SOURCES-raw.toml's sha256 either way. `just test` sets BLIK_TEST_SETS=1: a missing copy then fails the test and names `just test-sets`; without it (the tarball's check(), a bare cargo test) the test skips and says so. Only public-raw: the suites keep staging their sets from the NAS (D-298). Against: 138 MB on a disk at 99 %; a second copy of one set (the sha256 pins keep it in step) | the owner, 2026-11-15: "Local copy, RAW only"; the RAW test read nine files of the NAS for 927.77 s and held `just test` 16 min (journal 0363) | 31, D-298 | T-325 |
 | D-328 | 2026-11-15 | A video core's close is bounded at 2 s. The window thread keeps the OpenGL part (vo_first, the render context's free); a core whose vo is still up at the deadline counts as stuck, and nothing more is called on it. The rest of a close (the calls thread's join, `quit`, the event thread's join, `mpv_terminate_destroy`) runs on a closer thread. At exit blik waits for every open close up to one shared 2 s deadline, then prints `blik: video core NAME stuck in libmpv, left behind after 2000 ms` for each one left and exits. Against: a core that is only slow (a dead network stream) is left behind too; a leaked core holds its memory until the exit | the owner, 2026-11-15: "2 s" (a healthy close takes about 55 ms, T-267); in T-318's misses q and SIGTERM waited on a stuck core until the hunt's SIGKILL | 21, 25, D-326 | T-323 |
 | D-329 | 2026-11-15 | With no PipeWire server answering (D-326's probe), every blik video core's `ao` list is `pulse,alsa,oss,jack,sndio`: openal and sdl leave it as well as pipewire. A user's own mpv.conf `ao` still wins. With no server every core walks the whole list, several at once in tiles or a collage: mpv 0.41's openal output allows one instance per process ("Not reentrant!"), and its sdl output checks `SDL_WasInit` before `SDL_InitSubSystem` with nothing locked between them (ao_sdl.c, the same on mpv master), so two cores entered SDL3's process-wide PipeWire start together and one hung for good. Kept: alsa, whose default device is the PipeWire ALSA plugin on a pipewire-alsa box (PipeWire 5581's own route: mpv's alsa output met it in none of 4800 opens here, SDL3's own ALSA backend in 4 of 6 hangs of `scripts/mpv-sdl-race.c`, one more reason sdl goes), with D-328 as the net. Until a libpipewire with 2aee8b43 ships, the pipewire output stays out too (D-326). | the owner, 2026-11-15: "Drop sdl + openal"; scripts/pw-hang-repro.py, three libmpv cores per round, no server: D-326's list 1 of 200 rounds hung (in SDL3, `pw_thread_loop_destroy` on one core, `pthread_cond_wait` on another), `sdl,null` 1 of 200 the same, `alsa,null` 0 of 200, `pulse,alsa,oss,jack,sndio` 0 of 1200; the same race outside blik in scripts/mpv-sdl-race.c on libmpv 0.41.0 and 0.42.0 (docs/upstream/mpv-ao-sdl-init-race.md); journal 0366 | D-326, D-328 | T-324 |
+| D-330 | 2026-11-15 | The command palette opens on `:` in every mode and on ctrl+p everywhere except on a video and in the tiles, where ctrl+p stays mpv's (mpv 0.41.0 binds it to its own menu, `script-binding select/menu`; `:` is unbound there). One box behind both keys, matching phrases and config ids at once; O-1's two tools (journal 0007) become one. Against, known: ctrl+p does nothing of blik's on a video | the owner, 2026-11-15: "':' everywhere, ctrl+p on pictures"; journal 0367 | 36, D-180, D-226 | T-332 |
+| D-331 | 2026-11-15 | The palette's scope is every part of DESIGN 36: all 176 command rows with their keys, digits to a picture or page, the direct picks as new bindable commands (order, filter, layouts, theme), a file by its name, the CLI verbs on the marked files, session settings. By the size rule it is six rows: T-332 (list, digits, picks), T-336 (file names), T-337 (optimize / strip / orient / recompress), T-338 (datefolders), T-339 (dupes and stats shown), T-340 (colour management and the tiles' sound as commands); T-336 .. T-340 wait on T-332, the releases are ruled at the build plan's start | the owner, 2026-11-15: "eveyrthing a+b+c, d, e and f"; journal 0367 | 36, D-270 | T-332, T-336 .. T-340 |
+| D-332 | 2026-11-15 | The palette matches by word prefixes with no new dependency: the typed line is split at spaces, every word must start a word of a row's phrase or config id, any order, case ignored; a whole-id match first. No fuzzy matcher (nucleo-matcher not taken): no tolerance for a typo, accepted. The match for file names is ruled again at T-336's plan start | the owner, 2026-11-15: "Word prefixes, no new crate"; journal 0367 | 36 | T-332 |
+| D-333 | 2026-11-15 | The palette opens in every mode. A row that cannot act now (crop while compare is open, a tile command outside the tiles, a cull command on a book's page) is listed after the rows that can, dimmed, and Enter prints its reason. `execute`'s guards move into one function that answers whether a command can act and why not, read by both, so the dimming and the refusal line cannot disagree | the owner, 2026-11-15: "Listed last, dimmed, reason on Enter"; journal 0367 | 36 | T-332 |
 | D-259 | 2026-11-08 | Esc never quits the tiles window, with blik's own keys and with `--keys=mpv`: `[keys.tiles] escape = "fullscreen_off"`, which returns a filled tile to its cell, else leaves fullscreen, else does nothing; q closes one tile, the last quits (amends D-226's keys). The mpv profile carries the same line for the tiles table, so a config written before 0.6.74 (`escape = "quit"` there, the first start writes every table) cannot undo it for a media library organizer's helpers. Under `--keys=mpv` F8 and Shift+Enter open the grid on a video as on a picture (amends D-247; mpv's F8 playlist overlay no longer reaches a video under the profile); with blik's own keys Shift+Enter is the grid in the viewer, the grid and on a video (beside Enter). A plain mpv tile keeps every other key for its mpv, F8 included: the grid of a tile comes with the view tiles (T-208). `--version` lists `tiles-esc` and `video-grid-keys`. The owner's own config keeps its `escape = "quit"` until merged from `config.toml.new` | 25, 15, T-207 | the owner, 2026-11-08 ("Tiles window, both key sets (Recommended)"; a media library organizer round 0342: "I said I don't want esc to close things by accident!", "blik shift+enter opens grid for both videos and images") |
 | D-258 | 2026-11-08 | One run per suite in a release: `just test-package` leaves the release flow (makepkg's check() is the package's test gate; a failure there costs one rebuild); the headless suites run once, on the packaged binary inside `just installed-test`, which runs chrome and dialog always and the video, plugin, ipc, compare and collage suites when their files changed since the last tag (`SUITES=` forces, `DRY=1` prints); the code commits keep `just test`, test-minimal, clippy both ways and fmt-check. Measured before (0.6.73): 14 min of runs, the same 546 tests three times, plugin-test four, three release compiles | CLAUDE.md Release / Tests, scripts/installed-test.sh, journal 0264 | the owner, 2026-11-08: "A: one run per suite (Recommended)" after "every release, 20 minutes of tests, this is getting crazy" |
 
@@ -3755,13 +3759,14 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   rows (T-304, T-309, T-310) are retaken with `scripts/ui-shots.py` before and after; T-309
   by itself changes no pixel.
 
-## 36. The command palette (T-332) - PROPOSED 2026-11-15
+## 36. The command palette (T-332) - RULED 2026-11-15 (D-330 .. D-333)
 Searches: DESIGN 1's 2026-11-15 line, SURVEY "Command palettes". The owner, 2026-11-15: "what
 all commands could we have under `: / ctrl+p` today? what makes more sense to add?". O-1's
 ruling of 2026-08-27 (journal 0007) stands behind it: one command vocabulary, `:` types a
 known command, ctrl+p finds commands and files; `Mode` still carries the line `// Command
 (palette) - reserved for later`. This section says what that means on today's code. Nothing
-in it is built.
+in it is built; the owner's rulings are in 36.9, and where a part above them says
+"proposed" or "ruling 4", 36.9 holds what was ruled.
 
 ### 36.1 What is there today
 - `Command` (crates/blik-core/src/input.rs) has 141 variants; with the numbered ones spelled
@@ -3875,8 +3880,25 @@ direct picks; one more overlay to keep right in every mode and theme. For it: th
 (shift+o, ctrl+f, alt+l) grow a state with every feature (T-327, T-330), and a pick by name
 is the way out the rows themselves name.
 
-### 36.8 Slices
-- T-332: the overlay, every command with its key, the digits rule, the direct picks (36.3
-  items 1 and 2). M.
-- File names (item 3), the CLI verbs (item 4) and the settings (item 5) are rows of their
-  own, opened when ruled.
+### 36.8 Slices (D-331: every part is wanted; six rows by the size rule)
+- T-332 (M): the overlay, every command with its key, the digits rule, the direct picks
+  (36.3 items 1 and 2), the blocked rows (D-333).
+- T-336 (M): go to a file by its name (item 3); its match is ruled at its plan's start.
+- T-337 (M): optimize, strip, orient and recompress on the marked files (item 4's writers).
+- T-338 (S): datefolders on the marked files (item 4's move).
+- T-339 (M): dupes and stats shown in the GUI (item 4's reports; they need a text plate).
+- T-340 (S): colour management on / off and the tiles' sound as commands (item 5; the theme
+  is in T-332, the slideshow's interval has its `[` / `]` keys already).
+  T-336 .. T-340 wait on T-332. Whether they ship in one release or several is ruled at
+  the build plan's start (D-270).
+
+### 36.9 Rulings (the owner, 2026-11-15)
+- D-330, the keys: `:` opens the palette in every mode; ctrl+p too, except on a video and
+  in the tiles, where ctrl+p stays mpv's. One box behind both keys.
+- D-331, the scope: "eveyrthing a+b+c, d, e and f": every part of 36.3 and 36.2 is wanted.
+  T-332 holds the list, the digits and the direct picks; the rest are T-336 .. T-340.
+- D-332, the match: word prefixes (36.5's A), no new dependency.
+- D-333, a row that cannot act now: listed last, dimmed, its reason printed on Enter; the
+  palette opens in every mode. `execute`'s guards move into one function that says whether
+  a command can act and why not (NEW), read by `execute` and by the palette, so the
+  dimming and the refusal cannot disagree.

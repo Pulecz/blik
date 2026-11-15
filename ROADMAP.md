@@ -269,7 +269,8 @@ the end (D-127). AMENDED 2026-10-12 (D-151): later, and still before 1.0.
 AMENDED 2026-11-15 (the owner's brainstorm round 1): rows now exist for the folder watch (T-326), sort by
 capture time (T-327), time-gap groups (T-328), mark range / invert (T-329), the rating threshold (T-330),
 compare with 3-4 panes (T-331), the command palette (T-332, DESIGN 36), per-image view state (T-333), drag
-out (T-334) and the satty example on a copy (T-335); the live filter is done (T-200), EXIF-date folders are
+out (T-334) and the satty example on a copy (T-335); the palette's later parts are T-336 .. T-340 (D-331);
+the live filter is done (T-200), EXIF-date folders are
 `blik datefolders` (T-031).
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5
 SQLite); flag- buckets; mark range/invert; ratings (0-5, separate from marks); per-image

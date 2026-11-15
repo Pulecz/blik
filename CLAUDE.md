@@ -434,6 +434,10 @@ inside libmpv no longer holds blik's quit, left behind after 2 s (T-323, D-328, 
 audio hang placed: PipeWire's thread-loop race, fixed upstream (issue 5581, not in 1.6.11), and mpv's ao_sdl
 race behind D-326's list, openal and sdl out of it (T-324, D-329, journal 0366; H-155 the two posts, parked)
 = 0.6.111 TAGGED (H-154). T-322 waits on bench_kit's B-82.
+Brainstorm round 1 (2026-11-15, journal 0367, docs only): the owner's nine ideas are T-326 .. T-335; the command
+palette designed and ruled (DESIGN 36, D-330 .. D-333: `:` everywhere and ctrl+p except on a video, word-prefix
+match, blocked rows dimmed with their reason; every part wanted, T-332 first, T-336 .. T-340 wait on it); a media library organizer's
+round 0363 applied (T-255 waits on a media library organizer's H-176).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
