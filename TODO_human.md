@@ -37,6 +37,17 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-148** (2026-11-15, T-302 .. T-312, D-323) Test 0.6.105, the UI audit's seven small
+  rows: a picture that cannot open says so on the amber line and names the keys on; the `i`
+  panel is as wide as its lines and darker; F10's floating bar ends after Help; the tree
+  ends a cut name in `...` and shows it whole under the pointer; the open dialog lists Home,
+  Pictures and your drives by name, no device lines; a filter that hides every picture says
+  so; and one look at the clip screens (one that stays black is T-318, known). The script
+  copies blik's own CC0 test photos, uses its generated test clips and its own config folders.
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.105-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h148.sh`: blik opens twice; the
+     script says what to do in each window, then asks 7 y / n questions (about 3 minutes).
+  Report back: "h148 done" (the session reads h148.log).
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
