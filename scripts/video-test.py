@@ -973,6 +973,10 @@ def hint_part(rig, kb):
     shutil.copy(CLIPS / "h264-1080p60.mkv", other / "e-clip.mkv")
     shutil.copy(PICS / "cc0-camera-02.jpg", pics / "p-photo.jpg")
 
+    def help_modes(b):
+        """blik's `blik: help MODE[, video section]` lines, without T-305's `blik: help N rows, ...` layout line."""
+        return [x for x in b.lines("blik: help") if not HELP_LAYOUT.match(x)]
+
     def help_key(b, label):
         """`?` (shift+slash) on blik's window; the focus guard first (a stray key lands elsewhere)."""
         if not has_focus(drv, b):
@@ -1011,11 +1015,11 @@ def hint_part(rig, kb):
               (len(b.lines("blik: video hint")), ipc.get("path")))
         ipc.cmd("loadfile", str(pics / "p-photo.jpg"), "replace")
         shown = showing(b, "p-photo")
-        n = len(b.lines("blik: help"))
+        n = len(help_modes(b))
         help_key(b, "hint pictures")
-        opened = wait_for(lambda: len(b.lines("blik: help")) > n, 4)
+        opened = wait_for(lambda: len(help_modes(b)) > n, 4)
         check("? in a list of pictures only lists no mpv keys", shown and opened
-              and b.lines("blik: help")[-1] == "blik: help viewer", b.lines("blik: help"))
+              and help_modes(b)[-1] == "blik: help viewer", help_modes(b))
     finally:
         if ipc:
             ipc.close()
@@ -7011,6 +7015,8 @@ BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvi
 # D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
 # the file only inside an item whose text names video
 VIDEO_WORDS = re.compile(r"video|tile|mpv|vframe", re.IGNORECASE)
+# T-305: the help's layout line, apart from its `blik: help MODE` line
+HELP_LAYOUT = re.compile(r"blik: help \d+ rows, ")
 FN_LINE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
 ITEM_FILES = (_MAIN, "crates/blik-core/src/config.rs", "crates/blik-core/src/prefetch.rs",
               "crates/blik-core/src/thumbs.rs", "crates/blik-core/src/scan.rs")
