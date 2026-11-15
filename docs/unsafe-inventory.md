@@ -202,9 +202,9 @@ targets (T-295) run these libraries through blik's own wrappers.
 | crates/blik/src/video.rs | block | `target` | our own texture on the current context |
 | crates/blik/src/video.rs | block | `target` | plain object creation on the current context |
 | crates/blik/src/video.rs | block | `close` | the render context is ours; freed once |
-| crates/blik/src/video.rs | block | `close` | the event thread is gone; nothing else uses the handle |
-| crates/blik/src/video.rs | block | `quit_and_destroy` | no event thread exists yet; the handle is destroyed once |
-| crates/blik/src/video.rs | block | `command_async` | valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies before it returns |
+| crates/blik/src/video.rs | block | `close` | the event thread is gone, and `close` was the window's last use of the handle: nothing else uses it |
+| crates/blik/src/video.rs | block | `quit_and_destroy` | no event thread exists yet; the handle is destroyed once, after its start failed, and the window no longer uses it |
+| crates/blik/src/video.rs | block | `command_async_id` | valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies before it returns |
 | crates/blik/src/video.rs | block | `command` | valid handle; a NULL-terminated array of NUL-terminated strings alive through the call |
 | crates/blik/src/video.rs | block | `next_frame_flags` | a live render context; `info` outlives the call |
 | crates/blik/src/video.rs | block | `set` | valid handle, NUL-terminated strings |

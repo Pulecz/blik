@@ -474,7 +474,7 @@ impl Tiles {
     fn close(&mut self, i: usize, verbose: bool) {
         let mut t = self.tiles.remove(i);
         if let Some(v) = t.video.as_mut() {
-            v.close();
+            v.close(&format!("tile {}", t.n));
         }
         if let Some(mut v) = t.view.take() {
             v.view_close();
@@ -608,7 +608,21 @@ impl Tiles {
         }
     }
 
+    /// D-328: every tile's core (a view tile's too) begun at once, so stuck cores cost one
+    /// `CLOSE_WAIT` in all.
+    fn begin_closes(&mut self) {
+        for t in &mut self.tiles {
+            if let Some(v) = t.video.as_mut() {
+                v.begin_close();
+            }
+            if let Some(v) = t.view.as_mut() {
+                v.begin_video_closes();
+            }
+        }
+    }
+
     fn close_all(&mut self, verbose: bool) {
+        self.begin_closes();
         while !self.tiles.is_empty() {
             let last = self.tiles.len() - 1;
             self.close(last, verbose);
@@ -1125,6 +1139,13 @@ impl App {
                 t.quitting = true;
             }
             self.request_quit(ctx);
+        }
+    }
+
+    /// D-328: every tile's close begun (`begin_video_closes`).
+    pub(crate) fn tiles_begin_closes(&mut self) {
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.begin_closes();
         }
     }
 

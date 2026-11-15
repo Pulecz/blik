@@ -116,6 +116,7 @@ mod ffi {
     pub const UPDATE_FRAME: u64 = 1;
     pub const EVENT_NONE: c_int = 0;
     pub const EVENT_SHUTDOWN: c_int = 1;
+    pub const EVENT_COMMAND_REPLY: c_int = 5;
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
     pub const EVENT_FILE_LOADED: c_int = 8;
@@ -592,6 +593,9 @@ const MUTE_ID: u64 = 9;
 const DROPS_ID: u64 = 10;
 /// `vo-configured` (T-267): a close takes the vo's frames until mpv has let its vo go.
 const VO_ID: u64 = 11;
+/// A close's `set vid no`, its reply the proof the core still runs its loop (D-328): the reply id of
+/// a `mpv_command_async`, apart from the property ids above.
+const CLOSE_ACK_ID: u64 = 12;
 /// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
 /// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
 /// observed as plain strings (an event only when the value changes) and the event thread reads each
@@ -660,6 +664,9 @@ struct Mirror {
     list_epoch: Mutex<u64>,
     /// `vo-configured` (T-267), as `pause`: `PAUSE_UNKNOWN`, 1 no, 2 yes.
     vo: AtomicU8,
+    /// The core answered a close's `set vid no` (D-328, `CLOSE_ACK_ID`): it still runs its loop, so
+    /// freeing the render context, which waits on that loop, returns.
+    close_ack: AtomicBool,
     /// A count bumped by libmpv's update callback and by a `vo-configured` change, and the condition
     /// a close waits on between the frames it takes (T-267).
     nudges: Mutex<u64>,
@@ -685,6 +692,7 @@ impl Mirror {
             observed: Mutex::new(Observed::default()),
             list_epoch: Mutex::new(0),
             vo: AtomicU8::new(PAUSE_UNKNOWN),
+            close_ack: AtomicBool::new(false),
             nudges: Mutex::new(0),
             nudged: std::sync::Condvar::new(),
         }
@@ -1212,6 +1220,11 @@ pub struct Video {
     /// as `new_frame_drawn`). Until then the texture holds only black: mpv reports a position before
     /// its first frame, which under load comes a second later.
     video_drawn: bool,
+    /// D-328: when this core's close began (`begin_close`), the clock of its `CLOSE_WAIT`.
+    close_began: Option<Instant>,
+    /// D-328: nothing to wait on for the reply to the close's `vid no`: the core quit by itself, or
+    /// libmpv refused the submit.
+    close_answered: bool,
 }
 
 /// T-256: what a core's texture needs before libmpv draws into it at `size`.
@@ -1557,6 +1570,10 @@ impl Video {
                             heard.loads.fetch_add(1, Ordering::AcqRel);
                         }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
+                        ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == CLOSE_ACK_ID => {
+                            heard.close_ack.store(true, Ordering::Release);
+                            heard.nudge();
+                        }
                         ffi::EVENT_PROPERTY_CHANGE
                             if matches!(
                                 ev.reply_userdata,
@@ -1786,6 +1803,8 @@ impl Video {
             ring: None,
             new_frame_drawn: false,
             video_drawn: false,
+            close_began: None,
+            close_answered: false,
         })
     }
 
@@ -2347,18 +2366,19 @@ impl Video {
     /// free: every close with a frame queued waited out those 200 ms. `vid=no` (with
     /// `force-window=no`) makes the core drop its vo at once (player/playloop.c
     /// `handle_force_window`); meanwhile each queued frame is taken undrawn, until `vo-configured`
-    /// says the vo is gone or `VO_GONE_WAIT` passed. Then the free has no vo to wait for.
-    fn vo_first(&self) {
-        let t0 = Instant::now();
-        if !self.shut_down() {
-            command_async(self.h.0, &["set", "force-window", "no"]);
-            command_async(self.h.0, &["set", "vid", "no"]);
-        }
-        let until = t0 + VO_GONE_WAIT;
+    /// says the vo is gone or `CLOSE_WAIT` passed (D-328; 500 ms before it). Then the free has no vo
+    /// to wait for. Returns whether the core answered `vid no` (its reply, `CLOSE_ACK_ID`) and let
+    /// its vo go: a core that never answers is stuck in libmpv, and the free, which stops the video
+    /// through that core's loop, would wait on it for good (D-328), configured vo or not.
+    fn vo_first(&mut self) -> bool {
+        self.begin_close();
+        let t0 = self.close_began.unwrap_or_else(Instant::now);
+        let until = t0 + CLOSE_WAIT;
         let mut taken = 0u32;
         let gone = loop {
             let seen = self.mirror.nudge_count();
-            if self.mirror.vo.load(Ordering::Acquire) != 2 {
+            let answered = self.close_answered || self.mirror.close_ack.load(Ordering::Acquire);
+            if answered && self.mirror.vo.load(Ordering::Acquire) != 2 {
                 break true;
             }
             if self.take_undrawn() {
@@ -2376,6 +2396,7 @@ impl Video {
                 t0.elapsed().as_millis()
             );
         }
+        gone
     }
 
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
@@ -2773,11 +2794,36 @@ impl Video {
         (self.target.as_ref().expect("made above"), fresh)
     }
 
-    /// Close the core: the renderer first (on the current OpenGL context, eframe's `on_exit`), then
-    /// mpv's `quit`, the event thread, the handle.
-    pub fn close(&mut self) {
+    /// D-328: a close's start: `vid no`, whose reply says the core still runs its loop, and the clock
+    /// of its `CLOSE_WAIT`. A window closing several cores begins them all first, so their waits
+    /// overlap: stuck cores cost the exit one `CLOSE_WAIT` in all, not one each. Once per core.
+    pub fn begin_close(&mut self) {
+        if self.close_began.is_some() || self.rc.is_null() {
+            return;
+        }
+        self.close_began = Some(Instant::now());
+        // a core that quit by itself has no loop to answer, and nothing to wait on; neither has a
+        // submit libmpv refused
+        self.close_answered = self.shut_down();
+        if !self.close_answered {
+            command_async(self.h.0, &["set", "force-window", "no"]);
+            self.close_answered =
+                command_async_id(self.h.0, CLOSE_ACK_ID, &["set", "vid", "no"]) < 0;
+        }
+    }
+
+    /// Close the core NAME (the stuck line's name): the renderer first (on the current OpenGL
+    /// context, eframe's `on_exit`), then mpv's `quit`, the event thread and the handle, on a closer
+    /// thread (D-328): a core stuck inside libmpv holds neither the window nor the exit, which waits
+    /// for the closes up to `CLOSE_WAIT` (`wait_closes`).
+    pub fn close(&mut self, name: &str) {
         if !self.rc.is_null() {
-            self.vo_first();
+            if !self.vo_first() && !self.shut_down() {
+                // D-328: the free would wait on the vo of a core that no longer runs its loop
+                eprintln!("{}", stuck_line(name));
+                self.leave_behind();
+                return;
+            }
             let t0 = Instant::now();
             // SAFETY: the render context is ours; freed once
             unsafe { ffi::mpv_render_context_free(self.rc) };
@@ -2799,19 +2845,136 @@ impl Video {
             retire(&self.gl, &t);
         }
         // the calls handed over run first (the render context is gone: none waits on a render)
-        self.calls = None;
-        if let Some(c) = self.caller.take() {
-            blik_core::besteffort::join(c, "video calls");
-        }
-        if let Some(ev) = self.events.take() {
-            if !self.shut_down() {
-                self.command(&["quit"]);
+        let calls = self.calls.take();
+        let caller = self.caller.take();
+        let events = self.events.take();
+        let h = Arc::clone(&self.h);
+        let shutdown = Arc::clone(&self.shutdown);
+        close_detached(name, move || {
+            drop(calls);
+            if let Some(c) = caller {
+                blik_core::besteffort::join(c, "video calls");
             }
-            blik_core::besteffort::join(ev, "video events");
-            // SAFETY: the event thread is gone; nothing else uses the handle
-            unsafe { ffi::mpv_terminate_destroy(self.h.0) };
+            if let Some(ev) = events {
+                if !shutdown.load(Ordering::Acquire) {
+                    command(h.0, &["quit"]);
+                }
+                blik_core::besteffort::join(ev, "video events");
+                // SAFETY: the event thread is gone, and `close` was the window's last use of the
+                // handle: nothing else uses it
+                unsafe { ffi::mpv_terminate_destroy(h.0) };
+            }
+        });
+    }
+
+    /// D-328: a core stuck in libmpv is never freed or destroyed (both would wait on it): blik's
+    /// own OpenGL objects go, the render context and the handle stay as they are, its two threads
+    /// are let go, and the exit does not wait for them.
+    fn leave_behind(&mut self) {
+        self.rc = std::ptr::null_mut();
+        if let Some(mut r) = self.ring.take() {
+            r.free(&self.gl);
+        }
+        if let Some(t) = self.target.take() {
+            retire(&self.gl, &t);
+        }
+        self.calls = None;
+        drop(self.caller.take());
+        drop(self.events.take());
+    }
+}
+
+/// D-328 (T-323): how long a video core's close may take before the core counts as stuck in libmpv
+/// and is left behind (the owner's 2 s; a healthy close took about 55 ms, T-267).
+const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A close on its closer thread (D-328): its core's name, when it counts as stuck, and its end.
+struct Closing {
+    name: String,
+    until: Instant,
+    done: std::sync::mpsc::Receiver<()>,
+}
+
+/// The closes not yet seen to end, for `wait_closes` at the exit.
+static CLOSING: Mutex<Vec<Closing>> = Mutex::new(Vec::new());
+
+fn stuck_line(name: &str) -> String {
+    format!(
+        "blik: video core {name} stuck in libmpv, left behind after {} ms",
+        CLOSE_WAIT.as_millis()
+    )
+}
+
+/// D-328: a core's last libmpv calls (`quit`, the joins, `mpv_terminate_destroy`) on their own
+/// thread, so a core stuck inside libmpv holds neither the window thread nor the exit. Each new
+/// close first drops the closes that ended and reports the ones past their deadline.
+fn close_detached(name: &str, last: impl FnOnce() + Send + 'static) {
+    let (tx, done) = std::sync::mpsc::channel();
+    let until = Instant::now() + CLOSE_WAIT;
+    let spawned = std::thread::Builder::new()
+        .name("blik video close".into())
+        .spawn(move || {
+            last();
+            blik_core::besteffort::send(&tx, ());
+        });
+    match spawned {
+        Ok(_) => {
+            let mut list = CLOSING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            reap(&mut list, Instant::now());
+            list.push(Closing {
+                name: name.to_string(),
+                until,
+                done,
+            });
+        }
+        Err(e) => eprintln!("blik: video core {name}: no thread to close it ({e}): left behind"),
+    }
+}
+
+/// Drops the closes that ended; one past its deadline is reported stuck (its line) and dropped, so
+/// the exit no longer waits for it. Returns how many were stuck.
+fn reap(list: &mut Vec<Closing>, now: Instant) -> usize {
+    use std::sync::mpsc::TryRecvError;
+    let mut stuck = 0;
+    list.retain(|c| match c.done.try_recv() {
+        Ok(()) | Err(TryRecvError::Disconnected) => false,
+        Err(TryRecvError::Empty) if now >= c.until => {
+            eprintln!("{}", stuck_line(&c.name));
+            stuck += 1;
+            false
+        }
+        Err(TryRecvError::Empty) => true,
+    });
+    stuck
+}
+
+/// At the exit (D-328): waits for each open close up to its own deadline, at most `CLOSE_WAIT` after
+/// the last one began; one still running is named (its line) and left behind. Returns how many.
+pub fn wait_closes() -> usize {
+    let list = std::mem::take(
+        &mut *CLOSING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+    wait_list(list)
+}
+
+fn wait_list(list: Vec<Closing>) -> usize {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut stuck = 0;
+    for c in list {
+        // a closer that panicked dropped its sender: Rust printed the panic, nothing waits on it
+        if let Err(RecvTimeoutError::Timeout) = c
+            .done
+            .recv_timeout(c.until.saturating_duration_since(Instant::now()))
+        {
+            eprintln!("{}", stuck_line(&c.name));
+            stuck += 1;
         }
     }
+    stuck
 }
 
 /// A core between `mpv_initialize` and the end of `Video::new`: its profile, and its cleanup when a
@@ -2842,9 +3005,15 @@ impl Partial {
         Ok(())
     }
 
+    /// On the closer thread (D-328), as a started core's close: a core stuck in libmpv during its
+    /// start holds neither the window nor the exit.
     fn quit_and_destroy(&self) {
-        // SAFETY: no event thread exists yet; the handle is destroyed once
-        unsafe { ffi::mpv_terminate_destroy(self.0 .0) };
+        let h = Arc::clone(&self.0);
+        close_detached("being started", move || {
+            // SAFETY: no event thread exists yet; the handle is destroyed once, after its start
+            // failed, and the window no longer uses it
+            unsafe { ffi::mpv_terminate_destroy(h.0) };
+        });
     }
 }
 
@@ -2899,11 +3068,13 @@ const INVALID_PARAMETER: c_int = -4;
 #[cfg(feature = "ipc")]
 const UNINITIALIZED: c_int = -3;
 
-/// T-267: how long a close takes the vo's frames at most, waiting for mpv to let its vo go.
-const VO_GONE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
-
 /// A libmpv command queued without waiting for it (`mpv_command_async`); its reply event is ignored.
 fn command_async(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
+    command_async_id(h, 0, args)
+}
+
+/// `command_async` whose reply event carries `id` (`CLOSE_ACK_ID`: a close waits for it, D-328).
+fn command_async_id(h: *mut ffi::mpv_handle, id: u64, args: &[&str]) -> i32 {
     let Ok(owned) = args
         .iter()
         .map(|a| CString::new(*a))
@@ -2915,7 +3086,7 @@ fn command_async(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
     ptrs.push(std::ptr::null());
     // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies
     // before it returns
-    unsafe { ffi::mpv_command_async(h, 0, ptrs.as_mut_ptr()) }
+    unsafe { ffi::mpv_command_async(h, id, ptrs.as_mut_ptr()) }
 }
 
 /// T-270: `files` through `add` in order while list `epoch` is the current one, the lock held over each
@@ -4003,6 +4174,75 @@ mod tests {
             tx.send(a).unwrap();
         });
         (a, rx)
+    }
+
+    /// D-328: a close whose libmpv call never returns, held on a channel nobody sends on.
+    fn held_close(until: Instant) -> (Closing, std::sync::mpsc::Sender<()>) {
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let (tx, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = held.recv(); // returns once `hold` is dropped: the test's own end
+            let _ = tx.send(());
+        });
+        let c = Closing {
+            name: "tile 2".into(),
+            until,
+            done,
+        };
+        (c, hold)
+    }
+
+    #[test]
+    fn a_close_that_never_returns_is_left_behind_at_its_deadline() {
+        let t0 = Instant::now();
+        let (stuck, hold) = held_close(t0 + std::time::Duration::from_millis(150));
+        let (tx, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(());
+        });
+        let ended = Closing {
+            name: "tile 1".into(),
+            until: t0 + std::time::Duration::from_secs(5),
+            done,
+        };
+        assert_eq!(
+            wait_list(vec![ended, stuck]),
+            1,
+            "only the held close is stuck"
+        );
+        let waited = t0.elapsed();
+        assert!(
+            waited >= std::time::Duration::from_millis(150),
+            "{waited:?}"
+        );
+        assert!(
+            waited < std::time::Duration::from_secs(2),
+            "the ended close did not wait: {waited:?}"
+        );
+        drop(hold);
+    }
+
+    #[test]
+    fn reap_keeps_a_running_close_until_its_deadline_then_reports_it_once() {
+        let t0 = Instant::now();
+        let (c, hold) = held_close(t0 + std::time::Duration::from_secs(1));
+        let mut list = vec![c];
+        assert_eq!(reap(&mut list, t0), 0);
+        assert_eq!(
+            list.len(),
+            1,
+            "before its deadline it stays for the exit's wait"
+        );
+        assert_eq!(reap(&mut list, t0 + std::time::Duration::from_secs(2)), 1);
+        assert!(
+            list.is_empty(),
+            "past it, reported and dropped: the exit no longer waits"
+        );
+        drop(hold);
+        assert_eq!(
+            stuck_line("tile 2"),
+            "blik: video core tile 2 stuck in libmpv, left behind after 2000 ms"
+        );
     }
 
     #[cfg(feature = "ipc")]

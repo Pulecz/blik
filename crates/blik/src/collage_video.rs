@@ -49,9 +49,17 @@ pub(crate) struct CellCores {
 
 impl CellCores {
     /// Every core ends (the collage closed, the view closed).
-    pub(crate) fn close_all(&mut self, verbose: bool) {
+    /// D-328: every cell's close begun at once, so stuck cores cost one `CLOSE_WAIT` in all.
+    pub(crate) fn begin_closes(&mut self) {
         for c in &mut self.cells {
-            c.video.close();
+            c.video.begin_close();
+        }
+    }
+
+    pub(crate) fn close_all(&mut self, verbose: bool) {
+        self.begin_closes();
+        for c in &mut self.cells {
+            c.video.close(&format!("collage cell {}", c.id));
             if verbose {
                 println!("blik: collage cell stop {}", c.id);
             }
@@ -123,7 +131,7 @@ impl App {
         self.cell_cores.cells.retain_mut(|c| {
             let keep = want_ids.contains(&c.id);
             if !keep {
-                c.video.close();
+                c.video.close(&format!("collage cell {}", c.id));
                 if verbose {
                     println!("blik: collage cell stop {}", c.id);
                 }
@@ -170,7 +178,7 @@ impl App {
                         v.set("mute", if mute { "yes" } else { "no" });
                     }
                     if !v.load_list(&[file.to_string_lossy().into_owned()]) {
-                        v.close();
+                        v.close(&format!("collage cell {id}"));
                         self.alert(format!("cannot open: {}", file.display()));
                         continue;
                     }

@@ -5416,6 +5416,78 @@ def signal_part(rig):
             p.stop()
 
 
+def stuckcore_part(rig):
+    """T-323, D-328: a core stuck inside libmpv no longer holds blik's quit. A 2-tile blik whose cores take
+    `ao=pipewire,null` (a profile in the tiles' mpv config) with scripts/stuck-pw.c preloaded: its
+    `pw_context_connect` never returns, as pipewire's cleanup held T-318's misses, so neither core runs its loop
+    again. After both tiles' libmpv logs reach `Trying audio driver 'pipewire'`, SIGTERM (q's way, T-204): blik
+    exits 0 within the 2 s bound and 3 s of room, with `blik: video core tile N stuck in libmpv, left behind
+    after 2000 ms` for each tile. The same blik without the library or the profile quits at once and leaves no
+    core behind (the bound costs a healthy close nothing). 0.6.110 waited on such a core until a SIGKILL."""
+    folder = SCRATCH / "stuckcore"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    cc = shutil.which("cc")
+    if not check("stuckcore: a C compiler for scripts/stuck-pw.c (cc)", cc, cc):
+        return
+    lib = folder / "stuck-pw.so"
+    r = subprocess.run([cc, "-shared", "-fPIC", "-O2", "-o", str(lib), str(ROOT / "scripts" / "stuck-pw.c")],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    if not check("stuckcore: stuck-pw.so built", r.returncode == 0, r.stderr.strip()[-300:]):
+        return
+    a, b = folder / "a.mkv", folder / "b.mkv"
+    sound_clip(a, "1280x720")
+    sound_clip(b, "960x720")
+    mpv = folder / "mpv"
+    mpv.mkdir()
+    (mpv / "mpv.conf").write_text("[t323]\nao=pipewire,null\n")
+    cfg = str(config("stuckcore", '\n[video]\nat_end = "stay"\n'))
+    for held in (True, False):
+        name = "held" if held else "free"
+        log = folder / f"{name}.log"
+        argv = [str(BLIK), "--verbose", "--config", cfg, f"--mpv-config={mpv}", f"--log-file={log}"]
+        argv += ["--mpv-profile=t323"] if held else []
+        argv += ["--tiles", str(a), str(b)]
+        env = rig.env_for(f"blik-video-stuckcore-{name}", fresh=True)
+        if held:
+            env = env | {"LD_PRELOAD": str(lib)}
+        p = Proc(argv, env)
+        try:
+            def logs_say(text):
+                return sum(text in f.read_text(errors="replace") for f in folder.glob(f"{log.name}-tile*"))
+
+            if held:
+                ready = wait_for(lambda: logs_say("Trying audio driver 'pipewire'") >= 2, 15)
+            else:
+                ready = wait_for(lambda: len({x for x in p.out if re.match(r"blik: tile \d+ first video frame$", x)})
+                                 >= 2, 15)
+            if not check(f"stuckcore {name}: both tiles' cores started" + (" and reached pipewire's connect" if held
+                         else " and drew"), ready, p.out[-3:]):
+                continue
+            pidfd = os.pidfd_open(p.proc.pid)
+            try:
+                t0 = time.monotonic()
+                p.proc.send_signal(signal.SIGTERM)
+                ended = bool(select.select([pidfd], [], [], 15)[0])
+                secs = time.monotonic() - t0
+            finally:
+                os.close(pidfd)
+            code = p.proc.wait(5) if ended else None
+            left = [x for x in p.out if x.startswith("blik: video core ") and "stuck in libmpv" in x]
+            if held:
+                check("stuckcore: SIGTERM with both tiles' cores held inside libmpv: blik exits 0 within 2 s + 3 s "
+                      "and names each core it left (D-328)",
+                      code == 0 and secs <= 5.0 and sorted(left) == [
+                          "blik: video core tile 1 stuck in libmpv, left behind after 2000 ms",
+                          "blik: video core tile 2 stuck in libmpv, left behind after 2000 ms"],
+                      (code, round(secs, 2), left))
+            else:
+                check("stuckcore: the same blik without the hold exits 0 within 1.5 s and leaves no core behind",
+                      code == 0 and secs <= 1.5 and not left, (code, round(secs, 2), left))
+        finally:
+            p.stop()
+
+
 def info_reference(clip, env, folder):
     """The lines blik's `i` shows on `clip` (T-211, D-274) but time, bitrate and hwdec, made from `mpv --no-config`'s
     own OSD strings of the same properties (`expand-text`)."""
@@ -6990,6 +7062,7 @@ PART_AREAS = {
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
+    "stuckcore": _TILES + [_MAIN, "scripts/stuck-pw.c"],
     "info": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "tileorder": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs"],
     "tilesize": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs",
@@ -7017,7 +7090,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
@@ -7423,7 +7496,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
                 "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -7606,6 +7679,7 @@ def main():
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),
+                 "stuckcore": lambda: stuckcore_part(rig),
                  "info": lambda: info_part(rig, kb),
                  "tileorder": lambda: tileorder_part(rig, kb),
                  "tilesize": lambda: tilesize_part(rig, kb),

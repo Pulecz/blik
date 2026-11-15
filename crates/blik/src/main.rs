@@ -1733,13 +1733,26 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
+    /// D-328: the close of every video core this window holds begun (the viewer's, the collage's
+    /// cells, the tiles and their view tiles), so their waits for a stuck core overlap.
+    #[cfg(feature = "video")]
+    pub(crate) fn begin_video_closes(&mut self) {
+        if let Some(v) = self.video.as_mut() {
+            v.begin_close();
+        }
+        self.cell_cores.begin_closes();
+        self.tiles_begin_closes();
+    }
+
     /// A view tile's end (T-208): its video's core and its socket go (`shutdown` to its clients), as
     /// the window's do at its exit.
     #[cfg_attr(not(feature = "video"), allow(dead_code))]
     pub(crate) fn view_close(&mut self) {
         #[cfg(feature = "video")]
+        self.begin_video_closes();
+        #[cfg(feature = "video")]
         if let Some(v) = self.video.as_mut() {
-            v.close();
+            v.close("view tile");
         }
         #[cfg(feature = "video")]
         self.cell_cores.close_all(self.verbose);
@@ -5975,10 +5988,14 @@ impl eframe::App for App {
     /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.note_session();
+        // D-328: every core's close begun before the first one waits, so stuck cores cost the exit
+        // one CLOSE_WAIT in all
+        #[cfg(feature = "video")]
+        self.begin_video_closes();
         // the mpv core: its renderer goes while eframe's OpenGL context is still current
         #[cfg(feature = "video")]
         if let Some(v) = self.video.as_mut() {
-            v.close();
+            v.close("viewer");
         }
         // T-283: the collage's cores too, on the same context; left playing, a core's decode thread
         // still copied a frame back from VA-API while the process exited (SIGSEGV in `vaGetImage` on
@@ -10308,6 +10325,9 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(app))
         }),
     );
+    // D-328 (T-323): the video cores' closes still running; one stuck in libmpv is named and left behind
+    #[cfg(feature = "video")]
+    video::wait_closes();
     if let (false, Err(e)) = (gpu, &run) {
         eprintln!("blik: --no-gpu / [perf] gpu = false: {e}");
         std::process::exit(1);
