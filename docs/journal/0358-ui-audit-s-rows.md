@@ -1,7 +1,7 @@
 # 0358 - The UI / UX audit's S rows in 0.6.105 (T-302, T-303, T-304, T-306, T-308, T-311, T-312)
 
 - **Date:** 2026-11-15
-- **Commits:** 21aba78 T-302 + T-303; (this) T-304
+- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; (this) T-306
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-323)
 - **Decisions:** D-323 (this batch, its done-whens as written); D-150 (alerts amber on a plate);
   D-270 (S rows first)
@@ -61,6 +61,19 @@ Measured on the dev build's shots (ui-shots info-short, info-full, video-info, b
   92 %. Before: (46, 56, 68) over (158, 181, 209), a third of the picture through;
 - plugin-test 115/115, the swatch colours (check J) included.
 
+
+## T-306, F10's floating bar as wide as its menus
+In `minimal` (and in full screen) F10's menu bar floats over the picture. Its plate was 600
+px wide behind 172 px of menu titles. The cause: egui's menu bar takes all the width it is
+given, and an egui area (a floating box) gives 600 px by default until it has measured its
+content. The area now starts 1 px wide, so the menu bar's content sets the width from the
+first frame on; the plate ends one 4 px step after "Help". The docked bar of `menus`, `full`
+and `toolbar` (D-147) is unchanged.
+
+`--verbose` now says where the titles and the plate end (`blik: menu bar floats at y=0, its
+titles end at x=N, its plate at x=N+4`); chrome-test checks the 4 px (39/39, 34 launches in
+14.7 s). The shot shows the plate ending after Help (it ran to x 600 before).
+
 ## Measured
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
@@ -85,6 +98,7 @@ Measured on the dev build's shots (ui-shots info-short, info-full, video-info, b
 - `scripts/chrome-test.py`: the T-302 case.
 - `crates/blik/src/main.rs`: `draw_info_panel`, `PLATE_ALPHA`, `plate_fill`, `INFO_MIN_W`,
   `swatch_w`; `info_view.rs`: `fit_middle`.
+- `crates/blik/src/chrome.rs`: `draw_chrome`'s floating area, `Float`, `log_chrome`.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** half the area is wide enough for the panel's lines. **Would break if:** a

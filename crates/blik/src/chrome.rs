@@ -110,6 +110,16 @@ pub(crate) struct Shown {
     toolbar: bool,
 }
 
+/// Where F10's floating menu bar is, for `--verbose` (T-306).
+#[derive(Clone, Copy)]
+pub(crate) struct Float {
+    y: f32,
+    /// The right edge of its last menu title.
+    titles_end: f32,
+    /// The right edge of its plate.
+    plate_end: f32,
+}
+
 impl App {
     /// The bars for this frame, as panels above the tree and the content. F10's menu bar is the top
     /// panel when the toolbar is up (the toolbar moves below it, D-147); with no toolbar it floats
@@ -145,19 +155,42 @@ impl App {
                 });
             });
         }
+        let mut float = None;
         if floating {
-            egui::Area::new(egui::Id::unique("menu_bar_floating"))
+            // T-306: as wide as its menus plus one 4 px step. A menu bar takes the width it is
+            // given, and an area gives egui's default 600 px; one that starts 1 px wide keeps its
+            // content's width from the first pass on.
+            let float_frame = bar_frame.inner_margin(egui::Margin {
+                left: 6,
+                right: 4,
+                top: 2,
+                bottom: 2,
+            });
+            let mut titles_end = 0.0;
+            let plate = egui::Area::new(egui::Id::unique("menu_bar_floating"))
                 .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, 0.0))
                 .order(egui::Order::Foreground)
+                .default_width(1.0)
                 .show(ctx, |ui| {
-                    bar_frame.show(ui, |ui| {
-                        egui::MenuBar::new().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
-                    });
-                });
+                    float_frame
+                        .show(ui, |ui| {
+                            egui::MenuBar::new().ui(ui, |ui| {
+                                self.menus(ui, fullscreen, &mut picked);
+                                titles_end = ui.cursor().min.x - ui.spacing().item_spacing.x;
+                            });
+                        })
+                        .response
+                        .rect
+                })
+                .inner;
+            float = Some(Float {
+                y: plate.min.y,
+                titles_end,
+                plate_end: plate.max.x,
+            });
         }
         if settled {
-            let float_y = floating.then_some(0.0);
-            self.log_chrome(ctx, menu_bar || floating, toolbar, float_y, &buttons);
+            self.log_chrome(ctx, menu_bar || floating, toolbar, float, &buttons);
         }
         if let Some(cmd) = picked {
             if self.verbose {
@@ -339,7 +372,7 @@ impl App {
         ctx: &egui::Context,
         menu_bar: bool,
         toolbar: bool,
-        float_y: Option<f32>,
+        float: Option<Float>,
         buttons: &[(Command, egui::Rect)],
     ) {
         let now = Shown {
@@ -353,8 +386,13 @@ impl App {
         self.chrome_logged = Some(now);
         let menus: Vec<&str> = Menu::ALL.iter().map(|m| m.label()).collect();
         let ppp = ctx.pixels_per_point();
-        if let Some(y) = float_y {
-            println!("blik: menu bar floats at y={}", (y * ppp).round());
+        if let Some(f) = float {
+            println!(
+                "blik: menu bar floats at y={}, its titles end at x={}, its plate at x={}",
+                (f.y * ppp).round(),
+                (f.titles_end * ppp).round(),
+                (f.plate_end * ppp).round()
+            );
         }
         println!(
             "blik: chrome {}: menu bar {}; toolbar {}",

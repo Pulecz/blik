@@ -244,8 +244,15 @@ def run(rig, kb):
               wait_for(lambda: "blik: status faded" in b.out[faded:], 8.0))
         since = len(b.out)
         key("F10", guard)
+        floats = re.compile(r"blik: menu bar floats at y=(\d+), its titles end at x=(\d+), its plate at x=(\d+)$")
+
+        def floating():
+            return next((m.groups() for line in b.out[since:] if (m := floats.match(line))), None)
+        got = wait_for(floating)
         check("in minimal F10's menu bar floats at the very top (y=0), moving nothing",
-              wait_for(lambda: "blik: menu bar floats at y=0" in b.out[since:]), str(b.out[since:][-4:]))
+              got is not None and got[0] == "0", str(b.out[since:][-4:]))
+        check("its plate ends 4 px after its last menu title, not egui's 600 px area (T-306)",
+              got is not None and int(got[2]) - int(got[1]) == 4, str(got))
         key("Escape", guard)
         wait_for(lambda: "blik: menu bar hidden" in b.out[since:])
         held = len(b.out)
