@@ -22,6 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-150** (2026-11-15, T-305, T-307, D-324) Test 0.6.107: `?` lists each key in a few
+  words with its config name dimmed after them, the keys in one column, a scroll bar at the
+  right; in the grid = makes the cells larger and - smaller (x1.25 a step), ctrl+wheel the
+  same around the picture under the pointer, and above 256 px cells the thumbnails are
+  sharper (a 512 px tier). The script copies ten CC0 photos ten times each into its own
+  folder and runs blik in its own config folders.
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.107-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h150.sh`: blik opens in the grid;
+     the script says what to do, then asks 3 y / n questions (about 2 minutes).
+  Report back: "h150 done" (the session reads h150.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
