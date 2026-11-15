@@ -429,7 +429,10 @@ T-320) = 0.6.108 TAGGED (H-151). The help box opens at its size, no longer growi
 (T-321), the tree's four row states as theme roles at 7:1 in high-contrast (T-320, D-325, journal
 0361) = 0.6.109 TAGGED (H-152). A tile's core that never drew hung in libmpv's pipewire audio start
 with no PipeWire server; its cores leave pipewire out of `ao` there (T-318, D-326, journal 0363) = 0.6.110 TAGGED
-(H-153). T-325, T-323, T-324, T-322 next.
+(H-153). `just test` reads a local RAW copy, 16 min -> 20 s (T-325, D-327, journal 0364); a core stuck
+inside libmpv no longer holds blik's quit, left behind after 2 s (T-323, D-328, journal 0365); the no-server
+audio hang placed: PipeWire's thread-loop race, fixed upstream (issue 5581, not in 1.6.11), and mpv's ao_sdl
+race behind D-326's list, openal and sdl out of it (T-324, D-329, journal 0366; H-155 the two posts). T-322 next.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

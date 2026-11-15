@@ -37,6 +37,33 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
+  facing, so your accounts post them. (a) PipeWire already fixed its part on master (issue 5581, commit
+  2aee8b43) but not on the 1.6 branch Arch ships: a comment asks for the backport. (b) mpv's sdl audio output
+  lets two players of one process start SDL audio at once and hang or crash (seen on mpv 0.41.0 and 0.42.0): a
+  new issue. Both texts are in the repo and name no blik. Each command puts one piece on the clipboard; run
+  them in a terminal in `~/playground/claude/image_viewer_organizator`.
+  1. `sh scripts/upstream-section.sh docs/upstream/pipewire-thread-loop-stop-hang.md 'Comment for issue 5581' plain | wl-copy`
+  2. In your browser open https://gitlab.freedesktop.org/pipewire/pipewire/-/work_items/5581, sign in, paste
+     into the comment box at the bottom, and press Comment.
+  3. Open https://github.com/mpv-player/mpv/issues/new?template=2_bug_report_linux.yml. For each box run its
+     command, then paste into the box (the file is docs/upstream/mpv-ao-sdl-init-race.md in each):
+     - Title: `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md Title | wl-copy`
+     - mpv Information:
+       `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md 'mpv Information' plain | wl-copy`
+     - Other Information (replace the box's template text):
+       `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md 'Other Information' plain | wl-copy`
+     - Reproduction Steps:
+       `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md 'Reproduction Steps' | wl-copy`
+     - Expected Behavior:
+       `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md 'Expected Behavior' | wl-copy`
+     - Actual Behavior:
+       `sh scripts/upstream-section.sh docs/upstream/mpv-ao-sdl-init-race.md 'Actual Behavior' | wl-copy`
+     - Log File: drag in `~/tmp/blik_test/h155/player-0.log`, `player-1.log` and `player-2.log` (libmpv
+       v0.42.0's logs of a hung round; checked: no user, host or path names).
+     - Sample Files: type `None needed: the program plays av://lavfi:sine=duration=5.`
+     - Tick both boxes (v0.42.0 was tested, the versions are given), then Create.
+  Report back: the mpv issue's URL, and "commented" for 5581.
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

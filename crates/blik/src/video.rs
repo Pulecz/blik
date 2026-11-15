@@ -472,16 +472,22 @@ fn hwdec_interop() -> &'static str {
     }
 }
 
-/// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire left out.
-/// A name this libmpv was built without is skipped: ao's list has no unknown-entry check
-/// (options/m_option.c), and a full list with no trailing comma brings no other driver back.
-const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,oss,jack,openal,sdl,sndio";
+/// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire, openal
+/// and sdl left out (D-329). With no PipeWire server every core walks the whole list, all at once
+/// when several start together: mpv's openal output allows one instance per process ("Not
+/// reentrant!"), and its sdl output checks `SDL_WasInit` before `SDL_InitSubSystem` with nothing
+/// locked between them (ao_sdl.c), so two cores entered SDL3's global PipeWire start together and
+/// one hung (1 of 200 three-core starts, with this list 0 of 1200). A name this libmpv was built
+/// without is skipped: ao's list has no unknown-entry check (options/m_option.c), and a full list
+/// with no trailing comma brings no other driver back.
+const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,oss,jack,sndio";
 
 /// T-318 (D-326): true when no PipeWire server answers where a client looks for one. libmpv's
-/// pipewire AO then fails to connect, and that failure's cleanup (mpv 0.41 ao_pipewire.c:
-/// `pw_context_destroy`, `pw_thread_loop_stop` / `_destroy`, `pw_deinit`) hung one core in about
-/// six when several cores of one blik started together (13 of 80 tile starts in bench_kit's rig,
-/// 0 of 40 with pipewire out of the list): the core never drew, and its close never returned. So
+/// pipewire AO then fails to connect and stops its thread loop right after starting it, and
+/// libpipewire 1.6's `pw_thread_loop_stop` can then wait forever on a loop thread asleep in its
+/// poll (PipeWire issue 5581, fixed on master by 2aee8b43, not in 1.6.11; T-324): that hung one
+/// core in about six when several cores of one blik started together (13 of 80 tile starts in
+/// bench_kit's rig, 0 of 40 with pipewire out of the list), the core never drew. So
 /// the cores leave pipewire out of their `ao` list there; an mpv.conf in blik's mpv folder still
 /// sets its own. Asked once per process: one connect to each socket, closed at once.
 fn pipewire_down() -> bool {
@@ -4158,12 +4164,11 @@ mod tests {
     fn the_audio_list_without_pipewire_keeps_mpvs_order_and_brings_nothing_back() {
         let names: Vec<&str> = AO_WITHOUT_PIPEWIRE.split(',').collect();
         assert!(!names.contains(&"pipewire"));
+        // D-329: one instance per process (openal), an unlocked global init (sdl)
+        assert!(!names.contains(&"openal") && !names.contains(&"sdl"));
         // no trailing comma: mpv would add the drivers not named, pipewire among them
         assert!(names.iter().all(|n| !n.is_empty()));
-        assert_eq!(
-            names,
-            ["pulse", "alsa", "oss", "jack", "openal", "sdl", "sndio"]
-        );
+        assert_eq!(names, ["pulse", "alsa", "oss", "jack", "sndio"]);
     }
 
     /// An `Answering` that sends what it was given on a channel, so a test can read it.
