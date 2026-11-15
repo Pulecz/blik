@@ -700,7 +700,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
         ui.label("j/k move   Enter = open   Esc = close");
         for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
             let color = match (exists, is_cursor) {
-                (false, _) => style::TREE_GONE,
+                (false, _) => color(app.palette.tree_gone),
                 (true, true) => color(app.palette.accent),
                 (true, false) => style::TREE_ROW,
             };
@@ -811,7 +811,7 @@ fn draw_row(
         let stroke = if tree_focused {
             color(app.palette.accent)
         } else {
-            style::TREE_CURSOR_IDLE
+            color(app.palette.tree_cursor_idle)
         };
         painter.rect_stroke(
             rect.shrink(0.5),
@@ -843,7 +843,7 @@ fn draw_row(
                 label.push_str(" [fs]");
             }
             let color = if *other_fs {
-                style::TREE_OTHER_FS
+                color(app.palette.tree_other_fs)
             } else {
                 style::TREE_ROW
             };
@@ -873,7 +873,7 @@ fn draw_row(
             rect.right() - 6.0,
             row.name.clone(),
             font,
-            style::TREE_UNREADABLE,
+            color(app.palette.tree_unreadable),
         ),
     }
 }

@@ -50,6 +50,28 @@ at 3440x1440 0.6.108's shot caught its box part-grown (top at y=257 in both "bef
 the fix's opens at the full height (top at y=147), read in
 `~/tmp/blik_test/t321-help/index.html`.
 
+## T-320, the tree's colours as theme roles
+- Four tree colours that were fixed in style.rs are palette roles now, named in every theme
+  file and settable in `[colors]`: `tree_other_fs` (a folder on another file system, marked
+  `[fs]`), `tree_unreadable` (the row an unreadable folder shows when opened), `tree_gone` (a
+  recent folder that no longer exists, in the `r` list) and `tree_cursor_idle` (the cursor's
+  frame while the tree is not focused). Dark and black keep the old values (130, c85a5a, 110
+  and 120 grey); high-contrast sets a0a0a0 for the greys and ff8080 for the unreadable row.
+- The high-contrast test measures the three words at 7:1 and the frame at 3:1 on the panel:
+  a0a0a0 is 8.0:1 and ff8080 8.6:1 on black.
+- ui-shots has two new shots. `tree-states` opens a system picture (Arch's logo under
+  /usr/share/pixmaps), so the tree expands only / -> usr -> share -> pixmaps, then goes to
+  the top, opens /root (unreadable) and gives the picture the focus: the `[fs]` rows, the
+  unreadable row and the idle frame in one shot. `recent-gone` seeds the recent list with a
+  folder that was never made and opens it with ctrl+r.
+- A user theme written for 0.6.108 is refused until it names the four keys (D-325: a theme
+  is complete or refused); the warning names the first missing key.
+
+Measured: with the four states drawn, dark's `tree-states` and `recent-gone` shots are
+pixel-equal to 0.6.108's at both sizes; high-contrast's change only in those rows, read side
+by side in `~/tmp/blik_test/t320-tree-high-contrast/index.html`. A first `tree-states`
+opened a picture under /home and listed the owner's own folders (POSTMORTEM 2026-11-15).
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **Immediate mode (egui):** the app does not keep a dialog object that is drawn when it
   changes; each frame it calls the code that says "a heading, a scroll area, these rows", and
@@ -59,11 +81,20 @@ the fix's opens at the full height (top at y=147), read in
 - **A sizing pass:** the first frame of a new egui area is laid out but not painted, to learn
   its size; it only helps when that pass already lays the content out at its final size.
 
+## GUI KB feedback
+- `make citations` in the KB reports 2 unresolved citations that are not blik's: unda's
+  `vendor/eframe/UNDA-PATCH.md` (lessons/egui.md:28, research/02-unda-gui.md:48) no longer
+  exists in unda.
+
 ## Key files walked
 - `crates/blik/src/main.rs` `show_help`: the help's lines built first, the key column measured
   (`Painter::layout_no_wrap`), the scroll area's `min_scrolled_height` and bar visibility, the
   per-frame `blik: help frame` line.
 - `scripts/chrome-test.py`: `help_held`, the three T-321 checks.
+- `crates/blik-core/src/config.rs`: `Palette`'s four tree roles, `COLOR_KEYS` (15), the test
+  `high_contrast_inks_reach_seven_to_one_on_their_plates`; `crates/blik-core/themes/*.toml`;
+  `crates/blik/src/tree.rs` (the four reads); `scripts/ui-shots.py` (`SYSTEM_PICTURE`,
+  `ROOT_ROW`, `tree-states`, `recent-gone`).
 - egui 0.37 `containers/area.rs` `content_ui` (`max_rect = state.rect()`),
   `containers/scroll_area.rs` (`min_scrolled_size`, the bar's room), `grid.rs` (the narrow
   first pass).
@@ -77,6 +108,11 @@ the fix's opens at the full height (top at y=147), read in
 - **Assumed:** the help's box size changes only with the mode, mpv's keys and the window's
   height. **Would break if:** a rebinding while the help is open changes the key column's
   width; the box then resizes once, as any change does.
+
+- **Assumed:** `/root` is unreadable and `/`'s mounts differ from it on the box that takes the
+  shots, and Arch's logo is under /usr/share/pixmaps. **Would break if:** another box (or a
+  user in root's group) shoots it: the shot then lacks a state, or is left out when the
+  picture is missing; the unit test still measures each value.
 
 ## How to verify
 - `just chrome-test`: the T-305 and T-321 checks (52 in all).

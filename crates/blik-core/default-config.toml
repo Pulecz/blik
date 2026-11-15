@@ -671,6 +671,9 @@ q = "quit"
 #   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
 #   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
 #   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
+#   tree_other_fs: a folder on another file system in the tree.   tree_unreadable: a folder the
+#     tree cannot read.   tree_gone: a recent folder that is gone (the r list).
+#   tree_cursor_idle: the tree cursor's frame while the tree is not focused.
 # [colors]
 # background = "#202024"
 # grid_background = "#16161a"
@@ -683,6 +686,10 @@ q = "quit"
 # faint_text = "#8c8c8c"
 # ok = "#80d080"
 # armed = "#f07040"
+# tree_other_fs = "#828282"
+# tree_unreadable = "#c85a5a"
+# tree_gone = "#6e6e6e"
+# tree_cursor_idle = "#787878"
 
 # Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
 #   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG

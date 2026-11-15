@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-15 - a tree shot listed the owner's home folders (short)
+- What failed: T-320's first `tree-states` shot opened a picture under ~ and took
+  the tree to `/`, so the tree expanded the owner's home and listed its folder names; the
+  session read the high-contrast shot at 1280x720 and saw them.
+- Caught by: the session, reading its own shot; the files (16, the scratchpad only) were
+  deleted by the owner after the session's own `rm` was denied.
+- Cause: a shot that shows the folders above its picture was planned without asking which
+  folders it would list.
+- Fix: (this commit) the shot opens a system picture (/usr/share/pixmaps), so the tree
+  expands / -> usr -> share -> pixmaps only; the reason sits in ui-shots beside it.
+- Lesson: before a shot or probe that lists folders, name the folders it will show; a
+  picture for such a shot lives outside /home.
+
 ## 2026-11-15 - the help box grew a line a frame after it opened (short)
 - What failed: `?` opened a box that grew 24 px a frame and crept up the screen until its
   scroll area met its cap (about 28 frames at 3440x1440), again with each mouse move.

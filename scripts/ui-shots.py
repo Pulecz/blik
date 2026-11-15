@@ -125,6 +125,11 @@ def make_media(d):
 
 
 MIN = '[ui]\nchrome = "minimal"\n'
+# T-320: a picture outside /home, for a shot whose tree shows the folders above it
+SYSTEM_PICTURE = Path("/usr/share/pixmaps/archlinux-logo.png")
+# /root's row in the tree under `/` (row 0): `/`'s folders in order, links to folders too
+_TOP = sorted(p.name for p in Path("/").iterdir() if p.is_dir() and not p.name.startswith("."))
+ROOT_ROW = _TOP.index("root") + 1 if "root" in _TOP else 0
 
 
 def shots(m):
@@ -148,6 +153,15 @@ def shots(m):
         ("grid-200", MIN, [first], ["Return", "equal"], "quiet"),
         ("grid-313", MIN, [first], ["Return", "equal", "equal", "equal"], "quiet"),
         ("tree", MIN, [first], ["t"], "quiet"),
+        # T-320: the tree's first rows, `/`'s folders (other file systems marked [fs]), /root expanded
+        # (its unreadable row), the cursor's frame idle (Tab gives the content the focus). The picture
+        # is a system one, so the tree expands only / -> usr -> share -> pixmaps: one under /home
+        # would list the owner's own folders (POSTMORTEM 2026-11-15)
+        *([("tree-states", MIN, [str(SYSTEM_PICTURE)],
+            ["t", "Home", *["Down"] * ROOT_ROW, "Right", "Tab"], "quiet")]
+          if SYSTEM_PICTURE.exists() and ROOT_ROW else []),
+        # T-320: the recent folders' list with a folder that is gone (seeded in take)
+        ("recent-gone", MIN, [first], ["ctrl+r"], "quiet"),
         ("compare", MIN, [first], ["d"], "quiet"),
         ("collage", MIN, [first], ["w"], "quiet"),
         ("filter", MIN, [first], ["ctrl+f"], "quiet"),
@@ -186,6 +200,11 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
     """One shot; returns None when taken, else the reason."""
     env = rig.env_for(f"blik-shot-{name}", fresh=True)
     drv = rig.driver_env()
+    if name == "recent-gone":
+        # a recent folder that is gone: never made; the opened folder goes in front of it
+        state = Path(env["XDG_STATE_HOME"]) / "blik"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "recent.toml").write_text(f'dirs = ["{SCRATCH / "a-recent-folder-that-is-gone"}"]\n')
     args = list(argv)
     if cfg is not None:
         if THEME:

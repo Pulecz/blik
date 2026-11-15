@@ -288,6 +288,14 @@ pub struct Palette {
     pub ok: [u8; 3],
     /// The CULL ARMED badge: the 1-9 keys move files (T-309).
     pub armed: [u8; 3],
+    /// The tree: a folder on another file system (T-320).
+    pub tree_other_fs: [u8; 3],
+    /// The tree: a folder that cannot be read (T-320).
+    pub tree_unreadable: [u8; 3],
+    /// The recent folders' list: a folder that is gone (T-320).
+    pub tree_gone: [u8; 3],
+    /// The tree: the cursor's frame while the tree is not focused (T-320).
+    pub tree_cursor_idle: [u8; 3],
 }
 
 impl Default for Palette {
@@ -304,13 +312,17 @@ impl Default for Palette {
             faint_text: [0x8c, 0x8c, 0x8c],
             ok: [0x80, 0xd0, 0x80],
             armed: [0xf0, 0x70, 0x40],
+            tree_other_fs: [0x82, 0x82, 0x82],
+            tree_unreadable: [0xc8, 0x5a, 0x5a],
+            tree_gone: [0x6e, 0x6e, 0x6e],
+            tree_cursor_idle: [0x78, 0x78, 0x78],
         }
     }
 }
 
 /// Each palette role's `[colors]` key, in the struct's order (T-309; a theme file names the same keys,
 /// T-310).
-pub const COLOR_KEYS: [&str; 11] = [
+pub const COLOR_KEYS: [&str; 15] = [
     "background",
     "grid_background",
     "panel_background",
@@ -322,6 +334,10 @@ pub const COLOR_KEYS: [&str; 11] = [
     "faint_text",
     "ok",
     "armed",
+    "tree_other_fs",
+    "tree_unreadable",
+    "tree_gone",
+    "tree_cursor_idle",
 ];
 
 impl Palette {
@@ -339,6 +355,10 @@ impl Palette {
             "faint_text" => &mut self.faint_text,
             "ok" => &mut self.ok,
             "armed" => &mut self.armed,
+            "tree_other_fs" => &mut self.tree_other_fs,
+            "tree_unreadable" => &mut self.tree_unreadable,
+            "tree_gone" => &mut self.tree_gone,
+            "tree_cursor_idle" => &mut self.tree_cursor_idle,
             _ => return None,
         })
     }
@@ -3296,6 +3316,17 @@ mod tests {
         let weak = p.faint_text.map(|c| (f64::from(c) * 0.6).round() as u8);
         let r = contrast(weak, p.panel_background);
         assert!(r >= 7.0, "weak text on the panel: {r:.2}:1");
+        // the tree's row states on its panel (and the recent folders' list on the dialog's), T-320:
+        // words at 7:1, the idle cursor's frame (no text) at 3:1
+        for (role, ink, bar) in [
+            ("tree_other_fs", p.tree_other_fs, 7.0),
+            ("tree_unreadable", p.tree_unreadable, 7.0),
+            ("tree_gone", p.tree_gone, 7.0),
+            ("tree_cursor_idle", p.tree_cursor_idle, 3.0),
+        ] {
+            let r = contrast(ink, p.panel_background);
+            assert!(r >= bar, "{role} on the panel: {r:.2}:1 (bar {bar}:1)");
+        }
     }
 
     #[test]

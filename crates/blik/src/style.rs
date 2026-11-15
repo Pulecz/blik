@@ -135,18 +135,10 @@ pub const TILE_INK: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);
 pub const TREE_ROW: Color32 = Color32::from_gray(220);
 /// A folder's caret.
 pub const TREE_CARET: Color32 = Color32::from_gray(150);
-/// A folder on another file system.
-pub const TREE_OTHER_FS: Color32 = Color32::from_gray(130);
-/// The cursor's frame while the tree is not focused.
-pub const TREE_CURSOR_IDLE: Color32 = Color32::from_gray(120);
-/// A recent folder that is gone.
-pub const TREE_GONE: Color32 = Color32::from_gray(110);
 /// The row under the pointer.
 pub const TREE_HOVER: Color32 = Color32::from_gray(45);
 /// The row a drag would drop on.
 pub const TREE_DROP: Color32 = Color32::from_rgb(0x28, 0x5a, 0x32);
-/// A folder that cannot be read.
-pub const TREE_UNREADABLE: Color32 = Color32::from_rgb(0xc8, 0x5a, 0x5a);
 
 // --- the first-run question's window sketches ---
 
