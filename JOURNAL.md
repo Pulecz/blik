@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0363 | 2026-11-15 | A tile's core that never drew: libmpv's pipewire audio start with no PipeWire server (T-318, D-326); T-323 .. T-325 opened | (this) | D-326 |
 | 0362 | 2026-11-15 | B-71 filed: libmpv's OSC script 2.3 % in blik on laptop's screen again (T-201), T-322 opened | (this) | - |
 | 0361 | 2026-11-15 | The help at its size from its first frame (T-321) and the tree's colours as theme roles (T-320), D-325 | (this) | D-325, D-324 |
 | 0360 | 2026-11-15 | The palette and type scale named (D-324): style.rs holds every size, alpha and fixed colour, the palette grows text / dim_text / ok / armed, a test fails on a colour or size typed elsewhere, the ui-shots set pixel-equal (T-309 part 1); the sizes collapsed to 11 / 13 / 18 and every plate to alpha 235, read side by side (part 2); `[ui] theme` dark / black / high-contrast or a user's file, `[colors]` over it, egui's panels from the palette (T-310, T-320 opened) | fa2a4e7, d6a2176, (this) | D-324, D-150 |

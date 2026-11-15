@@ -471,6 +471,65 @@ fn hwdec_interop() -> &'static str {
     }
 }
 
+/// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire left out.
+/// A name this libmpv was built without is skipped: ao's list has no unknown-entry check
+/// (options/m_option.c), and a full list with no trailing comma brings no other driver back.
+const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,oss,jack,openal,sdl,sndio";
+
+/// T-318 (D-326): true when no PipeWire server answers where a client looks for one. libmpv's
+/// pipewire AO then fails to connect, and that failure's cleanup (mpv 0.41 ao_pipewire.c:
+/// `pw_context_destroy`, `pw_thread_loop_stop` / `_destroy`, `pw_deinit`) hung one core in about
+/// six when several cores of one blik started together (13 of 80 tile starts in bench_kit's rig,
+/// 0 of 40 with pipewire out of the list): the core never drew, and its close never returned. So
+/// the cores leave pipewire out of their `ao` list there; an mpv.conf in blik's mpv folder still
+/// sets its own. Asked once per process: one connect to each socket, closed at once.
+fn pipewire_down() -> bool {
+    static DOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DOWN
+        .get_or_init(|| pipewire_sockets(|k| std::env::var_os(k)).is_some_and(|s| !any_answers(&s)))
+}
+
+/// Whether a server accepts a connection on one of `socks` (the connection is closed at once).
+fn any_answers(socks: &[PathBuf]) -> bool {
+    socks
+        .iter()
+        .any(|p| std::os::unix::net::UnixStream::connect(p).is_ok())
+}
+
+/// The sockets a PipeWire client tries, in its order (pipewire 1.6 local-socket.c): the name is
+/// PIPEWIRE_REMOTE, or `pipewire-0` when it is unset or empty; a name from `/` is the path itself;
+/// else the first of PIPEWIRE_RUNTIME_DIR, XDG_RUNTIME_DIR and USERPROFILE that is set (an empty
+/// one counts, as getenv's), then /run/pipewire. None for an abstract name (`@...`) or a JSON list
+/// (`[...]`): blik cannot tell those, and leaves mpv's list alone.
+fn pipewire_sockets(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<Vec<PathBuf>> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStrExt;
+    let name = env("PIPEWIRE_REMOTE")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from("pipewire-0"));
+    match name.as_bytes().first() {
+        Some(b'/') => return Some(vec![PathBuf::from(name)]),
+        Some(b'@' | b'[') => return None,
+        _ => {}
+    }
+    let join = |dir: OsString| {
+        // pipewire's "%s/%s": an empty dir gives "/NAME"
+        let mut p = dir;
+        p.push("/");
+        p.push(&name);
+        PathBuf::from(p)
+    };
+    let mut socks = Vec::new();
+    if let Some(dir) = ["PIPEWIRE_RUNTIME_DIR", "XDG_RUNTIME_DIR", "USERPROFILE"]
+        .iter()
+        .find_map(|k| env(k))
+    {
+        socks.push(join(dir));
+    }
+    socks.push(join(OsString::from("/run/pipewire")));
+    Some(socks)
+}
+
 /// What eframe hands over at start that the core needs later, when the first video comes. Clone: a
 /// view tile's core starts on the window's (T-208).
 #[derive(Clone)]
@@ -1315,6 +1374,13 @@ impl Video {
             ("osc", "yes"),
             ("input-default-bindings", "yes"),
         ];
+        // T-318 (D-326): before the config, so an mpv.conf's own `ao` wins
+        let ao = if pipewire_down() {
+            opts.push(("ao", AO_WITHOUT_PIPEWIRE));
+            AO_WITHOUT_PIPEWIRE
+        } else {
+            "mpv's"
+        };
         if let Some(d) = dir_s.as_deref() {
             opts.push(("config-dir", d));
             opts.push(("config", "yes"));
@@ -1682,8 +1748,8 @@ impl Video {
         if verbose {
             // T-264: libmpv's log counts from the process's first mpv_create, `create_ms` here
             println!(
-                "blik: video core up (config {}, hwdec interop {interop}) create_ms={t_create} \
-                 unix_ms={}",
+                "blik: video core up (config {}, hwdec interop {interop}, ao {ao}) \
+                 create_ms={t_create} unix_ms={}",
                 dir_s.as_deref().unwrap_or("none"),
                 crate::unix_ms_now()
             );
@@ -3831,6 +3897,103 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A PipeWire environment from a list of (name, value); every other name is unset.
+    fn pw_env(
+        vars: &'static [(&'static str, &'static str)],
+    ) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+        move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| (*v).into())
+    }
+
+    #[test]
+    fn pipewire_sockets_follow_the_clients_own_order() {
+        let p = |s: &str| PathBuf::from(s);
+        // the default name in XDG_RUNTIME_DIR, then the system dir
+        assert_eq!(
+            pipewire_sockets(pw_env(&[("XDG_RUNTIME_DIR", "/run/user/7")])),
+            Some(vec![
+                p("/run/user/7/pipewire-0"),
+                p("/run/pipewire/pipewire-0")
+            ])
+        );
+        // PIPEWIRE_RUNTIME_DIR first; an empty PIPEWIRE_REMOTE is the default name
+        assert_eq!(
+            pipewire_sockets(pw_env(&[
+                ("PIPEWIRE_REMOTE", ""),
+                ("PIPEWIRE_RUNTIME_DIR", "/pw"),
+                ("XDG_RUNTIME_DIR", "/run/user/7"),
+            ])),
+            Some(vec![p("/pw/pipewire-0"), p("/run/pipewire/pipewire-0")])
+        );
+        // a set but empty dir counts, as getenv's: "%s/%s" gives "/NAME"
+        assert_eq!(
+            pipewire_sockets(pw_env(&[
+                ("PIPEWIRE_RUNTIME_DIR", ""),
+                ("XDG_RUNTIME_DIR", "/x")
+            ])),
+            Some(vec![p("/pipewire-0"), p("/run/pipewire/pipewire-0")])
+        );
+        // USERPROFILE last; no dir at all: the system dir alone
+        assert_eq!(
+            pipewire_sockets(pw_env(&[
+                ("USERPROFILE", "/u"),
+                ("PIPEWIRE_REMOTE", "other")
+            ])),
+            Some(vec![p("/u/other"), p("/run/pipewire/other")])
+        );
+        assert_eq!(
+            pipewire_sockets(pw_env(&[])),
+            Some(vec![p("/run/pipewire/pipewire-0")])
+        );
+        // a path is itself; an abstract name or a JSON list: blik cannot tell
+        assert_eq!(
+            pipewire_sockets(pw_env(&[
+                ("PIPEWIRE_REMOTE", "/s/pw"),
+                ("XDG_RUNTIME_DIR", "/x")
+            ])),
+            Some(vec![p("/s/pw")])
+        );
+        assert_eq!(
+            pipewire_sockets(pw_env(&[("PIPEWIRE_REMOTE", "@pw")])),
+            None
+        );
+        assert_eq!(
+            pipewire_sockets(pw_env(&[("PIPEWIRE_REMOTE", "[\"a\", \"b\"]")])),
+            None
+        );
+    }
+
+    #[test]
+    fn a_socket_answers_only_while_a_server_listens_on_it() {
+        let dir = std::env::temp_dir().join(format!("blik-t318-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("pipewire-0");
+        if sock.exists() {
+            // an earlier run of this test that panicked midway
+            std::fs::remove_file(&sock).unwrap();
+        }
+        let absent = vec![dir.join("none"), sock.clone()];
+        assert!(!any_answers(&absent), "no socket file: no server");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        assert!(any_answers(&absent), "a listening socket answers");
+        drop(listener);
+        // the file stays after its server is gone (a crashed server's): it no longer answers
+        assert!(sock.exists());
+        assert!(!any_answers(&absent), "a stale socket file: no server");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_audio_list_without_pipewire_keeps_mpvs_order_and_brings_nothing_back() {
+        let names: Vec<&str> = AO_WITHOUT_PIPEWIRE.split(',').collect();
+        assert!(!names.contains(&"pipewire"));
+        // no trailing comma: mpv would add the drivers not named, pipewire among them
+        assert!(names.iter().all(|n| !n.is_empty()));
+        assert_eq!(
+            names,
+            ["pulse", "alsa", "oss", "jack", "openal", "sdl", "sndio"]
+        );
+    }
 
     /// An `Answering` that sends what it was given on a channel, so a test can read it.
     #[cfg(feature = "ipc")]

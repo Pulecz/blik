@@ -1793,6 +1793,12 @@ def tile_lines(b, pattern):
     return [x for x in b.out if re.match(pattern, x)]
 
 
+def tiles_drawn(b):
+    """The tiles that drew their first video frame (`blik: tile N first video frame`; T-318: a core hung in
+    libmpv's pipewire audio start drew none and its cell stayed black)."""
+    return sorted({int(m.group(1)) for x in b.out if (m := re.match(r"blik: tile (\d+) first video frame$", x))})
+
+
 def tile_clips():
     """The 8 tile clips (h264, hevc, av1 1080p60 in turn, hard links) in a fresh SCRATCH/tiles."""
     folder = SCRATCH / "tiles"
@@ -1838,6 +1844,8 @@ def tiles_part(rig, kb, ptr):
         ups = tile_lines(b, r"blik: tile \d+ up")
         check("--tiles with 8 videos opens 6 tiles", up and len(ups) == 6
               and b.lines("blik: tiles open 6 for 8 files"), ups)
+        check("every tile draws its first video frame (T-318)",
+              wait_for(lambda: len(tiles_drawn(b)) == 6, 15), tiles_drawn(b))
         files = [int(re.search(r"up, (\d+) files", x).group(1)) for x in ups]
         check("the 8 files are dealt as a media library organizer deals: tiles 1 and 2 hold 2, tiles 3-6 hold 1",
               files == [2, 2, 1, 1, 1, 1], files)
@@ -5938,6 +5946,8 @@ def clipscreens_part(rig, kb):
         check("clipscreens: --clip-screens opens screen 1 of 3 as 3 tiles in best, the reference REF",
               opened and tile_layout(b) == "best" and labels(n0) == ["REF  source", "CRF 22  41 MB", "CRF 28  19 MB"],
               (tile_layout(b), labels(n0), b.out[-3:]))
+        check("clipscreens: every tile of screen 1 draws its first video frame (T-318)",
+              wait_for(lambda: len(tiles_drawn(b)) == 3, 15), tiles_drawn(b))
         def lit(seen):
             return len(seen) == 3 and all(bg and ink >= 8 for bg, ink in seen)
         seen = [[]]  # the last read, kept for the check (a lambda's own := would bind inside it)
