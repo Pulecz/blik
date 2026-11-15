@@ -856,6 +856,8 @@ struct App {
     sheet_theme: blik_core::sheet::Theme,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
     help: Option<Mode>,
+    /// `--verbose`: the help's layout line said for this opening (T-305).
+    help_said: bool,
     /// shift+alt+s: the typed shrink size prompt while it is up (T-042).
     shrink_prompt: Option<ShrinkPrompt>,
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
@@ -1530,6 +1532,7 @@ impl App {
             sheet_theme: loaded.sheet.resolve(None, None, None),
             shrink_prompt: None,
             help: None,
+            help_said: false,
             quit_confirmed: false,
             chrome: ui_chrome,
             menu_bar_shown: false,
@@ -5641,69 +5644,96 @@ impl App {
     /// (its config name, then its keys), in sections; scrolls when taller than the window.
     fn show_help(&mut self, ctx: &egui::Context) {
         let Some(mode) = self.help else {
+            self.help_said = false;
             return;
         };
         let rows = self.keymap.bindings(mode);
         let max_h = ctx.content_rect().height() * 0.75;
+        // each key cell's left edge, to say that one grid keeps one key column (T-305)
+        let mut key_x: Vec<f32> = Vec::new();
+        let mut shown = 0usize;
+        let mut scrolls = false;
+        // the modal's first frame only measures (egui's sizing pass); its places are not the shown ones
+        let mut sizing = false;
         let modal = egui::Modal::new(self.ui_id("key_help")).show(ctx, |ui| {
+            sizing = ui.is_sizing_pass();
             ui.heading(format!(
                 "Keys - {} (config: [keys.{}])",
                 mode.name(),
                 mode.name()
             ));
-            egui::ScrollArea::vertical()
+            // a scroll bar that shows before the pointer moves (egui's default floats, unseen)
+            ui.style_mut().spacing.scroll = egui::style::ScrollStyle::thin();
+            let weak = ui.visuals().weak_text_color();
+            let out = egui::ScrollArea::vertical()
                 .max_height(max_h)
                 .show(ui, |ui| {
-                    for group in Command::GROUPS {
-                        let mut cmds: Vec<(Command, Vec<&str>)> = Vec::new();
-                        for (chord, cmd) in rows.iter().filter(|(_, c)| c.group() == group) {
-                            match cmds.last_mut() {
-                                Some((c, keys)) if c == cmd => keys.push(chord),
-                                _ => cmds.push((*cmd, vec![chord.as_str()])),
+                    // one grid for every group, so the key column lines up from group to group
+                    egui::Grid::new("help").num_columns(2).show(ui, |ui| {
+                        let mut row = |ui: &mut egui::Ui, keys: &str, what: &str, id: &str| {
+                            key_x.push(ui.monospace(keys).rect.min.x);
+                            ui.horizontal(|ui| {
+                                ui.label(what);
+                                if !id.is_empty() {
+                                    ui.label(egui::RichText::new(id).monospace().color(weak));
+                                }
+                            });
+                            ui.end_row();
+                            shown += 1;
+                        };
+                        for group in Command::GROUPS {
+                            let mut cmds: Vec<(Command, Vec<&str>)> = Vec::new();
+                            for (chord, cmd) in rows.iter().filter(|(_, c)| c.group() == group) {
+                                match cmds.last_mut() {
+                                    Some((c, keys)) if c == cmd => keys.push(chord),
+                                    _ => cmds.push((*cmd, vec![chord.as_str()])),
+                                }
+                            }
+                            if cmds.is_empty() {
+                                continue;
+                            }
+                            ui.strong(group);
+                            ui.end_row();
+                            for (cmd, keys) in cmds {
+                                row(ui, &keys.join("  "), &cmd.phrase(), cmd.name());
                             }
                         }
-                        if cmds.is_empty() {
-                            continue;
+                        #[cfg(feature = "video")]
+                        if self.help_video {
+                            // D-245: the keys a video hands to mpv, after blik's own
+                            ui.strong("on a video, mpv's keys (its defaults and input.conf)");
+                            ui.end_row();
+                            for (keys, what) in self.keymap.mpv_video_keys(self.cull_armed) {
+                                row(ui, &keys.join("  "), what, "");
+                            }
+                            for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
+                                row(ui, what_in, what, "");
+                            }
                         }
-                        ui.add_space(6.0);
-                        ui.strong(group);
-                        egui::Grid::new(("help", group))
-                            .num_columns(2)
-                            .show(ui, |ui| {
-                                for (cmd, keys) in cmds {
-                                    ui.monospace(cmd.name());
-                                    ui.monospace(keys.join("  "));
-                                    ui.end_row();
-                                }
-                            });
-                    }
-                    #[cfg(feature = "video")]
-                    if self.help_video {
-                        // D-245: the keys a video hands to mpv, after blik's own
-                        ui.add_space(6.0);
-                        ui.strong("on a video, mpv's keys (its defaults and input.conf)");
-                        egui::Grid::new(("help", "mpv"))
-                            .num_columns(2)
-                            .show(ui, |ui| {
-                                let keys = self.keymap.mpv_video_keys(self.cull_armed);
-                                for (keys, what) in keys {
-                                    ui.monospace(what);
-                                    ui.monospace(keys.join("  "));
-                                    ui.end_row();
-                                }
-                                for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
-                                    ui.monospace(what);
-                                    ui.monospace(what_in);
-                                    ui.end_row();
-                                }
-                            });
-                    }
+                    });
                 });
+            scrolls = out.content_size.y > out.inner_rect.height() + 0.5;
             ui.add_space(6.0);
             ui.label(
                 "Esc or ? closes. Rebind any of these in the config file (blik init writes it).",
             );
         });
+        if self.verbose && !self.help_said && !sizing && !ctx.will_discard() && !key_x.is_empty() {
+            let ppp = ctx.pixels_per_point();
+            let (lo, hi) = key_x
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+            let at = if (hi - lo).abs() < 0.5 {
+                format!("x={}", (lo * ppp).round())
+            } else {
+                format!("x={}..{}", (lo * ppp).round(), (hi * ppp).round())
+            };
+            println!(
+                "blik: help {shown} rows, key column at {at}, scroll bar {}",
+                if scrolls { "shown" } else { "none" }
+            );
+            self.help_said = true;
+        }
         if modal.should_close() {
             self.help = None;
         }

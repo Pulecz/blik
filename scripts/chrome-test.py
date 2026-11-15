@@ -386,6 +386,21 @@ def run(rig, kb):
                 pointer.close()
         stop(b, started)
 
+        # ---- T-305: `?` in words, one key column for every group, a scroll bar seen at 1280x720 ----
+        b = start(env, "--config", config("help", '[ui]\nchrome = "minimal"\n'), str(pics))
+        help_re = re.compile(r"blik: help (\d+) rows, key column at x=(\d+(?:\.\.\d+)?), scroll bar (shown|none)$")
+
+        def help_line():
+            return next((m.groups() for line in b.out if (m := help_re.match(line))), None)
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out))
+        wait_for(focus)
+        key("shift+slash", focus)
+        got = wait_for(help_line)
+        check("?: the help in one grid, its key column at one x, the scroll bar shown (T-305)",
+              bool(got) and int(got[0]) >= 1 and ".." not in got[1] and got[2] == "shown",
+              f"{got} {b.out[-3:]}")
+        stop(b, started)
+
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"
         if exact.exists():

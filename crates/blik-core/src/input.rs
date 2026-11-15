@@ -548,6 +548,159 @@ impl Command {
         }
     }
 
+    /// The help overlay's words for this command (T-305, D-324): a short phrase, its config id dimmed
+    /// after it. No wildcard: a new command must say what it does here or the build fails.
+    pub fn phrase(self) -> String {
+        use Command::*;
+        let s = match self {
+            Next => "next picture",
+            Prev => "previous picture",
+            First => "first picture",
+            Last => "last picture",
+            ScrollPageDown => "a screen down in a strip, else next",
+            ScrollPageUp => "a screen up in a strip, else previous",
+            ScrollTop => "a strip's top, else first",
+            ScrollBottom => "a strip's bottom, else last",
+            GridUp => "grid: a row up",
+            GridDown => "grid: a row down",
+            GridPageUp => "grid: a page up",
+            GridPageDown => "grid: a page down",
+            PanLeft => "pan left",
+            PanRight => "pan right",
+            PanUp => "pan up",
+            PanDown => "pan down",
+            ZoomIn => "zoom in",
+            ZoomOut => "zoom out",
+            Fit => "fit the window (reset the view)",
+            ScaleFit => "scale: fit",
+            ScaleFill => "scale: fill",
+            ScaleActual => "scale: 100 %",
+            ScaleWidth => "scale: the width",
+            ScaleHeight => "scale: the height",
+            ScaleCycleNext => "next scale mode",
+            ScaleCyclePrev => "previous scale mode",
+            RotateCW => "turn the view right",
+            RotateCCW => "turn the view left",
+            TogglePlay => "play / pause",
+            FramePrev => "a frame back",
+            FrameNext => "a frame forward",
+            ToggleInfo => "info: short, full, off",
+            VideoStats => "mpv's stats page on / off",
+            LutNext => "next LUT preview",
+            PeakingToggle => "focus peaking on / off",
+            ToggleSlideshow => "slideshow on / off",
+            ToggleGrid => "grid on / off",
+            ToggleFilter => "smoothing: auto, sharp, smooth",
+            ToggleFullscreen => "fullscreen on / off",
+            FullscreenOff => "leave fullscreen",
+            SlideshowSlower => "slideshow slower",
+            SlideshowFaster => "slideshow faster",
+            SlideshowShuffle => "slideshow: in order / shuffled",
+            SetChrome(c) => match c {
+                crate::chrome::Chrome::Minimal => "chrome: minimal",
+                crate::chrome::Chrome::Menus => "chrome: menus",
+                crate::chrome::Chrome::Toolbar => "chrome: toolbar",
+                crate::chrome::Chrome::Full => "chrome: full",
+            },
+            MenuBar => "menu bar on / off",
+            SpreadToggle => "two-page spreads on / off",
+            SpreadShift => "shift the spreads' pairing",
+            ReadingOrder => "right to left / left to right",
+            SortNext => "order: list, sharpest, colour",
+            FilterNext => "filter: all, rated, labelled, no screenshots",
+            CompareToggle => "compare on / off",
+            CompareSwap => "swap the panes",
+            ComparePromote => "the shown one becomes the reference",
+            CompareBlink => "hold: the reference in its place",
+            CompareFlip => "side by side / stacked",
+            CompareLink => "link the panes' zoom on / off",
+            CompareLinkMode => "link: same region / same scale",
+            CollageToggle => "collage on / off",
+            CollageLayout => "next layout",
+            CollageMore => "one picture more",
+            CollageFewer => "one picture fewer",
+            CollageLeft => "cursor left",
+            CollageRight => "cursor right",
+            CollageUp => "cursor up",
+            CollageDown => "cursor down",
+            CollagePageNext => "next page",
+            CollagePagePrev => "previous page",
+            CollageSlideshowMode => "slideshow: pages / rolling",
+            CollageOpen => "the picture full size, and back",
+            TilesToggle => "video tiles on / off",
+            TileNext => "focus the next tile",
+            TilePrev => "focus the previous tile",
+            TileLeft => "focus the tile on the left",
+            TileRight => "focus the tile on the right",
+            TileUp => "focus the tile above",
+            TileDown => "focus the tile below",
+            TileFill => "the tile fills the window, and back",
+            TileClose => "close the tile",
+            TilesLayout => "next layout",
+            TileBig => "the tile takes the big place",
+            TileMoveLeft => "move the tile left",
+            TileMoveRight => "move the tile right",
+            TileMoveUp => "move the tile up",
+            TileMoveDown => "move the tile down",
+            TileGrow => "the tile larger",
+            TileShrink => "the tile smaller",
+            ClipScreenNext => "next clip screen",
+            ClipScreenPrev => "previous clip screen",
+            ClipPick => "pick this screen",
+            ClipPickSame => "no visible difference",
+            Trash => "to the trash",
+            DeletePermanent => "delete for good (no undo)",
+            MarkToggle => "mark on / off",
+            MarkClear => "clear the marks",
+            MarkBelow => "mark the less sharp ones",
+            MarkDupesKeepSharpest => "mark near duplicates but the sharpest",
+            RenameMarked => "rename",
+            ToggleCullArm => "arm / disarm the digit keys",
+            MoveToTarget(n) => return format!("move to target {n}"),
+            CopyToTarget(n) => return format!("copy to target {n}"),
+            Undo => "undo",
+            Redo => "redo",
+            WriteRotateCW => "turn the file right",
+            WriteRotateCCW => "turn the file left",
+            WriteFlipHorizontal => "flip the file left to right",
+            WriteFlipVertical => "flip the file upside down",
+            Crop => "crop the file",
+            Shrink => "smaller copies",
+            ShrinkPrompt => "smaller copies, a typed size",
+            Convert => "copies in another format",
+            VideoTools => "video tools: cut, frames",
+            CopyImage => "copy the picture",
+            CopyPath => "copy its path",
+            SaveCopy => "save a copy as...",
+            OpenWithMenu => "open with...",
+            OpenWith(n) => return format!("open with entry {n}"),
+            ToggleTree => "folder tree on / off",
+            TreeHop => "focus: tree / content",
+            TreeUp => "tree: up",
+            TreeDown => "tree: down",
+            TreePageUp => "tree: a page up",
+            TreePageDown => "tree: a page down",
+            TreeHome => "tree: top",
+            TreeEnd => "tree: bottom",
+            TreeExpand => "open the folder's branch",
+            TreeCollapse => "close the folder's branch",
+            TreeToggleExpand => "open / close the branch",
+            TreeOpen => "load the folder",
+            TreeOpenRecursive => "load the folder with its subfolders",
+            SetTarget(n) => return format!("set target {n} to this folder"),
+            TreeNewFolder => "new folder",
+            TreeToggleHidden => "hidden folders on / off",
+            TreeToggleCounts => "picture counts on / off",
+            Recent => "recent folders",
+            OpenFile => "open a file...",
+            OpenFolder => "open a folder...",
+            LeaveBook => "back out of the comic book",
+            Help => "this help",
+            Quit => "quit",
+        };
+        s.to_string()
+    }
+
     /// The help overlay's sections, in display order.
     pub const GROUPS: [&'static str; 11] = [
         "navigate",
@@ -2341,6 +2494,61 @@ mod tests {
         let mut mpv = Keymap::defaults();
         assert_eq!(mpv.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
         assert_eq!(mpv.lookup(Mode::Video, &w), Some(Command::CollageToggle));
+    }
+
+    /// Every command the config can name (the parser's own arms, read from this file, and the slot names),
+    /// so a test sees each one without a hand-kept list.
+    fn every_command() -> Vec<Command> {
+        let src = include_str!("input.rs");
+        let (_, parser) = src
+            .split_once("impl FromStr for Command")
+            .expect("the parser");
+        let (parser, _) = parser.split_once("\n}\n").expect("its end");
+        let mut names: Vec<&str> = parser
+            .split('"')
+            .collect::<Vec<_>>()
+            .windows(2)
+            .filter(|w| w[1].trim_start().starts_with("=> Command::"))
+            .map(|w| w[0])
+            .collect();
+        for set in [&MOVE_NAMES, &COPY_NAMES, &SET_NAMES, &OPEN_WITH_NAMES] {
+            names.extend(set.iter().copied());
+        }
+        names
+            .iter()
+            .map(|n| n.parse().unwrap_or_else(|e| panic!("{n}: {e}")))
+            .collect()
+    }
+
+    #[test]
+    fn every_command_has_its_own_phrase_in_its_group() {
+        let all = every_command();
+        assert!(
+            all.len() >= 139,
+            "{} commands read from the parser",
+            all.len()
+        );
+        let mut seen: std::collections::HashMap<(&str, String), Command> =
+            std::collections::HashMap::new();
+        for c in all {
+            let p = c.phrase();
+            assert!(!p.trim().is_empty(), "{} has no phrase", c.name());
+            assert!(
+                p.is_ascii() && p.len() <= 48,
+                "{}: {p:?} (ASCII, at most 48 bytes)",
+                c.name()
+            );
+            if let Some(other) = seen.insert((c.group(), p.clone()), c) {
+                assert_eq!(
+                    other,
+                    c,
+                    "{} and {} share {p:?} in {}",
+                    other.name(),
+                    c.name(),
+                    c.group()
+                );
+            }
+        }
     }
 
     #[test]
