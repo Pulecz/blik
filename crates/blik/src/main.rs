@@ -7152,7 +7152,7 @@ impl App {
                         sel.left_top() - egui::vec2(0.0, 8.0),
                         egui::Align2::LEFT_BOTTOM,
                         format!("{}x{}", r.w, r.h),
-                        style::prop(style::LABEL),
+                        style::prop(style::BODY),
                         accent,
                     );
                 }
@@ -7533,14 +7533,14 @@ impl App {
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
-                style::mono(style::LABEL),
+                style::mono(style::BODY),
                 style::SHADOW,
             );
             painter.text(
                 at,
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
-                style::mono(style::LABEL),
+                style::mono(style::BODY),
                 color(self.palette.armed),
             );
         }

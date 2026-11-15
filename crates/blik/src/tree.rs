@@ -414,7 +414,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         header.left_top() + egui::vec2(4.0, ROW_H * 1.5),
         egui::Align2::LEFT_CENTER,
         targets_summary(&app.targets),
-        style::prop(style::CAPTION),
+        style::prop(style::SMALL),
         color(app.palette.mark),
     );
     ui.separator();
@@ -669,7 +669,7 @@ pub fn draw_drag_ghost(ctx: &egui::Context) {
     ));
     let text = format!("{n} image{}", if n == 1 { "" } else { "s" });
     let anchor = pos + egui::vec2(14.0, 14.0);
-    let galley = painter.layout_no_wrap(text, style::prop(style::LABEL), egui::Color32::WHITE);
+    let galley = painter.layout_no_wrap(text, style::prop(style::BODY), egui::Color32::WHITE);
     let rect = egui::Rect::from_min_size(anchor, galley.size() + egui::vec2(12.0, 6.0));
     painter.rect_filled(rect, 4.0, style::DRAG_PLATE);
     painter.galley(anchor + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);

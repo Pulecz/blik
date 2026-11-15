@@ -1,7 +1,7 @@
 # 0360 - The palette and type scale named, then themes (T-309, T-310), 0.6.108
 
 - **Date:** 2026-11-15
-- **Commits:** (this) T-309 part 1
+- **Commits:** fa2a4e7 T-309 part 1; (this) T-309 part 2
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-324)
 - **Decisions:** D-324 (T-309 named first, pixel-equal, then collapsed in a commit of its own;
   T-310's `[colors]` over a theme); D-150 (the plates); D-270 (the M rows after the S rows)
@@ -43,6 +43,29 @@ features): 42 same; the tree shot changed only because the release build had mad
 screens same at both sizes); info-full differs only in its file-time row (the shots' pictures
 are copied fresh each run). Nothing in a still shot moved.
 
+## T-309 part 2, three sizes and one plate alpha
+- The type scale is three sizes: small 11 (the tree's counts and targets line, a swatch's
+  share), body 13 (plates, the panel, the tree's rows, the badges, the compare strips, a
+  collage cell's line, the crop's size, a drag's label, a clip screen's label) and large 18
+  (a centred message, the IPC text panels, the toolbar's icons). The 12 went to 11, the 14
+  and the 15 to 13 (DESIGN 35.2).
+- Every plate is at alpha 235: the compare strips' black plate was 200, the IPC text panels'
+  170, a drag's blue label 220. Their colours stay.
+- Left as it was: the comic book's mark on its cover, 16 in the viewer (and 10 to 15 in the
+  grid, by cell), an icon's size rather than the type scale's; the text shadows under the
+  badges (black at 200), which are no plates.
+- `scripts/shots-diff.py --html DIR` writes the side-by-side page: each changed shot before
+  beside after, cut to its changed box and whole.
+
+Measured: part 1's set against this commit's (ui-shots, both sizes): 40 same; changed as
+meant: cull-plate (CULL ARMED 14 -> 13), tree (the targets line 12 -> 11), compare (the strips
+14 -> 13 on a darker plate), clip screens (the labels 15 -> 13; the clips under them stop on
+another frame each run, so the rest of that shot moves too); info-full only in its file-time
+row; video-info only under its panel, where the video plays. Read side by side at both sizes
+in `~/tmp/blik_test/t309-collapse/index.html`: every changed line still reads. No shot shows
+the IPC text panels, a drag's label or the crop's size, so those three changes are
+unchecked by eye: the IPC panel goes from a see-through black to nearly opaque.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **`const` colours:** `Color32::from_gray(140)` can be a `const` because egui marks those
   constructors `const fn`, so the compiler works the value out once at build time; style.rs's
@@ -56,7 +79,7 @@ are copied fresh each run). Nothing in a still shot moved.
   `no_typed_style_outside_this_module` and `the_scan_sees_a_typed_number`.
 - `crates/blik-core/src/config.rs`: `Palette`'s new roles, `COLOR_KEYS`, `Palette::role_mut`,
   the test `every_color_key_names_its_own_role`.
-- `scripts/shots-diff.py`; `scripts/ui-shots.py` (`OUT=`).
+- `scripts/shots-diff.py` (`--noise`, `--html`); `scripts/ui-shots.py` (`OUT=`).
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a colour typed as a variable (`Color32::from_rgb(r, g, b)` from data) is not a
@@ -66,6 +89,9 @@ are copied fresh each run). Nothing in a still shot moved.
   sets the plates, text and canvas, and these keep their contrast against the panel colours
   they sit on. **Would break if:** the high-contrast theme (T-310) needs the tree's rows
   brighter; then they become roles in T-310.
+- **Assumed:** the IPC text panels read better nearly opaque (235) than see-through (170).
+  **Would break if:** a media library organizer's `osd-overlay` panels cover the picture it wants seen under them;
+  the alpha is one constant, `PLATE_ALPHA`, shared with every plate.
 - **Assumed:** ui-shots' stills are pixel-stable on one machine (two runs agree on 45 of 45
   stills but info-full's file-time row). **Would break if:** a font's hinting or the
   compositor's scale changed between runs; the diff would then show changes in every shot.

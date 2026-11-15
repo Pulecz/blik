@@ -476,7 +476,7 @@ impl App {
         lit: (bool, bool),
     ) {
         painter.rect_filled(strip, 0.0, style::STRIP_PLATE);
-        let font = style::prop(style::LABEL);
+        let font = style::prop(style::BODY);
         let plain = style::STRIP_TEXT;
         let accent = color(self.palette.accent);
         let mut job = egui::text::LayoutJob::default();

@@ -500,7 +500,7 @@ impl App {
                         r.center(),
                         egui::Align2::CENTER_CENTER,
                         msg,
-                        style::prop(style::LABEL),
+                        style::prop(style::BODY),
                         style::COLLAGE_LINE,
                     );
                 }

@@ -23,7 +23,7 @@ const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 const GAP: f32 = collage::GAP;
 
 /// A clip screen's label plate (T-216): its inset from the tile's corner and its padding; its text
-/// size and ink are style.rs's `TILE_LABEL` and `TILE_INK`, the plate itself the palette's panel
+/// size and ink are style.rs's `BODY` and `TILE_INK`, the plate itself the palette's panel
 /// background, opaque.
 const PLATE_INSET: f32 = 6.0;
 const PLATE_PAD: egui::Vec2 = egui::vec2(crate::style::PAD, crate::style::STEP);
@@ -1642,7 +1642,7 @@ impl App {
             };
             let galley = painter.layout_no_wrap(
                 label.clone(),
-                crate::style::prop(crate::style::TILE_LABEL),
+                crate::style::prop(crate::style::BODY),
                 crate::style::TILE_INK,
             );
             let plate = egui::Rect::from_min_size(

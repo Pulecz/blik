@@ -4,9 +4,9 @@
 //! crates/blik/src reads its colours and sizes from here: `tests::no_typed_style_outside_this_module`
 //! fails on a `Color32::from_*`, a `FontId::*` or a `RichText` size with a number anywhere else.
 //!
-//! The values are the ones blik drew with before T-309 named them (the ui-shots set is pixel-equal);
-//! the type scale's in-between sizes (12, 14, 15) and the plates' alphas other than 235 are named
-//! for the commit that collapses them.
+//! T-309's first commit named the values blik drew with (the ui-shots set pixel-equal); its second
+//! folded the sizes 12, 14 and 15 into the scale's 11 / 13 / 18 and the plates' alphas into 235
+//! (D-324).
 
 use blik_core::config::Palette;
 use eframe::egui::{Color32, FontId};
@@ -28,20 +28,15 @@ pub fn dim_text(p: &Palette) -> Color32 {
 
 // --- the type scale (points at scale 1.0) ---
 
-/// Counters: the tree's picture counts, a swatch's share.
+/// Counters and second lines: the tree's picture counts and targets line, a swatch's share.
 pub const SMALL: f32 = 11.0;
-/// The tree's targets line.
-pub const CAPTION: f32 = 12.0;
-/// Plates, the panel, the tree's rows, the badges.
+/// Plates, the panel, the tree's rows, the badges, the compare strips, a collage cell's line, the
+/// crop's size, a drag's label, a clip screen's label (D-324: 12 / 14 / 15 folded in).
 pub const BODY: f32 = 13.0;
-/// The compare strips, a collage cell's line, the crop's size, a drag's label, CULL ARMED.
-pub const LABEL: f32 = 14.0;
-/// A clip screen's label plate (T-216).
-#[cfg(feature = "video")]
-pub const TILE_LABEL: f32 = 15.0;
 /// A centred message, the IPC text panels, the toolbar's icons.
 pub const LARGE: f32 = 18.0;
-/// A comic book's mark on its cover in the viewer (T-183; the grid's scales with its cell).
+/// A comic book's mark on its cover in the viewer: an icon's size, not the type scale's (T-183;
+/// the grid's scales with its cell, 10 to 15).
 pub const BOOK_MARK: f32 = 16.0;
 
 /// Words at `size`.
@@ -56,14 +51,9 @@ pub fn mono(size: f32) -> FontId {
 
 // --- plates ---
 
-/// The plates' alpha (D-150): the status line's, the book plate's, the `i` panel's (T-304).
+/// The plates' one alpha (D-150, D-324): the status line's, the book plate's, the `i` panel's
+/// (T-304), the compare strips', the IPC text panels', a drag's label.
 pub const PLATE_ALPHA: u8 = 235;
-/// The tree's drag label (its own blue plate).
-pub const DRAG_ALPHA: u8 = 220;
-/// The compare strips' black plate.
-pub const STRIP_ALPHA: u8 = 200;
-/// The IPC text panels' black plate (T-063).
-pub const OSD_ALPHA: u8 = 170;
 
 /// A plate's fill: the palette's panel colour at the plates' alpha.
 pub fn plate(p: &Palette) -> Color32 {
@@ -76,13 +66,13 @@ pub fn plate_on([r, g, b]: [u8; 3]) -> Color32 {
 }
 
 /// The compare strips' plate.
-pub const STRIP_PLATE: Color32 = Color32::from_black_alpha(STRIP_ALPHA);
+pub const STRIP_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);
 /// The IPC text panels' plate.
-pub const OSD_PLATE: Color32 = Color32::from_black_alpha(OSD_ALPHA);
+pub const OSD_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);
 /// The IPC text panels' text.
 pub const OSD_TEXT: Color32 = Color32::from_gray(240);
 /// The tree's drag label plate.
-pub const DRAG_PLATE: Color32 = Color32::from_rgba_unmultiplied_const(30, 90, 160, DRAG_ALPHA);
+pub const DRAG_PLATE: Color32 = Color32::from_rgba_unmultiplied_const(30, 90, 160, PLATE_ALPHA);
 
 // --- shades over a picture ---
 
