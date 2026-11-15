@@ -48,10 +48,12 @@ ct.SCRATCH = SCRATCH
 CHROME = re.compile(r"blik: chrome (\w+): menu bar (.+); toolbar (\w+)$")
 BUTTON = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 MENUS = "File Edit View Go Help"
-# T-307 (D-324): one grid step on 1000 files, the grid's part of its frame, in ms: the first measurement
-# (desktop, 2026-11-15: 0.3 / 0.1 / 1.7 ms, the last the step back to the kept 256 tier, which uploads its
-# textures) x 1.5
-STEP_MS_BUDGET = 2.6
+# T-307 (D-324): one grid step on 1000 files, the grid's part of its frame, in ms, per box (`uname -n`;
+# a box's numbers are its own, as in suite-budgets.txt): its first measurement x 1.5. 2026-11-15: desktop
+# 0.3 / 0.1 / 1.7 ms, testpc 0.2 / 0.1 / 3.7 ms; the slow one is the step back to the kept 256 tier,
+# which uploads that tier's textures. A box with no row FAILs the check until its first run is recorded.
+STEP_MS_BUDGETS = {"desktop": 2.6, "testpc": 5.6}
+STEP_MS_BUDGET = STEP_MS_BUDGETS.get(os.uname().nodename)
 
 
 def make_pictures(d):
@@ -449,9 +451,11 @@ def run(rig, kb):
         check("- : cells 250 at the 256 tier again, its thumbnails still kept (none decoded)",
               bool(down and s4) and down[1] == "256" and int(s4[3]) == d3, f"{down} {s4} from {d3}")
         times += [float(down[5])] if down else []
-        print(f"      grid steps drawn in {times} ms (budget {STEP_MS_BUDGET})")
+        print(f"      grid steps drawn in {times} ms (budget {STEP_MS_BUDGET} on {os.uname().nodename})")
         check(f"each step (two inside a tier, one back to the kept tier) drawn in {STEP_MS_BUDGET} ms or less",
-              len(times) == 3 and max(times) <= STEP_MS_BUDGET, f"{times} ms")
+              STEP_MS_BUDGET is not None and len(times) == 3 and max(times) <= STEP_MS_BUDGET,
+              f"{times} ms" if STEP_MS_BUDGET is not None else f"no step budget for {os.uname().nodename}: "
+              f"record its first run x 1.5 in STEP_MS_BUDGETS ({times} ms)")
         from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
         screen = Screen(drv)
         pointer = VirtualPointer(drv)

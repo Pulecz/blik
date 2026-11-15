@@ -68,9 +68,12 @@ and the bar at the right edge.
   313 -> 250 by key and 250 -> 313 -> 250 by ctrl+wheel, and checks: no decode inside a
   tier,
   the 512 tier decoded at 313, nothing decoded going back to 250, the wheel's anchor cell at
-  the same y, and each key step drawn in 2.6 ms or less (the first measurement x1.5: 0.3 /
-  0.1 / 1.7 ms here; the 1.7 is the step back to 256, which uploads that tier's textures).
-  The suite took 18.2 s alone with 36 launches, so desktop's chrome budget goes 19 -> 23 s.
+  the same y, and each key step drawn within its box's budget, that box's first measurement
+  x1.5 (a box's numbers are its own, as the suites' budgets): desktop 0.3 / 0.1 / 1.7 ms,
+  budget 2.6; testpc 0.2 / 0.1 / 3.7 ms, budget 5.6. The slow step is the one back to 256,
+  which uploads that tier's textures. A box with no budget FAILs the check until its first
+  run is recorded. The suite took 18.2 s alone on desktop and 18 s on testpc, so both chrome
+  budgets go 19 -> 23 s.
 
 Measured: the grid shots at 3440x1440 and 1280x720 at cells 160, 200 and 313; at 313 the
 512 tier's thumbnails are sharp, and the status line says `cells 313 px`.
