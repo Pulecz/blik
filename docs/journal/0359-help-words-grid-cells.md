@@ -1,4 +1,4 @@
-# 0359 - `?` in words and the grid's cell size (T-305, T-307), 0.6.107
+# 0359 - `?` in words and the grid's cell size (T-305, T-307), 0.6.107 (untagged; ships in 0.6.108)
 
 - **Date:** 2026-11-15
 - **Commits:** f412daa T-305; (this) T-307
