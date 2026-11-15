@@ -9,7 +9,7 @@
 //! (D-324).
 
 use blik_core::config::Palette;
-use eframe::egui::{Color32, FontId};
+use eframe::egui::{self, Color32, FontId};
 
 /// A palette role (RGB bytes from blik-core's `[colors]`) as an egui colour.
 pub fn color(rgb: [u8; 3]) -> Color32 {
@@ -24,6 +24,24 @@ pub fn text(p: &Palette) -> Color32 {
 /// The dim text role, a line centred on the canvas.
 pub fn dim_text(p: &Palette) -> Color32 {
     color(p.dim_text)
+}
+
+/// The faint text role: the tree's header and counts while it is not focused (T-310).
+pub fn faint_text(p: &Palette) -> Color32 {
+    color(p.faint_text)
+}
+
+/// egui's own widgets from the palette (T-310): menus, dialogs, the help and the panels take the
+/// panel colour, plain labels the faint text. Applied to every egui theme, so a desktop that asks
+/// for light changes nothing. The rest of egui's dark visuals stays (button text, hover, selection).
+pub fn apply_visuals(style: &mut egui::Style, p: &Palette) {
+    let v = &mut style.visuals;
+    let panel = color(p.panel_background);
+    v.panel_fill = panel;
+    v.window_fill = panel;
+    v.widgets.noninteractive.bg_fill = panel;
+    v.widgets.noninteractive.weak_bg_fill = panel;
+    v.widgets.noninteractive.fg_stroke.color = faint_text(p);
 }
 
 // --- the type scale (points at scale 1.0) ---
@@ -115,8 +133,6 @@ pub const TILE_INK: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);
 
 /// A row's name, a recent folder that exists.
 pub const TREE_ROW: Color32 = Color32::from_gray(220);
-/// The header and the counts while the tree is not focused.
-pub const TREE_FAINT: Color32 = Color32::from_gray(140);
 /// A folder's caret.
 pub const TREE_CARET: Color32 = Color32::from_gray(150);
 /// A folder on another file system.

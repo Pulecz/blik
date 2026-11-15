@@ -1,0 +1,14 @@
+# blik theme "dark", the default (T-310): the colours blik always had. A theme names every role
+# of the palette as "#rrggbb"; a missing role or an unknown key refuses the whole theme.
+# Copy this file to <config dir>/themes/NAME.toml and pick it with [ui] theme = "NAME".
+background = "#202024"
+grid_background = "#16161a"
+panel_background = "#1c1c20"
+accent = "#54a0f0"
+mark = "#f0c040"
+alert = "#ffb000"
+text = "#ebebeb"
+dim_text = "#b4b4b4"
+faint_text = "#8c8c8c"
+ok = "#80d080"
+armed = "#f07040"

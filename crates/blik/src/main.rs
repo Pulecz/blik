@@ -1072,7 +1072,19 @@ impl App {
             s.animation_time = 0.0;
             s.visuals.text_cursor.blink = false;
             s.scroll_animation = egui::style::ScrollAnimation::none();
+            style::apply_visuals(s, &loaded.palette);
         });
+        if verbose {
+            let over = if loaded.colors_over.is_empty() {
+                String::new()
+            } else {
+                format!(", [colors] over it: {}", loaded.colors_over.join(", "))
+            };
+            println!(
+                "blik: theme {} ({}){over}",
+                loaded.theme, loaded.theme_source
+            );
+        }
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before
         // upload or shown in tiles (T-115). glow asks the driver and keeps at most wgpu's 8192, so
         // both renderers take the same, tested path (radeonsi took a 1600x32000 strip whole: strip-test

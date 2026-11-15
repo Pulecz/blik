@@ -389,7 +389,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let accent = if focused {
         color(app.palette.accent)
     } else {
-        style::TREE_FAINT
+        style::faint_text(&app.palette)
     };
     // --- fixed-height header: the loaded folder and the target slots ---
     let header_h = HEADER_LINES * ROW_H;
@@ -860,7 +860,7 @@ fn draw_row(
                     egui::Align2::RIGHT_CENTER,
                     text,
                     style::prop(style::SMALL),
-                    style::TREE_FAINT,
+                    style::faint_text(&app.palette),
                 );
                 right = count.min.x - 6.0;
             }

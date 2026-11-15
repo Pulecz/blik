@@ -1,0 +1,13 @@
+# blik theme "black" (T-310): dark's colours on pure black, for OLED screens, whose black pixels
+# are off. The plates, the panel, the menus and the grid are black too.
+background = "#000000"
+grid_background = "#000000"
+panel_background = "#000000"
+accent = "#54a0f0"
+mark = "#f0c040"
+alert = "#ffb000"
+text = "#ebebeb"
+dim_text = "#b4b4b4"
+faint_text = "#8c8c8c"
+ok = "#80d080"
+armed = "#f07040"

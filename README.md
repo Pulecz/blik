@@ -252,7 +252,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2`
   before `img10`; `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the
   overlay under `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`,
-  the mouse under `[mouse]`, the background / grid / panel / accent / mark / text colors
+  the mouse under `[mouse]`, a theme under `[ui]` (`theme = "dark"`, `"black"` for OLED,
+  `"high-contrast"`, or your own file in `<config dir>/themes/`) and single colors over it
   under `[colors]` (`"#rrggbb"`), the grid decode pool, the viewer's memory budget (`cache_mb`;
   lower it on a small-RAM machine, caveats in the config comments), the largest picture it
   decodes (`decode_max_mb`: the first start writes a quarter of the machine's RAM; 2048 MiB

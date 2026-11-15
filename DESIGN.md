@@ -3719,7 +3719,7 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   palettes in a file (`[ui]
   theme = "NAME"`, `<config dir>/themes/NAME.toml`), PIC's way without its 16 layered CSS
   priorities: a theme is complete or refused (strict config); `[colors]` keys override
-  single roles on top of it (D-324). Shipped: today's dark, a black
+  single roles on top of it (D-324). Done (T-310, journal 0360). Shipped: today's dark, a black
   one for OLED screens, a high-contrast one (the GUI house style's screen-reader line, D-019
   there). No light theme: the house style's dark ruling (D-018 there). Against: a theme file
   is one more format to keep strict; egui 0.37's `StyleProvider` styles egui's own widgets

@@ -281,6 +281,9 @@ pub struct Palette {
     /// A line centred on the canvas: an empty list, a picture still on its way, the compare's
     /// reference while it decodes (T-309).
     pub dim_text: [u8; 3],
+    /// A line that steps back: the tree's header and counts while the tree is not focused, egui's
+    /// plain labels in menus and dialogs (T-310).
+    pub faint_text: [u8; 3],
     /// A state that is on and harmless: the SLIDESHOW badge (T-309).
     pub ok: [u8; 3],
     /// The CULL ARMED badge: the 1-9 keys move files (T-309).
@@ -298,6 +301,7 @@ impl Default for Palette {
             alert: [0xff, 0xb0, 0x00],
             text: [0xeb, 0xeb, 0xeb],
             dim_text: [0xb4, 0xb4, 0xb4],
+            faint_text: [0x8c, 0x8c, 0x8c],
             ok: [0x80, 0xd0, 0x80],
             armed: [0xf0, 0x70, 0x40],
         }
@@ -306,7 +310,7 @@ impl Default for Palette {
 
 /// Each palette role's `[colors]` key, in the struct's order (T-309; a theme file names the same keys,
 /// T-310).
-pub const COLOR_KEYS: [&str; 10] = [
+pub const COLOR_KEYS: [&str; 11] = [
     "background",
     "grid_background",
     "panel_background",
@@ -315,6 +319,7 @@ pub const COLOR_KEYS: [&str; 10] = [
     "alert",
     "text",
     "dim_text",
+    "faint_text",
     "ok",
     "armed",
 ];
@@ -331,10 +336,150 @@ impl Palette {
             "alert" => &mut self.alert,
             "text" => &mut self.text,
             "dim_text" => &mut self.dim_text,
+            "faint_text" => &mut self.faint_text,
             "ok" => &mut self.ok,
             "armed" => &mut self.armed,
             _ => return None,
         })
+    }
+}
+
+/// The shipped themes (T-310, D-324), built into the binary: `dark` (today's colours, the default),
+/// `black` (for OLED screens) and `high-contrast` (7:1 or more against a plate).
+pub const THEMES: [(&str, &str); 3] = [
+    ("dark", include_str!("../themes/dark.toml")),
+    ("black", include_str!("../themes/black.toml")),
+    (
+        "high-contrast",
+        include_str!("../themes/high-contrast.toml"),
+    ),
+];
+
+/// The theme blik starts with when `[ui] theme` is not set.
+pub const DEFAULT_THEME: &str = "dark";
+
+/// The 1-based line of `text` that sets `key` (`key = ...`), for a refusal that names its line.
+fn line_of(text: &str, key: &str) -> Option<usize> {
+    text.lines()
+        .position(|l| {
+            l.trim_start()
+                .strip_prefix(key)
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+        })
+        .map(|i| i + 1)
+}
+
+/// A theme file (T-310): every palette role as `"#rrggbb"`, nothing else. A theme is complete or
+/// refused (strict config, D-324): a missing role, an unknown key or a value that is not a colour
+/// is an error naming the key and its line, and no role of the file is used.
+pub fn parse_theme(text: &str, label: &str) -> Result<Palette, String> {
+    let table: toml::Table =
+        toml::from_str(text).map_err(|e| format!("{label} is not valid TOML ({e})"))?;
+    let mut palette = Palette::default();
+    for (key, val) in &table {
+        let at = line_of(text, key).map_or(String::new(), |n| format!(" line {n}"));
+        let Some(slot) = palette.role_mut(key) else {
+            return Err(format!(
+                "{label}{at}: unknown key {key} (a theme names: {})",
+                COLOR_KEYS.join(", ")
+            ));
+        };
+        *slot = val
+            .as_str()
+            .and_then(parse_hex_color)
+            .ok_or_else(|| format!("{label}{at}: {key} must be a \"#rrggbb\" string"))?;
+    }
+    let missing: Vec<&str> = COLOR_KEYS
+        .into_iter()
+        .filter(|k| !table.contains_key(*k))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!("{label}: misses {}", missing.join(", ")));
+    }
+    Ok(palette)
+}
+
+/// `[ui] theme`: the named theme's palette, its name and where it came from (`shipped` or the
+/// file's path). `<themes>/NAME.toml` (the config file's folder's `themes/`) comes before a shipped
+/// theme of the same name. A name that is not a plain word, a theme found nowhere or a refused one
+/// warns and keeps the shipped dark theme.
+fn theme_from_toml(
+    table: &toml::Table,
+    label: &str,
+    themes: Option<&Path>,
+    warnings: &mut Vec<String>,
+) -> (Palette, String, String) {
+    let dark = || {
+        (
+            Palette::default(),
+            DEFAULT_THEME.to_string(),
+            "shipped".to_string(),
+        )
+    };
+    let Some(val) = table
+        .get("ui")
+        .and_then(|v| v.as_table())
+        .and_then(|t| t.get("theme"))
+    else {
+        return dark();
+    };
+    let Some(name) = val.as_str() else {
+        warnings.push(format!(
+            "config: {label} [ui] theme must be a string, keeping the shipped dark theme"
+        ));
+        return dark();
+    };
+    let plain = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
+    if !plain {
+        warnings.push(format!(
+            "config: {label} [ui] theme = {name:?}: a theme's name is lower-case letters, digits, - and _, \
+             keeping the shipped dark theme"
+        ));
+        return dark();
+    }
+    let user = themes.map(|d| d.join(format!("{name}.toml")));
+    let (text, source) = match user.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(t)) => (
+            t,
+            user.as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        ),
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            warnings.push(format!(
+                "config: {label} [ui] theme = {name:?}: cannot read {}: {e}, keeping the shipped dark theme",
+                user.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
+            ));
+            return dark();
+        }
+        _ => match THEMES.iter().find(|(n, _)| *n == name) {
+            Some((_, t)) => (t.to_string(), "shipped".to_string()),
+            None => {
+                let shipped: Vec<&str> = THEMES.iter().map(|(n, _)| *n).collect();
+                let looked = user
+                    .as_ref()
+                    .map_or(String::new(), |p| format!(" nor {}", p.display()));
+                warnings.push(format!(
+                    "config: {label} [ui] theme = {name:?} is not a shipped theme ({}){looked}, keeping \
+                     the shipped dark theme",
+                    shipped.join(", ")
+                ));
+                return dark();
+            }
+        },
+    };
+    match parse_theme(&text, &format!("theme {name} ({source})")) {
+        Ok(p) => (p, name.to_string(), source),
+        Err(e) => {
+            warnings.push(format!(
+                "config: {label} [ui] theme refused: {e}; keeping the shipped dark theme"
+            ));
+            dark()
+        }
     }
 }
 
@@ -348,21 +493,31 @@ pub fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
     Some([byte(0)?, byte(2)?, byte(4)?])
 }
 
-/// The `[colors]` table: every key is optional; a value that is not `"#rrggbb"` warns and keeps the
-/// default.
-fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> Palette {
-    let mut palette = Palette::default();
+/// The `[colors]` table over the theme's palette `base` (D-324): every key is optional and sets one
+/// role; a value that is not `"#rrggbb"` warns and keeps the theme's. Returns the palette and the
+/// roles it set.
+fn colors_from_toml(
+    table: &toml::Table,
+    base: Palette,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> (Palette, Vec<String>) {
+    let mut palette = base;
+    let mut set = Vec::new();
     let Some(colors) = table.get("colors").and_then(|v| v.as_table()) else {
-        return palette;
+        return (palette, set);
     };
     let mut read = |key: &str, slot: &mut [u8; 3]| {
         let Some(val) = colors.get(key) else {
             return;
         };
         match val.as_str().and_then(parse_hex_color) {
-            Some(rgb) => *slot = rgb,
+            Some(rgb) => {
+                *slot = rgb;
+                set.push(key.to_string());
+            }
             None => warnings.push(format!(
-                "config: {label} [colors] {key} must be a \"#rrggbb\" string, keeping the default"
+                "config: {label} [colors] {key} must be a \"#rrggbb\" string, keeping the theme's"
             )),
         }
     };
@@ -371,7 +526,7 @@ fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>
             read(key, slot);
         }
     }
-    palette
+    (palette, set)
 }
 
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
@@ -575,8 +730,13 @@ pub struct LoadedConfig {
     pub organize_rename_pattern: String,
     /// `[organize] folder_pattern` (D-074): `blik datefolders`' folder pattern.
     pub organize_folder_pattern: String,
-    /// `[colors]` (v0.5.1).
+    /// The theme's palette with `[colors]` over it (v0.5.1, T-310).
     pub palette: Palette,
+    /// `[ui] theme` (T-310): the theme's name and where it came from (`shipped` or its file).
+    pub theme: String,
+    pub theme_source: String,
+    /// The roles `[colors]` set over the theme, in the palette's order.
+    pub colors_over: Vec<String>,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -677,6 +837,9 @@ impl LoadedConfig {
             organize_rename_pattern: crate::organize::DEFAULT_RENAME_PATTERN.to_string(),
             organize_folder_pattern: crate::organize::DEFAULT_FOLDER_PATTERN.to_string(),
             palette: Palette::default(),
+            theme: DEFAULT_THEME.to_string(),
+            theme_source: "shipped".to_string(),
+            colors_over: Vec::new(),
             warnings: Vec::new(),
             path: None,
         }
@@ -713,7 +876,8 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
             return cfg;
         }
     };
-    let mut cfg = parse(&text, &path.display().to_string());
+    let themes = path.parent().map(|d| d.join("themes"));
+    let mut cfg = parse_in(&text, &path.display().to_string(), themes.as_deref());
     cfg.path = Some(path);
     cfg
 }
@@ -859,7 +1023,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
-    ("ui", &["chrome", "picker_path_line"]),
+    ("ui", &["chrome", "picker_path_line", "theme"]),
     (
         "plugins",
         &[
@@ -923,6 +1087,12 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
 /// the warning says so, since every section (not just the keymap) is dropped. Unknown tables and keys warn:
 /// a config is blik's whole UI surface, so a silent typo would be an invisible no-op.
 pub fn parse(text: &str, label: &str) -> LoadedConfig {
+    parse_in(text, label, None)
+}
+
+/// [`parse`] with the folder a user's themes live in (`<config dir>/themes`, T-310); `None` finds
+/// the shipped themes only.
+pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig {
     let mut cfg = LoadedConfig::builtin();
     let table: toml::Table = match toml::from_str(text) {
         Ok(t) => t,
@@ -1247,7 +1417,10 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
-    cfg.palette = colors_from_toml(&table, label, w);
+    let (theme, name, source) = theme_from_toml(&table, label, themes, w);
+    (cfg.palette, cfg.colors_over) = colors_from_toml(&table, theme, label, w);
+    cfg.theme = name;
+    cfg.theme_source = source;
     cfg
 }
 
@@ -3056,6 +3229,151 @@ mod tests {
             SheetConfig::default().resolve(None, None, None),
             crate::sheet::Theme::preset(crate::sheet::THEMES[0]).unwrap()
         );
+    }
+
+    /// WCAG's relative luminance of an sRGB colour.
+    fn luminance(rgb: [u8; 3]) -> f64 {
+        let lin = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
+    }
+
+    fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn every_shipped_theme_is_complete_and_dark_is_the_default() {
+        for (name, text) in THEMES {
+            let p = parse_theme(text, name).unwrap_or_else(|e| panic!("{e}"));
+            if name == "dark" {
+                assert_eq!(p, Palette::default(), "dark is today's palette");
+            }
+        }
+        assert_eq!(THEMES[0].0, DEFAULT_THEME);
+    }
+
+    #[test]
+    fn high_contrast_inks_reach_seven_to_one_on_their_plates() {
+        let text = THEMES
+            .iter()
+            .find(|(n, _)| *n == "high-contrast")
+            .unwrap()
+            .1;
+        let p = parse_theme(text, "high-contrast").unwrap();
+        // the plate at its alpha 235 over a white picture: the lightest a plate gets
+        let over_white = p
+            .panel_background
+            .map(|c| ((u32::from(c) * 235 + 255 * 20) / 255) as u8);
+        for (role, ink) in [
+            ("text", p.text),
+            ("dim_text", p.dim_text),
+            ("faint_text", p.faint_text),
+            ("accent", p.accent),
+            ("mark", p.mark),
+            ("alert", p.alert),
+            ("ok", p.ok),
+            ("armed", p.armed),
+        ] {
+            for (on, bg) in [
+                ("its plate over white", over_white),
+                ("the panel", p.panel_background),
+                ("the canvas", p.background),
+                ("the grid", p.grid_background),
+            ] {
+                let r = contrast(ink, bg);
+                assert!(r >= 7.0, "{role} on {on}: {r:.2}:1");
+            }
+        }
+        // egui's weak text (the help's dimmed config ids): the faint text at egui's 0.6 over the panel
+        let weak = p.faint_text.map(|c| (f64::from(c) * 0.6).round() as u8);
+        let r = contrast(weak, p.panel_background);
+        assert!(r >= 7.0, "weak text on the panel: {r:.2}:1");
+    }
+
+    #[test]
+    fn a_broken_theme_is_refused_with_its_line() {
+        let dark = THEMES[0].1;
+        let e = parse_theme(&dark.replace("ok = \"#80d080\"\n", ""), "t").unwrap_err();
+        assert!(e.contains("misses ok"), "{e}");
+        let e = parse_theme(&format!("{dark}glow = \"#ffffff\"\n"), "t").unwrap_err();
+        let line = dark.lines().count() + 1;
+        assert!(e.contains(&format!("line {line}: unknown key glow")), "{e}");
+        let e = parse_theme(&dark.replace("\"#ebebeb\"", "\"white\""), "t").unwrap_err();
+        let line = dark.lines().position(|l| l.starts_with("text ")).unwrap() + 1;
+        assert!(e.contains(&format!("line {line}: text must be")), "{e}");
+        assert!(parse_theme("text = ", "t")
+            .unwrap_err()
+            .contains("not valid TOML"));
+    }
+
+    #[test]
+    fn colors_set_single_roles_over_the_theme() {
+        let cfg = parse(
+            "[ui]\ntheme = \"black\"\n[colors]\naccent = \"#102030\"\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(
+            (cfg.theme.as_str(), cfg.theme_source.as_str()),
+            ("black", "shipped")
+        );
+        assert_eq!(cfg.palette.accent, [0x10, 0x20, 0x30]);
+        assert_eq!(cfg.palette.background, [0, 0, 0]);
+        assert_eq!(cfg.colors_over, vec!["accent".to_string()]);
+        let plain = parse("", "t");
+        assert_eq!(
+            (plain.theme.as_str(), plain.palette),
+            ("dark", Palette::default())
+        );
+        assert!(plain.colors_over.is_empty());
+    }
+
+    #[test]
+    fn a_user_theme_comes_first_and_a_missing_one_warns() {
+        let dir = scratch("themes");
+        let themes = dir.join("themes");
+        std::fs::create_dir_all(&themes).unwrap();
+        let mine = THEMES[0].1.replace("\"#202024\"", "\"#010101\"");
+        std::fs::write(themes.join("mine.toml"), &mine).unwrap();
+        std::fs::write(
+            themes.join("dark.toml"),
+            mine.replace("\"#010101\"", "\"#020202\""),
+        )
+        .unwrap();
+        let cfg = parse_in("[ui]\ntheme = \"mine\"\n", "t", Some(&themes));
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.palette.background, [1, 1, 1]);
+        assert!(
+            cfg.theme_source.ends_with("mine.toml"),
+            "{}",
+            cfg.theme_source
+        );
+        // a user file named as a shipped theme comes first
+        let cfg = parse_in("[ui]\ntheme = \"dark\"\n", "t", Some(&themes));
+        assert_eq!(cfg.palette.background, [2, 2, 2]);
+        for (text, says) in [
+            ("[ui]\ntheme = \"nope\"\n", "is not a shipped theme"),
+            ("[ui]\ntheme = \"../dark\"\n", "lower-case letters"),
+            ("[ui]\ntheme = 3\n", "must be a string"),
+        ] {
+            let cfg = parse_in(text, "t", Some(&themes));
+            assert_eq!(cfg.palette, Palette::default(), "{text}");
+            assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+            assert!(cfg.warnings[0].contains(says), "{:?}", cfg.warnings);
+        }
+        std::fs::write(themes.join("broken.toml"), "background = \"#000000\"\n").unwrap();
+        let cfg = parse_in("[ui]\ntheme = \"broken\"\n", "t", Some(&themes));
+        assert_eq!(cfg.palette, Palette::default());
+        assert!(cfg.warnings[0].contains("refused") && cfg.warnings[0].contains("misses"));
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]

@@ -660,8 +660,8 @@ q = "quit"
 # resume = true
 # remember = 50
 
-# Colors, as "#rrggbb" (the # is optional). The defaults are blik's usual dark scheme; a value that is not
-# a hex color warns and keeps the default. Full theming (fonts, widget styling) is not planned yet.
+# Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
+# that is not a hex color warns and keeps the theme's.
 #   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
 #   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
 #   mark: marked images (rings, the marked count) and the tree's targets line.
@@ -669,6 +669,7 @@ q = "quit"
 #     are in text. Both sit on a dark plate, so they read over any picture.
 #   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
 #   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
+#   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
 #   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
 # [colors]
 # background = "#202024"
@@ -679,6 +680,7 @@ q = "quit"
 # alert = "#ffb000"
 # text = "#ebebeb"
 # dim_text = "#b4b4b4"
+# faint_text = "#8c8c8c"
 # ok = "#80d080"
 # armed = "#f07040"
 
@@ -747,9 +749,16 @@ q = "quit"
 # picker_path_line (default true): File > Open... and Open folder... open the file picker with its path
 #   line ready: type or paste a folder or a picture's path and press Enter (blik is keyboard first).
 #   false = the picker's own look: the path shows as buttons, a small edit icon (or `/`) opens the line.
+# theme (T-310, default "dark"): the whole palette, menus and dialogs included. Shipped: "dark" (these
+#   colours), "black" (black canvas, grid, panel and plates, for OLED screens) and "high-contrast"
+#   (white text, bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
+#   role of [colors] below as "#rrggbb" and nothing else (a missing role or an unknown key refuses
+#   the theme with its line, and blik keeps dark); a file named like a shipped theme comes first.
+#   [colors] keys set single roles on top of the theme.
 # [ui]
 # chrome = "minimal"
 # picker_path_line = true
+# theme = "dark"
 
 # Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
 #   (`blik --version` lists what this build has).

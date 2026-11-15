@@ -11,10 +11,11 @@ config; keys come from the kit's virtual keyboard after a focus check (the focus
 blik's pid); a shot waits on blik's own `--verbose` frame lines (the key's frame ran to its end, then
 no frame for a while, or a count of frames for a playing video), never on a fixed sleep.
 
-  python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR)
+  python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR THEME=NAME)
 
 Writes bench/scratch/ui-shots/<size>/<name>.png (gitignored, deleted with `just clean`; OUT=DIR writes
-DIR/<size>/ instead, a before / after set for scripts/shots-diff.py) and prints one line per shot;
+DIR/<size>/ instead, a before / after set for scripts/shots-diff.py; THEME=NAME sets `[ui] theme` in every
+shot's config, T-310) and prints one line per shot;
 exits non-zero when a shot was not taken. Every blik is stopped by its recorded pid.
 """
 import json
@@ -37,6 +38,7 @@ BLIK = Path(os.environ.get("BLIK", "/usr/bin/blik"))
 SIZES = os.environ.get("SIZES", "3440x1440,1280x720").split(",")
 SCRATCH = ROOT / "bench" / "scratch" / "ui-shots"
 SHOTS = Path(os.environ["OUT"]) if os.environ.get("OUT") else SCRATCH  # the shots; the rig stays in SCRATCH
+THEME = os.environ.get("THEME")
 DATA = ROOT / "crates" / "blik-core" / "testdata"
 CAMERA = ROOT / "bench" / "images" / "public-camera"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
@@ -186,6 +188,9 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
     drv = rig.driver_env()
     args = list(argv)
     if cfg is not None:
+        if THEME:
+            assert cfg.startswith("[ui]\n"), f"{name}: its config has no [ui] first"
+            cfg = cfg.replace("[ui]\n", f'[ui]\ntheme = "{THEME}"\n', 1)
         conf = SCRATCH / "configs" / f"{name}.toml"
         conf.parent.mkdir(parents=True, exist_ok=True)
         conf.write_text(cfg)
@@ -194,6 +199,8 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
     try:
         if not frames_after(b, 0, 2, WAIT):
             return f"no frame within {WAIT:.0f} s ({(b.err or ['no stderr'])[-1][:160]})"
+        if THEME and cfg is not None and not any(x.startswith(f"blik: theme {THEME} (") for x in b.out):
+            return f"blik did not take the theme {THEME} ({[x for x in b.out if 'theme' in x][:2]})"
         for k in keys:
             if not wait_for(lambda: focused_pid(drv) == b.proc.pid, WAIT):
                 return f"focus is not on this blik before {k} - no key sent"
