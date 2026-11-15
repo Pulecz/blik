@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Download the bench's public source images (T-022, D-114) into bench/images/_sources/.
 
-usage: python -I bench/fetch.py [--manifest PATH] [--only NAME,...] [--pause SECONDS] [--print-sha256]
+usage: python -I bench/fetch.py [--manifest PATH] [--only NAME,...] [--pause SECONDS] [--print-sha256] [--dest DIR]
 
 Reads bench/sets/SOURCES.toml: one [[file]] per image with its URL, the SHA-1 Wikimedia Commons
 reports and, once pinned, a SHA-256. Each file is downloaded to `<name>.part`, checked against both
@@ -14,6 +14,7 @@ of each are listed at the end (credit them if a file is ever shown outside this 
 --manifest names another list of the same shape (bench/sets/SOURCES-videos.toml: the CC0 videos,
 T-127, D-189; bench/sets/SOURCES-raw.toml: the CC0 camera RAW files, T-053, D-286); its files land
 in the same _sources/.
+--dest DIR downloads into DIR instead (scripts/test-sets.py: the unit tests' local copy, D-327).
 """
 
 import argparse
@@ -83,21 +84,23 @@ def main():
     ap.add_argument("--pause", type=float, default=60, help="seconds between downloads (default 60: Wikimedia answered "
                     "HTTP 429 with Retry-After 600 after nine files one second apart, 2026-10-08)")
     ap.add_argument("--print-sha256", action="store_true", help="print the SHA-256 of every file present")
+    ap.add_argument("--dest", default=str(DEST), help="the folder the files go into (default bench/images/_sources)")
     args = ap.parse_args()
+    dest = Path(args.dest).resolve()
     entries = tomllib.loads(Path(args.manifest).read_text())["file"]
     if args.only:
         want = set(args.only.split(","))
         entries = [e for e in entries if e["name"] in want]
-    DEST.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=True)
     if args.print_sha256:
         for e in entries:
-            p = DEST / e["name"]
+            p = dest / e["name"]
             if p.exists():
                 print(e["name"], digests(p)[1])
         return 0
     got = kept = 0
     for e in entries:
-        path = DEST / e["name"]
+        path = dest / e["name"]
         if path.exists():
             bad = check(path, e)
             if bad:
@@ -113,7 +116,7 @@ def main():
         part.rename(path)
         got += 1
         time.sleep(args.pause)  # one file at a time (Wikimedia rate-limits bulk downloads)
-    print(f"fetch: {got} downloaded, {kept} already there and checked, in {DEST.relative_to(HERE.parent)}")
+    print(f"fetch: {got} downloaded, {kept} already there and checked, in {dest}")
     print("\nlicenses (credit the author if a file is ever shown outside this rig):")
     for e in entries:
         print(f"  {e['name']}: {e['license']}, {e['author']} - {e['page']}")

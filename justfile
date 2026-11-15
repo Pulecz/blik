@@ -24,8 +24,14 @@ check:
     cargo check --workspace
 
 # run the workspace tests (with the heif + libwebp + wasm features the package ships)
+# BLIK_TEST_SETS=1: the RAW test reads bench/local/public-raw and fails when it is missing (D-327; `just test-sets`)
 test:
-    cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
+    BLIK_TEST_SETS=1 cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
+
+# T-325 (D-327): the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (from the NAS or raw.pixls.us,
+# each file checked against bench/sets/SOURCES-raw.toml's sha256); `just clean` keeps it
+test-sets:
+    python -I scripts/test-sets.py
 
 # Rust KB testing-and-audits.md#run-the-tests-the-way-the-package-build-runs-them
 # the tests as the package build runs them: release mode, then on a pty. Not in the release flow since
@@ -65,7 +71,7 @@ plugin-test:
 
 # run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze / jxl, D-087)
 test-minimal:
-    cargo test --workspace --no-default-features
+    BLIK_TEST_SETS=1 cargo test --workspace --no-default-features
 
 # run the workspace tests with no features, then each blik feature alone; a release runs all three
 test-features:

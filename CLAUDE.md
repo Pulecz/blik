@@ -769,6 +769,8 @@ first, then only the DESIGN sections the current step names.
 - `just` / `just help` - list recipes. `just docs-check` - docs consistency (the standard).
 - `just check` / `just test` / `just fmt` / `just fmt-check` - cargo over the workspace;
   `just test-minimal` the minimal build, `just test-features` each feature alone (scripts/test-features.sh).
+- `just test-sets` - the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (D-327);
+  `just test` fails without it.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.

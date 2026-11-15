@@ -533,12 +533,14 @@ mod tests {
         assert_eq!(preview_jpeg(Some("jpg"), &j), None, "a JPEG is no RAW");
     }
 
-    /// The CC0 files of bench/images/public-raw (`bench/fetch.py --manifest
-    /// bench/sets/SOURCES-raw.toml`, gitignored): each opens by its largest preview, the sizes
-    /// S7 measured. Skipped, and says so, when the set is not fetched.
+    /// The CC0 files of the public-raw set, read from the local copy bench/local/public-raw
+    /// (`just test-sets`, gitignored, D-327), never from bench/images on the NAS (T-325: nine
+    /// files read there held `just test` 927 s): each opens by its largest preview, the sizes S7
+    /// measured. Under `just test` (BLIK_TEST_SETS=1) a missing copy fails; elsewhere (the
+    /// tarball's check()) the test skips and says so.
     #[test]
     fn the_public_raw_set_opens_by_its_previews() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/images/public-raw");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/local/public-raw");
         let want = [
             ("raw-arw-sony-ilce-7m5.ARW", 4608, 3072),
             ("raw-cr2-canon-eos-kiss-f.CR2", 1936, 1288),
@@ -551,7 +553,11 @@ mod tests {
             ("raw-rw2-panasonic-dc-fz83.RW2", 1920, 1440),
         ];
         if !dir.join(want[0].0).exists() {
-            eprintln!("public-raw not fetched: {} skipped", want.len());
+            assert!(
+                std::env::var_os("BLIK_TEST_SETS").is_none(),
+                "bench/local/public-raw is missing: run `just test-sets` (D-327)"
+            );
+            eprintln!("bench/local/public-raw missing: {} skipped", want.len());
             return;
         }
         for (name, w, h) in want {

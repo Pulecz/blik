@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0364 | 2026-11-15 | `just test` reads its RAW files from a local copy, never the NAS (T-325, D-327) | (this) | D-327 |
 | 0363 | 2026-11-15 | A tile's core that never drew: libmpv's pipewire audio start with no PipeWire server (T-318, D-326); T-323 .. T-325 opened | (this) | D-326 |
 | 0362 | 2026-11-15 | B-71 filed: libmpv's OSC script 2.3 % in blik on laptop's screen again (T-201), T-322 opened | (this) | - |
 | 0361 | 2026-11-15 | The help at its size from its first frame (T-321) and the tree's colours as theme roles (T-320), D-325 | (this) | D-325, D-324 |

@@ -43,3 +43,7 @@ dist/*
 .DS_Store
 # a dashboard's generated summary, never the record (standard 2.10.0)
 /STATUS.md
+
+# The unit tests' local copy of the CC0 RAW set (T-325, D-327), on this disk: `just test-sets` fills it,
+# `just clean` keeps it
+/bench/local/
