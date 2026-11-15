@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-15 - the help box grew a line a frame after it opened (short)
+- What failed: `?` opened a box that grew 24 px a frame and crept up the screen until its
+  scroll area met its cap (about 28 frames at 3440x1440), again with each mouse move.
+- Caught by: the owner after h151: "why does the help dialog keep loading items in it, looks
+  strange?", then "I just want to fix help window that weirdly grows after it's open".
+- Cause: egui lays an auto-sized area's content out inside last frame's size; the help's
+  scroll area took the height left and a line went under it, so the content was a line
+  taller each frame (the pattern since T-028); egui's Grid added a narrow first pass.
+- Fix: (this commit) the scroll area's height known in the first pass, the rows laid out
+  with a measured key column, the bar's room decided up front; chrome-test checks every
+  shown frame of the help is one box (T-321, journal 0361).
+- Lesson: a look check reads more than the settled frame: the per-frame box of anything
+  that opens is logged and checked equal, as chrome-test now does for the help.
+
 ## 2026-11-14 - h146 quoted a line blik does not draw (short)
 - What failed: h146.sh told the owner to watch for "fetching 1 of 1 from
   upload.wikimedia.org ..." and asked whether it showed; blik draws "fetching 1/1 ...". The

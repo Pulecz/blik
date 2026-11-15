@@ -400,13 +400,53 @@ def run(rig, kb):
 
         def help_line():
             return next((m.groups() for line in b.out if (m := help_re.match(line))), None)
+        # T-321: each shown frame's box (`blik: help frame N WxH at x,y`, the first 12 of an opening)
+        frame_re = re.compile(r"blik: help frame \d+ (\d+x\d+) at (-?\d+,-?\d+)$")
+
+        def help_frames(n0):
+            return [m.groups() for line in b.out[n0:] if (m := frame_re.match(line))]
+
+        def help_held(n0, what):
+            """the pointer moved until 6 frames were said (each move draws one; the line stops at 12, so
+            a move past that would only wait); every frame since n0 the same box"""
+            from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+            wait_for(lambda: help_frames(n0))
+            screen = Screen(drv)
+            pointer = VirtualPointer(drv)
+            try:
+                for i in range(6):
+                    n1 = len(help_frames(n0))
+                    if n1 >= 6:
+                        break
+                    pointer.move_to(screen.x + 40 + i * 30, screen.y + 40 + i * 20)
+                    wait_for(lambda: len(help_frames(n0)) > n1, 2)
+            finally:
+                pointer.close()
+            got = help_frames(n0)
+            check(f"{what}: the help's box the same size and place from its first frame (T-321)",
+                  len(got) >= 4 and len(set(got)) == 1, f"{len(got)} frames, {sorted(set(got))}")
         wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out))
         wait_for(focus)
+        n0 = len(b.out)
         key("shift+slash", focus)
         got = wait_for(help_line)
         check("?: the help in one grid, its key column at one x, the scroll bar shown (T-305)",
               bool(got) and int(got[0]) >= 1 and ".." not in got[1] and got[2] == "shown",
               f"{got} {b.out[-3:]}")
+        help_held(n0, "?")
+        n1 = len(b.out)
+        key("shift+slash", focus)
+        wait_for(lambda: len(b.out) > n1 and suite_waits.drawing_stopped(b, 0.3, 5))
+        n0 = len(b.out)
+        key("shift+slash", focus)
+        help_held(n0, "? again")
+        stop(b, started)
+        b = start(env, "--grid", "--config", config("help", '[ui]\nchrome = "minimal"\n'), str(pics))
+        wait_for(lambda: any(line.startswith("blik: grid settled") for line in b.out), 20)
+        wait_for(focus)
+        n0 = len(b.out)
+        key("shift+slash", focus)
+        help_held(n0, "? in the grid")
         stop(b, started)
 
         # ---- T-307: the grid's cells on + / = / - and ctrl+wheel, thumbnails by tier, 1000 files ----

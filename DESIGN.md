@@ -3730,8 +3730,8 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
 - **Spacing:** steps of 4 px (the web KB's A5); today's 8 px pad and 10 px margin named,
   values kept unless a finding moves them.
 - **Icons:** Phosphor kept (D-144); its egui 0.37 gap is T-292's.
-- **Motion:** none added; the help box that grew a line a frame after it opened is T-321
-  (D-325). Loupe fades its on-screen controls after 3 s; blik's `minimal` has
+- **Motion:** none added; the help box that grew a line a frame after it opened opens at
+  its size now (T-321, D-325, journal 0361). Loupe fades its on-screen controls after 3 s; blik's `minimal` has
   no on-screen controls to fade, and a culling viewer's speed (D-169) wants no transitions.
 - **Discoverability:** `?` in words, one key column (F4); failures and empty states with the
   way out (F1, F2); the hint plates kept.

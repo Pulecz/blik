@@ -858,6 +858,8 @@ struct App {
     help: Option<Mode>,
     /// `--verbose`: the help's layout line said for this opening (T-305).
     help_said: bool,
+    /// `--verbose`: the help's frames shown since it opened, each one's size said (T-321).
+    help_frames: u32,
     /// shift+alt+s: the typed shrink size prompt while it is up (T-042).
     shrink_prompt: Option<ShrinkPrompt>,
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
@@ -1547,6 +1549,7 @@ impl App {
             shrink_prompt: None,
             help: None,
             help_said: false,
+            help_frames: 0,
             quit_confirmed: false,
             chrome: ui_chrome,
             menu_bar_shown: false,
@@ -5682,17 +5685,59 @@ impl App {
     fn show_help(&mut self, ctx: &egui::Context) {
         let Some(mode) = self.help else {
             self.help_said = false;
+            self.help_frames = 0;
             return;
         };
+        // the help's lines, built before any is laid out: a group's name, or a key row (its keys, a
+        // phrase, the config id dimmed after it); the key column's width is then known in the first
+        // pass, as egui's Grid knows it only from the frame before (T-321)
+        enum Line {
+            Group(&'static str),
+            Key(String, String, &'static str),
+        }
+        let mut lines: Vec<Line> = Vec::new();
         let rows = self.keymap.bindings(mode);
+        for group in Command::GROUPS {
+            let mut cmds: Vec<(Command, Vec<&str>)> = Vec::new();
+            for (chord, cmd) in rows.iter().filter(|(_, c)| c.group() == group) {
+                match cmds.last_mut() {
+                    Some((c, keys)) if c == cmd => keys.push(chord),
+                    _ => cmds.push((*cmd, vec![chord.as_str()])),
+                }
+            }
+            if cmds.is_empty() {
+                continue;
+            }
+            lines.push(Line::Group(group));
+            for (cmd, keys) in cmds {
+                lines.push(Line::Key(keys.join("  "), cmd.phrase(), cmd.name()));
+            }
+        }
+        #[cfg(feature = "video")]
+        if self.help_video {
+            // D-245: the keys a video hands to mpv, after blik's own
+            lines.push(Line::Group(
+                "on a video, mpv's keys (its defaults and input.conf)",
+            ));
+            for (keys, what) in self.keymap.mpv_video_keys(self.cull_armed) {
+                lines.push(Line::Key(keys.join("  "), what.to_string(), ""));
+            }
+            for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
+                lines.push(Line::Key(what_in.to_string(), what.to_string(), ""));
+            }
+        }
         let max_h = ctx.content_rect().height() * 0.75;
-        // each key cell's left edge, to say that one grid keeps one key column (T-305)
+        // each key cell's left edge, to say that the help keeps one key column (T-305)
         let mut key_x: Vec<f32> = Vec::new();
         let mut shown = 0usize;
         let mut scrolls = false;
         // the modal's first frame only measures (egui's sizing pass); its places are not the shown ones
         let mut sizing = false;
-        let modal = egui::Modal::new(self.ui_id("key_help")).show(ctx, |ui| {
+        // one box per mode (and with or without mpv's keys), so a reopen starts at its own size
+        let id = self.ui_id("key_help").with(mode.name());
+        #[cfg(feature = "video")]
+        let id = id.with(self.help_video);
+        let modal = egui::Modal::new(id).show(ctx, |ui| {
             sizing = ui.is_sizing_pass();
             ui.heading(format!(
                 "Keys - {} (config: [keys.{}])",
@@ -5702,52 +5747,61 @@ impl App {
             // a scroll bar that shows before the pointer moves (egui's default floats, unseen)
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::thin();
             let weak = ui.visuals().weak_text_color();
+            let mono = egui::TextStyle::Monospace.resolve(ui.style());
+            let key_w = lines
+                .iter()
+                .filter_map(|l| match l {
+                    Line::Key(keys, _, _) => Some(
+                        ui.painter()
+                            .layout_no_wrap(keys.clone(), mono.clone(), weak)
+                            .size()
+                            .x,
+                    ),
+                    Line::Group(_) => None,
+                })
+                .fold(0.0_f32, f32::max);
+            // the bar's room decided from the lines' count, not from last frame's overflow: the
+            // first pass otherwise left the bar's width out and the box opened a few pixels off
+            // its centre for a frame (T-321)
+            let row_h = ui
+                .text_style_height(&egui::TextStyle::Body)
+                .max(ui.text_style_height(&egui::TextStyle::Monospace))
+                + ui.spacing().item_spacing.y;
+            let bar = if lines.len() as f32 * row_h > max_h {
+                egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+            } else {
+                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+            };
             let out = egui::ScrollArea::vertical()
                 .max_height(max_h)
+                .scroll_bar_visibility(bar)
+                // the cap from the first pass: an auto-sized box sizes its content inside last
+                // frame's size, so a scroll area that took the height left grew a line a frame
+                // (the line under it) until it met the cap (T-321); a short list still shrinks
+                .min_scrolled_height(max_h)
                 .show(ui, |ui| {
-                    // one grid for every group, so the key column lines up from group to group
-                    egui::Grid::new("help").num_columns(2).show(ui, |ui| {
-                        let mut row = |ui: &mut egui::Ui, keys: &str, what: &str, id: &str| {
-                            key_x.push(ui.monospace(keys).rect.min.x);
-                            ui.horizontal(|ui| {
-                                ui.label(what);
-                                if !id.is_empty() {
-                                    ui.label(egui::RichText::new(id).monospace().color(weak));
-                                }
-                            });
-                            ui.end_row();
-                            shown += 1;
-                        };
-                        for group in Command::GROUPS {
-                            let mut cmds: Vec<(Command, Vec<&str>)> = Vec::new();
-                            for (chord, cmd) in rows.iter().filter(|(_, c)| c.group() == group) {
-                                match cmds.last_mut() {
-                                    Some((c, keys)) if c == cmd => keys.push(chord),
-                                    _ => cmds.push((*cmd, vec![chord.as_str()])),
-                                }
+                    for line in &lines {
+                        match line {
+                            Line::Group(name) => {
+                                // a row's height, as the key rows (egui's Grid gave each the same)
+                                ui.horizontal(|ui| ui.strong(*name));
                             }
-                            if cmds.is_empty() {
-                                continue;
-                            }
-                            ui.strong(group);
-                            ui.end_row();
-                            for (cmd, keys) in cmds {
-                                row(ui, &keys.join("  "), &cmd.phrase(), cmd.name());
+                            Line::Key(keys, what, id) => {
+                                ui.horizontal(|ui| {
+                                    // the key, then space up to the column's width, so every
+                                    // phrase starts at one x (egui's Grid kept the column so)
+                                    let r = ui.monospace(keys.as_str()).rect;
+                                    key_x.push(r.min.x);
+                                    ui.add_space((key_w - r.width()).max(0.0));
+                                    ui.label(what.as_str());
+                                    if !id.is_empty() {
+                                        ui.label(egui::RichText::new(*id).monospace().color(weak));
+                                    }
+                                });
+                                shown += 1;
                             }
                         }
-                        #[cfg(feature = "video")]
-                        if self.help_video {
-                            // D-245: the keys a video hands to mpv, after blik's own
-                            ui.strong("on a video, mpv's keys (its defaults and input.conf)");
-                            ui.end_row();
-                            for (keys, what) in self.keymap.mpv_video_keys(self.cull_armed) {
-                                row(ui, &keys.join("  "), what, "");
-                            }
-                            for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
-                                row(ui, what_in, what, "");
-                            }
-                        }
-                    });
+                    }
                 });
             scrolls = out.content_size.y > out.inner_rect.height() + 0.5;
             ui.add_space(6.0);
@@ -5770,6 +5824,21 @@ impl App {
                 if scrolls { "shown" } else { "none" }
             );
             self.help_said = true;
+        }
+        // the box's place and size in each frame it is shown, so a box that moves or grows after
+        // it opened is seen in the log (T-321); the first 12 frames of an opening
+        if self.verbose && !sizing && !ctx.will_discard() && self.help_frames < 12 {
+            let ppp = ctx.pixels_per_point();
+            let r = modal.response.rect;
+            self.help_frames += 1;
+            println!(
+                "blik: help frame {} {}x{} at {},{}",
+                self.help_frames,
+                (r.width() * ppp).round(),
+                (r.height() * ppp).round(),
+                (r.min.x * ppp).round(),
+                (r.min.y * ppp).round()
+            );
         }
         if modal.should_close() {
             self.help = None;
