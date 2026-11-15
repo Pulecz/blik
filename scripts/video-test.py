@@ -974,7 +974,8 @@ def hint_part(rig, kb):
     shutil.copy(PICS / "cc0-camera-02.jpg", pics / "p-photo.jpg")
 
     def help_modes(b):
-        """blik's `blik: help MODE[, video section]` lines, without T-305's `blik: help N rows, ...` layout line."""
+        """blik's `blik: help MODE[, video section]` lines, without T-305's `blik: help N rows, ...` layout line
+        or T-321's `blik: help frame N WxH at x,y` lines."""
         return [x for x in b.lines("blik: help") if not HELP_LAYOUT.match(x)]
 
     def help_key(b, label):
@@ -7099,7 +7100,7 @@ BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvi
 # the file only inside an item whose text names video
 VIDEO_WORDS = re.compile(r"video|tile|mpv|vframe", re.IGNORECASE)
 # T-305: the help's layout line, apart from its `blik: help MODE` line
-HELP_LAYOUT = re.compile(r"blik: help \d+ rows, ")
+HELP_LAYOUT = re.compile(r"blik: help (\d+ rows, |frame \d+ )")
 FN_LINE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
 ITEM_FILES = (_MAIN, "crates/blik-core/src/config.rs", "crates/blik-core/src/prefetch.rs",
               "crates/blik-core/src/thumbs.rs", "crates/blik-core/src/scan.rs")
