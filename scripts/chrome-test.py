@@ -331,8 +331,10 @@ def run(rig, kb):
                       and wait_for(lambda: chrome_line(b) == ("menus", MENUS, "hidden")))
             stop(b, started)
 
-        # ---- T-302: a picture that cannot open says so on the amber plate, once per visit ----
-        alert = SCRATCH / "rig" / "alert"
+        # ---- T-302: a picture that cannot open says so on the amber plate, once per visit; its folder's
+        # name is wider than the tree, for T-308 below ----
+        long_name = "a-folder-whose-name-is-much-wider-than-the-tree-panel-is-by-default"
+        alert = SCRATCH / "rig" / long_name
         if alert.exists():
             rig.scratch_rmtree(alert)
         alert.mkdir(parents=True)
@@ -361,6 +363,25 @@ def run(rig, kb):
         key("Left", focus)
         check("Left back to it raises the line again", wait_for(lambda: len(alerts()) == 2),
               f"{len(alerts())} alert lines")
+
+        # ---- T-308: the tree cuts a name wider than itself with `...` and shows it whole on hover ----
+        cut = re.compile(rf"blik: tree name cut: {re.escape(long_name)} at (\d+),(\d+)$")
+
+        def cut_at():
+            return next((tuple(map(int, m.groups())) for line in b.out if (m := cut.match(line))), None)
+        key("t", focus)
+        at = wait_for(cut_at)
+        check("t: the tree cuts the loaded folder's long name (T-308)", at is not None, str(b.out[-3:]))
+        if at is not None:
+            from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+            screen = Screen(drv)
+            pointer = VirtualPointer(drv)
+            try:
+                pointer.move_to(screen.x + at[0], screen.y + at[1])
+                check("the pointer on it shows the whole name",
+                      wait_for(lambda: f"blik: tree tooltip: {long_name}" in b.out, 5), str(b.out[-3:]))
+            finally:
+                pointer.close()
         stop(b, started)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----

@@ -94,6 +94,8 @@ enum RowAction {
     },
     /// A drag is hovering this row: start or check its spring-load timer.
     SpringHover(String),
+    /// A cut name's whole name shows on hover (T-308): said once in `--verbose`.
+    Tooltip(String),
 }
 
 /// The panel's state: the model, its flattened rows, the counts pool, and the UI bookkeeping.
@@ -127,6 +129,9 @@ pub struct Panel {
     /// `[tree] recent`: how many folders to remember (0 = off, never written).
     pub recent_max: usize,
     verbose: bool,
+    /// `--verbose`: the cut names already said, and the last tooltip said (T-308).
+    cut_said: std::collections::HashSet<String>,
+    tip_said: Option<String>,
 }
 
 impl Panel {
@@ -157,6 +162,8 @@ impl Panel {
             recent: None,
             recent_max: 0,
             verbose,
+            cut_said: std::collections::HashSet::new(),
+            tip_said: None,
         }
     }
 
@@ -409,6 +416,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let last_range = app.tree.last_range.clone();
     let view_h = ui.available_height();
     let mut painted_range = 0..0;
+    // the rows whose name was cut this frame: the whole name and where the cut one is (T-308)
+    let mut cut_rows: Vec<(String, egui::Pos2)> = Vec::new();
     {
         let this: &App = app;
         let cursor_key = this.tree.model.cursor.as_deref();
@@ -442,7 +451,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 let is_loaded = row.is_dir() && row.path == this.cur_dir;
                 // `hovered()` is false during a drag: the payload hover is the drop-highlight test.
                 let hover_drop = row.is_dir() && resp.dnd_hover_payload::<DragPayload>().is_some();
-                draw_row(
+                let cut = draw_row(
                     ui.painter(),
                     rect,
                     row,
@@ -453,6 +462,17 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     hover_drop,
                     resp.hovered(),
                 );
+                // T-308: a cut name's whole name on hover
+                let resp = match cut {
+                    Some((whole, at)) => {
+                        cut_rows.push((whole.clone(), at));
+                        resp.on_hover_ui(|ui| {
+                            ui.label(&whole);
+                            actions.push(RowAction::Tooltip(whole.clone()));
+                        })
+                    }
+                    None => resp,
+                };
                 // --- interactions (recorded, applied after the closure) ---
                 let caret_zone = rect.left() + 4.0 + row.depth as f32 * INDENT + CARET_W;
                 if resp.double_clicked() {
@@ -530,6 +550,18 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     app.tree.rows = rows;
     app.tree.last_range = painted_range.clone();
+    if app.tree.verbose {
+        let ppp = ctx.pixels_per_point();
+        for (whole, at) in cut_rows {
+            if app.tree.cut_said.insert(whole.clone()) {
+                println!(
+                    "blik: tree name cut: {whole} at {},{}",
+                    (at.x * ppp).round(),
+                    (at.y * ppp).round()
+                );
+            }
+        }
+    }
 
     // --- counts: the visible folder rows (never another filesystem), in view order; a no-op when unchanged
     if app.tree.counts_on {
@@ -561,6 +593,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             RowAction::SpringHover(key) => {
                 repaint = false; // the timer below schedules exactly the wake it needs
                 spring_hover(app, ctx, key);
+            }
+            RowAction::Tooltip(whole) => {
+                repaint = false; // egui draws its own tooltip; this only says it once
+                if app.tree.verbose && app.tree.tip_said.as_ref() != Some(&whole) {
+                    println!("blik: tree tooltip: {whole}");
+                    app.tree.tip_said = Some(whole);
+                }
             }
         }
     }
@@ -753,7 +792,7 @@ fn draw_row(
     is_loaded: bool,
     hover_drop: bool,
     hovered: bool,
-) {
+) -> Option<(String, egui::Pos2)> {
     if hover_drop {
         painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x5a, 0x32));
     } else if is_loaded {
@@ -809,36 +848,56 @@ fn draw_row(
             } else {
                 egui::Color32::from_gray(220)
             };
-            painter.text(
-                egui::pos2(x + CARET_W, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                label,
-                font,
-                color,
-            );
+            // the count first: the name ends before it (T-308)
+            let mut right = rect.right() - 6.0;
             if app.tree.counts_on && !*other_fs {
                 let text = match app.tree.counts.get(&row.path) {
                     Some(Ok(c)) => c.images.to_string(),
                     Some(Err(_)) => "!".to_string(),
                     None => "..".to_string(),
                 };
-                painter.text(
-                    egui::pos2(rect.right() - 6.0, rect.center().y),
+                let count = painter.text(
+                    egui::pos2(right, rect.center().y),
                     egui::Align2::RIGHT_CENTER,
                     text,
                     egui::FontId::proportional(11.0),
                     egui::Color32::from_gray(140),
                 );
+                right = count.min.x - 6.0;
             }
+            name_in(painter, rect, x + CARET_W, right, label, font, color)
         }
-        RowKind::Unreadable(_) => {
-            painter.text(
-                egui::pos2(x + CARET_W, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                &row.name,
-                font,
-                egui::Color32::from_rgb(0xc8, 0x5a, 0x5a),
-            );
-        }
+        RowKind::Unreadable(_) => name_in(
+            painter,
+            rect,
+            x + CARET_W,
+            rect.right() - 6.0,
+            row.name.clone(),
+            font,
+            egui::Color32::from_rgb(0xc8, 0x5a, 0x5a),
+        ),
     }
+}
+
+/// A row's name from `left`, ending in `...` where it would pass `right` (T-308); returns the whole
+/// name and where the cut one is drawn when it was cut.
+fn name_in(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    left: f32,
+    right: f32,
+    name: String,
+    font: egui::FontId,
+    color: egui::Color32,
+) -> Option<(String, egui::Pos2)> {
+    let width_of = |s: &str| {
+        painter
+            .layout_no_wrap(s.to_owned(), font.clone(), color)
+            .size()
+            .x
+    };
+    let shown = crate::fit::fit_end(&name, (right - left).max(0.0), &width_of);
+    let at = egui::pos2(left, rect.center().y);
+    let drawn = painter.text(at, egui::Align2::LEFT_CENTER, &shown, font.clone(), color);
+    (shown != name).then(|| (name, drawn.center()))
 }

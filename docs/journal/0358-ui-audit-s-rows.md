@@ -1,7 +1,7 @@
 # 0358 - The UI / UX audit's S rows in 0.6.105 (T-302, T-303, T-304, T-306, T-308, T-311, T-312)
 
 - **Date:** 2026-11-15
-- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; (this) T-306
+- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; 709d223 T-306; (this) T-308
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-323)
 - **Decisions:** D-323 (this batch, its done-whens as written); D-150 (alerts amber on a plate);
   D-270 (S rows first)
@@ -74,6 +74,20 @@ and `toolbar` (D-147) is unchanged.
 titles end at x=N, its plate at x=N+4`); chrome-test checks the 4 px (39/39, 34 launches in
 14.7 s). The shot shows the plate ending after Help (it ran to x 600 before).
 
+
+## T-308, the tree marks a cut name
+A folder name wider than the tree ran under the panel's edge with no mark. Now it ends in
+`...` before the row's picture count, and the pointer on it shows the whole name. The cut
+keeps the start, since a folder's name is read from its start; a path in the `i` panel keeps
+its start and its end, so the two use their own cut (`fit.rs` holds both, measured in the
+font they are drawn in). The tooltip is egui's own (`on_hover_ui`). Its closure runs only
+while the tooltip shows, so `blik: tree tooltip: NAME` in `--verbose` means it was shown.
+
+chrome-test opens the T-302 case's picture from a folder whose name is 68 characters long,
+presses t, reads where the cut name is (`blik: tree name cut: NAME at X,Y`), moves the virtual
+pointer there and waits for the tooltip line: 41/41, 34 launches in 15.5 s. ui-shots' media
+now holds a folder with a long name, so the tree shot shows the cut.
+
 ## Measured
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
@@ -97,8 +111,9 @@ titles end at x=N, its plate at x=N+4`); chrome-test checks the 4 px (39/39, 34 
   the `alerted_fail` field.
 - `scripts/chrome-test.py`: the T-302 case.
 - `crates/blik/src/main.rs`: `draw_info_panel`, `PLATE_ALPHA`, `plate_fill`, `INFO_MIN_W`,
-  `swatch_w`; `info_view.rs`: `fit_middle`.
+  `swatch_w`; `fit.rs`: `fit_middle`, `fit_end`.
 - `crates/blik/src/chrome.rs`: `draw_chrome`'s floating area, `Float`, `log_chrome`.
+- `crates/blik/src/tree.rs`: `draw_row`, `name_in`, `RowAction::Tooltip`.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** half the area is wide enough for the panel's lines. **Would break if:** a

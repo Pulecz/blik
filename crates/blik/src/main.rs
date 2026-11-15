@@ -45,6 +45,7 @@ mod collage;
 mod collage_video;
 mod compare;
 mod dialog;
+mod fit;
 mod grid;
 mod info_view;
 #[cfg(feature = "ipc")]
@@ -7829,7 +7830,7 @@ fn draw_info_panel(
     let max_text = (rect.width() / 2.0).max(INFO_MIN_W) - 2.0 * pad;
     let shown: Vec<String> = lines
         .iter()
-        .map(|l| info_view::fit_middle(l, max_text, &width_of))
+        .map(|l| fit::fit_middle(l, max_text, &width_of))
         .collect();
     let text_w = shown.iter().map(|l| width_of(l)).fold(0.0, f32::max);
     let origin = rect.min + egui::vec2(10.0, 10.0);

@@ -101,6 +101,8 @@ def make_media(d):
     img.save(strip / "tall-strip.png")
     alert = d / "alert"
     alert.mkdir()
+    # T-308: a folder name wider than the tree, so the tree shot shows its cut
+    (d / "a-folder-whose-name-is-much-wider-than-the-tree-panel-is-by-default").mkdir()
     (alert / "damaged.jpg").write_bytes(b"\xff\xd8\xff\xe0" + bytes(64))
     shutil.copy(photos / "cc0-camera-01.jpg", alert / "fine.jpg")
     books = d / "books"
