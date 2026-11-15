@@ -66,6 +66,12 @@ not wait for, and they take `ao=null`, so the pipewire start never runs in them.
   no hold: exit 0 in 0.04 s, no core left. The process's end did not hang on the stuck threads.
 - The same part on 0.6.110's package: held, blik never exited (15 s, then the suite's kill), the FAIL this
   part was written to catch; no hold, 0.07 s.
+- The 0.6.111 package (0e3257b, binary sha256 78199857...): installed-test on testpc, chrome 51/51, dialog 32/32,
+  ipc 266/266, video 423/424; the one FAIL was the suite's help_modes reading T-321's `blik: help frame` lines
+  (fixed in f06345c, the hint part 5/5 on the package). h154's two routes replayed on testpc: 3 tiles drew and
+  closed in each, slowest 20 / 26 ms, 0 stuck.
+- The owner's h154 on 0.6.111 (2026-11-15): CHECK ok, 3 tiles drew and closed, the slowest let its video go in
+  14 ms, 0 cores stuck, both answers y; /usr/bin/blik's sha256 matches the package's binary. v0.6.111 TAGGED.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a core that answers `vid no` also lets the render context's free return. **Would break
