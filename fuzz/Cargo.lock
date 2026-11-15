@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.6.107"
+version = "0.6.108"
 dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
