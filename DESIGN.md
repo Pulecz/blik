@@ -3679,11 +3679,14 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   KB's A10: every colour a named token, a check fails on one typed by hand).
 - F9 The clip screens show black at both sizes (clip-screens). UNVERIFIED whether the shot
   came before the cores' first frames (it waits for 30 of blik's frames, not for a frame of
-  each core) or a screen stays black until something plays.
+  each core) or a screen stays black until something plays. (T-311, journal 0358: neither;
+  a tile's core sometimes never draws, T-318.)
 - F10 The open dialog (egui-file-dialog) lists raw block devices and network mounts as
   wrapped `user@host:path` lines under "Devices", and its path field shows the path's end,
   hiding the start (open-dialog). Which of these egui-file-dialog's options turn off is
-  UNVERIFIED.
+  UNVERIFIED. (T-312, journal 0358: `show_devices` and its kin turn the lists off; the
+  dialog still reads its disks at every refresh, a `statvfs` per mount, so blik gives it a
+  file system without disks. The path field's hidden start stays.)
 - F11 Spreads on a book's cover show one page with the toggle's line ("spreads on - shift+b
   shifts the pairing by a page"), as D-233 rules for a cover; D-241's "a page alone says
   why" is not on screen in that shot (UNVERIFIED which line wins when both apply).

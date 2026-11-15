@@ -143,6 +143,10 @@ def run(rig, kb):
         key("ctrl+o")
         check("ctrl+o opens the picker", wait_for(lambda: any(l.startswith("blik: dialog open_file") for l in b.out[n:])))
         check("its path line is ready to type (D-149)", wait_for(lambda: "blik: dialog path line ready" in b.out[n:]))
+        sides = [l for l in b.out[n:] if l.startswith("blik: dialog folders: ")]
+        check("its side list is blik's Folders: Home first, no device lines (T-312)",
+              len(sides) == 1 and sides[0].startswith("blik: dialog folders: Home") and "@" not in sides[0],
+              str(sides))
         n0 = len(b.out)
         key("Right")
         key_done(b, n0, 0.9)  # Right's frame ran

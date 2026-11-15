@@ -1,7 +1,7 @@
 # 0358 - The UI / UX audit's S rows in 0.6.105 (T-302, T-303, T-304, T-306, T-308, T-311, T-312)
 
 - **Date:** 2026-11-15
-- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; 709d223 T-306; e295af2 T-308; (this) T-311
+- **Commits:** 21aba78 T-302 + T-303; 9bfa978 T-304; 709d223 T-306; e295af2 T-308; 49c7701 T-311; (this) T-312
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-323)
 - **Decisions:** D-323 (this batch, its done-whens as written); D-150 (alerts amber on a plate);
   D-270 (S rows first)
@@ -118,6 +118,31 @@ the suite's check: the video suite's tile parts check the labels' plates, not th
 drew. ui-shots now keeps each shot's blik log beside its picture
 (`bench/scratch/ui-shots/SIZE/NAME.log`).
 
+
+## T-312, the open dialog without raw devices
+The picker's side list showed "Devices": every block device (`/dev/nvme0n1p3`, ...) and each
+network mount as a wrapped `user@host:/drives/...` line. egui-file-dialog 0.16's options, read
+from its source: `show_places`, `show_devices`, `show_removable_devices`,
+`show_pinned_folders` and `add_quick_access` (a section of one's own).
+- Places, Devices and Removable Devices are off. A "Folders" section holds Home, the
+  pictures folder (when there is one) and the folders mounted where a user mounts them
+  (under /mnt, /media, /run/media, or in home outside a hidden folder), each by its last path
+  part (its parent's too when two share one).
+- The mounts come from the text of `/proc/self/mounts`, so no mount is touched. The list's
+  paths are added with the dialog's canonicalizing off, since that is a `stat`, which waits
+  on a dead network mount (T-162).
+- What the dialog lacks: it reads its disk list (sysinfo, a `statvfs` per mount) at every
+  refresh, shown or not. A dead network mount would hang the window there, as T-162 hung
+  Delete before. blik now gives the dialog a file system of its own (`NoDisks`): the system's
+  for everything else, no disks.
+
+Measured: the open-dialog shot (1280x720) shows "Folders: Home" and the box's /mnt drives by
+name, no device line (the rig's home is a scratch folder, so the owner's sshfs mounts in
+home show only on the real screen). dialog-test checks the `--verbose` line `blik: dialog
+folders: Home, ...` (Home first, no `user@host`). Unit tests: a mount table with the system's
+mounts, a portal, a gvfs mount in a hidden folder, an escaped space and a repeated mount
+gives only the user's four; the names, with a shared last part.
+
 ## Measured
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
@@ -146,6 +171,7 @@ drew. ui-shots now keeps each shot's blik log beside its picture
 - `crates/blik/src/tree.rs`: `draw_row`, `name_in`, `RowAction::Tooltip`.
 - `crates/blik/src/video_tiles.rs`: `Tile::drawn_said`; `scripts/ui-shots.py`: `first_frames`,
   the `("drawn", N)` wait, the log per shot.
+- `crates/blik/src/dialog.rs`: `NoDisks`, `mounted_folders`, `side_folders`, the picker's options.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** ui-shots' rig shows what the owner's screen would. **Would break if:** the

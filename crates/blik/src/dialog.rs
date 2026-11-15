@@ -3,15 +3,18 @@
 //! owns the keyboard. A save copies the picture's bytes unchanged, never over a file (D-019), on a
 //! worker thread (D-107); `u` trashes the copy.
 
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 
 use blik_core::history::Action;
 use blik_core::input::Command;
 use blik_core::save::{self, Saved};
 use blik_core::source::Source;
 use eframe::egui;
-use egui_file_dialog::{DialogState, FileDialog};
+use egui_file_dialog::{
+    DialogState, Disks, FileDialog, FileSystem, Metadata, NativeFileSystem, UserDirectories,
+};
 
 use crate::App;
 
@@ -42,6 +45,107 @@ fn pictures_dir() -> PathBuf {
     } else {
         home
     }
+}
+
+/// T-312: the system's file system as the picker's own, with no disks. egui-file-dialog reads its
+/// disk list (sysinfo: a `statvfs` per mount, which waits on a dead network mount, T-162) at every
+/// refresh, shown or not; blik's side list does not show it, so it is never read.
+struct NoDisks;
+
+impl FileSystem for NoDisks {
+    fn metadata(&self, path: &Path) -> io::Result<Metadata> {
+        NativeFileSystem.metadata(path)
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        NativeFileSystem.is_dir(path)
+    }
+    fn is_file(&self, path: &Path) -> bool {
+        NativeFileSystem.is_file(path)
+    }
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        NativeFileSystem.read_dir(path)
+    }
+    fn get_disks(&self, _canonicalize_paths: bool) -> Disks {
+        Disks::new_empty()
+    }
+    fn is_path_hidden(&self, path: &Path) -> bool {
+        NativeFileSystem.is_path_hidden(path)
+    }
+    fn create_dir(&self, path: &Path) -> io::Result<()> {
+        NativeFileSystem.create_dir(path)
+    }
+    fn user_dirs(&self, canonicalize_paths: bool) -> Option<UserDirectories> {
+        NativeFileSystem.user_dirs(canonicalize_paths)
+    }
+    fn current_dir(&self) -> io::Result<PathBuf> {
+        NativeFileSystem.current_dir()
+    }
+    fn load_text_file_preview(&self, path: &Path, max_chars: usize) -> io::Result<String> {
+        NativeFileSystem.load_text_file_preview(path, max_chars)
+    }
+}
+
+/// `/proc/self/mounts`' mount point field: a space, a tab, a line break and a backslash come as
+/// `\040`, `\011`, `\012` and `\134`.
+fn unescape_mount(field: &str) -> String {
+    field
+        .replace("\\040", " ")
+        .replace("\\011", "\t")
+        .replace("\\012", "\n")
+        .replace("\\134", "\\")
+}
+
+/// The folders mounted where a user mounts them (T-312): under /mnt, /media, /run/media, or in
+/// `home` outside a hidden folder (an sshfs at ~/nas); never the system's own mounts. From the
+/// mount table's text, so no mount is touched (a dead one would hang a `stat`).
+fn mounted_folders(mounts: &str, home: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = mounts
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1))
+        .map(|f| PathBuf::from(unescape_mount(f)))
+        .filter(|p| {
+            let under = |root: &str| p.starts_with(root) && p != Path::new(root);
+            let in_home = p.strip_prefix(home).is_ok_and(|rest| {
+                rest.components().next().is_some()
+                    && !rest
+                        .components()
+                        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+            });
+            under("/mnt") || under("/media") || under("/run/media") || in_home
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The picker's side list (T-312): home, the pictures folder when there is one, the mounted folders,
+/// each by its last path part (with its parent's when two share one).
+fn side_folders(
+    home: &Path,
+    pictures: Option<PathBuf>,
+    mounts: &[PathBuf],
+) -> Vec<(String, PathBuf)> {
+    let mut out = vec![("Home".to_string(), home.to_path_buf())];
+    if let Some(p) = pictures {
+        out.push(("Pictures".to_string(), p));
+    }
+    let last = |p: &Path| {
+        p.file_name().map_or_else(
+            || p.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    };
+    for m in mounts {
+        let name = last(m);
+        let shared = mounts.iter().filter(|o| last(o) == name).count() > 1;
+        let name = match (shared, m.parent()) {
+            (true, Some(parent)) => format!("{}/{name}", last(parent)),
+            _ => name,
+        };
+        out.push((name, m.clone()));
+    }
+    out
 }
 
 /// The picker joins a typed name onto its folder, `~` and all: `~/Desktop/x.jpg` typed in the name
@@ -121,13 +225,35 @@ impl App {
                 (Purpose::Save(source), dir, Some(name), "Save a copy as")
             }
         };
-        let mut picker = FileDialog::new()
+        // T-312: the side list is blik's "Folders"; its paths are not canonicalized (a stat, which
+        // waits on a dead mount), the dialog's own paths are, as before
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let pictures = Some(pictures_dir()).filter(|p| *p != home);
+        let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+        let folders = side_folders(&home, pictures, &mounted_folders(&mounts, &home));
+        if self.verbose {
+            let names: Vec<&str> = folders.iter().map(|(n, _)| n.as_str()).collect();
+            println!("blik: dialog folders: {}", names.join(", "));
+        }
+        let mut picker = FileDialog::with_file_system(Arc::new(NoDisks))
             .id(self.ui_id("blik_file_dialog"))
             .title(title)
             .initial_directory(dir.clone())
             .allow_file_overwrite(false)
             .default_size([760.0, 480.0])
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show_places(false)
+            .show_devices(false)
+            .show_removable_devices(false)
+            .canonicalize_paths(false)
+            .add_quick_access("Folders", |s| {
+                for (name, path) in &folders {
+                    s.add_path(name, path.clone());
+                }
+            })
+            .canonicalize_paths(true);
         if let Some(n) = &name {
             picker = picker.default_file_name(n);
         }
@@ -284,6 +410,62 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::{mounted_folders, side_folders};
+    use std::path::{Path, PathBuf};
+
+    const MOUNTS: &str = "\
+/dev/nvme0n1p2 / ext4 rw,relatime 0 0
+proc /proc proc rw 0 0
+tmpfs /run/user/1000 tmpfs rw 0 0
+portal /run/user/1000/doc fuse.portal rw 0 0
+/dev/nvme0n1p1 /boot vfat rw 0 0
+user@nas:/photos /home/user/nas fuse.sshfs rw 0 0
+gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
+/dev/sdb1 /run/media/u/CARD\\040A vfat rw 0 0
+/dev/sdc1 /mnt/backup/photos ext4 rw 0 0
+/dev/sdd1 /media/old/photos ext4 rw 0 0
+/dev/sdc1 /mnt/backup/photos ext4 rw 0 0
+";
+
+    #[test]
+    fn only_the_users_mounts_none_of_the_systems() {
+        let got = mounted_folders(MOUNTS, Path::new("/home/user"));
+        let want: Vec<PathBuf> = [
+            "/home/user/nas",
+            "/media/old/photos",
+            "/mnt/backup/photos",
+            "/run/media/u/CARD A",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_side_list_names_each_by_its_last_part() {
+        let mounts = mounted_folders(MOUNTS, Path::new("/home/user"));
+        let got = side_folders(
+            Path::new("/home/user"),
+            Some(PathBuf::from("/home/user/Pictures")),
+            &mounts,
+        );
+        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Home",
+                "Pictures",
+                "nas",
+                "old/photos",
+                "backup/photos",
+                "CARD A"
+            ]
+        );
+        // no pictures folder: home and the mounts
+        let got = side_folders(Path::new("/home/user"), None, &[]);
+        assert_eq!(got, [("Home".to_string(), PathBuf::from("/home/user"))]);
+    }
     use super::*;
 
     #[test]
