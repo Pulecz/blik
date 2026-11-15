@@ -104,10 +104,15 @@ faint text) were 5.8:1 on high-contrast's black with faint_text at e0e0e0; faint
 to white (7.4:1, in the test). The tree's fixed colours are not roles, so high-contrast
 leaves four of them under 7:1 (T-320, the owner's ruling).
 
+The owner's test on the 0.6.108 package (H-151, h151 run-2, CHECK ok; /usr/bin/blik's sha256
+the package's): dark with `[colors] accent` gave a magenta cursor ring; black's grid and
+help box pure black; high-contrast's cyan ring and white words on black; answers y. The
+headless suites on testpc: all green in 388 s.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **`const` colours:** `Color32::from_gray(140)` can be a `const` because egui marks those
   constructors `const fn`, so the compiler works the value out once at build time;
-  style.rs's `TREE_FAINT` costs nothing at draw time.
+  style.rs's `TREE_ROW` costs nothing at draw time.
 - **`include_str!` for the shipped themes:** the three theme files are pasted into the
   binary at build time, so they are always there, the same text a user copies to start their
   own; the test parses each one, so a shipped theme cannot miss a role.
@@ -117,6 +122,14 @@ leaves four of them under 7:1 (T-320, the owner's ruling).
 - **`#[cfg(feature = "wasm")]` on a constant:** the histogram's colours exist only in a
   build with plugins; in the minimal build an unused constant would be a warning, so it is
   left out of that build altogether.
+
+## GUI KB feedback
+- egui's weak text is the faint text times `weak_text_alpha` (0.6 in 0.37), so a
+  high-contrast theme reaches 7:1 for its dimmed labels only with the faint text's base at
+  white: measure the weak colour, not the role it is made from.
+- A pixel-equal check needs two "before" sets from the same binary: the shots that differ
+  between them (a playing video, a clock row, a stopped frame) are noise, said and left
+  out; without that the diff shows changes the commit never made.
 
 ## Key files walked
 - `crates/blik/src/style.rs`: the scale, the alphas, the fixed colours, `plate`, the tests

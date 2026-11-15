@@ -421,7 +421,11 @@ asked of auditer with `own review`), SECURITY.md's claims and limits (T-107), a 
 no longer panics (T-316) = 0.6.104 TAGGED (H-147). The UI audit's seven S rows (T-302, T-303,
 T-304, T-306, T-308, T-311, T-312; D-323, journal 0358; a clip core that never draws is T-318) =
 0.6.105, never tagged: testpc's suites found a short tree's reveal jumping a frame (T-319) = 0.6.106
-TAGGED (H-148, H-149).
+TAGGED (H-148, H-149). The audit's M rows (D-324): `?` in words and the grid's cell size by + / = / -
+and ctrl+wheel (T-305, T-307, journal 0359) = 0.6.107, never tested or tagged; the palette and type
+scale named, then collapsed to 11 / 13 / 18 and one plate alpha (T-309), themes dark / black /
+high-contrast with `[colors]` over them (T-310, journal 0360; the tree's high-contrast colours are
+T-320) = 0.6.108 TAGGED (H-151).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

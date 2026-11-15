@@ -1,4 +1,4 @@
-# 0359 - `?` in words and the grid's cell size (T-305, T-307), 0.6.107 (untagged; ships in 0.6.108)
+# 0359 - `?` in words and the grid's cell size (T-305, T-307), 0.6.107 (untagged; ships in 0.6.108, TAGGED)
 
 - **Date:** 2026-11-15
 - **Commits:** f412daa T-305; (this) T-307
@@ -77,6 +77,11 @@ and the bar at the right edge.
 
 Measured: the grid shots at 3440x1440 and 1280x720 at cells 160, 200 and 313; at 313 the
 512 tier's thumbnails are sharp, and the status line says `cells 313 px`.
+
+The owner's test on the 0.6.108 package (H-151, h151 run-2, CHECK ok): the help in words with
+its ids dimmed and one key column, = three times and - once (3 steps up, 3 down), ctrl+wheel
+15 steps with the picture under the pointer kept, 2 grids settled at the 512 tier; answers y.
+The owner's note on the help: the box grows for a moment after it opens (T-321).
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **`include_str!` in a test:** the compiler pastes a file's text into the program, so the
