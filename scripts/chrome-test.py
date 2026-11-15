@@ -368,11 +368,13 @@ def run(rig, kb):
         cut = re.compile(rf"blik: tree name cut: {re.escape(long_name)} at (\d+),(\d+)$")
 
         def cut_at():
-            return next((tuple(map(int, m.groups())) for line in b.out if (m := cut.match(line))), None)
+            # the last place said: the line comes again when the row moves (T-319)
+            places = [tuple(map(int, m.groups())) for line in b.out if (m := cut.match(line))]
+            return places[-1] if places else None
         key("t", focus)
-        at = wait_for(cut_at)
-        check("t: the tree cuts the loaded folder's long name (T-308)", at is not None, str(b.out[-3:]))
-        if at is not None:
+        at = wait_for(cut_at) and suite_waits.drawing_stopped(b, 0.3, 5) and cut_at()
+        check("t: the tree cuts the loaded folder's long name (T-308)", bool(at), str(b.out[-3:]))
+        if at:
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
             screen = Screen(drv)
             pointer = VirtualPointer(drv)

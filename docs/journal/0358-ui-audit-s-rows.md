@@ -143,7 +143,35 @@ folders: Home, ...` (Home first, no `user@host`). Unit tests: a mount table with
 mounts, a portal, a gvfs mount in a hidden folder, an escaped space and a repeated mount
 gives only the user's four; the names, with a shared last part.
 
+## T-319, found by 0.6.105's suites: a short tree jumped a frame after its reveal
+0.6.105's suites FAILed on testpc at T-308's second check (the pointer on the cut name shows
+no tooltip), 2 of 2, while it passed here 3 of 3. A probe on testpc (chrome-test's case alone,
+blik's whole log and three grabs kept) placed it:
+- testpc's repo copy lives in `/tmp/tmp.X/`, so its tree has 39 rows; here, under the home's
+  many projects, hundreds.
+- To show the loaded folder, the tree scrolls it to 40 % of the view. On 39 rows that offset
+  (372 px) runs past the list's end (110 px). egui clamps an offset only on the next frame, so
+  the first frame drew the tree scrolled too far and the next jumped it 255 px down (the
+  folder's row from y 330 to about 585). The row was on screen both times; the user saw a
+  one-frame jump, since 0.5's tree.
+- `--verbose` said the cut name's place once, from that first frame, so the check hovered
+  another row, where no tooltip comes.
+
+The fix: the reveal's offset stops at the list's end in the same frame (`reveal_offset`, a unit
+test with testpc's numbers), and the cut line is said again whenever its row moves. chrome-test
+waits for the tree to stop drawing and hovers the last place said.
+
+h148's log said something else too: the owner's two runs never opened the tree (no `tree
+reveal` line in either), so its y came from no look at 0.6.105; the owner then opened it by
+hand and saw the cut ("I opened the tree now the ... works").
+
+
 ## Measured
+- H-148 (the owner, 0.6.105 installed, /usr/bin/blik sha256 c7fffab6... = the package's): seven
+  answers y. The logs back six rows: run-2 the plate's line (1, no escaped break), the panel,
+  F10's plate 4 px after Help, the clip screens 3 of 3 drawn; run-1 (stopped at question 4) the
+  dialog's Folders line (no user@host) and the filter's line. The tree was opened in neither
+  run (T-319's part above); h149 on 0.6.106 is that row's look.
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
   moves on and raises nothing there; Left back raises it again. 38/38 checks; 34 launches in

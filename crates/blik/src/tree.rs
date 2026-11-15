@@ -129,8 +129,9 @@ pub struct Panel {
     /// `[tree] recent`: how many folders to remember (0 = off, never written).
     pub recent_max: usize,
     verbose: bool,
-    /// `--verbose`: the cut names already said, and the last tooltip said (T-308).
-    cut_said: std::collections::HashSet<String>,
+    /// `--verbose`: each cut name's place last said (said again when it moves, T-319), and the last
+    /// tooltip said (T-308).
+    cut_said: std::collections::HashMap<String, (i64, i64)>,
     tip_said: Option<String>,
 }
 
@@ -162,7 +163,7 @@ impl Panel {
             recent: None,
             recent_max: 0,
             verbose,
-            cut_said: std::collections::HashSet::new(),
+            cut_said: std::collections::HashMap::new(),
             tip_said: None,
         }
     }
@@ -371,6 +372,15 @@ fn short_path(p: &Path, n: usize) -> String {
 }
 
 /// Paint the panel for this frame and apply what the mouse asked for.
+/// The scroll offset that shows row `i` of `rows` at 40 % of a view `view_h` tall, never past the list's
+/// end (T-319): egui clamps an offset past the end only on the next frame, so a short tree drew its first
+/// frame scrolled too far and then jumped (255 px on testpc's 39 rows).
+fn reveal_offset(i: usize, rows: usize, view_h: f32) -> f32 {
+    let (i, rows) = (i as f32, rows as f32);
+    let end = (rows * ROW_H - view_h).max(0.0);
+    (i * ROW_H - view_h * 0.4).clamp(0.0, end)
+}
+
 pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if app.tree.rows_dirty {
         app.tree.rebuild_rows();
@@ -429,7 +439,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         // scrolls in place below (no jump for a one-row move at the edge).
         if let Some(i) = pending {
             if !last_range.contains(&i) {
-                area = area.vertical_scroll_offset((i as f32 * ROW_H - view_h * 0.4).max(0.0));
+                area = area.vertical_scroll_offset(reveal_offset(i, rows.len(), view_h));
             }
         }
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -553,12 +563,10 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if app.tree.verbose {
         let ppp = ctx.pixels_per_point();
         for (whole, at) in cut_rows {
-            if app.tree.cut_said.insert(whole.clone()) {
-                println!(
-                    "blik: tree name cut: {whole} at {},{}",
-                    (at.x * ppp).round(),
-                    (at.y * ppp).round()
-                );
+            let at = ((at.x * ppp).round() as i64, (at.y * ppp).round() as i64);
+            if app.tree.cut_said.get(&whole) != Some(&at) {
+                println!("blik: tree name cut: {whole} at {},{}", at.0, at.1);
+                app.tree.cut_said.insert(whole, at);
             }
         }
     }
@@ -900,4 +908,21 @@ fn name_in(
     let at = egui::pos2(left, rect.center().y);
     let drawn = painter.text(at, egui::Align2::LEFT_CENTER, &shown, font.clone(), color);
     (shown != name).then(|| (name, drawn.center()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reveal_never_scrolls_past_the_lists_end() {
+        // testpc's tree (T-319): 39 rows of 20 px in a 670 px view, the loaded folder row 32; 40 % of the
+        // view above it would be 372 px, past the end at 110
+        assert!((reveal_offset(32, 39, 670.0) - 110.0).abs() < 1e-3);
+        // a long tree: the row at 40 % of the view
+        assert!((reveal_offset(100, 400, 670.0) - (2000.0 - 268.0)).abs() < 1e-3);
+        // near the top, and a tree shorter than its view: no scroll
+        assert!(reveal_offset(3, 400, 670.0).abs() < 1e-3);
+        assert!(reveal_offset(10, 12, 670.0).abs() < 1e-3);
+    }
 }
