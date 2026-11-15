@@ -425,7 +425,9 @@ TAGGED (H-148, H-149). The audit's M rows (D-324): `?` in words and the grid's c
 and ctrl+wheel (T-305, T-307, journal 0359) = 0.6.107, never tested or tagged; the palette and type
 scale named, then collapsed to 11 / 13 / 18 and one plate alpha (T-309), themes dark / black /
 high-contrast with `[colors]` over them (T-310, journal 0360; the tree's high-contrast colours are
-T-320) = 0.6.108 TAGGED (H-151).
+T-320) = 0.6.108 TAGGED (H-151). The help box opens at its size, no longer growing a line a frame
+(T-321), the tree's four row states as theme roles at 7:1 in high-contrast (T-320, D-325, journal
+0361) = 0.6.109 TAGGED (H-152); T-318 next.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

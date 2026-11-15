@@ -1,7 +1,7 @@
 # 0361 - The help at its size from its first frame, the tree's colours as roles (T-321, T-320)
 
 - **Date:** 2026-11-15
-- **Commits:** (filled in with each row's commit)
+- **Commits:** a57bf1c T-321; 72fa381 T-320; 5cba3df 0.6.109
 - **Tier:** 2 (each row's done-when ruled at the plan's start, D-325)
 - **Decisions:** D-325 (T-321 and T-320 = 0.6.109, the tree's four roles, T-318 after them);
   D-324 (themes complete or refused)
@@ -71,6 +71,10 @@ Measured: with the four states drawn, dark's `tree-states` and `recent-gone` sho
 pixel-equal to 0.6.108's at both sizes; high-contrast's change only in those rows, read side
 by side in `~/tmp/blik_test/t320-tree-high-contrast/index.html`. A first `tree-states`
 opened a picture under /home and listed the owner's own folders (POSTMORTEM 2026-11-15).
+
+The owner's test on the 0.6.109 package (H-152, h152 run-2, CHECK ok; /usr/bin/blik's sha256
+the package's): 2 help openings held one box, none moved, answers y y for the viewer and the
+grid. The headless suites (chrome, dialog) on testpc: green, 83 checks in 30 s.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **Immediate mode (egui):** the app does not keep a dialog object that is drawn when it

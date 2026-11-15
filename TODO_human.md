@@ -22,14 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-152** (2026-11-15, T-321, T-320, D-325) Test 0.6.109: the help (`?`) opens at its full
-  size at once and stays put, in the viewer and in the grid, also while the mouse moves over
-  it (it used to grow downwards and creep up for a moment). The script copies ten CC0 photos
-  into its own folder and runs blik once in its own config folders.
-  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.109-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h152.sh`: blik opens once; the
-     script says what to do and asks 2 y / n questions (about 2 minutes).
-  Report back: "h152 done" (the session reads h152.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
