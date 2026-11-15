@@ -50,6 +50,7 @@ mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
 mod list_filter;
+mod notice;
 mod rename;
 mod signals;
 mod spreads;
@@ -742,6 +743,8 @@ struct App {
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
     verbose_id: Option<ItemId>,
+    /// The picture whose "cannot open" line went to the status plate last (T-302).
+    alerted_fail: Option<ItemId>,
     /// The last picture whose full frame `--verbose` reported (T-081: it can follow a scaled one).
     verbose_full_id: Option<ItemId>,
     /// The first prefetch want waits for the first frame, which knows the window's size, so a big
@@ -1464,6 +1467,7 @@ impl App {
             video_info: None,
             verbose,
             verbose_id: None,
+            alerted_fail: None,
             verbose_full_id: None,
             want_pending: true,
             started,
@@ -7103,27 +7107,35 @@ impl App {
                 }
             }
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
-            let msg = match err {
-                Some(e) => format!("{}: {e}", src.label()),
+            match err {
+                // T-302: a failed picture's line goes on the amber plate (D-150), raised again when the
+                // plate is empty (a key that cleared it, a line that faded), never in the middle
+                Some(e) => {
+                    if self.alerted_fail != cur_id || self.status.is_none() {
+                        self.alerted_fail = cur_id;
+                        let line = self.cannot_open_line(&src.label(), &e);
+                        self.alert(line);
+                        ctx.request_repaint();
+                    }
+                }
                 // T-313: a URL picture says "fetching" until the worker has its bytes
                 None => {
                     let bytes_in = cur_id.is_some_and(|id| self.prefetch.fetched(id));
-                    src.waiting_line(bytes_in, &self.position_text())
+                    painter.text(
+                        view_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        src.waiting_line(bytes_in, &self.position_text()),
+                        egui::FontId::proportional(18.0),
+                        egui::Color32::from_gray(180),
+                    );
                 }
-            };
-            painter.text(
-                view_rect.center(),
-                egui::Align2::CENTER_CENTER,
-                msg,
-                egui::FontId::proportional(18.0),
-                egui::Color32::from_gray(180),
-            );
+            }
         } else {
-            // The list is empty (everything culled, or an image-less folder). Nothing to show.
+            // The list is empty: an image-less folder, everything culled, or a filter hid it (T-303).
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("no images in {}", self.cur_dir.display()),
+                self.empty_list_line(),
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );

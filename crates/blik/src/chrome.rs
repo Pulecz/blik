@@ -315,7 +315,7 @@ impl App {
     }
 
     /// The command's shortest key in the viewer table (rebinds included), or "".
-    fn key_of(&self, cmd: Command) -> String {
+    pub(crate) fn key_of(&self, cmd: Command) -> String {
         self.key_text.get(cmd.name()).cloned().unwrap_or_default()
     }
 

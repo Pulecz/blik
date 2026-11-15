@@ -324,6 +324,38 @@ def run(rig, kb):
                       and wait_for(lambda: chrome_line(b) == ("menus", MENUS, "hidden")))
             stop(b, started)
 
+        # ---- T-302: a picture that cannot open says so on the amber plate, once per visit ----
+        alert = SCRATCH / "rig" / "alert"
+        if alert.exists():
+            rig.scratch_rmtree(alert)
+        alert.mkdir(parents=True)
+        (alert / "damaged.jpg").write_bytes(b"\xff\xd8\xff\xe0" + bytes(64))
+        (alert / "fine.png").write_bytes((pics / "1.png").read_bytes())
+        b = start(env, "--config", config("alert", '[ui]\nchrome = "minimal"\n'), str(alert / "damaged.jpg"))
+        head = "blik: alert cannot open: damaged.jpg - "
+
+        def alerts():
+            return [line for line in b.out if line.startswith(head)]
+        got = wait_for(lambda: alerts())
+        line = alerts()[0] if got else ""
+        check("a damaged JPEG: 'cannot open: NAME - REASON' on the alert plate, one line, the keys named (T-302)",
+              got and "\\n" not in line and line.endswith(" - right / left the next / previous picture"),
+              f"{line!r} {b.out[-3:]}")
+
+        def focus():
+            return blik_focused(drv)
+        wait_for(focus)
+        since = len(b.out)
+        key("Right", focus)
+        moved = wait_for(lambda: any(l.startswith("blik: showing ") for l in b.out[since:]))
+        settled = moved and suite_waits.drawing_stopped(b, 0.3, 5)  # the shown picture's frames ran
+        check("Right goes on to the next picture, and the line is not raised there",
+              settled and len(alerts()) == 1, f"{len(alerts())} alert lines, {b.out[since:][-3:]}")
+        key("Left", focus)
+        check("Left back to it raises the line again", wait_for(lambda: len(alerts()) == 2),
+              f"{len(alerts())} alert lines")
+        stop(b, started)
+
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"
         if exact.exists():
