@@ -23,7 +23,7 @@ use blik_core::counts::Counter;
 use blik_core::tree::key_of;
 use blik_core::{fileops, ItemId, Nav, Row, RowKind, Tree};
 
-use crate::{color, App};
+use crate::{color, style, App};
 
 /// Hovering a collapsed folder with a drag for this long expands it (spring-load), so a drop can reach a
 /// folder that is not yet visible. One `request_repaint_after`, never a per-frame poll.
@@ -389,7 +389,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let accent = if focused {
         color(app.palette.accent)
     } else {
-        egui::Color32::from_gray(140)
+        style::TREE_FAINT
     };
     // --- fixed-height header: the loaded folder and the target slots ---
     let header_h = HEADER_LINES * ROW_H;
@@ -398,7 +398,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         egui::Sense::empty(),
     );
     let painter = ui.painter();
-    let font = egui::FontId::proportional(13.0);
+    let font = style::prop(style::BODY);
     painter.text(
         header.left_top() + egui::vec2(4.0, ROW_H * 0.5),
         egui::Align2::LEFT_CENTER,
@@ -414,7 +414,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         header.left_top() + egui::vec2(4.0, ROW_H * 1.5),
         egui::Align2::LEFT_CENTER,
         targets_summary(&app.targets),
-        egui::FontId::proportional(12.0),
+        style::prop(style::CAPTION),
         color(app.palette.mark),
     );
     ui.separator();
@@ -669,14 +669,9 @@ pub fn draw_drag_ghost(ctx: &egui::Context) {
     ));
     let text = format!("{n} image{}", if n == 1 { "" } else { "s" });
     let anchor = pos + egui::vec2(14.0, 14.0);
-    let galley =
-        painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::WHITE);
+    let galley = painter.layout_no_wrap(text, style::prop(style::LABEL), egui::Color32::WHITE);
     let rect = egui::Rect::from_min_size(anchor, galley.size() + egui::vec2(12.0, 6.0));
-    painter.rect_filled(
-        rect,
-        4.0,
-        egui::Color32::from_rgba_unmultiplied(30, 90, 160, 220),
-    );
+    painter.rect_filled(rect, 4.0, style::DRAG_PLATE);
     painter.galley(anchor + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);
 }
 
@@ -705,9 +700,9 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
         ui.label("j/k move   Enter = open   Esc = close");
         for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
             let color = match (exists, is_cursor) {
-                (false, _) => egui::Color32::from_gray(110),
+                (false, _) => style::TREE_GONE,
                 (true, true) => color(app.palette.accent),
-                (true, false) => egui::Color32::from_gray(220),
+                (true, false) => style::TREE_ROW,
             };
             let label = egui::RichText::new(if *is_cursor {
                 format!("> {text}")
@@ -802,25 +797,21 @@ fn draw_row(
     hovered: bool,
 ) -> Option<(String, egui::Pos2)> {
     if hover_drop {
-        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x5a, 0x32));
+        painter.rect_filled(rect, 0.0, style::TREE_DROP);
     } else if is_loaded {
         // the loaded folder's row: the accent at a third of its strength over the panel
         let a = app.palette.accent;
         let bg = app.palette.panel_background;
         let blend = |i: usize| ((a[i] as u16 + 2 * bg[i] as u16) / 3) as u8;
-        painter.rect_filled(
-            rect,
-            0.0,
-            egui::Color32::from_rgb(blend(0), blend(1), blend(2)),
-        );
+        painter.rect_filled(rect, 0.0, color([blend(0), blend(1), blend(2)]));
     } else if hovered {
-        painter.rect_filled(rect, 0.0, egui::Color32::from_gray(45));
+        painter.rect_filled(rect, 0.0, style::TREE_HOVER);
     }
     if is_cursor {
         let stroke = if tree_focused {
             color(app.palette.accent)
         } else {
-            egui::Color32::from_gray(120)
+            style::TREE_CURSOR_IDLE
         };
         painter.rect_stroke(
             rect.shrink(0.5),
@@ -830,7 +821,7 @@ fn draw_row(
         );
     }
     let x = rect.left() + 4.0 + row.depth as f32 * INDENT;
-    let font = egui::FontId::proportional(13.0);
+    let font = style::prop(style::BODY);
     match &row.kind {
         RowKind::Dir {
             symlink,
@@ -842,7 +833,7 @@ fn draw_row(
                 egui::Align2::LEFT_CENTER,
                 if *expanded { "v" } else { ">" },
                 font.clone(),
-                egui::Color32::from_gray(150),
+                style::TREE_CARET,
             );
             let mut label = row.name.clone();
             if *symlink {
@@ -852,9 +843,9 @@ fn draw_row(
                 label.push_str(" [fs]");
             }
             let color = if *other_fs {
-                egui::Color32::from_gray(130)
+                style::TREE_OTHER_FS
             } else {
-                egui::Color32::from_gray(220)
+                style::TREE_ROW
             };
             // the count first: the name ends before it (T-308)
             let mut right = rect.right() - 6.0;
@@ -868,8 +859,8 @@ fn draw_row(
                     egui::pos2(right, rect.center().y),
                     egui::Align2::RIGHT_CENTER,
                     text,
-                    egui::FontId::proportional(11.0),
-                    egui::Color32::from_gray(140),
+                    style::prop(style::SMALL),
+                    style::TREE_FAINT,
                 );
                 right = count.min.x - 6.0;
             }
@@ -882,7 +873,7 @@ fn draw_row(
             rect.right() - 6.0,
             row.name.clone(),
             font,
-            egui::Color32::from_rgb(0xc8, 0x5a, 0x5a),
+            style::TREE_UNREADABLE,
         ),
     }
 }

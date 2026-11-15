@@ -11,10 +11,11 @@ config; keys come from the kit's virtual keyboard after a focus check (the focus
 blik's pid); a shot waits on blik's own `--verbose` frame lines (the key's frame ran to its end, then
 no frame for a while, or a count of frames for a playing video), never on a fixed sleep.
 
-  python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=...)
+  python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR)
 
-Writes bench/scratch/ui-shots/<size>/<name>.png (gitignored, deleted with `just clean`) and prints one
-line per shot; exits non-zero when a shot was not taken. Every blik is stopped by its recorded pid.
+Writes bench/scratch/ui-shots/<size>/<name>.png (gitignored, deleted with `just clean`; OUT=DIR writes
+DIR/<size>/ instead, a before / after set for scripts/shots-diff.py) and prints one line per shot;
+exits non-zero when a shot was not taken. Every blik is stopped by its recorded pid.
 """
 import json
 import os
@@ -35,6 +36,7 @@ KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 BLIK = Path(os.environ.get("BLIK", "/usr/bin/blik"))
 SIZES = os.environ.get("SIZES", "3440x1440,1280x720").split(",")
 SCRATCH = ROOT / "bench" / "scratch" / "ui-shots"
+SHOTS = Path(os.environ["OUT"]) if os.environ.get("OUT") else SCRATCH  # the shots; the rig stays in SCRATCH
 DATA = ROOT / "crates" / "blik-core" / "testdata"
 CAMERA = ROOT / "bench" / "images" / "public-camera"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
@@ -243,7 +245,7 @@ def main():
             if media.exists():
                 rig.scratch_rmtree(media)
             m = make_media(media)
-            size_dir = SCRATCH / size
+            size_dir = SHOTS / size
             size_dir.mkdir(parents=True, exist_ok=True)
             kb = VirtualKeyboard(rig.driver_env())
             todo = [s for s in shots(m) if not only or s[0] in only]
@@ -260,7 +262,7 @@ def main():
             if kb:
                 kb.close()
             rig.down(quiet=True)
-    print(f"ui-shots: {SCRATCH}; " + (f"NOT TAKEN: {len(missed)}" if missed else "every shot taken"))
+    print(f"ui-shots: {SHOTS}; " + (f"NOT TAKEN: {len(missed)}" if missed else "every shot taken"))
     return 1 if missed else 0
 
 

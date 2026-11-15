@@ -22,12 +22,11 @@ const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 /// Points between two tiles.
 const GAP: f32 = collage::GAP;
 
-/// A clip screen's label plate (T-216): its text size, its inset from the tile's corner, its padding
-/// and its ink; the plate itself is the palette's panel background, opaque.
-const PLATE_TEXT: f32 = 15.0;
+/// A clip screen's label plate (T-216): its inset from the tile's corner and its padding; its text
+/// size and ink are style.rs's `TILE_LABEL` and `TILE_INK`, the plate itself the palette's panel
+/// background, opaque.
 const PLATE_INSET: f32 = 6.0;
-const PLATE_PAD: egui::Vec2 = egui::vec2(8.0, 4.0);
-const PLATE_INK: egui::Color32 = egui::Color32::from_rgb(0xe8, 0xe8, 0xe8);
+const PLATE_PAD: egui::Vec2 = egui::vec2(crate::style::PAD, crate::style::STEP);
 
 /// `blik-tile-open` in a window without tiles (T-169).
 #[cfg(feature = "ipc")]
@@ -1643,8 +1642,8 @@ impl App {
             };
             let galley = painter.layout_no_wrap(
                 label.clone(),
-                egui::FontId::proportional(PLATE_TEXT),
-                PLATE_INK,
+                crate::style::prop(crate::style::TILE_LABEL),
+                crate::style::TILE_INK,
             );
             let plate = egui::Rect::from_min_size(
                 r.min + egui::vec2(PLATE_INSET, PLATE_INSET),
@@ -1652,9 +1651,11 @@ impl App {
             )
             .intersect(r);
             painter.rect_filled(plate, 3.0, plate_fill);
-            painter
-                .with_clip_rect(plate)
-                .galley(plate.min + PLATE_PAD, galley, PLATE_INK);
+            painter.with_clip_rect(plate).galley(
+                plate.min + PLATE_PAD,
+                galley,
+                crate::style::TILE_INK,
+            );
         }
         if !t.filled && t.tiles.len() > 1 {
             if let Some(f) = t.focused() {
@@ -1668,12 +1669,7 @@ impl App {
         }
         // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
         if let (Some(lines), Some(r)) = (info.as_ref(), t.shown(t.focus, rect)) {
-            crate::draw_info_panel(
-                &painter.with_clip_rect(r),
-                r,
-                lines,
-                self.palette.panel_background,
-            );
+            crate::draw_info_panel(&painter.with_clip_rect(r), r, lines, &self.palette);
         }
         let starting = t.tiles.iter().any(|tile| tile.pending);
         let waiting = if starting {
@@ -1688,7 +1684,7 @@ impl App {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 text,
-                egui::FontId::proportional(18.0),
+                crate::style::prop(crate::style::LARGE),
                 accent,
             );
         }

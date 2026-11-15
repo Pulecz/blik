@@ -7,6 +7,8 @@ use blik_core::chrome::{self, Chrome, Item, Menu};
 use blik_core::input::{Command, Mode};
 use eframe::egui;
 
+use crate::style;
+
 use crate::App;
 
 /// The icons' own font family: Phosphor alone, so neither egui's emoji font shadows an icon nor
@@ -64,10 +66,10 @@ pub(crate) fn draw_book_mark(
     shown: egui::Rect,
     pages: Option<usize>,
     icons: bool,
-    plate: [u8; 3],
+    palette: &blik_core::config::Palette,
     size: f32,
 ) {
-    let ink = egui::Color32::from_gray(235);
+    let ink = style::text(palette);
     let first = match glyph("book").filter(|_| icons) {
         Some(g) => painter.layout_no_wrap(
             g.to_string(),
@@ -87,12 +89,7 @@ pub(crate) fn draw_book_mark(
     let pad = egui::vec2(size * 0.4, size * 0.15);
     let corner = shown.right_bottom() - pad - egui::vec2(size * 0.3, size * 0.3);
     let text = egui::Rect::from_min_max(corner - egui::vec2(width, height), corner);
-    let [r, g, b] = plate;
-    painter.rect_filled(
-        text.expand2(pad),
-        3.0,
-        egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
-    );
+    painter.rect_filled(text.expand2(pad), 3.0, style::plate(palette));
     let mid = text.center().y;
     let x = text.min.x;
     let next = x + first.size().x + gap;
@@ -304,7 +301,7 @@ impl App {
             for &cmd in *group {
                 let text = match cmd.icon().and_then(glyph).filter(|_| icons) {
                     Some(g) => egui::RichText::new(g)
-                        .size(18.0)
+                        .size(style::LARGE)
                         .family(egui::FontFamily::Name(ICON_FAMILY.into())),
                     None => egui::RichText::new(cmd.label()),
                 };
@@ -551,7 +548,7 @@ impl App {
 
 /// A small window sketch per mode for the first-run question: the bars on top, the picture below.
 fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
-    let stroke = egui::Stroke::new(1.0, egui::Color32::from_gray(150));
+    let stroke = egui::Stroke::new(1.0, style::SKETCH_FRAME);
     painter.rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Inside);
     let mut top = rect.top() + 3.0;
     let inner_l = rect.left() + 3.0;
@@ -560,7 +557,7 @@ fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
         painter.rect_filled(
             egui::Rect::from_min_max(egui::pos2(inner_l, top), egui::pos2(inner_r, top + 4.0)),
             1.0,
-            egui::Color32::from_gray(110),
+            style::SKETCH_MENU,
         );
         top += 6.0;
     }
@@ -570,7 +567,7 @@ fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
             painter.rect_filled(
                 egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(6.0, 6.0)),
                 1.0,
-                egui::Color32::from_gray(170),
+                style::SKETCH_TOOLS,
             );
         }
         top += 8.0;
@@ -581,7 +578,7 @@ fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
             egui::pos2(inner_r, rect.bottom() - 3.0),
         ),
         2.0,
-        egui::Color32::from_rgb(70, 110, 150),
+        style::SKETCH_PICTURE,
     );
 }
 

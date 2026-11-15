@@ -275,6 +275,16 @@ pub struct Palette {
     pub mark: [u8; 3],
     /// A failure or refusal on the status line (D-150): amber, on the status plate.
     pub alert: [u8; 3],
+    /// Text on a plate or panel: the status line, the `i` panel, the grid's labels, the toolbar's icons
+    /// (T-309).
+    pub text: [u8; 3],
+    /// A line centred on the canvas: an empty list, a picture still on its way, the compare's
+    /// reference while it decodes (T-309).
+    pub dim_text: [u8; 3],
+    /// A state that is on and harmless: the SLIDESHOW badge (T-309).
+    pub ok: [u8; 3],
+    /// The CULL ARMED badge: the 1-9 keys move files (T-309).
+    pub armed: [u8; 3],
 }
 
 impl Default for Palette {
@@ -286,7 +296,45 @@ impl Default for Palette {
             accent: [0x54, 0xa0, 0xf0],
             mark: [0xf0, 0xc0, 0x40],
             alert: [0xff, 0xb0, 0x00],
+            text: [0xeb, 0xeb, 0xeb],
+            dim_text: [0xb4, 0xb4, 0xb4],
+            ok: [0x80, 0xd0, 0x80],
+            armed: [0xf0, 0x70, 0x40],
         }
+    }
+}
+
+/// Each palette role's `[colors]` key, in the struct's order (T-309; a theme file names the same keys,
+/// T-310).
+pub const COLOR_KEYS: [&str; 10] = [
+    "background",
+    "grid_background",
+    "panel_background",
+    "accent",
+    "mark",
+    "alert",
+    "text",
+    "dim_text",
+    "ok",
+    "armed",
+];
+
+impl Palette {
+    /// The role a `[colors]` key names, or None for a key that is not a role.
+    pub fn role_mut(&mut self, key: &str) -> Option<&mut [u8; 3]> {
+        Some(match key {
+            "background" => &mut self.background,
+            "grid_background" => &mut self.grid_background,
+            "panel_background" => &mut self.panel_background,
+            "accent" => &mut self.accent,
+            "mark" => &mut self.mark,
+            "alert" => &mut self.alert,
+            "text" => &mut self.text,
+            "dim_text" => &mut self.dim_text,
+            "ok" => &mut self.ok,
+            "armed" => &mut self.armed,
+            _ => return None,
+        })
     }
 }
 
@@ -318,12 +366,11 @@ fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>
             )),
         }
     };
-    read("background", &mut palette.background);
-    read("grid_background", &mut palette.grid_background);
-    read("panel_background", &mut palette.panel_background);
-    read("accent", &mut palette.accent);
-    read("mark", &mut palette.mark);
-    read("alert", &mut palette.alert);
+    for key in COLOR_KEYS {
+        if let Some(slot) = palette.role_mut(key) {
+            read(key, slot);
+        }
+    }
     palette
 }
 
@@ -868,17 +915,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ),
     ("sheet", &["theme", "background", "ink"]),
     ("collage", &["count", "layouts", "slideshow"]),
-    (
-        "colors",
-        &[
-            "background",
-            "grid_background",
-            "panel_background",
-            "accent",
-            "mark",
-            "alert",
-        ],
-    ),
+    ("colors", &COLOR_KEYS),
 ];
 
 /// Parse a config TOML text (overlaid on the built-in defaults) into a `LoadedConfig`. The text is parsed
@@ -3019,6 +3056,28 @@ mod tests {
             SheetConfig::default().resolve(None, None, None),
             crate::sheet::Theme::preset(crate::sheet::THEMES[0]).unwrap()
         );
+    }
+
+    #[test]
+    fn every_color_key_names_its_own_role() {
+        // T-309: each key reaches one role and no other, and `[colors]` reads the new roles too
+        for (k, key) in COLOR_KEYS.iter().enumerate() {
+            let mut p = Palette::default();
+            *p.role_mut(key).expect(key) = [1, 2, 3];
+            let mut changed = 0;
+            for other in COLOR_KEYS {
+                if *Palette::default().role_mut(other).unwrap() != *p.role_mut(other).unwrap() {
+                    changed += 1;
+                }
+            }
+            assert_eq!(changed, 1, "{key} (number {k}) reaches {changed} roles");
+        }
+        assert!(Palette::default().role_mut("panel").is_none());
+        let cfg = parse("[colors]\ntext = \"#010203\"\narmed = \"#040506\"\n", "t");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.palette.text, [1, 2, 3]);
+        assert_eq!(cfg.palette.armed, [4, 5, 6]);
+        assert_eq!(cfg.palette.dim_text, Palette::default().dim_text);
     }
 
     #[test]

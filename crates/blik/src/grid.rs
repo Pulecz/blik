@@ -25,7 +25,7 @@ use eframe::egui;
 use blik_core::{Command, ItemId, Source};
 
 use crate::tree::DragPayload;
-use crate::{color, App};
+use crate::{color, style, App};
 
 /// What a mouse click on a cell asks for; applied after the paint pass (the paint closure only reads `App`).
 #[derive(Clone, Copy)]
@@ -176,8 +176,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             full.center(),
             egui::Align2::CENTER_CENTER,
             line,
-            egui::FontId::proportional(18.0),
-            egui::Color32::from_gray(180),
+            style::prop(style::LARGE),
+            style::dim_text(&app.palette),
         );
         return;
     }
@@ -405,7 +405,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         full.left_bottom() + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
         &status,
-        egui::Color32::from_gray(235),
+        style::text(&app.palette),
     );
     let marked = app.playlist.marked_count();
     if marked > 0 {
@@ -423,7 +423,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             full.center_top() + egui::vec2(0.0, 12.0),
             egui::Align2::CENTER_TOP,
             "CULL ARMED",
-            egui::Color32::from_rgb(0xf0, 0x70, 0x40),
+            color(app.palette.armed),
         );
     }
     if app.slideshow {
@@ -432,7 +432,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             full.center_bottom() + egui::vec2(0.0, -10.0),
             egui::Align2::CENTER_BOTTOM,
             "SLIDESHOW",
-            egui::Color32::from_rgb(0x80, 0xd0, 0x80),
+            color(app.palette.ok),
         );
     }
     // T-106 (D-282): the selected picture's panel at the grid's top left
@@ -443,7 +443,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             app.info_said = Some(lines.clone());
         }
         if !lines.is_empty() {
-            crate::draw_info_panel(painter, full, &lines, app.palette.panel_background);
+            crate::draw_info_panel(painter, full, &lines, &app.palette);
         }
     }
 }
@@ -623,27 +623,27 @@ fn draw_cell(
     } else if app.thumbs.error(it.id).is_some() {
         // A thumbnail that failed to decode: a dim red cell with a cross, not a placeholder that looks
         // like "still loading" forever.
-        painter.rect_filled(inner, 2.0, egui::Color32::from_rgb(0x3a, 0x22, 0x22));
-        let stroke = egui::Stroke::new(2.0, egui::Color32::from_rgb(0xb0, 0x40, 0x40));
+        painter.rect_filled(inner, 2.0, style::THUMB_FAILED);
+        let stroke = egui::Stroke::new(2.0, style::THUMB_FAILED_CROSS);
         let c = inner.center();
         let r = inner.width().min(inner.height()) * 0.18;
         painter.line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
         painter.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
     } else {
-        painter.rect_filled(inner, 2.0, egui::Color32::from_gray(0x2a));
+        painter.rect_filled(inner, 2.0, style::THUMB_WAITING);
     }
     // a video: a small play mark in the corner (D-186), on its frame or on the placeholder
     if it.source.path().is_some_and(blik_core::scan::is_video) {
         let s = inner.width().min(inner.height()) * 0.12;
         let c = shown.left_bottom() + egui::vec2(s * 1.4, -s * 1.4);
-        painter.circle_filled(c, s * 1.15, egui::Color32::from_black_alpha(0xa0));
+        painter.circle_filled(c, s * 1.15, style::PLAY_DISC);
         painter.add(egui::Shape::convex_polygon(
             vec![
                 c + egui::vec2(-s * 0.45, -s * 0.6),
                 c + egui::vec2(s * 0.65, 0.0),
                 c + egui::vec2(-s * 0.45, s * 0.6),
             ],
-            egui::Color32::from_gray(0xee),
+            style::PLAY_GLYPH,
             egui::Stroke::NONE,
         ));
     }
@@ -655,7 +655,7 @@ fn draw_cell(
             shown,
             app.book_pages.get(&it.id).copied(),
             icons,
-            app.palette.panel_background,
+            &app.palette,
             size,
         );
     }
@@ -685,13 +685,13 @@ fn shadow_text(
     text: &str,
     color: egui::Color32,
 ) {
-    let font = egui::FontId::monospace(13.0);
+    let font = style::mono(style::BODY);
     painter.text(
         at + egui::vec2(1.0, 1.0),
         anchor,
         text,
         font.clone(),
-        egui::Color32::from_black_alpha(200),
+        style::SHADOW,
     );
     painter.text(at, anchor, text, font, color);
 }

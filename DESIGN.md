@@ -3712,7 +3712,10 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   today's sizes with no pixel moved (D-324).
 - **Colours and themes:** a palette of named roles (background, panel, plate, text, dim
   text, accent, focus, alert, ok) in one module; every paint site reads it; one plate alpha;
-  a test fails on a colour typed elsewhere. Themes are then whole palettes in a file (`[ui]
+  a test fails on a colour typed elsewhere. Named (T-309 part 1, journal 0360):
+  `crates/blik/src/style.rs` holds the sizes, alphas and fixed colours, the palette grows
+  `text`, `dim_text`, `ok` and `armed`, the ui-shots set pixel-equal. Themes are then whole
+  palettes in a file (`[ui]
   theme = "NAME"`, `<config dir>/themes/NAME.toml`), PIC's way without its 16 layered CSS
   priorities: a theme is complete or refused (strict config); `[colors]` keys override
   single roles on top of it (D-324). Shipped: today's dark, a black

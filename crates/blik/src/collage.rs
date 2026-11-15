@@ -10,7 +10,7 @@ use blik_core::collage::{self, Dir, Layout};
 use blik_core::compare::Pane;
 use blik_core::{Command, ItemId, Mode};
 
-use crate::{color, draw_image_quad_tinted, texture_of, App};
+use crate::{color, draw_image_quad_tinted, style, texture_of, App};
 
 /// The collage on screen: its cells (in placement order), the layout, whether the cursor's picture is
 /// open full size, and the rectangles drawn last frame (the cursor's up / down and a click use them).
@@ -450,7 +450,7 @@ impl App {
                         drawn.push((r, tex));
                     }
                     VideoCell::Waiting => {
-                        painter.rect_filled(r, 2.0, egui::Color32::from_gray(30));
+                        painter.rect_filled(r, 2.0, style::COLLAGE_WAITING);
                     }
                 }
                 if Some(*id) == cur {
@@ -491,7 +491,7 @@ impl App {
                     }
                 }
                 None => {
-                    painter.rect_filled(r, 2.0, egui::Color32::from_gray(30));
+                    painter.rect_filled(r, 2.0, style::COLLAGE_WAITING);
                     let msg = match self.prefetch.error(*id) {
                         Some(_) => "cannot decode",
                         None => "...",
@@ -500,8 +500,8 @@ impl App {
                         r.center(),
                         egui::Align2::CENTER_CENTER,
                         msg,
-                        egui::FontId::proportional(14.0),
-                        egui::Color32::from_gray(160),
+                        style::prop(style::LABEL),
+                        style::COLLAGE_LINE,
                     );
                 }
             }
@@ -572,7 +572,7 @@ impl App {
                 r.size() / 2.0,
                 0.0,
                 egui::pos2(1.0, 1.0),
-                egui::Color32::from_white_alpha(a),
+                style::fade(a),
             );
         }
         ctx.request_repaint();

@@ -55,6 +55,7 @@ mod notice;
 mod rename;
 mod signals;
 mod spreads;
+mod style;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
 mod tree;
@@ -65,10 +66,8 @@ mod video_tiles;
 
 use tree::Focus;
 
-/// A palette entry (RGB bytes from blik-core's `[colors]`) as an egui color.
-pub fn color(rgb: [u8; 3]) -> egui::Color32 {
-    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])
-}
+/// A palette entry (RGB bytes from blik-core's `[colors]`) as an egui color (style.rs, T-309).
+pub use style::color;
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
@@ -138,10 +137,7 @@ impl Filter {
 
 /// The checkerboard tile: 2 x 2 squares of 8 px, repeated over the image rect (D-083).
 fn checker_image() -> egui::ColorImage {
-    let (a, b) = (
-        egui::Color32::from_gray(0x66),
-        egui::Color32::from_gray(0x99),
-    );
+    let (a, b) = (style::CHECKER_DARK, style::CHECKER_LIGHT);
     let pixels = (0..16 * 16)
         .map(|i| {
             if ((i % 16) / 8 + (i / 16) / 8) % 2 == 0 {
@@ -3050,7 +3046,7 @@ impl App {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     why,
-                    egui::FontId::proportional(18.0),
+                    style::prop(style::LARGE),
                     color(self.palette.accent),
                 );
             }
@@ -3108,10 +3104,10 @@ impl App {
             let color = if alert {
                 color(self.palette.alert)
             } else {
-                egui::Color32::from_gray(235)
+                style::text(&self.palette)
             };
-            let galley = painter.layout_no_wrap(msg.clone(), egui::FontId::monospace(13.0), color);
-            let at = area.left_bottom() + egui::vec2(10.0, -10.0);
+            let galley = painter.layout_no_wrap(msg.clone(), style::mono(style::BODY), color);
+            let at = area.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN);
             let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
             let [r, g, b] = self.palette.panel_background;
             let plate = rect.expand2(egui::vec2(6.0, 3.0));
@@ -3153,21 +3149,17 @@ impl App {
             if text.is_empty() {
                 continue;
             }
-            let pad = 8.0;
+            let pad = style::PAD;
             let galley = painter.layout(
                 text.clone(),
-                egui::FontId::proportional(18.0),
-                egui::Color32::from_gray(240),
-                (rect.width() - 20.0 - pad * 2.0).max(100.0),
+                style::prop(style::LARGE),
+                style::OSD_TEXT,
+                (rect.width() - 2.0 * style::MARGIN - pad * 2.0).max(100.0),
             );
-            let at = egui::pos2(rect.min.x + 10.0, top);
+            let at = egui::pos2(rect.min.x + style::MARGIN, top);
             let panel = egui::Rect::from_min_size(at, galley.size() + egui::vec2(pad, pad) * 2.0);
-            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-            painter.galley(
-                at + egui::vec2(pad, pad),
-                galley,
-                egui::Color32::from_gray(240),
-            );
+            painter.rect_filled(panel, 4.0, style::OSD_PLATE);
+            painter.galley(at + egui::vec2(pad, pad), galley, style::OSD_TEXT);
             top = panel.max.y + 8.0;
         }
     }
@@ -5641,7 +5633,7 @@ impl App {
                 done = !submit;
             }
             if let Some(e) = &prompt.error {
-                ui.colored_label(egui::Color32::from_rgb(255, 120, 90), e);
+                ui.colored_label(style::PROMPT_ERROR, e);
             }
             ui.label("Enter = shrink   Esc = cancel");
         });
@@ -6655,7 +6647,7 @@ impl App {
             let mut top = rect.min.y + 10.0;
             if self.show_info {
                 let lines = self.video_info_lines();
-                top = draw_info_panel(ui.painter(), rect, &lines, self.palette.panel_background)
+                top = draw_info_panel(ui.painter(), rect, &lines, &self.palette)
                     .max
                     .y
                     .max(top);
@@ -7090,8 +7082,8 @@ impl App {
                     cover,
                     self.book_pages.get(&id).copied(),
                     icons,
-                    self.palette.panel_background,
-                    16.0,
+                    &self.palette,
+                    style::BOOK_MARK,
                 );
             }
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
@@ -7107,7 +7099,7 @@ impl App {
                     );
                     let v = rect;
                     let sc = sel.intersect(v);
-                    let dim = egui::Color32::from_black_alpha(120);
+                    let dim = style::CROP_DIM;
                     for part in [
                         egui::Rect::from_min_max(v.min, egui::pos2(v.max.x, sc.min.y)),
                         egui::Rect::from_min_max(egui::pos2(v.min.x, sc.max.y), v.max),
@@ -7160,7 +7152,7 @@ impl App {
                         sel.left_top() - egui::vec2(0.0, 8.0),
                         egui::Align2::LEFT_BOTTOM,
                         format!("{}x{}", r.w, r.h),
-                        egui::FontId::proportional(14.0),
+                        style::prop(style::LABEL),
                         accent,
                     );
                 }
@@ -7192,8 +7184,8 @@ impl App {
                         view_rect.center(),
                         egui::Align2::CENTER_CENTER,
                         src.waiting_line(bytes_in, &self.position_text()),
-                        egui::FontId::proportional(18.0),
-                        egui::Color32::from_gray(180),
+                        style::prop(style::LARGE),
+                        style::dim_text(&self.palette),
                     );
                 }
             }
@@ -7205,8 +7197,8 @@ impl App {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 line,
-                egui::FontId::proportional(18.0),
-                egui::Color32::from_gray(180),
+                style::prop(style::LARGE),
+                style::dim_text(&self.palette),
             );
         }
 
@@ -7407,7 +7399,7 @@ impl App {
                     self.info_said = Some(lines.clone());
                 }
                 let text_panel = (!lines.is_empty())
-                    .then(|| draw_info_panel(painter, rect, &lines, self.palette.panel_background));
+                    .then(|| draw_info_panel(painter, rect, &lines, &self.palette));
                 if let Some(panel) = text_panel {
                     info_bottom = panel.max.y;
                 }
@@ -7494,15 +7486,15 @@ impl App {
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::LEFT_BOTTOM,
                 &msg,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_black_alpha(200),
+                style::mono(style::BODY),
+                style::SHADOW,
             );
             painter.text(
                 at,
                 egui::Align2::LEFT_BOTTOM,
                 &msg,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(255, 190, 60),
+                style::mono(style::BODY),
+                style::NOTE,
             );
         }
 
@@ -7522,14 +7514,14 @@ impl App {
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::RIGHT_BOTTOM,
                 &msg,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_black_alpha(200),
+                style::mono(style::BODY),
+                style::SHADOW,
             );
             painter.text(
                 at,
                 egui::Align2::RIGHT_BOTTOM,
                 &msg,
-                egui::FontId::monospace(13.0),
+                style::mono(style::BODY),
                 color(self.palette.mark),
             );
         }
@@ -7541,15 +7533,15 @@ impl App {
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
-                egui::FontId::monospace(14.0),
-                egui::Color32::from_black_alpha(200),
+                style::mono(style::LABEL),
+                style::SHADOW,
             );
             painter.text(
                 at,
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
-                egui::FontId::monospace(14.0),
-                egui::Color32::from_rgb(0xf0, 0x70, 0x40),
+                style::mono(style::LABEL),
+                color(self.palette.armed),
             );
         }
 
@@ -7560,15 +7552,15 @@ impl App {
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::CENTER_BOTTOM,
                 "SLIDESHOW",
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_black_alpha(200),
+                style::mono(style::BODY),
+                style::SHADOW,
             );
             painter.text(
                 at,
                 egui::Align2::CENTER_BOTTOM,
                 "SLIDESHOW",
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(0x80, 0xd0, 0x80),
+                style::mono(style::BODY),
+                color(self.palette.ok),
             );
         }
 
@@ -7760,9 +7752,9 @@ fn draw_histogram(
             let (x0, y0) = (panel.min.x + pad, panel.max.y - pad);
             let (bw, bh) = ((w - 2.0 * pad) / 255.0, h - 2.0 * pad);
             for (bins, colour) in [
-                (&hist.r, egui::Color32::from_rgb(240, 90, 90)),
-                (&hist.g, egui::Color32::from_rgb(90, 220, 110)),
-                (&hist.b, egui::Color32::from_rgb(100, 150, 255)),
+                (&hist.r, style::HIST_RED),
+                (&hist.g, style::HIST_GREEN),
+                (&hist.b, style::HIST_BLUE),
             ] {
                 let points = bins
                     .iter()
@@ -7777,8 +7769,8 @@ fn draw_histogram(
                 panel.min + egui::vec2(pad, pad),
                 egui::Align2::LEFT_TOP,
                 format!("histogram: {e}"),
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(255, 190, 80),
+                style::mono(style::BODY),
+                style::PANEL_ERROR,
             );
         }
     }
@@ -7788,7 +7780,7 @@ fn draw_histogram(
 /// The swatch row's layout (T-103): its padding, each box's height and the gap between boxes; five
 /// boxes fill the width the text panel and the histogram above them take (T-304).
 #[cfg(feature = "wasm")]
-const SWATCH_PAD: f32 = 8.0;
+const SWATCH_PAD: f32 = style::PAD;
 #[cfg(feature = "wasm")]
 const SWATCH_GAP: f32 = 6.0;
 #[cfg(feature = "wasm")]
@@ -7831,19 +7823,19 @@ fn draw_swatches(
                     panel.min + egui::vec2(SWATCH_PAD + k as f32 * (sw + SWATCH_GAP), SWATCH_PAD);
                 let bx = egui::Rect::from_min_size(min, egui::vec2(sw, SWATCH_H));
                 let [r, g, b] = s.rgb;
-                painter.rect_filled(bx, 2.0, egui::Color32::from_rgb(r, g, b));
+                painter.rect_filled(bx, 2.0, style::swatch(s.rgb));
                 // dark text on a light swatch, light on a dark one
                 let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
                 let ink = if luma > 140.0 {
-                    egui::Color32::from_gray(20)
+                    style::SWATCH_INK_DARK
                 } else {
-                    egui::Color32::from_gray(235)
+                    style::SWATCH_INK_LIGHT
                 };
                 painter.text(
                     bx.right_bottom() - egui::vec2(4.0, 3.0),
                     egui::Align2::RIGHT_BOTTOM,
                     format!("{:.0}%", s.share * 100.0),
-                    egui::FontId::monospace(11.0),
+                    style::mono(style::SMALL),
                     ink,
                 );
             }
@@ -7853,8 +7845,8 @@ fn draw_swatches(
                 panel.min + egui::vec2(SWATCH_PAD, SWATCH_PAD),
                 egui::Align2::LEFT_TOP,
                 format!("colours: {e}"),
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(255, 190, 80),
+                style::mono(style::BODY),
+                style::PANEL_ERROR,
             );
         }
     }
@@ -7863,12 +7855,9 @@ fn draw_swatches(
 
 /// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
 /// `ls -h` / `du`). Exact bytes below 1 KiB.
-/// The plates' one alpha (D-150): the status line's, the book plate's, the `i` panel's (T-304).
-const PLATE_ALPHA: u8 = 235;
-
-/// A plate's fill: the palette's panel colour at the plates' alpha.
-fn plate_fill([r, g, b]: [u8; 3]) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(r, g, b, PLATE_ALPHA)
+/// A plate's fill: the palette's panel colour at the plates' alpha (style.rs, T-309).
+fn plate_fill(rgb: [u8; 3]) -> egui::Color32 {
+    style::plate_on(rgb)
 }
 
 /// The `i` panel's narrowest width: the histogram's 255 bins and the five swatches under it fit.
@@ -7881,15 +7870,15 @@ fn draw_info_panel(
     painter: &egui::Painter,
     rect: egui::Rect,
     lines: &[String],
-    plate: [u8; 3],
+    palette: &blik_core::config::Palette,
 ) -> egui::Rect {
     if lines.is_empty() {
         return egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
     }
-    let pad = 8.0;
+    let pad = style::PAD;
     let lh = 18.0;
-    let font = egui::FontId::monospace(13.0);
-    let ink = egui::Color32::from_gray(235);
+    let font = style::mono(style::BODY);
+    let ink = style::text(palette);
     let width_of = |s: &str| {
         painter
             .layout_no_wrap(s.to_owned(), font.clone(), ink)
@@ -7910,7 +7899,7 @@ fn draw_info_panel(
             lines.len() as f32 * lh + pad * 2.0,
         ),
     );
-    painter.rect_filled(panel, 4.0, plate_fill(plate));
+    painter.rect_filled(panel, 4.0, style::plate(palette));
     for (k, line) in shown.into_iter().enumerate() {
         painter.text(
             origin + egui::vec2(pad, pad + k as f32 * lh),

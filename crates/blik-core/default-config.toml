@@ -666,7 +666,10 @@ q = "quit"
 #   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
 #   mark: marked images (rings, the marked count) and the tree's targets line.
 #   alert: a failure or refusal on the status line (it stays until your next key); information lines
-#     are light grey. Both sit on a dark plate, so they read over any picture.
+#     are in text. Both sit on a dark plate, so they read over any picture.
+#   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
+#   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
+#   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
 # [colors]
 # background = "#202024"
 # grid_background = "#16161a"
@@ -674,6 +677,10 @@ q = "quit"
 # accent = "#54a0f0"
 # mark = "#f0c040"
 # alert = "#ffb000"
+# text = "#ebebeb"
+# dim_text = "#b4b4b4"
+# ok = "#80d080"
+# armed = "#f07040"
 
 # Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
 #   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG

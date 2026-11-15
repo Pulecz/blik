@@ -7,7 +7,7 @@ use eframe::egui;
 use blik_core::compare::{self, Compare, Pane};
 use blik_core::{base_scale, Command, ItemId, Mode};
 
-use crate::{color, draw_image_quad, human_bytes, texture_of, App};
+use crate::{color, draw_image_quad, human_bytes, style, texture_of, App};
 
 /// Points of the one-line strip under each pane.
 pub(crate) const STRIP_H: f32 = 22.0;
@@ -365,8 +365,8 @@ impl App {
                 ref_cell.0.center(),
                 egui::Align2::CENTER_CENTER,
                 msg,
-                egui::FontId::proportional(18.0),
-                egui::Color32::from_gray(180),
+                style::prop(style::LARGE),
+                style::dim_text(&self.palette),
             );
         }
         // --- the strips ---
@@ -475,9 +475,9 @@ impl App {
         taken: Option<String>,
         lit: (bool, bool),
     ) {
-        painter.rect_filled(strip, 0.0, egui::Color32::from_black_alpha(200));
-        let font = egui::FontId::proportional(14.0);
-        let plain = egui::Color32::from_gray(210);
+        painter.rect_filled(strip, 0.0, style::STRIP_PLATE);
+        let font = style::prop(style::LABEL);
+        let plain = style::STRIP_TEXT;
         let accent = color(self.palette.accent);
         let mut job = egui::text::LayoutJob::default();
         let mut add = |text: String, c: egui::Color32| {
