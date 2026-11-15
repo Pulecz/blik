@@ -37,6 +37,12 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-154** (2026-11-15, T-323, T-324, the 0.6.111 tag) Test the 0.6.111 package: video tiles still
+  close and quit at once now that a core stuck inside libmpv is left behind after 2 s (D-328).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.111-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h154.sh` (three video tiles; q three times; two
+     y / n questions)
+  Report back: "done"; the session reads h154.log.
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
   facing, so your accounts post them. (a) PipeWire already fixed its part on master (issue 5581, commit
   2aee8b43) but not on the 1.6 branch Arch ships: a comment asks for the backport. (b) mpv's sdl audio output
