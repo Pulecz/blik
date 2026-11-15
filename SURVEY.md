@@ -444,6 +444,35 @@ qimgv and vimiv are rows above; their look is read in T-272.
 - "Image viewers 1" (slides dated 2026-03-26, mirror.vpsfree.cz/videohrach): viewers' input and
   rendering compared (R).
 
+## Command palettes (searched 2026-11-15, T-332)
+Searches in DESIGN 1. (R) = named, not read yet. No Linux image viewer with a fuzzy palette
+was found; vimiv-qt's `:` command line is a row above (RESEARCH_vimiv-qt.md: `<colon>` enters
+COMMAND, tab completion, a history per mode).
+- Rerun's `re_ui` CommandPalette (rerun-io/rerun, crates/ui_tools/re_ui/src/command_palette.rs
+  660 lines and fuzzy.rs 280 lines, commit b2cc69cb2f): READ, the closest (egui, a palette
+  over a command enum). A modal box; the query split at spaces, every word must match, any
+  order, smart case, scored by `nucleo_matcher`; groups ordered by their best score, each cut
+  with "+ N more"; the shortcut right-aligned in its row; a command that cannot run is shown
+  unselectable with a tooltip; Up / Down / Enter, Esc closes, the state reset when it opens.
+  Patterns only, no code taken (spike rule).
+- nucleo-matcher 0.3.1 (helix-editor/nucleo, MPL-2.0, which blik's deny.toml allows): the
+  matcher Rerun uses (R).
+- fuzzy-matcher 0.3.7 (skim's matcher) and sublime_fuzzy 0.7.0 (crates.io) (R).
+- iced_palette 0.1.1 and gpui-command-palette 0.1.0 (crates.io): palettes for other Rust
+  toolkits (R).
+- OmaCraft/omacraft-ui (Apache-2.0, 0 stars): shared chrome with a command palette on egui (R).
+- egui-command, egui-command-binding, egui-shadcn, oxiui and facett-menu: egui crates the web
+  search named for commands, bindings and menus (R).
+- Textual's command palette (Textualize/textual; ctrl+p, fuzzy, in a terminal UI) (R).
+- pal, fsel and rnk: palette and launcher tools the web search named (R).
+- VS Code's command palette UX guidelines (code.visualstudio.com/api/ux-guidelines), SAP's and
+  SaaSFrame's pattern pages: how rows are named, ordered and shown with their keys (R).
+- A r/suckless thread wishing for nsxiv driven through fzf: the only viewer wish found (R).
+- mpv 0.41.0 (installed /usr/share/doc/mpv/input.conf, read): its own menu on ctrl+p and MENU
+  (`script-binding select/menu`), its console on the backtick, `:` unbound.
+- fzf, skim, rofi, wofi, fuzzel and bemenu (Arch extra): launchers outside an application, not
+  a palette inside one; named for their matching only (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

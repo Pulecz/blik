@@ -129,6 +129,17 @@ libadwaita" (nothing), "photo culling app" (ShotSieve, teststrip, fyf-photo-cull
 keepers, swift-cull-mac); to read from their own repositories in T-272: PIC (its themes, gallery
 layouts and render log), Loupe (GNOME's overlay controls) and gThumb. Rows: SURVEY "UI / UX of
 viewers".
+2026-11-15, the command palette (T-332, DESIGN 36): the web "image viewer "command palette"
+Linux keyboard-driven fuzzy search actions" (no Linux image viewer with one; vimiv's `:` line
+is the nearest), "egui command palette crate fuzzy matcher" (Rust) and "command palette design
+guidelines ranking recent commands show keyboard shortcut GNOME KDE HIG"; `cargo search` of
+"command palette", `nucleo-matcher`, `fuzzy-matcher` and `sublime_fuzzy` (crates.io); `pacman
+-Ss '^(fzf|skim|fuzzel|rofi|wofi|tofi|bemenu|walker|anyrun)$'`; `gh search repos "command
+palette egui"` (OmaCraft/omacraft-ui) and `"image viewer command palette"` (nothing); read from
+their own repositories: Rerun's re_ui (command_palette.rs and fuzzy.rs at b2cc69cb2f, the
+closest: an egui palette over a command enum) and vimiv-qt's command line
+(RESEARCH_vimiv-qt.md); mpv 0.41.0's installed input.conf (its own menu sits on ctrl+p). Rows:
+SURVEY "Command palettes".
 
 ## 2. Scope - IS / IS NOT
 
@@ -3743,3 +3754,129 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   T-309 (F8, the palette), T-310 (themes, after T-309), T-311 (F9), T-312 (F10). The look
   rows (T-304, T-309, T-310) are retaken with `scripts/ui-shots.py` before and after; T-309
   by itself changes no pixel.
+
+## 36. The command palette (T-332) - PROPOSED 2026-11-15
+Searches: DESIGN 1's 2026-11-15 line, SURVEY "Command palettes". The owner, 2026-11-15: "what
+all commands could we have under `: / ctrl+p` today? what makes more sense to add?". O-1's
+ruling of 2026-08-27 (journal 0007) stands behind it: one command vocabulary, `:` types a
+known command, ctrl+p finds commands and files; `Mode` still carries the line `// Command
+(palette) - reserved for later`. This section says what that means on today's code. Nothing
+in it is built.
+
+### 36.1 What is there today
+- `Command` (crates/blik-core/src/input.rs) has 141 variants; with the numbered ones spelled
+  out (move / copy / set target 1-9, open with 1-9, the four chrome modes) 176 rows.
+- Each has a config id (`Command::name`, what `[keys]` binds), a phrase in words
+  (`Command::phrase`, T-305, what `?` shows), a group (`Command::group`, the 11 of
+  `Command::GROUPS`) and its keys per mode table; some have a menu place (`Command::menu`,
+  blik-core chrome.rs).
+- By group: navigate 16, view 36, compare 7, collage 12, tiles 21 (17 for the tiles, 4 for
+  the clip screens), cull 12, edit the file 5, export copies 7, open with 2, folders 21,
+  app 2.
+- One sink runs them all: `execute` (crates/blik/src/main.rs). It already refuses with a
+  reason line ("crop: close compare first (d)", "...: not in the collage yet - close it first
+  (w)", a book's page is view-only). The menus go through it and bring three helpers in
+  crates/blik/src/chrome.rs: `entry_label` (a target's folder name, "no target" greyed),
+  `key_of` (the shortest key, rebinds included) and `command_on` (a toggle's state).
+- Text entry exists: the tree's `Prompt` (tree.rs), `ShrinkPrompt` and `BulkPrompt`
+  (main.rs), each an egui `TextEdit::singleline`.
+- Missing: a public list of every command (`every_command()` is a test helper; a
+  `Command::all` is NEW) and any command that takes a typed argument.
+
+### 36.2 What the palette lists today, with no new command
+All 176 rows, each by its phrase, with its key beside it:
+- navigate: next / previous / first / last, scroll and pan, the grid's moves, recent
+  folders, leave the comic book;
+- view: zoom, the scale modes, the view's rotation, fullscreen, the `i` panel, a video's
+  stats, the LUT preview, focus peaking, the grid's cell size, spreads and reading order,
+  the order (shift+o) and the filter (ctrl+f), the chrome modes, the menu bar;
+- the modes: the grid, compare (7), the collage (12), the tiles and clip screens (21), the
+  slideshow;
+- cull: trash, delete, undo / redo, the marks (toggle, clear, below, near duplicates), the
+  cull arm, move / copy to target 1-9, set target 1-9, new folder, rename;
+- file work: rotate / flip written to the file, crop, shrink, convert, the video tools;
+- the rest: copy the picture or its path, open with 1-9, open a file or folder, help, quit.
+What this alone gives: a command without a key becomes reachable from the keyboard, and
+every row shows its key, so the palette teaches the keys the way the menus do. How many
+commands have no default key is not counted yet (UNVERIFIED; counted when built).
+
+### 36.3 What it can add that a key cannot
+None of these is a command today. In the order proposed:
+1. A direct pick where a key only cycles: the order by name (list, sharpest, colour; by time
+   with T-327), the filter (all, rated, labelled, no screenshots; a star threshold with
+   T-330), the collage's and the tiles' layout by name, the theme (dark, black,
+   high-contrast; config only today). Each pick is a NEW `Command` variant with a config id,
+   so `[keys]` can bind it and the palette holds no action a key cannot have. Cost: a
+   variant, its id, phrase and group and one arm in `execute` each, about 15 in all; the
+   tests without a wildcard force every one. S.
+2. Go to a picture by number: a query of digits only puts "go to picture N of M" first (page
+   N inside a book). Cost: one argument, no grammar beyond digits. S.
+3. Go to a file by name: the current list's names matched after the commands (O-1: "commands
+   and files"), capped with "+ N more". Cost: a list can hold 10^5 names, so the match runs
+   off the window thread or is capped; names are drawn, never logged. M, its own row.
+4. The CLI verbs on the marked files: optimize, strip, orient, recompress, datefolders,
+   dupes, stats (the GUI has shrink, convert and rename). Cost: each needs the status plate's
+   progress, the file work off the window thread (D-107) and undo where it writes; dupes and
+   stats print a report the GUI has no place for. M to L, its own rows, later.
+5. Session settings: colour management on / off, the tiles' sound, the slideshow's interval
+   (a number). Last, and only when asked: each is a config key with a restart-free path to
+   prove.
+
+### 36.4 How it behaves (proposal)
+- An overlay on a plate inside blik's window, as `?` is: no second window, nothing that takes
+  the compositor's focus (house style). It opens at its full size from its first frame
+  (T-321's lesson) with the text line focused.
+- A row: the phrase, the config id dimmed after it, the key right-aligned, a toggle's state
+  as the menus show it (`command_on`). Target rows carry the folder's name (`entry_label`).
+- An empty line shows the commands run through the palette in this session, newest first (up
+  to five), then every command in `?`'s group order. Typing filters; the best row is selected.
+- Up / Down / PageUp / PageDown move, Enter runs the selected row through `execute` and
+  closes, Esc closes and never quits (house style). These keys are fixed while it is open, as
+  in the file dialogs; no `[keys]` table applies there. A mouse click on a row runs it; a
+  menu entry opens the palette, so the pointer reaches it too.
+- A row that cannot act now (crop while compare is open, a tile command outside the tiles)
+  says why: `execute` already prints the reason. Whether such rows are dimmed, hidden or
+  left as they are is ruling 4.
+- Screen readers: rows are egui labels with their text, as the menus' are (the house
+  style's line, gui_lessons_learned:D-019); how a test reads egui's accesskit tree on the
+  headless rig is not known yet (UNVERIFIED).
+- The logic (the row list, the match, the order, the digits rule) is a NEW blik-core
+  `palette.rs` with unit tests; the overlay is drawn in crates/blik; `just chrome-test` gains
+  its cases (open, type, Enter, Esc, a refused row's line) on the headless rig.
+
+### 36.5 The match
+- A, word prefixes, no dependency: the line is split at spaces; every word must start a word
+  of the phrase or of the config id (`so sh` finds "order: sharpest", `rot` finds every
+  rotate), any order, case ignored; a whole-id match first, then phrase order. Against: no
+  tolerance for a typo or a skipped letter (`fscr` finds nothing).
+- B, fuzzy subsequence with nucleo-matcher 0.3.1, as Rerun does: `fscr` finds fullscreen.
+  Against: a new dependency (MPL-2.0, allowed by deny.toml; its own dependencies not read
+  yet, UNVERIFIED), and on 176 short rows a subsequence match ranks rows nobody meant.
+- C, A first and B's rows after them. Against: carries B's dependency and two orders in one
+  list.
+Proposed: A for the commands; the question returns with the file names (36.3 item 3), where
+a fuzzy match earns more.
+
+### 36.6 Keys and modes
+- `:` and ctrl+p are bound in no default table and not in `--keys=mpv` (there `p` alone
+  pauses).
+- mpv 0.41.0 binds ctrl+p to its own menu (`script-binding select/menu`) and leaves `:`
+  unbound. On a video and in the tiles only `[keys.video]` / `[keys.tiles]` stay blik's and
+  every other key goes to libmpv (D-180, D-226), so a ctrl+p taken by blik there hides mpv's
+  menu. Whether blik's cores load mpv's select script at all is UNVERIFIED.
+- One box behind both keys is proposed: O-1's two tools (`:` for ids, ctrl+p for a fuzzy
+  find) differ only in what they match, and 36.5's match reads the phrase and the id at once.
+  Against: a vim user expects `:` to take a command line with arguments; the digits rule is
+  the only argument here.
+
+### 36.7 The case against the whole thing
+A second way to find what `?` and the menus already list; about 15 more commands for the
+direct picks; one more overlay to keep right in every mode and theme. For it: the cycles
+(shift+o, ctrl+f, alt+l) grow a state with every feature (T-327, T-330), and a pick by name
+is the way out the rows themselves name.
+
+### 36.8 Slices
+- T-332: the overlay, every command with its key, the digits rule, the direct picks (36.3
+  items 1 and 2). M.
+- File names (item 3), the CLI verbs (item 4) and the settings (item 5) are rows of their
+  own, opened when ruled.
