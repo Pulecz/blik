@@ -57,10 +57,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let bg = ui.painter().clone();
     bg.rect_filled(full, 0.0, color(app.palette.grid_background));
     if n == 0 {
+        let line = app.empty_list_line();
+        app.say_empty_line(&line);
         bg.text(
             full.center(),
             egui::Align2::CENTER_CENTER,
-            app.empty_list_line(),
+            line,
             egui::FontId::proportional(18.0),
             egui::Color32::from_gray(180),
         );

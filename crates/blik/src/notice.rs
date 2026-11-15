@@ -81,6 +81,14 @@ impl App {
         )
     }
 
+    /// `--verbose`: the empty list's line, said again only when it changes (T-303).
+    pub(crate) fn say_empty_line(&mut self, line: &str) {
+        if self.verbose && self.empty_said.as_deref() != Some(line) {
+            println!("blik: empty list: {line}");
+            self.empty_said = Some(line.to_string());
+        }
+    }
+
     /// The status plate's line for the shown picture that cannot open.
     pub(crate) fn cannot_open_line(&self, name: &str, reason: &str) -> String {
         cannot_open(

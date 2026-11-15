@@ -746,6 +746,8 @@ struct App {
     verbose_id: Option<ItemId>,
     /// The picture whose "cannot open" line went to the status plate last (T-302).
     alerted_fail: Option<ItemId>,
+    /// The empty list's line `--verbose` said last (T-303).
+    empty_said: Option<String>,
     /// The last picture whose full frame `--verbose` reported (T-081: it can follow a scaled one).
     verbose_full_id: Option<ItemId>,
     /// The first prefetch want waits for the first frame, which knows the window's size, so a big
@@ -1469,6 +1471,7 @@ impl App {
             verbose,
             verbose_id: None,
             alerted_fail: None,
+            empty_said: None,
             verbose_full_id: None,
             want_pending: true,
             started,
@@ -7132,10 +7135,12 @@ impl App {
             }
         } else {
             // The list is empty: an image-less folder, everything culled, or a filter hid it (T-303).
+            let line = self.empty_list_line();
+            self.say_empty_line(&line);
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                self.empty_list_line(),
+                line,
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );
