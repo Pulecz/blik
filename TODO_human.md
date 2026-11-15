@@ -37,15 +37,6 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-149** (2026-11-15, T-308, T-319) Test 0.6.106: the folder tree's long name. h148's two
-  runs never opened the tree, so this is that row's look; 0.6.106 also stops a short tree from
-  jumping a frame after it opens (testpc's suites found it). One window, about a minute: the
-  script copies one of blik's CC0 test photos into a folder with a long name, in its own config
-  folders.
-  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.106-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h149.sh`: in blik press t, rest the
-     pointer on the long name until it shows whole, q; then one y / n question.
-  Report back: "h149 done" (the session reads h149.log).
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

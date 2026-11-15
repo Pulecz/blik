@@ -172,6 +172,9 @@ hand and saw the cut ("I opened the tree now the ... works").
   F10's plate 4 px after Help, the clip screens 3 of 3 drawn; run-1 (stopped at question 4) the
   dialog's Folders line (no user@host) and the filter's line. The tree was opened in neither
   run (T-319's part above); h149 on 0.6.106 is that row's look.
+- H-149 (the owner, 0.6.106 installed, /usr/bin/blik sha256 3bfd3868... = the package's): run-2
+  CHECK ok, the tree opened on the test folder, its name cut, the tooltip shown, answer y. Its
+  replay here, both routes: the cut at 211,320, the tooltip in the grab.
 - chrome-test's new case on the dev build: the plate's line found in `--verbose`
   (`blik: alert cannot open: damaged.jpg - ...`) with no `\n` in it and the keys named. Right
   moves on and raises nothing there; Left back raises it again. 38/38 checks; 34 launches in

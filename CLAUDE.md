@@ -418,7 +418,10 @@ journals 0353, 0355) and a URL picture's "fetching" line (T-313, journal 0356) =
 TAGGED (H-146); collage-test's bar check waits for the reset bar (T-315). The fuzz targets per
 format (T-295, journal 0357: 26 targets, 25 of 26 planted crashes found; image_svg's is T-317,
 asked of auditer with `own review`), SECURITY.md's claims and limits (T-107), a HEIF grid 0 wide
-no longer panics (T-316) = 0.6.104 TAGGED (H-147).
+no longer panics (T-316) = 0.6.104 TAGGED (H-147). The UI audit's seven S rows (T-302, T-303,
+T-304, T-306, T-308, T-311, T-312; D-323, journal 0358; a clip core that never draws is T-318) =
+0.6.105, never tagged: testpc's suites found a short tree's reveal jumping a frame (T-319) = 0.6.106
+TAGGED (H-148, H-149).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
