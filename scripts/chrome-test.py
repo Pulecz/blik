@@ -17,7 +17,9 @@ the first interactive start with no config asks, 1-4 picks, writes the config on
 the next start does not ask; Esc answers minimal; a config that cannot be written leaves a status line
 and the question comes back; a controller-driven start (`--input-ipc-server`) never asks; 10 headless
 minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik;
-`none` skips it). Prints PASS
+`none` skips it); `?` in one grid (T-305); the grid's cells on 1000 files (T-307): + / = / - and
+ctrl+wheel step them, no thumbnail decoded again inside a tier, each step drawn within
+STEP_MS_BUDGET, the cell under the pointer kept under it. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -46,6 +48,10 @@ ct.SCRATCH = SCRATCH
 CHROME = re.compile(r"blik: chrome (\w+): menu bar (.+); toolbar (\w+)$")
 BUTTON = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 MENUS = "File Edit View Go Help"
+# T-307 (D-324): one grid step on 1000 files, the grid's part of its frame, in ms: the first measurement
+# (desktop, 2026-11-15: 0.3 / 0.1 / 1.7 ms, the last the step back to the kept 256 tier, which uploads its
+# textures) x 1.5
+STEP_MS_BUDGET = 2.6
 
 
 def make_pictures(d):
@@ -400,6 +406,74 @@ def run(rig, kb):
               bool(got) and int(got[0]) >= 1 and ".." not in got[1] and got[2] == "shown",
               f"{got} {b.out[-3:]}")
         stop(b, started)
+
+        # ---- T-307: the grid's cells on + / = / - and ctrl+wheel, thumbnails by tier, 1000 files ----
+        many = SCRATCH / "rig" / "many"
+        if many.exists():
+            rig.scratch_rmtree(many)
+        many.mkdir(parents=True)
+        for i in range(1000):  # hard links: 1000 files in milliseconds, each its own grid item
+            os.link(pics / f"{i % 4 + 1}.png", many / f"{i:04d}.png")
+        b = start(env, "--grid", "--config", config("grid", '[ui]\nchrome = "minimal"\n'), str(many))
+        cell_re = re.compile(r"blik: grid cell (\d+) px, tier (\d+), by (\w+)"
+                             r"(?:, anchor cell \d+ at y=(-?\d+) -> (-?\d+))?, drawn in ([\d.]+) ms$")
+        settled_re = re.compile(r"blik: grid settled, cell (\d+) px, tier (\d+), (\d+) cells on screen, "
+                                r"thumbnails decoded (\d+)$")
+
+        def lines(rx, since):
+            return [m.groups() for line in b.out[since:] if (m := rx.match(line))]
+
+        def step(do, cell):
+            """`do` (a key or a wheel notch), then its cell line and the settled line at `cell` after it."""
+            n0 = len(b.out)
+            do()
+            got = wait_for(lambda: next((c for c in lines(cell_re, n0) if c[0] == str(cell)), None), 10)
+            done = wait_for(lambda: next((s for s in lines(settled_re, n0) if s[0] == str(cell)), None), 15)
+            return got, done
+        first = wait_for(lambda: next(iter(lines(settled_re, 0)), None), 15)
+        check("grid: 1000 files open at cell 160, tier 256, every cell on screen shown (T-307)",
+              bool(first) and first[:2] == ("160", "256") and int(first[2]) >= 100, f"{first} {b.out[-3:]}")
+        wait_for(focus)
+        d0 = int(first[3]) if first else -1
+        up1, s1 = step(lambda: key("equal", focus), 200)
+        check("= : cells 200, the same tier, no thumbnail decoded again",
+              bool(up1 and s1) and up1[1:3] == ("256", "key") and int(s1[3]) == d0, f"{up1} {s1} from {d0}")
+        times = [float(up1[5])] if up1 else []
+        up2, _ = step(lambda: key("equal", focus), 250)
+        times += [float(up2[5])] if up2 else []
+        up3, s3 = step(lambda: key("equal", focus), 313)
+        check("= twice more: cells 313, the 512 tier, its thumbnails decoded",
+              bool(up3 and s3) and up3[1] == "512" and int(s3[3]) > d0, f"{up3} {s3} from {d0}")
+        d3 = int(s3[3]) if s3 else -1
+        down, s4 = step(lambda: key("minus", focus), 250)
+        check("- : cells 250 at the 256 tier again, its thumbnails still kept (none decoded)",
+              bool(down and s4) and down[1] == "256" and int(s4[3]) == d3, f"{down} {s4} from {d3}")
+        times += [float(down[5])] if down else []
+        print(f"      grid steps drawn in {times} ms (budget {STEP_MS_BUDGET})")
+        check(f"each step (two inside a tier, one back to the kept tier) drawn in {STEP_MS_BUDGET} ms or less",
+              len(times) == 3 and max(times) <= STEP_MS_BUDGET, f"{times} ms")
+        from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+        screen = Screen(drv)
+        pointer = VirtualPointer(drv)
+        try:
+            pointer.move_to(screen.x + screen.w // 2, screen.y + screen.h // 2)
+
+            def notch(n):
+                if not focus():
+                    raise RuntimeError("blik is not focused - the wheel not sent")
+                with kb.held("ctrl"):
+                    pointer.scroll(n)
+            wup, _ = step(lambda: notch(-1), 313)
+            check("ctrl+wheel up a notch: cells 313, the cell under the pointer stays under it",
+                  bool(wup) and wup[2] == "wheel" and wup[3] is not None and abs(int(wup[3]) - int(wup[4])) <= 1,
+                  str(wup))
+            wdown, _ = step(lambda: notch(1), 250)
+            check("ctrl+wheel down a notch: cells 250 again, by the wheel",
+                  bool(wdown) and wdown[2] == "wheel", str(wdown))
+        finally:
+            pointer.close()
+        stop(b, started)
+        rig.scratch_rmtree(many)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"

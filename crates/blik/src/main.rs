@@ -776,8 +776,9 @@ struct App {
     thumbs: Thumbnailer,
     /// The grid's vertical scroll offset, persisted across frames to compute the visible window.
     grid_scroll_y: f32,
-    /// Uploaded grid-cell textures, keyed by stable id; bounded to the visible window (load/unload).
-    grid_tex: HashMap<ItemId, egui::TextureHandle>,
+    /// Uploaded grid-cell textures and their thumbnail tier, keyed by stable id; bounded to the visible
+    /// window (load/unload).
+    grid_tex: HashMap<ItemId, (u32, egui::TextureHandle)>,
     /// A comic book's page count by item, kept once its cover is read (T-183: the mark's count; a frame
     /// never stats the file for it).
     book_pages: HashMap<ItemId, usize>,
@@ -788,6 +789,9 @@ struct App {
     /// Set when a keyboard move changed the grid cursor, so the next grid frame scrolls it into view. Not
     /// set by a mouse-wheel scroll, so the wheel never fights the cursor.
     grid_scroll_to_cursor: bool,
+    /// The grid's cell size for the session (T-307, D-324): `[grid] cell` at start, then the grid's
+    /// keys and ctrl+wheel.
+    grid_zoom: grid::Zoom,
     /// The folder the list was scanned from (absolute): what the tree reveals and `load_dir` replaces.
     cur_dir: PathBuf,
     /// `[view] sort` / `sort_reverse`, applied to every folder `load_dir` scans (main applied them to the
@@ -1141,6 +1145,7 @@ impl App {
         let video_hint_once = loaded.video_hint_once;
         #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
+        let grid_cell = loaded.grid_cell;
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
             count: loaded.video_tiles,
@@ -1272,8 +1277,8 @@ impl App {
         // T-124, D-186: a video's grid frame through libmpv in software, never its bytes
         #[cfg(feature = "video")]
         if plugins_video {
-            thumbs.set_video(std::sync::Arc::new(move |p: &std::path::Path| {
-                video::grid_frame(p, verbose)
+            thumbs.set_video(std::sync::Arc::new(move |p: &std::path::Path, px: u32| {
+                video::grid_frame(p, px, verbose)
             }));
         }
         let targets_loaded = targets.clone();
@@ -1491,6 +1496,7 @@ impl App {
             grid_cols: 0,
             grid_vis_rows: 1,
             grid_scroll_to_cursor: false,
+            grid_zoom: grid::Zoom::new(grid_cell),
             cur_dir,
             sort,
             sort_reverse,
@@ -5016,6 +5022,33 @@ impl App {
                 let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
                 self.grid_move(page);
             }
+            Command::GridLarger | Command::GridSmaller => {
+                let larger = cmd == Command::GridLarger;
+                if self.mode != Mode::Grid {
+                    self.alert(format!("{}: in the grid only", cmd.name()));
+                    return;
+                }
+                // the cursor's cell keeps its top where it is; the next frame scrolls it into view
+                // if the larger cells pushed it out
+                let anchor = grid::anchor_at(
+                    self.playlist.cursor(),
+                    0.0,
+                    self.grid_cols,
+                    self.grid_zoom.cell(),
+                    self.grid_scroll_y,
+                );
+                if self.grid_zoom.step(larger, anchor, "key") {
+                    self.grid_scroll_to_cursor = true;
+                    self.status = Some(format!("cells {} px", self.grid_zoom.cell()));
+                } else {
+                    let end = if larger { "largest" } else { "smallest" };
+                    self.status = Some(format!(
+                        "cells at their {end}, {} px",
+                        self.grid_zoom.cell()
+                    ));
+                }
+                ctx.request_repaint();
+            }
             Command::Trash | Command::DeletePermanent => {
                 if !self.disk_busy() && !self.batch_busy() {
                     let ids = self.cull_ids();
@@ -6017,6 +6050,7 @@ impl App {
             if let Some((cols, vis_rows)) = grid::geometry(
                 ui.available_width() - self.tree.last_width,
                 ui.available_height(),
+                self.grid_zoom.cell(),
             ) {
                 self.grid_cols = cols;
                 self.grid_vis_rows = vis_rows;
@@ -8412,7 +8446,7 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
         let want: Vec<(ItemId, Source)> = (center..end)
             .filter_map(|i| pl.items().get(i).map(|it| (it.id, it.source.clone())))
             .collect();
-        thumbs.set_want(want);
+        thumbs.set_want(want, blik_core::thumbs::TIERS[0]);
         std::thread::sleep(Duration::from_millis(DWELL_MS));
         peak_rss = peak_rss.max(rss_kb());
         center += step;

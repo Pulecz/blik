@@ -3704,7 +3704,8 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   changes geometry only, never rebuilds the list, and the thumbnail cache's key holds only
   what the raster depends on (the cell size and the scale, never the window's width; PIC's
   render log of 2026-11-12). Ruled (D-324): `+` / `=` / `-` and ctrl+wheel (a pinch too),
-  x1.25 a step, 96..512 px; thumbnails in two tiers, 256 and 512 px.
+  x1.25 a step, 96..512 px; thumbnails in two tiers, 256 and 512 px. Done (T-307, journal
+  0359): a step anchors the cell under the pointer (the wheel) or the cursor's (a key).
 - **Type scale:** three sizes at scale 1.0, small 11 (counters), body 13 (plates, the panel,
   help, menus), large 18 (a centred message); proportional for words, monospace for numbers,
   keys and paths. The 12 and 14 px uses move to one of the three, after a pass that names

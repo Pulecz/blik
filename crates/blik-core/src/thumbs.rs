@@ -34,21 +34,38 @@ use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::{downscale_to_fit, DecodedImage};
 
-/// A video's grid frame (T-124, D-186): the front-end that plays videos makes it (blik: libmpv in
-/// software); the pool never reads a video's bytes itself.
+/// A video's grid frame (T-124, D-186) fit into the given tier's pixels: the front-end that plays
+/// videos makes it (blik: libmpv in software); the pool never reads a video's bytes itself.
 pub type VideoFrameFn =
-    Arc<dyn Fn(&std::path::Path) -> Result<DecodedImage, DecodeError> + Send + Sync>;
+    Arc<dyn Fn(&std::path::Path, u32) -> Result<DecodedImage, DecodeError> + Send + Sync>;
 
-/// Longest side of a decoded thumbnail, in pixels (aspect preserved). A 256px RGBA thumb is ~256 KiB.
-const THUMB_PX: u32 = 256;
+/// The thumbnail tiers (T-307, D-324): the longest side of a decoded thumbnail in pixels (aspect
+/// preserved). A 256 px RGBA thumb is ~256 KiB, a 512 px one ~1 MiB.
+pub const TIERS: [u32; 2] = [256, 512];
+
+/// The tier a grid cell of `cell_px` pixels on screen (its side in points times the screen's
+/// scale) takes: 256 up to a 256 px cell, 512 above. Never the window's width: a resize keeps the
+/// tier, and so every thumbnail it holds.
+pub fn tier_for(cell_px: f32) -> u32 {
+    if cell_px <= TIERS[0] as f32 {
+        TIERS[0]
+    } else {
+        TIERS[1]
+    }
+}
+
+/// A cached thumbnail's key: the item and its tier.
+type Key = (ItemId, u32);
 
 /// Cap on retained decoded thumbnail bytes. ~256 KiB per thumb, so this keeps roughly a thousand warm - far
-/// more than any visible window plus read-ahead, small enough to stay flat on a full-folder scroll.
+/// more than any visible window plus read-ahead, small enough to stay flat on a full-folder scroll. At
+/// the 512 tier (~1 MiB a thumb) it keeps about 256, still more than a window of cells over 256 px.
 const THUMB_BYTES_CAP: usize = 256 * 1024 * 1024;
 
 /// The window the UI wants decoded. `queue` is the pending work in priority order (nearest first); `wanted`
 /// is the same ids as a membership set (O(1) cancellation check); `order` is the ids in priority order for
-/// eviction ranking (`order[0]` is the center, never evicted). `dirty` is set by [`Thumbnailer::forget`] for
+/// eviction ranking (`order[0]` is the center, never evicted); `tier` the pixels they are wanted at (T-307),
+/// a thumbnail of another tier counts as outside the window. `dirty` is set by [`Thumbnailer::forget`] for
 /// an id inside the window, so the NEXT `set_want` refills the queue even when the ids are unchanged. `stop`
 /// ends every worker.
 ///
@@ -64,15 +81,17 @@ struct Want {
     queue: VecDeque<(ItemId, Source)>,
     wanted: HashSet<ItemId>,
     order: Vec<ItemId>,
-    in_flight: HashSet<ItemId>,
-    stale: HashSet<ItemId>,
+    tier: u32,
+    in_flight: HashSet<Key>,
+    stale: HashSet<Key>,
     dirty: bool,
     stop: bool,
 }
 
+/// The decoded thumbnails by item and tier; a failure is the file's, at every tier.
 #[derive(Default)]
 struct Cache {
-    ready: HashMap<ItemId, Arc<DecodedImage>>,
+    ready: HashMap<Key, Arc<DecodedImage>>,
     failed: HashMap<ItemId, DecodeError>,
 }
 
@@ -179,16 +198,17 @@ impl Thumbnailer {
         let _ = self.shared.video.set(f);
     }
 
-    /// Set the desired thumbnail window (priority order; `items[0]` is the center, never evicted). Refills
-    /// the work queue and wakes the pool ONLY when the id-window changed - an unchanged window is a no-op, so
-    /// a still grid holds idle CPU at ~0.
-    pub fn set_want(&self, items: Vec<(ItemId, Source)>) {
+    /// Set the desired thumbnail window (priority order; `items[0]` is the center, never evicted) at `tier`
+    /// pixels (one of [`TIERS`]). Refills the work queue and wakes the pool ONLY when the id-window or the
+    /// tier changed - an unchanged window is a no-op, so a still grid holds idle CPU at ~0.
+    pub fn set_want(&self, items: Vec<(ItemId, Source)>, tier: u32) {
         let ids: Vec<ItemId> = items.iter().map(|(id, _)| *id).collect();
         let mut w = self.shared.want.lock().unwrap();
-        if !w.dirty && w.order == ids {
+        if !w.dirty && w.order == ids && w.tier == tier {
             return; // window unchanged: do not touch the queue, do not wake - this is the anti-spin gate
         }
         w.dirty = false;
+        w.tier = tier;
         w.wanted = ids.iter().copied().collect();
         w.order = ids;
         w.queue.clear();
@@ -202,14 +222,13 @@ impl Thumbnailer {
     /// the queue and a worker re-decodes it - no extra wakeup of its own.
     pub fn forget(&self, id: ItemId) {
         let mut w = self.shared.want.lock().unwrap();
-        if w.in_flight.contains(&id) {
-            w.stale.insert(id);
-        }
+        let busy: Vec<Key> = w.in_flight.iter().filter(|k| k.0 == id).copied().collect();
+        w.stale.extend(busy);
         if w.wanted.contains(&id) {
             w.dirty = true;
         }
         let mut c = self.shared.cache.lock().unwrap();
-        c.ready.remove(&id);
+        c.ready.retain(|k, _| k.0 != id);
         c.failed.remove(&id);
     }
 
@@ -229,9 +248,15 @@ impl Thumbnailer {
         w.dirty = true;
     }
 
-    /// The decoded thumbnail for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
-    pub fn get(&self, id: ItemId) -> Option<Arc<DecodedImage>> {
-        self.shared.cache.lock().unwrap().ready.get(&id).cloned()
+    /// The decoded `tier` thumbnail for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
+    pub fn get(&self, id: ItemId, tier: u32) -> Option<Arc<DecodedImage>> {
+        self.shared
+            .cache
+            .lock()
+            .unwrap()
+            .ready
+            .get(&(id, tier))
+            .cloned()
     }
 
     /// A decode error recorded for `id`, if the file failed (so the UI can mark the cell and not spin).
@@ -243,6 +268,21 @@ impl Thumbnailer {
             .failed
             .get(&id)
             .map(|e| e.to_string())
+    }
+
+    /// Whether the pool has nothing left to do for its window: no decode running and no queued id that
+    /// still lacks its thumbnail at the window's tier (the grid's settled line, T-307).
+    pub fn idle(&self) -> bool {
+        let w = self.shared.want.lock().unwrap();
+        if !w.in_flight.is_empty() {
+            return false;
+        }
+        let c = self.shared.cache.lock().unwrap();
+        !w.queue.iter().any(|(id, _)| {
+            w.wanted.contains(id)
+                && !c.ready.contains_key(&(*id, w.tier))
+                && !c.failed.contains_key(id)
+        })
     }
 
     /// Total thumbnails successfully decoded over this pool's life (observability / bench).
@@ -303,7 +343,7 @@ impl Drop for Thumbnailer {
 fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
     loop {
         // Pop the next wanted work item, blocking on the condvar while the queue is empty (~0% idle here).
-        let (id, source, order) = {
+        let (id, source, order, tier) = {
             let mut w = shared.want.lock().unwrap();
             loop {
                 if w.stop {
@@ -316,12 +356,13 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                             continue;
                         }
                         // Another worker is on it already (the queue was refilled meanwhile).
-                        if !w.in_flight.insert(id) {
+                        let tier = w.tier;
+                        if !w.in_flight.insert((id, tier)) {
                             shared.stats.in_flight.fetch_add(1, Ordering::Relaxed);
                             continue;
                         }
                         let order = w.order.clone();
-                        break (id, source, order);
+                        break (id, source, order, tier);
                     }
                     None => {
                         w = shared.cv.wait(w).unwrap();
@@ -333,22 +374,25 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
         // Skip anything already decoded or already known-bad.
         let done = {
             let c = shared.cache.lock().unwrap();
-            c.ready.contains_key(&id) || c.failed.contains_key(&id)
+            c.ready.contains_key(&(id, tier)) || c.failed.contains_key(&id)
         };
         if done {
-            shared.want.lock().unwrap().in_flight.remove(&id);
+            shared.want.lock().unwrap().in_flight.remove(&(id, tier));
             continue;
         }
         let result = decode_thumb(
             &source,
+            tier,
             &shared.stats,
             shared.disk_cache,
             shared.video.get(),
         );
         {
             let mut w = shared.want.lock().unwrap();
-            w.in_flight.remove(&id);
-            if w.stale.remove(&id) {
+            w.in_flight.remove(&(id, tier));
+            // the window's tier now (it may have moved on while this one decoded)
+            let now_tier = w.tier;
+            if w.stale.remove(&(id, tier)) {
                 // forgotten while decoding: the file changed under us; decode it again
                 w.dirty = true;
                 drop(w);
@@ -359,7 +403,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             drop(w);
             match result {
                 Ok(img) => {
-                    c.ready.insert(id, Arc::new(img));
+                    c.ready.insert((id, tier), Arc::new(img));
                     shared.decoded.fetch_add(1, Ordering::Relaxed);
                 }
                 Err(e) => {
@@ -367,19 +411,20 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     c.failed.insert(id, e);
                 }
             }
-            evict_to_budget(&mut c, &order, center, THUMB_BYTES_CAP);
+            evict_to_budget(&mut c, &order, now_tier, center, THUMB_BYTES_CAP);
         }
         wake();
     }
 }
 
-/// Decode `source` and downscale its first frame to a `THUMB_PX` thumbnail (aspect preserved). Animated
+/// Decode `source` and downscale its first frame to a `px` thumbnail (aspect preserved). Animated
 /// images thumbnail their first frame; the grid is a still overview. A JPEG takes the camera's preview
 /// or a scaled decode when one fits (T-050, `jpeg_thumb`), else the full decode below. The read and
 /// the decode are timed into `stats`. With `disk_cache` a valid cached thumbnail skips both, and a
 /// fresh one is stored (a failed store is counted, never fails the thumbnail).
 fn decode_thumb(
     source: &Source,
+    px: u32,
     stats: &Stats,
     disk_cache: bool,
     video: Option<&VideoFrameFn>,
@@ -394,7 +439,7 @@ fn decode_thumb(
         .and_then(|path| {
             let t = Instant::now();
             let stamp = crate::thumb_cache::Stamp::of(path)?;
-            let hit = crate::thumb_cache::load(path, stamp);
+            let hit = crate::thumb_cache::load(path, stamp, px);
             if hit.is_some() {
                 add(&stats.cache_hit_ns, t);
             } else {
@@ -405,7 +450,7 @@ fn decode_thumb(
         });
     if let Some((_, _, Some(img))) = cached {
         stats.cache_hits.fetch_add(1, Ordering::Relaxed);
-        return Ok(downscale_to_fit(&img, THUMB_PX));
+        return Ok(downscale_to_fit(&img, px));
     }
     // a video: its frame from the front-end, never its bytes (a whole video read per cell, T-124)
     if let Some(path) = source.path().filter(|p| crate::scan::is_video(p)) {
@@ -413,11 +458,11 @@ fn decode_thumb(
             return Err(DecodeError::Format("a video (no frame maker)".into()));
         };
         let t = Instant::now();
-        let result = make(path).map(|img| downscale_to_fit(&img, THUMB_PX));
+        let result = make(path, px).map(|img| downscale_to_fit(&img, px));
         add(&stats.decode_ns, t);
         if let (Some((path, stamp, None)), Ok(img)) = (cached, &result) {
             let t = Instant::now();
-            match crate::thumb_cache::store(path, stamp, img) {
+            match crate::thumb_cache::store(path, stamp, img, px) {
                 Ok(()) => &stats.cache_stored,
                 Err(_) => &stats.cache_errors,
             }
@@ -431,11 +476,11 @@ fn decode_thumb(
     add(&stats.read_ns, t);
     let bytes = bytes.map_err(|e| DecodeError::Io(e.to_string()))?;
     let t = Instant::now();
-    let result = decode_bytes_thumb(source, &bytes, stats);
+    let result = decode_bytes_thumb(source, &bytes, px, stats);
     add(&stats.decode_ns, t);
     if let (Some((path, stamp, None)), Ok(img)) = (cached, &result) {
         let t = Instant::now();
-        match crate::thumb_cache::store(path, stamp, img) {
+        match crate::thumb_cache::store(path, stamp, img, px) {
             Ok(()) => &stats.cache_stored,
             Err(_) => &stats.cache_errors,
         }
@@ -448,6 +493,7 @@ fn decode_thumb(
 fn decode_bytes_thumb(
     source: &Source,
     bytes: &[u8],
+    px: u32,
     stats: &Stats,
 ) -> Result<DecodedImage, DecodeError> {
     let mut ext = source.ext();
@@ -460,7 +506,7 @@ fn decode_bytes_thumb(
         }
         None => bytes,
     };
-    if let Some((mut t, served)) = crate::jpeg_thumb::thumb(bytes, THUMB_PX) {
+    if let Some((mut t, served)) = crate::jpeg_thumb::thumb(bytes, px) {
         match served {
             Served::Preview => &stats.preview,
             Served::Scaled => &stats.scaled,
@@ -477,7 +523,7 @@ fn decode_bytes_thumb(
         .first()
         .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
     stats.full.fetch_add(1, Ordering::Relaxed);
-    let mut thumb = downscale_to_fit(&first.image, THUMB_PX);
+    let mut thumb = downscale_to_fit(&first.image, px);
     crate::colour::manage_image(&mut thumb, ext.as_deref(), bytes);
     Ok(thumb)
 }
@@ -485,21 +531,33 @@ fn decode_bytes_thumb(
 /// Drop decoded thumbs until the retained bytes fit `cap`: thumbs OUTSIDE the window go first, then the
 /// farthest inside it (by priority position), never the `center`. Failed entries are pruned to the window.
 /// (The same shape as the prefetch budget, keyed on thumbnail pixel bytes.)
-fn evict_to_budget(cache: &mut Cache, order: &[ItemId], center: Option<ItemId>, cap: usize) {
+fn evict_to_budget(
+    cache: &mut Cache,
+    order: &[ItemId],
+    tier: u32,
+    center: Option<ItemId>,
+    cap: usize,
+) {
     let mut total: usize = cache.ready.values().map(|i| i.rgba.len()).sum();
     if total > cap {
-        // Rank by priority position in the window; out-of-window ids get usize::MAX (evicted first).
-        let rank = |id: &ItemId| order.iter().position(|w| w == id).unwrap_or(usize::MAX);
-        let mut ids: Vec<ItemId> = cache.ready.keys().copied().collect();
-        ids.sort_by_key(|id| rank(id));
+        // Rank by priority position in the window; out-of-window ids and other tiers get usize::MAX
+        // (evicted first).
+        let rank = |k: &Key| {
+            (k.1 == tier)
+                .then(|| order.iter().position(|w| *w == k.0))
+                .flatten()
+                .unwrap_or(usize::MAX)
+        };
+        let mut keys: Vec<Key> = cache.ready.keys().copied().collect();
+        keys.sort_by_key(|k| rank(k));
         // Evict from the back (highest rank = out-of-window / farthest).
         while total > cap {
-            match ids.pop() {
-                Some(id) => {
-                    if Some(id) == center {
+            match keys.pop() {
+                Some(key) => {
+                    if center.map(|c| (c, tier)) == Some(key) {
                         continue;
                     }
-                    if let Some(i) = cache.ready.remove(&id) {
+                    if let Some(i) = cache.ready.remove(&key) {
                         total -= i.rgba.len();
                     }
                 }
@@ -532,14 +590,14 @@ mod tests {
     fn evict_drops_out_of_window_first_and_keeps_center() {
         let mut c = Cache::default();
         for id in [10u64, 11, 12, 13] {
-            c.ready.insert(id, thumb_of(100));
+            c.ready.insert((id, 256), thumb_of(100));
         }
         // Window is [12 (center), 13]; cap fits only 2 of the 4 thumbs.
-        evict_to_budget(&mut c, &[12, 13], Some(12), 250);
-        assert!(c.ready.contains_key(&12), "center kept");
-        assert!(c.ready.contains_key(&13), "in-window kept");
-        assert!(!c.ready.contains_key(&10), "out-of-window evicted");
-        assert!(!c.ready.contains_key(&11), "out-of-window evicted");
+        evict_to_budget(&mut c, &[12, 13], 256, Some(12), 250);
+        assert!(c.ready.contains_key(&(12, 256)), "center kept");
+        assert!(c.ready.contains_key(&(13, 256)), "in-window kept");
+        assert!(!c.ready.contains_key(&(10, 256)), "out-of-window evicted");
+        assert!(!c.ready.contains_key(&(11, 256)), "out-of-window evicted");
     }
 
     #[test]
@@ -550,11 +608,11 @@ mod tests {
             .lock()
             .unwrap()
             .ready
-            .insert(3, thumb_of(100));
-        t.set_want(vec![(3, Source::File(PathBuf::from("/nope/a.png")))]);
-        assert!(t.get(3).is_some());
+            .insert((3, 256), thumb_of(100));
+        t.set_want(vec![(3, Source::File(PathBuf::from("/nope/a.png")))], 256);
+        assert!(t.get(3, 256).is_some());
         t.clear();
-        assert!(t.get(3).is_none());
+        assert!(t.get(3, 256).is_none());
         let w = t.shared.want.lock().unwrap();
         assert!(w.order.is_empty() && w.wanted.is_empty() && w.queue.is_empty());
         assert!(w.dirty);
@@ -563,9 +621,9 @@ mod tests {
     #[test]
     fn evict_never_drops_center_even_when_over_budget() {
         let mut c = Cache::default();
-        c.ready.insert(7, thumb_of(1000));
-        evict_to_budget(&mut c, &[7], Some(7), 10);
-        assert!(c.ready.contains_key(&7));
+        c.ready.insert((7, 256), thumb_of(1000));
+        evict_to_budget(&mut c, &[7], 256, Some(7), 10);
+        assert!(c.ready.contains_key(&(7, 256)));
     }
 
     /// A unique temp path so parallel test runs never collide (pid + a process-local counter).
@@ -588,7 +646,7 @@ mod tests {
 
     #[test]
     fn thumbnailer_decodes_and_downscales_a_real_png() {
-        // A 512x300 image downscales to fit THUMB_PX (256) on the long side: 256x150.
+        // A 512x300 image downscales to fit the 256 tier on the long side: 256x150.
         let path = temp_png_path();
         let img = image::RgbaImage::from_fn(512, 300, |x, y| {
             image::Rgba([(x % 256) as u8, (y % 256) as u8, 128, 255])
@@ -596,10 +654,10 @@ mod tests {
         img.save(&path).expect("write test png");
 
         let t = Thumbnailer::new(|| {}, 3, false);
-        t.set_want(vec![(1u64, Source::File(path.clone()))]);
-        let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
+        t.set_want(vec![(1u64, Source::File(path.clone()))], 256);
+        let d = poll_some(|| t.get(1, 256)).expect("thumb decoded within timeout");
 
-        assert!(d.width <= THUMB_PX && d.height <= THUMB_PX, "within bucket");
+        assert!(d.width <= 256 && d.height <= 256, "within the tier");
         assert_eq!(
             (d.width, d.height),
             (256, 150),
@@ -620,8 +678,8 @@ mod tests {
     fn a_p3_thumb_is_shown_in_srgb() {
         let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
         let t = Thumbnailer::new(|| {}, 1, false);
-        t.set_want(vec![(1u64, Source::File(png))]);
-        let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
+        t.set_want(vec![(1u64, Source::File(png))], 256);
+        let d = poll_some(|| t.get(1, 256)).expect("thumb decoded within timeout");
         // S13's lcms2 reference for P3 (200, 100, 0): (215, 93, 0)
         let ok = d.rgba[..3]
             .iter()
@@ -638,12 +696,12 @@ mod tests {
             .save(&path)
             .expect("write test png");
         let first = Thumbnailer::new(|| {}, 1, true);
-        first.set_want(vec![(1u64, Source::File(path.clone()))]);
-        let a = poll_some(|| first.get(1)).expect("decoded");
+        first.set_want(vec![(1u64, Source::File(path.clone()))], 256);
+        let a = poll_some(|| first.get(1, 256)).expect("decoded");
         assert_eq!(first.stats().cache_stored, 1, "{:?}", first.stats());
         let second = Thumbnailer::new(|| {}, 1, true);
-        second.set_want(vec![(1u64, Source::File(path.clone()))]);
-        let b = poll_some(|| second.get(1)).expect("from the cache");
+        second.set_want(vec![(1u64, Source::File(path.clone()))], 256);
+        let b = poll_some(|| second.get(1, 256)).expect("from the cache");
         let s = second.stats();
         assert_eq!((s.cache_hits, s.full, s.read_ms), (1, 0, 0.0), "{s:?}");
         assert_eq!((a.width, a.height, &a.rgba), (b.width, b.height, &b.rgba));
@@ -671,15 +729,15 @@ mod tests {
         for i in 0..40 {
             // two different windows in turn: each change refills the queue with id 1 at the front
             if i % 2 == 0 {
-                t.set_want(vec![one.clone()]);
+                t.set_want(vec![one.clone()], 256);
             } else {
-                t.set_want(vec![one.clone(), two.clone()]);
+                t.set_want(vec![one.clone(), two.clone()], 256);
             }
             std::thread::sleep(Duration::from_millis(2));
         }
-        t.set_want(vec![one, two]);
-        poll_some(|| t.get(1)).expect("the slow one decoded");
-        poll_some(|| t.get(2)).expect("the quick one decoded");
+        t.set_want(vec![one, two], 256);
+        poll_some(|| t.get(1, 256)).expect("the slow one decoded");
+        poll_some(|| t.get(2, 256)).expect("the quick one decoded");
         assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
         crate::testutil::remove_file(&slow);
         crate::testutil::remove_file(&quick);
@@ -691,14 +749,15 @@ mod tests {
         let video =
             std::env::temp_dir().join(format!("blik_thumb_test_{}.mkv", std::process::id()));
         let t = Thumbnailer::new(|| {}, 2, false);
-        t.set_want(vec![(1u64, Source::File(video.clone()))]);
+        t.set_want(vec![(1u64, Source::File(video.clone()))], 256);
         let err = poll_some(|| t.error(1)).expect("no hook: the video fails");
         assert!(err.contains("no frame maker"), "{err}");
 
         let t = Thumbnailer::new(|| {}, 2, false);
         let asked = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&asked);
-        t.set_video(Arc::new(move |p: &std::path::Path| {
+        t.set_video(Arc::new(move |p: &std::path::Path, px: u32| {
+            assert_eq!(px, 256, "the window's tier");
             seen.lock().unwrap().push(p.to_path_buf());
             Ok(DecodedImage {
                 width: 640,
@@ -706,8 +765,8 @@ mod tests {
                 rgba: vec![200; 640 * 360 * 4],
             })
         }));
-        t.set_want(vec![(2u64, Source::File(video.clone()))]);
-        let d = poll_some(|| t.get(2)).expect("the hook's frame");
+        t.set_want(vec![(2u64, Source::File(video.clone()))], 256);
+        let d = poll_some(|| t.get(2, 256)).expect("the hook's frame");
         assert_eq!((d.width, d.height), (256, 144));
         assert_eq!(*asked.lock().unwrap(), vec![video]);
         assert_eq!(t.stats().read_ms, 0.0, "a video's bytes are never read");
@@ -717,7 +776,7 @@ mod tests {
     fn thumbnailer_records_a_decode_failure() {
         let t = Thumbnailer::new(|| {}, 3, false);
         let missing = temp_png_path(); // never created
-        t.set_want(vec![(9u64, Source::File(missing))]);
+        t.set_want(vec![(9u64, Source::File(missing))], 256);
         let err = poll_some(|| t.error(9));
         assert!(err.is_some(), "a missing file lands in the failed map");
     }
@@ -732,10 +791,10 @@ mod tests {
             .save(&path)
             .expect("write test png");
         let want = vec![(5u64, Source::File(path.clone()))];
-        t.set_want(want.clone());
-        poll_some(|| t.get(5)).expect("decoded");
+        t.set_want(want.clone(), 256);
+        poll_some(|| t.get(5, 256)).expect("decoded");
         // Same window again: the queue must stay empty (no re-enqueue of an already-decoded id).
-        t.set_want(want);
+        t.set_want(want, 256);
         assert!(
             t.shared.want.lock().unwrap().queue.is_empty(),
             "unchanged window does not refill the queue"
@@ -751,20 +810,82 @@ mod tests {
             .save(&path)
             .expect("write test png");
         let want = vec![(5u64, Source::File(path.clone()))];
-        t.set_want(want.clone());
-        poll_some(|| t.get(5)).expect("decoded");
+        t.set_want(want.clone(), 256);
+        poll_some(|| t.get(5, 256)).expect("decoded");
         assert_eq!(t.decoded_count(), 1);
         t.forget(5);
-        assert!(t.get(5).is_none(), "the thumb is forgotten");
+        assert!(t.get(5, 256).is_none(), "the thumb is forgotten");
         // The SAME window now re-decodes it (dirty), exactly once.
-        t.set_want(want.clone());
-        poll_some(|| t.get(5)).expect("re-decoded after forget");
+        t.set_want(want.clone(), 256);
+        poll_some(|| t.get(5, 256)).expect("re-decoded after forget");
         assert_eq!(t.decoded_count(), 2);
-        t.set_want(want);
+        t.set_want(want, 256);
         assert!(
             t.shared.want.lock().unwrap().queue.is_empty(),
             "dirty was consumed: the next unchanged window is a no-op again"
         );
         crate::testutil::remove_file(&path);
+    }
+
+    #[test]
+    fn a_cell_takes_the_256_tier_up_to_256_pixels_and_512_above() {
+        // the cell's side times the screen's scale (T-307, D-324)
+        for (px, tier) in [
+            (96.0, 256),
+            (160.0, 256),
+            (256.0, 256),
+            (256.5, 512),
+            (320.0, 512),
+        ] {
+            assert_eq!(tier_for(px), tier, "{px}");
+        }
+        assert_eq!(tier_for(512.0 * 2.0), 512, "no tier past 512");
+    }
+
+    #[test]
+    fn each_tier_decodes_its_own_size_and_a_tier_change_refills_the_window() {
+        let path = temp_png_path();
+        image::RgbaImage::from_fn(1200, 700, |x, y| image::Rgba([x as u8, y as u8, 9, 255]))
+            .save(&path)
+            .expect("write test png");
+        let t = Thumbnailer::new(|| {}, 2, false);
+        let want = vec![(4u64, Source::File(path.clone()))];
+        t.set_want(want.clone(), 256);
+        let small = poll_some(|| t.get(4, 256)).expect("the 256 tier");
+        assert_eq!((small.width, small.height), (256, 149));
+        assert!(t.get(4, 512).is_none(), "not decoded at 512 yet");
+        // the same window at the same tier: no refill (a zoom inside a tier fetches nothing)
+        t.set_want(want.clone(), 256);
+        assert!(t.shared.want.lock().unwrap().queue.is_empty());
+        assert_eq!(t.decoded_count(), 1);
+        // the 512 tier: the same ids, decoded again at the larger size
+        t.set_want(want.clone(), 512);
+        let large = poll_some(|| t.get(4, 512)).expect("the 512 tier");
+        assert_eq!((large.width, large.height), (512, 299));
+        assert_eq!(t.decoded_count(), 2);
+        // back at 256: still cached, nothing decoded
+        t.set_want(want, 256);
+        assert!(t.get(4, 256).is_some());
+        poll_some(|| t.shared.want.lock().unwrap().queue.is_empty().then_some(()))
+            .expect("the queue drains");
+        assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
+        t.forget(4);
+        assert!(
+            t.get(4, 256).is_none() && t.get(4, 512).is_none(),
+            "both tiers forgotten"
+        );
+        crate::testutil::remove_file(&path);
+    }
+
+    #[test]
+    fn evict_drops_another_tier_before_the_window() {
+        let mut c = Cache::default();
+        c.ready.insert((1, 256), thumb_of(100));
+        c.ready.insert((2, 256), thumb_of(100));
+        c.ready.insert((1, 512), thumb_of(100));
+        // window [1 (center), 2] at 512: the 256 copies count as outside it
+        evict_to_budget(&mut c, &[1, 2], 512, Some(1), 150);
+        assert!(c.ready.contains_key(&(1, 512)), "center kept");
+        assert!(!c.ready.contains_key(&(1, 256)) && !c.ready.contains_key(&(2, 256)));
     }
 }

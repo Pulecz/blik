@@ -33,6 +33,7 @@
 #   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
 #   clip_screen_prev clip_pick clip_pick_same) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
+#   grid_larger grid_smaller (grid mode: the cells' size) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness or colour, mark the less sharp,
 #   mark near duplicates but the sharpest; need the assess plugin) | filter_next (all, rated,
@@ -297,6 +298,11 @@ down = "grid_down"
 j = "grid_down"
 pageup = "grid_page_up"
 pagedown = "grid_page_down"
+# T-307: the cells larger / smaller, x1.25 a step inside [grid] cell's 96 .. 512; ctrl+wheel and a
+# touchpad pinch do the same
+plus = "grid_larger"
+equals = "grid_larger"
+minus = "grid_smaller"
 home = "first"
 g = "first"
 end = "last"
@@ -828,8 +834,13 @@ q = "quit"
 # The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
 #   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the
 #   one under the mouse pointer, "both" of them, or "off" (every video keeps its one grid frame).
+# The cell (T-307, D-324): its side in points at start, 96 .. 512 (default 160). In the grid + / =
+#   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
+#   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
+#   and 512 px above that.
 # [grid]
 # video_slideshow = "selected"
+# cell = 160
 
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the

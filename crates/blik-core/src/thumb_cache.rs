@@ -2,7 +2,8 @@
 //! cache, so blik reads the thumbnails file managers and other viewers already made, and they read blik's.
 //!
 //! - **Where:** `$XDG_CACHE_HOME/thumbnails/large/<md5 of the file URI>.png` (`~/.cache` without the
-//!   variable). blik's 256 px thumbnails are the spec's "large" bucket.
+//!   variable). blik's 256 px thumbnails are the spec's "large" bucket, its 512 px ones (a grid of
+//!   large cells, T-307) the "x-large" one.
 //! - **Valid when** the PNG's `Thumb::URI` names the file and its `Thumb::MTime` (and `Thumb::Size`,
 //!   when the writer stored one) match the file now. Anything else is a miss, and blik decodes the file.
 //! - **Written** to a temp file in the same folder, then renamed, so a reader never sees half a PNG.
@@ -24,9 +25,19 @@ use md5::{Digest, Md5};
 
 use crate::DecodedImage;
 
-/// The spec's size buckets, smallest first. blik writes "large" (256 px) and forgets every bucket.
+/// The spec's size buckets, smallest first. blik writes "large" (256 px) and "x-large" (512 px) and
+/// forgets every bucket.
 const BUCKETS: [&str; 4] = ["normal", "large", "x-large", "xx-large"];
-const OWN_BUCKET: &str = "large";
+
+/// The spec's bucket for a thumbnail of `px` on its long side: one of blik's tiers (256, 512), else
+/// none (blik reads and writes no other size).
+fn bucket(px: u32) -> Option<&'static str> {
+    match px {
+        256 => Some("large"),
+        512 => Some("x-large"),
+        _ => None,
+    }
+}
 
 /// The cache's root folder, `<XDG_CACHE_HOME or ~/.cache>/thumbnails`. Unit tests use a scratch folder
 /// for the whole test binary, so no test reads or deletes in the real cache.
@@ -89,14 +100,14 @@ impl Stamp {
     }
 }
 
-/// The cached thumbnail of `path`, when one is there and still matches the file (`stamp`).
-pub fn load(path: &Path, stamp: Stamp) -> Option<DecodedImage> {
-    load_from(&root()?, path, stamp)
+/// The cached `px` thumbnail of `path`, when one is there and still matches the file (`stamp`).
+pub fn load(path: &Path, stamp: Stamp, px: u32) -> Option<DecodedImage> {
+    load_from(&root()?, path, stamp, px)
 }
 
-fn load_from(root: &Path, path: &Path, stamp: Stamp) -> Option<DecodedImage> {
+fn load_from(root: &Path, path: &Path, stamp: Stamp, px: u32) -> Option<DecodedImage> {
     let uri = uri(path);
-    let bytes = std::fs::read(root.join(OWN_BUCKET).join(file_name(&uri))).ok()?;
+    let bytes = std::fs::read(root.join(bucket(px)?).join(file_name(&uri))).ok()?;
     let reader = png::Decoder::new(std::io::Cursor::new(&bytes[..]))
         .read_info()
         .ok()?;
@@ -133,19 +144,26 @@ fn load_from(root: &Path, path: &Path, stamp: Stamp) -> Option<DecodedImage> {
     })
 }
 
-/// Store `img` as the thumbnail of `path` as it is now (`stamp`).
-pub fn store(path: &Path, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
+/// Store `img` as the `px` thumbnail of `path` as it is now (`stamp`).
+pub fn store(path: &Path, stamp: Stamp, img: &DecodedImage, px: u32) -> Result<(), String> {
     store_in(
         &root().ok_or("no cache folder (HOME unset)")?,
         path,
         stamp,
         img,
+        px,
     )
 }
 
-fn store_in(root: &Path, path: &Path, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
+fn store_in(
+    root: &Path,
+    path: &Path,
+    stamp: Stamp,
+    img: &DecodedImage,
+    px: u32,
+) -> Result<(), String> {
     static TMP: AtomicUsize = AtomicUsize::new(0);
-    let dir = root.join(OWN_BUCKET);
+    let dir = root.join(bucket(px).ok_or_else(|| format!("no cache bucket for {px} px"))?);
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -264,22 +282,32 @@ mod tests {
             mtime: 1_700_000_000,
             size: 1234,
         };
-        store_in(&root, &photo, stamp, &picture()).unwrap();
-        let back = load_from(&root, &photo, stamp).expect("a hit");
+        store_in(&root, &photo, stamp, &picture(), 256).unwrap();
+        let back = load_from(&root, &photo, stamp, 256).expect("a hit");
         assert_eq!((back.width, back.height, back.rgba), (4, 2, picture().rgba));
         let newer = Stamp {
             mtime: stamp.mtime + 1,
             ..stamp
         };
-        assert!(load_from(&root, &photo, newer).is_none(), "changed mtime");
+        assert!(
+            load_from(&root, &photo, newer, 256).is_none(),
+            "changed mtime"
+        );
         let longer = Stamp {
             size: stamp.size + 1,
             ..stamp
         };
-        assert!(load_from(&root, &photo, longer).is_none(), "changed size");
         assert!(
-            load_from(&root, &d.join("other.jpg"), stamp).is_none(),
+            load_from(&root, &photo, longer, 256).is_none(),
+            "changed size"
+        );
+        assert!(
+            load_from(&root, &d.join("other.jpg"), stamp, 256).is_none(),
             "another file"
+        );
+        assert!(
+            load_from(&root, &photo, stamp, 512).is_none(),
+            "another tier's bucket"
         );
         // private, as the spec asks; no temp file left behind
         use std::os::unix::fs::PermissionsExt;
@@ -297,13 +325,29 @@ mod tests {
         let root = d.join("cache");
         let photo = d.join("p.jpg");
         let stamp = Stamp { mtime: 5, size: 6 };
-        store_in(&root, &photo, stamp, &picture()).unwrap();
+        store_in(&root, &photo, stamp, &picture(), 256).unwrap();
+        store_in(&root, &photo, stamp, &picture(), 512).unwrap();
         let name = file_name(&uri(&photo));
         std::fs::create_dir_all(root.join("normal")).unwrap();
         std::fs::write(root.join("normal").join(&name), b"another app's").unwrap();
         forget_in(&root, &photo);
-        assert!(load_from(&root, &photo, stamp).is_none());
+        assert!(load_from(&root, &photo, stamp, 256).is_none());
+        assert!(load_from(&root, &photo, stamp, 512).is_none());
         assert!(!root.join("normal").join(&name).exists());
+        crate::testutil::remove_tree(&d);
+    }
+
+    #[test]
+    fn each_tier_has_its_own_bucket_and_no_other_size_is_written() {
+        assert_eq!((bucket(256), bucket(512)), (Some("large"), Some("x-large")));
+        let d = scratch("tiers");
+        let root = d.join("cache");
+        let photo = d.join("p.jpg");
+        let stamp = Stamp { mtime: 7, size: 8 };
+        store_in(&root, &photo, stamp, &picture(), 512).unwrap();
+        assert!(root.join("x-large").join(file_name(&uri(&photo))).exists());
+        assert!(load_from(&root, &photo, stamp, 512).is_some());
+        assert!(store_in(&root, &photo, stamp, &picture(), 300).is_err());
         crate::testutil::remove_tree(&d);
     }
 }

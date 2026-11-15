@@ -3071,7 +3071,8 @@ pub fn button_name(b: egui::PointerButton) -> &'static str {
     }
 }
 
-/// Longest side of a video's grid frame, in pixels (the grid's own thumbnails are 256).
+/// Longest side of a video sheet's frames, in pixels, and a grid frame's at the small tier (the
+/// grid asks its tier per frame, T-307).
 const THUMB_PX: f64 = 256.0;
 /// The reply ids of the observed properties: the size, the length, the file's rotation flag.
 const THUMB_DWIDTH: u64 = 1;
@@ -3093,6 +3094,9 @@ struct ThumbCore {
     dur: f64,
     /// The file's rotation flag in degrees clockwise (a phone's portrait clip: 90), the same way.
     rot: f64,
+    /// The longest side its frames are fit into, in pixels: `THUMB_PX`, or the grid's tier
+    /// (T-307, D-324).
+    px: f64,
 }
 
 /// The options a core that gathers keyframes adds (D-201, spike S23: thumbfast's; 6 keyframes of a
@@ -3196,17 +3200,18 @@ impl ThumbCore {
             dh: 0.0,
             dur: 0.0,
             rot: 0.0,
+            px: THUMB_PX,
         })
     }
 
     /// The frame at 10 % of `path` (the keyframe before it), or exactly at `at` seconds (a video
-    /// sheet, T-120: per-file options for this load only), fit into 256 px.
+    /// sheet, T-120: per-file options for this load only), fit into `self.px`.
     fn frame(&mut self, path: &Path, at: Option<f64>) -> Result<blik_core::DecodedImage, String> {
         self.load(path, at.map(|t| format!("start={t:.3},hr-seek=yes")))?;
         self.take_frame(true)
     }
 
-    /// `path` loaded at the keyframe before `percent` of its length, that frame fit into 256 px
+    /// `path` loaded at the keyframe before `percent` of its length, that frame fit into `self.px`
     /// (the first of a grid slideshow, T-139: no length needed up front).
     fn keyframe_first(
         &mut self,
@@ -3313,7 +3318,7 @@ impl ThumbCore {
                 if self.next_is_redraw() {
                     self.take_pending()?;
                 } else {
-                    self.render(THUMB_PX as usize, THUMB_PX as usize)?;
+                    self.render(self.px as usize, self.px as usize)?;
                     // SAFETY: the render context is ours; flip_page's second wait is for this report
                     unsafe { ffi::mpv_render_context_report_swap(self.rc) };
                     taken = true;
@@ -3324,7 +3329,7 @@ impl ThumbCore {
             }
         }
         // the held frame drawn again at its own aspect (a redraw of the current frame)
-        let s = (THUMB_PX / f64::max(self.dw, self.dh)).min(1.0);
+        let s = (self.px / f64::max(self.dw, self.dh)).min(1.0);
         let (w, hgt) = (
             ((self.dw * s).round() as usize).max(1),
             ((self.dh * s).round() as usize).max(1),
@@ -3564,9 +3569,14 @@ pub fn write_sheet(
     Ok((cells.len(), empty))
 }
 
-/// A video's grid frame (T-124, D-186): the keyframe before 10 % of its duration, through this
-/// thread's software core. A timeout drops the core, so a late event never answers the next file.
-pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage, DecodeError> {
+/// A video's grid frame (T-124, D-186): the keyframe before 10 % of its duration, fit into `px`
+/// (the grid's tier, T-307), through this thread's software core. A timeout drops the core, so a
+/// late event never answers the next file.
+pub fn grid_frame(
+    path: &Path,
+    px: u32,
+    verbose: bool,
+) -> Result<blik_core::DecodedImage, DecodeError> {
     let t = std::time::Instant::now();
     let mut core_ms = None;
     // an EDL blik refuses never reaches libmpv here either (T-157, D-211); it fails as any cell does
@@ -3583,7 +3593,9 @@ pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage,
                     *slot = Some(ThumbCore::new()?);
                     core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
                 }
-                let result = slot.as_mut().unwrap().frame(path, None);
+                let core = slot.as_mut().unwrap();
+                core.px = f64::from(px);
+                let result = core.frame(path, None);
                 if result.is_err() {
                     *slot = None;
                 }
@@ -3639,7 +3651,12 @@ struct Slideshow {
 }
 
 impl Slideshow {
-    fn start(path: PathBuf, ctx: egui::Context, verbose: bool) -> Result<Slideshow, String> {
+    fn start(
+        path: PathBuf,
+        px: u32,
+        ctx: egui::Context,
+        verbose: bool,
+    ) -> Result<Slideshow, String> {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         let flag = Arc::clone(&stop);
@@ -3649,6 +3666,7 @@ impl Slideshow {
                 let t0 = std::time::Instant::now();
                 let gathered = (|| -> Result<usize, String> {
                     let mut core = ThumbCore::with_options(&KEYFRAME_OPTIONS)?;
+                    core.px = f64::from(px);
                     for (n, &p) in SLIDESHOW_POINTS.iter().enumerate() {
                         if flag.load(Ordering::Acquire) {
                             return Ok(n);
@@ -3732,11 +3750,13 @@ impl GridShows {
         }
     }
 
-    /// Keep a slideshow for exactly the `want` cells (id, file): start the new ones, drop the
-    /// others, and ask one repaint for the next switch of a cell that has two keyframes or more.
+    /// Keep a slideshow for exactly the `want` cells (id, file): start the new ones at the grid's
+    /// tier `px` (a running one keeps its own), drop the others, and ask one repaint for the next
+    /// switch of a cell that has two keyframes or more.
     pub fn sync(
         &mut self,
         want: &[(blik_core::ItemId, PathBuf)],
+        px: u32,
         ctx: &egui::Context,
         verbose: bool,
     ) {
@@ -3751,7 +3771,7 @@ impl GridShows {
             if self.cells.iter().any(|c| c.id == *id) {
                 continue;
             }
-            match Slideshow::start(path.clone(), ctx.clone(), verbose) {
+            match Slideshow::start(path.clone(), px, ctx.clone(), verbose) {
                 Ok(show) => {
                     if verbose {
                         println!("blik: slideshow start {id}");

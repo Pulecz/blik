@@ -640,15 +640,19 @@ mod tests {
         let a = d.join("a.jpg");
         touch(&a);
         let stamp = Stamp::of(&a).unwrap();
-        store(&a, stamp, &img).unwrap();
-        assert!(load(&a, stamp).is_some());
+        store(&a, stamp, &img, 256).unwrap();
+        store(&a, stamp, &img, 512).unwrap();
+        assert!(load(&a, stamp, 256).is_some());
         let moved = move_into(&a, &d.join("sub")).unwrap();
-        assert!(load(&a, stamp).is_none(), "the old path's entry is gone");
+        assert!(
+            load(&a, stamp, 256).is_none() && load(&a, stamp, 512).is_none(),
+            "the old path's entries are gone, both tiers"
+        );
 
-        store(&moved, stamp, &img).unwrap();
+        store(&moved, stamp, &img, 256).unwrap();
         permanent_delete(&moved).unwrap();
         assert!(
-            load(&moved, stamp).is_none(),
+            load(&moved, stamp, 256).is_none(),
             "a deleted file keeps no thumbnail"
         );
         crate::testutil::remove_tree(&d);

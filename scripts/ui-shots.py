@@ -140,6 +140,9 @@ def shots(m):
         ("info-full", MIN, [first], ["i", "i"], "quiet"),
         ("help", MIN, [first], ["shift+slash"], "quiet"),
         ("grid", MIN, [first], ["Return"], "quiet"),
+        # T-307: one step up (cells 200), and three (313, the 512 px thumbnail tier)
+        ("grid-200", MIN, [first], ["Return", "equal"], "quiet"),
+        ("grid-313", MIN, [first], ["Return", "equal", "equal", "equal"], "quiet"),
         ("tree", MIN, [first], ["t"], "quiet"),
         ("compare", MIN, [first], ["d"], "quiet"),
         ("collage", MIN, [first], ["w"], "quiet"),

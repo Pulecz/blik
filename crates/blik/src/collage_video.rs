@@ -117,7 +117,8 @@ impl App {
             .filter(|(_, v)| **v)
             .filter_map(|((id, _), _)| self.playlist.get(*id).map(|it| (*id, it.source.clone())))
             .collect();
-        self.thumbs.set_want(stills);
+        // the small tier: the collage's stills stay what they were before the grid's tiers (T-307)
+        self.thumbs.set_want(stills, blik_core::thumbs::TIERS[0]);
         // cores no longer wanted end (a page turn, the cursor on a seventh video)
         self.cell_cores.cells.retain_mut(|c| {
             let keep = want_ids.contains(&c.id);
@@ -318,7 +319,7 @@ impl App {
         if let Some((tex, _)) = self.cell_tex.get(&id) {
             return Some(VideoCell::Still(tex.clone()));
         }
-        let Some(thumb) = self.thumbs.get(id) else {
+        let Some(thumb) = self.thumbs.get(id, blik_core::thumbs::TIERS[0]) else {
             return Some(VideoCell::Waiting);
         };
         let color = egui::ColorImage::from_rgba_unmultiplied(
@@ -347,7 +348,7 @@ impl App {
             return Some(a);
         }
         self.thumbs
-            .get(id)
+            .get(id, blik_core::thumbs::TIERS[0])
             .filter(|t| t.width > 0 && t.height > 0)
             .map(|t| t.width as f32 / t.height as f32)
     }

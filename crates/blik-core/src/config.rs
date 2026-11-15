@@ -239,6 +239,10 @@ const CLIP_BACK_FRAMES_MIB_RANGE: std::ops::RangeInclusive<i64> = 0..=1_048_576;
 const DECODE_MAX_MB_RANGE: std::ops::RangeInclusive<i64> = 256..=65536;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
 const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
+/// The grid's starting cell side in points (`[grid] cell`, T-307, D-324) and its accepted range; the
+/// grid's keys and ctrl+wheel move it inside the same range for the session.
+pub const DEFAULT_GRID_CELL: usize = 160;
+pub const GRID_CELL_RANGE: std::ops::RangeInclusive<i64> = 96..=512;
 /// Default tree panel width in points (`[tree] width`) and its accepted range.
 pub const DEFAULT_TREE_WIDTH: usize = 300;
 const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
@@ -504,6 +508,9 @@ pub struct LoadedConfig {
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
+    /// `[grid] cell` (default 160; T-307, D-324): the grid's cell side in points at start, inside
+    /// [`GRID_CELL_RANGE`]; out of range warns and keeps the default.
+    pub grid_cell: usize,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -610,6 +617,7 @@ impl LoadedConfig {
             video_clip_framedrop: "no",
             video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
             grid_video_slideshow: GridSlideshow::Selected,
+            grid_cell: DEFAULT_GRID_CELL,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -840,7 +848,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "clip_back_frames_mib",
         ],
     ),
-    ("grid", &["video_slideshow"]),
+    ("grid", &["video_slideshow", "cell"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -1166,6 +1174,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
+    cfg.grid_cell = section_integer(
+        &table,
+        "grid",
+        "cell",
+        &GRID_CELL_RANGE,
+        DEFAULT_GRID_CELL,
+        label,
+        w,
+    );
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -3263,6 +3280,21 @@ mod tests {
         let bad = parse("[perf]\ngpu = \"no\"\n", "t");
         assert!(bad.perf_gpu, "a bad value keeps the default");
         assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
+    }
+
+    #[test]
+    fn grid_cell_holds_its_range_and_names_the_line() {
+        assert_eq!(parse("", "t").grid_cell, DEFAULT_GRID_CELL);
+        for n in [96, 200, 512] {
+            let c = parse(&format!("[grid]\ncell = {n}\n"), "t");
+            assert_eq!((c.grid_cell, c.warnings.len()), (n, 0), "{n}");
+        }
+        for bad in ["95", "513", "\"big\""] {
+            let c = parse(&format!("[grid]\ncell = {bad}\n"), "t");
+            assert_eq!(c.grid_cell, DEFAULT_GRID_CELL, "{bad}");
+            assert_eq!(c.warnings.len(), 1, "{bad}: {:?}", c.warnings);
+            assert!(c.warnings[0].contains("[grid] cell"), "{:?}", c.warnings);
+        }
     }
 
     #[test]

@@ -17,7 +17,8 @@ ORF, RAF, PEF, DNG; a RAW beside its JPEG stays that JPEG's companion), colour m
 CULL (trash / move / copy into target bins, marks + batch + a session undo / redo history
 that never overwrites a file, with a lock
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
-keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a collage (several
+keyboard + mouse cursor nav, cull from the grid; + / - and ctrl+wheel size its cells,
+`[grid] cell` sets the start), plus a folder tree, a collage (several
 pictures to a page, four layouts; up to six of its videos play in their cells), a slideshow
 (pages, shuffle, fade, a progress line), folder sort options, and a configurable info
 overlay. Videos in a folder are part of the same list: they

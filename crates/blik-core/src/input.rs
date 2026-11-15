@@ -171,6 +171,10 @@ pub enum Command {
     GridPageUp,
     /// Move the grid cursor one PAGE down.
     GridPageDown,
+    /// The grid's cells one step (x1.25) larger, up to `[grid] cell`'s top (T-307, D-324).
+    GridLarger,
+    /// The grid's cells one step smaller, down to `[grid] cell`'s bottom.
+    GridSmaller,
     // --- cull (v0.2) ---
     /// Send the target(s) to the XDG trash (recoverable, undoable).
     Trash,
@@ -440,6 +444,8 @@ impl Command {
             Command::GridDown => "grid_down",
             Command::GridPageUp => "grid_page_up",
             Command::GridPageDown => "grid_page_down",
+            Command::GridLarger => "grid_larger",
+            Command::GridSmaller => "grid_smaller",
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
@@ -506,12 +512,13 @@ impl Command {
             Next | Prev | First | Last | ScrollPageDown | ScrollPageUp | ScrollTop
             | ScrollBottom | GridUp | GridDown | GridPageUp | GridPageDown | PanLeft | PanRight
             | PanUp | PanDown => "navigate",
-            ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
-            | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
-            | FramePrev | FrameNext | ToggleInfo | VideoStats | LutNext | PeakingToggle
-            | ToggleSlideshow | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff
-            | SlideshowSlower | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar
-            | SpreadToggle | SpreadShift | ReadingOrder | SortNext | FilterNext => "view",
+            ZoomIn | ZoomOut | GridLarger | GridSmaller | Fit | ScaleFit | ScaleFill
+            | ScaleActual | ScaleWidth | ScaleHeight | ScaleCycleNext | ScaleCyclePrev
+            | RotateCW | RotateCCW | TogglePlay | FramePrev | FrameNext | ToggleInfo
+            | VideoStats | LutNext | PeakingToggle | ToggleSlideshow | ToggleGrid
+            | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
+            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
+            | SpreadShift | ReadingOrder | SortNext | FilterNext => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -565,6 +572,8 @@ impl Command {
             GridDown => "grid: a row down",
             GridPageUp => "grid: a page up",
             GridPageDown => "grid: a page down",
+            GridLarger => "grid: larger cells",
+            GridSmaller => "grid: smaller cells",
             PanLeft => "pan left",
             PanRight => "pan right",
             PanUp => "pan up",
@@ -732,6 +741,8 @@ impl Command {
                 | Command::GridPageDown
                 | Command::ZoomIn
                 | Command::ZoomOut
+                | Command::GridLarger
+                | Command::GridSmaller
                 | Command::PanLeft
                 | Command::PanRight
                 | Command::PanUp
@@ -845,6 +856,8 @@ impl FromStr for Command {
             "grid_down" => Command::GridDown,
             "grid_page_up" => Command::GridPageUp,
             "grid_page_down" => Command::GridPageDown,
+            "grid_larger" => Command::GridLarger,
+            "grid_smaller" => Command::GridSmaller,
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
@@ -1534,6 +1547,10 @@ impl Keymap {
             (p(Char('j')), GridDown),
             (p(PageUp), GridPageUp),
             (p(PageDown), GridPageDown),
+            // the cells' size (T-307, D-324): + / = larger, - smaller; ctrl+wheel and a pinch too
+            (p(Plus), GridLarger),
+            (p(Equals), GridLarger),
+            (p(Minus), GridSmaller),
             (p(Home), First),
             (p(Char('g')), First),
             (p(End), Last),
@@ -2616,6 +2633,8 @@ mod tests {
             Command::GridDown,
             Command::GridPageUp,
             Command::GridPageDown,
+            Command::GridLarger,
+            Command::GridSmaller,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
@@ -2952,6 +2971,14 @@ mod tests {
             Some(Command::GridPageDown)
         );
         assert_eq!(g(KeyChord::plain(Key::PageUp)), Some(Command::GridPageUp));
+        // the cells' size (T-307): the viewer's zoom keys
+        for (k, c) in [
+            (Key::Plus, Command::GridLarger),
+            (Key::Equals, Command::GridLarger),
+            (Key::Minus, Command::GridSmaller),
+        ] {
+            assert_eq!(g(KeyChord::plain(k)), Some(c));
+        }
         // cull from the grid: same commands as the viewer
         assert_eq!(g(KeyChord::plain(Key::Delete)), Some(Command::Trash));
         assert_eq!(g(KeyChord::plain(Key::Char('u'))), Some(Command::Undo));
