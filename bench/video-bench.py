@@ -33,6 +33,8 @@ the play window in <csv>.frames.jsonl: `vframes` [ms into the window, render ms]
 libmpv drew), `frames` [ms into the window, ms since the frame before] (one per egui frame), and the
 longest gap between two video frames with where it began; numbers only. Off by default: the lines cost
 blik a write per frame, so a run with them is not compared with one without.
+--osc no (T-322) switches mpv's on-screen controller off in both players: `osc=no` in the shared mpv.conf
+(blik sets `osc=yes` before the file is read, so the file wins) and mpv's `--osc=no` for its `--osc=yes`.
 --mpv-log (T-191) gives each blik and mpv run its own mpv.conf folder (the shared lines plus `log-file=`;
 libmpv writes that file at its debug level) and starts blik with `--verbose`; per seek, <csv>.seeks.jsonl
 keeps where its time went, in ms from the moment the bench sent it: libmpv's first frame after the
@@ -100,6 +102,8 @@ bench_kit.require("0.2")
 
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 MPV = os.environ.get("MPV", "mpv")
+# T-322: mpv's on-screen controller in blik and mpv, `--osc yes|no` (main sets it)
+OSC = "yes"
 SCRATCH = ROOT / "bench" / "scratch" / "video-bench"
 OUT = ROOT / "bench" / "results"
 PLAY_S = 12.0
@@ -200,7 +204,7 @@ def scratch_configs():
     """The shared mpv.conf folder and blik's scratch config."""
     mpvdir = SCRATCH / "mpvconf"
     mpvdir.mkdir(parents=True, exist_ok=True)
-    (mpvdir / "mpv.conf").write_text("mute=yes\nhwdec=auto-safe\n")
+    (mpvdir / "mpv.conf").write_text("mute=yes\nhwdec=auto-safe\n" + ("osc=no\n" if OSC == "no" else ""))
     cfg = SCRATCH / "blik.toml"
     cfg.write_text('[ui]\nchrome = "minimal"\n\n[perf]\nrenderer = "glow"\n')
     return mpvdir, cfg
@@ -248,7 +252,7 @@ def argv_for(player, clip, sock, mpvdir, cfg, verbose=False):
     # --gpu-api=opengl: the API blik's libmpv renders through (glow), so both decode and draw the same way;
     # mpv's own pick here was Vulkan (hwdec vulkan against blik's vaapi, and a Vulkan layer hung its start)
     return [MPV, f"--config-dir={mpvdir}", "--vo=gpu", "--gpu-api=opengl", f"--input-ipc-server={sock}",
-            "--keep-open=yes", "--osc=yes", "--terminal=no", str(clip)]
+            "--keep-open=yes", f"--osc={OSC}", "--terminal=no", str(clip)]
 
 
 class Rc:
@@ -792,7 +796,11 @@ def main():
     ap.add_argument("--selftest-frame-lines", action="store_true")
     ap.add_argument("--mpv-log", action="store_true", help="libmpv's log per run; per-seek times in <csv>.seeks.jsonl")
     ap.add_argument("--selftest-seek-trace", action="store_true")
+    ap.add_argument("--osc", choices=["yes", "no"], default="yes",
+                    help="mpv's on-screen controller in both players (T-322: no for the OSC's share of blik's CPU)")
     args = ap.parse_args()
+    global OSC
+    OSC = args.osc
     if args.selftest_frame_lines:
         return selftest_frame_lines()
     if args.selftest_seek_trace:
