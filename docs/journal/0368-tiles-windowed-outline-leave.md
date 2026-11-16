@@ -112,3 +112,11 @@ On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 216
   works", `pacman -Q blik` 0.6.112-1). The key's name reached a media library organizer after H-177's chat, so whether
   the owner set `tile_outline_secs` in H-177 is not known: the timeout's proof is `tileleave`'s
   headless check (1 s) and the timer's unit test, not the owner's eyes.
+
+## GUI KB feedback
+- Lesson added (gui_lessons_learned 8a8c9c9, lessons/egui.md "A view drawn inside another
+  window's cell reads that window's state: ask your own host").
+- `make citations` there fails on two citations older than that commit: lessons/egui.md:28 and
+  research/02-unda-gui.md:48 cite `[unda vendor/eframe/UNDA-PATCH.md:1]`, a file unda no longer
+  has (unda left its vendored eframe; cite the commit that held it, e.g. `[unda fa34a98]`, or the
+  path at that commit). Not fixed from here.
