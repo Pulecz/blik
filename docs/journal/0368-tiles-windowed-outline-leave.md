@@ -88,4 +88,17 @@ a media library organizer's round 0363 carried three notes from the owner's H-17
 - The owner's hand check is a media library organizer's H-177.
 
 ## Measured
-Filled in after the suite's run.
+On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 2164ca0:
+- `PARTS=tilefs,tileleave,tiles,redraw,tilechurn`: 45 of 46. The one FAIL was the new check
+  itself: it asked for 0 accent pixels in the focused cell's bottom 2 rows at a 40-level
+  tolerance and found 2 of 2546, the photo's own blue, while the line (60 magenta pixels) and the
+  outline under the cell (2546 accent) were right. The bar is now under a tenth of a row at a
+  12-level tolerance (2164ca0); an outline inside the cell fills both rows and still fails it.
+  `tiles`, `redraw` and `tilechurn` stay green.
+- `PARTS=tilefs,tileleave` again: 9 of 9 (tilefs 1 s, tileleave 2 s of part time).
+- The same two parts on the installed 0.6.111: 2 of 9. Every new check FAILs there: in a
+  fullscreen tiles window the view tile's core read `fullscreen` true; the slideshow line had 0
+  magenta pixels and the cell's bottom rows 2552 accent ones (the outline inside, over the line);
+  `f` toggled no window; tile 1's core still hovered after the pointer moved to tile 2 and out of
+  the window; no outline line (the key does not exist there). So the checks catch the defects
+  they are for.
