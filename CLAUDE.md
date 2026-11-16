@@ -438,6 +438,10 @@ Brainstorm round 1 (2026-11-15, journal 0367, docs only): the owner's nine ideas
 palette designed and ruled (DESIGN 36, D-330 .. D-333: `:` everywhere and ctrl+p except on a video, word-prefix
 match, blocked rows dimmed with their reason; every part wanted, T-332 first, T-336 .. T-340 wait on it); a media library organizer's
 round 0363 applied (T-255 waits on a media library organizer's H-176).
+a media library organizer's round 0363 ask (H-176's notes): every tile windowed for its progress lines, mpv's f on a tile toggles the
+tiles window (T-341, D-334); the focus outline outside the tile (T-342, D-335); the tile the pointer left hears
+MOUSE_LEAVE (T-343); `[video] tile_outline_secs` (T-344, D-336); journal 0368, `PARTS=tilefs,tileleave` = 0.6.112
+TAGGED (H-156, a media library organizer's H-177).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

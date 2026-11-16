@@ -102,3 +102,9 @@ On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 216
   `f` toggled no window; tile 1's core still hovered after the pointer moved to tile 2 and out of
   the window; no outline line (the key does not exist there). So the checks catch the defects
   they are for.
+- The 0.6.112 package (d86b12b, sha256 77e2185f...; its binary 2881df8d..., equal to /usr/bin/blik
+  after the owner's install): `just installed-test` on testpc green, video 433/433 (265 s), collage
+  58/58 + 1/1, dialog 32/32, chrome 51/51; 320 s of the 437 s budget.
+- The owner, 2026-11-16: "h156 done and a media library organizer h-177 is success" (a media library organizer's H-177: two video tiles and a
+  picture tile, the mouse from tile to tile, both lines windowed and fullscreen, f, the outline's
+  timeout). v0.6.112 TAGGED on d86b12b.
