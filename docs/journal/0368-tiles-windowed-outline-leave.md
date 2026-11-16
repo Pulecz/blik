@@ -108,3 +108,7 @@ On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 216
 - The owner, 2026-11-16: "h156 done and a media library organizer h-177 is success" (a media library organizer's H-177: two video tiles and a
   picture tile, the mouse from tile to tile, both lines windowed and fullscreen, f, the outline's
   timeout). v0.6.112 TAGGED on d86b12b.
+- a media library organizer's info handoff of 2026-11-16 (round 0363): H-177 passed ("new blik installed and h-177
+  works", `pacman -Q blik` 0.6.112-1). The key's name reached a media library organizer after H-177's chat, so whether
+  the owner set `tile_outline_secs` in H-177 is not known: the timeout's proof is `tileleave`'s
+  headless check (1 s) and the timer's unit test, not the owner's eyes.
