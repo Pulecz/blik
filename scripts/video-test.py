@@ -2947,11 +2947,15 @@ def tilefs_part(rig, kb):
         cx, cy, cw, ch = int(x + r[0]), int(y + r[1]), int(r[2]), int(r[3])
         line = pixels_until(drv, (cx, cy + ch - 2, cw, 2), lambda px: count_rgb(px, MAGENTA) >= 8, 6)
         under = pixels(drv, cx, cy + ch, cw, 2)
+        # an outline inside the cell (before T-342) makes all 2 x cw of its bottom rows accent; a few pixels of
+        # the photo itself near the accent's blue are not the outline (the first testpc run: 2 of 2546)
+        inside = count_rgb(line, ACCENT, tol=12)
         check("a picture view tile's slideshow line shows in a fullscreen tiles window with the focus outline on "
-              "(T-341, T-342): magenta in the cell's bottom 2 rows, no accent there, the accent outline under the "
-              "cell", focused and count_rgb(line, MAGENTA) >= 8 and count_rgb(line, ACCENT) == 0
-              and count_rgb(under, ACCENT) >= cw // 2,
-              (focused, count_rgb(line, MAGENTA), count_rgb(line, ACCENT), count_rgb(under, ACCENT), cw))
+              "(T-341, T-342): magenta in the cell's bottom 2 rows, the outline not there (under a tenth of a row "
+              "of accent), the accent outline under the cell",
+              focused and count_rgb(line, MAGENTA) >= 8 and inside < cw // 10
+              and count_rgb(under, ACCENT, tol=12) >= cw // 2,
+              (focused, count_rgb(line, MAGENTA), inside, count_rgb(under, ACCENT, tol=12), cw))
         # mpv's f on the bare tile: the window toggles (off), the core stays windowed
         focus_on(1)
         n0 = len(w.lines("blik: tile 1 asked for fullscreen"))
