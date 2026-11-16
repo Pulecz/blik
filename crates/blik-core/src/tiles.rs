@@ -40,9 +40,57 @@ pub fn step(from: usize, len: usize, forward: bool) -> usize {
     }
 }
 
+/// What a tile's core asking for fullscreen does (T-341, D-334): a tile is windowed for its core, so
+/// its lines (uosc's `progress=windowed` bar) show whatever the window is. `before` is the value the
+/// core reported last (None: none yet), `now` the one it reports. A core that turns to fullscreen
+/// after its first value (mpv's `f`, its own fullscreen command) toggles the tiles window once.
+/// Whenever the core reports fullscreen, it is told back that it is windowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CoreFullscreen {
+    /// Toggle the tiles window's fullscreen, as F11 does.
+    pub toggle_window: bool,
+    /// Set the core's `fullscreen` back to `no`.
+    pub tell_windowed: bool,
+}
+
+pub fn core_fullscreen(before: Option<bool>, now: Option<bool>) -> CoreFullscreen {
+    match now {
+        Some(true) => CoreFullscreen {
+            // the first value is the core's start (a user's mpv.conf `fs=yes`), not a key
+            toggle_window: before.is_some() && before != now,
+            tell_windowed: true,
+        },
+        _ => CoreFullscreen::default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tile_core_asking_for_fullscreen_toggles_the_window_and_stays_windowed() {
+        let quiet = CoreFullscreen::default();
+        let told = CoreFullscreen {
+            toggle_window: false,
+            tell_windowed: true,
+        };
+        let toggle = CoreFullscreen {
+            toggle_window: true,
+            tell_windowed: true,
+        };
+        // no value yet, or windowed: nothing to do
+        assert_eq!(core_fullscreen(None, None), quiet);
+        assert_eq!(core_fullscreen(None, Some(false)), quiet);
+        assert_eq!(core_fullscreen(Some(true), Some(false)), quiet);
+        assert_eq!(core_fullscreen(Some(false), Some(false)), quiet);
+        // a core that starts fullscreen (mpv.conf fs=yes) is told back, the window stays
+        assert_eq!(core_fullscreen(None, Some(true)), told);
+        // mpv's f: windowed -> fullscreen toggles the window once and is told back
+        assert_eq!(core_fullscreen(Some(false), Some(true)), toggle);
+        // the same value again (before the reply arrived) toggles nothing more
+        assert_eq!(core_fullscreen(Some(true), Some(true)), told);
+    }
 
     #[test]
     fn deal_matches_arus_deal() {

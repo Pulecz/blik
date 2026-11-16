@@ -42,7 +42,11 @@ closes one, Esc never quits the tiles window (it returns a filled tile to its ce
 fullscreen), a `--tile-view` tile is a whole blik view (viewer, grid, collage, slideshow, its
 videos in blik's core; `PARTS=viewtile just video-test`), and `[video] tile_sound` (or
 `--tile-sound=all|focused` for one window) plays the focused tile's sound (the default) or all
-of them; `PARTS=tiles just video-test` checks it headless. A controller adds tiles one by one with
+of them; `PARTS=tiles just video-test` checks it headless. Every tile counts as windowed, so its
+progress lines show in a fullscreen window, and mpv's f on a tile toggles the window. The focus
+outline sits outside the tile, and `[video] tile_outline_secs` hides it after a while (0, the
+default, keeps it). A tile the pointer leaves hides uosc's bars (`PARTS=tilefs,tileleave just
+video-test`). A controller adds tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its
 tile closes (`PARTS=tilesock just video-test`); `blik-tiles-layout` on any of the sockets sets

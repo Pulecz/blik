@@ -727,6 +727,9 @@ pub struct LoadedConfig {
     /// `[video] clip_back_frames_mib` (default 512, 0 = off; T-266, D-308): the video memory clip
     /// screens' tiles share for the frames they keep, so a step back to one shows it at once.
     pub video_clip_back_frames_mib: usize,
+    /// `[video] tile_outline_secs` (default 0 = always shown; T-344, D-336): the tiles' focus outline
+    /// hides after this many seconds without a focus change, a key or a pointer move.
+    pub video_tile_outline_secs: f32,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -843,6 +846,7 @@ impl LoadedConfig {
             video_tile_fill_pause: true,
             video_clip_framedrop: "no",
             video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
+            video_tile_outline_secs: 0.0,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             plugins_ipc: true,
@@ -1075,6 +1079,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "tile_sound",
             "tile_focus",
             "tile_fill",
+            "tile_outline_secs",
             "clip_framedrop",
             "clip_back_frames_mib",
         ],
@@ -1397,6 +1402,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         "clip_back_frames_mib",
         &CLIP_BACK_FRAMES_MIB_RANGE,
         DEFAULT_CLIP_BACK_FRAMES_MIB,
+        label,
+        w,
+    );
+    // T-344 (D-336): 0 keeps the outline; a day is a sanity cap
+    cfg.video_tile_outline_secs = section_float(
+        &table,
+        "video",
+        "tile_outline_secs",
+        0.0..=86_400.0,
+        0.0,
         label,
         w,
     );
@@ -3759,6 +3774,20 @@ mod tests {
         assert!(click.video_tile_focus == TileFocus::Click && click.warnings.is_empty());
         let odd = parse("[video]\ntile_focus = \"hover\"\n", "t");
         assert!(odd.video_tile_focus == TileFocus::Pointer && odd.warnings.len() == 1);
+        // T-344 (D-336): the outline stays by default; seconds hide it; a negative or a word warns
+        assert_eq!(cfg.video_tile_outline_secs, 0.0);
+        let secs = parse("[video]\ntile_outline_secs = 3\n", "t");
+        assert!(secs.video_tile_outline_secs == 3.0 && secs.warnings.is_empty());
+        let half = parse("[video]\ntile_outline_secs = 0.5\n", "t");
+        assert!(half.video_tile_outline_secs == 0.5 && half.warnings.is_empty());
+        for odd in ["-1", "\"soon\""] {
+            let bad = parse(&format!("[video]\ntile_outline_secs = {odd}\n"), "t");
+            assert!(
+                bad.video_tile_outline_secs == 0.0 && bad.warnings.len() == 1,
+                "{odd}: {:?}",
+                bad.warnings
+            );
+        }
         assert!(cfg.video_tile_fill_pause);
         let play = parse("[video]\ntile_fill = \"play\"\n", "t");
         assert!(!play.video_tile_fill_pause && play.warnings.is_empty());

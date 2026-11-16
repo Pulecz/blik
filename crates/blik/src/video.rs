@@ -1174,6 +1174,8 @@ pub struct Video {
     target: Option<Target>,
     /// mpv shut itself down (its `quit` from a binding or a script): blik quits too.
     shutdown: Arc<AtomicBool>,
+    /// The pointer was last handed to this core inside its area and no leave followed (T-343).
+    mouse_in: AtomicBool,
     events: Option<std::thread::JoinHandle<()>>,
     /// The file loaded now, if any.
     current: Option<PathBuf>,
@@ -1784,6 +1786,7 @@ impl Video {
             wake,
             target: None,
             shutdown,
+            mouse_in: AtomicBool::new(false),
             events: Some(events),
             current: None,
             started,
@@ -2295,7 +2298,22 @@ impl Video {
 
     /// The pointer moved to (x, y) in the video area's pixels (mpv's OSD coordinates).
     pub fn mouse_move(&self, x: i32, y: i32) {
+        self.mouse_in.store(true, Ordering::Relaxed);
         self.call(&["mouse", &x.to_string(), &y.to_string()]);
+    }
+
+    /// The pointer left this core's area (another tile, out of the window; T-343): mpv's own leave key,
+    /// as its VO sends it. mpv 0.41.0's `keypress` feeds the key with `force_mouse` (input.c
+    /// `feed_key`), which clears `mouse-pos`'s `hover` and tells its observers, so uosc and mpv's OSC
+    /// hide their bars there. Once per leave: the next `mouse` inside enters again (command.c
+    /// `cmd_mouse`).
+    pub fn mouse_leave(&self) {
+        if self.mouse_in.swap(false, Ordering::Relaxed) {
+            self.call(&["keypress", "MOUSE_LEAVE"]);
+            if self.verbose {
+                println!("blik: video mouse leave");
+            }
+        }
     }
 
     /// A mouse button (MBTN_LEFT, MBTN_RIGHT ...) went down or up.

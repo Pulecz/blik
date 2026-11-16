@@ -527,7 +527,9 @@ impl App {
     /// Whether the progress bar shows now (D-138): a slideshow runs, nothing holds it on one GIF, and
     /// the window state matches `[view] slideshow_progress`.
     pub(crate) fn progress_shows(&self, ctx: &egui::Context) -> bool {
-        let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+        // a view tile is windowed for its line whatever the tiles window is (T-341, D-334)
+        let fullscreen = self.host == crate::Host::Window
+            && ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
         self.slideshow
             && !self.loop_hold
             && self.video_shown().is_none()

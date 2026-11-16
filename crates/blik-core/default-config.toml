@@ -835,6 +835,9 @@ q = "quit"
 #   tile, and a click) or "click" (a click only; T-271, D-313).
 #   `tile_fill` what a tile filling the window (alt+enter, a double click) does to the others: "pause"
 #   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
+#   `tile_outline_secs` hides the focused tile's outline after that many seconds without a focus
+#   change, a key or a pointer move; the next one shows it again (T-344, D-336; 0 = always shown,
+#   the default). The outline sits outside the tile, so it never covers a tile's picture (D-335).
 #   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
 #   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
 #   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
@@ -851,6 +854,7 @@ q = "quit"
 # tile_sound = "focused"
 # tile_focus = "pointer"
 # tile_fill = "pause"
+# tile_outline_secs = 0
 # clip_framedrop = "no"
 # clip_back_frames_mib = 512
 

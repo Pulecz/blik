@@ -1165,6 +1165,8 @@ impl App {
             clip_framedrop: loaded.video_clip_framedrop,
             clip_back_frames_mib: loaded.video_clip_back_frames_mib,
             pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
+            outline_hides: (loaded.video_tile_outline_secs > 0.0)
+                .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -2901,18 +2903,31 @@ impl App {
         // window follows it, and libmpv hears the window's own changes (F11, Esc's fullscreen_off,
         // sway), so its f cycles from the window's state. A new core's first value only sets the
         // baseline: the window's state is told to it at once.
+        // In a view tile (T-341, D-334) the core is windowed whatever the window is: a cell is not the
+        // screen, so uosc's `progress=windowed` bar shows; its f toggles the tiles window and the core
+        // is told back.
         let mut follow = None;
         if let Some(v) = self.video.as_ref() {
             let win = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
-            if self.video_fs_win != Some(win) {
-                self.video_fs_win = Some(win);
-                v.set_soon("fullscreen", if win { "yes" } else { "no" });
+            let told = win && self.host == Host::Window;
+            if self.video_fs_win != Some(told) {
+                self.video_fs_win = Some(told);
+                v.set_soon("fullscreen", if told { "yes" } else { "no" });
             }
             let heard = v.fullscreen();
             if heard != self.video_fs_heard {
                 let first = self.video_fs_heard.is_none();
+                let before = self.video_fs_heard;
                 self.video_fs_heard = heard;
-                follow = heard.filter(|fs| !first && *fs != win);
+                if self.host == Host::Window {
+                    follow = heard.filter(|fs| !first && *fs != win);
+                } else {
+                    let act = blik_core::tiles::core_fullscreen(before, heard);
+                    if act.tell_windowed {
+                        v.set_soon("fullscreen", "no");
+                    }
+                    follow = act.toggle_window.then_some(!win);
+                }
             }
         }
         if let Some(fs) = follow {
@@ -3091,12 +3106,17 @@ impl App {
         };
         let hovered = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
         let events = ctx.input(|i| i.events.clone());
+        let held = ctx.input(|i| i.pointer.any_down());
         for e in events {
             match e {
                 egui::Event::PointerMoved(p) if rect.contains(p) => {
                     let (x, y) = px(p);
                     v.mouse_move(x, y);
                 }
+                // the pointer left the video's area (another tile, the window's edge; T-343): mpv's
+                // leave, so uosc and the OSC hide their bars; a drag keeps it until the release
+                egui::Event::PointerMoved(_) if !held => v.mouse_leave(),
+                egui::Event::PointerGone => v.mouse_leave(),
                 // a release always goes, so no button stays down in mpv
                 egui::Event::PointerButton {
                     pos,

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0368 | 2026-11-16 | A tile is windowed for its progress lines, the focus outline outside the tile, the tile the mouse left hears it, `[video] tile_outline_secs` (T-341 .. T-344, a media library organizer round 0363) | (this) | 25, D-334 .. D-336 |
 | 0367 | 2026-11-15 | Brainstorm round 1 as rows (T-326 .. T-340), the command palette designed and ruled (DESIGN 36, D-330 .. D-333); a media library organizer's round 0363 | (this) | 36, D-330 .. D-333 |
 | 0366 | 2026-11-15 | The no-server audio hang placed: PipeWire's thread-loop race, fixed upstream (issue 5581), and mpv's ao_sdl race; openal and sdl out of the no-server list (T-324, D-329) | (this) | D-329, D-326 |
 | 0365 | 2026-11-15 | A video core stuck inside libmpv no longer holds blik's quit (T-323, D-328) | (this) | D-328 |

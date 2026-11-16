@@ -2854,6 +2854,211 @@ def viewtile_part(rig, kb):
     viewtile_beside(rig, folder, env, cfg, pics)
 
 
+MAGENTA = (255, 0, 255)
+ACCENT = (0x54, 0xa0, 0xf0)
+
+
+def count_rgb(px, rgb, tol=40):
+    """How many pixels of a PPM body are within `tol` of `rgb` on every channel."""
+    return sum(1 for i in range(0, len(px) - 2, 3)
+               if all(abs(px[i + k] - rgb[k]) <= tol for k in range(3)))
+
+
+def tilefs_part(rig, kb):
+    """T-341 (D-334), T-342 (D-335), a media library organizer round 0363: a tile is windowed for its progress lines and its
+    core. In a fullscreen tiles window a bare tile's core and a view tile's core read `fullscreen` false
+    (uosc's `progress=windowed` bar shows there), a picture view tile's slideshow line is drawn along its
+    cell's bottom edge with the focus outline on it, and that outline sits outside the cell (its bottom 2
+    rows hold no accent pixel, the row under it does); mpv's f on a bare tile and on a view tile's clip
+    toggles the tiles window and the core stays windowed."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilefs"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = []
+    for k in (1, 3):
+        c = folder / f"c{k}-clip.mkv"
+        os.link(CLIPS / "h264-1080p60.mkv", c)
+        clips.append(c)
+    pics = []
+    for i in (1, 2):
+        p = folder / f"p{i}.jpg"
+        os.link(PICS / f"cc0-camera-0{i}.jpg", p)
+        pics.append(p)
+    env = rig.env_for("blik-video-tilefs", fresh=True)
+    cfg = str(config("tilefs", '\n[view]\nslideshow_progress_color = "255,0,255"\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in (1, 2, 3)]
+    procs, ipcs = [], []
+
+    def dial(path):
+        ip = Ipc(path, timeout=10)
+        ipcs.append(ip)
+        return ip
+
+    def tap(k):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def focus_on(n):
+        """Tab until tile `n` has the focus (three tiles: at most two steps)."""
+        for _ in range(3):
+            if tile_rects(w)[0] == n:
+                return True
+            k0 = len(w.lines("blik: tile focus"))
+            tap("Tab")
+            wait_for(lambda: len(w.lines("blik: tile focus")) > k0, 2)
+        return tile_rects(w)[0] == n
+
+    def fs():
+        return window_fullscreen(drv, w.proc.pid)
+
+    w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs.append(w)
+    try:
+        dial(win)
+        frames_after(w, 0, 2, 3.0)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[0]}",
+                           str(clips[0])], env))
+        t1 = dial(socks[0])
+        wait_for(lambda: w.lines("blik: tile 1 added"), 10)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                           f"--input-ipc-server={socks[1]}", "--image-display-duration=30"]
+                          + [str(p) for p in pics], env))
+        wait_for(lambda: w.lines("blik: tile 2 view up"), 10)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                           f"--input-ipc-server={socks[2]}", str(clips[1])], env))
+        t3 = dial(socks[2])
+        up = wait_for(lambda: (t1.get("time-pos") or 0) > 0.5 and (t3.get("time-pos") or 0) > 0.5
+                      and len(tile_rects(w)[2]) == 3, 15)
+        check("tilefs: a bare tile and a view tile play their clips, a picture view tile beside them",
+              up, (t1.get("time-pos"), t3.get("time-pos"), tile_rects(w)[2]))
+        tap("F11")
+        on = wait_for(lambda: fs() == 1, 3)
+        told = wait_for(lambda: t1.get("fullscreen") is False and t3.get("fullscreen") is False, 3)
+        check("in a fullscreen tiles window every tile's core reads fullscreen false (D-334: uosc's windowed bar "
+              "shows there)", on and told, (fs(), t1.get("fullscreen"), t3.get("fullscreen")))
+        # the picture view tile focused: its slideshow line along the cell's bottom edge, the outline outside
+        focused = focus_on(2)
+        wait_for(lambda: len(tile_rects(w)[2]) == 3, 3)
+        x, y, _, _ = window_rect(drv, w.proc.pid)
+        r = tile_rects(w)[2][1]
+        cx, cy, cw, ch = int(x + r[0]), int(y + r[1]), int(r[2]), int(r[3])
+        line = pixels_until(drv, (cx, cy + ch - 2, cw, 2), lambda px: count_rgb(px, MAGENTA) >= 8, 6)
+        under = pixels(drv, cx, cy + ch, cw, 2)
+        check("a picture view tile's slideshow line shows in a fullscreen tiles window with the focus outline on "
+              "(T-341, T-342): magenta in the cell's bottom 2 rows, no accent there, the accent outline under the "
+              "cell", focused and count_rgb(line, MAGENTA) >= 8 and count_rgb(line, ACCENT) == 0
+              and count_rgb(under, ACCENT) >= cw // 2,
+              (focused, count_rgb(line, MAGENTA), count_rgb(line, ACCENT), count_rgb(under, ACCENT), cw))
+        # mpv's f on the bare tile: the window toggles (off), the core stays windowed
+        focus_on(1)
+        n0 = len(w.lines("blik: tile 1 asked for fullscreen"))
+        tap("f")
+        off = wait_for(lambda: fs() == 0, 3)
+        check("f on a bare tile toggles the tiles window (off), its core stays windowed (D-334)",
+              off and len(w.lines("blik: tile 1 asked for fullscreen")) > n0
+              and wait_for(lambda: t1.get("fullscreen") is False, 3), (fs(), t1.get("fullscreen")))
+        # mpv's f on the view tile's clip: the window toggles back (on), its core stays windowed
+        focus_on(3)
+        tap("f")
+        back = wait_for(lambda: fs() == 1, 3)
+        check("f on a view tile's clip toggles the tiles window (on), its core stays windowed (D-334)",
+              back and wait_for(lambda: t3.get("fullscreen") is False, 3), (fs(), t3.get("fullscreen")))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for p in reversed(procs):
+            p.stop()
+        (SCRATCH / "tilefs.out").write_text("\n".join(w.out) + "\n")
+
+
+def tileleave_part(rig, kb, ptr):
+    """T-343, T-344 (D-336), a media library organizer round 0363: the tile the pointer leaves hears that the mouse left (mpv's
+    MOUSE_LEAVE, so uosc and the OSC hide their bars there): with the pointer on tile 1 its core's
+    `mouse-pos` hovers, on tile 2 tile 1's does not and tile 2's does, out of the window (onto a neighbour
+    window) neither does. `[video] tile_outline_secs = 1`: the outline hides after 1 s of a still pointer
+    and comes back with the next move."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tileleave"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = []
+    for k in (1, 2):
+        c = folder / f"c{k}-clip.mkv"
+        os.link(CLIPS / "h264-1080p60.mkv", c)
+        clips.append(c)
+    pic = folder / "p1.jpg"
+    os.link(PICS / "cc0-camera-01.jpg", pic)
+    env = rig.env_for("blik-video-tileleave", fresh=True)
+    cfg = str(config("tileleave", '\n[video]\ntile_outline_secs = 1\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in (1, 2)]
+    procs, ipcs = [], []
+    w = None
+
+    def hover(ip):
+        mp = ip.get("mouse-pos")
+        return mp.get("hover") if isinstance(mp, dict) else None
+
+    try:
+        # the neighbour: the pointer leaves the tiles window onto it
+        n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
+        procs.append(n)
+        wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+        w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"],
+                 env)
+        procs.append(w)
+        ipcs.append(Ipc(win, timeout=10))
+        ips = []
+        for k in (0, 1):
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[k]}",
+                               str(clips[k])], env))
+            wait_for(lambda: w.lines(f"blik: tile {k + 1} added"), 10)
+            ip = Ipc(socks[k], timeout=10)
+            ipcs.append(ip)
+            ips.append(ip)
+        up = wait_for(lambda: all((ip.get("time-pos") or 0) > 0.5 for ip in ips) and len(tile_rects(w)[2]) == 2, 15)
+        x, y, _, _ = window_rect(drv, w.proc.pid)
+        nx, ny, nw, nh = window_rect(drv, n.proc.pid)
+        rects = tile_rects(w)[2]
+        if not has_focus(drv, w):
+            raise RuntimeError("blik is not focused - pointer not moved")
+
+        def into(r, f=0.5):
+            ptr.move_to(x + r[0] + r[2] * (f - 0.1), y + r[1] + r[3] * (f - 0.1))
+            ptr.move_to(x + r[0] + r[2] * f, y + r[1] + r[3] * f)
+        into(rects[0])
+        on1 = wait_for(lambda: hover(ips[0]) is True, 3)
+        check("tileleave: the pointer on tile 1 hovers its core", up and on1, (up, hover(ips[0]), rects))
+        into(rects[1])
+        moved = wait_for(lambda: hover(ips[0]) is False and hover(ips[1]) is True, 3)
+        check("the pointer from tile 1 onto tile 2: tile 1's core hears the leave (its mouse-pos hover false), "
+              "tile 2's hovers (T-343)", moved, (hover(ips[0]), hover(ips[1])))
+        # the outline: 1 s of a still pointer hides it, the next move shows it again (T-344)
+        n_hidden = len(w.lines("blik: tile outline hidden"))
+        hidden = wait_for(lambda: len(w.lines("blik: tile outline hidden")) > n_hidden, 3)
+        n_shown = len(w.lines("blik: tile outline shown"))
+        into(rects[1], 0.6)
+        shown = wait_for(lambda: len(w.lines("blik: tile outline shown")) > n_shown, 3)
+        check("tile_outline_secs = 1: the outline hides after 1 s of a still pointer, the next move shows it "
+              "(T-344)", hidden and shown, w.lines("blik: tile outline")[-3:])
+        # out of the window, onto the neighbour: no tile hovers
+        ptr.move_to(nx + nw / 2 - 20, ny + nh / 2 - 20)
+        ptr.move_to(nx + nw / 2, ny + nh / 2)
+        out = wait_for(lambda: hover(ips[0]) is False and hover(ips[1]) is False, 3)
+        check("the pointer out of the tiles window: neither tile's core hovers (T-343)", out,
+              (hover(ips[0]), hover(ips[1])))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for p in reversed(procs):
+            p.stop()
+        if w is not None:
+            (SCRATCH / "tileleave.out").write_text("\n".join(w.out) + "\n")
+
+
 def viewtile_beside(rig, folder, env, cfg, pics):
     """H-112: with another window beside it the tiles window is half the screen and its two tiles stack;
     a view tile's clip must fill its cell. 0.6.74 rendered the view's first frames at the window's size
@@ -7052,6 +7257,8 @@ PART_AREAS = {
     "tilesock": _TILES + ["crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tilehttp": _TILES + ["crates/blik-core/src/source.rs"],
     "viewtile": _TILES + [_MAIN],
+    "tilefs": _TILES + [_MAIN, "crates/blik/src/collage.rs", "crates/blik-core/src/tiles.rs"],
+    "tileleave": _TILES + [_MAIN, "crates/blik-core/src/config.rs"],
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "firstframe": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
@@ -7090,7 +7297,7 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "viewmem",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "viewmem",
               "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
@@ -7495,7 +7702,7 @@ def part_pick():
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
-                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "thumbnames": 1,
+                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
@@ -7668,6 +7875,8 @@ def main():
                  "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
                  "viewtile": lambda: viewtile_part(rig, kb),
+                 "tilefs": lambda: tilefs_part(rig, kb),
+                 "tileleave": lambda: tileleave_part(rig, kb, ptr),
                  "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),

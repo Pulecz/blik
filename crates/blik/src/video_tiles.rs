@@ -22,6 +22,16 @@ const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 /// Points between two tiles.
 const GAP: f32 = collage::GAP;
 
+/// The focus outline's width (T-342, D-335): drawn outside the focused cell, in the gap between cells
+/// (GAP is twice it) and in a margin of this width the tiles' area keeps at the window's edges, so it
+/// never covers a tile's picture, its progress line (uosc's bar, blik's slideshow line), title or volume.
+const OUTLINE: f32 = 2.0;
+
+/// The tiles' area in the window's content `rect`: inset by the outline's width (T-342, D-335).
+fn tiles_area(rect: egui::Rect) -> egui::Rect {
+    rect.shrink(OUTLINE)
+}
+
 /// A clip screen's label plate (T-216): its inset from the tile's corner and its padding; its text
 /// size and ink are style.rs's `BODY` and `TILE_INK`, the plate itself the palette's panel
 /// background, opaque.
@@ -51,6 +61,9 @@ pub(crate) struct TilesCfg {
     pub(crate) clip_back_frames_mib: usize,
     /// `[video] tile_focus = "pointer"` (T-271, D-313): the pointer moving into a tile focuses it.
     pub(crate) pointer_focus: bool,
+    /// `[video] tile_outline_secs` (T-344, D-336): the focus outline hides after this long without a
+    /// focus change, a key or a pointer move; None keeps it.
+    pub(crate) outline_hides: Option<std::time::Duration>,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -149,6 +162,9 @@ struct Tile {
     /// Its core drew a video frame into its texture, said once under `--verbose` (T-311): until then
     /// its cell is black, and a shot or a check waits for this.
     drawn_said: bool,
+    /// Its core's `fullscreen` as last heard (T-341, D-334): a tile is windowed for its core, its f
+    /// toggles the tiles window.
+    fs_heard: Option<bool>,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -181,6 +197,7 @@ impl Tile {
             sync: clip_transport::CoreSync::default(),
             view_applied: None,
             drawn_said: false,
+            fs_heard: None,
         }
     }
 
@@ -242,6 +259,58 @@ pub(crate) struct Tiles {
     screens: Option<ClipScreens>,
     /// The `--tile-into` helper that started this window with no tile (`--tile-starter`, T-251).
     starter: Option<Starter>,
+    /// The focus outline's timeout (`[video] tile_outline_secs`, T-344, D-336).
+    outline: OutlineTimer,
+}
+
+/// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
+/// focus change, a key or a pointer move, and the next one shows it again; None keeps it shown.
+#[derive(Debug, Clone)]
+struct OutlineTimer {
+    hides: Option<std::time::Duration>,
+    since: std::time::Instant,
+    focus: usize,
+    shown: bool,
+}
+
+impl OutlineTimer {
+    fn new(hides: Option<std::time::Duration>, now: std::time::Instant) -> OutlineTimer {
+        OutlineTimer {
+            hides,
+            since: now,
+            focus: 0,
+            shown: true,
+        }
+    }
+
+    /// At `now`, with tile `focus` focused and `active` (a key or the pointer this frame): whether the
+    /// outline shows, whether that changed, and how long until it hides (None: it shows for good or
+    /// is hidden).
+    fn update(
+        &mut self,
+        now: std::time::Instant,
+        focus: usize,
+        active: bool,
+    ) -> (bool, bool, Option<std::time::Duration>) {
+        if active || focus != self.focus {
+            self.since = now;
+            self.focus = focus;
+        }
+        let (shown, wait) = match self.hides {
+            None => (true, None),
+            Some(h) => {
+                let gone = now.saturating_duration_since(self.since);
+                if gone >= h {
+                    (false, None)
+                } else {
+                    (true, Some(h - gone))
+                }
+            }
+        };
+        let changed = shown != self.shown;
+        self.shown = shown;
+        (shown, changed, wait)
+    }
 }
 
 /// T-251: the helper that started a tiles window, watched until it ends. A window it started
@@ -420,6 +489,7 @@ impl Tiles {
             info: None,
             screens: None,
             starter: None,
+            outline: OutlineTimer::new(cfg.outline_hides, std::time::Instant::now()),
         }
     }
 
@@ -1619,8 +1689,34 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
-        let rect = snap_px(rect, ctx.pixels_per_point());
+        let rect = snap_px(tiles_area(rect), ctx.pixels_per_point());
         t.area = Some(rect);
+        // a bare tile's core asking for fullscreen (mpv's f, T-341, D-334): the tiles window toggles,
+        // the core is told it is windowed, so uosc's `progress=windowed` bar stays (a view tile does
+        // the same in its own frame)
+        let mut toggle_window = false;
+        for tile in t.tiles.iter_mut() {
+            let Some(v) = tile.video.as_ref() else {
+                continue;
+            };
+            let heard = v.fullscreen();
+            if heard != tile.fs_heard {
+                let act = tiles::core_fullscreen(tile.fs_heard, heard);
+                tile.fs_heard = heard;
+                if act.tell_windowed {
+                    v.set_soon("fullscreen", "no");
+                }
+                if act.toggle_window {
+                    toggle_window = true;
+                    if verbose {
+                        println!(
+                            "blik: tile {} asked for fullscreen: the window toggles",
+                            tile.n
+                        );
+                    }
+                }
+            }
+        }
         let painter = ui.painter().clone();
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
         // libmpv draws the framebuffer top row first and letterboxes inside it
@@ -1678,13 +1774,35 @@ impl App {
                 crate::style::TILE_INK,
             );
         }
-        if !t.filled && t.tiles.len() > 1 {
+        // T-344 (D-336): a key or the pointer this frame keeps the outline; it hides after its seconds
+        let active = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::PointerMoved(_)
+                        | egui::Event::PointerButton { .. }
+                        | egui::Event::MouseWheel { .. }
+                )
+            })
+        });
+        let (outline, changed, wait) = t.outline.update(std::time::Instant::now(), t.focus, active);
+        if changed && verbose {
+            println!(
+                "blik: tile outline {}",
+                if outline { "shown" } else { "hidden" }
+            );
+        }
+        if let Some(wait) = wait {
+            ctx.request_repaint_after(wait);
+        }
+        if outline && !t.filled && t.tiles.len() > 1 {
             if let Some(f) = t.focused() {
                 painter.rect_stroke(
                     f.rect,
                     0.0,
-                    egui::Stroke::new(2.0, accent),
-                    egui::StrokeKind::Inside,
+                    egui::Stroke::new(OUTLINE, accent),
+                    egui::StrokeKind::Outside,
                 );
             }
         }
@@ -1735,7 +1853,15 @@ impl App {
                 continue;
             }
             match e {
-                egui::Event::PointerGone => t.last_pointer = None,
+                egui::Event::PointerGone => {
+                    t.last_pointer = None;
+                    // out of the window: no tile has the pointer (T-343), a held button's tile too
+                    for tile in &t.tiles {
+                        if let Some(v) = tile.video.as_ref() {
+                            v.mouse_leave();
+                        }
+                    }
+                }
                 egui::Event::PointerMoved(p) => {
                     // T-271 (D-313): the pointer moving into a tile focuses it
                     let held = t.pressed.is_some() || ctx.input(|i| i.pointer.any_down());
@@ -1749,7 +1875,17 @@ impl App {
                         }
                         ctx.request_repaint();
                     }
-                    if let Some(i) = t.pressed.or_else(|| t.hit(p, rect)) {
+                    let to = t.pressed.or_else(|| t.hit(p, rect));
+                    // the tiles the pointer is not over hear that it left (T-343): uosc's bars hide
+                    // there; a drag keeps its tile (the press's) until the release
+                    for (k, tile) in t.tiles.iter().enumerate() {
+                        if Some(k) != to {
+                            if let Some(v) = tile.video.as_ref() {
+                                v.mouse_leave();
+                            }
+                        }
+                    }
+                    if let Some(i) = to {
                         if let (Some(r), Some(v)) = (t.shown(i, rect), t.tiles[i].video.as_ref()) {
                             v.mouse_move(
                                 ((p.x - r.min.x) * ppp).round() as i32,
@@ -1800,6 +1936,9 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        if toggle_window {
+            self.execute(Command::ToggleFullscreen, ctx);
         }
     }
 }
@@ -2247,6 +2386,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_focus_outline_stays_in_the_window_and_off_every_other_cell() {
+        // T-342, D-335: each cell grown by the outline's width (its stroke drawn outside) stays inside
+        // the window's content and overlaps no other cell, in every tiles layout and count
+        let window = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+        let area = tiles_area(window);
+        for layout in Layout::TILES {
+            for n in 1..=tiles::MOST {
+                let aspects: Vec<f32> = (0..n)
+                    .map(|i| if i % 3 == 2 { 9.0 / 16.0 } else { 16.0 / 9.0 })
+                    .collect();
+                let cells: Vec<egui::Rect> = collage::layout(layout, to_pane(area), &aspects, GAP)
+                    .into_iter()
+                    .map(to_rect)
+                    .collect();
+                for (i, c) in cells.iter().enumerate() {
+                    let stroke = c.expand(OUTLINE);
+                    assert!(
+                        window.contains_rect(stroke),
+                        "{layout:?} {n}: cell {i} {c:?} outline leaves {window:?}"
+                    );
+                    for (j, d) in cells.iter().enumerate() {
+                        if i != j {
+                            let over = stroke.intersect(d.shrink(0.01));
+                            assert!(
+                                over.width() <= 0.0 || over.height() <= 0.0,
+                                "{layout:?} {n}: cell {i}'s outline covers cell {j}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_tile_rect_lands_on_whole_pixels_at_any_scale() {
         // a 2x2 layout's second column starts at a fraction of a pixel (T-217)
         let r = egui::Rect::from_min_size(egui::pos2(1722.4, 710.6), egui::vec2(1255.3, 705.8));
@@ -2295,7 +2469,28 @@ mod tests {
             info: None,
             screens: None,
             starter: None,
+            outline: OutlineTimer::new(None, std::time::Instant::now()),
         }
+    }
+
+    #[test]
+    fn the_outline_hides_after_its_seconds_and_returns_on_a_focus_change_a_key_or_the_pointer() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        // None (the default, 0 in the config): always shown, never a wake
+        let mut keep = OutlineTimer::new(None, t0);
+        assert_eq!(keep.update(t0 + s(3600), 0, false), (true, false, None));
+        // 2 s: shown with the time left, hidden at 2 s, said once
+        let mut o = OutlineTimer::new(Some(s(2)), t0);
+        assert_eq!(o.update(t0 + s(1), 0, false), (true, false, Some(s(1))));
+        assert_eq!(o.update(t0 + s(2), 0, false), (false, true, None));
+        assert_eq!(o.update(t0 + s(5), 0, false), (false, false, None));
+        // a key or the pointer brings it back for another 2 s
+        assert_eq!(o.update(t0 + s(6), 0, true), (true, true, Some(s(2))));
+        assert_eq!(o.update(t0 + s(8), 0, false), (false, true, None));
+        // a focus change brings it back too
+        assert_eq!(o.update(t0 + s(9), 1, false), (true, true, Some(s(2))));
     }
 
     fn r(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
