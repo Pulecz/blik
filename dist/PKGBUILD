@@ -3,8 +3,8 @@
 # blik-$pkgver.tar.gz next to this file; the owner runs `makepkg -sircf` here. pkgver is the
 # Cargo.toml version, kept by hand; `just dist` refuses when the two differ.
 pkgname=blik
-pkgver=0.6.112
-pkgrel=2
+pkgver=0.6.113
+pkgrel=1
 pkgdesc="Fast keyboard-driven Wayland-native culling viewer for pictures and videos"
 arch=('x86_64')
 # No url: local-only project, no public repository (namcap "Missing url" is answered here;
