@@ -4,7 +4,9 @@ Standard: llm_vibecoding_standard v2.17.1
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** A pending handoff never blocks a commit and is
-never deleted unapplied: it carries data nothing else holds. Then read `DESIGN.md` sections 1-3, the open
+never deleted unapplied: it carries data nothing else holds. Then `just soname-watch` (T-348):
+a FAIL means the installed blik lost a library or an upgrade would remove one; rebuild first
+(POSTMORTEM 2026-11-20). Then read `DESIGN.md` sections 1-3, the open
 questions ledger (sec 11) and the "Decisions ledger", then `JOURNAL.md` (newest
 entries), `TASKS.md` (over 50 KB: its ready rows first,
 `grep -E '^[|] *T-[0-9]+ *[|] *(next|open)[^a-z]' TASKS.md`, then the rows they name) and

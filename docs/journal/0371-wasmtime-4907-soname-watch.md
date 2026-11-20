@@ -31,3 +31,39 @@ there. The change stays inside 49.0.x: no API change, and `just test`'s plugin t
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** 49.0.7 changes nothing blik's plugin host relies on. **Would break if:** installed-test's
   plugin suite FAILs on the 0.6.113 package. **DESIGN bet:** D-167.
+
+## What + why: the soname watcher (T-348)
+**Done when:** on synthetic input (a fake `checkupdates` and `pacman` on PATH) a libjxl 0.13 -> 0.14
+upgrade prints its FAIL line and a soname-stable upgrade prints none; the real run on this box prints its
+result.
+
+libjxl 0.13 stopped blik's start on 2026-11-20 (POSTMORTEM). Nothing had compared the libraries blik needs
+with the upgrades pacman was about to install. `just soname-watch` (scripts/soname-watch.py) does that, with
+no root, from:
+- blik's NEEDED list (readelf);
+- the libraries blik opens at run time (libmpv, libarchive, the window system's);
+- `checkupdates`' pending upgrades, read in checkupdates' own synced database.
+
+For each library it finds the package that owns it now and the sonames that package provides after its
+upgrade. It prints FAIL in two cases:
+- an upgrade replaces the soname (libjxl.so.0.13 -> 0.14);
+- the library is missing already (this morning's case).
+
+It runs at each session start (CLAUDE.md), and the owner can run it before `sudo pacman -Syu`. Measured:
+- the selftest's four cases pass on fake tools;
+- on this box it printed the two FAILs it exists for: blik 0.6.112-1 still installed, libjxl.so.0.12 and
+  libjxl_threads.so.0.12 missing, 14 sonames read.
+
+## Concepts explained: the watcher
+- **Provides with a soname.** Arch packages list the sonames they ship, e.g. libjxl's `Provides:
+  libjxl.so=0.13-64`. The next version's line, read from checkupdates' database before the upgrade, says
+  whether the soname blik needs survives.
+- **Fake tools on PATH.** The selftest writes tiny `readelf`, `pacman` and `checkupdates` scripts into a temp
+  directory, created executable (no chmod), and puts it first on PATH. That runs the real code against
+  made-up upgrades without touching the system.
+
+## Assumptions + risks: the watcher
+- **Assumed:** each library blik needs is packaged with a soname in its Provides. **Would break if:** a
+  package names none; the watcher prints WARN for it instead of passing silently. **DESIGN bet:** D-338.
+- **Assumed:** the session runs it at each start. **Would break if:** an upgrade happens between sessions;
+  the owner's own run before `-Syu` covers that, and the FAIL text names what to do.

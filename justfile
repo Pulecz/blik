@@ -65,6 +65,10 @@ memcap-test OTHER="" FORMATS="": bench-build
 installed-test BLIK="/usr/bin/blik":
     sh scripts/installed-test.sh {{BLIK}}
 
+# T-348 (D-338): FAIL when blik lost a library or a pending upgrade removes one (before -Syu, each session)
+soname-watch BLIK="/usr/bin/blik":
+    python -I scripts/soname-watch.py {{BLIK}}
+
 # T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
 plugin-test:
     python -I scripts/plugin-test.py
