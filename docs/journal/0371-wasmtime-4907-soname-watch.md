@@ -82,7 +82,9 @@ It runs at each session start (CLAUDE.md), and the owner can run it before `sudo
   - The one FAIL was "uosc's next moves blik's list", in both the parallel run and the run alone. The check
     pressed uosc's next before blik's neighbours were in the core's playlist, so uosc loaded the folder's
     next file itself. On this PC the same package passes, with the neighbours in 18 ms after the start. The
-    check now waits for them (f76943a). The product's own window before the inserts is T-353.
+    check now waits for them (f76943a). The product's own window before the inserts is T-353. T-280's
+    uosc half (desktop, 2026-11-13) had the same signature, so this places it too; its view tile half still
+    waits on its next FAIL.
 - With the wait, `PARTS=uosc` on testpc passed 4/4 on the same package (33 s by the clock).
 - h158's routes, replayed headless on testpc on the package's binary, passed 15/15. Route A follows
   h158.sh's order; route B uses each feature once in another order, a media library organizer mode first, started on a picture.
