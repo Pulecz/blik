@@ -449,6 +449,10 @@ TAGGED (H-156, a media library organizer's H-177).
 right click is mpv's context menu now, a media library organizer mode (`--keys=mpv`) keeps the pause and gets the middle click as the
 previous picture (D-337, T-346); T-132 next; libjxl into a module loaded at first use after spike S35, the other
 four linked libraries stay, a soname watcher before upgrades (D-338, T-347 .. T-349).
+The right click per D-337 (T-346, journal 0370), D-195's interop pick dropped (T-132), wasmtime 49.0.7
+(T-350) and `just soname-watch` (T-348, journal 0371) = 0.6.113 (H-158 open; H-157 folded into it): the
+suites on testpc green after the uosc check waited for blik's neighbours (T-353); DESIGN 37 and spike S35
+ready for next session (T-349).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

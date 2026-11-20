@@ -67,3 +67,29 @@ It runs at each session start (CLAUDE.md), and the owner can run it before `sudo
   package names none; the watcher prints WARN for it instead of passing silently. **DESIGN bet:** D-338.
 - **Assumed:** the session runs it at each start. **Would break if:** an upgrade happens between sessions;
   the owner's own run before `-Syu` covers that, and the FAIL text names what to do.
+
+## The 0.6.113 package (2026-11-20)
+- Built with `just build` in 2 min 22 s. namcap shows only the standing warnings for the libraries blik
+  opens at run time. readelf's NEEDED list has libjxl.so.0.13 and libjxl_threads.so.0.13.
+- Package sha256 60d1b265090e9cff1794eac6b36c400a884d6ce27217e74761c8870e994b0df5; /usr/bin/blik inside
+  it a910378a81b4c4e4901578dab8e37dc7dcb78be2a4f1e82abf9a80cce7d4f6ab.
+- The suites on testpc (`FORCE_FLEET=1 VIDEO=all`, mpv 0.42.0 there as here), 397 s by the clock:
+  - chrome 51/51, dialog 32/32, ipc 266/266, collage 58/58 + 1/1, plugin 92/92 + 23/23. The plugin suite
+    was forced with `SUITES=`, since the area pick skipped it after T-350 (T-351).
+  - video 434/435, 273 s of its 309 s budget. Every D-337 check passed: the menu in normal mode; the
+    pause on a video, a tile and a picture's slideshow under `--keys=mpv`; the middle click back. "blik
+    prints no libcuda line (D-195)" passed without D-195's pick (T-132).
+  - The one FAIL was "uosc's next moves blik's list", in both the parallel run and the run alone. The check
+    pressed uosc's next before blik's neighbours were in the core's playlist, so uosc loaded the folder's
+    next file itself. On this PC the same package passes, with the neighbours in 18 ms after the start. The
+    check now waits for them (f76943a). The product's own window before the inserts is T-353.
+- With the wait, `PARTS=uosc` on testpc passed 4/4 on the same package (33 s by the clock).
+- h158's routes, replayed headless on testpc on the package's binary, passed 15/15. Route A follows
+  h158.sh's order; route B uses each feature once in another order, a media library organizer mode first, started on a picture.
+  The checks:
+  - normal mode: mpv's menu draws over a paused video (a mean pixel difference of 91.8 under the pointer),
+    and q quits blik with the menu open;
+  - `--keys=mpv`: a right click pauses and resumes the video with no menu;
+  - a right click holds c-photo for 10 s of a 6 s slideshow (no d-photo), and a second one resumes it;
+  - a middle click goes back to the video.
+- The tag waits on the owner's h158.sh answers (H-158) and /usr/bin/blik's sha256 equal to the package's.
