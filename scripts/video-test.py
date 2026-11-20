@@ -190,6 +190,12 @@ def focused_pid(drv):
     return None
 
 
+def mpv_at_least(version, want):
+    """`mpv-version` ("mpv v0.42.0" or "mpv 0.42.0-...") as a tuple, compared with want; False when unreadable."""
+    m = re.search(r"(\d+)\.(\d+)", version or "")
+    return bool(m) and (int(m.group(1)), int(m.group(2))) >= want
+
+
 def has_focus(drv, b):
     """Whether blik's window `b` has sway's focus, waiting up to 5 s for it: sway may focus a new window
     after blik has logged its first picture or video (the installed run of 2026-11-05 sent no alt+x)."""
@@ -367,16 +373,26 @@ def keys_part(rig, kb, ptr):
         check("its \"1 marked\" line draws over the video", line > 1.0, f"{line:.1f}")
         ipc.cmd("set_property", "pause", False)
         tap("ctrl+m")
-        # the right click, mpv's MBTN_RIGHT cycle pause, inside the window
+        # the right click goes to mpv as MBTN_RIGHT (D-337, normal mode follows mpv): mpv 0.42 opens its context
+        # menu there, 0.41 paused; the core's own mpv-version says which
         ipc.cmd("set_property", "pause", False)
         x, y = ptr.size[0] // 2, ptr.size[1] // 2
         if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - right click not sent")
         ptr.move_to(x, y)
         ptr.click("right")
-        check("right click pauses (mpv's binding)", wait_for(lambda: ipc.get("pause") is True, 1.2), ipc.get("pause"))
-        ptr.click("right")
-        check("right click resumes", wait_for(lambda: ipc.get("pause") is False, 1.2), ipc.get("pause"))
+        if mpv_at_least(ipc.get("mpv-version"), (0, 42)):
+            menu = "user-data/mpv/context-menu/open"
+            opened = wait_for(lambda: ipc.get(menu) is True, 1.2)
+            check("right click opens mpv's context menu (mpv 0.42's binding, D-337), the video plays on",
+                  opened and ipc.get("pause") is False, (ipc.get(menu), ipc.get("pause"), ipc.get("mpv-version")))
+            ipc.cmd("keypress", "ESC")
+            check("Esc to the core closes mpv's menu", wait_for(lambda: ipc.get(menu) is False, 1.2), ipc.get(menu))
+        else:
+            check("right click pauses (mpv 0.41's binding)", wait_for(lambda: ipc.get("pause") is True, 1.2),
+                  ipc.get("pause"))
+            ptr.click("right")
+            check("right click resumes", wait_for(lambda: ipc.get("pause") is False, 1.2), ipc.get("pause"))
         # the wheel: mpv 0.41's WHEEL_UP / WHEEL_DOWN add volume 2 / -2
         ipc.cmd("set_property", "volume", 50)
         wait_for(lambda: ipc.get("volume") == 50, 0.9)
@@ -1080,13 +1096,23 @@ def fullscreen_part(rig, kb):
         b.stop()
 
 
-def mpvkeys_part(rig, kb):
+def mpvkeys_part(rig, kb, ptr):
     """T-195 (D-247): `--keys=mpv` reaches a video too. Delete reaches mpv (nothing trashed), mpv's f fullscreens
-    the window (T-196), Esc leaves fullscreen and blik runs on, Enter shows the next file (not the grid)."""
+    the window (T-196), Esc leaves fullscreen and blik runs on, Enter shows the next file (not the grid). The mouse
+    in a media library organizer mode (D-337): a right click pauses the video and the slideshow, a middle click is the previous file."""
     drv = rig.driver_env()
     mix = make_mix()
-    b = Proc([str(BLIK), "--verbose", "--keys=mpv", "--config", str(config("mpvkeys")), str(mix / "b-clip.mkv")],
-             rig.env_for("blik-video-mpvkeys", fresh=True))
+    sock = SCRATCH / "blik-mpvkeys.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--keys=mpv", "--config", str(config("mpvkeys")), f"--input-ipc-server={sock}",
+              str(mix / "b-clip.mkv")], rig.env_for("blik-video-mpvkeys", fresh=True))
+    ipc = None
+
+    def click(button):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"mpvkeys: blik is not focused - {button} click not sent")
+        ptr.move_to(ptr.size[0] // 2, ptr.size[1] // 2)
+        ptr.click(button)
 
     def key(k):
         if not has_focus(drv, b):
@@ -1099,8 +1125,17 @@ def mpvkeys_part(rig, kb):
         return wait_for(lambda: window_fullscreen(drv, b.proc.pid) == want, 3)
 
     try:
+        ipc = Ipc(sock)
         wait_for(lambda: b.lines("blik: video load "), 10)
         wait_for(lambda: len(b.lines("blik: vframe ")) >= 10 and has_focus(drv, b), 4.5)  # playing, focused
+        # D-337: the right click is blik's `cycle pause` here, never mpv 0.42's context menu
+        click("right")
+        paused = wait_for(lambda: ipc.get("pause") is True, 1.2)
+        menu = ipc.get("user-data/mpv/context-menu/open")
+        click("right")
+        resumed = wait_for(lambda: ipc.get("pause") is False, 1.2)
+        check("--keys=mpv: a right click pauses a video and resumes it, no mpv menu (D-337)",
+              paused and resumed and menu is not True, (paused, resumed, menu, b.lines("blik: video mouse")[-2:]))
         key("Delete")
         check("--keys=mpv: Delete on a video trashes nothing, it reaches mpv (T-195)",
               wait_for(lambda: b.lines("blik: video key DEL"), 1.8) and (mix / "b-clip.mkv").exists()
@@ -1130,7 +1165,22 @@ def mpvkeys_part(rig, kb):
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
         check("--keys=mpv: Enter on a video shows the next file, not the grid (T-195)",
               nxt and b.proc.poll() is None, [x for x in b.out if x.startswith(("blik: showing", "blik: grid"))][-3:])
+        # D-337 on a picture: right pauses the slideshow (space's toggle), middle is the previous file
+        p0 = ipc.get("pause")
+        click("right")
+        flipped = wait_for(lambda: ipc.get("pause") is (not p0), 1.2)
+        click("right")
+        back = wait_for(lambda: ipc.get("pause") is p0, 1.2)
+        check("--keys=mpv: a right click on a picture pauses the slideshow and resumes it (D-337)",
+              p0 is not None and flipped and back, (p0, flipped, back, ipc.get("pause")))
+        loads = len(b.lines("blik: video load "))
+        click("middle")
+        prev = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 4)
+        check("--keys=mpv: a middle click on a picture shows the previous file (D-337)",
+              prev and b.proc.poll() is None, [x for x in b.out if x.startswith(("blik: showing", "blik: video load"))][-2:])
     finally:
+        if ipc:
+            ipc.close()
         b.stop()
 
 
@@ -3048,6 +3098,18 @@ def tileleave_part(rig, kb, ptr):
         shown = wait_for(lambda: len(w.lines("blik: tile outline shown")) > n_shown, 3)
         check("tile_outline_secs = 1: the outline hides after 1 s of a still pointer, the next move shows it "
               "(T-344)", hidden and shown, w.lines("blik: tile outline")[-3:])
+        # D-337: the tiles window runs `--keys=mpv` (a media library organizer's), so a right click on a tile is its core's pause,
+        # never mpv 0.42's context menu
+        if not has_focus(drv, w):
+            raise RuntimeError("blik is not focused - right click not sent")
+        ptr.click("right")
+        paused = wait_for(lambda: ips[1].get("pause") is True, 1.2)
+        menu = ips[1].get("user-data/mpv/context-menu/open")
+        ptr.click("right")
+        resumed = wait_for(lambda: ips[1].get("pause") is False, 1.2)
+        check("--keys=mpv: a right click on a tile pauses its video and resumes it, no mpv menu (D-337)",
+              paused and resumed and menu is not True and ips[0].get("pause") is False,
+              (paused, resumed, menu, ips[0].get("pause"), w.lines("blik: video mouse")[-2:]))
         # out of the window, onto the neighbour: no tile hovers
         ptr.move_to(nx + nw / 2 - 20, ny + nh / 2 - 20)
         ptr.move_to(nx + nw / 2, ny + nh / 2)
@@ -7867,7 +7929,7 @@ def main():
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig, kb, ptr), "hint": lambda: hint_part(rig, kb),
-                 "fullscreen": lambda: fullscreen_part(rig, kb), "mpvkeys": lambda: mpvkeys_part(rig, kb),
+                 "fullscreen": lambda: fullscreen_part(rig, kb), "mpvkeys": lambda: mpvkeys_part(rig, kb, ptr),
                  "riffle": lambda: riffle_part(rig, kb), "parity": lambda: parity_part(rig, kb),
                  "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
                  "loadlist": lambda: loadlist_part(rig),

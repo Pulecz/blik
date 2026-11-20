@@ -2316,6 +2316,15 @@ impl Video {
         }
     }
 
+    /// blik's pause for a click (`--keys=mpv`'s right click, D-337): mpv's `cycle pause`, off the
+    /// window thread like every call.
+    pub fn cycle_pause(&self) {
+        self.call(&["cycle", "pause"]);
+        if self.verbose {
+            println!("blik: video mouse MBTN_RIGHT -> cycle pause (--keys=mpv)");
+        }
+    }
+
     /// A mouse button (MBTN_LEFT, MBTN_RIGHT ...) went down or up.
     pub fn button(&self, name: &str, down: bool) {
         self.call(&[if down { "keydown" } else { "keyup" }, name]);

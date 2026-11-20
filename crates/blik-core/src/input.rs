@@ -1304,8 +1304,48 @@ pub const MPV_VIDEO_KEYS: [(&[&str], &str); 10] = [
     (&["l"], "A-B loop: set A, set B, clear"),
 ];
 
-/// The pointer on a video goes to mpv as well (D-180): (what, what mpv's defaults do).
-pub const MPV_VIDEO_POINTER: [(&str, &str); 2] = [("right click", "pause"), ("wheel", "volume")];
+/// The pointer on a video goes to mpv as well (D-180): (what, what mpv's defaults do). mpv 0.42 binds
+/// the right click to its context menu (0.41: pause); `--keys=mpv` keeps the pause (D-337).
+pub const MPV_VIDEO_POINTER: [(&str, &str); 2] = [
+    ("right click", "mpv's menu (pause with --keys=mpv)"),
+    ("wheel", "volume"),
+];
+
+/// The mouse buttons blik reads, toolkit-free (D-337).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+    Back,
+    Forward,
+}
+
+/// What a click on a picture does (D-337). Normal mode: middle = fit; with `[mouse]
+/// click_navigates`, left = next and right = prev. `--keys=mpv` (a media library organizer mode): right always pauses the
+/// slideshow (what space does there) and middle is the previous picture, since right is taken.
+pub fn picture_click(
+    profile: Option<KeyProfile>,
+    navigates: bool,
+    button: MouseButton,
+) -> Option<Command> {
+    let mpv = profile == Some(KeyProfile::Mpv);
+    match button {
+        MouseButton::Left if navigates => Some(Command::Next),
+        MouseButton::Right if mpv => Some(Command::TogglePlay),
+        MouseButton::Right if navigates => Some(Command::Prev),
+        MouseButton::Middle if mpv && navigates => Some(Command::Prev),
+        MouseButton::Middle => Some(Command::Fit),
+        _ => None,
+    }
+}
+
+/// Whether a press on a video is blik's pause instead of mpv's own button (D-337): under
+/// `--keys=mpv` the right click is `cycle pause`, mpv 0.41's binding (0.42 opens its context menu
+/// there); every other button, and every button in normal mode, goes to mpv as it is.
+pub fn video_click_pauses(profile: Option<KeyProfile>, button: MouseButton) -> bool {
+    profile == Some(KeyProfile::Mpv) && button == MouseButton::Right
+}
 
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1321,6 +1361,8 @@ pub struct Keymap {
     video: HashMap<KeyChord, Command>,
     /// blik's keys over video tiles (D-226); no fall-through: the rest is the focused tile's mpv.
     tiles: HashMap<KeyChord, Command>,
+    /// The profile laid over the tables (`--keys=NAME`), for what the mouse does (D-337).
+    profile: Option<KeyProfile>,
 }
 
 impl Keymap {
@@ -1827,6 +1869,7 @@ impl Keymap {
             collage,
             video,
             tiles,
+            profile: None,
         }
     }
 
@@ -1986,10 +2029,16 @@ impl Keymap {
         warnings
     }
 
+    /// The key profile laid over this keymap, if any (`--keys=NAME`).
+    pub fn profile(&self) -> Option<KeyProfile> {
+        self.profile
+    }
+
     /// Lay a key profile over the keymap (T-080, D-154): after the config's `[keys.*]` tables, which
     /// the first start writes in full and would otherwise undo it. Returns `apply_table`'s warnings
     /// (none for a built-in profile; a unit test holds that).
     pub fn apply_profile(&mut self, profile: KeyProfile) -> Vec<String> {
+        self.profile = Some(profile);
         let mut warnings = Vec::new();
         for mode in [
             Mode::Viewer,
@@ -3142,6 +3191,36 @@ mod tests {
             km.lookup(Mode::Tiles, &ch("esc")),
             Some(Command::FullscreenOff)
         );
+    }
+
+    #[test]
+    fn mouse_clicks_by_key_profile() {
+        use MouseButton::*;
+        let mpv = Some(KeyProfile::Mpv);
+        // normal mode: left next, right prev (click_navigates), middle fit; mpv's own on a video
+        assert_eq!(picture_click(None, true, Left), Some(Command::Next));
+        assert_eq!(picture_click(None, true, Right), Some(Command::Prev));
+        assert_eq!(picture_click(None, true, Middle), Some(Command::Fit));
+        assert_eq!(picture_click(None, false, Left), None);
+        assert_eq!(picture_click(None, false, Right), None);
+        assert_eq!(picture_click(None, false, Middle), Some(Command::Fit));
+        assert_eq!(picture_click(None, true, Back), None);
+        assert!(!video_click_pauses(None, Right));
+        // a media library organizer mode (D-337): right always pauses, middle is the previous picture
+        assert_eq!(picture_click(mpv, true, Left), Some(Command::Next));
+        assert_eq!(picture_click(mpv, true, Right), Some(Command::TogglePlay));
+        assert_eq!(picture_click(mpv, false, Right), Some(Command::TogglePlay));
+        assert_eq!(picture_click(mpv, true, Middle), Some(Command::Prev));
+        assert_eq!(picture_click(mpv, false, Middle), Some(Command::Fit));
+        assert!(video_click_pauses(mpv, Right));
+        for b in [Left, Middle, Back, Forward] {
+            assert!(!video_click_pauses(mpv, b), "{b:?}");
+        }
+        // the profile is remembered by the keymap that carries it
+        let mut km = Keymap::defaults();
+        assert_eq!(km.profile(), None);
+        assert!(km.apply_profile(KeyProfile::Mpv).is_empty());
+        assert_eq!(km.profile(), mpv);
     }
 
     #[test]

@@ -1686,6 +1686,7 @@ impl App {
             None
         };
         let by_pointer = self.tiles_cfg.pointer_focus;
+        let profile = self.keymap.profile();
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
@@ -1920,7 +1921,17 @@ impl App {
                                 ((pos.x - r.min.x) * ppp).round() as i32,
                                 ((pos.y - r.min.y) * ppp).round() as i32,
                             );
-                            v.button(video::button_name(button), pressed);
+                            // `--keys=mpv`: the right click is blik's pause (D-337)
+                            if blik_core::input::video_click_pauses(
+                                profile,
+                                crate::mouse_button(button),
+                            ) {
+                                if pressed {
+                                    v.cycle_pause();
+                                }
+                            } else {
+                                v.button(video::button_name(button), pressed);
+                            }
                         }
                     }
                 }

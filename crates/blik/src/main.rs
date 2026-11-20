@@ -983,6 +983,19 @@ struct Watch {
 /// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
 /// plain named key first (right, delete, f11 - what a mouse user finds on the keyboard), then a plain
 /// letter, then a chord with modifiers; the shorter wins within each.
+/// egui's pointer button as blik-core names it (D-337); the video forwards are its users.
+#[cfg(feature = "video")]
+fn mouse_button(b: egui::PointerButton) -> blik_core::input::MouseButton {
+    use blik_core::input::MouseButton as M;
+    match b {
+        egui::PointerButton::Primary => M::Left,
+        egui::PointerButton::Secondary => M::Right,
+        egui::PointerButton::Middle => M::Middle,
+        egui::PointerButton::Extra1 => M::Back,
+        egui::PointerButton::Extra2 => M::Forward,
+    }
+}
+
 fn key_texts(keymap: &Keymap) -> HashMap<&'static str, String> {
     let rank = |chord: &str| match (chord.contains('+'), chord.chars().count() > 1) {
         (false, true) => 0,
@@ -3107,6 +3120,7 @@ impl App {
         let hovered = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
         let events = ctx.input(|i| i.events.clone());
         let held = ctx.input(|i| i.pointer.any_down());
+        let pauses_profile = self.keymap.profile();
         for e in events {
             match e {
                 egui::Event::PointerMoved(p) if rect.contains(p) => {
@@ -3126,7 +3140,14 @@ impl App {
                 } if !pressed || rect.contains(pos) => {
                     let (x, y) = px(pos);
                     v.mouse_move(x, y);
-                    v.button(video::button_name(button), pressed);
+                    // under `--keys=mpv` the right click is blik's pause, never mpv's menu (D-337)
+                    if blik_core::input::video_click_pauses(pauses_profile, mouse_button(button)) {
+                        if pressed {
+                            v.cycle_pause();
+                        }
+                    } else {
+                        v.button(video::button_name(button), pressed);
+                    }
                 }
                 egui::Event::MouseWheel { delta, .. } if hovered && delta.y != 0.0 => {
                     v.key(if delta.y > 0.0 {
@@ -6863,15 +6884,24 @@ impl App {
             }
         }
         // Mouse clicks (egui reports no click for a press that became a drag, so panning never steps):
-        // middle = fit; with `[mouse] click_navigates`, left = next and right = prev.
-        if resp.middle_clicked() && collage_rects.is_none() {
-            self.execute(Command::Fit, &ctx);
-        }
-        if self.mouse_click_navigates && self.crop.is_none() && collage_rects.is_none() {
-            if resp.clicked() {
-                self.execute(Command::Next, &ctx);
-            } else if resp.secondary_clicked() {
-                self.execute(Command::Prev, &ctx);
+        // middle = fit; with `[mouse] click_navigates`, left = next and right = prev; under
+        // `--keys=mpv` right pauses the slideshow and middle is prev (D-337). Only fit works in a crop.
+        let clicked = if resp.middle_clicked() {
+            Some(blik_core::input::MouseButton::Middle)
+        } else if resp.clicked() {
+            Some(blik_core::input::MouseButton::Left)
+        } else if resp.secondary_clicked() {
+            Some(blik_core::input::MouseButton::Right)
+        } else {
+            None
+        };
+        if let (Some(b), None) = (clicked, &collage_rects) {
+            let profile = self.keymap.profile();
+            if let Some(c) = blik_core::input::picture_click(profile, self.mouse_click_navigates, b)
+            {
+                if c == Command::Fit || self.crop.is_none() {
+                    self.execute(c, &ctx);
+                }
             }
         }
 
@@ -9349,7 +9379,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    window quits when PID ends before any tile came
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
-                   on the rest
+                   on the rest; a right click pauses, a middle click is the previous picture
   --config PATH    use this config file for the run
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)

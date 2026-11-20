@@ -105,7 +105,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   gives mpv's keys where they show on a picture (`>` `<` Enter, f fullscreen, Esc leaves it and
   never quits, Space pause, Alt+arrows pan, Alt++ / Alt+- zoom, Alt+Backspace fit, F8 or
   Shift+Enter grid, on a video too, Delete does nothing); blik's own keys stay on the rest
-  (D-154), and Shift+Enter is the grid with them too (D-259). `blik
+  (D-154), and Shift+Enter is the grid with them too (D-259). With `--keys=mpv` a right click
+  pauses (a video or a tile: mpv 0.41's `cycle pause`; a picture: the slideshow) and a middle
+  click on a picture is the previous file (D-337). `blik
   https://HOST/a.jpg` (or `http://`; several URLs and files form one list,
   `--http-header-fields='Name: value'` sends a login header) shows pictures held in memory and
   never written to disk; they are view-only. https checks the server against the system's
@@ -267,7 +269,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse]
   click_navigates = false` turns that off), middle click = fit, drag = pan, wheel = zoom at
   the pointer; in the grid click selects a cell, double-click opens it, right-click toggles
-  its mark.
+  its mark. On a video the buttons are mpv's: with mpv 0.42 a right click opens mpv's context
+  menu (0.41 paused); `--keys=mpv` keeps the pause (D-337).
 
 Name: Czech "blik", a flash of light.
 
