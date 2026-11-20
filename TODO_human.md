@@ -22,16 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-158** (2026-11-20, T-346, T-132, T-350; replaces H-157, which was never run: 0.6.113 carries
-  its libjxl 0.13 rebuild) Install blik 0.6.113 and test the right click after mpv 0.42. Normal
-  mode follows mpv 0.42: a right click on a video opens mpv's menu. a media library organizer mode (`--keys=mpv`, what
-  a media library organizer passes): a right click pauses a video, a tile or a picture's slideshow, and a middle click on
-  a picture goes back. Steps:
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.113-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h158.sh` (it checks the version,
-     then three GUI steps, six y / n answers: the menu in normal mode; in a media library organizer mode the video's
-     pause, a photo kept 10 s by the paused slideshow, the middle click back; through a media library organizer one blik
-     window and a tile's pause)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

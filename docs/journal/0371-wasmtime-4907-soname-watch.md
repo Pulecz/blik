@@ -94,4 +94,7 @@ It runs at each session start (CLAUDE.md), and the owner can run it before `sudo
   - `--keys=mpv`: a right click pauses and resumes the video with no menu;
   - a right click holds c-photo for 10 s of a 6 s slideshow (no d-photo), and a second one resumes it;
   - a middle click goes back to the video.
-- The tag waits on the owner's h158.sh answers (H-158) and /usr/bin/blik's sha256 equal to the package's.
+- H-158 on the owner's desktop (h158.log run 1, 2026-11-20 12:10): CHECK ok for 0.6.113-1, and all six
+  answers y: mpv's menu in normal mode; a media library organizer mode's video pause, the photo the paused slideshow held, the
+  middle click back; one blik window for an a media library organizer list; a tile's pause. /usr/bin/blik's sha256 is the
+  package's (a910378a...). Tagged v0.6.113.
