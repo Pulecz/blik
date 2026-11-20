@@ -473,6 +473,24 @@ COMMAND, tab completion, a history per mode).
 - fzf, skim, rofi, wofi, fuzzel and bemenu (Arch extra): launchers outside an application, not
   a palette inside one; named for their matching only (R).
 
+## Libraries loaded at first use (searched 2026-11-20, T-347)
+Searches in DESIGN 1. (R) = named, not read yet.
+- gdk-pixbuf's loader modules (GNOME/gdk-pixbuf, gdk-pixbuf/gdk-pixbuf-io.c, master): READ,
+  the closest. One module per format, listed in loaders.cache, opened with `g_module_open`
+  (lazy, local) at that format's first use. One entry symbol, `fill_vtable`, fills the
+  format's vtable. A module that cannot load fails that format alone, with "Unable to load
+  image-loading module: PATH: <dlerror>", and the program runs on. DESIGN 37's shape.
+- Qt image format plugins / kimageformats (KDE frameworks/kimageformats CMakeLists.txt,
+  master; qtbase qlibrary.cpp, 6.8): READ. `kimg_jxl` is a plugin .so linked to libjxl,
+  built only when libjxl is found. A plugin whose library is missing does not load; Qt says
+  so only under `QT_DEBUG_PLUGINS`, and the format is absent. That silence is what blik
+  avoids with a named paused line.
+- glycin (GNOME, Loupe's loaders; docs.rs glycin 3.x / 4.0 README): (R). Sandboxed loader
+  processes per loader, configured by MIME type, the texture back through a memfd. Not
+  taken: a process boundary per picture (DESIGN 37.3).
+- Implib.so (yugr/Implib.so README): (R). Generated stubs that dlopen the real library at
+  the first call. Not taken: trampolines over every symbol (DESIGN 37.3).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

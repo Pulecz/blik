@@ -140,6 +140,15 @@ their own repositories: Rerun's re_ui (command_palette.rs and fuzzy.rs at b2cc69
 closest: an egui palette over a command enum) and vimiv-qt's command line
 (RESEARCH_vimiv-qt.md); mpv 0.41.0's installed input.conf (its own menu sits on ctrl+p). Rows:
 SURVEY "Command palettes".
+2026-11-20, a library that may go missing (T-347, T-349, DESIGN 37): the web "glycin image
+loaders sandboxed separate binary per format Loupe", "Implib.so lazy load shared library
+dlopen stub missing library feature" and "kimageformats jxl plugin qimageformats plugin
+loading missing libjxl"; crates.io's versions of jpegxl-sys and jpegxl-rs (none past libjxl
+0.12's bindings); `pacman -Qi libjxl` (its soname Provides); read from their own
+repositories: gdk-pixbuf's gdk-pixbuf-io.c (master: `g_module_open` per format at first use,
+`fill_vtable`, the closest), kimageformats' src/imageformats/CMakeLists.txt (master:
+`kimg_jxl` linked to libjxl) and Qt's qlibrary.cpp (6.8: a plugin that cannot load is a
+`QT_DEBUG_PLUGINS` line). Rows: SURVEY "Libraries loaded at first use".
 
 ## 2. Scope - IS / IS NOT
 
@@ -3914,3 +3923,48 @@ is the way out the rows themselves name.
   palette opens in every mode. `execute`'s guards move into one function that says whether
   a command can act and why not (NEW), read by `execute` and by the palette, so the
   dimming and the refusal cannot disagree.
+
+## 37. Libraries loaded at first use (T-347, T-349; D-338) - DESIGNED 2026-11-20
+
+Status: spike S35 (T-349) runs next session; no app code before its PASS.
+
+The problem (POSTMORTEM 2026-11-20): a linked library whose soname moves stops blik before
+its first line, and a caller such as a media library organizer sees only that blik exited. libmpv and libarchive
+already load at their first use (D-214, T-086), so videos and books pause without them.
+D-338 moves libjxl, the one linked 0.x soname, the same way. libheif, libwebp, libturbojpeg
+and libdeflate stay linked, since their sonames have held for years.
+
+37.1 The shape, after gdk-pixbuf's loaders (SURVEY "Libraries loaded at first use"):
+- **A module.** `libblik-jxl.so` is a cdylib crate in the workspace (NEW,
+  `crates/blik-jxl`). It links libjxl through jpegxl-rs as blik-core does today and exports
+  one C symbol, `blik_jxl_vtable(abi: u32) -> *const Vtable`, gdk-pixbuf's `fill_vtable`
+  idea. The vtable's functions are: decode a buffer to RGBA8 / RGBA16 with its ICC profile;
+  `recompress --restore` (the JPEG reconstruction); free a result. Its ABI number is blik's
+  own; module and binary come from one build, and a mismatch refuses the module.
+- **Where.** /usr/lib/blik/libblik-jxl.so in the package; beside the binary in a dev build
+  (target/<profile>/). blik looks in the dev place first only when the binary is not
+  /usr/bin/blik.
+- **When.** At the first JPEG XL decode or `recompress`, never at start, so `--version` and
+  every other format pay nothing: dlopen with `RTLD_NOW | RTLD_LOCAL`, once, the answer
+  kept, as video.rs does for libmpv.
+- **Paused.** When the module or libjxl is missing, dlopen's error names the library, and
+  blik keeps running. The viewer's plate reads "JPEG XL paused: libjxl.so.0.12 is missing
+  (the system has a newer libjxl); a blik rebuild brings it back". `blik recompress` prints
+  the same and exits 1. `--version` adds `jxl-paused` to its feature words. `just
+  soname-watch` names the module's NEEDED too.
+- **Panics.** Every vtable function catches a panic inside the module and returns an error
+  code: a panic never crosses the C boundary.
+
+37.2 What spike S35 (T-349) answers before any app code (tier 3: a new loading boundary):
+1. a test binary with no libjxl in its NEEDED decodes the T-105 fixtures through the module;
+2. with libjxl hidden (a scratch library path holding everything but libjxl), the binary
+   starts and prints the paused line naming the library;
+3. the decode time through the module equals the linked build's within noise;
+4. the module's size, and whether the jpegxl-rs / std copy inside it costs a measurable
+   start.
+
+37.3 Not taken: separate loader processes as glycin does (an RGBA copy across processes per
+picture, and a sandbox blik does not need for this); Implib.so's generated stubs (assembly
+trampolines over every libjxl symbol, kept in step by hand); all five libraries as modules
+(D-338: two to three working days, turbojpeg alone L, more FFI surface for the audit).
+
