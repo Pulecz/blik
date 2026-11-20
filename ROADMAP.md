@@ -29,6 +29,10 @@ Every video path speaks mpv's protocol (D-307).
 D-308 / D-309 (2026-11-13): before the release also T-264 (the first video frame) and T-266 (the
 clip compare's frame ring, 512 MiB by default); T-265 (a Mesa report) after it; DESIGN 32 ruled at
 the release.
+Then D-339 (2026-11-20): T-322 -> spike S35 (T-349, then T-347 on PASS) -> the Viewer and files
+S rows (T-327, T-329, T-330, T-333, T-334, T-335) -> the M rows over several sessions (T-326,
+T-328, T-331, T-332, then T-336 .. T-340) -> the video rows; a video row the viewer work needs
+goes along.
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line

@@ -105,7 +105,10 @@ T-195 (D-247) -> T-197; B-60 / B-61 filed (journal 0258): T-187 (D-250, upstream
 -> B-65 filed (journal 0260, T-198 done, T-201 after T-164);
 a media library organizer's asks (journal 0260): T-202 (done 0261), T-203 (done 0262) = 0.6.72 -> T-164 (done 0263) -> T-204, T-201;
 T-089 alongside (done 0343); then the plugin line (Plugins), then "Before 1.0".
-Waiting: T-132 (Arch's mpv after 0.41), T-144 (parked, D-205).
+Waiting: T-144 (parked, D-205); T-132 done 5c3401b (mpv 0.42).
+The order from 2026-11-20 (D-339): T-322 -> T-349 (S35), T-347 on PASS -> the Viewer and files S rows
+T-327, T-329, T-330, T-333, T-334, T-335 -> its M rows T-326, T-328, T-331, T-332, then T-336 .. T-340 ->
+the video rows; a video row the viewer work needs goes along.
 The rulings behind the order: D-158, D-166, D-177, D-179, D-196, D-205, D-207 (superseded by
 D-213), D-210, D-211, D-212, D-213, D-233, D-234; how it grew is in git and the journals. Each category lists
 its open rows first, in queue order, then its done and closed rows by id.

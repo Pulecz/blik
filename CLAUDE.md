@@ -452,7 +452,8 @@ four linked libraries stay, a soname watcher before upgrades (D-338, T-347 .. T-
 The right click per D-337 (T-346, journal 0370), D-195's interop pick dropped (T-132), wasmtime 49.0.7
 (T-350) and `just soname-watch` (T-348, journal 0371) = 0.6.113 TAGGED (H-158; H-157 folded into it): the
 suites on testpc green after the uosc check waited for blik's neighbours (T-353); DESIGN 37 and spike S35
-ready for next session (T-349).
+ready for next session (T-349). The next sessions' order (D-339): T-322, S35, the Viewer and files S rows,
+its M rows and the rest of T-332, then the video rows.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
