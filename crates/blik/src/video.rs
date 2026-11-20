@@ -457,21 +457,6 @@ fn err(code: c_int) -> String {
         .into_owned()
 }
 
-/// The hwdec interops libmpv loads at start (D-195). For libmpv, `gpu-hwdec-interop=auto` means all of
-/// them, and mpv 0.41's CUDA interop prints ffnvcodec's "Cannot load libcuda.so.1" straight to stderr
-/// on a box without NVIDIA's driver, past `terminal=no` (mpv 8e88661 routes it through mpv's log, after
-/// 0.41). There blik loads only vaapi, the interop such a box decodes with; an mpv.conf in blik's mpv
-/// folder still overrides it.
-fn hwdec_interop() -> &'static str {
-    // SAFETY: a NUL-terminated name; the handle stays open on success, as libmpv opens it next
-    let h = unsafe { libc::dlopen(c"libcuda.so.1".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
-    if h.is_null() {
-        "vaapi"
-    } else {
-        "auto"
-    }
-}
-
 /// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire, openal
 /// and sdl left out (D-329). With no PipeWire server every core walks the whole list, all at once
 /// when several start together: mpv's openal output allows one instance per process ("Not
@@ -1376,7 +1361,6 @@ impl Video {
         }
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
         let dir_s = dir.as_ref().map(|d| d.to_string_lossy().into_owned());
-        let interop = hwdec_interop();
         // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
         // D-184's end rule decides what comes next. A tile is an mpv: its playlist plays through and
         // the last file holds (T-161, D-226).
@@ -1387,7 +1371,8 @@ impl Video {
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
-            ("gpu-hwdec-interop", interop),
+            // no `gpu-hwdec-interop` pick (T-132): mpv 0.42 routes ffnvcodec's "Cannot load
+            // libcuda.so.1" through its log (8e88661), so libmpv's default `auto` stays quiet (D-195)
             ("keep-open", keep_open),
             ("idle", "yes"),
             ("terminal", "no"),
@@ -1773,7 +1758,7 @@ impl Video {
         if verbose {
             // T-264: libmpv's log counts from the process's first mpv_create, `create_ms` here
             println!(
-                "blik: video core up (config {}, hwdec interop {interop}, ao {ao}) \
+                "blik: video core up (config {}, hwdec interop auto, ao {ao}) \
                  create_ms={t_create} unix_ms={}",
                 dir_s.as_deref().unwrap_or("none"),
                 crate::unix_ms_now()
