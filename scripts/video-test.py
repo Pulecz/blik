@@ -1447,11 +1447,19 @@ def uosc_part(rig):
         # the bar (and its buttons) shows on videos only: next to the second clip, back, back to the photo
         for name, want in (("next", "bb-clip.mkv"), ("prev", "b-clip.mkv"), ("prev", "a-photo.jpg")):
             before = ipc.get("playlist-pos")
+            # the core's own list (`playlist/count`, forwarded; blik answers `playlist-count` from its list) holds
+            # blik's previous and next items before a button: uosc moves in a playlist of more than one entry,
+            # else it loads the folder's next file itself (T-353). On testpc the button came before blik's two
+            # inserts (0.6.113's run), so the check waits for them, and the wait is in the detail.
+            t_in = time.monotonic()
+            near_in = wait_for(lambda: ipc.get("playlist/count") == 3, 5)
+            near_ms = (time.monotonic() - t_in) * 1000
             n0 = len(b.out)
             ipc.cmd("script-binding", f"uosc/{name}")
             moved = wait_for(lambda w=want: str(ipc.get("path") or "").endswith(w), 5)
             # T-280: on a FAIL, blik's own lines since the click and whether its window painted
-            check(f"uosc's {name} moves blik's list (to {want})", moved,
+            check(f"uosc's {name} moves blik's list (to {want})", near_in and moved,
+                  f"the core's playlist/count 3 {'after' if near_in else 'NOT within'} {near_ms:.0f} ms; "
                   f"playlist-pos {before} -> {ipc.get('playlist-pos')}, blik's path {ipc.get('path')}, "
                   f"the core's filename {ipc.get('filename')}; "
                   f"{[x for x in b.out[n0:] if 'video load' in x or 'core moved' in x][:4]}; {painting(b, n0)}")
