@@ -22,6 +22,13 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-157** (2026-11-20, T-345) Install blik 0.6.112-2 and check that a media library organizer works with it again.
+  libjxl 0.13 (this morning's update) removed libjxl.so.0.12, so 0.6.112-1 did not start at all
+  and a media library organizer opened every list in its own mpv window. 0.6.112-2 is the same blik rebuilt against
+  libjxl 0.13. Steps:
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.112-2-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h157.sh` (it checks the version,
+     then asks whether a list of videos from a media library organizer opens in one blik window again: y / n)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

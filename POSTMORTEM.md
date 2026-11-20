@@ -46,6 +46,24 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-20 - blik did not start after libjxl 0.13; a media library organizer fell back to mpv windows (short)
+- What failed: libjxl 0.12.0 -> 0.13.0 (2026-11-20 08:04) removed libjxl.so.0.12, which
+  blik 0.6.112-1 links; the dynamic loader stopped blik before its first line (`--version`
+  too). a media library organizer read that as "exited before its socket appeared", fell back tile -> window ->
+  mpv, and opened every list in its own mpv window (one sway window per video).
+- Caught by: the owner: "latest mpv changed a lot and all that blik connected to it is simply
+  broken now, a media library organizer functionality with blik is practically broken, new videos open in sway
+  mode". The mpv 0.42 upgrade the same morning looked like the cause; it was not.
+- Cause: dist/PKGBUILD depends on a bare `libjxl`, so pacman upgraded a 0.x-soname library
+  under a package built against the old soname without a word; nothing checked blik's
+  linked sonames against pending upgrades; a media library organizer logged the fallback, not blik's stderr.
+- Fix: 69e0a89 rebuilds the same source against libjxl 0.13 (0.6.112-2, T-345); the libjxl
+  0.12 / 0.13 headers differ by two appended enum values only, so the bindings hold.
+- Lesson: every linked library with a 0.x soname is a start-up risk at each upgrade. A
+  watcher compares the linked sonames with pending upgrades before `-Syu` (T-348). Such a
+  library goes behind loading at first use, so its feature pauses and blik starts (T-347,
+  D-338). A caller's fallback logs the callee's own error (a media library organizer handoff 2026-11-20).
+
 ## 2026-11-15 - a tree shot listed the owner's home folders (short)
 - What failed: T-320's first `tree-states` shot opened a picture under ~ and took
   the tree to `/`, so the tree expanded the owner's home and listed its folder names; the

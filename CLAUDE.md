@@ -442,6 +442,11 @@ a media library organizer's round 0363 ask (H-176's notes): every tile windowed 
 tiles window (T-341, D-334); the focus outline outside the tile (T-342, D-335); the tile the pointer left hears
 MOUSE_LEAVE (T-343); `[video] tile_outline_secs` (T-344, D-336); journal 0368, `PARTS=tilefs,tileleave` = 0.6.112
 TAGGED (H-156, a media library organizer's H-177).
+2026-11-20: libjxl 0.13 removed libjxl.so.0.12 and blik 0.6.112-1 did not start, so a media library organizer opened its lists in mpv
+(POSTMORTEM 2026-11-20); the same source rebuilt = 0.6.112-2 (T-345, journal 0369, H-157). mpv 0.42 checked: the
+right click is mpv's context menu now, a media library organizer mode (`--keys=mpv`) keeps the pause and gets the middle click as the
+previous picture (D-337, T-346); T-132 next; libjxl into a module loaded at first use after spike S35, the other
+four linked libraries stay, a soname watcher before upgrades (D-338, T-347 .. T-349).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
