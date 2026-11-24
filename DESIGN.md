@@ -2045,7 +2045,8 @@ later as its own task.
 - **Sort and mark by sharpness (T-164; D-251, D-253, D-257):** BUILT 2026-11-08 (journal
   0263, B-66). A folder pass measures every picture of the list with the assess plugin, off
   the window thread (`[perf] thumb_workers` wide), the results in memory for the session.
-  shift+o (`sort_next`) cycles the list's own order -> sharpest first -> back; alt+m
+  shift+o (`sort_next`) cycles the list's own order -> sharpest first -> back (by colour and
+  by capture time joined the cycle with T-232 and T-327); alt+m
   (`mark_below`) marks every picture less sharp than the shown one, so the line between sharp
   and blurry is the user's eye, not a number. About 16 ms of wall time a 17.7 MP photo on
   desktop. The filters by rating, label, screenshot and colour are T-200's.
@@ -3418,6 +3419,16 @@ sidecar T-096, the plugin pass D-253, organize D-074 / D-272).
   to light; then pictures without a swatch, in the list's order. With `[plugins] colours`
   off the step is left out and the line says so. blik-core `sharpness::colour_order`,
   unit-tested on plain numbers.
+- Time order (T-327, D-341 R4). BUILT 2026-11-24 (journal 0375, B-83). shift+o's fourth
+  state, after colour: oldest first by EXIF DateTimeOriginal, else DateTimeDigitized, else
+  the file's modification time (a copy resets it, so the plate counts those); equal times
+  keep the list's order (a burst in one second stays in the camera's numbering); a file
+  with no time goes last. A pass of its own reads the times on `[perf] thumb_workers`
+  threads (blik-core `capture::Pass`), so it needs no plugin: with the assess plugin off,
+  or in a build without plugins, shift+o goes from the list's order straight to this one
+  and the line says what was left out. The order re-sorts at most every 500 ms while the
+  pass runs, the cursor staying on its picture. kamadak-exif reads a JPEG with no EXIF to
+  its end, so such files cost their whole size on a slow mount.
 - Rename (D-281). F2 -> a worker plans (`organize::plan_with`, `[organize] rename_pattern`,
   the companion rule of the cull keys, `{genre}` with the genre plugin) -> the plate shows
   the count, the first old -> new name and the skipped counts -> Enter applies on a worker

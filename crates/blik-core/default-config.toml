@@ -35,8 +35,8 @@
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   grid_larger grid_smaller (grid mode: the cells' size) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
-#   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness or colour, mark the less sharp,
-#   mark near duplicates but the sharpest; need the assess plugin) | filter_next (all, rated,
+#   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
+#   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) | filter_next (all, rated,
 #   labelled, no screenshots) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
@@ -168,8 +168,8 @@ u = "undo"
 "shift+u" = "redo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
-# T-164: sharpest first and back (the folder is measured once); mark every picture less sharp than
-# the shown one
+# T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
+# once); mark every picture less sharp than the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
 # T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
@@ -321,8 +321,8 @@ u = "undo"
 "shift+u" = "redo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
-# T-164: sharpest first and back (the folder is measured once); mark every picture less sharp than
-# the shown one
+# T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
+# once); mark every picture less sharp than the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
 # T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)

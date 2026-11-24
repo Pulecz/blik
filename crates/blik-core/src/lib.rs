@@ -8,6 +8,7 @@
 pub mod archive;
 pub mod batch;
 pub mod besteffort;
+pub mod capture;
 pub mod check;
 pub mod chrome;
 pub mod clip_screens;

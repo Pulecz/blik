@@ -295,7 +295,7 @@ impl Command {
             C::MarkClear => "Clear the marks",
             C::MarkBelow => "Mark the less sharp ones",
             C::MarkDupesKeepSharpest => "Mark the near duplicates, keep the sharpest",
-            C::SortNext => "Sort by sharpness",
+            C::SortNext => "Sort: sharpest, colour, time",
             C::ToggleCullArm => "Arm / disarm the cull keys",
             C::Recent => "Recent folders...",
             C::OpenWithMenu => "Open with...",

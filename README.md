@@ -237,7 +237,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by
   default), then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m
   marks, shift+m clears marks; shift+o sorts the list sharpest first (measured once, in the
-  background; again: back), then alt+m marks every picture less sharp than the shown one.
+  background), again by colour, again by capture time (EXIF, else the file's time), again
+  back; alt+m marks every picture less sharp than the shown one.
   Companion files travel with an image (`shot.xmp`,
   `shot.json`, `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp` /
   `shot.jpg.json`) on move / copy / trash and come back on undo; `[cull] companion_exts`

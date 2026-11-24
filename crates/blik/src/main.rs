@@ -229,12 +229,30 @@ enum ExportMsg {
     Finished(Box<(batch::Summary, batch::Export)>),
 }
 
-/// shift+o's order (T-164, T-232): sharpest first, or by the largest swatch's hue (D-280).
+/// shift+o's order (T-164, T-232, T-327): sharpest first, by the largest swatch's hue (D-280), or
+/// by capture time (D-341 R4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SortBy {
     Sharp,
     Colour,
+    Time,
 }
+
+/// T-327's capture-time pass and its counts for the plate and the `--verbose` line.
+struct TimeRun {
+    pass: blik_core::capture::Pass,
+    started: Instant,
+    /// When reads last re-sorted the list (at most every `TIME_RESORT`).
+    sorted_at: Instant,
+    /// Times read since the list was last sorted.
+    dirty: bool,
+    exif: usize,
+    file_time: usize,
+    without: usize,
+}
+
+/// How often the time pass's reads re-sort the list while it runs, as `SHARP_RESORT`.
+const TIME_RESORT: Duration = Duration::from_millis(500);
 
 /// T-164's folder pass and its numbers for the `--verbose` line at the end.
 #[cfg(feature = "wasm")]
@@ -520,8 +538,15 @@ struct App {
     sharp_len: usize,
     /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
     list_filter: list_filter::FilterRun,
-    /// shift+o's order while `sharp_base` is set: sharpest first, or by colour (T-232, D-280).
+    /// shift+o's order while `sharp_base` is set: sharpest first, by colour (T-232, D-280) or by
+    /// capture time (T-327).
     sort_by: SortBy,
+    /// T-327: this list's capture times by path (`None`: neither EXIF nor a file time could be read).
+    cap_times: HashMap<PathBuf, Option<blik_core::organize::CaptureDate>>,
+    /// The time pass over this list, until it ends or the list is replaced; its counts after.
+    cap_pass: Option<TimeRun>,
+    /// The finished pass's line for the plate: how many times came from the file's time.
+    cap_note: Option<String>,
     /// T-227 (D-281): F2's rename, planning, waiting for Enter or moving files.
     rename: Option<rename::RenameRun>,
     /// `[organize] rename_pattern` (D-272), F2's pattern.
@@ -1377,6 +1402,9 @@ impl App {
             sharp_base: None,
             list_filter: list_filter::FilterRun::default(),
             sort_by: SortBy::Sharp,
+            cap_times: HashMap::new(),
+            cap_pass: None,
+            cap_note: None,
             rename: None,
             rename_pattern,
             genre_on,
@@ -2206,6 +2234,10 @@ impl App {
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
         self.sort_by = SortBy::Sharp;
+        // T-327: the capture times belong to the list too
+        self.cap_pass = None;
+        self.cap_times.clear();
+        self.cap_note = None;
         // T-200: a new list starts unfiltered; the hidden items named the old one
         self.list_filter = list_filter::FilterRun::default();
         // T-227: a plan waiting for Enter belonged to the list that was shown
@@ -4226,11 +4258,23 @@ impl App {
         None
     }
 
-    /// shift+o (T-164, D-253; T-232, D-280): sharpest first, measured by the folder pass, then by
-    /// colour (the pass's largest swatch), then the list's own order again. The pass starts at the
-    /// first shift+o on a list and keeps running when the order goes back (its numbers serve alt+m).
-    /// With the colours plugin off the colour step is left out, and the line says so.
+    /// shift+o (T-164, D-253; T-232, D-280; T-327, D-341 R4): sharpest first, measured by the folder
+    /// pass, then by colour (the pass's largest swatch), then by capture time, then the list's own
+    /// order again. The pass starts at the first shift+o on a list and keeps running when the order
+    /// goes back (its numbers serve alt+m). A step whose plugin is off (or a build without plugins)
+    /// is left out, and the line says so; the time step needs no plugin.
     fn sort_next(&mut self, ctx: &egui::Context) {
+        if self.sharp_base.is_some() && self.sort_by == SortBy::Colour {
+            self.sort_by_time(ctx, "");
+            return;
+        }
+        if self.sharp_base.is_some() && self.sort_by == SortBy::Sharp && !self.show_colours {
+            self.sort_by_time(
+                ctx,
+                " (by colour needs the colours plugin: [plugins] wasm, colours)",
+            );
+            return;
+        }
         if self.sharp_base.is_some() && self.sort_by == SortBy::Sharp && self.show_colours {
             self.sort_by = SortBy::Colour;
             self.apply_sharp_order();
@@ -4246,16 +4290,10 @@ impl App {
             return;
         }
         if let Some(base) = self.sharp_base.take() {
-            let skipped = self.sort_by == SortBy::Sharp;
             self.sort_by = SortBy::Sharp;
             self.playlist.reorder(&base);
             self.after_reorder();
-            self.status = Some(if skipped {
-                "order: the list's own (by colour needs the colours plugin: [plugins] wasm, colours)"
-                    .into()
-            } else {
-                "order: the list's own".into()
-            });
+            self.status = Some("order: the list's own".into());
             if self.verbose {
                 println!("blik: order list");
             }
@@ -4263,14 +4301,19 @@ impl App {
         }
         #[cfg(not(feature = "wasm"))]
         {
-            let _ = ctx;
-            self.alert("sort by sharpness needs a build with plugins (cargo feature `wasm`)");
+            self.sort_by_time(
+                ctx,
+                " (sharpest first and by colour need a build with plugins, cargo feature `wasm`)",
+            );
         }
         #[cfg(feature = "wasm")]
         {
             use blik_core::sharpness::PassState;
             if !self.show_assess {
-                self.alert("sort by sharpness: the assess plugin is off ([plugins] wasm, assess)");
+                self.sort_by_time(
+                    ctx,
+                    " (sharpest first needs the assess plugin: [plugins] wasm, assess)",
+                );
                 return;
             }
             if let Err(e) = self.start_sharp_pass(ctx) {
@@ -4290,6 +4333,127 @@ impl App {
                 println!("blik: order sharpest first");
             }
         }
+    }
+
+    /// shift+o's time step (T-327, D-341 R4): oldest first by capture time (EXIF, else the file's
+    /// time), read on the workers; `skipped` names a step left out on the way here.
+    fn sort_by_time(&mut self, ctx: &egui::Context, skipped: &str) {
+        if self.cap_pass.is_none() && self.cap_note.is_none() {
+            if let Err(e) = self.start_time_pass(ctx) {
+                self.alert(format!("order by time: {e}"));
+                return;
+            }
+        }
+        if self.sharp_base.is_none() {
+            // with a filter on, the hidden pictures keep their places in the base (T-200)
+            self.sharp_base = Some(self.own_order_all());
+        }
+        self.sort_by = SortBy::Time;
+        self.apply_sharp_order();
+        self.status = Some(match &self.cap_pass {
+            Some(run) => format!(
+                "order: by time, reading {} / {} ...{skipped}",
+                run.pass.done(),
+                run.pass.total()
+            ),
+            None => format!(
+                "order: by time{}{skipped}",
+                self.cap_note.as_deref().unwrap_or("")
+            ),
+        });
+        if self.verbose {
+            println!("blik: order by time{skipped}");
+        }
+    }
+
+    /// The capture-time pass over the whole list, the pictures a filter hides included (T-327).
+    fn start_time_pass(&mut self, ctx: &egui::Context) -> std::io::Result<()> {
+        let mut paths: Vec<PathBuf> = self
+            .playlist
+            .items()
+            .iter()
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        paths.extend(self.list_filter.aside_paths());
+        let wake = ctx.clone();
+        let pass = blik_core::capture::Pass::start(paths, self.sharp_workers, move || {
+            wake.request_repaint()
+        })?;
+        let now = Instant::now();
+        self.cap_pass = Some(TimeRun {
+            pass,
+            started: now,
+            sorted_at: now,
+            dirty: false,
+            exif: 0,
+            file_time: 0,
+            without: 0,
+        });
+        Ok(())
+    }
+
+    /// Each frame while the time pass runs: its reads into `cap_times`, the order again at most
+    /// every `TIME_RESORT` and at the end, the plate's line.
+    fn poll_time_pass(&mut self) {
+        use blik_core::capture::Source;
+        let Some(mut run) = self.cap_pass.take() else {
+            return;
+        };
+        let got = run.pass.take();
+        let landed = !got.is_empty();
+        for r in got {
+            match r.captured.map(|c| c.source) {
+                Some(Source::Exif) => run.exif += 1,
+                Some(Source::FileTime) => run.file_time += 1,
+                None => run.without += 1,
+            }
+            self.cap_times.insert(r.path, r.captured.map(|c| c.date));
+            run.dirty = true;
+        }
+        let finished = run.pass.finished();
+        let by_time = self.sharp_base.is_some() && self.sort_by == SortBy::Time;
+        if by_time && run.dirty && (finished || run.sorted_at.elapsed() >= TIME_RESORT) {
+            self.apply_sharp_order();
+            run.sorted_at = Instant::now();
+            run.dirty = false;
+        }
+        if finished {
+            let mut note = Vec::new();
+            if run.file_time > 0 {
+                note.push(format!("{} by the file's time", run.file_time));
+            }
+            if run.without > 0 {
+                note.push(format!("{} without a time, last", run.without));
+            }
+            let note = if note.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", note.join(", "))
+            };
+            if self.verbose {
+                println!(
+                    "blik: time pass {} read, {} by EXIF, {} by file time, {} without, {:.0} ms",
+                    run.pass.total(),
+                    run.exif,
+                    run.file_time,
+                    run.without,
+                    run.started.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            if by_time {
+                self.status = Some(format!("order: by time{note}"));
+            }
+            self.cap_note = Some(note);
+            return;
+        }
+        if landed && by_time {
+            self.status = Some(format!(
+                "order: by time, reading {} / {} ...",
+                run.pass.done(),
+                run.pass.total()
+            ));
+        }
+        self.cap_pass = Some(run);
     }
 
     /// The folder pass over the list (T-164), unless it already ran or runs for this list: shift+o
@@ -4375,6 +4539,13 @@ impl App {
                     .collect();
                 blik_core::sharpness::colour_order(&swatches)
             }
+            SortBy::Time => {
+                let times: Vec<Option<blik_core::organize::CaptureDate>> = base
+                    .iter()
+                    .map(|id| path_of(id).and_then(|p| self.cap_times.get(p).copied().flatten()))
+                    .collect();
+                blik_core::capture::time_order(&times)
+            }
         };
         let ids: Vec<ItemId> = order.into_iter().map(|i| base[i]).collect();
         self.playlist.reorder(&ids);
@@ -4393,6 +4564,7 @@ impl App {
     fn poll_sharpness(&mut self) {
         #[cfg(feature = "wasm")]
         self.poll_pass();
+        self.poll_time_pass();
         if self.sharp_base.is_some() && self.playlist.len() != self.sharp_len {
             self.apply_sharp_order();
         }
@@ -4449,7 +4621,7 @@ impl App {
         let what = match (sorted, self.sort_by) {
             (true, SortBy::Sharp) => "sharpest first",
             (true, SortBy::Colour) => "by colour",
-            (false, _) => "sharpness",
+            (true, SortBy::Time) | (false, _) => "sharpness",
         };
         if finished {
             if self.verbose {

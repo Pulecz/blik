@@ -615,7 +615,7 @@ impl Command {
             SpreadToggle => "two-page spreads on / off",
             SpreadShift => "shift the spreads' pairing",
             ReadingOrder => "right to left / left to right",
-            SortNext => "order: list, sharpest, colour",
+            SortNext => "order: list, sharpest, colour, time",
             FilterNext => "filter: all, rated, labelled, no screenshots",
             CompareToggle => "compare on / off",
             CompareSwap => "swap the panes",

@@ -44,14 +44,18 @@ focus guard. Three windows:
   blur: alt+m before any pass refuses with its line; shift+o measures all six (the longest frame
   under 33 ms), keeps the cursor on its picture and orders them sharpest first (read over the
   socket); alt+m on the third marks exactly the three blurrier ones and shift+m clears them;
-  shift+o again goes back to the folder's order. With `[plugins] assess = false` shift+o says why
-  and measures nothing.
+  shift+o three times more (by colour, by time, then the list) goes back to the folder's order. With
+  `[plugins] assess = false` shift+o goes straight to the time order, says why, and measures nothing.
 - FA .. FE (T-200, D-279): a folder of six (two rated, one rated and labelled, one labelled, one
   rejected, a text screen): ctrl+f shows the rated two, then the labelled two (a move there moves
   only a shown picture, u brings it back), then all but the screen, then all six in the folder's
   order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
-  by colour (red, yellow, green, blue, then the grey), shift+o again back to the folder's order.
+  by colour (red, yellow, green, blue, then the grey), then by time, then back to the folder's order.
+- TI, TB (T-327, D-341 R4): five JPEGs whose EXIF capture times run against their names and a PNG with
+  no EXIF whose file time falls between them: with `[plugins] assess = false` shift+o orders them by
+  time (the PNG by its file time), the pass line counts 5 by EXIF and 1 by file time, shift+o again
+  goes back to the folder's order; TB times the pass over bench/images/public-camera (a B-n).
 - BQ, BR (T-199, D-287): a photo-like frame (blurred grain, coloured blocks): `i` runs the
   brisque plugin, its line reads "BRISQUE N (0 best, 100 worst)"; with `[plugins] brisque = false`
   it does not run.
@@ -77,6 +81,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -608,25 +613,29 @@ def sharpness_cases(rig, kb, drv):
                   marked == "blik: mark_below 3 marked at positions 3 4 5", str(marked))
             kb.tap("shift+m")
             check("Y: shift+m clears the marks alt+m set", wait_for(lambda: b.line("blik: marked 0"), 3))
-            # shift+o steps own -> sharpest -> by colour -> own (D-280): two more presses go back
+            # shift+o steps own -> sharpest -> by colour -> by time -> own (D-280, D-341 R4): three more
+            # presses go back
             kb.tap("shift+o")
             colour = wait_for(lambda: b.line("blik: order by colour"), 3)
+            kb.tap("shift+o")
+            by_time = wait_for(lambda: b.line("blik: order by time"), 3)
             kb.tap("shift+o")
             back = wait_for(lambda: b.line("blik: order list"), 3)
             ipc(sock, "set_property", "playlist-pos", 0)
             wait_for(lambda: shown(sock) == "a.png", 0.6)
-            check("X: shift+o twice more (by colour, then the list) goes back to the folder's own order",
-                  colour and back and shown(sock) == "a.png", f"{colour} {back} {shown(sock)}")
+            check("X: shift+o three times more (by colour, by time, then the list) goes back to the folder's own "
+                  "order", colour and by_time and back and shown(sock) == "a.png",
+                  f"{colour} {by_time} {back} {shown(sock)}")
     finally:
         b.stop()
     b, sock, ok = start("Z", "[plugins]\nassess = false\n")
     try:
         if ok:
             kb.tap("shift+o")
-            alert = wait_for(lambda: b.line("blik: alert sort by sharpness"), 3)
-            check(f"Z: assess = false: shift+o says why ({alert})",
-                  alert is not None and "assess plugin is off" in alert, str(alert))
-            hold(0.5, "measured: 0.5 s after the alert in which no sharpness pass may start")
+            why = wait_for(lambda: b.line("blik: order by time"), 3)
+            check(f"Z: assess = false: shift+o goes to the time order and says why ({why})",
+                  why is not None and "the assess plugin" in why, str(why))
+            hold(0.5, "measured: 0.5 s after the time order in which no sharpness pass may start")
             check("Z: no pass runs", b.line("blik: sharpness pass") is None)
             kb.tap("alt+d")
             alert = wait_for(lambda: b.line("blik: alert alt+d"), 3)
@@ -815,6 +824,7 @@ def list_cases(rig, kb, drv):
     """The 0.6.83 list cases: FA .. FE the filter (T-200), CO the colour order (T-232)."""
     filter_cases(rig, kb, drv)
     colour_cases(rig, kb, drv)
+    time_cases(rig, kb, drv)
     rename_cases(rig, kb, drv)
     info_cases(rig, kb, drv)
 
@@ -1012,12 +1022,79 @@ def colour_cases(rig, kb, drv):
         check(f"CO: shift+o again orders by colour ({got})",
               by is not None and got == ["c.png", "e.png", "d.png", "a.png", "b.png"], str(got))
         kb.tap("shift+o")
+        by_time = wait_for(lambda: b.line("blik: order by time"), 3)
+        kb.tap("shift+o")
         back = wait_for(lambda: b.line("blik: order list"), 3)
         got = names_of(sock)
-        check(f"CO: shift+o a third time goes back to the folder's order ({got})",
-              back is not None and got == ["a.png", "b.png", "c.png", "d.png", "e.png"], str(got))
+        check(f"CO: shift+o a third time orders by time, a fourth goes back to the folder's order ({got})",
+              by_time is not None and back is not None and got == ["a.png", "b.png", "c.png", "d.png", "e.png"],
+              f"{by_time} {back} {got}")
     finally:
         b.stop()
+
+
+def time_cases(rig, kb, drv):
+    """TI, TB (T-327, D-341 R4): shift+o's time order on generated pictures, and its pass on public-camera."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "timeorder"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    # capture times against the names: e is the oldest, a the newest; the PNG has none, its file time
+    # falls between c and b
+    times = {"a": "2026:05:02 10:00:09", "b": "2026:05:02 10:00:07", "c": "2026:05:02 10:00:05",
+             "d": "2026:05:02 10:00:03", "e": "2026:05:02 10:00:01"}
+    for name, when in times.items():
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = when  # DateTimeOriginal
+        Image.new("RGB", (800, 600), (90, 90, 90)).save(folder / f"{name}.jpg", exif=exif.tobytes())
+    png = folder / "n.png"
+    Image.new("RGB", (800, 600), (90, 90, 90)).save(png)
+    between = time.mktime((2026, 5, 2, 10, 0, 6, 0, 0, -1))  # local time, as cameras record it
+    os.utime(png, (between, between))
+    want = ["e.jpg", "d.jpg", "c.jpg", "n.png", "b.jpg", "a.jpg"]
+
+    def run(name, where, body):
+        env = rig.env_for(f"blik-{name}", fresh=True)
+        conf = SCRATCH / f"{name}.toml"
+        conf.write_text('[ui]\nchrome = "minimal"\n[plugins]\nassess = false\n')
+        sock = SCRATCH / f"{name}.sock"
+        sock.unlink(missing_ok=True)
+        b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(where))
+        try:
+            if (check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                    and check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+                body(b, sock)
+        finally:
+            b.stop()
+
+    def ti(b, sock):
+        own = names_of(sock)
+        kb.tap("shift+o")
+        done = wait_for(lambda: b.line("blik: time pass"), 10)
+        check(f"TI: the pass counts 5 by EXIF and 1 by file time ({done})",
+              done is not None and done.startswith("blik: time pass 6 read, 5 by EXIF, 1 by file time, 0 without"),
+              str(done))
+        got = names_of(sock)
+        check(f"TI: shift+o orders the folder by capture time, the PNG by its file time ({got})", got == want,
+              f"want {want}")
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - shift+o not sent")
+        kb.tap("shift+o")
+        back = wait_for(lambda: b.line("blik: order list"), 3)
+        got = names_of(sock)
+        check(f"TI: shift+o again goes back to the folder's order ({got})", back is not None and got == own,
+              f"want {own}")
+
+    def tb(b, sock):
+        kb.tap("shift+o")
+        done = wait_for(lambda: b.line("blik: time pass"), 20)
+        m = re.match(r"blik: time pass (\d+) read, (\d+) by EXIF, (\d+) by file time, (\d+) without, (\d+) ms",
+                     done or "")
+        check(f"TB: the time pass over public-camera ({done})", m is not None and int(m.group(1)) >= 10, str(done))
+
+    run("TI", folder, ti)
+    run("TB", ROOT / "bench" / "images" / "public-camera", tb)
 
 
 def filter_cases(rig, kb, drv):
