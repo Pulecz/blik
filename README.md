@@ -212,7 +212,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   fullscreen, ctrl+c copies the image and ctrl+shift+c its path, o opens it with another
   program and e with your first `[open_with]` entry; blik reloads it when that program
   saves; an entry with `copy = true`, as the shipped satty and swappy examples, edits
-  `<name> (edit).<ext>` beside the original and leaves the original alone): arrows / hjkl /
+  `<name> (edit).<ext>` beside the original and leaves the original alone; satty saves PNG
+  only, so on PNG pictures): arrows / hjkl /
   space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/- or
   scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle
   scale mode, r / shift+r rotate the view, alt+r / alt+shift+r rotate

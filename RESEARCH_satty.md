@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-22. Changelog: 2026-10-01 crop grammar flipped to HAVE (blik v0.6 crop,
+verified: 2026-09-22. Changelog: 2026-11-24 the PNG-only output re-checked in satty 0.22.0,
+the example's limit and T-356 noted; 2026-10-01 crop grammar flipped to HAVE (blik v0.6 crop,
 journal 0032); 2026-09-22 written (owner asked for the annotation study; clone at
 v0.22.0-42); 2026-09-22 unbound-key feedback flipped to HAVE (built in blik v0.6, journal
 0030). Source: reference/Satty/ = full clone, HEAD 2bcd911 (2026-09-19), `git describe`
@@ -29,7 +30,10 @@ README version tags).
 - Output: PNG ONLY - a non-.png `output-filename` is rejected ("The only supported format is
   png") [src/sketch_board.rs:643-651]; `output-filename` takes chrono `%Y-%m-%d_%H:%M:%S`
   format specifiers and a leading `~` [README config]. Save-as remembers the last directory
-  in a state file [src/sketch_board.rs:582-621].
+  in a state file [src/sketch_board.rs:582-621]. Re-checked 2026-11-24 in the installed
+  satty 0.22.0 (the message is in /usr/bin/satty). blik: PARTIAL - the shipped `[open_with]`
+  satty example (`copy = true`, T-335) saves on PNG pictures only; a PNG edit copy for other
+  formats is T-356.
 - Clipboard: NOT a clipboard crate - the PNG bytes are piped to an external `copy-command`
   (default `wl-copy`) [README config; src/sketch_board.rs:807]. Zero clipboard protocol code
   in-tree.

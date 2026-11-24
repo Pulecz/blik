@@ -38,7 +38,9 @@ an entry does. No blik code changed.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** satty and swappy accept the same output path as their input path when that path
   is the copy. **Would break if:** either refuses to overwrite its input; the copy would stay
-  as it was made. **DESIGN bet:** D-089.
+  as it was made. **DESIGN bet:** D-089. **Broken for JPEG (found 2026-11-24, at the
+  release):** satty saves PNG only and refuses a `.jpg` output, so the example works on PNG
+  pictures alone; a PNG edit copy for JPEGs is T-356, and T-335 waits on it.
 
 ## How to verify
 - A release build, then `python -I scripts/chrome-test.py`: 63/63 PASS, among them "e with
