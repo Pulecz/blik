@@ -438,6 +438,15 @@ fn spread(values: &[f64]) -> Option<(f64, f64, f64)> {
     Some((v[0], v[(v.len() - 1) / 2], v[v.len() - 1]))
 }
 
+/// The stats plate's heading (T-339): how many files, and whether they are the marked or the list.
+pub fn plate_heading(files: usize, marked: bool) -> String {
+    format!(
+        "Stats - {files} file{} ({})",
+        if files == 1 { "" } else { "s" },
+        if marked { "the marked" } else { "the list" }
+    )
+}
+
 /// Gather the stats of `files` (header + EXIF reads, sequential).
 pub fn gather(files: &[std::path::PathBuf]) -> Stats {
     let mut s = Stats::default();
@@ -456,6 +465,12 @@ pub fn gather(files: &[std::path::PathBuf]) -> Stats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plate_heading_names_the_count_and_the_source() {
+        assert_eq!(plate_heading(1, true), "Stats - 1 file (the marked)");
+        assert_eq!(plate_heading(12, false), "Stats - 12 files (the list)");
+    }
     use crate::encode::{encode, Format, Meta, Settings};
 
     /// A little-endian TIFF: IFD0 Make + Model + ExifIFD pointer; EXIF IFD with ExposureTime (1/30),

@@ -56,6 +56,7 @@ mod palette_ui;
 mod rename;
 mod signals;
 mod spreads;
+mod stats_ui;
 mod style;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
@@ -906,6 +907,8 @@ struct App {
     sheet_theme: blik_core::sheet::Theme,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
     help: Option<Mode>,
+    /// The stats plate (T-339): its files read on a worker, then the report's box.
+    stats_plate: Option<stats_ui::StatsPlate>,
     /// `:` / ctrl+p: the command palette while it is up (T-332, DESIGN 36).
     palette_box: Option<palette_ui::PaletteBox>,
     /// The commands run through the palette this session, newest first (DESIGN 36.4).
@@ -1638,6 +1641,7 @@ impl App {
             sheet_theme: loaded.sheet.resolve(None, None, None),
             shrink_prompt: None,
             help: None,
+            stats_plate: None,
             palette_box: None,
             palette_recent: Vec::new(),
             colors_over: loaded.colors_over.clone(),
@@ -5486,6 +5490,7 @@ impl App {
             Command::FilterTo(f) => self.filter_set(f, ctx),
             Command::Theme(pick) => self.theme_to(pick, ctx),
             Command::ColourManagementToggle => self.colour_management_toggle(ctx),
+            Command::StatsReport => self.open_stats(ctx),
             #[cfg(feature = "video")]
             Command::TileSoundTo(sound) => self.tile_sound_to(sound, ctx),
             #[cfg(not(feature = "video"))]
@@ -6681,6 +6686,16 @@ impl App {
                 }
             }
         }
+        // The stats report's box owns the keyboard while it is up: Esc closes it (T-339).
+        let stats_owned_keys = self.stats_shown();
+        if stats_owned_keys
+            && !self.exit_dialog
+            && chords
+                .iter()
+                .any(|(chord, repeat)| !repeat && chord.key == Key::Esc)
+        {
+            self.close_stats();
+        }
         // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
         // the picking key cannot fall through to the command loop in the same frame).
         // The bulk rotate prompt too (T-046): Enter all, s lossless only, Esc cancel.
@@ -6839,6 +6854,8 @@ impl App {
                 || self.bulk_prompt.is_some()
                 || help_owned_keys
                 || self.help.is_some()
+                || stats_owned_keys
+                || self.stats_shown()
                 || first_run_owned_keys
                 || self.first_run
                 || self.dialog.is_some()
@@ -7035,6 +7052,7 @@ impl App {
         self.poll_watch(&ctx);
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
+        self.show_stats(&ctx);
         self.show_palette(&ctx);
         self.show_first_run(&ctx);
         self.show_dialog(&ctx);

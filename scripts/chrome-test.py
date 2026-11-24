@@ -33,7 +33,9 @@ its size from its first frame, a theme by name, each typed key's match time prin
 palette (T-336) on 58 generated names: a name's piece finds it with a name that starts with it first,
 any case, Enter goes to it, a command's words still run the command, past 50 rows the rest counted,
 the box's size unchanged; `PALETTE_BENCH=1` runs only the 100000-name timing (image_viewer_organizator:
-B-85), the worker's match and the window thread's longest palette frame; colour
+B-85), the worker's match and the window thread's longest palette frame; the stats plate (T-339) on
+three generated JPEGs with set EXIF and a PNG: `stats report` + Enter shows `blik stats`'s exact lines
+for the list, then for two marked, the box the same size from its first frame, Esc closes it; colour
 management for the session (T-340): a Display P3 card's colour on screen managed, plain after
 `colour management` + Enter, managed again after a second. Prints PASS / FAIL per check and exits
 non-zero on any FAIL.
@@ -1045,6 +1047,77 @@ def run(rig, kb):
             n.lower().removesuffix(".png") in line.lower() for line in b.out
             if line.startswith("blik: palette ") and not line.startswith("blik: palette '")
             for n in ("zebra.png", "x-zeb.png", "Sunset-Beach.png")), "")
+        stop(b, started)
+
+        # ---- T-339 (D-348): the stats plate, its lines the CLI's ----
+        from PIL import Image  # noqa: PLC0415 (only the test needs it)
+        sd = SCRATCH / "rig" / "stats"
+        if sd.exists():
+            rig.scratch_rmtree(sd)
+        sd.mkdir(parents=True)
+        for i, (when, iso) in enumerate((("2026:03:01 10:00:00", 100), ("2026:03:01 11:00:00", 400),
+                                         ("2026:03:02 09:00:00", 800))):
+            exif = Image.Exif()
+            exif[0x010F] = "TestCam"  # Make
+            exif[0x0110] = "T-1"  # Model
+            ifd = exif.get_ifd(0x8769)
+            ifd[0x9003] = when  # DateTimeOriginal
+            ifd[0x8827] = iso  # ISO
+            Image.new("RGB", (640 + i * 16, 480), (60 * i, 90, 120)).save(sd / f"s{i + 1}.jpg", exif=exif.tobytes(),
+                                                                           quality=90)
+        Image.new("RGB", (300, 200), (10, 200, 10)).save(sd / "s4.png")
+
+        def cli(*files):
+            out = subprocess.run([str(BLIK), "stats", *map(str, files)], capture_output=True, text=True, timeout=60,
+                                 env=env)
+            return out.stdout.rstrip("\n").splitlines()
+        b = start(env, "--config", config("stats", '[ui]\nchrome = "minimal"\n'), str(sd / "s1.jpg"))
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+        wait_for(lambda: blik_focused(drv), 5)
+        report_re = re.compile(r"blik: stats report of (\d+) files in \d+ ms, (\d+) lines$")
+        sframe_re = re.compile(r"blik: stats frame \d+ (\d+x\d+) at (-?\d+,-?\d+)$")
+
+        def plate():
+            """`:`, `stats report`, Enter: the report line's (files, lines), the report's lines, where it began"""
+            n0 = len(b.out)
+            key("shift+semicolon", lambda: blik_focused(drv))
+            wait_for(lambda: any(line.startswith("blik: palette opens") for line in b.out[n0:]))
+            for ch in "stats report":
+                key("space" if ch == " " else ch, lambda: blik_focused(drv))
+            wait_for(lambda: any(line.startswith("blik: palette 'stats report' ") and line.endswith("first stats_report")
+                                 for line in b.out[n0:]), 5)
+            n1 = len(b.out)
+            key("Return", lambda: blik_focused(drv))
+            got = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := report_re.match(line))), None), 15)
+            want = int(got[1]) if got else 0
+            wait_for(lambda: sum(line.startswith("blik: stats | ") for line in b.out[n1:]) >= want, 5)
+            lines = [line[len("blik: stats | "):] for line in b.out[n1:] if line.startswith("blik: stats | ")]
+            return got, lines, n1
+        got, lines, n1 = plate()
+        want = cli(*sorted(sd.iterdir()))
+        check(f"`stats report` + Enter: the list's 4 files, the report's {len(lines)} lines blik stats's own ({got})",
+              bool(got) and got[0] == "4" and lines == want and len(want) >= 6, f"{lines} vs {want}")
+        wait_for(lambda: sum(bool(sframe_re.match(line)) for line in b.out[n1:]) >= 4, 5)
+        frames = [m.groups() for line in b.out[n1:] if (m := sframe_re.match(line))]
+        check("the stats box the same size and place from its first frame (T-321)",
+              len(frames) >= 4 and len(set(frames)) == 1, f"{len(frames)} frames, {sorted(set(frames))}")
+        n2 = len(b.out)
+        key("Escape", lambda: blik_focused(drv))
+        closed = wait_for(lambda: "blik: stats closed" in b.out[n2:], 5)
+        drawn = wait_for(lambda: any(line.startswith("blik: frame ") for line in b.out[n2:]), 5)
+        check("Esc closes the box, blik runs", bool(closed and drawn) and b.proc.poll() is None, str(b.out[-3:]))
+        n2 = len(b.out)
+        key("m", lambda: blik_focused(drv))
+        key("Right", lambda: blik_focused(drv))
+        wait_for(lambda: any(line.startswith("blik: showing ") and "/s2.jpg (" in line for line in b.out[n2:]), 10)
+        key("m", lambda: blik_focused(drv))
+        wait_for(lambda: "blik: marked 2" in b.out[n2:], 5)
+        got, lines, n1 = plate()
+        want = cli(sd / "s1.jpg", sd / "s2.jpg")
+        check(f"m on two, `stats report`: the marked 2, blik stats s1.jpg s2.jpg's lines ({got})",
+              bool(got) and got[0] == "2" and lines == want, f"{lines} vs {want}")
+        key("Escape", lambda: blik_focused(drv))
+        wait_for(lambda: "blik: stats closed" in b.out[n1:], 5)
         stop(b, started)
 
         # ---- T-340: colour management on / off for the session, on a Display P3 card ----

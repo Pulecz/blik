@@ -431,6 +431,7 @@ fn need(cmd: Command) -> Need {
         | FilterTo(_)
         | Theme(_)
         | ColourManagementToggle
+        | StatsReport
         | TileSoundTo(_)
         | SetChrome(_)
         | Quit => Need::Any,

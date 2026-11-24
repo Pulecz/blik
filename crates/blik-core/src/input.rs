@@ -348,6 +348,9 @@ pub enum Command {
     Theme(ThemePick),
     /// T-340 (DESIGN 36.3 item 5): `[view] colour_management` on / off for the running session.
     ColourManagementToggle,
+    /// T-339 (DESIGN 36.3 item 4): `blik stats`'s report on a plate, for the marked files, else
+    /// the list.
+    StatsReport,
     /// T-340: `[video] tile_sound` by name for the running session (the tiles and the collage's videos).
     TileSoundTo(crate::config::TileSound),
     Quit,
@@ -618,6 +621,7 @@ impl Command {
                 ThemePick::HighContrast => "theme_high_contrast",
             },
             Command::ColourManagementToggle => "colour_management_toggle",
+            Command::StatsReport => "stats_report",
             Command::TileSoundTo(s) => match s {
                 crate::config::TileSound::Focused => "tile_sound_focused",
                 crate::config::TileSound::All => "tile_sound_all",
@@ -677,7 +681,8 @@ impl Command {
             | OrderTo(_)
             | FilterTo(_)
             | Theme(_)
-            | ColourManagementToggle => "view",
+            | ColourManagementToggle
+            | StatsReport => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -899,6 +904,7 @@ impl Command {
                 ThemePick::HighContrast => "theme: high contrast",
             },
             ColourManagementToggle => "colour management (embedded profiles to sRGB)",
+            StatsReport => "stats: a report on the marked or the list",
             TileSoundTo(s) => match s {
                 crate::config::TileSound::Focused => "tile sound: the focused tile only",
                 crate::config::TileSound::All => "tile sound: every tile",
@@ -1071,6 +1077,7 @@ impl Command {
             Command::Theme(ThemePick::Black),
             Command::Theme(ThemePick::HighContrast),
             Command::ColourManagementToggle,
+            Command::StatsReport,
             Command::TileSoundTo(crate::config::TileSound::Focused),
             Command::TileSoundTo(crate::config::TileSound::All),
             Command::Quit,
@@ -1304,6 +1311,7 @@ impl FromStr for Command {
             "theme_black" => Command::Theme(ThemePick::Black),
             "theme_high_contrast" => Command::Theme(ThemePick::HighContrast),
             "colour_management_toggle" => Command::ColourManagementToggle,
+            "stats_report" => Command::StatsReport,
             "tile_sound_focused" => Command::TileSoundTo(crate::config::TileSound::Focused),
             "tile_sound_all" => Command::TileSoundTo(crate::config::TileSound::All),
             "quit" => Command::Quit,
