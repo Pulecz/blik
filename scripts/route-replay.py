@@ -571,12 +571,12 @@ def route_a_new(rig, kb, env, d, pics, groups):
     e16 = dict(env, XDG_CONFIG_HOME=str(own))
     e16.pop("BLIK_CONFIG_HOME", None)
     run = subprocess.run([str(BLIK), "--selftest-decode", str(pics)], env=e16, capture_output=True, text=True,
-                         stdin=subprocess.DEVNULL)
+                         stdin=subprocess.DEVNULL, check=False)
     check("A16 a clean config of one's own: --selftest-decode exits 0, no config line",
           run.returncode == 0 and "blik: config: " not in run.stderr, run.stderr[-300:])
     (own / "blik" / "config.toml").write_text(MINIMAL + "[view]\nsortt = 1\n")
     run = subprocess.run([str(BLIK), "--selftest-decode", str(pics)], env=e16, capture_output=True, text=True,
-                         stdin=subprocess.DEVNULL)
+                         stdin=subprocess.DEVNULL, check=False)
     check("A16 an unknown key in it: exit 2, one config line",
           run.returncode == 2 and run.stderr.count("blik: config: ") == 1, run.stderr[-300:])
 
@@ -695,7 +695,7 @@ def route_b(rig, kb, env):
     b3 = d / "b3"
     b3.mkdir()
     cht_drv[0], ct_kb[0] = rig.driver_env(), kb
-    cfg, err, out, code = refused(env, '[view]\nsort = "size"\nrecursive = true\nsort = "name"\n', "b3bad",
+    cfg, err, _out, code = refused(env, '[view]\nsort = "size"\nrecursive = true\nsort = "name"\n', "b3bad",
                                   b3)
     check("B3 a key written twice: its window, line 4 on stderr, q exits 2",
           any(ln.startswith(f"blik: config: {cfg}:4: ") and "duplicate key" in ln for ln in err) and code == 2,
