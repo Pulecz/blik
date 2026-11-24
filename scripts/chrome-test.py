@@ -667,7 +667,9 @@ def run(rig, kb):
                 ok = shifted and wait_for(lambda: "blik: marked 3 (range +2)" in b.out[n1:], 5)
             finally:
                 pointer.close()
-        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {b.out[-3:]}")
+        # T-360 (D-355): blik's own line names the shift it saw at the press and at the release
+        seen = [ln for ln in b.out if ln.startswith("blik: grid click shift")][-1:]
+        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {seen} {b.out[-3:]}")
         key("1", focus)
         moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)
         check("1 then moves a, b and c; d and e stay", bool(moved), f"{names(marks)} {names(target)}")
