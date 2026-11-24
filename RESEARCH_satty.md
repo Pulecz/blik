@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-22. Changelog: 2026-11-24 the PNG edit copy flipped to HAVE (`copy = "png"`,
+verified: 2026-09-22. Changelog: 2026-11-24 the edit back in the original's format (T-362,
+D-356, journal 0404); 2026-11-24 the PNG edit copy flipped to HAVE (`copy = "png"`,
 T-356, D-354, journal 0401); 2026-11-24 the PNG-only output re-checked in satty 0.22.0,
 the example's limit and T-356 noted; 2026-10-01 crop grammar flipped to HAVE (blik v0.6 crop,
 journal 0032); 2026-09-22 written (owner asked for the annotation study; clone at
@@ -34,7 +35,8 @@ README version tags).
   in a state file [src/sketch_board.rs:582-621]. Re-checked 2026-11-24 in the installed
   satty 0.22.0 (the message is in /usr/bin/satty). blik: HAVE - the shipped `[open_with]`
   satty example is `copy = "png"` (T-356, D-354): satty gets `<stem> (edit).png` from any
-  format blik decodes.
+  format blik decodes; at satty's exit a saved PNG goes back to the original's format
+  (`<stem> (edit).jpg`) and the PNG is deleted (T-362, D-356).
 - Clipboard: NOT a clipboard crate - the PNG bytes are piped to an external `copy-command`
   (default `wl-copy`) [README config; src/sketch_board.rs:807]. Zero clipboard protocol code
   in-tree.

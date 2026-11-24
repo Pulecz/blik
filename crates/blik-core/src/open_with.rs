@@ -3,7 +3,8 @@
 //! 1. `[open_with]` in the config: named argv lists with `{path}` (no shell, D-014), optionally
 //!    `copy = true` (the program gets `<stem> (edit).<ext>` beside the original instead of the
 //!    original itself) or `copy = "png"` (`<stem> (edit).png`, for PNG-only editors such as
-//!    satty; T-356, D-354).
+//!    satty; T-356, D-354; at the editor's exit the edit goes back to the original's format and the
+//!    PNG is deleted, T-362, D-356).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
 //! 3. `xdg-open`, the desktop's default for the file.
@@ -163,6 +164,93 @@ pub fn png_copy_for_edit(from: &Path) -> Result<PathBuf, String> {
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
     crate::fileops::write_new_retrying(dir, OsStr::new(&format!("{stem} (edit).png")), &png.bytes)
+}
+
+/// The qualities a PNG edit is written back at (D-356): JPEG at `[edit] jpeg_fallback_quality`,
+/// WebP and AVIF at `[batch]`'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackQuality {
+    pub jpeg: u8,
+    pub webp: u8,
+    pub avif: u8,
+    pub avif_speed: u8,
+}
+
+/// What became of a PNG edit at its editor's exit (T-362, D-356).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Back {
+    /// The original is a PNG: the edit already is in its format and stays.
+    Kept,
+    /// The edit was written in the original's format as this file, and the PNG deleted.
+    Written(PathBuf),
+}
+
+/// `copy = "png"`'s way back (T-362, D-356): the saved PNG edit `png` of `original` is written beside
+/// it in the original's format as `<png's stem>.<original's extension>` (`photo (edit).jpg`, never
+/// over a file, D-019), with the original's EXIF and ICC as a convert carries them (the orientation
+/// tag reset: the pixels are upright), then the PNG is deleted - only after the new file is written
+/// and synced. A PNG original needs nothing; a format blik cannot write keeps the PNG and says so.
+/// Slow on a big photo, so the front-end runs it off the window thread.
+pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back, String> {
+    use crate::encode::Format;
+    let png_name = png
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let ext = original.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let (format, quality) = match ext.to_ascii_lowercase().as_str() {
+        "png" => return Ok(Back::Kept),
+        "jpg" | "jpeg" | "jpe" | "jfif" => (Format::Jpeg, q.jpeg),
+        "webp" => (Format::Webp, q.webp),
+        "avif" => (Format::Avif, q.avif),
+        "" => {
+            return Err(format!(
+                "cannot tell the original's format (no extension); the edit stays as {png_name}"
+            ))
+        }
+        _ => {
+            return Err(format!(
+                "cannot write {}; the edit stays as {png_name}",
+                ext.to_ascii_uppercase()
+            ))
+        }
+    };
+    let bytes = std::fs::read(png).map_err(|e| format!("{png_name}: {e}"))?;
+    let frames =
+        crate::decode::decode_bytes(Some("png"), &bytes).map_err(|e| format!("decode: {e}"))?;
+    let img = frames
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.image)
+        .ok_or_else(|| "decode: no frame".to_string())?;
+    // the original's EXIF and ICC (the copy carried them); the PNG's own when the original is gone
+    let meta = match std::fs::read(original) {
+        Ok(orig) => crate::encode::Meta::read(&orig),
+        Err(_) => crate::encode::Meta::read(&bytes),
+    };
+    let settings = crate::encode::Settings {
+        quality,
+        avif_speed: q.avif_speed,
+        webp_lossless: false,
+    };
+    let out = crate::encode::encode(&img, format, settings, Some(&meta))?;
+    let dir = png
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let stem = png
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| format!("no file name: {}", png.display()))?;
+    let written =
+        crate::fileops::write_new_retrying(dir, OsStr::new(&format!("{stem}.{ext}")), &out.bytes)?;
+    std::fs::remove_file(png).map_err(|e| {
+        let name = written.file_name().unwrap_or_default().to_string_lossy();
+        format!("{name} written, but {png_name} not deleted: {e}")
+    })?;
+    Ok(Back::Written(written))
 }
 
 /// The entry index a chooser key picks (the inverse of [`pick_key`]).
@@ -403,8 +491,10 @@ fn runnable(program: &str) -> bool {
 }
 
 /// Start `argv` detached: no shell, stdio to /dev/null, a thread reaps it. Only a failure to
-/// START is an error; what the program does afterwards is its own business.
-pub fn spawn(argv: &[String]) -> Result<(), String> {
+/// START is an error; what the program does afterwards is its own business. The receiver hears
+/// once, when the program has exited (T-362: a PNG edit goes back to its original's format then);
+/// a caller that does not wait for the exit drops it.
+pub fn spawn(argv: &[String]) -> Result<std::sync::mpsc::Receiver<()>, String> {
     let (program, args) = argv.split_first().ok_or("empty command")?;
     let mut child = std::process::Command::new(program)
         .args(args)
@@ -413,14 +503,16 @@ pub fn spawn(argv: &[String]) -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
+    let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         #[expect(
             let_underscore_drop,
             reason = "reaps the child so it leaves no zombie; the program runs on its own"
         )]
         let _ = child.wait();
+        crate::besteffort::send(&tx, ());
     });
-    Ok(())
+    Ok(rx)
 }
 
 #[cfg(test)]
@@ -658,10 +750,96 @@ mod tests {
     }
 
     #[test]
-    fn spawn_reports_a_program_that_cannot_start() {
+    fn spawn_reports_a_program_that_cannot_start_and_one_that_exited() {
         assert!(spawn(&["blik-no-such-program-t021".into()])
             .unwrap_err()
             .contains("cannot start"));
-        assert!(spawn(&["true".into()]).is_ok());
+        let exit = spawn(&["true".into()]).unwrap();
+        assert_eq!(
+            exit.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(()),
+            "the exit is heard (T-362)"
+        );
+    }
+
+    const BACK_Q: BackQuality = BackQuality {
+        jpeg: 95,
+        webp: 80,
+        avif: 70,
+        avif_speed: 6,
+    };
+
+    /// A JPEG stored 60 x 40 with EXIF orientation 6 (upright 40 x 60) in a fresh folder.
+    fn turned_jpeg(tag: &str) -> (PathBuf, PathBuf, Vec<u8>) {
+        let d = std::env::temp_dir().join(format!("blik-openwith-{tag}-{}", std::process::id()));
+        crate::testutil::remove_tree(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let img = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&img)
+            .unwrap();
+        let mut turned = jpeg[..2].to_vec();
+        turned.extend_from_slice(&crate::raw::orientation_app1(6));
+        turned.extend_from_slice(&jpeg[2..]);
+        let src = d.join("photo.jpg");
+        std::fs::write(&src, &turned).unwrap();
+        (d, src, turned)
+    }
+
+    #[test]
+    fn a_png_edit_goes_back_as_an_upright_jpeg_and_the_png_is_deleted() {
+        let (d, src, turned) = turned_jpeg("back");
+        let png = png_copy_for_edit(&src).unwrap();
+        // a file already under the way back's name is never written over (D-019)
+        std::fs::write(d.join("photo (edit).jpg"), b"keep me").unwrap();
+        let back = back_from_png(&png, &src, BACK_Q).unwrap();
+        let out = d.join("photo (edit) (1).jpg");
+        assert_eq!(back, Back::Written(out.clone()));
+        let bytes = std::fs::read(&out).unwrap();
+        assert_eq!(&bytes[..2], &[0xff, 0xd8], "a JPEG");
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (40, 60), "upright");
+        assert_eq!(
+            crate::exif::read_orientation_bytes(&bytes).unwrap_or(1),
+            1,
+            "its orientation tag is reset"
+        );
+        assert!(!png.exists(), "the PNG is deleted");
+        assert_eq!(
+            std::fs::read(d.join("photo (edit).jpg")).unwrap(),
+            b"keep me",
+            "the file under the name is untouched"
+        );
+        assert_eq!(
+            std::fs::read(&src).unwrap(),
+            turned,
+            "the original is untouched"
+        );
+        crate::testutil::remove_tree(&d);
+    }
+
+    #[test]
+    fn a_png_edit_of_a_png_stays_and_an_unwritable_format_keeps_the_png() {
+        let (d, src, _) = turned_jpeg("keep");
+        let png = png_copy_for_edit(&src).unwrap();
+        assert_eq!(
+            back_from_png(&png, &d.join("shot.png"), BACK_Q).unwrap(),
+            Back::Kept
+        );
+        assert!(png.exists(), "a PNG original's edit stays");
+        let e = back_from_png(&png, &d.join("photo.heic"), BACK_Q).unwrap_err();
+        assert!(e.contains("cannot write HEIC"), "{e}");
+        assert!(e.contains("photo (edit).png"), "{e}");
+        assert!(png.exists(), "the PNG is kept");
+        // a PNG that does not decode is never deleted: nothing was written
+        std::fs::write(&png, b"not a png").unwrap();
+        assert!(back_from_png(&png, &src, BACK_Q).is_err());
+        assert!(
+            png.exists(),
+            "the PNG is kept when the write never happened"
+        );
+        assert!(!d.join("photo (edit).jpg").exists());
+        crate::testutil::remove_tree(&d);
     }
 }

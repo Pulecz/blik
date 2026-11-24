@@ -968,7 +968,9 @@
 ##   original instead, lists it right after the original and shows it; an annotation (satty,
 ##   swappy) then never touches the original. `copy = "png"` makes the copy `<name> (edit).png`
 ##   (decoded upright, EXIF and ICC kept) for a program that saves PNG only, as satty does: on a
-##   JPEG's `.jpg` copy satty refuses the save. Uncomment what you use:
+##   JPEG's `.jpg` copy satty refuses the save. When the program closes, a saved PNG goes back to
+##   the original's format (`<name> (edit).jpg`; JPEG at [edit] jpeg_fallback_quality, WebP / AVIF
+##   at [batch]'s quality) and the PNG is deleted; an unsaved one is deleted. Uncomment what you use:
 # [open_with]
 ##   satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = "png" }
 ##   swappy = { command = ["swappy", "-f", "{path}", "-o", "{path}"], copy = true }

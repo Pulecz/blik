@@ -797,7 +797,9 @@ def run(rig, kb):
         # ---- T-356 (D-354): `copy = "png"` on a JPEG (the shipped satty example's form): e makes
         # `1 (edit).png` on a worker, upright (the JPEG is stored 600 x 400 with EXIF orientation 6), lists it
         # right after 1.jpg and shows it; the stand-in saves a square PNG over it (a FIFO, no sleep), blik
-        # shows the save, the JPEG's bytes stay as they were ----
+        # shows the save, the JPEG's bytes stay as they were. T-362 (D-356): when the stand-in exits, the
+        # save goes back as `1 (edit).jpg` in the PNG's place and the PNG is deleted; on 2.jpg the stand-in
+        # exits without a save and `2 (edit).png` is deleted and leaves the list ----
         ow = SCRATCH / "rig" / "openwithpng"
         if ow.exists():
             rig.scratch_rmtree(ow)
@@ -812,9 +814,11 @@ def run(rig, kb):
         fifo = ow / "save-now"
         os.mkfifo(fifo)
         standin = ow / "standin.sh"
-        standin.write_text(f'#!/bin/sh\n# the stand-in PNG-only editor: waits for the test, then saves over its file\n'
+        standin.write_text(f'#!/bin/sh\n# the stand-in PNG-only editor: "save" saves over its file and waits for\n'
+                           f'# the next line to exit; any other line exits without a save\n'
                            f'case "$1" in *.png) ;; *) echo "standin: only png" >&2; exit 1 ;; esac\n'
-                           f'read _ < "{fifo}"\ncp "{saved}" "$1"\n')
+                           f'read cmd < "{fifo}"\n'
+                           f'if [ "$cmd" = save ]; then cp "{saved}" "$1"; read _ < "{fifo}"; fi\n')
         sock = rt / "chrome-openwithpng.sock"
         text = ('[ui]\nchrome = "minimal"\n[open_with]\n'
                 f'standin = {{ command = ["sh", "{standin}", "{{path}}"], copy = "png" }}\n')
@@ -842,6 +846,35 @@ def run(rig, kb):
             check(f"the stand-in's PNG save is shown ({reloaded}), the JPEG's bytes unchanged ({same})",
                   bool(reloaded) and same,
                   str([ln for ln in b.out[n1:] if not ln.startswith(("blik: frame ", "blik: why"))][:8]))
+            n2 = len(b.out)
+            with open(fifo, "w") as f:  # the stand-in exits
+                f.write("close\n")
+            back = wait_for(lambda: "blik: open_with back 1 (edit).jpg" in b.out[n2:], 10)
+            jpg = ow / "pics" / "1 (edit).jpg"
+            head = jpg.read_bytes()[:2] if jpg.exists() else b""
+            jsize = Image.open(jpg).size if jpg.exists() else None
+            listed = wait_for(lambda: str(ipc.get("path")).endswith("/1 (edit).jpg"), 5)
+            pos, count = ipc.get("playlist-pos"), ipc.get("playlist-count")
+            same = hashlib.sha256((ow / "pics" / "1.jpg").read_bytes()).hexdigest() == jpeg_sum
+            check(f"at the stand-in's exit the save goes back as 1 (edit).jpg {jsize}, in the PNG's place "
+                  f"(at {pos} of {count}), the PNG deleted, the JPEG unchanged ({same})",
+                  bool(back and listed) and head == b"\xff\xd8" and jsize == (300, 300) and pos == 1
+                  and count == 3 and not copy.exists() and same,
+                  f"{head} {jsize} {pos} {count} {copy.exists()} {b.out[n2:][-4:]}")
+            ipc_cmd(ipc, "set_property", "playlist-pos", 2)
+            wait_for(lambda: str(ipc.get("path")).endswith("/2.jpg"), 5)
+            copy2 = ow / "pics" / "2 (edit).png"
+            n3 = len(b.out)
+            key("e", focus)
+            made2 = wait_for(lambda: "blik: open_with png copy 2 (edit).png" in b.out[n3:], 10)
+            with open(fifo, "w") as f:  # the stand-in exits without a save
+                f.write("quit\n")
+            removed = wait_for(lambda: "blik: open_with png removed 2 (edit).png" in b.out[n3:], 10)
+            count = wait_for(lambda: ipc.get("playlist-count") == 3, 5)
+            check("the stand-in exits without a save: 2 (edit).png is deleted and leaves the list, no jpg written",
+                  bool(made2 and removed and count) and not copy2.exists()
+                  and not (ow / "pics" / "2 (edit).jpg").exists(),
+                  f"{copy2.exists()} {ipc.get('playlist-count')} {b.out[n3:][-4:]}")
         finally:
             try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
                 fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)

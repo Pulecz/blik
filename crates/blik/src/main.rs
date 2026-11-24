@@ -955,6 +955,9 @@ struct App {
     /// A `copy = "png"` edit copy being written on its worker (T-356, D-354); the program starts
     /// when it is there.
     png_copy: Option<PngCopyRun>,
+    /// PNG edits whose program is still open, or whose way back to the original's format runs
+    /// (T-362, D-356).
+    png_backs: Vec<PngBack>,
     /// `[ui] chrome` for this session (T-062, D-124); View > Chrome switches it.
     chrome: blik_core::chrome::Chrome,
     /// F10: the menu bar floating over the picture where it is not shown already.
@@ -1076,6 +1079,25 @@ struct PngCopyRun {
     rx: std::sync::mpsc::Receiver<Result<PathBuf, String>>,
     entry: blik_core::open_with::Entry,
     original: ItemId,
+    /// The original's path, for the way back at the program's exit (T-362).
+    original_path: PathBuf,
+}
+
+/// A `copy = "png"` edit handed to its program (T-362, D-356): at the program's exit a saved PNG goes
+/// back to the original's format on a worker, an unsaved one is deleted.
+struct PngBack {
+    /// Hears once when the program has exited.
+    exit: std::sync::mpsc::Receiver<()>,
+    /// The entry's name, for the alerts.
+    name: String,
+    png: PathBuf,
+    /// The PNG's list item.
+    png_id: ItemId,
+    original: PathBuf,
+    /// The PNG's mtime as blik wrote it: another at the exit means the program saved.
+    written: Option<std::time::SystemTime>,
+    /// The way back's worker, once the program exited after a save.
+    job: Option<std::sync::mpsc::Receiver<Result<blik_core::open_with::Back, String>>>,
 }
 
 /// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
@@ -1532,6 +1554,7 @@ impl App {
             open_menu: None,
             watch: None,
             png_copy: None,
+            png_backs: Vec::new(),
             clipboard_image,
             clipboard_text,
             clipboard_rx: None,
@@ -6428,6 +6451,7 @@ impl App {
             EditCopy::Png => {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let ctx = ctx.clone();
+                let original_path = path.clone();
                 std::thread::spawn(move || {
                     let made = blik_core::open_with::png_copy_for_edit(&path);
                     blik_core::besteffort::send(&tx, made);
@@ -6441,12 +6465,13 @@ impl App {
                     rx,
                     entry: entry.clone(),
                     original: cur_id,
+                    original_path,
                 });
                 return;
             }
             EditCopy::Off => (cur_id, path),
         };
-        self.hand_to(entry, id, target);
+        self.hand_to(entry, id, target, None);
     }
 
     /// The PNG copy's worker is done (T-356): the copy joins the list right after its original and
@@ -6477,21 +6502,39 @@ impl App {
                     let name = copy.file_name().unwrap_or_default().to_string_lossy();
                     println!("blik: open_with png copy {name}");
                 }
-                self.hand_to(&run.entry, id, copy);
+                self.hand_to(&run.entry, id, copy, Some(run.original_path));
             }
             Err(e) => self.alert(format!("{}: no PNG copy: {e}", run.entry.name)),
         }
     }
 
-    /// Start `entry` on `target` (list item `id`) and watch the file for a save.
-    fn hand_to(&mut self, entry: &blik_core::open_with::Entry, id: ItemId, target: PathBuf) {
+    /// Start `entry` on `target` (list item `id`) and watch the file for a save. `back`: the
+    /// original of a `copy = "png"` edit, which the edit goes back to at the program's exit (T-362).
+    fn hand_to(
+        &mut self,
+        entry: &blik_core::open_with::Entry,
+        id: ItemId,
+        target: PathBuf,
+        back: Option<PathBuf>,
+    ) {
         match blik_core::open_with::spawn(&entry.argv_for(&target)) {
-            Ok(()) => {
+            Ok(exit) => {
                 let name = target.file_name().unwrap_or_default().to_string_lossy();
                 self.status = Some(format!(
                     "opened {name} in {} - blik reloads it when it is saved",
                     entry.name
                 ));
+                if let Some(original) = back {
+                    self.png_backs.push(PngBack {
+                        exit,
+                        name: entry.name.clone(),
+                        png: target.clone(),
+                        png_id: id,
+                        original,
+                        written: mtime_of(&target),
+                        job: None,
+                    });
+                }
                 self.watch = Some(Watch {
                     id,
                     mtime: mtime_of(&target),
@@ -6500,6 +6543,129 @@ impl App {
                 });
             }
             Err(e) => self.alert(format!("{}: {e}", entry.name)),
+        }
+    }
+
+    /// The PNG edits' programs (T-362, D-356): at a program's exit a saved PNG goes back to the
+    /// original's format on a worker, then takes the PNG's place in the list; an unsaved PNG is
+    /// deleted and leaves the list. A PNG already gone (moved or deleted by hand) is left alone.
+    /// Keeps a 500 ms repaint tick while a program is open.
+    fn poll_png_backs(&mut self, ctx: &egui::Context) {
+        if self.png_backs.is_empty() {
+            return;
+        }
+        let mut i = 0;
+        while i < self.png_backs.len() {
+            let b = &mut self.png_backs[i];
+            if let Some(job) = &b.job {
+                let res = match job.try_recv() {
+                    Ok(res) => res,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        i += 1;
+                        continue;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        Err("the worker stopped without an answer".to_string())
+                    }
+                };
+                let b = self.png_backs.remove(i);
+                self.png_back_done(&b, res);
+                continue;
+            }
+            match b.exit.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Ok(()) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+            }
+            if !b.png.exists() {
+                self.png_backs.remove(i);
+                continue;
+            }
+            if mtime_of(&b.png) != b.written {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let (png, original) = (b.png.clone(), b.original.clone());
+                let q = blik_core::open_with::BackQuality {
+                    jpeg: self.jpeg_fallback_quality,
+                    webp: self.batch_cfg.webp_quality,
+                    avif: self.batch_cfg.avif_quality,
+                    avif_speed: self.batch_cfg.avif_speed,
+                };
+                let wake = ctx.clone();
+                std::thread::spawn(move || {
+                    let res = blik_core::open_with::back_from_png(&png, &original, q);
+                    blik_core::besteffort::send(&tx, res);
+                    wake.request_repaint();
+                });
+                b.job = Some(rx);
+                i += 1;
+                continue;
+            }
+            // closed without a save: the copy goes, blik can make it again from the original
+            let b = self.png_backs.remove(i);
+            let name = b.png.file_name().unwrap_or_default().to_string_lossy();
+            match std::fs::remove_file(&b.png) {
+                Ok(()) => {
+                    self.list_swap_file(b.png_id, None);
+                    if self.verbose {
+                        println!("blik: open_with png removed {name}");
+                    }
+                    self.status =
+                        Some(format!("{}: closed without a save, {name} deleted", b.name));
+                }
+                Err(e) => self.alert(format!("{}: {name} not deleted: {e}", b.name)),
+            }
+        }
+        if self.png_backs.iter().any(|b| b.job.is_none()) {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    /// A way back's worker answered (T-362).
+    fn png_back_done(&mut self, b: &PngBack, res: Result<blik_core::open_with::Back, String>) {
+        use blik_core::open_with::Back;
+        match res {
+            Ok(Back::Written(new)) => {
+                let name = new
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                self.list_swap_file(b.png_id, Some(new));
+                if self.verbose {
+                    println!("blik: open_with back {name}");
+                }
+                let png = b.png.file_name().unwrap_or_default().to_string_lossy();
+                self.status = Some(format!("{}: {name} written, {png} deleted", b.name));
+            }
+            Ok(Back::Kept) => {}
+            Err(e) => self.alert(format!("{}: {e}", b.name)),
+        }
+    }
+
+    /// List item `id` (a file blik made) goes; `new` takes its place when given, and is shown when
+    /// `id` was (T-362).
+    fn list_swap_file(&mut self, id: ItemId, new: Option<PathBuf>) {
+        let Some(at) = self.playlist.index_of(id) else {
+            return;
+        };
+        let shown = self.playlist.current_id() == Some(id);
+        self.playlist.remove(at);
+        self.prefetch.forget(id);
+        self.thumbs.forget(id);
+        self.grid_tex.remove(&id);
+        if let Some(new) = new {
+            if shown {
+                self.playlist.insert_new(at, Source::File(new));
+            } else {
+                self.playlist.insert_fresh(at, Source::File(new));
+            }
+        }
+        if shown {
+            self.on_current_changed();
+        } else {
+            self.refocus();
         }
     }
 
@@ -7277,6 +7443,7 @@ impl App {
         self.poll_save();
         self.poll_export();
         self.poll_png_copy();
+        self.poll_png_backs(&ctx);
         #[cfg(feature = "video")]
         self.poll_video_tool();
         self.poll_bulk();

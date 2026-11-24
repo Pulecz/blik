@@ -242,7 +242,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   it with another program and e with your first `[open_with]` entry; blik reloads it when
   that program saves; an entry with `copy = true`, as the shipped swappy example, edits
   `<name> (edit).<ext>` beside the original and leaves the original alone, and `copy = "png"`,
-  as the shipped satty example, edits `<name> (edit).png`, since satty saves PNG only): arrows /
+  as the shipped satty example, edits `<name> (edit).png`, since satty saves PNG only; when
+  the program closes, a saved edit comes back as `<name> (edit).jpg` (the original's format)
+  and the PNG is deleted, an unsaved PNG is deleted): arrows /
   hjkl /
   space / backspace navigate (held keys repeat), home / end (g / G) first / last, = / - or
   scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle
