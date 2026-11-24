@@ -7282,13 +7282,13 @@ def clipback_part(rig, kb):
     finally:
         b.stop()
     # T-372 (D-364): a count stopped while playing is anchored again by the next op's exact seek, so the steps
-    # after a pause are kept. Played at 4x under framedrop=vo the cores drop frames (96 frames a second against
-    # the rig's refresh), which stops the counts: the precondition, checked on its own. On 0.6.123 the pause
-    # left them stopped and no step after it was kept.
-    cfg_vo = str(config("clipback-vo", f'\n[video]\nat_end = "stay"\nclip_framedrop = "vo"\n'
-                                       f'clip_back_frames_mib = {budget_mib}\n'))
+    # after a pause are kept. The trigger: a screen shown plays, and at 4x every wrap of the whole-clip loop
+    # (an exact seek to frame 0, then play) renders frame 1 while blik's `time-pos` still names 0 (testpc,
+    # 2026-11-24: tile 2 at 3 of 3 wraps, tile 1 at 1 of 3, 0.6.123 and the fix alike). On 0.6.123 the pause
+    # left that count stopped and no step after it was kept.
+    cfg_vo = str(config("clipback-4x", f'\n[video]\nat_end = "stay"\nclip_back_frames_mib = {budget_mib}\n'))
     b = Proc([str(BLIK), "--verbose", "--config", cfg_vo, "--clip-screens", str(screens),
-              f"--input-ipc-server={folder / 'clipback-vo.sock'}"], env)
+              f"--input-ipc-server={folder / 'clipback-4x.sock'}"], env)
     try:
         wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 2 and len(tile_rects(b)[2]) == 2, 20)
         op_done(b, 0, "show", 20)
@@ -7296,17 +7296,24 @@ def clipback_part(rig, kb):
             n0, _ = tap(b, "shift+bracketright")
             wait_for(lambda n0=n0: any(x.startswith("blik: clip transport speed") for x in b.out[n0:]), 3)
         fast = b.lines("blik: clip transport speed")[-1:]
-        n_play, _ = tap(b, "space")
-        pl3 = op_done(b, n_play, "play")
-        on96 = wait_for(lambda: all(v is not None and v >= 96 for v in bands(b)), 5)
+        n_fast = len(b.out)
+
+        def stopped_after_wrap():
+            wrapped = False
+            for x in b.out[n_fast:]:
+                wrapped = wrapped or x.startswith("blik: clip transport loop: spread")
+                if wrapped and " frame count stopped " in x:
+                    return True
+            return False
+        wait_for(stopped_after_wrap, 9)
         n0, _ = tap(b, "space")
         p3 = op_done(b, n0, "pause")
-        stops = [x for x in b.out[n_play:n0] if " frame count stopped " in x]
-        print(f"NOTE  clipback: T-372 4x story: play {pl3}, bands >= 96 {on96} (last {bands(b)}), pause {p3}, "
-              f"lines {[x for x in b.out[n_play:] if 'clip ' in x][-12:]}", flush=True)
-        check("clipback: playing at 4x under framedrop=vo stops a tile's frame count (the case below needs one)",
-              fast == ["blik: clip transport speed 4.000"] and len(stops) >= 1 and p3 is not None,
-              (fast, stops[-2:], p3))
+        stops = [x for x in b.out[n_fast:n0] if " frame count stopped " in x]
+        print(f"NOTE  clipback: T-372 4x: {len(b.lines('blik: clip transport loop: spread'))} wraps, "
+              f"{len(stops)} count stops before the pause {p3}", flush=True)
+        check("clipback: a screen played at 4x wraps its loop and a tile's frame count stops there (the case "
+              "below needs one)", fast == ["blik: clip transport speed 4.000"] and len(stops) >= 1
+              and p3 is not None, (fast, stops[-2:], p3, [x for x in b.out[n_fast:] if "clip " in x][-8:]))
         miss_f = miss_r = "not run: no pause line or no count stopped"
         at = p3[1] if p3 else None
         if p3 and stops:
