@@ -353,7 +353,7 @@ def route_a(rig, kb, env):
           dark == (32, 32, 36) and black == (0, 0, 0))
     r.said("shift+semicolon", r"^blik: palette opens in viewer")
     got = r.typed("compare")
-    check(f"A7 'compare': compare on / off first ({got})", bool(got) and got[3] == "compare" and int(got[1]) == 7)
+    check(f"A7 'compare': compare on / off first ({got})", bool(got) and got[3] == "compare" and int(got[1]) == 10)  # T-331 added a, shift+a, ctrl+tab
     r.key("Down")
     ok = r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")
     check("A7 Down, Enter: compare_swap's reason on the plate", bool(ok), r.b.out[-3:])
@@ -565,7 +565,7 @@ def route_a_new(rig, kb, env, d, pics, groups):
           all(x in err for x in want) and "blik: config refused, 2 error(s) shown" in out and code == 2,
           f"exit {code} {err[-3:]}")
     # step 16: a config of one's own, read by --selftest-decode (here a scratch one, clean, then not)
-    own = SCRATCH / "rig" / "a16-config"
+    own = d / "a16-config"  # under route A's folder, cleared at each start
     (own / "blik").mkdir(parents=True)
     (own / "blik" / "config.toml").write_text(MINIMAL)
     e16 = dict(env, XDG_CONFIG_HOME=str(own))
