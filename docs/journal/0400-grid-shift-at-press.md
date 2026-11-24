@@ -60,6 +60,10 @@ chrome-test's FAIL detail shows that line.
   `sh scripts/fleet-installed-test.sh "$PWD/target/release/blik" testpc "chrome"`, looped by a
   scratch script: 10 of 10 runs PASS, 114 of 114 checks each, the shift+click check PASS in all
   ten (2026-11-24 12:34 - 12:44, about 1 minute a run). Before the fix: 2 FAILs in about 10.
-- The cause is assumed, not pinned: those ten runs printed blik's click line only on a FAIL. The
-  next batch of chrome runs (T-356's, journal 0401) prints it on every run as a `NOTE  T-360` line,
-  so a PASS shows whether shift was already up at the release.
+- The cause is assumed, not pinned: those ten runs printed blik's click line only on a FAIL. Eight
+  more runs printed it as a lowercase `note:`, which the fleet's output does not pass on
+  (suite-lanes.py shows `NOTE ` lines only; fixed in b541840). The three runs on 0.6.122's package
+  printed `NOTE  T-360 ['blik: grid click shift at press true at release true']`, all three: shift
+  was still down at the release, so the race did not come up in them. If a later run prints `at
+  press true at release false` the assumed cause is seen; `at press false` would break it (the
+  ledger above).

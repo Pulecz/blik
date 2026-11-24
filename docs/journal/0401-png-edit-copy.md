@@ -74,8 +74,11 @@ Mistakes in the setting fail loudly, never quietly onto the original:
 
 ## How to verify
 - `just test`: the open_with, fileops and config tests named above.
-- chrome-test's T-356 case: on testpc with the batch of journal 0400's note runs, and in the
-  release's `just installed-test`. RESULT.
+- chrome-test's T-356 case on testpc: 8 of 8 runs with the dev binary (2026-11-24 12:48 - 12:56),
+  then 3 of 3 on 0.6.122's package binary (installed-test and two chrome runs), 116/116 checks
+  each: `PASS e with copy = "png" on a JPEG makes 1 (edit).png, upright (400, 600), shown next to
+  1.jpg` and `PASS the stand-in's PNG save is shown, the JPEG's bytes unchanged (True)`.
+- Route H166 on the package binary: 3/3 alone, 140/140 with every route (`ROUTES=all`).
 - The owner's h166-satty.sh: satty on a JPEG, the drawing saved and shown, the JPEG unchanged.
 - `ROUTES=h166 BLIK=... python -I scripts/route-replay.py`: route H166 starts blik with h166-satty.sh's
   exact command line from its run folder, the shipped satty argv on a stand-in that refuses any
