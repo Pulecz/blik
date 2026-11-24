@@ -11,7 +11,7 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104, 2026-11-14)
+## What has been checked (0.6.104, 2026-11-14; 0.6.123, 2026-11-24)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
@@ -28,8 +28,12 @@ section 34.
 - Fuzzing: 26 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the
   decoders, each run 15 minutes with libFuzzer's value profile and no crash left open. 25 of
   them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did
-  not, so its clean run proves less (journal 0357). The runs found T-298, T-299 and T-316,
-  each fixed.
+  not (journal 0357), and found it in 40 minutes of an hour's run, whose real twin ran 79.7M
+  inputs with no crash (auditer, 2026-11-24). The runs found T-298, T-299 and T-316, each
+  fixed.
+- An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree,
+  and a model's review of 0.6.100 .. 0.6.104. The one shipped advisory, rustix's
+  RUSTSEC-2026-0486, is fixed for 0.6.124; the review's findings are open below.
 
 ## Limits
 - The code was written by language models (the README's first block). These checks give the
@@ -46,6 +50,12 @@ section 34.
   fuzzing is what covers their internals.
 - The ceiling counts the output picture, not a decoder's working memory, so a decoder can
   use more for a while.
+- Open from the 2026-11-24 review, each a TASKS row before 1.0: a HEIF grid's tiles and a RAW
+  file's embedded preview are not yet held to the ceiling (T-373, T-376); an SVG's embedded
+  picture is checked by one parser and decoded by another (T-377); `--http-header-fields`
+  follow a redirect to another host (T-374).
+- chrono, unmaintained (RUSTSEC-2026-0543), comes in through `trash`; it stays until `trash`
+  drops it (T-380).
 - Not fuzzed: videos (libmpv), the WASM plugins' host calls, the http client's handling of a
   server's reply (only the URL text is), and the GUI's input.
 

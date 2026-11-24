@@ -477,6 +477,9 @@ journal 0404); alt+enter's fill holds view tiles too (T-363, journal 0403); open
 NAS (T-067 part 4, D-357, B-87, journal 0405: blik loses the most there, T-371) = 0.6.123 TAGGED
 (H-167; clipback's empty ring in testpc's full video suite is T-372). DESIGN 40 the tiles by mouse
 (D-358 .. D-363) for 0.6.124.
+auditer's floor, image_svg's hour and its review of 0.6.100 .. 0.6.104 answered (71 ids in
+../auditer/image_viewer_organizator_request.md): rustix 1.1.6 (RUSTSEC-2026-0486), T-317 and T-295 done, the
+review's findings T-373 .. T-379 and chrono's T-380 open; T-107 waits on them and auditer's T-100.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
