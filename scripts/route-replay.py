@@ -522,9 +522,10 @@ def route_a_new(rig, kb, env, d, pics, groups):
     w = watch_folder(d)
     cfg = SCRATCH / "a13.toml"
     cfg.write_text(MINIMAL)
-    b = Blik(env, "--grid", "--config", str(cfg), str(w / "c.jpg"))
+    # h164's exact start: the relative watch/c.jpg from the run folder (T-361 hid behind an absolute path, D-353)
+    b = Blik(env, "--grid", "--config", str(cfg), "watch/c.jpg", cwd=d)
     ready = wait_for(lambda: "blik: watch ready 1 folder" in b.out, 15)
-    check("A13 blik in the grid on c: the folder watched", bool(ready), b.out[-3:])
+    check("A13 blik in the grid on watch/c.jpg (relative): the folder watched", bool(ready), b.out[-3:])
     n0 = len(b.out)
     shutil.copyfile(d / "b.jpg", w / "b.jpg")
     got = wait_for(lambda: next((m.groups() for ln in b.out[n0:] if (m := JOINED_RE.match(ln))), None), 10)

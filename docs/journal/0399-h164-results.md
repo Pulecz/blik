@@ -3,7 +3,7 @@
 - **Date:** 2026-11-24
 - **Commits:** (this) (the results and the rule), then T-361's fix and 0.6.121 (below as
   they come)
-- **Tier:** 1 (owner-test results, a rule)
+- **Tier:** 1 (owner-test results, a rule); 2 (T-361's fix, below)
 - **Decisions:** D-353 (owner tests as short scripts, one per feature), D-096, D-341 R13
 - **Done when:** every h164 CHECK FAIL has its cause from blik's own lines (a misread or a
   row); the redo of the failed steps runs on 0.6.121 as short scripts and passes; 0.6.121
@@ -13,14 +13,13 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-The owner ran h164 on the installed 0.6.120: sixteen steps, fifteen of them in a window.
-The script was started five times: three starts stopped after step 1's marks failed on a
+The owner ran h164 on the installed 0.6.120: sixteen steps, fifteen of them in a window. The
+script was started five times: three starts stopped after step 1's marks failed on a
 misread, one after step 5, and the fifth ran all sixteen, where steps 7, 10, 13 and 14
-printed CHECK FAIL. The owner: "16 steps in one h task.... that was
-exhausting", "let's never do this again!", sixteen short scripts "would be pain as well for
-this huge batch but still better than one huge script". Each failed step was read from
-blik's own `--verbose` lines in that run's folder (~/tmp/blik_test/h164/run-5/stepN.out;
-synthetic pictures only).
+printed CHECK FAIL. The owner: "16 steps in one h task.... that was exhausting", "let's
+never do this again!", sixteen short scripts "would be pain as well for this huge batch but
+still better than one huge script". Each failed step was read from blik's own `--verbose`
+lines in that run's folder (~/tmp/blik_test/h164/run-5/stepN.out; synthetic pictures only).
 
 ## Each failed step
 - **Step 7, the palette's faint row: a misread.** The step said to type `compare`, press
@@ -53,6 +52,24 @@ synthetic pictures only).
 Steps 1-6, 8, 9, 11, 12, 15 and 16 passed, with every answer y except satty on the first run
 (y on the rerun). The owner's own config starts 0.6.120 with 0 errors and 0 dropped keys.
 
+## The fix (T-361)
+The list keeps the paths as they were written, so a title, a status line and the socket's
+`path` read as before. What changes is the watch's side: before a batch reaches the list,
+each of its paths is written the list's way (`Change::respell` in blik-core's watch.rs).
+blik first gathers how the list writes its folders (`Spelling::of`): each listed file's
+folder, as written, keyed by its absolute form. `std::path::absolute` builds that form from
+the words alone, without reading the disk, so a symlinked folder stays itself. A bare
+`c.jpg` has an empty folder, which is the current one. A path from the watch then takes the
+spelling of its nearest folder the list writes otherwise: `~/.../watch/a.jpg` becomes
+`watch/a.jpg`, and a file in a new subfolder becomes `watch/sub/d.jpg`. A list of absolute
+paths gathers nothing, so it costs nothing. The overflow's rescan, which compares the folder
+with the list after the kernel dropped events, writes its paths the same way. The filter's
+hidden pictures count as listed.
+
+Respelling the watch's paths was chosen over making the list's paths absolute at the start.
+That would have changed what the socket's `path` and every status line say for each relative
+start, all to fix a lookup.
+
 ## The rule: one short script per feature (D-353)
 From the next owner test on, a release's features each get their own `hNN-<feature>.sh`:
 - one blik start, at most 8 numbered actions, one key or one click per line;
@@ -73,5 +90,12 @@ From the next owner test on, a release's features each get their own `hNN-<featu
   absolute form.
 
 ## How to verify
+- `just test`: `a_list_written_relative_follows_the_watch_s_absolute_paths` shows 0.6.120's
+  signature (joined 1, left 0) without the respell and the leave with it;
+  `a_spelling_keeps_dot_bare_and_subfolder_forms_and_skips_absolute_lists` covers `./w`, a
+  bare name, a subfolder and an absolute list. 749 passed, test-minimal 607, both clippy
+  runs and fmt-check clean, the unsafe inventory unchanged at 277 sites.
+- chrome-test's watch case and route-replay's A13 now start blik as h164 did, on the
+  relative `watch/c.png` / `watch/c.jpg` from the folder above.
 - `grep -E 'blik: (palette runs|compare|recompress|watch|alert)'
   ~/tmp/blik_test/h164/run-5/step{7,10,13,14}.out` shows the lines quoted above.

@@ -139,6 +139,63 @@ impl Change {
         self.vanished.retain(|p| !exists(p));
         self.appeared.retain(|p| exists(p));
     }
+
+    /// Every path written the list's way (T-361): the watch names absolute paths, a list started
+    /// on `watch/c.jpg` holds `watch/a.jpg`, and the list, the filter and the rescan look paths up
+    /// by their exact spelling.
+    pub fn respell(&mut self, spelling: &Spelling) {
+        if spelling.0.is_empty() {
+            return;
+        }
+        for p in self.appeared.iter_mut().chain(self.vanished.iter_mut()) {
+            *p = spelling.spell(p);
+        }
+        for (from, to) in &mut self.renamed {
+            *from = spelling.spell(from);
+            *to = spelling.spell(to);
+        }
+    }
+}
+
+/// The list's own spelling of its folders, keyed by their absolute form (T-361). Only folders
+/// written otherwise are kept, so a list of absolute paths has none and costs nothing.
+#[derive(Debug, Default)]
+pub struct Spelling(HashMap<PathBuf, PathBuf>);
+
+impl Spelling {
+    /// From the list's paths: each parent folder as written. `std::path::absolute` works on the
+    /// words alone (no disk read, a symlink stays a symlink); a bare `c.jpg`'s folder is the cwd.
+    pub fn of<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Self {
+        let dirs: HashSet<&Path> = paths.into_iter().filter_map(Path::parent).collect();
+        let mut map = HashMap::new();
+        for d in dirs {
+            let abs = if d.as_os_str().is_empty() {
+                std::env::current_dir()
+            } else {
+                std::path::absolute(d)
+            };
+            if let Ok(abs) = abs {
+                if abs != d {
+                    map.insert(abs, d.to_path_buf());
+                }
+            }
+        }
+        Self(map)
+    }
+
+    /// `p` the list's way: its nearest folder the list writes otherwise, with the rest after it;
+    /// a path under no such folder stays as it is.
+    pub fn spell(&self, p: &Path) -> PathBuf {
+        for a in p.ancestors() {
+            if let Some(d) = self.0.get(a) {
+                return match p.strip_prefix(a) {
+                    Ok(rest) if !rest.as_os_str().is_empty() => d.join(rest),
+                    _ => d.clone(),
+                };
+            }
+        }
+        p.to_path_buf()
+    }
 }
 
 /// A watch on a folder; dropping it stops the thread.
@@ -953,6 +1010,65 @@ mod tests {
         };
         apply(&mut raw, &c, SortKey::Natural, false, true);
         assert_eq!(names(&raw), ["a.jpg"]);
+    }
+
+    #[test]
+    fn a_list_written_relative_follows_the_watch_s_absolute_paths() {
+        // T-361, h164 step 13: `blik --grid watch/c.jpg` lists watch/a.jpg; the watch names the
+        // same file /cwd/watch/a.jpg, and the lookup by spelling never met it
+        let rel = Path::new("watch");
+        let abs = std::env::current_dir().unwrap().join(rel);
+        let batch = Change {
+            vanished: vec![abs.join("a.jpg")],
+            appeared: vec![abs.join("b.jpg")],
+            ..Change::default()
+        };
+        let mut raw = list_of(rel, &["a.jpg", "c.jpg", "e.jpg"]);
+        let done = apply(&mut raw, &batch, SortKey::Natural, false, true);
+        assert!(done.left.is_empty(), "0.6.120's signature: joined 1 left 0");
+        assert_eq!(done.joined.len(), 1);
+        let mut list = list_of(rel, &["a.jpg", "c.jpg", "e.jpg"]);
+        let mut c = batch.clone();
+        let paths: Vec<PathBuf> = list
+            .items()
+            .iter()
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        c.respell(&Spelling::of(paths.iter().map(PathBuf::as_path)));
+        assert_eq!(
+            c.appeared,
+            vec![rel.join("b.jpg")],
+            "written the list's way"
+        );
+        let done = apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(done.left.len(), 1);
+        let spelled: Vec<_> = list
+            .items()
+            .iter()
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        assert_eq!(spelled, ["b.jpg", "c.jpg", "e.jpg"].map(|n| rel.join(n)));
+    }
+
+    #[test]
+    fn a_spelling_keeps_dot_bare_and_subfolder_forms_and_skips_absolute_lists() {
+        let cwd = std::env::current_dir().unwrap();
+        let s = Spelling::of([Path::new("./w/c.jpg"), Path::new("x.jpg")]);
+        assert_eq!(s.spell(&cwd.join("w/b.jpg")), PathBuf::from("./w/b.jpg"));
+        assert_eq!(
+            s.spell(&cwd.join("w/sub/d.jpg")),
+            PathBuf::from("./w/sub/d.jpg")
+        );
+        assert_eq!(s.spell(&cwd.join("y.jpg")), PathBuf::from("y.jpg"));
+        assert_eq!(
+            s.spell(Path::new("/elsewhere/z.jpg")),
+            PathBuf::from("/elsewhere/z.jpg")
+        );
+        let none = Spelling::of([Path::new("/p/a.jpg")]);
+        assert!(
+            none.0.is_empty(),
+            "an absolute list keeps nothing to respell"
+        );
     }
 
     #[test]

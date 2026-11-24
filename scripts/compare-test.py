@@ -77,10 +77,10 @@ def make_pictures(d):
 class Blik:
     """The blik under test: stdout / stderr lines collected in threads."""
 
-    def __init__(self, env, *args):
+    def __init__(self, env, *args, cwd=None):
         self.out, self.err = [], []
         self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, stdout=subprocess.PIPE,
-                                     stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                     stderr=subprocess.PIPE, text=True, start_new_session=True, cwd=cwd)
         launch_ledger.started(self.proc.pid, "blik")
         for stream, sink in ((self.proc.stdout, self.out), (self.proc.stderr, self.err)):
             threading.Thread(target=self._pump, args=(stream, sink), daemon=True).start()

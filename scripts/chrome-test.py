@@ -241,8 +241,8 @@ def run(rig, kb):
         f.write_text(text)
         return str(f)
 
-    def start(env, *args):
-        b = Blik(env, *args)
+    def start(env, *args, cwd=None):
+        b = Blik(env, *args, cwd=cwd)
         started.append(b)
         return b
 
@@ -1171,7 +1171,10 @@ def run(rig, kb):
         joined_re = re.compile(r"blik: watch joined (\d+) left (\d+) renamed \d+ held \d+ hidden left \d+ "
                                r"\(list (\d+)\) unix_ms=(\d+)$")
         cells_re = re.compile(r"blik: grid settled, cell \d+ px, tier \d+, (\d+) cells on screen")
-        b = start(env, "--grid", "--config", config("watch", '[ui]\nchrome = "minimal"\n'), str(wd / "c.png"))
+        # started on a relative path, as h164's step 13 did (T-361: the list's watch/a.png never met the
+        # watch's absolute name, so a deleted file stayed listed on 0.6.118 .. 0.6.120)
+        b = start(env, "--grid", "--config", config("watch", '[ui]\nchrome = "minimal"\n'), "watch/c.png",
+                  cwd=wd.parent)
         ready = wait_for(lambda: "blik: watch ready 1 folder" in b.out, 15)
         three = wait_for(lambda: any((m := cells_re.match(line)) and m.group(1) == "3" for line in b.out), 15)
         check("a folder's list is watched (`blik: watch ready 1 folder`), its grid of 3 settled",
@@ -1192,7 +1195,8 @@ def run(rig, kb):
         got = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := joined_re.match(line))), None), 10)
         three = wait_for(lambda: any((m := cells_re.match(line)) and m.group(1) == "3" for line in b.out[n1:]), 10)
         shows = [line for line in b.out[n1:] if line.startswith("blik: showing ")]
-        check("a file deleted by another program leaves the list and the grid, the shown c.png stays",
+        check("a file deleted by another program leaves the list and the grid (blik started on watch/c.png, "
+              "a relative path, T-361), the shown c.png stays",
               bool(got) and got[:3] == ("0", "1", "3") and bool(three) and all("/c.png (" in line for line in shows),
               f"{got} {three} {shows}")
         stop(b, started)

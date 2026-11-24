@@ -127,6 +127,8 @@ impl App {
         if change.is_empty() {
             return;
         }
+        // the watch's absolute paths written as the list writes them (T-361)
+        change.respell(&self.list_spelling());
         let root_gone = change.root_gone;
         self.take_change(&change, filtered);
         if root_gone {
@@ -138,10 +140,26 @@ impl App {
         }
     }
 
+    /// How the list (and the filter's hidden pictures) write their folders (T-361).
+    fn list_spelling(&self) -> watch::Spelling {
+        let hidden = self.list_filter.aside_paths();
+        watch::Spelling::of(
+            self.playlist
+                .items()
+                .iter()
+                .filter_map(|it| it.source.path())
+                .chain(hidden.iter().map(PathBuf::as_path)),
+        )
+    }
+
     /// The overflow's rescan: what the folder holds now that the list (and the filter's hidden
     /// pictures) lack, and what they hold that the folder no longer does.
     fn rescan_change(&self) -> Change {
-        let now = blik_core::scan::scan_dir_with(&self.cur_dir, self.cur_recursive);
+        let spelling = self.list_spelling();
+        let now: Vec<PathBuf> = blik_core::scan::scan_dir_with(&self.cur_dir, self.cur_recursive)
+            .iter()
+            .map(|p| spelling.spell(p))
+            .collect();
         let on_disk: HashSet<&Path> = now.iter().map(PathBuf::as_path).collect();
         let hidden = self.list_filter.aside_paths();
         let mut known: Vec<&Path> = self
