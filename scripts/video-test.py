@@ -2297,7 +2297,12 @@ def tilesettings_part(rig, kb, ptr):
         wait_for(lambda: b.lines("blik: status faded"), 8)
         # the line prints in the frame that drops it; the next frame shows that
         frames_after(b, last_index(b, "blik: status faded"), 2, 0.9)
-        dark = pixels(drv, wx, wy + wh - 40, 400, 40)
+        # T-364: the plate sits on the tiles' area, above the window bar's strip (its buttons 4 px
+        # inside it); with no bar line the area is the whole window
+        tops = [int(m.group(1)) for x in b.lines("blik: tiles bar ")
+                if (m := re.match(r"blik: tiles bar \w+ at \d+,(\d+),", x))]
+        floor = min(tops) - 4 if tops else wh
+        dark = pixels(drv, wx, wy + floor - 40, 400, 40)
         names_seen = []
         for want in ["grid", "centre", "best"]:
             tap(b, "alt+l")
@@ -2309,7 +2314,7 @@ def tilesettings_part(rig, kb, ptr):
               and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == ["grid", "centre", "best"],
               (names_seen, b.lines("blik: tiles layout ")))
         frames_after(b, last_index(b, "blik: tiles layout "), 2, 0.9)  # the last name on the plate
-        lit = pixels(drv, wx, wy + wh - 40, 400, 40)
+        lit = pixels(drv, wx, wy + floor - 40, 400, 40)
         bright = (sum(1 for v in dark if v > 150), sum(1 for v in lit if v > 150))
         check("alt+l puts the layout's name on the status plate (bottom left, dark before it)",
               bright[0] < 20 and bright[1] > 200, bright)
