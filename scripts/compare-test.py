@@ -38,7 +38,7 @@ from suite_waits import frames_after, key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "compare"
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
-BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik"))
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()  # a run may set its own cwd (T-361)
 WAIT = 10.0
 STRIP_H = 22  # crates/blik/src/compare.rs
 
