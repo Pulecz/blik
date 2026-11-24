@@ -968,6 +968,9 @@ struct App {
     chrome_logged: Option<chrome::Shown>,
     /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
     key_text: HashMap<&'static str, String>,
+    /// The tiles' table's shortest key per command (the tiles bar's tooltips, T-364).
+    #[cfg(feature = "video")]
+    tile_key_text: HashMap<&'static str, String>,
     /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Enter, Esc).
     first_run: bool,
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
@@ -1116,14 +1119,14 @@ fn mouse_button(b: egui::PointerButton) -> blik_core::input::MouseButton {
     }
 }
 
-fn key_texts(keymap: &Keymap) -> HashMap<&'static str, String> {
+fn key_texts(keymap: &Keymap, mode: Mode) -> HashMap<&'static str, String> {
     let rank = |chord: &str| match (chord.contains('+'), chord.chars().count() > 1) {
         (false, true) => 0,
         (false, false) => 1,
         (true, _) => 2,
     };
     let mut out: HashMap<&'static str, String> = HashMap::new();
-    for (chord, cmd) in keymap.bindings(Mode::Viewer) {
+    for (chord, cmd) in keymap.bindings(mode) {
         let better = out
             .get(cmd.name())
             .is_none_or(|have| (rank(&chord), chord.len()) < (rank(have), have.len()));
@@ -1279,7 +1282,9 @@ impl App {
     ) -> Self {
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
-        let key_text = key_texts(&keymap);
+        let key_text = key_texts(&keymap, Mode::Viewer);
+        #[cfg(feature = "video")]
+        let tile_key_text = key_texts(&keymap, Mode::Tiles);
         let ui_chrome = loaded.ui_chrome;
         let plugins_video = loaded.plugins_video;
         #[cfg(feature = "video")]
@@ -1301,6 +1306,7 @@ impl App {
             pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
             outline_hides: (loaded.video_tile_outline_secs > 0.0)
                 .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
+            bar: loaded.video_tiles_bar,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -1723,6 +1729,8 @@ impl App {
             icons_loaded: false,
             chrome_logged: None,
             key_text,
+            #[cfg(feature = "video")]
+            tile_key_text,
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             status_alert: false,
@@ -2042,6 +2050,43 @@ impl App {
             self.slide_timer.restart(Instant::now());
         }
         self.cell_cores.release(&held.cells);
+    }
+
+    /// T-364 (D-358): this view tile plays: its video not paused, or its slideshow on; under a fill,
+    /// by what the fill gives back.
+    #[cfg(feature = "video")]
+    pub(crate) fn view_playing(&self) -> bool {
+        if let Some(h) = self.fill_held.as_ref() {
+            return h.video_paused == Some(false) || h.slideshow;
+        }
+        self.video
+            .as_ref()
+            .is_some_and(|v| v.paused() == Some(false))
+            || self.slideshow
+    }
+
+    /// T-364 (D-358): the tiles bar's pause / play every tile, on this view tile: its video, else its
+    /// slideshow (a picture list plays as a slideshow); under a fill, what the fill gives back. Its
+    /// collage's video cells are left as they are.
+    #[cfg(feature = "video")]
+    pub(crate) fn view_pause(&mut self, pause: bool) {
+        if let Some(h) = self.fill_held.as_mut() {
+            if h.video_paused.is_some() {
+                h.video_paused = Some(pause);
+            } else {
+                h.slideshow = !pause;
+            }
+            return;
+        }
+        if let Some(v) = self.video.as_ref() {
+            v.set_soon("pause", if pause { "yes" } else { "no" });
+            return;
+        }
+        if self.slideshow == pause {
+            self.slideshow_quiet = false;
+            self.slideshow = !pause;
+            self.slide_timer.restart(Instant::now());
+        }
     }
 
     /// A modal's or picker's egui id: the window's plain name, a view tile's salted with its number, so
@@ -5281,6 +5326,8 @@ impl App {
             | Command::TileMoveDown
             | Command::TileGrow
             | Command::TileShrink
+            | Command::TilesPauseAll
+            | Command::TilesSound
             | Command::ClipScreenNext
             | Command::ClipScreenPrev
             | Command::ClipPick
@@ -7520,9 +7567,21 @@ impl App {
         // Video tiles (T-161, D-226): each tile's frame in its cell, the mouse to the tile under it.
         #[cfg(feature = "video")]
         if self.video_tiles.is_some() {
-            self.tiles_content(ui, &ctx, rect, &resp);
-            self.draw_ipc_text(ui.painter(), rect, rect.min.y + 10.0);
-            self.draw_status_line(ui.painter(), rect);
+            // T-364 (D-358): the bar's strip of its own; the tiles, the socket text and the status
+            // plate keep the rest
+            let edge = match self.video_tiles.as_ref() {
+                Some(t) if t.clip_screens_open() => blik_core::config::TilesBar::Off,
+                _ => self.tiles_cfg.bar,
+            };
+            let (area, bar) = video_tiles::bar_split(rect, edge);
+            if let Some(b) = bar {
+                self.tiles_bar(ui, &ctx, b);
+            } else if let Some(t) = self.video_tiles.as_mut() {
+                t.bar_rect = None;
+            }
+            self.tiles_content(ui, &ctx, area, &resp);
+            self.draw_ipc_text(ui.painter(), area, area.min.y + 10.0);
+            self.draw_status_line(ui.painter(), area);
             return;
         }
         // A video plays in the whole area; the mouse is mpv's (T-116, D-180).
@@ -11498,7 +11557,7 @@ mod tests {
 
     #[test]
     fn an_opened_book_names_its_pages_and_the_key_back() {
-        let keys = key_texts(&Keymap::defaults());
+        let keys = key_texts(&Keymap::defaults(), Mode::Viewer);
         let back = keys.get("leave_book").map(String::as_str);
         assert_eq!(back, Some("alt+up"));
         assert_eq!(
@@ -11524,7 +11583,7 @@ mod tests {
     #[test]
     fn menu_rows_show_a_named_live_key_and_a_rebind() {
         let mut km = Keymap::defaults();
-        let keys = key_texts(&km);
+        let keys = key_texts(&km, Mode::Viewer);
         assert_eq!(keys.get("menu_bar").map(String::as_str), Some("f10"));
         assert_eq!(
             keys.get("toggle_fullscreen").map(String::as_str),
@@ -11541,7 +11600,9 @@ mod tests {
         );
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(
-            key_texts(&km).get("chrome_full").map(String::as_str),
+            key_texts(&km, Mode::Viewer)
+                .get("chrome_full")
+                .map(String::as_str),
             Some("f9")
         );
     }

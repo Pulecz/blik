@@ -25,7 +25,7 @@ static PHOSPHOR_TTF: &[u8] = include_bytes!("../assets/Phosphor.ttf");
 /// 0.14.0 (src/variants/codepoints.rs). A new toolbar icon is one row here; the test below checks each
 /// code point is in the carried font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 19] = [
+const GLYPHS: [(&str, &str); 27] = [
     ("caret-left", "\u{E138}"),
     ("caret-right", "\u{E13A}"),
     ("magnifying-glass-minus", "\u{E30E}"),
@@ -45,6 +45,15 @@ const GLYPHS: [(&str, &str); 19] = [
     ("question", "\u{E3E8}"),
     ("book", "\u{E0E2}"),
     ("star", "\u{E46A}"),
+    // the tiles window's bar (T-364, D-358)
+    ("layout", "\u{E6D6}"),
+    ("pause", "\u{E39E}"),
+    ("list-numbers", "\u{E2F6}"),
+    ("speaker-high", "\u{E44A}"),
+    ("arrows-out-simple", "\u{E0A6}"),
+    ("arrows-in-simple", "\u{E09E}"),
+    ("corners-out", "\u{E1D0}"),
+    ("corners-in", "\u{E1CE}"),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -56,6 +65,18 @@ fn glyph(name: &str) -> Option<&'static str> {
 #[cfg(not(feature = "chrome-icons"))]
 fn glyph(_name: &str) -> Option<&'static str> {
     None
+}
+
+/// A button's face (T-364): the icon `name` at `size` in Phosphor's family when the font is in and
+/// the build carries it, else the words.
+#[cfg(feature = "video")]
+pub(crate) fn face(name: &str, words: &str, icons: bool, size: f32) -> egui::RichText {
+    match glyph(name).filter(|_| icons) {
+        Some(g) => egui::RichText::new(g)
+            .size(size)
+            .family(egui::FontFamily::Name(ICON_FAMILY.into())),
+        None => egui::RichText::new(words),
+    }
 }
 
 /// A comic book's mark (T-183, D-238): a dark plate (D-150's) in the bottom-right corner of `shown`, the

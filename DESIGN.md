@@ -4221,7 +4221,9 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   stays shown (the `tile_outline_secs` timer is held), so the button says which tile it moves.
   Moving the pointer onto the bar changes no focus.
 - **Limit:** a window too narrow for every button draws those that fit, blik's first; an
-  overflow menu is T-368's.
+  overflow menu is T-368's. A window under 72 px across the bar's edge shows no bar.
+- **Clip screens** (`--clip-screens`, T-216) show no bar: they keep their own transport, and pause
+  all or a layout change would bypass the clip barrier (D-296). Built 2026-11-24 (journal 0407).
 
 40.3 The reorder mode (T-365, D-359).
 - **Enter:** the bar's reorder button or alt+o. Each tile dims and shows its place number large

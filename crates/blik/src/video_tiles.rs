@@ -13,8 +13,11 @@ use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 
 use crate::{color, video, video_path, App};
 
+mod bar;
 mod clip_transport;
 mod clip_view;
+
+pub(crate) use bar::split as bar_split;
 
 /// A tile's shape until mpv reports its video's (most videos are 16:9).
 const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
@@ -64,6 +67,8 @@ pub(crate) struct TilesCfg {
     /// `[video] tile_outline_secs` (T-344, D-336): the focus outline hides after this long without a
     /// focus change, a key or a pointer move; None keeps it.
     pub(crate) outline_hides: Option<std::time::Duration>,
+    /// `[video] tiles_bar` (T-364, D-358): the bar's edge, or off.
+    pub(crate) bar: blik_core::config::TilesBar,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -261,6 +266,10 @@ pub(crate) struct Tiles {
     starter: Option<Starter>,
     /// The focus outline's timeout (`[video] tile_outline_secs`, T-344, D-336).
     outline: OutlineTimer,
+    /// The bar's strip this frame (T-364): the pointer over it holds the outline.
+    pub(crate) bar_rect: Option<egui::Rect>,
+    /// The bar's buttons as last printed under `--verbose`, in pixels.
+    bar_logged: Vec<(&'static str, [i32; 4])>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -490,6 +499,8 @@ impl Tiles {
             screens: None,
             starter: None,
             outline: OutlineTimer::new(cfg.outline_hides, std::time::Instant::now()),
+            bar_rect: None,
+            bar_logged: Vec::new(),
         }
     }
 
@@ -633,6 +644,46 @@ impl Tiles {
                 tile.own_mute.take(heard);
             }
         }
+    }
+
+    /// Clip screens are open (T-216): they keep their own transport, so the window bar stays off
+    /// there (T-364: its pause all and layouts would bypass the clip barrier, D-296).
+    pub(crate) fn clip_screens_open(&self) -> bool {
+        self.screens.is_some()
+    }
+
+    /// T-364 (D-358): whether any tile plays: a video not paused, a view tile's video or slideshow; a
+    /// tile a fill holds counts by what the fill gives it back.
+    pub(crate) fn any_playing(&self) -> bool {
+        self.tiles.iter().any(|tile| {
+            if let Some(view) = tile.view.as_ref() {
+                return view.view_playing();
+            }
+            match (tile.held.as_ref(), tile.video.as_ref()) {
+                (Some(h), _) => !h.paused,
+                (None, Some(v)) => v.paused() == Some(false),
+                (None, None) => false,
+            }
+        })
+    }
+
+    /// T-364 (D-358): every tile paused (`pause`) or played; a tile a fill holds gets that at the
+    /// fill's end. The tiles it reached.
+    fn pause_all(&mut self, pause: bool) -> usize {
+        let mut n = 0;
+        for tile in &mut self.tiles {
+            if let Some(view) = tile.view.as_mut() {
+                view.view_pause(pause);
+                n += 1;
+            } else if let Some(h) = tile.held.as_mut() {
+                h.paused = pause;
+                n += 1;
+            } else if let Some(v) = tile.video.as_ref() {
+                v.set_soon("pause", if pause { "yes" } else { "no" });
+                n += 1;
+            }
+        }
+        n
     }
 
     /// The view tiles drop their decoded pictures (a colour switch, T-340).
@@ -1535,6 +1586,14 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        // T-364 (D-363): the sound on every tile / the focused one, for the session
+        if cmd == Command::TilesSound && self.video_tiles.is_some() {
+            let to = match self.tiles_cfg.sound {
+                TileSound::All => TileSound::Focused,
+                TileSound::Focused => TileSound::All,
+            };
+            return self.tile_sound_to(to, ctx);
+        }
         let verbose = self.verbose;
         let Some(t) = self.video_tiles.as_mut() else {
             return self.alert(format!(
@@ -1633,6 +1692,20 @@ impl App {
                     t.set_layout(l, verbose)
                         .unwrap_or_else(|| format!("tiles: layout {} already", l.name())),
                 );
+                ctx.request_repaint();
+                return;
+            }
+            Command::TilesPauseAll => {
+                let pause = t.any_playing();
+                let n = t.pause_all(pause);
+                let line = format!(
+                    "tiles: every tile {} ({n})",
+                    if pause { "paused" } else { "playing" }
+                );
+                if verbose {
+                    println!("blik: {line}");
+                }
+                self.status = Some(line);
                 ctx.request_repaint();
                 return;
             }
@@ -1857,7 +1930,14 @@ impl App {
                 )
             })
         });
-        let (outline, changed, wait) = t.outline.update(std::time::Instant::now(), t.focus, active);
+        // T-364 (DESIGN 40.2): the pointer over the bar holds the outline, so grow / shrink show which
+        let over_bar = t
+            .bar_rect
+            .zip(ctx.input(|i| i.pointer.hover_pos()))
+            .is_some_and(|(b, p)| b.contains(p));
+        let (outline, changed, wait) =
+            t.outline
+                .update(std::time::Instant::now(), t.focus, active || over_bar);
         if changed && verbose {
             println!(
                 "blik: tile outline {}",
@@ -2551,6 +2631,8 @@ mod tests {
             screens: None,
             starter: None,
             outline: OutlineTimer::new(None, std::time::Instant::now()),
+            bar_rect: None,
+            bar_logged: Vec::new(),
         }
     }
 

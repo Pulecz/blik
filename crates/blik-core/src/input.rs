@@ -191,6 +191,10 @@ pub enum Command {
     TileGrow,
     /// One step smaller; from 1/2 back to the layout.
     TileShrink,
+    /// T-364 (D-358, D-363): any tile playing -> every tile paused; all paused -> every tile plays.
+    TilesPauseAll,
+    /// T-364 (D-363): `[video] tile_sound` flips between "focused" and "all" for the session.
+    TilesSound,
     /// Clip screens (T-216, D-291): the next / previous screen of `--clip-screens` or `loadlist FILE
     /// clip-screens`; without screens the key goes to the focused tile's mpv as before.
     ClipScreenNext,
@@ -518,6 +522,8 @@ impl Command {
             Command::TileMoveDown => "tile_move_down",
             Command::TileGrow => "tile_grow",
             Command::TileShrink => "tile_shrink",
+            Command::TilesPauseAll => "tiles_pause_all",
+            Command::TilesSound => "tiles_sound",
             Command::ClipScreenNext => "clip_screen_next",
             Command::ClipScreenPrev => "clip_screen_prev",
             Command::ClipPick => "clip_pick",
@@ -701,10 +707,9 @@ impl Command {
             | CollageSlideshowMode | CollageOpen | CollageLayoutTo(_) => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
-            | TileMoveUp | TileMoveDown | TileGrow | TileShrink | ClipScreenNext
-            | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_) | TileSoundTo(_) => {
-                "tiles"
-            }
+            | TileMoveUp | TileMoveDown | TileGrow | TileShrink | TilesPauseAll | TilesSound
+            | ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_)
+            | TileSoundTo(_) => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -838,6 +843,8 @@ impl Command {
             TileMoveDown => "move the tile down",
             TileGrow => "the tile larger",
             TileShrink => "the tile smaller",
+            TilesPauseAll => "pause / play every tile",
+            TilesSound => "sound on every tile / the focused one",
             ClipScreenNext => "next clip screen",
             ClipScreenPrev => "previous clip screen",
             ClipPick => "pick this screen",
@@ -1011,6 +1018,8 @@ impl Command {
             Command::TileMoveDown,
             Command::TileGrow,
             Command::TileShrink,
+            Command::TilesPauseAll,
+            Command::TilesSound,
             Command::ClipScreenNext,
             Command::ClipScreenPrev,
             Command::ClipPick,
@@ -1248,6 +1257,8 @@ impl FromStr for Command {
             "tile_move_down" => Command::TileMoveDown,
             "tile_grow" => Command::TileGrow,
             "tile_shrink" => Command::TileShrink,
+            "tiles_pause_all" => Command::TilesPauseAll,
+            "tiles_sound" => Command::TilesSound,
             "clip_screen_next" => Command::ClipScreenNext,
             "clip_screen_prev" => Command::ClipScreenPrev,
             "clip_pick" => Command::ClipPick,
@@ -2315,6 +2326,9 @@ impl Keymap {
             // the size (T-226, D-276): mpv 0.41 binds no Alt+[ and no Alt+]
             (a(Char(']')), TileGrow),
             (a(Char('[')), TileShrink),
+            // the bar's buttons (T-364, D-363): mpv 0.42 binds no Alt+p and no Alt+a
+            (a(Char('p')), TilesPauseAll),
+            (a(Char('a')), TilesSound),
             // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
             (p(PageDown), ClipScreenNext),
             (p(PageUp), ClipScreenPrev),

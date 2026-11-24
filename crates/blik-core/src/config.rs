@@ -758,6 +758,9 @@ pub struct LoadedConfig {
     /// `[video] tile_outline_secs` (default 0 = always shown; T-344, D-336): the tiles' focus outline
     /// hides after this many seconds without a focus change, a key or a pointer move.
     pub video_tile_outline_secs: f32,
+    /// `[video] tiles_bar` (default bottom; T-364, D-358): the tiles window's bar, a strip of its own at
+    /// that edge, or off.
+    pub video_tiles_bar: TilesBar,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -902,6 +905,7 @@ impl LoadedConfig {
             video_clip_framedrop: "no",
             video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
             video_tile_outline_secs: 0.0,
+            video_tiles_bar: TilesBar::Bottom,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1238,6 +1242,7 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("tile_focus", Kind::Str),
             ("tile_fill", Kind::Str),
             ("tile_outline_secs", Kind::Num),
+            ("tiles_bar", Kind::Str),
             ("clip_framedrop", Kind::Str),
             ("clip_back_frames_mib", Kind::Int),
         ],
@@ -1630,6 +1635,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         label,
         w,
     );
+    cfg.video_tiles_bar = TilesBar::from_name(section_choice(
+        &table,
+        "video",
+        "tiles_bar",
+        &TilesBar::NAMES,
+        "bottom",
+        label,
+        w,
+    ))
+    .unwrap_or(TilesBar::Bottom);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -2659,6 +2674,35 @@ impl TileFocus {
         match name {
             "pointer" => Some(TileFocus::Pointer),
             "click" => Some(TileFocus::Click),
+            _ => None,
+        }
+    }
+}
+
+/// `[video] tiles_bar` (T-364, D-358): where the tiles window's bar sits, a strip of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TilesBar {
+    /// Along the bottom edge (the default).
+    Bottom,
+    Top,
+    Left,
+    Right,
+    /// No bar: the tiles fill the window, as before 0.6.124.
+    Off,
+}
+
+impl TilesBar {
+    /// The names `[video] tiles_bar` takes.
+    pub const NAMES: [&'static str; 5] = ["bottom", "top", "left", "right", "off"];
+
+    /// The setting a name stands for; None for any other word.
+    pub fn from_name(name: &str) -> Option<TilesBar> {
+        match name {
+            "bottom" => Some(TilesBar::Bottom),
+            "top" => Some(TilesBar::Top),
+            "left" => Some(TilesBar::Left),
+            "right" => Some(TilesBar::Right),
+            "off" => Some(TilesBar::Off),
             _ => None,
         }
     }
@@ -4260,6 +4304,20 @@ mod tests {
         assert!(secs.video_tile_outline_secs == 3.0 && secs.warnings.is_empty());
         let half = parse("[video]\ntile_outline_secs = 0.5\n", "t");
         assert!(half.video_tile_outline_secs == 0.5 && half.warnings.is_empty());
+        // T-364 (D-358): the bar at the bottom by default; each edge and off by name; a stray word warns
+        assert_eq!(cfg.video_tiles_bar, TilesBar::Bottom);
+        for (name, want) in TilesBar::NAMES.iter().zip([
+            TilesBar::Bottom,
+            TilesBar::Top,
+            TilesBar::Left,
+            TilesBar::Right,
+            TilesBar::Off,
+        ]) {
+            let c = parse(&format!("[video]\ntiles_bar = \"{name}\"\n"), "t");
+            assert!(c.video_tiles_bar == want && c.warnings.is_empty(), "{name}");
+        }
+        let odd = parse("[video]\ntiles_bar = \"middle\"\n", "t");
+        assert!(odd.video_tiles_bar == TilesBar::Bottom && odd.warnings.len() == 1);
         for odd in ["-1", "\"soon\""] {
             let bad = parse(&format!("[video]\ntile_outline_secs = {odd}\n"), "t");
             assert!(
@@ -4821,7 +4879,7 @@ mod tests {
          plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
          video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
-         video.tile_fill video.tile_outline_secs video.clip_framedrop \
+         video.tile_fill video.tile_outline_secs video.tiles_bar video.clip_framedrop \
          video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
