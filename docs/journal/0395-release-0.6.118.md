@@ -32,6 +32,28 @@ file's path is cut off. The step also says whether 0.6.118 wrote config.toml.new
 owner's file. Every blik start writes it once after an upgrade that changed the template, and
 this one did.
 
+## Found by the suites: the watch lost a file that came back (0.6.118 -> 0.6.119)
+plugin-test on the 0.6.118 package (testpc) failed FD / FE: after `1` moved c.png out and `u`
+moved it back, the list held 5 pictures, not 6, with c.png on disk. RN failed the same way after
+F2's rename, its undo and its redo.
+
+The cause is T-326's watch (journal 0392). While blik's own file work runs (the cull, the undo),
+the watch's batches wait, so the move out and the move back reached the list as one batch: c.png
+vanished, c.png appeared. Taken in event order, c.png left the list, and the "appeared" was
+skipped because c.png was still listed at that moment. The batch now settles against the folder
+as it is when the list takes it (`Change::settle` in blik-core's watch.rs):
+- a path that vanished but exists again is dropped, and so is one that appeared and is gone again;
+- a rename whose new name is gone again is dropped, and its old name counts as vanished when
+  that is gone too;
+- a rename whose old name is back counts as the new name appearing.
+
+Two unit tests hold it. `a_file_that_left_and_came_back_in_one_batch_stays_listed` also shows
+the same batch losing c.jpg without the settle. `a_rename_undone_and_redone_in_one_batch_ends_as_the_folder_is`
+covers the renames. The package had been handed over but not installed (pacman still showed
+0.6.113), so 0.6.118 stays untested and untagged, and 0.6.119 carries the fix. chrome-test's one
+FAIL on testpc was the fleet's: it shipped no `default-config.toml` for the T-355 case
+(2ed69f4).
+
 ## Key files walked
 - `scripts/route-replay.py`:
   - A12-A16 in h163's order: the stats plate on the 4 files, then on the 2 marked; the folder

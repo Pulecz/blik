@@ -117,6 +117,28 @@ impl Change {
             && !self.root_gone
             && self.stopped.is_none()
     }
+
+    /// The batch against the folder as it is when the list takes it. A batch can hold a file's
+    /// leaving and its coming back: a cull and its quick undo, or a rename, its undo and its redo,
+    /// whose events waited together for blik's own file work to end (plugin-test FD / RN on 0.6.118).
+    /// Taken in event order, the leaving would win, and the list would lose a file that is on disk.
+    /// So the list ends as the folder is: a vanished path that exists again is dropped, an appeared
+    /// one gone again too; a rename whose new name is gone again is dropped, its old name vanished
+    /// if that is gone as well; a rename whose old name is back is the new name appearing.
+    pub fn settle(&mut self, exists: impl Fn(&Path) -> bool) {
+        let mut renamed = Vec::with_capacity(self.renamed.len());
+        for (from, to) in std::mem::take(&mut self.renamed) {
+            match (exists(&from), exists(&to)) {
+                (false, true) => renamed.push((from, to)),
+                (true, true) => self.appeared.push(to),
+                (false, false) => self.vanished.push(from),
+                (true, false) => {}
+            }
+        }
+        self.renamed = renamed;
+        self.vanished.retain(|p| !exists(p));
+        self.appeared.retain(|p| exists(p));
+    }
 }
 
 /// A watch on a folder; dropping it stops the thread.
@@ -897,6 +919,77 @@ mod tests {
         };
         apply(&mut rev, &c, SortKey::Natural, true, true);
         assert_eq!(names(&rev), ["c.jpg", "b.jpg", "a.jpg"]);
+    }
+
+    #[test]
+    fn a_file_that_left_and_came_back_in_one_batch_stays_listed() {
+        // plugin-test FD on 0.6.118: 1 moved c.jpg out, u moved it back, and both events reached
+        // the list in one batch; in event order c.jpg left a list it is still on disk for
+        let d = PathBuf::from("/p");
+        let on_disk = ["a.jpg", "c.jpg", "e.jpg", "n.jpg"].map(|n| d.join(n));
+        let exists = |p: &Path| on_disk.iter().any(|q| q == p);
+        let mut list = list_of(&d, &["a.jpg", "c.jpg", "e.jpg"]);
+        let mut c = Change {
+            vanished: vec![d.join("c.jpg"), d.join("e.jpg"), d.join("gone.jpg")],
+            appeared: vec![d.join("c.jpg"), d.join("n.jpg"), d.join("brief.jpg")],
+            ..Change::default()
+        };
+        c.settle(exists);
+        assert_eq!(
+            c.vanished,
+            vec![d.join("gone.jpg")],
+            "e.jpg is back on disk"
+        );
+        assert_eq!(c.appeared, vec![d.join("c.jpg"), d.join("n.jpg")]);
+        let done = apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&list), ["a.jpg", "c.jpg", "e.jpg", "n.jpg"]);
+        assert!(done.left.is_empty());
+        // without the settle, the same batch loses c.jpg and e.jpg
+        let mut raw = list_of(&d, &["a.jpg", "c.jpg", "e.jpg"]);
+        let c = Change {
+            vanished: vec![d.join("c.jpg"), d.join("e.jpg")],
+            appeared: vec![d.join("c.jpg")],
+            ..Change::default()
+        };
+        apply(&mut raw, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&raw), ["a.jpg"]);
+    }
+
+    #[test]
+    fn a_rename_undone_and_redone_in_one_batch_ends_as_the_folder_is() {
+        // plugin-test RN on 0.6.118: F2's rename, u, U, their events in one batch
+        let d = PathBuf::from("/p");
+        let on_disk = ["new.jpg", "b.jpg", "x.jpg", "y.jpg"].map(|n| d.join(n));
+        let exists = |p: &Path| on_disk.iter().any(|q| q == p);
+        let mut list = list_of(&d, &["b.jpg", "new.jpg", "s.jpg", "x.jpg"]);
+        let shown = list.items()[1].id;
+        let mut c = Change {
+            renamed: vec![
+                (d.join("p1.jpg"), d.join("new.jpg")),
+                (d.join("new.jpg"), d.join("p1.jpg")),
+                (d.join("p1.jpg"), d.join("new.jpg")),
+                // s.jpg -> t.jpg, then t.jpg deleted: s.jpg left
+                (d.join("s.jpg"), d.join("t.jpg")),
+                // x.jpg -> w.jpg, then copied back: w.jpg is gone, x.jpg stays
+                (d.join("x.jpg"), d.join("w.jpg")),
+                // b.jpg -> y.jpg with b.jpg back: y.jpg is new
+                (d.join("b.jpg"), d.join("y.jpg")),
+            ],
+            ..Change::default()
+        };
+        c.settle(exists);
+        assert_eq!(
+            c.renamed,
+            vec![
+                (d.join("p1.jpg"), d.join("new.jpg")),
+                (d.join("p1.jpg"), d.join("new.jpg"))
+            ]
+        );
+        assert_eq!(c.vanished, vec![d.join("s.jpg")]);
+        assert_eq!(c.appeared, vec![d.join("y.jpg")]);
+        apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&list), ["b.jpg", "new.jpg", "x.jpg", "y.jpg"]);
+        assert!(list.items().iter().any(|it| it.id == shown));
     }
 
     #[test]

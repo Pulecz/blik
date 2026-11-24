@@ -121,6 +121,12 @@ impl App {
             // the kernel dropped events: the folder as it is now against the list
             change = self.rescan_change();
         }
+        // the batch may hold a file's leaving and its coming back (a cull and its undo): the list
+        // ends as the folder is now
+        change.settle(|p| p.exists());
+        if change.is_empty() {
+            return;
+        }
         let root_gone = change.root_gone;
         self.take_change(&change, filtered);
         if root_gone {
