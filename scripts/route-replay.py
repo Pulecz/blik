@@ -1069,12 +1069,13 @@ class Mouse:
         self.hover(k)
 
         def mine():
-            """tile k's row: the button inside tile k's rect (the last row line may be another tile's)"""
+            """tile k's row (the last row line may be another tile's): the button across tile k and above its
+            bottom; the row sits at the top of the tile's cell, which can be above the picture's rect"""
             got = self.row()
             if not got or name not in got[1]:
                 return False
             bx, by, _, _ = got[1][name]
-            return r[0] <= bx < r[0] + r[2] and r[1] <= by < r[1] + r[3]
+            return r[0] <= bx < r[0] + r[2] and by < r[1] + r[3]
 
         if not wait_for(mine, 3):
             return False
@@ -1133,7 +1134,7 @@ def h168_clips(run, kind, n):
 
 def route_h168_bar(rig, kb, ptr, env, order, tag):
     """h168-bar.sh: three view tiles with tones; each bar button in `order` and its outcome line (T-364)."""
-    run = SCRATCH / "rig" / "h168" / f"bar-{tag}"
+    run = SCRATCH / "rig" / "h168" / f"bar-{tag[0]}"  # short: a socket path has 108 bytes
     if run.exists():
         rig.scratch_rmtree(run)
     h168_clips(run, "tone", 3)
@@ -1166,7 +1167,7 @@ def route_h168_bar(rig, kb, ptr, env, order, tag):
 def route_h168_reorder(rig, kb, ptr, env, steps, tag):
     """h168-reorder.sh: four one-colour view tiles; `steps` of ("bar" | "key" | ("pick", k) | ("undo", k) |
     "esc"), each with its outcome line (T-365)."""
-    run = SCRATCH / "rig" / "h168" / f"reorder-{tag}"
+    run = SCRATCH / "rig" / "h168" / f"reo-{tag[0]}"  # short: a socket path has 108 bytes
     if run.exists():
         rig.scratch_rmtree(run)
     h168_clips(run, "colour", 4)
@@ -1209,7 +1210,7 @@ def route_h168_reorder(rig, kb, ptr, env, steps, tag):
 def route_h168_buttons(rig, kb, ptr, env, steps, tag):
     """h168-buttons.sh: a video view tile and a picture view tile; `steps` of (tile, button) or "still" (the row
     hides), each with its outcome line (T-366)."""
-    run = SCRATCH / "rig" / "h168" / f"buttons-{tag}"
+    run = SCRATCH / "rig" / "h168" / f"but-{tag[0]}"  # short: a socket path has 108 bytes
     if run.exists():
         rig.scratch_rmtree(run)
     (run / "media").mkdir(parents=True)
@@ -1232,15 +1233,21 @@ def route_h168_buttons(rig, kb, ptr, env, steps, tag):
         for step in steps:
             n0 = len(w.out)
             if step == "still":
-                ok = wait_for(lambda n0=n0: "blik: tile buttons hidden" in w.out[n0:], 4)
-                check(f"H168 buttons {tag}: the row hides while the pointer stands still", bool(ok), w.out[n0:][-3:])
+                # the script's step 7: the pointer over the right tile, then still; the row shows, then hides
+                mouse.hover(len(mouse.rects()) - 1)
+                shown = wait_for(lambda: mouse.row() is not None, 3)
+                n0 = len(w.out)
+                ok = shown and wait_for(lambda n0=n0: "blik: tile buttons hidden" in w.out[n0:], 4)
+                check(f"H168 buttons {tag}: the row hides while the pointer stands still", bool(ok),
+                      [x for x in w.out[max(0, n0 - 200):] if x.startswith("blik: tile")][-8:])
                 continue
             k, name = step
             ok = mouse.row_click(k, name)
             line = {"maximize": r"blik: tile fill (on|off)$", "close": r"blik: tile \d+ closed$"}.get(
                 name, rf"blik: tile \d+ button {name}$")
             got = ok and wait_for(lambda n0=n0, line=line: any(re.match(line, x) for x in w.out[n0:]), 3)
-            check(f"H168 buttons {tag}: tile {k + 1}'s {name} -> {line}", bool(got), w.out[n0:][-3:])
+            check(f"H168 buttons {tag}: tile {k + 1}'s {name} -> {line}", bool(got),
+                  (ok, mouse.row(), mouse.rects(), [x for x in w.out[n0:] if x.startswith("blik: tile")][-6:]))
         h168_quit(rig, kb, w, mouse, len(mouse.rects()) or 1, f"H168 buttons {tag}")
     finally:
         w.stop()
@@ -1281,15 +1288,21 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h167"):
             route_h167_satty(rig, kb, env)
             route_h167_fill(rig, kb, env)
-        if os.environ.get("ROUTES", "all") in ("all", "h168"):
-            # each script's route, then a minimal one: each feature once, in another order
+        # each h168 script's route, then a minimal one: each feature once, in another order;
+        # H168=bar,reorder,buttons picks the scripts (all by default)
+        h168 = os.environ.get("H168", "bar,reorder,buttons").split(",")
+        if os.environ.get("ROUTES", "all") not in ("all", "h168"):
+            h168 = []
+        if "bar" in h168:
             route_h168_bar(rig, kb, ptr, env, ["centre", "best", "pause_all", "pause_all", "sound", "grow",
                                                "shrink"], "script")
             route_h168_bar(rig, kb, ptr, env, ["sound", "grow", "shrink", "pause_all", "best"], "minimal")
+        if "reorder" in h168:
             route_h168_reorder(rig, kb, ptr, env, ["bar", ("pick", 2), ("pick", 0), ("pick", 3), "key",
                                                    ("pick", 3), ("undo", 3), "esc"], "script")
             route_h168_reorder(rig, kb, ptr, env, ["key", ("pick", 1), ("undo", 1), "esc", "bar", ("pick", 3),
                                                    ("pick", 2), ("pick", 1)], "minimal")
+        if "buttons" in h168:
             route_h168_buttons(rig, kb, ptr, env, [(0, "pause"), (0, "pause"), (1, "next"), (1, "pause"),
                                                    (1, "maximize"), (1, "maximize"), "still", (1, "close")], "script")
             route_h168_buttons(rig, kb, ptr, env, [(1, "maximize"), (1, "maximize"), (1, "next"), "still",
