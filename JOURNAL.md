@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0383 | 2026-11-24 | 0.6.115 built and checked; h159 folded into h160 (D-341 batch B) | (this) | D-341 R13, D-342 |
 | 0382 | 2026-11-24 | Time groups: a pause in shooting starts a group, ctrl+arrows jump between them (T-328) | (this) | D-341 R5 |
 | 0381 | 2026-11-24 | JPEG XL from a module opened at the first JPEG XL; blik links no libjxl (T-347, D-342) | (this) | D-338, D-342 |
 | 0380 | 2026-11-24 | The owner test's routes replayed by a kept script; it found `+` unbound on a US layout (T-357) | (this) | D-096, D-297 |

@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h159's routes (blik 0.6.114, D-341 batch A: T-329 marks, T-327 time order, T-330 stars and alt+f,
-T-333 the view per picture, T-335 an edit copy); the next owner test replaces them.
+holds h160's routes (blik 0.6.115, D-341 batches A and B, h159's folded in: T-329 marks, T-327 time
+order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL through the
+module, T-328 time groups); the next owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.114/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.115/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
@@ -36,6 +37,20 @@ DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+)
 LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
 SETTLED = re.compile(r"blik: grid settled, cell (\d+) px")
 MINIMAL = '[ui]\nchrome = "minimal"\n'
+# h160's step 6: in the time order g e f d (red, e and f at one second) | c b (green) | a (blue)
+GROUPS = (("g", "10:00:00", (200, 40, 40)), ("e", "10:00:01", (170, 30, 30)), ("f", "10:00:01", (230, 80, 80)),
+          ("d", "10:00:04", (140, 20, 20)), ("c", "10:00:10", (40, 170, 60)), ("b", "10:00:12", (90, 210, 110)),
+          ("a", "10:05:00", (50, 70, 210)))
+
+
+def group_pictures(d):
+    """h160.sh's seven pictures in three time groups"""
+    from PIL import Image  # noqa: PLC0415
+    d.mkdir(parents=True)
+    for name, when, rgb in GROUPS:
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = f"2026:05:03 {when}"  # DateTimeOriginal
+        Image.new("RGB", (800, 600), rgb).save(d / f"{name}.jpg", exif=exif.tobytes())
 
 
 def pictures(d):
@@ -252,6 +267,43 @@ def route_a(rig, kb, env):
     finally:
         release(fifo)
     check("A4 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 5: JPEG XL through the module
+    ver = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, timeout=30).stdout
+    check("A5 --version lists jxl, not jxl-paused", " jxl " in ver and "jxl-paused" not in ver, ver)
+    jxl = d / "jxl"
+    rc = subprocess.run([str(BLIK), "recompress", "-o", str(jxl), str(pics / "a-2018.jpg")],
+                        capture_output=True, text=True, timeout=120)
+    check("A5 blik recompress made a-2018.jxl", rc.returncode == 0 and (jxl / "a-2018.jxl").exists(),
+          rc.stderr[-300:])
+    r = Run(rig, kb, env, "a5", MINIMAL, jxl / "a-2018.jxl")
+    shown = next((ln for ln in r.b.out if ln.startswith("blik: showing ") and "a-2018.jxl" in ln), None)
+    check(f"A5 the JPEG XL shown ({r.drawn()})", bool(shown) and r.drawn() is not None, r.b.err[-3:])
+    check("A5 q quits", bool(r.quit()), r.b.err[-3:])
+    restored = d / "restored"
+    rc = subprocess.run([str(BLIK), "recompress", "--restore", "-o", str(restored), str(jxl / "a-2018.jxl")],
+                        capture_output=True, text=True, timeout=120)
+    back = restored / "a-2018.jpg"
+    check("A5 --restore gives back the exact JPEG",
+          rc.returncode == 0 and back.exists() and back.read_bytes() == (pics / "a-2018.jpg").read_bytes(),
+          rc.stderr[-300:])
+    # step 6: time groups
+    groups = d / "groups"
+    group_pictures(groups)
+    r = Run(rig, kb, env, "a6", MINIMAL + "[plugins]\nassess = false\n", groups / "g.jpg")
+    ok = r.said("shift+o", r"^blik: order by time", 10) and wait_for(
+        lambda: any(ln.startswith("blik: time pass ") for ln in r.b.out), 10)
+    check("A6 shift+o once: the time order, its pass done", bool(ok), r.b.out[-3:])
+    for k, line, pos in (("ctrl+Right", r"^blik: group 2 of 3, 2 pictures, first at 5$", 4),
+                         ("ctrl+Right", r"^blik: group 3 of 3, 1 picture, first at 7$", 6),
+                         ("ctrl+Right", r"^blik: group jump: the last time group already$", 6),
+                         ("ctrl+Left", r"^blik: group 2 of 3, 2 pictures, first at 5$", 4),
+                         ("ctrl+Left", r"^blik: group 1 of 3, 4 pictures, first at 1$", 0)):
+        got = r.said(k, line)
+        check(f"A6 {k}: {line[7:-1]} (at {r.ipc.get('playlist-pos')})",
+              bool(got) and r.ipc.get("playlist-pos") == pos, r.b.out[-3:])
+    check("A6 Enter: the grid's bars before cells 5 and 7",
+          bool(r.said("Return", r"^blik: grid group bars on 2 cells: 5 7$", 15)), r.b.out[-3:])
+    check("A6 q quits", bool(r.quit()), r.b.err[-3:])
 
 
 def route_b(rig, kb, env):
@@ -281,6 +333,12 @@ def route_b(rig, kb, env):
           and r.said("shift+o", r"^blik: order by time", 60))
     ok = ok and r.step("Home", 0)
     check(f"B shift+o x3, Home: the oldest first ({r.name()})", bool(ok) and r.name() == "b-2016.jpg", r.b.out[-3:])
+    # five groups of one: the four years and the edit copy (no EXIF, the file's time: now)
+    wait_for(lambda: any(ln.startswith("blik: time pass ") for ln in r.b.out), 10)
+    got = r.said("ctrl+Right", r"^blik: group 2 of 5, 1 picture, first at 2$")
+    check("B ctrl+right: group 2 of 5", bool(got) and r.ipc.get("playlist-pos") == 1, r.b.out[-3:])
+    got = r.said("ctrl+Left", r"^blik: group 1 of 5, 1 picture, first at 1$")
+    check("B ctrl+left: group 1 of 5", bool(got) and r.ipc.get("playlist-pos") == 0, r.b.out[-3:])
     ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1)
     check("B m, Right, alt+shift+m: 2 marked (1 added)",
           bool(ok) and bool(r.said("alt+shift+m", r"^blik: marked 2 \(range \+1\)$")), r.b.out[-3:])
@@ -317,7 +375,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h159's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h160's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
