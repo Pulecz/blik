@@ -56,7 +56,10 @@ it, but needs a crate and a ranking to rule.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** reading 10^5 labels once per opening is cheap on the window thread. **Would
   break if:** the B-n shows it over a frame (5.7 ms at 175 Hz); then the reading moves to the
-  worker too, from a copy the playlist keeps. **DESIGN bet:** D-347.
+  worker too, from a copy the playlist keeps. **DESIGN bet:** D-347. **It broke:** B-85 reads
+  100000 names in 8.7 ms, and the opening's longest frame is 5.7-8.9 ms, one 175 Hz frame at the
+  first letter. A copy costs as much as the labels, so T-358 makes the playlist's items
+  shareable first.
 - **Assumed:** a substring is enough for names. **Would break if:** users type names with
   typos; then the fuzzy match comes back as its own row. **DESIGN bet:** D-347, R7.
 - **Assumed:** a file's own name is what people type. **Would break if:** they type a folder
@@ -75,4 +78,9 @@ it, but needs a crate and a ranking to rule.
   - Esc prints the longest palette frame.
   - `zoom in` still runs zoom_in, with 0 file rows.
   - No palette line names a file.
-- `PALETTE_BENCH=1 python -I scripts/chrome-test.py`: the 100000-name timing (the B-n, filed after this commit).
+- `PALETTE_BENCH=1 python -I scripts/chrome-test.py` (through the fleet on testpc): B-85.
+  100000 names. Read on the window thread in 8658 us and lowered on the worker in 6065 us. The
+  worker's match per key: median 2618 us, max 3893 us, over 37 keys. The window thread's longest
+  palette frame per opening: 8937, 6811, 5708, 5687 and 5746 us.
+- On testpc, chrome-test passes 100 of 100 in 28 s. It needed two fleet fixes: its two fixtures
+  shipped, and libjxl hidden without patchelf (testpc has none).
