@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0406 | 2026-11-24 | a clip tile's stopped frame count is anchored again at the next op (T-372) | (this) | D-364 |
 | 0405 | 2026-11-24 | open, next and the grid from the NAS (T-067 part 4, B-87) | (this) | D-357 |
 | 0404 | 2026-11-24 | satty's edit comes back in the original's format (T-362) | (this) | D-356 |
 | 0403 | 2026-11-24 | alt+enter's fill holds the view tiles too (T-363) | (this) | D-276 |

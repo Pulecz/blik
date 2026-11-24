@@ -47,7 +47,7 @@ pub(crate) struct CoreSync {
     drops_at_known: i64,
     /// A seek sent: its target, which the seek's new frame must name.
     expect: Option<i64>,
-    /// This op's show already sent the exact seek that anchors `known` (D-312).
+    /// This op already sent the exact seek that anchors `known` (D-312; any op since D-364).
     anchor_sent: bool,
 }
 
@@ -550,9 +550,11 @@ impl App {
                 }
             }
             if pos == Some(want) && !v.seeking() {
-                // D-312: a screen shown with this tile's frame unknown anchors it: one exact seek to
-                // the frame it is on, whose new frame is that frame by construction
-                if b.name == "show" && c.known.is_none() && !c.anchor_sent && c.inflight.is_none() {
+                // D-312: a tile whose frame is unknown is anchored by one exact seek to the frame it is
+                // on, whose new frame is that frame by construction: a screen shown, and since D-364 any
+                // op, so a count stopped while playing (a late `time-pos`, a drop) fills the ring
+                // again from the next pause or step (T-372)
+                if c.known.is_none() && !c.anchor_sent && c.inflight.is_none() {
                     let secs = format!("{:.6}", cs::secs_of(want, fps));
                     v.command_soon(&["seek", &secs, "absolute", "exact"]);
                     c.inflight = Some((None, Instant::now()));
@@ -580,9 +582,10 @@ impl App {
                 continue;
             };
             // a screen shown seeks straight to its frame: single steps there would be one more wait
-            // each while its tiles stay undrawn
+            // each while its tiles stay undrawn; a tile whose frame is unknown seeks too, since a
+            // seek's frame is known by construction and a step's is not (D-364, T-372)
             let mv = match cs::move_for(now, want) {
-                Move::Step if b.name == "show" => Move::Seek,
+                Move::Step if b.name == "show" || c.known.is_none() => Move::Seek,
                 m => m,
             };
             match mv {
