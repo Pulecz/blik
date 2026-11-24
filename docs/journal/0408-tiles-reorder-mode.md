@@ -59,3 +59,6 @@ goes to the layout's big place, as alt+b does (best's first cell, centre's middl
   tiles. In the mode one click sense now goes over the whole area after the view tiles. tilereorder
   had only plain tiles; its grey tile is now a view tile from a helper. Not shipped: found before
   0.6.124's package.
+- 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
+  dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
+  route-replay `ROUTES=all` 201/201 here, h168's 56 among them.

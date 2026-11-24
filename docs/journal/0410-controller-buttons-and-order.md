@@ -80,3 +80,7 @@ everything a saved tile set needs. blik keeps no saved set itself.
 - The a media library organizer handoff: ../a media library organizer/image_viewer_organizator_handoff.md. It covers the new UI for a media library organizer's
   docs, the button protocol step by step, `n` as a tile button (user-plus U+E4D0), the saved set,
   and eight more button ideas with code points checked in blik's font.
+- 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
+  dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
+  route-replay `ROUTES=all` 201/201 here, h168's 56 among them.
+- tilectl on the package ran the font check the bench build skips: 8/8, no NOTE.

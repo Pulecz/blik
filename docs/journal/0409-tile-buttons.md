@@ -71,3 +71,6 @@ The row stays out of the way:
 - testpc, `PARTS=tilesettings,tilebuttons`: 24/24 (tilebuttons 11/11) after 68093bc; before it the row
   ran past a tile's edge in a build without `chrome-icons` (close placed at x 3454 on a 3440 screen).
 - testpc's full video suite on 68093bc: 480/480 in 297 s of its 309 s budget.
+- 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
+  dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
+  route-replay `ROUTES=all` 201/201 here, h168's 56 among them.
