@@ -1,8 +1,9 @@
-# 0395 - 0.6.118 built and checked; h162 folded into h163 (D-341 batch E)
+# 0395 - 0.6.118 built, its suites found the watch losing a file; 0.6.119 checked (D-341 batch E)
 
 - **Date:** 2026-11-24
-- **Commits:** 74afea6 (the bump), c24fb5e (the fuzz lock), this entry's commit (the replay's
-  routes, H-163)
+- **Commits:** 74afea6 (the bump), c24fb5e (the fuzz lock), f0b6e92 (the replay's routes, H-163),
+  1a9df4a and 938a0ce (the replay's fixes), 2ed69f4 (the fleet ships the template), bf7cca8 (the
+  watch's fix), bde8334 (T-352's check), 2a209a0 (0.6.119), this entry's last commit (the results)
 - **Tier:** 2 (the replay script's new routes; the release itself is tier 1)
 - **Decisions:** D-341 R13 (a batch never waits for the previous owner test), D-297, D-348 ..
   D-351
@@ -75,4 +76,22 @@ FAIL on testpc was the fleet's: it shipped no `default-config.toml` for the T-35
   that reason. **DESIGN bet:** D-349.
 
 ## How to verify
-- (filled when the build and the suites have run)
+- 0.6.118: `just build`, check() 744 passed. On testpc the suites FAILed plugin-test FD / FE / RN
+  (the watch, above) and chrome-test's template read (the fleet); clipsync as below. The replay
+  here reached 113 of 113 after two fixes of its own: A7 counts 10 compare rows now (T-331's three
+  commands), and A16's scratch config moved under route A's folder, which each run clears.
+- 0.6.119: `just build`, check() 746 passed; namcap lists the same dlopened libraries and the
+  known ld-linux note. The extraction holds usr/bin/blik (sha256 08786440c18e5e95...) and
+  usr/lib/blik/libblik_jxl.so (b7e5630df52fe29a...).
+- installed-test on 0.6.119 on testpc through the fleet (`sh scripts/fleet-installed-test.sh
+  bench/scratch/pkg-0.6.119/usr/bin/blik testpc "chrome dialog video plugin ipc compare
+  collage"`), 412 s by the clock, the suites 382 s of their 437 s:
+  - ipc 266 of 266, plugin 151 of 151 plus its 23 timing checks, collage 58 of 58 plus 1,
+    dialog 32 of 32, chrome 114 of 114 (31 s of its 35), compare 78 of 78.
+  - video: 447 of 448. T-352's right click on a view tile passes (T-352 done). clipsync's h129 2c FAILs as
+    on 0.6.117 and 0.6.113, the same signature `(('0', 48, True), 2, [1])`: T-359, not this
+    batch. The tag waits on it and on the owner's y.
+- `BLIK=bench/scratch/pkg-0.6.119/usr/bin/blik python -I scripts/route-replay.py` here, after
+  rig-preflight: 113 of 113 (route A, A1-A16 in h163's order, and the minimal routes B, B2, B3).
+- After the owner's install: `sha256sum /usr/bin/blik /usr/lib/blik/libblik_jxl.so` against the
+  extraction's hashes above.
