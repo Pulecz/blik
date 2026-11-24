@@ -7,17 +7,17 @@
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-11-14 (round 2 section, reference/vimiv-qt cbce18b). Changelog: 2026-11-24
-the `:` command palette flipped the command line to PARTIAL (T-332); the mark range and
-invert flipped to HAVE (T-329); 2026-11-14
-round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
-clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
-2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, maintenance
-state added). Source: reference/vimiv-qt/ (shallow clone, HEAD cbce18b 2024-07-26; behavior
-+ ideas only). All file:line below are relative to that clone and were re-read 2026-08-29.
-License: GPL-3.0 (confirmed) - ideas ONLY, no code copied. Lang: Python 3 / PyQt (PyQt5 or
-PyQt6 auto-selected, PySide6 experimental) [vimiv/qt/__init__.py:9-56]. Upstream:
-github.com/karlch/vimiv-qt. Maintenance state (GitHub API + PyPI, 2026-08-29): last release
-v0.9.0 2023-07-15 (PyPI upload same day); last commit 2024-07-26 (cbce18b,
+the folder watch flipped to HAVE (T-326); 2026-11-24 the `:` command palette flipped the
+command line to PARTIAL (T-332); the mark range and invert flipped to HAVE (T-329);
+2026-11-14 round 2 (T-089): the decoders, big pictures, archives and the first paint read
+from the clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule
+change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
+maintenance state added). Source: reference/vimiv-qt/ (shallow clone, HEAD cbce18b
+2024-07-26; behavior + ideas only). All file:line below are relative to that clone and were
+re-read 2026-08-29. License: GPL-3.0 (confirmed) - ideas ONLY, no code copied. Lang: Python
+3 / PyQt (PyQt5 or PyQt6 auto-selected, PySide6 experimental) [vimiv/qt/__init__.py:9-56].
+Upstream: github.com/karlch/vimiv-qt. Maintenance state (GitHub API + PyPI, 2026-08-29):
+last release v0.9.0 2023-07-15 (PyPI upload same day); last commit 2024-07-26 (cbce18b,
 "fix-bind-semicolon"), last push 2024-08-10; 37 open issues + 24 open PRs; not archived;
 docs/changelog.rst has a "v0.10.0 (unreleased)" section (PyQt6 support) that never shipped
 [docs/changelog.rst:6-18,46]. No maintenance notice in README (checked whole 40-line file).
@@ -104,9 +104,9 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   [vimiv/config/configcommands.py:63-94]. blik: HAVE TOML (`blik init` template, `[keys]`
   tables, typo warnings). MISSING: unbind / no-op semantics, typed live reload, runtime
   rebind. PROPOSED: ADD `unbind`/`nop` semantics to `[keys]` (tiny; slice unruled - fits
-  v0.8 table stakes, DESIGN to place); live config reload = POST-1.0 (needs a watcher;
-  inotify watch is itself post-1.0); runtime `:bind` = POST-1.0 with the palette. REJECT the
-  `%%` and `<colon>` escaping - INI artifacts, TOML confirmed.
+  v0.8 table stakes, DESIGN to place); live config reload = POST-1.0 (needs a watcher; the
+  folder watch since 0.6.118 is no config watch, T-326); runtime `:bind` = POST-1.0 with the
+  palette. REJECT the `%%` and `<colon>` escaping - INI artifacts, TOML confirmed.
 
 ## 3. Library + thumbnail modes
 - Library = ranger-style browser: directories first, then images
@@ -161,16 +161,16 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   multi-select for every cull op (1-9 move / shift+1-9 copy / Delete trash / u undo), XDG
   trash + single-level undo, one keypress per target = the exact gap vimiv leaves. PARTIAL:
   anchor/range/invert since T-329; paint/jump + named bins + a `%m` token are PLANNED.
-  MISSING:
-  mark-restore (blik's `u` undoes file ops, not mark state), auto-unmark of vanished files,
-  persisted mark-sets. PROPOSED: ADD mark-restore when the PLANNED marks slice lands (one
-  saved Vec, cheap, and the shape is proven here); ADD the `%m` token as ruled (PLANNED
-  marks); tags-as-flat-text-files -> POST-1.0 "persistent marks / flags / collections" (note
-  for DESIGN: vimiv proves the zero-DB flat-file shape works, and it is NOT a per-image
-  sidecar, so it does not hit the sidecar rejection); auto-unmark on vanish -> POST-1.0 with
-  inotify watch. REJECT exiv2/piexif metadata keysets, rename schemes, MANIPULATE transforms
-  (their three most-recent open issues are all about the exiv2/piexif dependency mess
-  [GitHub issues 855, 857, 858] - metadata plumbing is what stalls small viewers).
+  MISSING: mark-restore (blik's `u` undoes file ops, not mark state), auto-unmark of
+  vanished files, persisted mark-sets. PROPOSED: ADD mark-restore when the PLANNED marks
+  slice lands (one saved Vec, cheap, and the shape is proven here); ADD the `%m` token as
+  ruled (PLANNED marks); tags-as-flat-text-files -> POST-1.0 "persistent marks / flags /
+  collections" (note for DESIGN: vimiv proves the zero-DB flat-file shape works, and it is
+  NOT a per-image sidecar, so it does not hit the sidecar rejection); auto-unmark on vanish
+  HAVE (0.6.118, T-326: a file that goes away leaves with its mark). REJECT exiv2/piexif
+  metadata keysets, rename schemes, MANIPULATE transforms (their three most-recent open
+  issues are all about the exiv2/piexif dependency mess [GitHub issues 855, 857, 858] -
+  metadata plumbing is what stalls small viewers).
 
 ## 5. Formats, slideshow, fullscreen, plugins, CLI
 - Formats = whatever QImageReader.supportedImageFormats() reports, plus an `imageformats`

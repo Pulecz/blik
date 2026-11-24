@@ -6,20 +6,21 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/emulsion d04cd67). Changelog: 2026-11-14
-round 2 (T-089): the decoders, the texture grid, the first paint read from the clone,
-licence MIT confirmed; 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal
-0292); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
-2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
-blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded
-(v0.4.2, journal 0024). Source: reference/emulsion/ (behavior + ideas only), git HEAD
-d04cd67 dated 2026-04-02 [git log -1 in the clone]; GitHub API for release/issue state,
-accessed 2026-08-29. License: MIT (confirmed at reference/emulsion/LICENSE.txt:1 and
-Cargo.toml:7) - described behavior only, no code copied. Lang: Rust; own widget toolkit
-"gelatin" [reference/emulsion/subcrates/gelatin/Cargo.toml:4] over winit 0.30.12 + glium
-0.36 + glutin-winit [subcrates/gelatin/Cargo.toml:19-22; Cargo.lock:3644-3645, 1103-1104];
-OpenGL 3.3 core context [subcrates/gelatin/src/window.rs:407-408]. Wayland-native through
-winit's wayland backend (wayland-client 0.31.11, smithay-client-toolkit 0.19.2
+verified: 2026-11-14 (round 2 section, reference/emulsion d04cd67). Changelog: 2026-11-24
+the folder watch flipped to HAVE (T-326); 2026-11-14 round 2 (T-089): the decoders, the
+texture grid, the first paint read from the clone, licence MIT confirmed; 2026-11-10 colour
+management flipped to HAVE (0.6.84, T-052, journal 0292); 2026-09-01 natural sort flipped to
+HAVE (v0.5 default); 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29
+verified pass (unverified claims resolved, blik status refreshed). 2026-09-01 blik
+memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024). Source:
+reference/emulsion/ (behavior + ideas only), git HEAD d04cd67 dated 2026-04-02 [git log -1
+in the clone]; GitHub API for release/issue state, accessed 2026-08-29. License: MIT
+(confirmed at reference/emulsion/LICENSE.txt:1 and Cargo.toml:7) - described behavior only,
+no code copied. Lang: Rust; own widget toolkit "gelatin"
+[reference/emulsion/subcrates/gelatin/Cargo.toml:4] over winit 0.30.12 + glium 0.36 +
+glutin-winit [subcrates/gelatin/Cargo.toml:19-22; Cargo.lock:3644-3645, 1103-1104]; OpenGL
+3.3 core context [subcrates/gelatin/src/window.rs:407-408]. Wayland-native through winit's
+wayland backend (wayland-client 0.31.11, smithay-client-toolkit 0.19.2
 [Cargo.lock:3235-3236, 2671-2672]); README warns "Wayland support is limited ... expect high
 CPU usage and the title text not being shown" [README.md:7]. Identity: "A fast and
 minimalistic image viewer" [Cargo.toml:4] for single-image viewing; DISCONTINUED by its
@@ -152,10 +153,10 @@ vs $XDG_STATE_HOME/blik/targets.toml from v0.5).
 re-read whenever the window gains focus, keeping the current filename else the same index
 [picture_widget.rs:952-960; directory.rs:221-257] - a zero-cost staleness trigger instead of
 inotify. blik: HAVE cull (v0.2+ trash + single-level undo + numbered targets + marks);
-PARTIAL on staleness - blik updates its own list directly after its own file ops but has no
-external-change detection (inotify watch = POST-1.0 as ruled). PROPOSED: ADD v0.8 (table
-stakes) refresh-the-folder-on-window-focus as the cheap staleness trigger ahead of the
-post-1.0 inotify watch - one event, one rescan, keep-current-by-name.
+HAVE on staleness since 0.6.118 (T-326): the inotify watch on the folder joins new files and
+drops gone ones; blik's own file ops update the list directly as before. PROPOSED: ADD v0.8
+(table stakes) refresh-the-folder-on-window-focus as the cheap staleness trigger ahead of
+the post-1.0 inotify watch - one event, one rescan, keep-current-by-name.
 
 ## 8. Navigation / list / playback
 read_dir of files + symlinks, natural sort via lexical_sort [directory.rs:259-282];

@@ -213,6 +213,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
   (recently opened folders; `[tree] recent = 0` turns it off), `session.toml` (the last
   folder + image and each folder's last image; `[session] resume = false` turns it off),
   `edit-undo.toml` (the newest edit's undo record). No cache or data directory.
+- The list follows its folder: a picture another program writes or moves into the open
+  folder (its subfolders too when you opened it with them) joins the list in its sort place,
+  and a file it deletes or moves away leaves, its mark with it; the shown picture stays
+  where it is. A folder on sshfs or another FUSE mount, NFS or SMB is not watched, and the
+  status line says so when it opens; `[files] watch = false` turns the watch off.
 - Keys (`?` or F1 lists every key of the current mode; `:` or ctrl+p opens the command
   palette, every command by name: type words of it (`so sh`, `rot`), Up / Down and Enter run
   one, a number goes to that picture, a piece of a file's name (any case) lists the files

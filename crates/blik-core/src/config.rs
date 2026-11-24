@@ -666,6 +666,9 @@ pub struct LoadedConfig {
     /// writes no session file.
     pub session_resume: bool,
     pub session_remember: usize,
+    /// `[files] watch` (T-326, D-349; default true): the list follows its folder (pictures that
+    /// appear join, files that go away leave); a folder on an event-less mount is not watched.
+    pub files_watch: bool,
     /// `[edit] rotate_keeps_mtime` (v0.6, default true): a rotate/flip write-back restores the file's
     /// original mtime (the photo did not really change; date-sorted folders keep their order). Applies
     /// to the lossy JPEG fallback too (owner ruling 2026-09-22: one mental model per operation). Later
@@ -845,6 +848,7 @@ impl LoadedConfig {
             tree_recent: DEFAULT_TREE_RECENT,
             session_resume: true,
             session_remember: DEFAULT_SESSION_REMEMBER,
+            files_watch: true,
             edit_rotate_keeps_mtime: true,
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
@@ -1071,6 +1075,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
     ("session", &["resume", "remember"]),
+    ("files", &["watch"]),
     (
         "advanced",
         &["open_folder_limit", "jpeg_scaled_first_paint"],
@@ -1320,6 +1325,7 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     );
     cfg.session_resume = section_bool(&table, "session", "resume", true, label, w);
+    cfg.files_watch = section_bool(&table, "files", "watch", true, label, w);
     cfg.session_remember = section_integer(
         &table,
         "session",
@@ -2927,6 +2933,8 @@ mod tests {
             crate::fileops::CompanionRule::builtin()
         );
         assert_eq!(cfg.cull_group_gap_s, DEFAULT_GROUP_GAP_S);
+        assert!(cfg.files_watch);
+        assert!(!parse("[files]\nwatch = false\n", "t").files_watch);
         // T-328: 0 .. a day; past that it warns and keeps 3
         assert_eq!(
             parse("[cull]\ngroup_gap_s = 10\n", "t").cull_group_gap_s,

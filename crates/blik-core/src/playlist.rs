@@ -38,6 +38,9 @@ pub struct Playlist {
     /// The item marked last (T-329): a range mark starts there. Kept only while it is marked and in
     /// the list; otherwise the range starts at the marked item nearest the cursor.
     anchor: Option<ItemId>,
+    /// How many times [`replace`](Self::replace) swapped the list: the folder watch (T-326)
+    /// follows the list it started on and stops when another one comes, by any path.
+    generation: u64,
 }
 
 impl Playlist {
@@ -63,7 +66,13 @@ impl Playlist {
             next_id,
             marks: HashSet::new(),
             anchor: None,
+            generation: 0,
         }
+    }
+
+    /// The list's generation: one more at each [`replace`](Self::replace).
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// Swap in a new list (a folder change from the tree, v0.5): fresh ids continue from `next_id` (never
@@ -71,6 +80,7 @@ impl Playlist {
     /// The caller drops its id-keyed caches and undo record (a restore into a different list would desync
     /// it, R-8) and re-centres prefetch.
     pub fn replace(&mut self, sources: impl IntoIterator<Item = Source>, start: usize) {
+        self.generation += 1;
         let mut next_id = self.next_id;
         self.items = sources
             .into_iter()
@@ -202,6 +212,15 @@ impl Playlist {
         self.next_id += 1;
         let landing = self.insert(idx, Item { id, source });
         self.go(landing);
+        id
+    }
+
+    /// Insert a NEW image (a fresh id) at `idx` (clamped to the end) without showing it; the shown
+    /// image stays (on an empty list the new one is shown). Used by the folder watch (T-326).
+    pub fn insert_fresh(&mut self, idx: usize, source: Source) -> ItemId {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.insert(idx, Item { id, source });
         id
     }
 

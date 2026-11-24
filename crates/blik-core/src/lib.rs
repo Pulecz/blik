@@ -71,6 +71,7 @@ pub mod tiles;
 pub mod tree;
 pub mod videotools;
 pub mod view;
+pub mod watch;
 pub mod webp;
 pub mod xmp;
 

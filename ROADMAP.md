@@ -288,7 +288,8 @@ view state (O-5; for one session `[view] remember`, T-333, 2026-11-24); info-ove
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by
-EXIF date; adjacent folder loads (recursive shipped in v0.5.1); inotify watch; persistent
+EXIF date; adjacent folder loads (recursive shipped in v0.5.1); inotify watch (built
+2026-11-24, T-326); persistent
 marks / flags with filter-by-flag (Geeqie's 10 marks) and collections (.gqv-style
 cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
 compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a

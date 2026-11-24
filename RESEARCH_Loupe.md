@@ -6,13 +6,13 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
-journal 0294); 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal 0292);
-2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG decoder, code read; 2026-09-16
-rotate/flip write-back flipped (v0.6, journal
-0029); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
-2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
-blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
+verified: 2026-10-13. Changelog: 2026-11-24 the folder watch flipped to HAVE (T-326);
+2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal 0294); 2026-11-10 colour
+management flipped to HAVE (0.6.84, T-052, journal 0292); 2026-10-13 round 2 (T-081, T-085,
+D-159): tiles and the JPEG decoder, code read; 2026-09-16 rotate/flip write-back flipped
+(v0.6, journal 0029); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29
+written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims
+resolved, blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
 decode-to-fit lines superseded (v0.4.2, journal 0024). Source: reference/loupe/ (GNOME Image
 Viewer) + reference/glycin/ (its sandboxed decoder library, sec 10) (behavior + ideas only);
 GitLab API for issue counts, accessed 2026-08-29. Clone HEADs: loupe 6f7ef1c (2026-08-28,
@@ -173,8 +173,9 @@ segment with a per-segment cache (1 ms/query on SMB)
 and flags deletion [reference/loupe/src/widgets/image/loading.rs:57-75,215-277]. blik: HAVE
 (v0.2 trash + single-level undo + move/copy to `[targets]` + marks + batch; v0.4.1).
 PROPOSED: KEEP (blik is a superset); the modal confirm on Shift+Delete is the opposite of
-blik's locked no-modal decision. POST-1.0: the directory/per-file monitor is blik's ruled
-inotify watch. Natural sort = HAVE (v0.5 default `[view] sort = "natural"`, ASCII-folding
+blik's locked no-modal decision. The directory monitor = HAVE (0.6.118, T-326, `[files]
+watch`); the per-file reload on an edit MISSING. Natural sort = HAVE (v0.5 default `[view]
+sort = "natural"`, ASCII-folding
 comparator, no collation).
 
 ## 8. Edit stack

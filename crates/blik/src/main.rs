@@ -46,6 +46,7 @@ mod collage_video;
 mod compare;
 mod dialog;
 mod fit;
+mod folder_watch;
 mod grid;
 mod info_view;
 #[cfg(feature = "ipc")]
@@ -931,6 +932,12 @@ struct App {
     session_remember: usize,
     /// The shown folder was loaded with its subfolders (remembered with the session).
     cur_recursive: bool,
+    /// The watch on the list's folder (T-326, D-349): the list follows it.
+    folder_watch: Option<folder_watch::FolderWatchRun>,
+    /// `[files] watch` (T-326).
+    files_watch: bool,
+    /// The context, for a repaint wake from a thread started after `App::new` (the folder watch).
+    wake_ctx: egui::Context,
     /// Inside a comic book (T-182, D-237): the folder list it was opened from, for alt+Up.
     book_return: Option<BookReturn>,
     /// `[open_with]` (T-021, D-089): the user's programs; `e` runs the first.
@@ -1289,6 +1296,7 @@ impl App {
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
         let session_remember = loaded.session_remember;
+        let files_watch = loaded.files_watch;
         let session = if session_resume {
             blik_core::session::load()
         } else {
@@ -1334,6 +1342,7 @@ impl App {
         }
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = seed.ctx.clone();
+        let wake_ctx = ctx.clone();
         let max_tex = seed.max_tex;
         let prefetch = Prefetcher::new(
             {
@@ -1482,6 +1491,9 @@ impl App {
             session_resume,
             session_remember,
             cur_recursive: false,
+            folder_watch: None,
+            files_watch,
+            wake_ctx,
             book_return: None,
             open_with,
             open_menu: None,
@@ -2259,6 +2271,11 @@ impl App {
         }
         self.cur_dir = dir;
         self.cur_recursive = recursive;
+        if let Some(why) = self.start_watch() {
+            if let Some(s) = &mut self.status {
+                s.push_str(&format!(" ({why})"));
+            }
+        }
         self.on_current_changed();
     }
 
@@ -7064,6 +7081,7 @@ impl App {
         self.poll_cull(&ctx);
         self.poll_sharpness();
         self.poll_filter();
+        self.poll_folder_watch();
         self.poll_rename();
         if let Some((_, line)) = &self.fix_confirm {
             // the confirm line stays on the plate while it waits
@@ -10426,6 +10444,8 @@ fn main() -> eframe::Result<()> {
         usage_error("a comic archive opens alone (one book, no other files)");
     }
     let mut start_book = None;
+    // the list is a folder's own (a folder, or a file's folder): it follows the folder (T-326)
+    let mut start_folder_list = false;
     let (sources, start, cur_dir, started_on_dir) = if book {
         if !cfg!(feature = "comics") {
             usage_error(blik_core::archive::NOTE_NO_COMICS);
@@ -10476,6 +10496,8 @@ fn main() -> eframe::Result<()> {
     } else {
         let (mut files, start) =
             resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
+        start_folder_list =
+            paths.len() == 1 && !single && blik_core::scan::image_set(&paths[0]).is_none();
         // A pair is two arguments: one that blik does not list (not a picture, missing) would shift
         // every pair after it, so it refuses instead.
         if compare_pairs && files != paths {
@@ -10703,6 +10725,15 @@ fn main() -> eframe::Result<()> {
                 );
             }
             app.cur_recursive = started_on_dir && recursive;
+            if start_folder_list {
+                if let Some(why) = app.start_watch() {
+                    let line = format!("{}: {why}", app.cur_dir.display());
+                    app.status = Some(match app.status.take() {
+                        Some(s) => format!("{s} ({why})"),
+                        None => line,
+                    });
+                }
+            }
             // alt+Up from a book on the command line loads its folder (T-182, D-237), and the
             // line says so (T-189, D-239).
             if let Some((book, order)) = start_book {

@@ -6,18 +6,19 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/pqiv 275c7c0). Changelog: 2026-11-14 round
-2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
-licence from its source; 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal
-0294); 2026-11-07 books in a folder's list, Enter opens, alt+Up back (T-182, journal 0238);
-2026-11-06 archive viewing flipped to PARTIAL (T-086, journal 0237); 2026-09-01 [keys.tree]
-landed (v0.5); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured
-section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written;
-2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings,
-citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas
-only). License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c
-+ lib/). Identity: a fast viewer whose spine is ONE sorted nav list that unifies loose
-files, archive members, and PDF pages.
+verified: 2026-11-14 (round 2 section, reference/pqiv 275c7c0). Changelog: 2026-11-24 the
+folder watch flipped to HAVE (T-326); 2026-11-14 round 2 (T-089): the decoders, big
+pictures, archives and the first paint read from the clone, the licence from its source;
+2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal 0294); 2026-11-07 books in a
+folder's list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing
+flipped to PARTIAL (T-086, journal 0237); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01
+natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the
+published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule
+change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
+measured section added). Source: reference/pqiv/ (behavior + ideas only). License:
+GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/).
+Identity: a fast viewer whose spine is ONE sorted nav list that unifies loose files, archive
+members, and PDF pages.
 
 - Source read: `reference/pqiv/`, a 1-commit shallow clone at 275c7c0 (2026-01-24, "Fix for
   only build error with C23") from github.com/phillipberndt/pqiv; `PQIV_VERSION "2.13.3"`
@@ -99,11 +100,11 @@ KEEP` (slices per blik-truth.md).
   context, `[keys.tree]` since v0.5); adjacent thumb preload HAVE (visible-first worker
   pool); on-disk cache MISSING (O-4 v0.8); follow mode MISSING; `--browse` behaviour HAVE
   (`blik FILE` riffles the folder, `--single` opts out); stdin/list ingestion MISSING
-  (POST-1.0); inotify MISSING (POST-1.0). PROPOSED: ADD v0.8 O-4 with the same freedesktop
-  layout (confirmed twice now, feh + pqiv); follow-mode labels: POST-1.0 (not in any ruled
-  slice; cheap and on-brand for keyboard culling - flag to the owner as a candidate to pull
-  forward); stdin list + output-selection: POST-1.0 (the `--print` CLI verb);
-  `--watch-files`: POST-1.0.
+  (POST-1.0); the folder watch HAVE (0.6.118, T-326; no reload of a changed file). PROPOSED:
+  ADD v0.8 O-4 with the same freedesktop layout (confirmed twice now, feh + pqiv);
+  follow-mode labels: POST-1.0 (not in any ruled slice; cheap and on-brand for keyboard
+  culling - flag to the owner as a candidate to pull forward); stdin list +
+  output-selection: POST-1.0 (the `--print` CLI verb); `--watch-files`: POST-1.0.
 
 ## 5. Config + action model (confirms O-1)
 - Actions: a flat enum of 70 actions `ACTION_NOP .. ACTION_CLEAR_MARKS` [pqiv.h:224-295]

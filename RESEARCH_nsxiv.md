@@ -7,17 +7,17 @@
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-11-14 (round 2 section, reference/nsxiv 691574e). Changelog: 2026-11-24 the
-mark range and invert flipped to HAVE (T-329); 2026-11-14 round
-2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
-licence from its source; 2026-10-08 on-disk thumbnail cache and the JPEG embedded-thumbnail
-fast path flipped to HAVE (T-015, T-050); 2026-09-16 rotate/flip write-back flipped (v0.6,
-journal 0029); 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree]
-landed (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n
-INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik
-status vs v0.4.1 + rulings, citations re-checked, measured section added). Source:
-reference/nsxiv/ (behavior + ideas only). License: GPL-2.0-or-later (confirmed) - described
-behavior + ideas ONLY, no code copied. Lang: C, Imlib2, raw Xlib. Two modes: MODE_IMAGE,
-MODE_THUMB, over one global `files[]` array.
+folder watch flipped to HAVE (T-326); 2026-11-24 the mark range and invert flipped to HAVE
+(T-329); 2026-11-14 round 2 (T-089): the decoders, big pictures, archives and the first
+paint read from the clone, the licence from its source; 2026-10-08 on-disk thumbnail cache
+and the JPEG embedded-thumbnail fast path flipped to HAVE (T-015, T-050); 2026-09-16
+rotate/flip write-back flipped (v0.6, journal 0029); 2026-09-01 -r recursive flipped to HAVE
+(v0.5.1); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 measured section replaced by the
+published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule
+change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
+measured section added). Source: reference/nsxiv/ (behavior + ideas only). License:
+GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C,
+Imlib2, raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 
 - Source read: `reference/nsxiv/` at c279758 (2026-05-01, "README: update loc badge", `git
   describe` = v34-7), cloned from the github.com/nsxiv/nsxiv mirror; the primary host is
@@ -108,8 +108,9 @@ KEEP` (slices per blik-truth.md).
   may revisit).
 
 ## 5. Other
-- inotify autoreload of the current file [autoreload.c:28-58; config.mk:12] - blik: MISSING,
-  inotify watch ruled POST-1.0. PROPOSED: POST-1.0.
+- inotify autoreload of the current file [autoreload.c:28-58; config.mk:12] - blik: MISSING
+  (the shown file's reload); the folder watch HAVE (0.6.118, T-326) reloads no changed
+  file. PROPOSED: POST-1.0.
 - Alternate-image toggle `''` (ci_alternate jumps to the previously viewed index)
   [commands.c:273-275; main.c:70,395] - blik: MISSING; the v0.9 compare view (2-up linked
   zoom/pan) is the ruled answer. PROPOSED: v0.9 - note that a one-key "flip to previous" is

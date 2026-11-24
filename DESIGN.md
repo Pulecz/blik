@@ -1724,6 +1724,7 @@ missing here.
 | D-340 | 2026-11-24 | config.toml follows standard rule 32 (2.18.0) in blik's form: a never-known key, a wrong type or a duplicate key stops the start with the file, the line and the key; a key an older blik knew warns and is ignored (a list of retired keys kept in config.rs), so a package upgrade never stops a working config; the shipped template splits `##` prose from `# ` settings, every setting commented out at its default, said in its first lines, and a test turns them all on and gets exactly the built-in defaults; records stay `[x.NAME]` in file order (toml `preserve_order`). Until T-355 builds it, an unknown key warns as before. Against: a typo now stops blik, and a media library organizer's lists with it (a media library organizer logs blik's first stderr lines since a media library organizer T-779); every user gets one large config.toml.new | the owner, 2026-11-24, approving the plan's R11; standard rule 32 | T-355, journal 0372, POSTMORTEM 2026-11-20 |
 | D-341 | 2026-11-24 | Versions of rows that wait on nothing, D-339's order kept: 0.6.114 spike S35 (T-349), T-351, T-327, T-329, T-330, T-333, T-335; 0.6.115 T-347 (only on S35's PASS), T-328; 0.6.116 T-332; 0.6.117 T-340, T-338, T-337, T-336; 0.6.118 T-339, T-326, T-331, T-355; 0.6.119 T-352, T-353, T-354. Within D-339's M rows T-328 goes first (it uses T-327, built just before) and T-332 before T-326 / T-331, so its five follow-ups close sooner. A batch's work never waits for the previous version's owner test; an hNN.sh not yet run folds into the next one (as H-157 into H-158); a version superseded untested stays untagged. The plan's rulings R1 .. R12 and R14 were accepted whole with it (standard rule 29's bulk path) and stand in their rows: T-329 alt+shift+m / ctrl+shift+m (R1), T-330 alt+f and `[grid] stars = true` (R2), T-333 off with `[view] remember` (R3), T-327 after colour (R4), T-328 ctrl+arrows and 3 s (R5), T-331 `a` / shift+a / ctrl+tab, 4 panes (R6), T-336 substring, 50 rows (R7), T-339 stats plate, no dupes walker (R8), T-326 libc inotify, on by default (R9), T-334 waits on winit (R10), T-355 (R11, D-340), T-354 (R12), no row for B-82's rest (R14). Against: untagged versions and bigger owner scripts | The owner, 2026-11-24: "plan next sessions, multiple batches and multiple versions that don't wait on anything, the more tasks closed the better"; the plan approved with R1 .. R14 | D-339, TASKS queue, ROADMAP Status, journal 0373 |
 | D-342 | 2026-11-24 | JPEG XL's picture buffer is blik's (T-347, DESIGN 37): the module's decode asks blik for it through a callback with the upright width and height, blik's own `check_size` refuses past `[perf] decode_max_mb` before any pixel buffer exists, and libjxl writes into blik's buffer (`JxlDecoderSetImageOutBuffer`, the module driving jpegxl-sys's calls itself). The small results (an ICC profile, a restored JPEG, an error text) stay the module's buffers, copied by blik and given back through the module's `free`. Against: about 110 lines of the module's own libjxl calls where jpegxl-rs's session served, among the 51 new unsafe sites (37 in the module, 14 in blik's loader; docs/unsafe-inventory.md) | S35's copy-back would hold a 216 MP picture twice (864 MB -> about 1.7 GB), against D-206 and memcap-test's ceiling; taking the module's own allocation would cross allocators, against DESIGN 37.1 | DESIGN 37, D-206, D-338, journal 0381 |
+| D-349 | 2026-11-24 | The list follows its folder (T-326, R9): an inotify watch through libc (no crate) on a folder's own list (a folder, a file's folder; subfolders too for a recursive list). A file written and closed or moved in joins in its sort place; one deleted or moved away leaves with its mark; a rename inside keeps the item; the shown picture stays. Batches after 100 ms quiet or 500 ms. While a filter is on the new pictures wait for all; while one of blik's own file runs is on its worker the batches wait for it. Another list stops the watch. A folder on sshfs / FUSE, NFS, SMB, 9p, Ceph or AFS is not watched, and the status line says `not watched: ...`. `[files] watch = true` by default. Against: on by default, a folder being written (a camera import) keeps the list growing; a changed file is not reloaded. | DESIGN 38 | T-326, D-056, D-107, the plan's R9 |
 | D-348 | 2026-11-24 | `stats_report` (T-339, R8): `blik stats`'s report on a plate, for the marked files, else the list (each item with a file on disk). The files are read on a worker thread (`blik-stats`, D-107), the plate says `stats: reading N files` meanwhile; then a box at its full size from its first frame (T-321) shows the heading (`Stats - N files (the marked | the list)`) and the CLI's own lines (`stats::Stats::render`, counts and spreads, no file names), scrolled by the wheel; Esc closes it. No default key: the palette and `[keys]`. dupes stays alt+d (R8): its plate line already names the groups (T-101, D-271), so neither a group count to add nor a walker. Against: a report view is a step toward a manager (D-003); it shows what the CLI prints and acts on nothing. | DESIGN 36.3 | T-339 (D-331), D-077, D-271, the plan's R8 |
 | D-347 | 2026-11-24 | The palette goes to a file by its name (T-336, R7): the current list's names (each item's label, a file's name) match a query by case-insensitive substring (Unicode lowercase), the names that start with it first, each group in list order; at most 50 file rows after the command rows, then one dimmed "+ N more file names" line that is never selected. The names are read once on the window thread at the first non-empty query of an opening and matched on a worker thread (`blik-palette-files`), the newest query of those waiting; an Enter typed before the rows came waits for them, at most 500 ms. A number asks too (IMG_0001 by 0001), after its own line. A pick goes by the item's id, so a list that changed under the box still reaches the file, or says it left. Names are drawn, never logged: the `--verbose` lines carry counts, times and list positions. Against: a typo finds nothing (a fuzzy match would, with a crate and a ranking to rule); 10^5 names read on the window thread once an opening (B-85: 8.7 ms on testpc, one 175 Hz frame; T-358). | DESIGN 36.3 | T-336 (D-331), D-332, the plan's R7 |
 | D-346 | 2026-11-24 | `optimize_marked`, `strip_marked`, `orient_marked`, `recompress_marked` (T-337): the CLI's fix verbs on the marked (else the shown) pictures, at the CLI's defaults (optimize level 2 without progressive coding, strip all but the ICC profile, orient losslessly only with an unaligned JPEG skipped, recompress a JPEG into a JPEG XL), written as copies into the export folder alt+s writes to (`[batch] export_dir`, D-070), never over a source. A confirm line on the plate names the verb, the file count, what it makes, the folder and "u deletes the copies"; a fresh Enter runs it, any other key drops it. It runs as alt+s's export does: on a worker, `verb N/M` on the plate, the summary at the end, u / U through `Action::Export`. recompress without cjxl or libjxl refuses before the line. No default keys: the palette and `[keys]`. Against: four more file writers in a viewer (D-003 holds: they write copies, the CLI's batch verbs, no edits). | DESIGN 36.3 | T-337 (D-331), D-070, D-094, D-100 |
@@ -4040,3 +4041,52 @@ picture, and a sandbox blik does not need for this); Implib.so's generated stubs
 trampolines over every libjxl symbol, kept in step by hand); all five libraries as modules
 (D-338: two to three working days, turbojpeg alone L, more FFI surface for the audit).
 
+## 38. The list follows its folder (T-326; D-349) - BUILT 2026-11-24
+
+38.1 Prior art. Searches: none run (the comparable tools are SURVEY rows read from their own
+repositories: Loupe, nsxiv, swiv, Emulsion, imv, pqiv, vimiv). The closest is Loupe: one
+directory monitor on the open folder (GFileMonitor, WATCH_MOVES), a new image inserted in
+the sorted model, a deleted or moved-out one removed by its path, a rename as a remove plus
+an insert [reference/loupe/src/file_model.rs:174-196, 426-496]. nsxiv and swiv reload the
+shown file only [RESEARCH_nsxiv.md sec 5, RESEARCH_swiv.md]; Emulsion re-reads the folder
+when its window gains focus [RESEARCH_Emulsion.md].
+
+38.2 What blik does (`blik_core::watch`, `crates/blik/src/folder_watch.rs`):
+- The watch starts with a folder's own list: `load_dir` (the tree, File > Open folder,
+  alt+Up from a book) and the start on a folder or a file. An explicit file list, an image
+  set, a book, a URL list and the socket's lists are not watched. The playlist's generation
+  counts its replacements, so any other list stops the watch.
+- A thread reads inotify: `IN_CLOSE_WRITE` and `IN_MOVED_TO` join (never `IN_CREATE`, so a
+  copy is not decoded half-written), `IN_DELETE` and `IN_MOVED_FROM` leave, a from / to pair
+  by cookie is a rename. For a recursive list each subfolder is watched as the scan walks it
+  (one file system, dot-folders left out); a new folder brings its pictures. It sends a
+  batch after 100 ms quiet, or 500 ms after the batch's first event; the last word on a path
+  wins.
+- The window thread applies a batch each frame. Leavers go as a filter's hidden ones do (the
+  shown picture stays, or the next takes its place); a rename keeps the item, its id, mark
+  and place; a new picture goes into its sort place (`[view] sort`, after the equal ones). A
+  RAW whose picture is listed stays its companion (D-056), and a listed RAW leaves when its
+  picture joins. The status line says `the folder changed: 1 new, 2 gone`.
+- While ctrl+f filters the list, new pictures wait and join when it shows all again; the
+  hidden ones that go away leave the filter's list too.
+- While one of blik's own file runs is on its worker (a cull, an undo, a write-back, F2 or
+  datefolders, a bulk turn, an export), the batches wait: blik's own update lands with the
+  run, and the batch then finds those files where blik put them, so nothing counts twice.
+- A queue overflow rescans the folder against the list; the folder deleted or moved says so
+  and ends the watch.
+- Not watched: a folder whose `statfs` type sends no events for changes made elsewhere
+  (FUSE, which sshfs is, NFS, SMB, 9p, Ceph, AFS), and the system's inotify limit reached.
+  The status line names the reason: `not watched: an sshfs or other FUSE mount`.
+
+38.3 Limits, written down:
+- A changed file is not reloaded (nsxiv's autoreload); a hard link or symlink made in the
+  folder sends only `IN_CREATE` and is seen at the next open; a file written into a
+  subfolder while a recursive watch is starting is seen at the next open (`--verbose` says
+  `blik: watch ready N folders` when every watch is in place).
+- A folder renamed inside a recursive tree: its pictures leave and join again, unmarked.
+- The window thread's cost: one map of the list's paths per batch, and one insert into the
+  list per new picture. A burst of 500 into a list of 100000 moves the list 500 times.
+
+38.4 Not taken: the `notify` crate (R9: libc is a dependency already); polling the folder's
+mtime; watching an sshfs mount for the changes made through it (the changes made on the
+server would still not show, so the list would follow only half of them).

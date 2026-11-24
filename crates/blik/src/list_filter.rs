@@ -71,6 +71,29 @@ impl FilterRun {
     pub(crate) fn sidecars_asked(&self) -> bool {
         self.sidecars.is_some() || self.reading.is_some()
     }
+
+    /// The hidden pictures follow the folder too (T-326): one whose file went away leaves with
+    /// its mark, a renamed one takes its new name (or leaves, renamed to a kind no list holds);
+    /// returns how many left.
+    pub(crate) fn follow(&mut self, change: &blik_core::watch::Change) -> usize {
+        let before = self.aside.len();
+        self.aside.retain(|(it, _)| {
+            it.source
+                .path()
+                .is_none_or(|path| !change.vanished.iter().any(|v| path.starts_with(v)))
+        });
+        for (from, to) in &change.renamed {
+            let listed = blik_core::scan::is_listed(to);
+            self.aside.retain_mut(|(it, _)| {
+                if it.source.path() != Some(from.as_path()) {
+                    return true;
+                }
+                it.source = blik_core::Source::File(to.clone());
+                listed
+            });
+        }
+        before - self.aside.len()
+    }
 }
 
 impl App {

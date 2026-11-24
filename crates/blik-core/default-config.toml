@@ -711,6 +711,15 @@ q = "quit"
 # resume = true
 # remember = 50
 
+# The list follows its folder (T-326): a picture another program writes or moves into the open
+# folder (and its subfolders when the list is recursive) joins the list in its sort place, and a
+# file it deletes or moves away leaves, its mark with it; the shown picture stays. A folder on
+# sshfs or another FUSE mount, NFS or SMB is not watched (changes made elsewhere send no events
+# there), and the status line says so when it opens.
+#   watch: false = the list changes only by blik's own keys and a reopen.
+# [files]
+# watch = true
+
 # Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
 # that is not a hex color warns and keeps the theme's.
 #   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.

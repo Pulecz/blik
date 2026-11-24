@@ -37,7 +37,10 @@ B-85), the worker's match and the window thread's longest palette frame; the sta
 three generated JPEGs with set EXIF and a PNG: `stats report` + Enter shows `blik stats`'s exact lines
 for the list, then for two marked, the box the same size from its first frame, Esc closes it; colour
 management for the session (T-340): a Display P3 card's colour on screen managed, plain after
-`colour management` + Enter, managed again after a second. Prints PASS / FAIL per check and exits
+`colour management` + Enter, managed again after a second; the list follows its folder (T-326): a
+picture copied in joins the grid within a second and a deleted one leaves, the shown picture kept,
+`[files] watch = false` starts no watch, and a folder on an sshfs mount made here (sshfs -o passive
+over a local sftp-server, no network) is named not watched. Prints PASS / FAIL per check and exits
 non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -50,6 +53,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
@@ -1119,6 +1123,80 @@ def run(rig, kb):
         key("Escape", lambda: blik_focused(drv))
         wait_for(lambda: "blik: stats closed" in b.out[n1:], 5)
         stop(b, started)
+
+        # ---- T-326 (D-349): the list follows its folder ----
+        wd = SCRATCH / "rig" / "watch"
+        if wd.exists():
+            rig.scratch_rmtree(wd)
+        wd.mkdir(parents=True)
+        src = SCRATCH / "rig" / "watch-src"
+        if src.exists():
+            rig.scratch_rmtree(src)
+        src.mkdir(parents=True)
+        for name, rgb in (("a", (200, 40, 40)), ("c", (40, 200, 40)), ("e", (40, 40, 200))):
+            Image.new("RGB", (600, 400), rgb).save(wd / f"{name}.png")
+        Image.new("RGB", (600, 400), (200, 200, 40)).save(src / "b.png")
+        joined_re = re.compile(r"blik: watch joined (\d+) left (\d+) renamed \d+ held \d+ hidden left \d+ "
+                               r"\(list (\d+)\) unix_ms=(\d+)$")
+        cells_re = re.compile(r"blik: grid settled, cell \d+ px, tier \d+, (\d+) cells on screen")
+        b = start(env, "--grid", "--config", config("watch", '[ui]\nchrome = "minimal"\n'), str(wd / "c.png"))
+        ready = wait_for(lambda: "blik: watch ready 1 folder" in b.out, 15)
+        three = wait_for(lambda: any((m := cells_re.match(line)) and m.group(1) == "3" for line in b.out), 15)
+        check("a folder's list is watched (`blik: watch ready 1 folder`), its grid of 3 settled",
+              bool(ready and three), str(b.out[-4:]))
+        n0 = len(b.out)
+        t0 = time.time()
+        shutil.copyfile(src / "b.png", wd / "b.png")
+        got = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := joined_re.match(line))), None), 10)
+        late = (int(got[3]) - t0 * 1000) if got else None
+        four = wait_for(lambda: any((m := cells_re.match(line)) and m.group(1) == "4" for line in b.out[n0:]), 10)
+        shows = [line for line in b.out[n0:] if line.startswith("blik: showing ")]
+        check(f"a picture copied in joins within a second ({late:.0f} ms), the grid shows 4, the shown c.png stays"
+              if late is not None else "a picture copied in joins within a second",
+              bool(got) and got[:3] == ("1", "0", "4") and late is not None and late <= 1000 and bool(four)
+              and all("/c.png (" in line for line in shows), f"{got} {late} {four} {shows}")
+        n1 = len(b.out)
+        os.remove(wd / "a.png")
+        got = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := joined_re.match(line))), None), 10)
+        three = wait_for(lambda: any((m := cells_re.match(line)) and m.group(1) == "3" for line in b.out[n1:]), 10)
+        shows = [line for line in b.out[n1:] if line.startswith("blik: showing ")]
+        check("a file deleted by another program leaves the list and the grid, the shown c.png stays",
+              bool(got) and got[:3] == ("0", "1", "3") and bool(three) and all("/c.png (" in line for line in shows),
+              f"{got} {three} {shows}")
+        stop(b, started)
+        b = start(env, "--config", config("nowatch", '[ui]\nchrome = "minimal"\n[files]\nwatch = false\n'),
+                  str(wd))
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+        check("[files] watch = false: no watch (`blik: watch off ([files] watch = false)`)",
+              "blik: watch off ([files] watch = false)" in b.out and not any(line.startswith("blik: watch ready")
+                                                                            for line in b.out), str(b.out[-4:]))
+        stop(b, started)
+        # an sshfs mount made here, no network: sshfs -o passive over a local sftp-server's pipes
+        msrc, mnt = SCRATCH / "rig" / "sshfs-src", SCRATCH / "rig" / "sshfs-mnt"
+        for d in (msrc, mnt):
+            if d.exists() and not os.path.ismount(d):
+                rig.scratch_rmtree(d)
+            d.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (600, 400), (90, 90, 90)).save(msrc / "m.png")
+        a_r, a_w = os.pipe()
+        b_r, b_w = os.pipe()
+        sftp = subprocess.Popen(["/usr/lib/ssh/sftp-server"], stdin=b_r, stdout=a_w)
+        fs = subprocess.Popen(["sshfs", "-o", "passive", "-f", f"x:{msrc}", str(mnt)], stdin=a_r, stdout=b_w)
+        for fd in (a_r, a_w, b_r, b_w):
+            os.close(fd)
+        try:
+            mounted = wait_for(lambda: os.path.ismount(mnt) and (mnt / "m.png").exists(), 10)
+            b = start(env, "--config", config("sshfs", '[ui]\nchrome = "minimal"\n'), str(mnt))
+            wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+            off = "blik: watch off: not watched: an sshfs or other FUSE mount"
+            check("a folder on sshfs is named not watched (`not watched: an sshfs or other FUSE mount`)",
+                  bool(mounted) and off in b.out and not any(line.startswith("blik: watch ready") for line in b.out),
+                  f"mounted {mounted} {b.out[-4:]}")
+            stop(b, started)
+        finally:
+            subprocess.run(["fusermount3", "-u", str(mnt)], capture_output=True, timeout=30)
+            fs.wait(10)
+            sftp.wait(10)
 
         # ---- T-340: colour management on / off for the session, on a Display P3 card ----
         # (200, 100, 0) tagged Display P3 shows (215, 93, 0) in sRGB (journal 0292); unmanaged its bytes

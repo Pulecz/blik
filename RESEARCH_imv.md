@@ -6,14 +6,14 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/imv 7832b8c). Changelog: 2026-11-14 round 2
-(T-089): the decoders, big pictures, archives and the first paint read from the clone, the
-licence from its source; 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal
-0294); 2026-09-01 measured section replaced by the published 2026-09-01 numbers; 2026-08-27
-written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 +
-rulings, citations re-checked, measured section added). Source: reference/imv/ (read
-behavior + ideas only). License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered,
-keyboard-driven.
+verified: 2026-11-14 (round 2 section, reference/imv 7832b8c). Changelog: 2026-11-24 the
+folder watch flipped to HAVE (T-326); 2026-11-14 round 2 (T-089): the decoders, big
+pictures, archives and the first paint read from the clone, the licence from its source;
+2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal 0294); 2026-09-01 measured
+section replaced by the published 2026-09-01 numbers; 2026-08-27 written; 2026-08-29
+unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations
+re-checked, measured section added). Source: reference/imv/ (read behavior + ideas only).
+License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered, keyboard-driven.
 
 - Source read: `reference/imv/` at 7832b8c (2025-08-06). WARNING found on re-check: the
   clone's remote is github.com/diniamo/imv, a self-described SOFT-FORK ("the original author
@@ -111,8 +111,9 @@ KEEP` (slices per blik-truth.md).
   [src/navigator.c:187-220]; `poll_changed` re-stats the current file and reloads when
   `st_mtim` advanced = LIVE RELOAD [src/navigator.c:290-315]; the main loop drains it every
   frame [src/imv.c:1133]. blik: HAVE (list + cursor; cull advances after move). Live reload
-  / inotify: MISSING, ruled POST-1.0. PROPOSED: KEEP; POST-1.0 the mtime watch (a cheap poll
-  of the CURRENT file only is a fine first step there, no inotify needed).
+  of the shown file: MISSING; the folder watch (inotify) HAVE since 0.6.118 (T-326).
+  PROPOSED: KEEP; POST-1.0 the mtime watch (a cheap poll of the CURRENT file only is a fine
+  first step there, no inotify needed).
 
 ## 6. Title + overlay templates
 - Default title `imv - [${imv_current_index}/${imv_file_count}] [${imv_width}x${imv_height}]
