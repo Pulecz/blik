@@ -22,14 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-161** (2026-11-24, blik 0.6.116, D-341 batch C; H-160 folded in and H-159 with it, 0.6.115 and
-  0.6.114 never installed, D-341 R13) Install and test 0.6.116: marks by range and inverted (T-329), the
-  time order (T-327), the stars and alt+f (T-330), the view per picture (T-333), satty on a copy
-  (T-335), JPEG XL through blik's own module (T-347: blik links no libjxl now), time groups with
-  ctrl+right / ctrl+left (T-328), the command palette on `:` / ctrl+p (T-332).
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.116-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h161.sh` (seven GUI
-     steps, each says what to press and what you will see; about 9 minutes).
+- **H-162** (2026-11-24, blik 0.6.117, D-341 batch D; H-161 folded in, which held H-160 and H-159;
+  0.6.116, 0.6.115 and 0.6.114 never installed, D-341 R13) Install and test 0.6.117: h161's seven
+  steps (marks by range and inverted T-329, the time order T-327, the stars and alt+f T-330, the view
+  per picture T-333, satty on a copy T-335, JPEG XL through blik's module T-347, time groups T-328,
+  the command palette T-332), then colour management for the session from the palette (T-340), the
+  marked into date folders and back (T-338), strip and recompress copies (T-337), a file by its name
+  in the palette (T-336).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.117-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h162.sh` (eleven GUI
+     steps, each says what to press and what you will see; about 14 minutes).
   Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
