@@ -20,13 +20,13 @@ help:
     @just --list --unsorted
 
 # cargo check the whole workspace
-check:
+check: _target-cap
     cargo check --workspace
 
 # run the workspace tests (with the heif + libwebp + wasm features the package ships)
 # BLIK_TEST_SETS=1: the RAW test reads bench/local/public-raw and fails when it is missing (D-327; `just test-sets`)
 # the JPEG XL module first (T-347, D-338): blik-core's tests open target/debug/libblik_jxl.so
-test:
+test: _target-cap
     cargo build -p blik-jxl
     BLIK_TEST_SETS=1 cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
 
@@ -38,7 +38,7 @@ test-sets:
 # Rust KB testing-and-audits.md#run-the-tests-the-way-the-package-build-runs-them
 # the tests as the package build runs them: release mode, then on a pty. Not in the release flow since
 # D-258 (makepkg's check() is the package's gate); for a hunt after a check() failure.
-test-package:
+test-package: _target-cap
     cargo build --release -p blik-jxl
     cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
     cargo build -p blik-jxl
@@ -78,12 +78,21 @@ plugin-test:
     python -I scripts/plugin-test.py
 
 # run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze / jxl, D-087)
-test-minimal:
+test-minimal: _target-cap
     BLIK_TEST_SETS=1 cargo test --workspace --no-default-features
 
 # run the workspace tests with no features, then each blik feature alone; a release runs all three
-test-features:
+test-features: _target-cap
     sh scripts/test-features.sh
+
+# both clippy runs a code commit needs, zero warnings: the package's features, then the minimal build
+clippy: _target-cap
+    cargo clippy --workspace --all-targets --features blik/heif,blik/libwebp,blik/wasm -- -D warnings
+    cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+
+# the target/ cap (owner 2026-11-24, scripts/target-cap.sh): every building recipe runs it first
+_target-cap:
+    @sh scripts/target-cap.sh
 
 # format all Rust code
 fmt:
@@ -157,7 +166,7 @@ _check-pkgver:
         echo "ERROR: Cargo.toml version ({{PKGVER}}) != dist/PKGBUILD pkgver - bump both."; exit 1; }
 
 # the agent's: build the package with makepkg inside dist/, no root (D-228; only the agent runs it there)
-build: dist
+build: _target-cap dist
     cd {{DIST}} && makepkg -f -C -c
 
 # build, then PRINT the pacman install command (never runs sudo)
@@ -170,12 +179,12 @@ uninstall:
     @echo "remove it with:  sudo pacman -R {{PKGNAME}}"
 
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
-bench-build:
+bench-build: _target-cap
     cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics
     cargo build --release -p blik-jxl
 
 # bench_kit's C-11 build (D-176): bench-build plus the bench-only knobs, into target/bench-knobs/
-bench-build-knobs:
+bench-build-knobs: _target-cap
     CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics,bench-knobs
     CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik-jxl
 

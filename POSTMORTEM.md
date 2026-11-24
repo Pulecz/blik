@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-24 - target/ filled the root filesystem to 100 % (short)
+- What failed: over six releases' builds in one day (0.6.114 .. 0.6.120, each with the test,
+  minimal, clippy, fuzz and package builds) target/ grew to 38 GB and the root filesystem hit
+  100 %. 0.6.120's first `just build` stopped on a ravif compile error (no space left), and a
+  commit stopped on "unable to write loose object". `cargo clean` freed 38 GB; `git fsck` was
+  clean, the commit and the build were redone.
+- Caught by: the build itself; the owner: "HOW COME you filled up whole drive? when cargo runs
+  over 20gb you have to run cargo clean allready, not wait until the drive fills to 100%".
+- Cause: no check of target/'s size between builds. The third time: 43 GB on 2026-10-07, 51 GB
+  and a full disk on 2026-10-11 (a memory note, never enforced).
+- Fix: scripts/target-cap.sh, run first by every justfile recipe that builds (check, test,
+  test-minimal, test-features, test-package, clippy, build, bench-build): target/, fuzz/target
+  or dist/src at 20 GB or more is cleaned before the build.
+- Lesson: a limit the session must remember is a check in the recipe, not a note.
+
 ## 2026-11-20 - blik did not start after libjxl 0.13; a media library organizer fell back to mpv windows (short)
 - What failed: libjxl 0.12.0 -> 0.13.0 (2026-11-20 08:04) removed libjxl.so.0.12, which
   blik 0.6.112-1 links; the dynamic loader stopped blik before its first line (`--version`

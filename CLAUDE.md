@@ -620,6 +620,11 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
 - MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
+- The target/ cap: builds go through the justfile, whose building recipes run
+  scripts/target-cap.sh first (target/, fuzz/target or dist/src at 20 GB or more is cleaned);
+  a raw cargo build skips it, so `du -s target` before one. Reason: target/ filled the root
+  filesystem three times (43 GB, 51 GB, 38 GB; POSTMORTEM 2026-11-24); the owner: "when cargo
+  runs over 20gb you have to run cargo clean allready".
 - `just docs-check` (from `standard.just`) passes before a commit that touches docs. It
   reads docs only; never chain tests or lint into it - code checks are `just check` /
   `just test` / clippy / `just fmt-check`. A commit the pre-commit fast pass blocks (exit 1)
@@ -763,9 +768,9 @@ file in the KB's root: the KB pulls it with `make intake`.
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
 - Code commits: `just test` (the package's feature set, heif + libwebp + wasm included),
-  `just test-minimal` (the `--no-default-features` build, D-087), `cargo clippy --workspace
-  --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
-  `--no-default-features` (zero warnings), `just fmt-check`. Docs-only and justfile-only
+  `just test-minimal` (the `--no-default-features` build, D-087), `just clippy` (`cargo clippy
+  --workspace --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
+  `--no-default-features`, zero warnings), `just fmt-check`. Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
 - One run per suite (D-258): the headless suites (plugin, ipc, compare, collage, video, chrome,
   dialog) run once per release, on the packaged binary through `just installed-test`, which
