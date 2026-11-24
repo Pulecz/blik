@@ -52,8 +52,8 @@ Medians, local -> NAS:
   - `inside_sandbox`, the delete guard over two roots;
   - `selftest_nas`.
 - `bench/README.md` - the method note: what stays local, and the warm and cold limits.
-- `bench/results/2026-11-24-desktop-public-camera-headless{,-nas}.csv` and their manifests
-  (`images_on` names the NAS; untracked, as every results file).
+- `bench/results/2026-11-24-desktop-public-camera-headless{,-nas}.csv`, their manifests (`images_on`
+  names the NAS) and package lists; the proof shots stay untracked, as every batch's.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the two halves see the same box. They ran 19 minutes apart at load1 1.77 and 1.83,
