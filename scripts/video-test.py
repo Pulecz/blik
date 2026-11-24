@@ -6899,7 +6899,8 @@ def tilereorder_part(rig, kb, ptr):
     on; clicks on places 3, 1, 4 give the new order and the fourth tile takes the last place by itself (N - 1
     clicks): the screen shows blue, red, grey, green and blik says `tiles order 3,1,4,2`. alt+o turns it on
     again: clicks on 2 and 4, a right click undoes 4, then 1 and 3: order 2,1,3,4. alt+o, a click, Esc: the
-    order unchanged."""
+    order unchanged. The grey tile is a view tile from a helper, as a media library organizer starts every list: a view tile's own
+    widgets took the clicks the mode reads until H-168's replay found it."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilereorder"
     shutil.rmtree(folder, ignore_errors=True)
@@ -6912,7 +6913,10 @@ def tilereorder_part(rig, kb, ptr):
         clips.append(c)
     env = rig.env_for("blik-video-tilereorder", fresh=True)
     cfg = str(config("tilereorder", '\n[video]\nat_end = "stay"\n'))
-    b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg] + [str(c) for c in clips], env)
+    win = folder / "w.sock"
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"]
+             + [str(c) for c in clips[:3]], env)
+    helper = None
     bar_pat = re.compile(r"blik: tiles bar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
     last_click = [0.0]
 
@@ -6958,7 +6962,10 @@ def tilereorder_part(rig, kb, ptr):
         return n0
 
     try:
-        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 3 and win.is_socket(), 20)
+        helper = Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                       f"--input-ipc-server={folder / 't4.sock'}", str(clips[3])], env)
+        wait_for(lambda: len(tile_rects(b)[2]) == 4, 20)
         wait_for(lambda: has_focus(drv, b), 10)
         first = wait_for(lambda: colours() == "RGBW", 5)
         check("tilereorder: four tiles in file order, red green blue grey", first, colours())
@@ -7000,6 +7007,8 @@ def tilereorder_part(rig, kb, ptr):
               (on, picked, cancelled, colours()))
     finally:
         b.stop()
+        if helper:
+            helper.stop()
 
 
 def tileinfo_part(rig, kb):

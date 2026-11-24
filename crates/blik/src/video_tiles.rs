@@ -2012,6 +2012,14 @@ impl App {
                 v.frame_ui(&mut child, None);
             }
         }
+        // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
+        // gives a click to the last widget made under the pointer, so `resp` (made before them) never
+        // saw a click on a view tile, the kind a media library organizer starts for every list
+        let reorder_id = egui::Id::unique("blik-tiles-reorder");
+        let reorder_resp = t
+            .reorder
+            .is_some()
+            .then(|| ui.interact(rect, reorder_id, egui::Sense::click()));
         // clip screens (T-216): each tile's label on an opaque plate at its top left, the reference's
         // prefixed REF; drawn over the video, under the focus outline
         for i in 0..t.tiles.len() {
@@ -2150,6 +2158,7 @@ impl App {
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         let reordering = t.reorder.is_some();
         if reordering {
+            let resp = reorder_resp.as_ref().unwrap_or(resp);
             let mut applied = false;
             if resp.clicked() {
                 if let Some(i) = resp.interact_pointer_pos().and_then(|p| t.hit(p, rect)) {
