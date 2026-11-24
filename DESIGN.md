@@ -150,6 +150,15 @@ repositories: gdk-pixbuf's gdk-pixbuf-io.c (master: `g_module_open` per format a
 `kimg_jxl` linked to libjxl) and Qt's qlibrary.cpp (6.8: a plugin that cannot load is a
 `QT_DEBUG_PLUGINS` line). Rows: SURVEY "Libraries loaded at first use".
 
+2026-11-24, the tiles by mouse (T-364 .. T-367, DESIGN 40): the web "multi video grid player
+per-tile hover controls click to reorder tiles open source" and "mpv multiple videos one window
+grid controls toolbar layout buttons linux"; `pacman -Ss 'madamiru|gridplayer|multimpv'`
+(none in Arch's repositories); read from their own repositories: Madamiru (mtkennerly/madamiru,
+MIT, Rust / iced, 6f1f269: src/gui/player.rs `overlay`, the closest: pictures and videos in one
+grid, buttons on hover), GridPlayer (6a21be4: widgets/video_overlay.py, settings.py,
+tile_editor.py) and uosc 5.13.0's elements/Volume.lua and TopBar.lua (mpvtender's copy). Rows:
+SURVEY "The tiles by mouse".
+
 ## 2. Scope - IS / IS NOT
 
 IS: fast single-image viewer (zoom/pan/rotate), folder riffle with lazy neighbor prefetch,

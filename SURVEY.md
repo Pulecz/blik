@@ -281,6 +281,47 @@ contexts in one window; S27 measures that path itself.
 - mpv's own `--lavfi-complex` with `xstack`: several inputs composed by ffmpeg filters into
   one output, one mixed audio; no tile can seek or pause on its own (R).
 
+## The tiles by mouse (searched 2026-11-24, T-364 .. T-367)
+Searches in DESIGN 1. (R) = named, not read yet. The ask: every tile action by mouse, a bar
+for the window, buttons in each tile, a way to reorder the tiles (DESIGN 40).
+- Madamiru (mtkennerly/madamiru, MIT, Rust / iced 0.6.0) - READ 2026-11-24 at 6f1f269
+  (src/gui/player.rs `overlay` and the players' views, src/gui/grid.rs, src/gui/app.rs). The
+  closest: pictures, animations and videos in one grid of players. Each player's buttons show
+  while the pointer is over it (no timeout), over a dimmed cell: at the top the media's kind
+  (opens its folder, the path as tooltip), shuffle to another file, close; in the middle mute,
+  a big play / pause, loop or shuffle; at the bottom the seek bar and times. Groups drop out
+  below set sizes (top under 100 px wide, middle under 150 x 100, the times under 150 x 60).
+  Each group of players has its own bar (add a player, split across or down, pause / mute the
+  group, shuffle, settings, close); the window's bar pauses / mutes / shuffles all, jumps every
+  player's position, opens and saves a playlist (the layout with its sources) and links the
+  players' controls.
+- GridPlayer (vzhd1701/gridplayer, GPL-3.0, Python / Qt, libVLC and now libmpv) - READ again
+  2026-11-24 at 6a21be4 (widgets/video_overlay.py, settings.py, tile_editor.py) for its
+  controls: a title bar on each tile (its place in its list "3/12" opening the list, cell
+  bigger / smaller, fill the space, fit the video, lock the tile, close) and a bottom bar (play /
+  pause, the time, the seek bar, next, volume), a volume bar down the right; hidden after 3 s
+  (`playlist/overlay_timeout`); Single Mode shows one big and pauses the others
+  (`playlist/pause_background_videos`, on by default); tiles are swapped by dragging one onto
+  another with a modifier key held, in its grid editor. No menu bar: the rest is a right-click
+  menu.
+- uosc 5.13.0 (tomasklaen/uosc, LGPL-2.1; mpvtender's copy) - READ 2026-11-24
+  (elements/Volume.lua, elements/TopBar.lua, main.lua's options): in a tile the top bar is off
+  (blik's cores are not fullscreen and keep their border, `top_bar = 'no-border'`); the volume
+  is a 40 px column 20 px in from the right edge, centred between the top and the controls, at
+  most 8 x 40 px tall or 80 % of that height, so a top-right button row clears it only in a
+  tall tile or when it ends left of that column.
+- Stash Multi-View (ordureconnoisseur/stash-multiview, a Stash plugin): up to 16 scenes, click
+  to pause, middle click to mute, scroll to seek, a seek bar and volume per cell (R).
+- FlexPlayer (ricmsd/flexplayer, Electron): a grid of videos, play / stop, mute and loop per
+  video (R).
+- Interactive Video Grid (quan-1.gitbook.io, HTML / JavaScript): several videos viewed and
+  "recomposed" with the mouse (R).
+- ZVideoGridPlayer (GitHub topic multi-video, Windows, Python / OpenCV / Tkinter): a masonry
+  layout resized from 8 edges (R).
+- multiMPV (goodfella47/multiMPV): up to 9 videos in one window over mpv (R).
+- Cinema (marm00/cinema): a command-line multiviewer for mpv with saved layouts, typed commands,
+  no buttons (R).
+
 ## Compare encodes of one clip (searched 2026-11-10, T-215)
 Searches in DESIGN 1. (R) = named, not read yet. The ask: ffmpegger's CRF trial (DESIGN 27),
 several encodes of one scene in step, the owner picks.
