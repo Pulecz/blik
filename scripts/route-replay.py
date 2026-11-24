@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing chrome-test's helpers leaves no __pycache__ in scripts/
@@ -964,6 +965,289 @@ def route_h167_fill(rig, kb, env):
             h.stop()
 
 
+# H-168 (T-364 .. T-366): the tiles by mouse, replayed with a virtual pointer
+BAR_LINE = re.compile(r"blik: tiles bar (\S+) at (\d+),(\d+),(\d+),(\d+)$")
+ROW_LINE = re.compile(r"blik: tile (\d+) buttons (.*)$")
+TILES_LINE = re.compile(r"blik: tiles \d+ \w+ focus \d+( filled)?: (.*)$")
+
+
+def sway_rect(drv, pid):
+    """The window of `pid` in the rig's sway: x, y, width, height (video-test's window_rect)."""
+    import json  # noqa: PLC0415
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    nodes = [tree]
+    while nodes:
+        n = nodes.pop()
+        if n.get("pid") == pid:
+            r = n["rect"]
+            return r["x"], r["y"], r["width"], r["height"]
+        nodes += n.get("nodes", []) + n.get("floating_nodes", [])
+    raise RuntimeError(f"no window for pid {pid}")
+
+
+def tile_rects(w):
+    """The last `blik: tiles N LAYOUT focus K[ filled]: x,y,w,h ...` line's rects (video-test's tile_rects)."""
+    lines = [x for x in w.out if TILES_LINE.match(x)]
+    if not lines:
+        return []
+    return [tuple(float(v) for v in r.split(",")) for r in TILES_LINE.match(lines[-1]).group(2).split()]
+
+
+class Mouse:
+    """The pointer on one tiles window: moves that egui sees (two motions, a frame after each), clicks 0.65 s
+    apart (egui takes two within 0.3 s for a double), each behind the focus guard."""
+
+    def __init__(self, rig, ptr, w):
+        self.drv, self.ptr, self.w, self.last = rig.driver_env(), ptr, w, 0.0
+
+    def origin(self):
+        x, y, _, _ = sway_rect(self.drv, self.w.proc.pid)
+        return x, y
+
+    def move(self, x, y):
+        if not cht.blik_focused(self.drv):
+            raise RuntimeError("H168: blik is not focused - pointer not moved")
+        ox, oy = self.origin()
+        for dx in (0, 3):
+            n0 = len(self.w.out)
+            self.ptr.move_to(int(ox + x) + dx, int(oy + y))
+            suite_waits.frames_after(self.w, n0, 1, 1.0)
+
+    def click(self, x, y, button="left"):
+        gap = 0.65 - (time.monotonic() - self.last)
+        if gap > 0:
+            suite_waits.hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        self.move(x, y)
+        if not cht.blik_focused(self.drv):
+            raise RuntimeError("H168: blik is not focused - click not sent")
+        self.ptr.click(button)
+        self.last = time.monotonic()
+
+    def bar(self):
+        got = {}
+        for x in self.w.out:
+            m = BAR_LINE.match(x)
+            if m:
+                got[m.group(1)] = tuple(int(m.group(k)) for k in range(2, 6))
+        return got
+
+    def bar_click(self, name):
+        if not wait_for(lambda: name in self.bar(), 5):
+            return False
+        bx, by, bw, bh = self.bar()[name]
+        self.click(bx + bw / 2, by + bh / 2)
+        return True
+
+    def rects(self):
+        return tile_rects(self.w)
+
+    def tile_click(self, k, button="left"):
+        r = self.rects()[k]
+        self.click(r[0] + r[2] * 0.3, r[1] + r[3] * 0.3, button)
+
+    def row(self):
+        for x in reversed(self.w.out):
+            if x == "blik: tile buttons hidden":
+                return None
+            m = ROW_LINE.match(x)
+            if m:
+                got = {}
+                for part in m.group(2).split("; "):
+                    name, at = part.split(" at ")
+                    got[name] = tuple(int(float(v)) for v in at.split(","))
+                return int(m.group(1)), got
+        return None
+
+    def hover(self, k):
+        r = self.rects()[k]
+        self.move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.6)
+
+    def row_click(self, k, name):
+        """Tile k's row button `name`, the row shown first by a move over the tile."""
+        r = self.rects()[k]
+        self.hover(k)
+
+        def mine():
+            """tile k's row: the button inside tile k's rect (the last row line may be another tile's)"""
+            got = self.row()
+            if not got or name not in got[1]:
+                return False
+            bx, by, _, _ = got[1][name]
+            return r[0] <= bx < r[0] + r[2] and r[1] <= by < r[1] + r[3]
+
+        if not wait_for(mine, 3):
+            return False
+        bx, by, bw, bh = self.row()[1][name]
+        self.click(bx + bw / 2, by + bh / 2)
+        return True
+
+
+def h168_start(env, run, cfg, files):
+    """The script's starts from its run folder: `blik --verbose --config CFG --tiles --input-ipc-server=w.sock`,
+    then one view tile per entry, `blik --verbose --tile-into=w.sock --tile-view --config CFG
+    --input-ipc-server=tK.sock FILES...`, each after the one before answers."""
+    w = Blik(env, "--config", cfg, "--tiles", "--input-ipc-server=w.sock", cwd=run)
+    helpers = []
+    up = wait_for(lambda: (run / "w.sock").is_socket(), 15)
+    for k, names in enumerate(files, 1):
+        helpers.append(Blik(env, "--tile-into=w.sock", "--tile-view", "--config", cfg,
+                            f"--input-ipc-server=t{k}.sock", *names, cwd=run))
+        up = up and wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+    up = up and wait_for(lambda: len(tile_rects(w)) == len(files), 20)
+    return w, helpers, bool(up)
+
+
+def h168_why(w, helpers):
+    """A start that failed: the window's last tile lines and each helper's last lines."""
+    return ([x for x in w.out if x.startswith("blik: tile")][-4:],
+            [(h.out[-2:], h.err[-2:], h.proc.poll()) for h in helpers])
+
+
+def h168_quit(rig, kb, w, mouse, tiles, tag):
+    """q on the tile under the pointer until the window quits (each q closes one tile)."""
+    for i in range(tiles):
+        if w.proc.poll() is not None:
+            break
+        if mouse.rects():
+            mouse.hover(0)
+        if cht.blik_focused(rig.driver_env()):
+            kb.tap("q")
+        wait_for(lambda i=i: w.proc.poll() is not None
+                 or sum(bool(re.match(r"blik: tile \d+ closed$", ln)) for ln in w.out) > i, 10)
+    check(f"{tag}: q until the window quits", bool(wait_for(lambda: w.proc.poll() is not None, 10)), w.out[-3:])
+
+
+def h168_clips(run, kind, n):
+    run.mkdir(parents=True)
+    (run / "clips").mkdir()
+    for k in range(1, n + 1):
+        src = (["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=90", "-f", "lavfi", "-i",
+                f"sine=frequency={(300, 600, 1000)[k - 1]}:duration=90", "-c:v", "libx264", "-preset", "ultrafast",
+                "-c:a", "aac", "-shortest", str(run / "clips" / f"tone-{k}.mkv")] if kind == "tone" else
+               ["-f", "lavfi", "-i", (f"color=c={('0xc02020', '0x20c020', '0x2020c0', '0xc0c0c0')[k - 1]}:size=640x360"
+                                      ":rate=30:duration=90"), "-c:v", "libx264", "-preset", "ultrafast",
+                str(run / "clips" / f"colour-{k}.mkv")])
+        subprocess.run(["ffmpeg", "-v", "error", *src], stdin=subprocess.DEVNULL, check=True)
+
+
+def route_h168_bar(rig, kb, ptr, env, order, tag):
+    """h168-bar.sh: three view tiles with tones; each bar button in `order` and its outcome line (T-364)."""
+    run = SCRATCH / "rig" / "h168" / f"bar-{tag}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 3)
+    (run / "bar.toml").write_text(MINIMAL)
+    w, helpers, up = h168_start(env, run, "bar.toml", [[f"clips/tone-{k}.mkv"] for k in (1, 2, 3)])
+    try:
+        check(f"H168 bar {tag}: the tiles window and three view tiles up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        mouse = Mouse(rig, ptr, w)
+        pauses = 0
+        for name in order:
+            n0 = len(w.out)
+            if name == "pause_all":
+                pauses += 1
+                want = "blik: tiles: every tile paused" if pauses % 2 else "blik: tiles: every tile playing"
+            else:
+                want = {"centre": "blik: tiles layout centre", "best": "blik: tiles layout best",
+                        "grid": "blik: tiles layout grid", "sound": "blik: tile sound: every tile",
+                        "grow": "blik: tiles size share", "shrink": "blik: tiles size "}[name]
+            ok = mouse.bar_click(name) and wait_for(
+                lambda n0=n0, want=want: any(x.startswith(want) for x in w.out[n0:]), 3)
+            check(f"H168 bar {tag}: {name} -> {want}", bool(ok), w.out[n0:][-3:])
+        h168_quit(rig, kb, w, mouse, 3, f"H168 bar {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def route_h168_reorder(rig, kb, ptr, env, steps, tag):
+    """h168-reorder.sh: four one-colour view tiles; `steps` of ("bar" | "key" | ("pick", k) | ("undo", k) |
+    "esc"), each with its outcome line (T-365)."""
+    run = SCRATCH / "rig" / "h168" / f"reorder-{tag}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "colour", 4)
+    (run / "reorder.toml").write_text(MINIMAL)
+    w, helpers, up = h168_start(env, run, "reorder.toml", [[f"clips/colour-{k}.mkv"] for k in (1, 2, 3, 4)])
+    try:
+        check(f"H168 reorder {tag}: the tiles window and four view tiles up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        mouse = Mouse(rig, ptr, w)
+        for step in steps:
+            n0 = len(w.out)
+            if step == "bar":
+                ok, want = mouse.bar_click("reorder"), "blik: tiles reorder on"
+            elif step == "key":
+                if cht.blik_focused(rig.driver_env()):
+                    kb.tap("alt+o")
+                ok, want = True, "blik: tiles reorder on"
+            elif step == "esc":
+                if cht.blik_focused(rig.driver_env()):
+                    kb.tap("Escape")
+                ok, want = True, "blik: tiles reorder cancelled"
+            else:
+                what, k = step
+                mouse.tile_click(k, "right" if what == "undo" else "left")
+                ok = True
+                want = "blik: tiles reorder undo" if what == "undo" else "blik: tiles reorder pick"
+            got = ok and wait_for(lambda n0=n0, want=want: any(
+                x.startswith(want) or (want.endswith("pick") and x.startswith("blik: tiles order "))
+                for x in w.out[n0:]), 3)
+            check(f"H168 reorder {tag}: {step} -> {want}", bool(got), w.out[n0:][-3:])
+        orders = [x for x in w.out if x.startswith("blik: tiles order ")]
+        check(f"H168 reorder {tag}: the order applied once its picks were in", len(orders) >= 1, orders)
+        h168_quit(rig, kb, w, mouse, 4, f"H168 reorder {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def route_h168_buttons(rig, kb, ptr, env, steps, tag):
+    """h168-buttons.sh: a video view tile and a picture view tile; `steps` of (tile, button) or "still" (the row
+    hides), each with its outcome line (T-366)."""
+    run = SCRATCH / "rig" / "h168" / f"buttons-{tag}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "media").mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=90",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=90", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-c:a", "aac", "-shortest", str(run / "media" / "tone.mkv")], stdin=subprocess.DEVNULL, check=True)
+    for k, c in ((1, "0xc02020"), (2, "0x20c020"), (3, "0x2020c0")):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c={c}:size=800x450", "-frames:v", "1",
+                        str(run / "media" / f"pic-{k}.png")], stdin=subprocess.DEVNULL, check=True)
+    (run / "buttons.toml").write_text(MINIMAL + "[view]\nslideshow_secs = 1\n")
+    w, helpers, up = h168_start(env, run, "buttons.toml",
+                                [["media/tone.mkv"], ["media/pic-1.png", "media/pic-2.png", "media/pic-3.png"]])
+    try:
+        check(f"H168 buttons {tag}: the tiles window, a video tile and a picture tile up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        own = Ipc(run / "t1.sock")
+        wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 20)
+        own.s.close()
+        mouse = Mouse(rig, ptr, w)
+        for step in steps:
+            n0 = len(w.out)
+            if step == "still":
+                ok = wait_for(lambda n0=n0: "blik: tile buttons hidden" in w.out[n0:], 4)
+                check(f"H168 buttons {tag}: the row hides while the pointer stands still", bool(ok), w.out[n0:][-3:])
+                continue
+            k, name = step
+            ok = mouse.row_click(k, name)
+            line = {"maximize": r"blik: tile fill (on|off)$", "close": r"blik: tile \d+ closed$"}.get(
+                name, rf"blik: tile \d+ button {name}$")
+            got = ok and wait_for(lambda n0=n0, line=line: any(re.match(line, x) for x in w.out[n0:]), 3)
+            check(f"H168 buttons {tag}: tile {k + 1}'s {name} -> {line}", bool(got), w.out[n0:][-3:])
+        h168_quit(rig, kb, w, mouse, len(mouse.rects()) or 1, f"H168 buttons {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -972,12 +1256,12 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's scripts (ROUTES=all|h164|h165|h167) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's scripts (ROUTES=all|h164|h165|h167|h168) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
     from bench_kit import rig as kit_rig  # noqa: PLC0415
-    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("blik-replay", SCRATCH / "rig")
     rig.up(gui=True)
@@ -987,6 +1271,7 @@ def main():
             if (SCRATCH / "rig" / sub).exists():
                 rig.scratch_rmtree(SCRATCH / "rig" / sub)
         kb = VirtualKeyboard(rig.driver_env())
+        ptr = VirtualPointer(rig.driver_env())
         env = rig.env_for("blik-replay", fresh=True)
         if os.environ.get("ROUTES", "all") in ("all", "h164"):
             route_a(rig, kb, env)
@@ -996,6 +1281,19 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h167"):
             route_h167_satty(rig, kb, env)
             route_h167_fill(rig, kb, env)
+        if os.environ.get("ROUTES", "all") in ("all", "h168"):
+            # each script's route, then a minimal one: each feature once, in another order
+            route_h168_bar(rig, kb, ptr, env, ["centre", "best", "pause_all", "pause_all", "sound", "grow",
+                                               "shrink"], "script")
+            route_h168_bar(rig, kb, ptr, env, ["sound", "grow", "shrink", "pause_all", "best"], "minimal")
+            route_h168_reorder(rig, kb, ptr, env, ["bar", ("pick", 2), ("pick", 0), ("pick", 3), "key",
+                                                   ("pick", 3), ("undo", 3), "esc"], "script")
+            route_h168_reorder(rig, kb, ptr, env, ["key", ("pick", 1), ("undo", 1), "esc", "bar", ("pick", 3),
+                                                   ("pick", 2), ("pick", 1)], "minimal")
+            route_h168_buttons(rig, kb, ptr, env, [(0, "pause"), (0, "pause"), (1, "next"), (1, "pause"),
+                                                   (1, "maximize"), (1, "maximize"), "still", (1, "close")], "script")
+            route_h168_buttons(rig, kb, ptr, env, [(1, "maximize"), (1, "maximize"), (1, "next"), "still",
+                                                   (0, "pause"), (1, "close")], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

@@ -47,6 +47,8 @@ goes to the layout's big place, as alt+b does (best's first cell, centre's middl
 
 ## How to verify
 - `PARTS=tilereorder just video-test`.
+- The owner's h168-reorder.sh, its start and a minimal route replayed headless:
+  `ROUTES=h168 python -I scripts/route-replay.py` (route_h168_reorder).
 - By hand: `blik --tiles A.mkv B.mkv C.mkv`, alt+o, click C, then A.
 
 ## Results

@@ -65,6 +65,8 @@ bar's pause all would go around it (D-296).
 
 ## How to verify
 - `PARTS=tilebar just video-test`.
+- The owner's h168-bar.sh, its start and a minimal route replayed headless:
+  `ROUTES=h168 python -I scripts/route-replay.py` (route_h168_bar).
 - By hand: `blik --tiles A.mkv B.mkv`, hover a button for its tooltip, click each.
 
 ## Web UI KB feedback

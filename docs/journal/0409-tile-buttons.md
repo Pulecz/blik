@@ -63,6 +63,8 @@ The row stays out of the way:
 
 ## How to verify
 - `PARTS=tilebuttons just video-test`.
+- The owner's h168-buttons.sh, its start and a minimal route replayed headless:
+  `ROUTES=h168 python -I scripts/route-replay.py` (route_h168_buttons).
 - By hand: `blik --tiles A.mkv B.mkv`, move the pointer over a tile, click pause, then next.
 
 ## Results
