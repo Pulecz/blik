@@ -22,6 +22,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-168** (2026-11-24, blik 0.6.124; T-364 journal 0407, T-365 journal 0408, T-366 journal
+  0409) Install 0.6.124 and run three short scripts (D-353), the tiles by mouse:
+  - the bar at the tiles window's bottom: layouts, pause / play all, sound on all, larger / smaller;
+  - the reorder mode: click the tiles in their new order;
+  - the buttons inside each tile: pause, next, maximize, the row hiding, close.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.124-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h168-bar.sh`
+     (8 numbered actions with sound on; about 1 minute).
+  3. Then `sh h168-reorder.sh` (8 numbered actions; about 1 minute).
+  4. Then `sh h168-buttons.sh` (8 numbered actions with sound on; about 1 minute).
+  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
