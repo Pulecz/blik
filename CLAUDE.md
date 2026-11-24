@@ -437,7 +437,7 @@ with no PipeWire server; its cores leave pipewire out of `ao` there (T-318, D-32
 inside libmpv no longer holds blik's quit, left behind after 2 s (T-323, D-328, journal 0365); the no-server
 audio hang placed: PipeWire's thread-loop race, fixed upstream (issue 5581, not in 1.6.11), and mpv's ao_sdl
 race behind D-326's list, openal and sdl out of it (T-324, D-329, journal 0366; H-155 the two posts, parked)
-= 0.6.111 TAGGED (H-154). T-322 waits on bench_kit's B-82.
+= 0.6.111 TAGGED (H-154). T-322 waited on bench_kit's B-82 (filed 0373).
 Brainstorm round 1 (2026-11-15, journal 0367, docs only): the owner's nine ideas are T-326 .. T-335; the command
 palette designed and ruled (DESIGN 36, D-330 .. D-333: `:` everywhere and ctrl+p except on a video, word-prefix
 match, blocked rows dimmed with their reason; every part wanted, T-332 first, T-336 .. T-340 wait on it); a media library organizer's
@@ -456,6 +456,9 @@ The right click per D-337 (T-346, journal 0370), D-195's interop pick dropped (T
 suites on testpc green after the uosc check waited for blik's neighbours (T-353); DESIGN 37 and spike S35
 ready for next session (T-349). The next sessions' order (D-339): T-322, S35, the Viewer and files S rows,
 its M rows and the rest of T-332, then the video rows.
+2026-11-24: standard 2.18.0 (journal 0372; config.toml under rule 32 in blik's form, D-340, T-355); B-82 filed,
+T-322 done (journal 0373); the next versions 0.6.114 .. 0.6.119 as batches of rows that wait on nothing, the
+plan's rulings R1 .. R14 in their rows (D-341).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

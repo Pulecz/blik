@@ -94,7 +94,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-79 | 2026-11-14 | T-291: libjpeg-turbo's fast integer IDCT (`TJPARAM_FASTDCT`, as imv decodes) against its accurate one, in one experiment build of HEAD a3340d5 (never committed: a scratch turbojpeg 1.5.1 with a `set_fast_dct`, `BLIK_FASTDCT=0|1`, set on both full-size paths, the crate's and jpeg_turn's); `blik --selftest-decode` over a tmpfs copy of public-camera (10 CC0 photos, 4864 x 3648), 10 runs a mode, interleaved, `taskset -c 4`; the same build's pass that decodes each photo both ways and compares the RGBA | desktop (headless; rig-preflight CHECK ok at the start) | journal 0348: per photo the fast DCT is 0.8-1.6 % shorter (0.5-1.1 ms on medians of 52.5-101.7 ms; every fast median under its accurate one), all 100 opens 77.8 against 77.6 ms; its pixels move up to 10-19 levels (mean 0.64-1.03 a sample, 3.6-12.3 % of the samples more than 2 levels off) | 0348 |
 | B-80 | 2026-11-14 | T-067 part 3, the cull loop: bench.py `--cull` (DESIGN 33) on blik built from 4ab0e90 (`just bench-build`, 0.6.101 + T-299), `--rig headless --set public-camera --viewers blik --runs 10 --cull`: on each warm run the `1` key with `[cull] arm_on_start = true` and `[targets] 1` = an empty folder under the bench's scratch (one filesystem, so a rename); the driver moves the file back before the sandbox check | desktop (headless; rig-preflight CHECK ok, bench.py's own preflight ok once load1 fell under 2) | journal 0350: `cull_moved_ms` (key -> the file gone and in the target) median 25.1 ms (24.7-27.6), `cull_t_image` (key -> the next picture on screen) 27.2 ms (22.4-28.1), `cull_cpu_ms` 50 ms (40-60, 10 ms steps); the open's `open_t_image` 90.4 ms beside it. The next picture can be on screen before the rename (22.4 < 24.7): the move runs off the window thread (D-107). Sandbox drift 0 in 10 culls. Headless numbers stand in for blik's timers, never screen times (bench_kit:D-040); other viewers join with their own cull keys (DESIGN 33) | 0350 |
 | B-81 | 2026-11-14 | T-110's DP-1 chunk: 0.6.37 and 0.6.39 rebuilt from their tags (their bench-build features, journal 0222) and the 0.6.102 package's binary, `BLIK_BIN=<build> python -I bench/bench.py --rig display --viewers blik --set public-camera --next --runs 10 --tag t110-v<version>`, one after another 15:48-15:53, each after load1 < 1.5 | desktop (DP-1 3440x1440 175 Hz; up 6.3 days, 3.4 GB swapped: one uptime band, compare only among these three) | journal 0354: warm `next_t_image` median 33.1 / 29.5 / 34.5 ms (0.6.39 faster than 0.6.37 by 3.6, p 0.036; 0.6.102 slower than 0.6.39 by 5.0, p 0.011, matching B-52's glow cost; 0.6.37 vs 0.6.102 p 0.28); `open_t_image` 157.6 / 112.0 / 90.2 ms; T-081's step (journal 0151) not reproduced | 0354 |
-| B-82 | 2026-11-15 | blik 0.6.111 (the package) vs mpv 0.41.0, B-71's step twice the same day: `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --osc no --tag b82-oscno`, then the same with `--osc yes --tag b82-oscyes` (one unrecorded warm-up pair first) | laptop | asked of bench_kit at 0.6.111's release (T-322): how much of blik's extra CPU over mpv (B-71: 12.7 against 7.0 %) the OSC script carries | 0362 |
+| B-82 | 2026-11-15 | blik 0.6.111 (the package) vs mpv 0.41.0, B-71's step twice the same day: `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --osc no --tag b82-oscno`, then the same with `--osc yes --tag b82-oscyes` (one unrecorded warm-up pair first) | laptop | OSC off: blik 9.0 / mpv 5.9 %, 1.53x, +3.1 points; OSC on: 13.5 / 7.0 %, 1.95x, +6.6; the OSC carries 3.5 of the 6.6 (its script 2.4 against mpv's 1.0, blik's main thread +1.8); 0 drops (bench_kit journal 0124) | 0362, 0373 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -657,6 +657,42 @@ waited 1 s, pressed shift+o and read the pass's `--verbose` line. Three runs eac
 
 The two plugins add 35 ms a file on its worker (+43 %) and 61 ms to the folder's ten (+37 %);
 with them off the pass is 0.6.82's. The window never waits on them.
+
+## B-82, laptop's AV1 with the OSC off and on (2026-11-15)
+bench_kit ran B-71's step twice on laptop's own screen, `--osc no` first, then `--osc yes`
+(bench_kit journal 0124, 17:57:06-18:02:52). Filed here 2026-11-24 from that journal (T-322,
+journal 0373).
+- **The binary:** usr/bin/blik of the 0.6.111 package (sha256 78199857..., the package
+  ebcfa01b...); mpv `v0.41.0-dirty`. bench/video-bench.py was v0.6.111's.
+- **The runs:** the preflight passed every row. Each warm-up had 18 of 18 rows valid, each
+  measured run 90 of 90, `hwdec vaapi` on every run, 0 drops in every pair for both players
+  (719 frames).
+- **CSVs:** `.../bench/results/2026-11-15-laptop-videos-b82-oscno.csv` and `...-b82-oscyes.csv`,
+  the judges in `b82-oscno-judge.txt` / `b82-oscyes-judge.txt`, under
+  `~/tmp/bench-2026-11-15b/laptop/blik-b82/` on desktop.
+- **CPU, medians of 5 (range):**
+  - OSC off: blik 9.0 % (8.8-9.2), mpv 5.9 % (5.3-6.0), 1.53x, +3.1 points; `--judge` FAIL.
+  - OSC on: blik 13.5 % (13.0-14.2), mpv 7.0 % (6.8-7.4), 1.95x, +6.6 points; `--judge` FAIL.
+  - B-71 (0.6.82, OSC on) was 12.7 / 7.0, 1.80x.
+- **Per thread, medians of 5, OSC off / on:**
+  - blik's main thread 5.0 / 6.8;
+  - blik's `lua/osc` absent / 2.4;
+  - blik's `core` 2.5 / 3.1;
+  - blik's `vo` 0.5 / 0.5;
+  - mpv's `vo` 3.0 / 3.1;
+  - mpv's core 2.4 / 2.4;
+  - mpv's `lua/osc` absent / 1.0.
+- **Reading (T-322's done-when):** the OSC carries 3.5 of blik's 6.6 extra points on laptop's
+  screen.
+  - Its script runs at 2.4 % in blik against 1.0 in mpv.
+  - With it on, blik's main thread does 1.8 points more and its core 0.6 more. mpv's other
+    threads do not move.
+  - With the OSC off, blik's extra is +3.1 points, mostly its window thread (5.0 with its `vo`
+    0.5, against mpv's `vo` 3.0). That is egui's frame around the video, as B-70 read it on
+    desktop.
+  - What the OSC reacts to on the screen and not headless stays unknown. No row for the rest
+    (the owner's R14, 2026-11-24): the hybrid video path (T-260, after the public release) is
+    where blik's video path changes.
 
 ## B-71, laptop's AV1 on 0.6.82 (2026-11-15)
 bench_kit ran B-65's step on laptop's own screen on the owner's go (bench_kit journal 0123,

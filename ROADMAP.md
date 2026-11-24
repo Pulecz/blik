@@ -33,6 +33,10 @@ Then D-339 (2026-11-20): T-322 -> spike S35 (T-349, then T-347 on PASS) -> the V
 S rows (T-327, T-329, T-330, T-333, T-334, T-335) -> the M rows over several sessions (T-326,
 T-328, T-331, T-332, then T-336 .. T-340) -> the video rows; a video row the viewer work needs
 goes along.
+Then D-341 (2026-11-24), as versions of rows that wait on nothing: 0.6.114 S35 + the S rows ->
+0.6.115 T-347 + T-328 -> 0.6.116 the palette T-332 -> 0.6.117 T-336 .. T-340 -> 0.6.118 T-339,
+T-326, T-331, T-355 -> 0.6.119 the video S rows T-352, T-353, T-354. T-322 is done (B-82,
+journal 0373); T-334 waits on winit with T-011.
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line
