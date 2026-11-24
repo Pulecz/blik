@@ -2238,9 +2238,20 @@ fn check_open_with(
             toml::Value::Array(_) if Kind::StrList.holds(v) => {}
             toml::Value::Table(t) => {
                 for (key, kv) in t {
+                    // T-356 (D-354): copy is true, false or "png"; another string stops the start
+                    // (falling back to the file itself would let an annotator write over it)
+                    if key == "copy" {
+                        if !(kv.is_bool() || kv.as_str() == Some("png")) {
+                            errors.push(format!(
+                                "{} [open_with.{name}] copy must be true, false or \"png\", not {}",
+                                here_key(Some(key)),
+                                kv.as_str().map_or_else(|| kind_of(kv).to_string(), |s| format!("\"{s}\""))
+                            ));
+                        }
+                        continue;
+                    }
                     let want = match key.as_str() {
                         "command" => Kind::StrList,
-                        "copy" => Kind::Bool,
                         _ => {
                             errors.push(format!(
                                 "{} [open_with.{name}] {key} is not a blik setting (command, copy)",
@@ -4644,6 +4655,35 @@ mod tests {
         let ok = parse("[view]\nslideshow_secs = 2.5\nsort = \"sizes\"\n", "t");
         assert!(ok.errors.is_empty(), "{:?}", ok.errors);
         assert_eq!(ok.warnings.len(), 1, "{:?}", ok.warnings);
+    }
+
+    #[test]
+    fn open_with_copy_takes_true_false_or_png_and_stops_on_another_string() {
+        let ok = parse(
+            "[open_with.satty]\ncommand = [\"satty\", \"{path}\"]\ncopy = \"png\"\n\
+             [open_with.gimp]\ncommand = [\"gimp\", \"{path}\"]\ncopy = true\n",
+            "t",
+        );
+        assert!(ok.errors.is_empty(), "{:?}", ok.errors);
+        assert_eq!(
+            ok.open_with.iter().map(|e| e.copy).collect::<Vec<_>>(),
+            [
+                crate::open_with::EditCopy::Png,
+                crate::open_with::EditCopy::Same
+            ]
+        );
+        let bad = parse(
+            "[open_with.satty]\ncommand = [\"satty\", \"{path}\"]\ncopy = \"jpg\"\n\
+             [open_with.x]\ncommand = [\"x\", \"{path}\"]\ncopy = 2\n",
+            "t",
+        );
+        assert_eq!(
+            bad.errors,
+            vec![
+                "config: t:3: [open_with.satty] copy must be true, false or \"png\", not \"jpg\"",
+                "config: t:6: [open_with.x] copy must be true, false or \"png\", not a whole number",
+            ]
+        );
     }
 
     #[test]

@@ -376,6 +376,31 @@ fn copy_retrying(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf, Strin
     }
 }
 
+/// Write `bytes` as a NEW file under the first free form of `name` in `dir` (D-019: never over a
+/// file, the next `(1)`, `(2)` name when a racing file takes it), synced before success; a failed
+/// write removes the partial file this call created (T-356).
+pub fn write_new_retrying(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+    loop {
+        let dest = unique_dest(dir, name);
+        let mut f = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", dest.display())),
+        };
+        if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+            drop(f);
+            crate::besteffort::remove_file(&dest);
+            return Err(format!("{}: {e}", dest.display()));
+        }
+        return Ok(dest);
+    }
+}
+
 /// Copy `from` beside itself as `<stem> (edit).<ext>` (then `<stem> (edit) (1).<ext>`, ...) for an
 /// external editor that must not touch the original (T-021, `[open_with]` entries with `copy =
 /// true`). Never replaces a file (D-019); a failed copy leaves no partial file.
@@ -624,6 +649,20 @@ mod tests {
 
     fn touch(p: &Path) {
         std::fs::write(p, b"x").unwrap();
+    }
+
+    #[test]
+    fn write_new_retrying_never_writes_over_a_file() {
+        let d = scratch();
+        let name = OsStr::new("a (edit).png");
+        std::fs::write(d.join("a (edit).png"), b"old").unwrap();
+        let p = write_new_retrying(&d, name, b"new").unwrap();
+        assert_eq!(p, d.join("a (edit) (1).png"));
+        assert_eq!(std::fs::read(d.join("a (edit).png")).unwrap(), b"old");
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        let e = write_new_retrying(&d.join("gone"), name, b"x").unwrap_err();
+        assert!(e.contains("gone"), "{e}");
+        crate::testutil::remove_tree(&d);
     }
 
     /// A move or a delete drops the file's cached thumbnail (T-015, D-112; the test binary's cache

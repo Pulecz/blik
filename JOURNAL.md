@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0401 | 2026-11-24 | A PNG edit copy for PNG-only editors: `copy = "png"` (T-356) | (this) | D-354 |
 | 0400 | 2026-11-24 | The grid's shift+click reads shift at the press (T-360) | (this) | D-355 |
 | 0399 | 2026-11-24 | h164 on 0.6.120: two misreads, the watch's relative-path bug (T-361), owner tests split | (this) | D-353 |
 | 0398 | 2026-11-24 | 0.6.120 built and checked; h163 folded into h164 (D-341 batch F) | (this) | D-341 |

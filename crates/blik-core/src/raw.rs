@@ -306,7 +306,7 @@ pub fn find_preview(b: &[u8]) -> Option<Preview> {
 }
 
 /// An EXIF APP1 segment holding only `orientation` (a little-endian TIFF with one IFD entry).
-fn orientation_app1(orientation: u16) -> Vec<u8> {
+pub(crate) fn orientation_app1(orientation: u16) -> Vec<u8> {
     let mut tiff = Vec::with_capacity(26);
     tiff.extend_from_slice(b"II*\0");
     tiff.extend_from_slice(&8u32.to_le_bytes());

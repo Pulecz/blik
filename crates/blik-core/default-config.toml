@@ -966,10 +966,11 @@
 ##   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
 ##   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
 ##   original instead, lists it right after the original and shows it; an annotation (satty,
-##   swappy) then never touches the original. satty saves PNG only, so its line works on PNG
-##   pictures; on a JPEG's copy satty refuses the save. Uncomment what you use:
+##   swappy) then never touches the original. `copy = "png"` makes the copy `<name> (edit).png`
+##   (decoded upright, EXIF and ICC kept) for a program that saves PNG only, as satty does: on a
+##   JPEG's `.jpg` copy satty refuses the save. Uncomment what you use:
 # [open_with]
-##   satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = true }
+##   satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = "png" }
 ##   swappy = { command = ["swappy", "-f", "{path}", "-o", "{path}"], copy = true }
 ##   gimp = { command = ["gimp", "{path}"], copy = true }
 ##   krita = { command = ["krita", "{path}"], copy = true }

@@ -2,7 +2,8 @@
 //! screenshot annotator, the desktop's default app. Three sources, in the chooser's order:
 //! 1. `[open_with]` in the config: named argv lists with `{path}` (no shell, D-014), optionally
 //!    `copy = true` (the program gets `<stem> (edit).<ext>` beside the original instead of the
-//!    original itself).
+//!    original itself) or `copy = "png"` (`<stem> (edit).png`, for PNG-only editors such as
+//!    satty; T-356, D-354).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
 //! 3. `xdg-open`, the desktop's default for the file.
@@ -10,6 +11,7 @@
 //! The program runs detached (stdio to /dev/null, reaped by a thread); the front-end watches the
 //! file's mtime and reloads it when the program saves.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// The placeholder an argv element carries for the image path.
@@ -21,8 +23,20 @@ pub struct Entry {
     pub name: String,
     /// The command, `{path}` where the image goes (appended when no element has it).
     pub argv: Vec<String>,
-    /// Edit a copy beside the original, not the original.
-    pub copy: bool,
+    /// The file itself, or a copy beside it.
+    pub copy: EditCopy,
+}
+
+/// What an entry hands its program (T-021, T-356, D-354).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditCopy {
+    /// The file itself (`copy = false`, the default).
+    Off,
+    /// `<stem> (edit).<ext>`, the bytes copied (`copy = true`).
+    Same,
+    /// `<stem> (edit).png`, decoded upright and written as PNG (`copy = "png"`): a PNG-only editor
+    /// (satty) refuses to save any other name.
+    Png,
 }
 
 impl Entry {
@@ -38,7 +52,8 @@ impl Entry {
 }
 
 /// `[open_with]`: each key is an entry name, in file order; the value is the argv list, or a
-/// table `{ command = [...], copy = true }`. Problems become warnings and the entry is skipped.
+/// table `{ command = [...], copy = true | "png" }`. Problems become warnings and the entry is
+/// skipped.
 pub fn parse_config(value: &toml::Value, label: &str, warnings: &mut Vec<String>) -> Vec<Entry> {
     let Some(table) = value.as_table() else {
         warnings.push(format!(
@@ -49,7 +64,7 @@ pub fn parse_config(value: &toml::Value, label: &str, warnings: &mut Vec<String>
     let mut entries = Vec::new();
     for (name, v) in table {
         let (command, copy) = match v {
-            toml::Value::Array(_) => (Some(v), false),
+            toml::Value::Array(_) => (Some(v), EditCopy::Off),
             toml::Value::Table(t) => {
                 for key in t
                     .keys()
@@ -59,19 +74,22 @@ pub fn parse_config(value: &toml::Value, label: &str, warnings: &mut Vec<String>
                         "config: {label} [open_with] {name}: unknown key '{key}' (command, copy)"
                     ));
                 }
+                // a copy asked in a form blik does not know skips the entry: falling back to the
+                // file itself would let an annotator write over the original
                 let copy = match t.get("copy") {
-                    None => false,
-                    Some(toml::Value::Boolean(b)) => *b,
+                    None | Some(toml::Value::Boolean(false)) => EditCopy::Off,
+                    Some(toml::Value::Boolean(true)) => EditCopy::Same,
+                    Some(toml::Value::String(s)) if s == "png" => EditCopy::Png,
                     Some(_) => {
                         warnings.push(format!(
-                            "config: {label} [open_with] {name}: copy must be true or false"
+                            "config: {label} [open_with] {name}: copy must be true, false or \"png\" - skipped"
                         ));
-                        false
+                        continue;
                     }
                 };
                 (t.get("command"), copy)
             }
-            _ => (None, false),
+            _ => (None, EditCopy::Off),
         };
         let argv: Option<Vec<String>> = command
             .and_then(|c| c.as_array())
@@ -107,6 +125,46 @@ pub fn pick_key(i: usize) -> Option<char> {
     }
 }
 
+/// `copy = "png"` (T-356, D-354): `from` decoded upright by blik's own decoders (EXIF orientation
+/// applied) and written beside it as `<stem> (edit).png` (then `<stem> (edit) (1).png`, ...;
+/// never over a file, D-019), its EXIF and ICC carried with the orientation tag reset. An animation
+/// gives its first frame; a vector picture is refused. Slow on a big photo (a 20 MP JPEG makes
+/// about 40 MB of PNG in a second or two), so the front-end runs it off the window thread.
+pub fn png_copy_for_edit(from: &Path) -> Result<PathBuf, String> {
+    let bytes = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let ext = from
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if crate::decode::is_vector(ext.as_deref(), &bytes) {
+        return Err("a vector picture gets no PNG copy".to_string());
+    }
+    let frames =
+        crate::decode::decode_bytes(ext.as_deref(), &bytes).map_err(|e| format!("decode: {e}"))?;
+    let img = frames
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.image)
+        .ok_or_else(|| "decode: no frame".to_string())?;
+    let meta = crate::encode::Meta::read(&bytes);
+    let settings = crate::encode::Settings {
+        quality: 90,
+        avif_speed: 6,
+        webp_lossless: false,
+    };
+    let png = crate::encode::encode(&img, crate::encode::Format::Png, settings, Some(&meta))?;
+    let dir = from
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let stem = from
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| format!("no file name: {}", from.display()))?;
+    crate::fileops::write_new_retrying(dir, OsStr::new(&format!("{stem} (edit).png")), &png.bytes)
+}
+
 /// The entry index a chooser key picks (the inverse of [`pick_key`]).
 pub fn pick_index(c: char) -> Option<usize> {
     match c {
@@ -121,7 +179,7 @@ pub fn default_app() -> Entry {
     Entry {
         name: "default app (xdg-open)".to_string(),
         argv: vec!["xdg-open".to_string(), PATH.to_string()],
-        copy: false,
+        copy: EditCopy::Off,
     }
 }
 
@@ -251,7 +309,7 @@ pub(crate) fn parse_desktop(text: &str) -> Option<Entry> {
     Some(Entry {
         name: unescape(get.get("Name")?),
         argv,
-        copy: false,
+        copy: EditCopy::Off,
     })
 }
 
@@ -384,7 +442,7 @@ mod tests {
                 "--output-filename".into(),
                 PATH.into(),
             ],
-            copy: false,
+            copy: EditCopy::Off,
         };
         assert_eq!(
             e.argv_for(Path::new("/p/a b.png")),
@@ -407,6 +465,67 @@ mod tests {
     }
 
     #[test]
+    fn copy_png_parses_and_an_unknown_copy_skips_the_entry() {
+        let mut w = Vec::new();
+        let v = table(
+            r#"
+            satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = "png" }
+            plain = { command = ["x", "{path}"], copy = false }
+            typo = { command = ["x", "{path}"], copy = "pgn" }
+            num = { command = ["x", "{path}"], copy = 1 }
+            "#,
+        );
+        let e = parse_config(&v, "t", &mut w);
+        let got: Vec<(&str, EditCopy)> = e.iter().map(|e| (e.name.as_str(), e.copy)).collect();
+        assert_eq!(got, [("satty", EditCopy::Png), ("plain", EditCopy::Off)]);
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert!(w
+            .iter()
+            .all(|m| m.contains("copy must be true, false or \"png\" - skipped")));
+    }
+
+    #[test]
+    fn a_png_copy_is_upright_beside_the_original_and_never_over_a_file() {
+        let d = std::env::temp_dir().join(format!("blik-openwith-png-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        // 60 x 40 stored, EXIF orientation 6 (turn right): upright it is 40 x 60
+        let img = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&img)
+            .unwrap();
+        let mut turned = jpeg[..2].to_vec();
+        turned.extend_from_slice(&crate::raw::orientation_app1(6));
+        turned.extend_from_slice(&jpeg[2..]);
+        let src = d.join("photo.jpg");
+        std::fs::write(&src, &turned).unwrap();
+        let a = png_copy_for_edit(&src).unwrap();
+        assert_eq!(a, d.join("photo (edit).png"));
+        let png = image::open(&a).unwrap();
+        assert_eq!((png.width(), png.height()), (40, 60), "the copy is upright");
+        assert_eq!(
+            crate::exif::read_orientation_bytes(&std::fs::read(&a).unwrap()).unwrap_or(1),
+            1,
+            "its orientation tag is reset"
+        );
+        let b = png_copy_for_edit(&src).unwrap();
+        assert_eq!(b, d.join("photo (edit) (1).png"), "the first copy is kept");
+        assert_eq!(
+            std::fs::read(&src).unwrap(),
+            turned,
+            "the original is untouched"
+        );
+        let svg = d.join("v.svg");
+        std::fs::write(
+            &svg,
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>"#,
+        )
+        .unwrap();
+        assert!(png_copy_for_edit(&svg).unwrap_err().contains("vector"));
+        crate::testutil::remove_tree(&d);
+    }
+
+    #[test]
     fn config_entries_keep_order_and_warn_on_mistakes() {
         let mut w = Vec::new();
         let v = table(
@@ -420,8 +539,15 @@ mod tests {
         );
         let e = parse_config(&v, "t", &mut w);
         let names: Vec<&str> = e.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, ["satty", "gimp", "bare", "odd"]);
-        assert!(e[1].copy && !e[0].copy && !e[3].copy);
+        assert_eq!(
+            names,
+            ["satty", "gimp", "bare"],
+            "odd's copy = \"yes\" skips it"
+        );
+        assert_eq!(
+            e.iter().map(|e| e.copy).collect::<Vec<_>>(),
+            [EditCopy::Off, EditCopy::Same, EditCopy::Off]
+        );
         assert_eq!(w.len(), 4, "{w:?}");
         assert!(w[0].contains("bare") && w[0].contains("appended"), "{w:?}");
         assert!(w
@@ -483,7 +609,7 @@ mod tests {
             Some(Entry {
                 name: "Viewer".into(),
                 argv: vec!["sh".into(), PATH.into()],
-                copy: false
+                copy: EditCopy::Off
             })
         );
         let not_image = ok.replace("image/png;", "");

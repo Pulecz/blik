@@ -952,6 +952,9 @@ struct App {
     open_menu: Option<Vec<blik_core::open_with::Entry>>,
     /// The file handed to a program: reloaded when its mtime changes, until another image is shown.
     watch: Option<Watch>,
+    /// A `copy = "png"` edit copy being written on its worker (T-356, D-354); the program starts
+    /// when it is there.
+    png_copy: Option<PngCopyRun>,
     /// `[ui] chrome` for this session (T-062, D-124); View > Chrome switches it.
     chrome: blik_core::chrome::Chrome,
     /// F10: the menu bar floating over the picture where it is not shown already.
@@ -1050,6 +1053,13 @@ struct Watch {
     path: PathBuf,
     mtime: Option<std::time::SystemTime>,
     next_check: Instant,
+}
+
+/// A `copy = "png"` edit copy on its worker (T-356): the entry to start, the picture it copies.
+struct PngCopyRun {
+    rx: std::sync::mpsc::Receiver<Result<PathBuf, String>>,
+    entry: blik_core::open_with::Entry,
+    original: ItemId,
 }
 
 /// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
@@ -1505,6 +1515,7 @@ impl App {
             open_with,
             open_menu: None,
             watch: None,
+            png_copy: None,
             clipboard_image,
             clipboard_text,
             clipboard_rx: None,
@@ -5219,7 +5230,7 @@ impl App {
                 }
             }
             Command::OpenWith(n) => match self.open_with.get(usize::from(n) - 1).cloned() {
-                Some(entry) => self.open_with_entry(&entry),
+                Some(entry) => self.open_with_entry(&entry, ctx),
                 None => self.alert(format!(
                     "open_with_{n}: no [open_with] entry {n} in the config (o lists the apps)"
                 )),
@@ -6305,9 +6316,15 @@ impl App {
     }
 
     /// Hand the shown image to `entry` (T-021, D-089): the file itself, or with `copy = true` a
-    /// `<stem> (edit).<ext>` beside it that joins the list and is shown. Then watch it for a save.
-    fn open_with_entry(&mut self, entry: &blik_core::open_with::Entry) {
+    /// `<stem> (edit).<ext>` beside it that joins the list and is shown; `copy = "png"` makes
+    /// `<stem> (edit).png` on a worker first (T-356, D-354). Then watch it for a save.
+    fn open_with_entry(&mut self, entry: &blik_core::open_with::Entry, ctx: &egui::Context) {
+        use blik_core::open_with::EditCopy;
         if self.disk_busy() {
+            return;
+        }
+        if self.png_copy.is_some() {
+            self.alert("still making the PNG copy ... - wait for it".to_string());
             return;
         }
         let Some(item) = self.playlist.current() else {
@@ -6318,8 +6335,8 @@ impl App {
             self.alert("open with needs a file on disk".to_string());
             return;
         };
-        let (id, target): (ItemId, PathBuf) = if entry.copy {
-            match blik_core::fileops::copy_for_edit(&path) {
+        let (id, target): (ItemId, PathBuf) = match entry.copy {
+            EditCopy::Same => match blik_core::fileops::copy_for_edit(&path) {
                 Ok(copy) => {
                     let at = self.playlist.cursor() + 1;
                     let id = self.playlist.insert_new(at, Source::File(copy.clone()));
@@ -6330,10 +6347,67 @@ impl App {
                     self.alert(format!("{}: no edit copy: {e}", entry.name));
                     return;
                 }
+            },
+            EditCopy::Png => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let made = blik_core::open_with::png_copy_for_edit(&path);
+                    blik_core::besteffort::send(&tx, made);
+                    ctx.request_repaint();
+                });
+                self.status = Some(format!("{}: making a PNG copy ...", entry.name));
+                if self.verbose {
+                    println!("blik: open_with png copy started for {}", entry.name);
+                }
+                self.png_copy = Some(PngCopyRun {
+                    rx,
+                    entry: entry.clone(),
+                    original: cur_id,
+                });
+                return;
             }
-        } else {
-            (cur_id, path)
+            EditCopy::Off => (cur_id, path),
         };
+        self.hand_to(entry, id, target);
+    }
+
+    /// The PNG copy's worker is done (T-356): the copy joins the list right after its original and
+    /// is shown, then the program starts on it.
+    fn poll_png_copy(&mut self) {
+        let Some(run) = &self.png_copy else {
+            return;
+        };
+        let made = match run.rx.try_recv() {
+            Ok(made) => made,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("the worker stopped without an answer".to_string())
+            }
+        };
+        let Some(run) = self.png_copy.take() else {
+            return;
+        };
+        match made {
+            Ok(copy) => {
+                let at = self
+                    .playlist
+                    .index_of(run.original)
+                    .map_or(self.playlist.cursor() + 1, |i| i + 1);
+                let id = self.playlist.insert_new(at, Source::File(copy.clone()));
+                self.on_current_changed();
+                if self.verbose {
+                    let name = copy.file_name().unwrap_or_default().to_string_lossy();
+                    println!("blik: open_with png copy {name}");
+                }
+                self.hand_to(&run.entry, id, copy);
+            }
+            Err(e) => self.alert(format!("{}: no PNG copy: {e}", run.entry.name)),
+        }
+    }
+
+    /// Start `entry` on `target` (list item `id`) and watch the file for a save.
+    fn hand_to(&mut self, entry: &blik_core::open_with::Entry, id: ItemId, target: PathBuf) {
         match blik_core::open_with::spawn(&entry.argv_for(&target)) {
             Ok(()) => {
                 let name = target.file_name().unwrap_or_default().to_string_lossy();
@@ -6391,7 +6465,11 @@ impl App {
                 let Some(key) = blik_core::open_with::pick_key(i) else {
                     break;
                 };
-                let copy = if e.copy { "  (on a copy)" } else { "" };
+                let copy = match e.copy {
+                    blik_core::open_with::EditCopy::Off => "",
+                    blik_core::open_with::EditCopy::Same => "  (on a copy)",
+                    blik_core::open_with::EditCopy::Png => "  (on a PNG copy)",
+                };
                 if ui.button(format!("{key}  {}{copy}", e.name)).clicked() {
                     picked = Some(i);
                 }
@@ -6399,15 +6477,15 @@ impl App {
             ui.label("1-9 / a-z pick, Esc closes");
         });
         if let Some(i) = picked {
-            self.pick_open_with(i);
+            self.pick_open_with(i, ctx);
         } else if modal.should_close() {
             self.open_menu = None;
         }
     }
 
-    fn pick_open_with(&mut self, i: usize) {
+    fn pick_open_with(&mut self, i: usize, ctx: &egui::Context) {
         if let Some(entry) = self.open_menu.take().and_then(|m| m.get(i).cloned()) {
-            self.open_with_entry(&entry);
+            self.open_with_entry(&entry, ctx);
         }
     }
 
@@ -6790,7 +6868,7 @@ impl App {
                     Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
                         let len = self.open_menu.as_ref().map_or(0, Vec::len);
                         if let Some(i) = blik_core::open_with::pick_index(c).filter(|i| *i < len) {
-                            self.pick_open_with(i);
+                            self.pick_open_with(i, &ctx);
                         }
                     }
                     _ => {}
@@ -7118,6 +7196,7 @@ impl App {
         self.show_dialog(&ctx);
         self.poll_save();
         self.poll_export();
+        self.poll_png_copy();
         #[cfg(feature = "video")]
         self.poll_video_tool();
         self.poll_bulk();

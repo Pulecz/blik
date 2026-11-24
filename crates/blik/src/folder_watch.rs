@@ -61,6 +61,7 @@ impl App {
         self.cull.is_some()
             || self.edit_run.is_some()
             || self.export.is_some()
+            || self.png_copy.is_some()
             || self.bulk.is_some()
             || matches!(self.rename, Some(crate::rename::RenameRun::Working(_)))
     }

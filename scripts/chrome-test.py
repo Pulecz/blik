@@ -47,6 +47,7 @@ non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -669,6 +670,7 @@ def run(rig, kb):
                 pointer.close()
         # T-360 (D-355): blik's own line names the shift it saw at the press and at the release
         seen = [ln for ln in b.out if ln.startswith("blik: grid click shift")][-1:]
+        print(f"  note: T-360 {seen}", flush=True)
         check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {seen} {b.out[-3:]}")
         key("1", focus)
         moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)
@@ -736,7 +738,7 @@ def run(rig, kb):
             stop(b, started)
         rig.scratch_rmtree(views)
 
-        # ---- T-335: `[open_with]` with `copy = true` (the shipped satty example's form): e makes
+        # ---- T-335: `[open_with]` with `copy = true` (the shipped swappy example's form): e makes
         # `1 (edit).png` beside 1.png, lists it right after its original and shows it; the stand-in editor
         # saves it when the test says so (a FIFO, no sleep) and blik shows the saved picture ----
         ow = SCRATCH / "rig" / "openwith"
@@ -782,6 +784,64 @@ def run(rig, kb):
                 names.append(Path(str(ipc.get("path"))).name)
             check(f"the copy is listed right after its original ({names})",
                   names == ["1.png", "1 (edit).png", "2.png", "3.png", "4.png"], str(names))
+        finally:
+            try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
+                fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                os.write(fd, b"end\n")
+                os.close(fd)
+            except OSError:
+                pass
+            stop(b, started)
+        rig.scratch_rmtree(ow)
+
+        # ---- T-356 (D-354): `copy = "png"` on a JPEG (the shipped satty example's form): e makes
+        # `1 (edit).png` on a worker, upright (the JPEG is stored 600 x 400 with EXIF orientation 6), lists it
+        # right after 1.jpg and shows it; the stand-in saves a square PNG over it (a FIFO, no sleep), blik
+        # shows the save, the JPEG's bytes stay as they were ----
+        ow = SCRATCH / "rig" / "openwithpng"
+        if ow.exists():
+            rig.scratch_rmtree(ow)
+        (ow / "pics").mkdir(parents=True)
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        Image.new("RGB", (600, 400), (200, 40, 40)).save(ow / "pics" / "1.jpg", quality=90, exif=exif.tobytes())
+        Image.new("RGB", (600, 400), (40, 200, 40)).save(ow / "pics" / "2.jpg", quality=90)
+        jpeg_sum = hashlib.sha256((ow / "pics" / "1.jpg").read_bytes()).hexdigest()
+        saved = ow / "saved.png"
+        Image.new("RGB", (300, 300), (240, 240, 20)).save(saved)
+        fifo = ow / "save-now"
+        os.mkfifo(fifo)
+        standin = ow / "standin.sh"
+        standin.write_text(f'#!/bin/sh\n# the stand-in PNG-only editor: waits for the test, then saves over its file\n'
+                           f'case "$1" in *.png) ;; *) echo "standin: only png" >&2; exit 1 ;; esac\n'
+                           f'read _ < "{fifo}"\ncp "{saved}" "$1"\n')
+        sock = rt / "chrome-openwithpng.sock"
+        text = ('[ui]\nchrome = "minimal"\n[open_with]\n'
+                f'standin = {{ command = ["sh", "{standin}", "{{path}}"], copy = "png" }}\n')
+        b = start(env, f"--input-ipc-server={sock}", "--config", config("openwithpng", text), str(ow / "pics"))
+        ipc = Ipc(sock)
+        try:
+            wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+            wait_for(focus)
+            copy = ow / "pics" / "1 (edit).png"
+            n0 = len(b.out)
+            key("e", focus)
+            made = wait_for(lambda: "blik: open_with png copy 1 (edit).png" in b.out[n0:], 10)
+            count = wait_for(lambda: ipc.get("playlist-count") == 3, 5)
+            pos, path = ipc.get("playlist-pos"), ipc.get("path")
+            size = Image.open(copy).size if copy.exists() else None
+            check(f"e with copy = \"png\" on a JPEG makes 1 (edit).png, upright {size}, shown next to 1.jpg "
+                  f"({path}, at {pos})",
+                  bool(made and count) and size == (400, 600) and pos == 1 and str(path).endswith("/1 (edit).png"),
+                  f"{size} {path} {pos} {b.out[-3:]}")
+            n1 = len(b.out)
+            with open(fifo, "w") as f:  # the stand-in saves now
+                f.write("save\n")
+            reloaded = wait_for(lambda: (d := drawn(n1)) and d[2] == d[3] and d, 10)
+            same = hashlib.sha256((ow / "pics" / "1.jpg").read_bytes()).hexdigest() == jpeg_sum
+            check(f"the stand-in's PNG save is shown ({reloaded}), the JPEG's bytes unchanged ({same})",
+                  bool(reloaded) and same,
+                  str([ln for ln in b.out[n1:] if not ln.startswith(("blik: frame ", "blik: why"))][:8]))
         finally:
             try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
                 fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
