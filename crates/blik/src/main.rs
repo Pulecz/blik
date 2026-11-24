@@ -556,6 +556,9 @@ struct App {
     grid_stars: bool,
     /// The grid's star plates last said under `--verbose` (cell, rounded rect), for the suite.
     grid_stars_said: Vec<(usize, [i32; 4])>,
+    /// The modifiers held at the grid's last primary press (T-360, D-355): a click is reported at
+    /// the release, when shift may already be up.
+    grid_press_mods: egui::Modifiers,
     /// shift+o's order while `sharp_base` is set: sharpest first, by colour (T-232, D-280) or by
     /// capture time (T-327).
     sort_by: SortBy,
@@ -1458,6 +1461,7 @@ impl App {
             rated_min: 1,
             grid_stars,
             grid_stars_said: Vec::new(),
+            grid_press_mods: egui::Modifiers::NONE,
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
             group_gap_s,

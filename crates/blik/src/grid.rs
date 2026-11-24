@@ -308,11 +308,24 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 .then(|| row * cols + col)
                 .filter(|&idx| idx < n)
         };
+        // The modifiers at the press (T-360, D-355): `clicked()` comes at the release, and a
+        // shift let go with the button (or just before it) must still make the range.
+        if let Some(mods) = ui.input(|i| primary_press_mods(&i.events)) {
+            app.grid_press_mods = mods;
+        }
         if let Some(pos) = resp.interact_pointer_pos() {
+            let shift_now = ui.input(|i| i.modifiers.shift);
+            let shift = app.grid_press_mods.shift || shift_now;
+            if resp.clicked() && app.verbose {
+                println!(
+                    "blik: grid click shift at press {} at release {shift_now}",
+                    app.grid_press_mods.shift
+                );
+            }
             // A double-click's second press also reports `clicked()`, so test the double first.
             let action = if resp.double_clicked() {
                 Some(GridClick::Open)
-            } else if resp.clicked() && ui.input(|i| i.modifiers.shift) {
+            } else if resp.clicked() && shift {
                 Some(GridClick::Range)
             } else if resp.clicked() {
                 Some(GridClick::Select)
@@ -825,6 +838,66 @@ mod tests {
             "off screen"
         );
         assert_eq!(cells(GridSlideshow::Both, 12, Some(6)), vec![6]);
+    }
+}
+
+/// The modifiers of the last primary-button press among one frame's `events` (T-360, D-355).
+fn primary_press_mods(events: &[egui::Event]) -> Option<egui::Modifiers> {
+    events.iter().rev().find_map(|e| match e {
+        egui::Event::PointerButton {
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers,
+            ..
+        } => Some(*modifiers),
+        _ => None,
+    })
+}
+
+#[cfg(test)]
+mod press_tests {
+    use super::primary_press_mods;
+    use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
+
+    fn button(button: PointerButton, pressed: bool, modifiers: Modifiers) -> Event {
+        Event::PointerButton {
+            pos: Pos2::new(10.0, 10.0),
+            button,
+            pressed,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn a_shift_let_go_before_the_release_still_counts_from_the_press() {
+        let frame = [
+            button(PointerButton::Primary, true, Modifiers::SHIFT),
+            button(PointerButton::Primary, false, Modifiers::NONE),
+        ];
+        assert_eq!(primary_press_mods(&frame), Some(Modifiers::SHIFT));
+    }
+
+    #[test]
+    fn only_a_primary_press_counts() {
+        let frame = [
+            button(PointerButton::Primary, false, Modifiers::SHIFT),
+            button(PointerButton::Secondary, true, Modifiers::SHIFT),
+        ];
+        assert_eq!(
+            primary_press_mods(&frame),
+            None,
+            "a release or a right press is no press"
+        );
+        assert_eq!(primary_press_mods(&[]), None);
+        let two = [
+            button(PointerButton::Primary, true, Modifiers::SHIFT),
+            button(PointerButton::Primary, true, Modifiers::NONE),
+        ];
+        assert_eq!(
+            primary_press_mods(&two),
+            Some(Modifiers::NONE),
+            "the last press wins"
+        );
     }
 }
 
