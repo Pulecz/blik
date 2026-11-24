@@ -22,6 +22,14 @@
 #   [BUDGET=N] [PARTS=a,b] [BARS=name=ms] sh scripts/installed-test.sh [BLIK]
 #   (default /usr/bin/blik)
 blik=${1:-/usr/bin/blik}
+# A package extracted for the test (bench/scratch/pkg-X/usr/bin/blik) has its JPEG XL module in
+# usr/lib/blik, where only /usr/bin/blik looks; a binary elsewhere looks beside itself (T-347), so the
+# package's own module is copied there (and shipped from there to a fleet box)
+here=$(dirname "$blik")
+if [ "$blik" != /usr/bin/blik ] && [ ! -e "$here/libblik_jxl.so" ] && [ -f "$here/../lib/blik/libblik_jxl.so" ]; then
+    cp "$here/../lib/blik/libblik_jxl.so" "$here/libblik_jxl.so"
+    echo "NOTE: the package's JPEG XL module copied beside $blik (T-347)"
+fi
 v=$("$blik" --version | awk '{print $2}')
 mark="bench/scratch/installed-test-$v.ok"
 mkdir -p bench/scratch
