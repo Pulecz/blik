@@ -1,0 +1,348 @@
+#!/usr/bin/env python
+"""The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
+SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
+holds h159's routes (blik 0.6.114, D-341 batch A: T-329 marks, T-327 time order, T-330 stars and alt+f,
+T-333 the view per picture, T-335 an edit copy); the next owner test replaces them.
+
+  BLIK=bench/scratch/pkg-0.6.114/usr/bin/blik python -I scripts/route-replay.py
+
+Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
+pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
+names them; satty is a stand-in, an sh script that saves its file when the replay writes its FIFO.
+Every wait is on a line blik prints, a socket reply or a file (D-290). Prints PASS / FAIL per check."""
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # importing chrome-test's helpers leaves no __pycache__ in scripts/
+_spec = importlib.util.spec_from_file_location("chrome_test", Path(__file__).with_name("chrome-test.py"))
+cht = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cht)
+ct = cht.ct
+check, wait_for, Blik, Ipc, Screen = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen
+suite_waits = ct.suite_waits
+ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
+SCRATCH = ROOT / "bench" / "scratch" / "replay"
+ct.SCRATCH = SCRATCH
+CAM = ROOT / "bench" / "images" / "public-camera"
+NAMES = {"a-2018.jpg": "cc0-camera-05.jpg", "b-2016.jpg": "cc0-camera-04.jpg",
+         "c-2017-04.jpg": "cc0-camera-03.jpg", "d-2017-09.jpg": "cc0-camera-01.jpg"}
+RATINGS = {"b-2016.jpg": 2, "d-2017-09.jpg": 4}
+DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
+LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+SETTLED = re.compile(r"blik: grid settled, cell (\d+) px")
+MINIMAL = '[ui]\nchrome = "minimal"\n'
+
+
+def pictures(d):
+    """h159.sh's four copies and two sidecars"""
+    d.mkdir(parents=True)
+    for name, src in NAMES.items():
+        shutil.copyfile(CAM / src, d / name)
+    for name, r in RATINGS.items():
+        (d / f"{name}.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description rdf:about=""\n'
+            f'  xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{r}"/>\n</rdf:RDF></x:xmpmeta>\n')
+
+
+class Run:
+    """One blik with its socket, keys sent only while it has the focus."""
+
+    def __init__(self, rig, kb, env, name, config, target):
+        self.rig, self.kb, self.drv = rig, kb, rig.driver_env()
+        cfg = SCRATCH / f"{name}.toml"
+        cfg.write_text(config)
+        sock = Path(env["XDG_RUNTIME_DIR"]) / f"replay-{name}.sock"
+        self.b = Blik(env, f"--input-ipc-server={sock}", "--config", str(cfg), str(target))
+        self.ipc = Ipc(sock)
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in self.b.out), 20)
+        wait_for(self.focus)
+        self.settle()
+
+    def focus(self):
+        return cht.blik_focused(self.drv)
+
+    def key(self, k):
+        if not self.focus():
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        self.kb.tap(k)
+
+    def said(self, k, pattern, timeout=10):
+        """`k`, then the first line matching `pattern` (a regex) printed after it"""
+        n0 = len(self.b.out)
+        self.key(k)
+        rx = re.compile(pattern)
+        return wait_for(lambda: next((line for line in self.b.out[n0:] if rx.search(line)), None), timeout)
+
+    def settle(self):
+        return suite_waits.drawing_stopped(self.b, 0.3, 5)
+
+    def drawn(self):
+        got = [m.groups() for line in self.b.out if (m := DRAWN.match(line))]
+        return got[-1] if got else None
+
+    def name(self):
+        return Path(str(self.ipc.get("path"))).name
+
+    def step(self, k, pos):
+        """an arrow key; True once the socket's position is `pos` and the window stopped drawing"""
+        self.key(k)
+        if not wait_for(lambda: self.ipc.get("playlist-pos") == pos, 5):
+            print(f"  note: {k}: the socket's position is {self.ipc.get('playlist-pos')}, not {pos}")
+            return False
+        if not self.settle():
+            frames = [ln for ln in self.b.out if ln.startswith("blik: frame ")][-2:]
+            why = [ln for ln in self.b.out if ln.startswith("blik: why")][-2:]
+            print(f"  note: {k}: still drawing 5 s after it: {frames} {why}")
+            return False
+        return True
+
+    def grid_click(self, cell_index, shift):
+        """a click (shift held or not) on a grid cell, placed from blik's own layout lines"""
+        lay = next((m.groups() for line in reversed(self.b.out) if (m := LAYOUT.match(line))), None)
+        cell = next((int(m.group(1)) for line in reversed(self.b.out) if (m := SETTLED.match(line))), None)
+        if not (lay and cell):
+            return False
+        from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+        x0, y0, cols = (int(v) for v in lay)
+        screen = Screen(self.drv)
+        pointer = VirtualPointer(self.drv)
+        try:
+            col, row = cell_index % cols, cell_index // cols
+            n1 = len(self.b.out)
+            pointer.move_to(screen.x + x0 + col * cell + cell // 2, screen.y + y0 + row * cell + cell // 2)
+            ct.suite_waits.frames_after(self.b, n1, 2, 0.45)  # the window ran a frame after the motion
+            if not self.focus():
+                raise RuntimeError("blik is not focused - the click not sent")
+            if shift:
+                with self.kb.held("shift"):
+                    pointer.click()
+            else:
+                pointer.click()
+        finally:
+            pointer.close()
+        return True
+
+    def quit(self):
+        self.key("q")
+        gone = wait_for(lambda: self.b.proc.poll() is not None, 10)
+        self.b.stop()
+        return gone
+
+
+def standin(d, saved):
+    """the stand-in editor: waits on its FIFO, then copies `saved` over its file"""
+    fifo = d / "save-now"
+    os.mkfifo(fifo)
+    script = d / "standin.sh"
+    script.write_text(f'#!/bin/sh\nread _ < "{fifo}"\ncp "{saved}" "$1"\n')
+    return fifo, script
+
+
+def save_now(fifo):
+    with open(fifo, "w") as f:
+        f.write("save\n")
+
+
+def release(fifo):
+    """a stand-in still waiting (a FAIL before its save) gets its line and ends"""
+    try:
+        fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+        os.write(fd, b"end\n")
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def square(d1):
+    return bool(d1) and d1[2] == d1[3]
+
+
+def route_a(rig, kb, env):
+    from PIL import Image  # noqa: PLC0415
+    d = SCRATCH / "rig" / "a"
+    pics = d / "pics"
+    pictures(pics)
+    # step 1: marks
+    r = Run(rig, kb, env, "a1", MINIMAL, pics / "a-2018.jpg")
+    ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.step("Right", 2)
+    check("A1 m, Right, Right: c-2017-04 shown", bool(ok) and r.name() == "c-2017-04.jpg", r.b.out[-3:])
+    check("A1 alt+shift+m: 3 marked (2 added by the range)",
+          bool(r.said("alt+shift+m", r"^blik: marked 3 \(range \+2\)$")), r.b.out[-3:])
+    check("A1 ctrl+shift+m: 1 marked (inverted)", bool(r.said("ctrl+shift+m", r"^blik: marked 1 \(inverted\)$")),
+          r.b.out[-3:])
+    ok = r.said("Return", LAYOUT.pattern, 15) and r.settle()
+    ok = ok and r.grid_click(0, shift=True)
+    check("A1 the grid, shift+click on the first cell: all 4 marked",
+          bool(ok) and bool(wait_for(lambda: "blik: marked 4 (range +3)" in r.b.out, 5)), r.b.out[-3:])
+    check("A1 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 2: time order, stars, the threshold
+    r = Run(rig, kb, env, "a2", MINIMAL, pics / "a-2018.jpg")
+    ok = (r.said("shift+o", r"^blik: order sharpest first", 60) and r.said("shift+o", r"^blik: order by colour", 60)
+          and r.said("shift+o", r"^blik: order by time", 60))
+    check("A2 shift+o three times: sharpest, colour, time", bool(ok), r.b.out[-3:])
+    names = []
+    if r.step("Home", 0):
+        names.append(r.name())
+        for i in (1, 2, 3):
+            if r.step("Right", i):
+                names.append(r.name())
+    check(f"A2 Home, Right x3 in the time order ({names})",
+          names == ["b-2016.jpg", "c-2017-04.jpg", "d-2017-09.jpg", "a-2018.jpg"], str(names))
+    check("A2 Enter: the grid draws stars on 2 cells", bool(r.said("Return", r"^blik: grid stars on 2 cells", 15)),
+          r.b.out[-3:])
+    r.settle()
+    check("A2 alt+f: rated 2+, 2 of 4", bool(r.said("alt+f", r"^blik: filter: rated 2\+, 2 of 4")), r.b.out[-3:])
+    check("A2 alt+f: rated 3+, 1 of 4", bool(r.said("alt+f", r"^blik: filter: rated 3\+, 1 of 4")), r.b.out[-3:])
+    check("A2 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 3: the view per picture
+    r = Run(rig, kb, env, "a3", MINIMAL + '[view]\nremember = "session"\n', pics / "a-2018.jpg")
+    fit = r.drawn()
+    for _ in range(3):
+        r.key("equal")  # h159 says =: US + (shift+=) is unbound in the default keys, T-357
+    zoomed = wait_for(lambda: (d1 := r.drawn()) and fit and int(d1[2]) > int(fit[2]) * 1.2 and d1, 5)
+    r.settle()
+    zoomed = r.drawn() if zoomed else None
+    ok = r.step("Right", 1) and r.step("Left", 0)
+    back = r.drawn()
+    check(f"A3 + x3, Right, Left: a-2018 at its zoom again ({back})",
+          bool(ok and zoomed) and back == zoomed and any(ln.startswith("blik: view recalled zoom") for ln in r.b.out),
+          f"fit {fit} zoomed {zoomed} back {back}")
+    n0 = len(r.b.out)
+    r.key("f")
+    r.settle()
+    ok = r.step("Right", 1) and r.step("Left", 0)
+    again = [ln for ln in r.b.out[n0:] if ln.startswith("blik: view recalled")]
+    check(f"A3 f, Right, Left: a-2018 fitted ({r.drawn()})", bool(ok) and r.drawn() == fit and not again,
+          f"steps {ok} fit {fit} now {r.drawn()} recalled {again}")
+    check("A3 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 4: an edit copy of a PNG, the editor a stand-in
+    png = d / "png"
+    conv = subprocess.run([str(BLIK), "convert", "-o", str(png), "--to", "png", str(pics / "a-2018.jpg")],
+                          capture_output=True, text=True, timeout=120)
+    orig = png / "a-2018.png"
+    check("A4 blik convert made a-2018.png", conv.returncode == 0 and orig.exists(), conv.stderr[-300:])
+    before = orig.read_bytes()
+    saved = d / "saved.png"
+    Image.new("RGB", (400, 400), (200, 30, 30)).save(saved)
+    fifo, script = standin(d, saved)
+    cfg = MINIMAL + f'[open_with]\nsatty = {{ command = ["sh", "{script}", "{{path}}"], copy = true }}\n'
+    r = Run(rig, kb, env, "a4", cfg, orig)
+    try:
+        r.key("e")
+        made = wait_for(lambda: (png / "a-2018 (edit).png").exists(), 5)
+        shown = wait_for(lambda: r.ipc.get("playlist-pos") == 1 and r.name() == "a-2018 (edit).png", 5)
+        check("A4 e: the copy made and shown", bool(made and shown), r.b.out[-3:])
+        n0 = len(r.b.out)
+        save_now(fifo)
+        got = wait_for(lambda: (d1 := [m.groups() for ln in r.b.out[n0:] if (m := DRAWN.match(ln))]) and square(d1[-1]),
+                       10)
+        check("A4 the stand-in's save drawn (square now)", bool(got), r.b.out[-3:])
+        ok = r.step("Left", 0)
+        check(f"A4 Left: the original, 4:3, unchanged ({r.drawn()})",
+              bool(ok) and not square(r.drawn()) and orig.read_bytes() == before, str(r.drawn()))
+    finally:
+        release(fifo)
+    check("A4 q quits", bool(r.quit()), r.b.err[-3:])
+
+
+def route_b(rig, kb, env):
+    """each feature's key once, in another order, in one start"""
+    from PIL import Image  # noqa: PLC0415
+    d = SCRATCH / "rig" / "b"
+    pics = d / "pics"
+    pictures(pics)
+    saved = d / "saved.jpg"
+    Image.new("RGB", (400, 400), (30, 30, 200)).save(saved)  # no EXIF: the file's time, the newest
+    fifo, script = standin(d, saved)
+    cfg = (MINIMAL + '[view]\nremember = "session"\n'
+           + f'[open_with]\nsatty = {{ command = ["sh", "{script}", "{{path}}"], copy = true }}\n')
+    r = Run(rig, kb, env, "b", cfg, pics / "a-2018.jpg")
+    try:
+        r.key("e")
+        shown = wait_for(lambda: r.ipc.get("playlist-pos") == 1 and r.name() == "a-2018 (edit).jpg", 5)
+        n0 = len(r.b.out)
+        save_now(fifo)
+        got = wait_for(lambda: (d1 := [m.groups() for ln in r.b.out[n0:] if (m := DRAWN.match(ln))]) and square(d1[-1]),
+                       10)
+        check("B e: the copy made, shown, its save drawn", bool(shown and got), r.b.out[-3:])
+    finally:
+        release(fifo)
+    r.settle()
+    ok = (r.said("shift+o", r"^blik: order sharpest first", 60) and r.said("shift+o", r"^blik: order by colour", 60)
+          and r.said("shift+o", r"^blik: order by time", 60))
+    ok = ok and r.step("Home", 0)
+    check(f"B shift+o x3, Home: the oldest first ({r.name()})", bool(ok) and r.name() == "b-2016.jpg", r.b.out[-3:])
+    ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1)
+    check("B m, Right, alt+shift+m: 2 marked (1 added)",
+          bool(ok) and bool(r.said("alt+shift+m", r"^blik: marked 2 \(range \+1\)$")), r.b.out[-3:])
+    check("B ctrl+shift+m: 3 of 5 marked (inverted)",
+          bool(r.said("ctrl+shift+m", r"^blik: marked 3 \(inverted\)$")), r.b.out[-3:])
+    r.settle()
+    fit = r.drawn()
+    for _ in range(3):
+        r.key("equal")  # h159 says =: US + (shift+=) is unbound in the default keys, T-357
+    wait_for(lambda: (d1 := r.drawn()) and fit and int(d1[2]) > int(fit[2]) * 1.2, 5)
+    r.settle()
+    zoomed = r.drawn()
+    ok = r.step("Right", 2) and r.step("Left", 1)
+    check(f"B + x3, Right, Left: the zoom back ({r.drawn()})", bool(ok) and r.drawn() == zoomed != fit,
+          f"fit {fit} zoomed {zoomed} now {r.drawn()}")
+    check("B alt+f: rated 2+, 2 of 5", bool(r.said("alt+f", r"^blik: filter: rated 2\+, 2 of 5")), r.b.out[-3:])
+    r.settle()
+    ok = r.said("Return", r"^blik: grid stars on 2 cells", 15)
+    check("B Enter: the grid draws stars on 2 cells", bool(ok), r.b.out[-3:])
+    r.settle()
+    n0 = len(r.b.out)
+    ok = r.grid_click(0, shift=True)
+    rx = re.compile(r"^blik: marked \d+ \(range \+\d+\)$")
+    check("B shift+click on a grid cell marks a range",
+          bool(ok) and bool(wait_for(lambda: any(rx.match(ln) for ln in r.b.out[n0:]), 5)), r.b.out[-3:])
+    check("B q quits", bool(r.quit()), r.b.err[-3:])
+
+
+def main():
+    ct.launch_ledger.part("replay")
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
+    if not BLIK.exists():
+        print(f"no {BLIK}: give BLIK=", file=sys.stderr)
+        return 2
+    print(f"replaying h159's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    sys.path.insert(0, str(KIT))
+    import bench_kit  # noqa: PLC0415
+    bench_kit.require("0.2.10")  # vkbd.VirtualPointer
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-replay", SCRATCH / "rig")
+    rig.up(gui=True)
+    kb = None
+    try:
+        for sub in ("a", "b"):
+            if (SCRATCH / "rig" / sub).exists():
+                rig.scratch_rmtree(SCRATCH / "rig" / sub)
+        kb = VirtualKeyboard(rig.driver_env())
+        env = rig.env_for("blik-replay", fresh=True)
+        route_a(rig, kb, env)
+        route_b(rig, kb, env)
+    except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
+        check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
+    finally:
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    results = ct.RESULTS
+    failed = [n for n, ok in results if not ok]
+    ct.launch_ledger.report("replay")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

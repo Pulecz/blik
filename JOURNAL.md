@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0380 | 2026-11-24 | The owner test's routes replayed by a kept script; it found `+` unbound on a US layout (T-357) | (this) | D-096, D-297 |
 | 0379 | 2026-11-24 | The shipped satty and swappy examples edit a copy (`copy = true`), checked with a stand-in editor (T-335) | (this) | D-089, D-341 |
 | 0378 | 2026-11-24 | Each picture's zoom, pan and view rotation kept for the session, `[view] remember = "session"` (T-333) | (this) | D-341 |
 | 0377 | 2026-11-24 | The rating threshold (alt+f, rated 1+ .. 5+) and the stars on grid cells (`[grid] stars`) (T-330) | (this) | D-341 |
