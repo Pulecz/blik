@@ -6258,7 +6258,9 @@ def tilesize_part(rig, kb):
     alt+enter again gives each its own pause and mute back (a tile the user paused stays paused, one the user muted
     stays muted); alt+] makes the focused tile the big one beside a column of the rest and steps its share 50 ..
     80 % (no further), alt+[ steps back to the layout, alt+l from a share returns to the layout it left;
-    `["blik", "tile_grow"]` on a tile's own socket makes that tile the big one."""
+    `["blik", "tile_grow"]` on a tile's own socket makes that tile the big one. Tile 3 is a view tile, as a media library organizer
+    starts every list since its 6371e6cd (`--tile-view`): the fill holds its video too (T-363; 0.6.122's hold
+    skipped view tiles, so it played on behind the fill)."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilesize"
     shutil.rmtree(folder, ignore_errors=True)
@@ -6286,7 +6288,8 @@ def tilesize_part(rig, kb):
     try:
         ipcs.append(Ipc(win, timeout=10))
         for k, c in enumerate(clips, 1):
-            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+            view = ["--tile-view"] if k == 3 else []
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", *view, "--config", cfg,
                                  f"--input-ipc-server={socks[k - 1]}", str(c)], env))
             wait_for(lambda: len(tile_rects(w)[2]) == k, 20)
         own = [Ipc(sk, timeout=10) for sk in socks]
@@ -6294,7 +6297,7 @@ def tilesize_part(rig, kb):
         wait_for(lambda: all((o.get("time-pos") or -1) > 1.0 for o in own), 20)
         wait_for(lambda: has_focus(drv, w), 10)
         own[1].cmd("set_property", "pause", True)
-        own[2].cmd("set_property", "mute", True)
+        own[2].cmd("set_property", "mute", True)  # the view tile: playing, muted by its own socket
         for _ in range(4):
             was = tile_rects(w)[0]
             if was == 1:  # tile 1 (the verbose focus is a tile's number)
@@ -6307,7 +6310,7 @@ def tilesize_part(rig, kb):
         tap("alt+Return")
         held = wait_for(lambda: state()[1:] == [(True, True), (True, True)], 3)
         during = state()
-        check("tilesize: a fill pauses and mutes the other tiles, the filled one plays",
+        check("tilesize: a fill pauses and mutes the other tiles, the view tile's video too, the filled one plays",
               held and during[0][0] is False and "blik: tiles held 2" in w.out[mark:], (during, w.out[mark:][-4:]))
         tap("alt+Return")
         back = wait_for(lambda: state()[1:] == [(True, False), (False, True)], 3)
@@ -6343,8 +6346,8 @@ def tilesize_part(rig, kb):
         check("tilesize: alt+[ steps back to the layout; alt+l from a share returns to the layout it left",
               back_to == "grid" and label() == "grid", (back_to, label()))
         mark = len(w.out)
-        own[2].cmd("blik", "tile_grow")
-        moved = wait_for(lambda: any(re.match(r"blik: tile 3 to place 1", x) for x in w.out[mark:]), 3)
+        own[1].cmd("blik", "tile_grow")  # a plain tile's socket (tile 3 is a view tile)
+        moved = wait_for(lambda: any(re.match(r"blik: tile 2 to place 1", x) for x in w.out[mark:]), 3)
         check("tilesize: `blik tile_grow` on a tile's own socket makes that tile the big one",
               moved and wait_for(lambda: label() == "share50", 3), (label(), w.out[mark:][-4:]))
     finally:

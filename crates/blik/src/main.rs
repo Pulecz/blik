@@ -1009,6 +1009,22 @@ struct App {
     /// The collage's playing video cells (T-209, D-262).
     #[cfg(feature = "video")]
     cell_cores: collage_video::CellCores,
+    /// A view tile held for another tile's fill (T-363): what it had, given back at the fill's end.
+    #[cfg(feature = "video")]
+    fill_held: Option<ViewHeld>,
+}
+
+/// What a view tile had before another tile's fill held it (T-363, D-276).
+#[cfg(feature = "video")]
+struct ViewHeld {
+    /// Its video's pause before (None: no video then).
+    video_paused: Option<bool>,
+    /// Its video's mute before, when the fill muted it (`tile_sound = "all"`).
+    video_muted: Option<bool>,
+    /// The slideshow was on.
+    slideshow: bool,
+    /// The collage's cells that were playing.
+    cells: Vec<ItemId>,
 }
 
 /// Where a blik view draws (T-208, D-260): the whole window, or one tile of the tiles window (its
@@ -1709,6 +1725,8 @@ impl App {
             view_muted: false,
             #[cfg(feature = "video")]
             cell_cores: collage_video::CellCores::default(),
+            #[cfg(feature = "video")]
+            fill_held: None,
         };
         // No refocus here: the first frame does it once the window's size is known (`want_pending`).
         app
@@ -1942,6 +1960,65 @@ impl App {
         let m = self.tile_own_mute.set(!mute);
         v.set_soon("mute", if m { "yes" } else { "no" });
         self.tile_mute_set = Some(mute);
+    }
+
+    /// Another tile fills the tiles window (T-363, D-276): this view tile's video, slideshow and
+    /// collage cells pause (its video muted too when `mute`, `tile_sound = "all"`); what each had is
+    /// kept for `fill_release`. A second hold keeps the first's state.
+    #[cfg(feature = "video")]
+    pub(crate) fn fill_hold(&mut self, mute: bool) {
+        if self.fill_held.is_some() {
+            return;
+        }
+        let (video_paused, video_muted) = match self.video.as_ref() {
+            Some(v) => {
+                let paused = v.paused() == Some(true);
+                let muted = mute.then(|| v.muted() == Some(true));
+                v.set_soon("pause", "yes");
+                if mute {
+                    v.set_soon("mute", "yes");
+                }
+                (Some(paused), muted)
+            }
+            None => (None, None),
+        };
+        let slideshow = std::mem::replace(&mut self.slideshow, false);
+        let cells = self.cell_cores.hold();
+        if self.verbose {
+            println!(
+                "blik: view held video {} slideshow {slideshow} cells {}",
+                video_paused.is_some(),
+                cells.len()
+            );
+        }
+        self.fill_held = Some(ViewHeld {
+            video_paused,
+            video_muted,
+            slideshow,
+            cells,
+        });
+    }
+
+    /// The fill ended (T-363): each part `fill_hold` held gets its own state back; the slideshow's
+    /// interval starts again.
+    #[cfg(feature = "video")]
+    pub(crate) fn fill_release(&mut self) {
+        let Some(held) = self.fill_held.take() else {
+            return;
+        };
+        if let Some(v) = self.video.as_ref() {
+            if held.video_paused == Some(false) {
+                v.set_soon("pause", "no");
+            }
+            if let Some(m) = held.video_muted {
+                v.set_soon("mute", if m { "yes" } else { "no" });
+            }
+        }
+        if held.slideshow {
+            self.slideshow = true;
+            self.slide_timer.restart(Instant::now());
+        }
+        self.cell_cores.release(&held.cells);
     }
 
     /// A modal's or picker's egui id: the window's plain name, a view tile's salted with its number, so

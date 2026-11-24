@@ -645,13 +645,23 @@ impl Tiles {
     }
 
     /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill, keeping what it
-    /// had; nothing under `tile_fill = "play"`, or for a view tile, which keeps its own state.
+    /// had; nothing under `tile_fill = "play"`. A view tile holds its own video, slideshow and collage
+    /// cells (T-363: since a media library organizer starts every list as a view tile, a fill held nothing).
     fn hold(&mut self, i: usize) {
         let (pauses, all) = (self.fill_pauses, self.sound_all);
         let Some(tile) = self.tiles.get_mut(i) else {
             return;
         };
         if !pauses || tile.held.is_some() {
+            return;
+        }
+        if let Some(view) = tile.view.as_mut() {
+            view.fill_hold(all);
+            // the marker only: the view keeps what it had
+            tile.held = Some(Held {
+                paused: false,
+                muted: None,
+            });
             return;
         }
         let Some(v) = tile.video.as_ref() else {
@@ -676,6 +686,10 @@ impl Tiles {
         let Some(held) = tile.held.take() else {
             return;
         };
+        if let Some(view) = tile.view.as_mut() {
+            view.fill_release();
+            return;
+        }
         if let Some(v) = tile.video.as_ref() {
             if !held.paused {
                 v.set_soon("pause", "no");

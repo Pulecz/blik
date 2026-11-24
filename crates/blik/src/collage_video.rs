@@ -56,6 +56,28 @@ impl CellCores {
         }
     }
 
+    /// Another tile fills the tiles window (T-363, D-276): every playing cell pauses; the ones that
+    /// played are returned for `release`.
+    pub(crate) fn hold(&mut self) -> Vec<ItemId> {
+        let mut held = Vec::new();
+        for c in &self.cells {
+            if c.video.paused() != Some(true) {
+                c.video.set_soon("pause", "yes");
+                held.push(c.id);
+            }
+        }
+        held
+    }
+
+    /// The fill ended: the cells `hold` paused play again (a cell gone since is skipped).
+    pub(crate) fn release(&mut self, ids: &[ItemId]) {
+        for c in &self.cells {
+            if ids.contains(&c.id) {
+                c.video.set_soon("pause", "no");
+            }
+        }
+    }
+
     pub(crate) fn close_all(&mut self, verbose: bool) {
         self.begin_closes();
         for c in &mut self.cells {
