@@ -14,6 +14,7 @@ Runs in bench_kit's private headless sway, never the owner's screen, with the ki
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
 names them; satty is a stand-in, an sh script that saves its file when the replay writes its FIFO.
 Every wait is on a line blik prints, a socket reply or a file (D-290). Prints PASS / FAIL per check."""
+import hashlib
 import importlib.util
 import os
 import re
@@ -847,6 +848,52 @@ def route_b(rig, kb, env):
     b.stop()
 
 
+def route_h166(rig, kb, env):
+    """h166-satty.sh's start, `blik --verbose --config satty.toml pics/photo.jpg` from its run folder, the
+    shipped satty line's argv with a stand-in in satty's place: it refuses any name but .png, as satty does,
+    and saves a square PNG over the file when the replay says so (a FIFO, no sleep)"""
+    from PIL import Image  # noqa: PLC0415
+    run = SCRATCH / "rig" / "h166" / "satty"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "pics").mkdir(parents=True)
+    shutil.copyfile(CAM / NAMES["a-2018.jpg"], run / "pics" / "photo.jpg")
+    before = hashlib.sha256((run / "pics" / "photo.jpg").read_bytes()).hexdigest()
+    saved = run / "saved.png"
+    Image.new("RGB", (300, 300), (240, 240, 20)).save(saved)
+    fifo = run / "save-now"
+    os.mkfifo(fifo)
+    standin = run / "satty-standin.sh"
+    standin.write_text(f'#!/bin/sh\n# satty in the replay: --filename F --output-filename F, PNG only\n'
+                       f'case "$4" in *.png) ;; *) echo "standin: only png" >&2; exit 1 ;; esac\n'
+                       f'read _ < "{fifo}"\ncp "{saved}" "$4"\n')
+    (run / "satty.toml").write_text(
+        MINIMAL + "[open_with]\n"
+        f'satty = {{ command = ["sh", "{standin}", "--filename", "{{path}}", "--output-filename", "{{path}}"], '
+        'copy = "png" }\n')
+    r = Script(rig, kb, env, run, "--config", "satty.toml", "pics/photo.jpg")
+    try:
+        ok = r.said("e", r"^blik: open_with png copy photo \(edit\)\.png$", 20)
+        png = run / "pics" / "photo (edit).png"
+        check("H166 satty 1. e: the PNG copy made and handed over", bool(ok) and png.read_bytes()[:4] == b"\x89PNG",
+              r.b.out[-3:])
+        n0 = len(r.b.out)
+        with open(fifo, "w") as f:  # the stand-in saves now (steps 2-4: draw, ctrl+s, Esc)
+            f.write("save\n")
+        ok = wait_for(lambda: "blik: open_with reloaded photo (edit).png" in r.b.out[n0:], 10)
+        same = hashlib.sha256((run / "pics" / "photo.jpg").read_bytes()).hexdigest() == before
+        check(f"H166 satty 3-5. the save reloaded, the JPEG unchanged ({same})", bool(ok) and same, r.b.out[-3:])
+    finally:
+        try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
+            fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+            os.write(fd, b"end\n")
+            os.close(fd)
+        except OSError:
+            pass
+    r.settle()
+    check("H166 satty 6. q quits", bool(r.quit()), r.b.err[-3:])
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -855,7 +902,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's scripts (ROUTES=all|h164|h165) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h166's scripts (ROUTES=all|h164|h165|h166) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -876,6 +923,8 @@ def main():
             route_b(rig, kb, env)
         if os.environ.get("ROUTES", "all") in ("all", "h165"):
             route_h165(rig, kb, env)
+        if os.environ.get("ROUTES", "all") in ("all", "h166"):
+            route_h166(rig, kb, env)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

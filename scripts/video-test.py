@@ -7049,7 +7049,7 @@ def clipsync_part(rig, kb):
         # which plays from frame 0 (a screen never shown before starts playing), so its frame 1 is no stray
         on, left = way_frames(way, 4)
         stray = [f for f in on if f != 48]
-        print(f"  note: T-359 paused way back: {len(way)} captures, through screen 1's layout {on}, "
+        print(f"NOTE  T-359 paused way back: {len(way)} captures, through screen 1's layout {on}, "
               f"through screen 2's {left}", flush=True)
         check("clipsync: on its way back a paused screen's tiles draw no frame but the one it was left on (h129 2c)",
               back is not None and not stray, (back, len(way), stray, left))
@@ -7077,7 +7077,7 @@ def clipsync_part(rig, kb):
         # run from frame 0 up to it, so the strays are the frames before it, through screen 1's layout
         on, left = way_frames(way, 4)
         stray = [f for f in on if back is None or f < back[1]]
-        print(f"  note: T-359 playing way back: {len(way)} captures, through screen 1's layout {on}, "
+        print(f"NOTE  T-359 playing way back: {len(way)} captures, through screen 1's layout {on}, "
               f"through screen 2's {left}", flush=True)
         check("clipsync: a playing screen shown again resumes playing from about where it was, drawing no frame "
               "on its way back but the one it resumes from (h129 2c)",

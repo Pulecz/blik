@@ -670,7 +670,7 @@ def run(rig, kb):
                 pointer.close()
         # T-360 (D-355): blik's own line names the shift it saw at the press and at the release
         seen = [ln for ln in b.out if ln.startswith("blik: grid click shift")][-1:]
-        print(f"  note: T-360 {seen}", flush=True)
+        print(f"NOTE  T-360 {seen}", flush=True)
         check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {seen} {b.out[-3:]}")
         key("1", focus)
         moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)

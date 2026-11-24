@@ -77,3 +77,6 @@ Mistakes in the setting fail loudly, never quietly onto the original:
 - chrome-test's T-356 case: on testpc with the batch of journal 0400's note runs, and in the
   release's `just installed-test`. RESULT.
 - The owner's h166-satty.sh: satty on a JPEG, the drawing saved and shown, the JPEG unchanged.
+- `ROUTES=h166 BLIK=... python -I scripts/route-replay.py`: route H166 starts blik with h166-satty.sh's
+  exact command line from its run folder, the shipped satty argv on a stand-in that refuses any
+  name but `.png` and saves when the replay writes its FIFO.

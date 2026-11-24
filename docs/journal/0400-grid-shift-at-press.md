@@ -61,5 +61,5 @@ chrome-test's FAIL detail shows that line.
   scratch script: 10 of 10 runs PASS, 114 of 114 checks each, the shift+click check PASS in all
   ten (2026-11-24 12:34 - 12:44, about 1 minute a run). Before the fix: 2 FAILs in about 10.
 - The cause is assumed, not pinned: those ten runs printed blik's click line only on a FAIL. The
-  next batch of chrome runs (T-356's, journal 0401) prints it on every run as a `note: T-360` line,
+  next batch of chrome runs (T-356's, journal 0401) prints it on every run as a `NOTE  T-360` line,
   so a PASS shows whether shift was already up at the release.
