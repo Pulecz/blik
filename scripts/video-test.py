@@ -6525,7 +6525,7 @@ def tilectl_part(rig, kb, ptr):
         if "chrome-icons" in version:
             refused["U+F8FF, not in the font"] = err(wipc, "blik", "button_add", "x", "bar", "U+F8FF", "X", "x")
         else:
-            print("  NOTE  tilectl: this build has no chrome-icons, so the font's own check is not run")
+            print("NOTE  tilectl: this build has no chrome-icons, so the font's own check is not run", flush=True)
         check('tilectl: refused as "invalid parameter": an icon outside the range, a place not bar or tile, a bar '
               "button from a tile's socket, an unknown ID, a ninth bar button (and a code point the font lacks)",
               all(v == "invalid parameter" for v in refused.values()), refused)
