@@ -178,6 +178,20 @@ def window_fullscreen(drv, pid):
     return None
 
 
+def rig_windows(drv):
+    """Every window in the rig's sway: (pid, app_id, width x height), to name a neighbour that re-tiled one."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    out, stack = [], [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") is not None:
+            r = n["rect"]
+            out.append((n["pid"], n.get("app_id"), f"{r['width']}x{r['height']}"))
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return sorted(out)
+
+
 def focused_pid(drv):
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
                                      check=True).stdout)
@@ -7195,18 +7209,30 @@ def clipback_part(rig, kb):
             return
         frame = p[1]
         top = frame + cap
+        # T-372: the ring found empty in testpc's full suite; a window size change clears it with no line
+        # (clip_view's new fit, or a new target), so a miss names the window then and now, the rig's windows
+        # and blik's ring lines since the forward steps
+        rect0, wins0, n_fwd = window_rect(drv, b.proc.pid), rig_windows(drv), len(b.out)
+
+        def story():
+            ring = [x for x in b.out[n_fwd:] if x.startswith("blik: clip ring")]
+            made = [x for x in ring if " made: " in x or " let go " in x]
+            return {"window": (rect0, window_rect(drv, b.proc.pid)), "windows": (wins0, rig_windows(drv)),
+                    "ring made / let go": made, "ring last": [x for x in ring if x not in made][-4:]}
         fwd, miss_f = steps(b, "period", range(frame + 1, top + 1), False)
         check(f"clipback: {cap} . step every tile forward through the barrier, every band on blik's frame",
               miss_f is None, (miss_f, frame))
         back, miss_b = steps(b, "comma", range(top - 1, frame, -1), True)
         check(f"clipback: {cap - 1} , within the ring are shown from it on both tiles, every band on blik's frame",
-              miss_b is None, (miss_b, top))
+              miss_b is None, (miss_b, top, story() if miss_b else None))
         mf = statistics.median(fwd) if fwd else None
         mb = statistics.median(back) if back else None
         ms = lambda xs: [round(x * 1000) for x in xs]  # noqa: E731
         check("clipback: a step back from the ring reaches the screen within 1.25x of a step forward, by the "
               "median and the slowest (key to screen)", mf is not None and mb is not None and mb <= 1.25 * mf
               and max(back) <= 1.25 * max(fwd), ("back", ms(back), "forward", ms(fwd)))
+        if miss_b:
+            print(f"NOTE  clipback: T-372 ring story {story()}", flush=True)
         _, miss_p = steps(b, "comma", [frame], False)
         check("clipback: the next , past the ring lands through the barrier's exact seek, every band on its frame",
               miss_p is None, miss_p)
@@ -7223,7 +7249,8 @@ def clipback_part(rig, kb):
         stopped = b.lines("blik: clip tile ")
         stopped = [x for x in stopped if " ring count stopped " in x]
         check(f"clipback: after playing, {k} , step back over the frames counted while playing, from the ring "
-              "on both tiles, every band right (D-311)", p2 is not None and miss_c is None, (miss_c, p2, stopped))
+              "on both tiles, every band right (D-311)", p2 is not None and miss_c is None,
+              (miss_c, p2, stopped, story() if miss_c else None))
         # a zoom drops the kept frames: the screen walks to its frame through the barrier, zoomed and back
         shown = at - k
         n0, t0 = tap(b, "alt+shift+equal")
