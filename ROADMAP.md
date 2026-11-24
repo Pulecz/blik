@@ -292,7 +292,8 @@ EXIF date; adjacent folder loads (recursive shipped in v0.5.1); inotify watch (b
 2026-11-24, T-326); persistent
 marks / flags with filter-by-flag (Geeqie's 10 marks) and collections (.gqv-style
 cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
-compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a
+compare view with per-tile offsets (2-up is v0.9; up to four panes built 2026-11-24, T-331);
+monitor ICC profiles; a
 pane-aware benchmark detector + the five calibrate-only viewers published; the gallery-open
 metric on the 150k folder (owner-run).
 

@@ -13,7 +13,9 @@ equal stripe widths; `v` flips the split; `x` swaps; `shift+x` makes a new refer
 the reference in the active pane, released goes back; Delete trashes only the active picture (a marked
 third one stays, one file in the trash), the reference stays; `u` brings it back; Esc closes compare
 and blik keeps running. T-159: `--compare-pairs` (an odd count refused; l / h move both panes one
-pair; x keeps the pairs; the link, b and z; Esc leaves a plain list). blik's own IPC socket answers which picture is active and guards focus before
+pair; x keeps the pairs; the link, b and z; Esc leaves a plain list). T-331: `a` adds panes (three in
+a row, four as 2x2, a fifth refused), ctrl+tab moves the active pane with the pictures in place, the
+riffle skips the held pictures, the link zooms them all, shift+a drops the active pane. blik's own IPC socket answers which picture is active and guards focus before
 every key. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -157,9 +159,17 @@ class Screen:
         self.img = Image.open(self.shot_path).convert("RGB")
         self.shot_path.unlink()
 
-    def cells(self, stacked=False):
-        """(x, y, w, h) of the active and reference picture areas, as blik's compare.rs cuts them."""
+    def cells(self, stacked=False, n=2):
+        """(x, y, w, h) of the picture areas by screen slot, as blik-core's compare::layout cuts them:
+        two side by side (or stacked), three in a row, four as 2x2 (T-331)."""
         x, y, w, h, gap = self.x, self.y, self.w, self.h, 4
+        if n == 4:
+            cw, ch = (w - gap) / 2, (h - gap) / 2
+            return [(x + col * (cw + gap), y + row * (ch + gap), cw, ch - STRIP_H)
+                    for row in (0, 1) for col in (0, 1)]
+        if n == 3:
+            cw = (w - 2 * gap) / 3
+            return [(x + k * (cw + gap), y, cw, h - STRIP_H) for k in range(3)]
         if stacked:
             ch = (h - gap) / 2
             return [(x, y, w, ch - STRIP_H), (x, y + ch + gap, w, ch - STRIP_H)]
@@ -184,13 +194,13 @@ def probe(cell, dx_frac=0.0):
     return x + w / 2 + dx_frac * fit_w, y + h / 2
 
 
-def expect(screen, name, wants, stacked=False, timeout=4.0):
+def expect(screen, name, wants, stacked=False, timeout=4.0, n=2):
     """Grab until every (cell index, dx_frac, colour) probe matches, or report the last colours seen."""
     seen = []
 
     def ok():
         screen.grab()
-        cells = screen.cells(stacked)
+        cells = screen.cells(stacked, n)
         seen[:] = [screen.at(*probe(cells[i], dx)) for i, dx, _ in wants]
         return all(near(c, want) for c, (_, _, want) in zip(seen, wants))
     return check(name, wait_for(ok, timeout, step=0.1), f"saw {seen}")
@@ -348,6 +358,77 @@ def run(rig, kb):
         check("no panic on stderr", not errors, "; ".join(errors))
 
 
+def run_panes(rig, kb):
+    """T-331 (D-350): `a` holds the active picture as a new pane, three in a row, four as 2x2; a fifth
+    refused; ctrl+tab moves the active pane, the pictures stay; riffling skips the held pictures; the
+    link zooms every pane; shift+a drops the active pane and the next one is active."""
+    env = rig.env_for("blik-compare", fresh=True)
+    drv = rig.driver_env()
+    pics = SCRATCH / "rig" / "pics"
+    if pics.exists():
+        rig.scratch_rmtree(pics)
+    make_pictures(pics)
+    sock = Path(env["XDG_RUNTIME_DIR"]) / "blik-panes.sock"
+    b = Blik(env, f"--input-ipc-server={sock}", str(pics))
+    try:
+        ipc = Ipc(sock)
+        name = lambda: Path(ipc.get("path") or "").name  # noqa: E731
+        check("panes: blik opens at 1-red", wait_for(lambda: name() == "1-red.png"))
+        if not check("panes: focus guard before keys", wait_for(lambda: ipc.get("focused") is True)):
+            raise RuntimeError("blik is not focused - no key sent")
+        screen = Screen(drv)
+
+        def key(k, **kw):
+            if ipc.get("focused") is not True:
+                raise RuntimeError(f"focus lost before {k}")
+            kb.tap(k, **kw)
+
+        def said(line):
+            return wait_for(lambda: line in b.out)
+
+        key("d")
+        check("panes: d opens two panes, active 2-green", wait_for(lambda: name() == "2-green.png"))
+        expect(screen, "panes: green left, red right", [(0, 0.3, GREEN), (1, 0.3, RED)])
+        key("a")
+        check("a: three panes, the active one moves on to 3-blue",
+              said("blik: compare panes 3 active slot 0") and wait_for(lambda: name() == "3-blue.png"))
+        expect(screen, "a: three in a row, blue (active), red (reference), green (held)",
+               [(0, 0.3, BLUE), (1, 0.3, RED), (2, 0.3, GREEN)], n=3)
+        key("a")
+        check("a again: four panes, the active one at 4-gray",
+              said("blik: compare panes 4 active slot 0") and wait_for(lambda: name() == "4-gray.png"))
+        expect(screen, "a again: 2x2, gray red on top, green blue below",
+               [(0, 0.3, GRAY), (1, 0.3, RED), (2, 0.3, GREEN), (3, 0.3, BLUE)], n=4)
+        key("a")
+        key("ctrl+Tab")
+        check("a at four is refused, ctrl+tab: pane 2 (red) is the active one",
+              said("blik: compare panes 4 active slot 1") and wait_for(lambda: name() == "1-red.png")
+              and not any(line.startswith("blik: compare panes 5") for line in b.out), str(b.out[-4:]))
+        expect(screen, "ctrl+tab: the pictures stay in their panes",
+               [(0, 0.3, GRAY), (1, 0.3, RED), (2, 0.3, GREEN), (3, 0.3, BLUE)], n=4)
+        key("l")
+        check("l: the active pane riffles past the three held pictures to 5-stripes",
+              wait_for(lambda: name() == "5-stripes.png"))
+        expect(screen, "l: the other three panes stay", [(0, 0.3, GRAY), (2, 0.3, GREEN), (3, 0.3, BLUE)], n=4)
+        for _ in range(15):  # 1.1 ** 15 = 4.2x
+            key("equal")
+        expect(screen, "zoom linked: every held pane zooms with the active one",
+               [(0, 0.15, WHITE), (2, 0.15, WHITE), (3, 0.15, WHITE)], n=4)
+        key("f")
+        expect(screen, "f: back at fit", [(0, 0.15, GRAY), (2, 0.15, GREEN), (3, 0.15, BLUE)], n=4)
+        key("shift+a")
+        check("shift+a: the active pane goes, pane 3 (2-green) is the active one",
+              said("blik: compare panes 3 active slot 1") and wait_for(lambda: name() == "2-green.png"))
+        expect(screen, "shift+a: three in a row, gray green blue",
+               [(0, 0.3, GRAY), (1, 0.3, GREEN), (2, 0.3, BLUE)], n=3)
+        key("Escape")
+        check("panes: Esc closes compare", wait_for(lambda: "blik: compare off" in b.out))
+    finally:
+        b.stop()
+        errors = [line for line in b.err if "panicked" in line]
+        check("panes: no panic on stderr", not errors, "; ".join(errors))
+
+
 def run_pairs(rig, kb):
     """T-159 (D-217): `--compare-pairs` opens pictures 1-2 as reference + active, 3-4 next, ...;
     next / prev move both panes one pair; x keeps the pairs; the link, z and b as in compare; Esc
@@ -446,6 +527,7 @@ def main():
     try:
         kb = VirtualKeyboard(rig.driver_env())
         run(rig, kb)
+        run_panes(rig, kb)
         run_pairs(rig, kb)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")

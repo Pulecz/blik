@@ -57,8 +57,8 @@ impl App {
         }
         self.refocus();
         self.status = Some(
-            "compare: d / Esc closes, x swaps, shift+x new reference, hold b blinks, v flips, \
-             shift+d unlinks, z same pixel"
+            "compare: d / Esc closes, x swaps, shift+x new reference, a adds a pane, hold b \
+             blinks, v flips, shift+d unlinks, z same pixel"
                 .to_string(),
         );
         if self.verbose {
@@ -150,6 +150,7 @@ impl App {
         self.compare_blink = None;
         self.ref_tex = None;
         self.ref_tex_key = None;
+        self.pin_tex.clear();
         self.compare_facts.clear();
         self.status = Some(why);
         self.refocus();
@@ -217,8 +218,79 @@ impl App {
                 c.linked = true;
                 self.status = Some(format!("compare linked ({})", c.link.label()));
             }
+            Command::ComparePin | Command::CompareUnpin | Command::CompareNextPane if c.pairs => {
+                self.alert("compare pairs show two panes (x swaps them)".to_string());
+            }
+            Command::ComparePin => {
+                if let Err(e) = c.pin(cur, self.view) {
+                    self.alert(e);
+                    return;
+                }
+                let n = c.panes();
+                // the active pane moves on, past the held pictures
+                match self.compare_free_near(self.playlist.cursor()) {
+                    Some(i) => self.go(i),
+                    None => {
+                        // nothing left to riffle: the pin goes back
+                        if let Some(c) = self.compare.as_mut() {
+                            c.drop_held(cur);
+                        }
+                        self.alert("compare: no picture left for the active pane".to_string());
+                        return;
+                    }
+                }
+                self.refocus();
+                self.compare_said(n);
+            }
+            Command::CompareUnpin => match c.drop_active(cur, self.view) {
+                Err(e) => self.alert(e),
+                Ok((id, view)) => {
+                    let n = c.panes();
+                    self.compare_take(id, view);
+                    self.compare_said(n);
+                }
+            },
+            Command::CompareNextPane => {
+                let (id, view) = c.next_pane(cur, self.view);
+                let n = c.panes();
+                self.compare_take(id, view);
+                self.compare_said(n);
+            }
             _ => {}
         }
+    }
+
+    /// The picture `id` at `view` is the active pane's now (ctrl+tab, shift+a).
+    fn compare_take(&mut self, id: ItemId, view: blik_core::ViewState) {
+        self.view = view;
+        self.ref_tex_key = None;
+        if let Some(i) = self.playlist.index_of(id) {
+            self.playlist.go(i);
+            self.on_current_changed();
+        }
+    }
+
+    /// The status line and `--verbose` after the panes changed: how many, which slot is active.
+    fn compare_said(&mut self, n: usize) {
+        let slot = self.compare.as_ref().map_or(0, |c| c.slots[0]);
+        self.status = Some(format!(
+            "compare: {n} panes, the active one is pane {} (a adds, shift+a drops, ctrl+tab \
+             the next)",
+            slot + 1
+        ));
+        if self.verbose {
+            println!("blik: compare panes {n} active slot {slot}");
+        }
+    }
+
+    /// The nearest index from `at` (forward first, then back) whose picture no other pane holds.
+    fn compare_free_near(&self, at: usize) -> Option<usize> {
+        let held = self.compare.as_ref().map(Compare::held).unwrap_or_default();
+        let items = self.playlist.items();
+        let free = |i: usize| items.get(i).is_some_and(|it| !held.contains(&it.id));
+        (at + 1..items.len())
+            .find(|&i| free(i))
+            .or_else(|| (0..at).rev().find(|&i| free(i)))
     }
 
     /// Where `go(next)` really lands while comparing: never on the reference (one step further the
@@ -228,15 +300,26 @@ impl App {
             return next;
         };
         let cur = self.playlist.cursor();
-        if self.playlist.items().get(next).map(|it| it.id) != Some(c.reference) {
-            return next;
-        }
-        let beyond = if next >= cur {
-            next.checked_add(1)
-        } else {
-            next.checked_sub(1)
+        let held = c.held();
+        let is_held = |i: usize| {
+            self.playlist
+                .items()
+                .get(i)
+                .is_some_and(|it| held.contains(&it.id))
         };
-        beyond.filter(|i| *i < self.playlist.len()).unwrap_or(cur)
+        let mut at = next;
+        while is_held(at) {
+            let beyond = if next >= cur {
+                at.checked_add(1)
+            } else {
+                at.checked_sub(1)
+            };
+            match beyond.filter(|i| *i < self.playlist.len()) {
+                Some(i) => at = i,
+                None => return cur,
+            }
+        }
+        at
     }
 
     /// Once a frame before drawing: the reference left the list (trashed after a swap, a new list over
@@ -246,17 +329,36 @@ impl App {
         let Some(c) = &self.compare else {
             return;
         };
-        let reference = c.reference;
-        if self.playlist.index_of(reference).is_none() {
-            return self.compare_end("compare closed: its reference left the list".to_string());
+        let gone: Vec<ItemId> = c
+            .held()
+            .into_iter()
+            .filter(|id| self.playlist.index_of(*id).is_none())
+            .collect();
+        for id in gone {
+            // a pin that left closes its pane; the reference's place goes to the first pin
+            let kept = self.compare.as_mut().is_some_and(|c| c.drop_held(id));
+            if !kept {
+                return self.compare_end("compare closed: its reference left the list".to_string());
+            }
         }
+        let Some(c) = &self.compare else {
+            return;
+        };
+        let held = c.held();
         self.compare_pairs_hold();
-        if self.playlist.current_id() == Some(reference) {
-            let (at, len) = (self.playlist.cursor(), self.playlist.len());
-            if len < 2 {
+        if self
+            .playlist
+            .current_id()
+            .is_some_and(|id| held.contains(&id))
+        {
+            if self.playlist.len() < 2 {
                 return self.compare_end("compare closed: one picture left".to_string());
             }
-            let next = if at + 1 < len { at + 1 } else { at - 1 };
+            let Some(next) = self.compare_free_near(self.playlist.cursor()) else {
+                return self.compare_end(
+                    "compare closed: no picture left for the active pane".to_string(),
+                );
+            };
             self.playlist.go(next);
             self.on_current_changed();
         }
@@ -272,22 +374,28 @@ impl App {
         }
     }
 
-    /// The two cells inside `rect` (active first) and the split they use, or None outside compare.
-    pub(crate) fn compare_cells(&mut self, rect: egui::Rect) -> Option<[compare::Cell; 2]> {
+    /// The cells inside `rect` in role order (the active pane's, the reference's, then each pin's),
+    /// each in its slot of the layout, or None outside compare.
+    pub(crate) fn compare_cells(&mut self, rect: egui::Rect) -> Option<Vec<compare::Cell>> {
         let c = self.compare.as_ref()?;
         let dims = |id: Option<ItemId>| {
             id.and_then(|id| self.prefetch.get(id))
                 .map(|r| r.full_dims)
                 .unwrap_or((3, 2))
         };
-        let act = dims(self.playlist.current_id());
-        let refd = dims(Some(c.reference));
+        let n = c.panes();
+        let mut by_slot = vec![(3, 2); n];
+        by_slot[c.slots[0]] = dims(self.playlist.current_id());
+        for (role, id) in c.held().into_iter().enumerate() {
+            by_slot[c.slots[role + 1]] = dims(Some(id));
+        }
         let area = Pane::new(rect.min.x, rect.min.y, rect.width(), rect.height());
         let split = c
             .split
-            .unwrap_or_else(|| compare::auto_split(area, STRIP_H, act, refd));
+            .unwrap_or_else(|| compare::auto_split_of(area, STRIP_H, &by_slot));
         self.compare_split = split;
-        Some(compare::cells(area, split, STRIP_H))
+        let cells = compare::layout(area, split, STRIP_H, n);
+        Some(c.slots.iter().map(|s| cells[*s]).collect())
     }
 
     /// The reference pane, the blink and both strips, after the active pane is drawn. `act` is the
@@ -295,7 +403,7 @@ impl App {
     pub(crate) fn draw_compare(
         &mut self,
         painter: &egui::Painter,
-        cells: [compare::Cell; 2],
+        cells: Vec<compare::Cell>,
         act: Option<(u32, u32)>,
         ctx: &egui::Context,
     ) {
@@ -313,7 +421,11 @@ impl App {
                 self.compare_blink = None;
             }
         }
-        let [act_cell, ref_cell] = cells.map(|c| (to_rect(c.picture), to_rect(c.strip)));
+        let rects: Vec<(egui::Rect, egui::Rect)> = cells
+            .iter()
+            .map(|c| (to_rect(c.picture), to_rect(c.strip)))
+            .collect();
+        let (act_cell, ref_cell) = (rects[0], rects[1]);
         // --- the reference's texture ---
         let ready = self.prefetch.get(reference);
         let ref_dims = ready.as_ref().map(|r| r.full_dims);
@@ -392,6 +504,69 @@ impl App {
         self.draw_strip(
             painter, ref_cell.1, "REF", reference, ref_dims, r.0, r.1, lit,
         );
+        // --- the pinned panes (T-331): each as the reference is drawn, its strip lit against the
+        // active picture ---
+        let pins: Vec<ItemId> = self
+            .compare
+            .as_ref()
+            .map(|c| c.pins.iter().map(|p| p.id).collect())
+            .unwrap_or_default();
+        self.pin_tex.retain(|(k, _)| pins.contains(&k.0));
+        for (i, id) in pins.into_iter().enumerate() {
+            let Some(cell) = rects.get(2 + i).copied() else {
+                continue;
+            };
+            let ready = self.prefetch.get(id);
+            let dims = ready.as_ref().map(|r| r.full_dims);
+            if let Some(r) = &ready {
+                let fidx = r.frames.frame_at(self.elapsed_ms());
+                let key = (id, fidx, r.is_full);
+                if !self.pin_tex.iter().any(|(k, _)| *k == key) {
+                    let (tex, _) = texture_of(
+                        ctx,
+                        "pin",
+                        &r.frames.frames[fidx].image,
+                        self.max_tex,
+                        self.want_nearest,
+                    );
+                    self.pin_tex.retain(|(k, _)| k.0 != id);
+                    self.pin_tex.push((key, tex));
+                }
+            }
+            if let (Some(c), Some(a), Some(d)) = (self.compare.as_mut(), act, dims) {
+                c.follow_pin(i, &self.view, a, pane(act_cell.0), d, pane(cell.0));
+            }
+            let view = self
+                .compare
+                .as_ref()
+                .and_then(|c| c.pins.get(i).map(|p| p.view))
+                .unwrap_or_default();
+            let tex = self
+                .pin_tex
+                .iter()
+                .find(|(k, _)| k.0 == id)
+                .map(|(_, t)| t.clone());
+            match (tex, dims) {
+                (Some(tex), Some(d)) => self.draw_ref(painter, &tex, d, &view, cell.0, id),
+                _ => {
+                    let msg = match self.prefetch.error(id) {
+                        Some(e) => format!("pane {}: {e}", i + 3),
+                        None => "decoding ...".to_string(),
+                    };
+                    painter.text(
+                        cell.0.center(),
+                        egui::Align2::CENTER_CENTER,
+                        msg,
+                        style::prop(style::LARGE),
+                        style::dim_text(&self.palette),
+                    );
+                }
+            }
+            let f = self.facts(id);
+            let p_b = f.0;
+            let lit = (bigger(px(dims), a_px), bigger(p_b, a_b));
+            self.draw_strip(painter, cell.1, "PIN", id, dims, f.0, f.1, lit);
+        }
     }
 
     /// One picture drawn into `pane` at `view`, clipped to the pane; asks for the full decode when the
@@ -450,7 +625,7 @@ impl App {
                     d.year, d.month, d.day, d.hour, d.minute, d.second
                 )
             });
-        if self.compare_facts.len() >= 4 {
+        if self.compare_facts.len() >= 8 {
             self.compare_facts.remove(0);
         }
         self.compare_facts.push(Facts {

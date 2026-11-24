@@ -136,6 +136,12 @@ pub enum Command {
     CompareLink,
     /// Switch the link between same region and same pixel scale.
     CompareLinkMode,
+    /// `a` (T-331, D-350): the active picture held as a new pane (four at most), the active pane on.
+    ComparePin,
+    /// shift+a: the active pane goes, the next one is active (two panes stay).
+    CompareUnpin,
+    /// ctrl+tab: the next pane is the active one; the pictures stay where they are.
+    CompareNextPane,
     /// Collage (T-065, D-133, D-141): open over the folder or the marks, or close.
     CollageToggle,
     /// The next layout of `[collage] layouts`.
@@ -480,6 +486,9 @@ impl Command {
             Command::CompareFlip => "compare_flip",
             Command::CompareLink => "compare_link",
             Command::CompareLinkMode => "compare_link_mode",
+            Command::ComparePin => "compare_pin",
+            Command::CompareUnpin => "compare_unpin",
+            Command::CompareNextPane => "compare_next_pane",
             Command::CollageToggle => "collage",
             Command::CollageLayout => "collage_layout",
             Command::CollageMore => "collage_more",
@@ -684,7 +693,9 @@ impl Command {
             | ColourManagementToggle
             | StatsReport => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
-            | CompareLink | CompareLinkMode => "compare",
+            | CompareLink | CompareLinkMode | ComparePin | CompareUnpin | CompareNextPane => {
+                "compare"
+            }
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
             | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
             | CollageSlideshowMode | CollageOpen | CollageLayoutTo(_) => "collage",
@@ -795,6 +806,9 @@ impl Command {
             CompareFlip => "side by side / stacked",
             CompareLink => "link the panes' zoom on / off",
             CompareLinkMode => "link: same region / same scale",
+            ComparePin => "hold the shown one as a new pane",
+            CompareUnpin => "drop the active pane",
+            CompareNextPane => "the next pane active",
             CollageToggle => "collage on / off",
             CollageLayout => "next layout",
             CollageMore => "one picture more",
@@ -965,6 +979,9 @@ impl Command {
             Command::CompareFlip,
             Command::CompareLink,
             Command::CompareLinkMode,
+            Command::ComparePin,
+            Command::CompareUnpin,
+            Command::CompareNextPane,
             Command::CollageToggle,
             Command::CollageLayout,
             Command::CollageMore,
@@ -1199,6 +1216,9 @@ impl FromStr for Command {
             "compare_flip" => Command::CompareFlip,
             "compare_link" => Command::CompareLink,
             "compare_link_mode" => Command::CompareLinkMode,
+            "compare_pin" => Command::ComparePin,
+            "compare_unpin" => Command::CompareUnpin,
+            "compare_next_pane" => Command::CompareNextPane,
             "collage" => Command::CollageToggle,
             "collage_layout" => Command::CollageLayout,
             "collage_more" => Command::CollageMore,
@@ -2184,6 +2204,9 @@ impl Keymap {
             (p(Char('v')), CompareFlip),
             (s(Char('d')), CompareLink),
             (p(Char('z')), CompareLinkMode),
+            (p(Char('a')), ComparePin),
+            (s(Char('a')), CompareUnpin),
+            (c(Tab), CompareNextPane),
         ];
         let compare = compare_binds.iter().copied().collect();
         // Collage (T-065, D-141): these over the viewer's keys; Esc closes the collage.
@@ -3173,6 +3196,9 @@ mod tests {
             Command::CompareFlip,
             Command::CompareLink,
             Command::CompareLinkMode,
+            Command::ComparePin,
+            Command::CompareUnpin,
+            Command::CompareNextPane,
             Command::Next,
             Command::Quit,
             Command::PanLeft,

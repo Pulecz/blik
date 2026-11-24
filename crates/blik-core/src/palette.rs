@@ -307,7 +307,7 @@ fn need(cmd: Command) -> Need {
     use Command::*;
     match cmd {
         CompareSwap | ComparePromote | CompareBlink | CompareFlip | CompareLink
-        | CompareLinkMode => Need::Compare,
+        | CompareLinkMode | ComparePin | CompareUnpin | CompareNextPane => Need::Compare,
         CollageLayout | CollageMore | CollageFewer | CollageLeft | CollageRight | CollageUp
         | CollageDown | CollagePageNext | CollagePagePrev | CollageSlideshowMode | CollageOpen
         | CollageLayoutTo(_) => Need::Collage,

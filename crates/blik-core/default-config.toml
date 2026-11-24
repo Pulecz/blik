@@ -416,6 +416,9 @@ escape = "quit"
 # and pan are mirrored to the reference while linked). d or escape closes compare (escape does not quit
 # here); x swaps the panes, shift+x makes the active picture the reference, hold b to see the reference in
 # the active pane's place, v flips the split, shift+d unlinks / relinks, z switches same region / same pixel.
+# Up to four panes (T-331): a holds the active picture as a new pane and moves the active pane on, shift+a
+# drops the active pane, ctrl+tab makes the next pane the active one (the pictures stay where they are);
+# three panes sit in a row (v: a column), four as 2x2. Pairs (--compare-pairs) keep their two panes.
 [keys.compare]
 d = "compare"
 escape = "compare"
@@ -425,6 +428,9 @@ b = "compare_blink"
 v = "compare_flip"
 "shift+d" = "compare_link"
 z = "compare_link_mode"
+a = "compare_pin"
+"shift+a" = "compare_unpin"
+"ctrl+tab" = "compare_next_pane"
 
 # Collage keymap (T-065): these sit over the viewer's keys, so a key not named here does what it does in
 # the viewer. The cursor (a highlighted picture) is the picture blik's other keys and a controller such

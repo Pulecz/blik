@@ -860,6 +860,7 @@ impl App {
         self.spread_tex_key = None;
         self.ref_tex = None;
         self.ref_tex_key = None;
+        self.pin_tex.clear();
         // the picture decoded again is said again (`blik: showing`), the line a check waits on
         self.verbose_id = None;
         self.refocus();

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0393 | 2026-11-24 | Compare with up to four panes: a, shift+a, ctrl+tab (T-331) | (this) | D-350 |
 | 0392 | 2026-11-24 | The list follows its folder: pictures that appear join, files that go away leave (T-326) | (this) | D-349 |
 | 0391 | 2026-11-24 | `blik stats` on a plate in the GUI; dupes stays alt+d (T-339) | (this) | D-348 |
 | 0390 | 2026-11-24 | 0.6.117 built and checked; h161 folded into h162 (D-341 batch D) | (this) | D-341 |

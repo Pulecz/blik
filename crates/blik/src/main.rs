@@ -749,6 +749,8 @@ struct App {
     /// The reference pane's texture and the (item, frame, full) it holds.
     ref_tex: Option<egui::TextureHandle>,
     ref_tex_key: Option<(ItemId, usize, bool)>,
+    /// The pinned panes' textures (T-331), by the (item, frame, full) each holds.
+    pin_tex: Vec<((ItemId, usize, bool), egui::TextureHandle)>,
     /// While the blink key is held: that key (released = the active picture again).
     compare_blink: Option<Key>,
     /// File size and date taken of the compared pictures, read once each (the strips).
@@ -1570,6 +1572,7 @@ impl App {
             compare: None,
             compare_split: blik_core::compare::Split::SideBySide,
             ref_tex: None,
+            pin_tex: Vec::new(),
             ref_tex_key: None,
             compare_blink: None,
             compare_facts: Vec::new(),
@@ -2783,11 +2786,14 @@ impl App {
             return;
         }
         let mut items = window_items(&self.playlist, radius);
-        // The compare view's reference stays decoded while the active pane riffles (D-136).
+        // The compare view's reference and pinned panes stay decoded while the active pane riffles
+        // (D-136, T-331).
         if let Some(c) = &self.compare {
-            if !items.iter().any(|(id, _)| *id == c.reference) {
-                if let Some(it) = self.playlist.get(c.reference) {
-                    items.push((it.id, it.source.clone()));
+            for held in c.held() {
+                if !items.iter().any(|(id, _)| *id == held) {
+                    if let Some(it) = self.playlist.get(held) {
+                        items.push((it.id, it.source.clone()));
+                    }
                 }
             }
         }
@@ -5096,7 +5102,10 @@ impl App {
             | Command::CompareBlink
             | Command::CompareFlip
             | Command::CompareLink
-            | Command::CompareLinkMode => self.compare_command(cmd),
+            | Command::CompareLinkMode
+            | Command::ComparePin
+            | Command::CompareUnpin
+            | Command::CompareNextPane => self.compare_command(cmd),
             Command::CollageToggle
             | Command::CollageLayout
             | Command::CollageMore
@@ -7175,7 +7184,7 @@ impl App {
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
         self.compare_fix();
         let cells = self.compare_cells(rect);
-        let view_rect = cells.map_or(rect, |c| {
+        let view_rect = cells.as_ref().map_or(rect, |c| {
             egui::Rect::from_min_size(
                 egui::pos2(c[0].picture.x, c[0].picture.y),
                 egui::vec2(c[0].picture.w, c[0].picture.h),
@@ -7248,13 +7257,19 @@ impl App {
             match resp.hover_pos() {
                 Some(cursor) => {
                     // comparing, the anchor is taken in the pane under the pointer
-                    let pane = match cells {
-                        Some(c) if !view_rect.contains(cursor) => egui::Rect::from_min_size(
-                            egui::pos2(c[1].picture.x, c[1].picture.y),
-                            egui::vec2(c[1].picture.w, c[1].picture.h),
-                        ),
-                        _ => view_rect,
-                    };
+                    let pane = cells
+                        .as_ref()
+                        .filter(|_| !view_rect.contains(cursor))
+                        .and_then(|c| {
+                            c.iter().skip(1).find_map(|c| {
+                                let r = egui::Rect::from_min_size(
+                                    egui::pos2(c.picture.x, c.picture.y),
+                                    egui::vec2(c.picture.w, c.picture.h),
+                                );
+                                r.contains(cursor).then_some(r)
+                            })
+                        })
+                        .unwrap_or(view_rect);
                     let a = cursor - pane.center();
                     self.view.zoom_at(factor, (a.x, a.y));
                 }
@@ -7754,7 +7769,7 @@ impl App {
             );
         }
 
-        if let Some(cells) = cells {
+        if let Some(cells) = cells.clone() {
             let act = have_tex.then_some(self.tex_dims);
             self.draw_compare(painter, cells, act, &ctx);
         }

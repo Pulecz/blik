@@ -89,7 +89,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   linked (same region; `z` same pixel scale; `shift+d` unlinks), the cull keys act on the
   active picture only (Delete the loser, the next one slides in), `x` swaps the panes,
   `shift+x` makes the active one the reference, hold `b` to flash the reference in its
-  place, `v` flips side by side / stacked, `d` or Esc closes. A strip under each pane shows
+  place, `v` flips side by side / stacked, `d` or Esc closes. `a` holds the active picture
+  as one more pane (up to four: three in a row, four as 2x2), `shift+a` drops the active
+  pane, `ctrl+tab` makes the next pane the active one. A strip under each pane shows
   name, pixels, bytes and the date taken, the larger copy lit. Two marked pictures open as
   the pair. `blik --compare-pairs A1 B1 A2 B2 ...` (or a controller's `loadlist PATH
   compare-pairs`) opens a list as pairs: A1 the reference, B1 the active pane, and next / prev

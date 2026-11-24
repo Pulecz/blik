@@ -109,20 +109,69 @@ pub fn cells(area: Pane, split: Split, strip_h: f32) -> [Cell; 2] {
     }
 }
 
-/// The area two pictures cover when each is fit into its pane of `split`.
-fn shown_area(area: Pane, split: Split, strip_h: f32, a: (u32, u32), b: (u32, u32)) -> f32 {
-    let [ca, cb] = cells(area, split, strip_h);
-    let fit_area = |(w, h): (u32, u32), p: Pane| {
-        let s = fit_scale(w, h, p.w, p.h);
-        w as f32 * s * h as f32 * s
+/// The most panes compare shows (T-331, D-350): the active one, the reference and two pinned.
+pub const MAX_PANES: usize = 4;
+
+/// The cells of `n` panes (2 to 4) inside `area`, in screen-slot order: two as [`cells`], three in a
+/// row (`SideBySide`) or a column (`Stacked`), four as 2x2 whatever the split (slots 0 1 on top, 2 3
+/// below). Each cell's strip sits at its bottom.
+pub fn layout(area: Pane, split: Split, strip_h: f32, n: usize) -> Vec<Cell> {
+    let cell = |x: f32, y: f32, w: f32, h: f32| {
+        let s = strip_h.min(h);
+        Cell {
+            picture: Pane::new(x, y, w, h - s),
+            strip: Pane::new(x, y + h - s, w, s),
+        }
     };
-    fit_area(a, ca.picture) + fit_area(b, cb.picture)
+    let n = n.clamp(2, MAX_PANES);
+    if n == 4 {
+        let w = ((area.w - GAP) / 2.0).max(0.0);
+        let h = ((area.h - GAP) / 2.0).max(0.0);
+        return (0..4)
+            .map(|k| {
+                let (col, row) = ((k % 2) as f32, (k / 2) as f32);
+                cell(area.x + col * (w + GAP), area.y + row * (h + GAP), w, h)
+            })
+            .collect();
+    }
+    let gaps = GAP * (n - 1) as f32;
+    match split {
+        Split::SideBySide => {
+            let w = ((area.w - gaps) / n as f32).max(0.0);
+            (0..n)
+                .map(|k| cell(area.x + k as f32 * (w + GAP), area.y, w, area.h))
+                .collect()
+        }
+        Split::Stacked => {
+            let h = ((area.h - gaps) / n as f32).max(0.0);
+            (0..n)
+                .map(|k| cell(area.x, area.y + k as f32 * (h + GAP), area.w, h))
+                .collect()
+        }
+    }
+}
+
+/// The area the pictures cover when each is fit into its cell of `split` (`dims` in slot order).
+fn shown_area(area: Pane, split: Split, strip_h: f32, dims: &[(u32, u32)]) -> f32 {
+    layout(area, split, strip_h, dims.len())
+        .iter()
+        .zip(dims)
+        .map(|(c, &(w, h))| {
+            let s = fit_scale(w, h, c.picture.w, c.picture.h);
+            w as f32 * s * h as f32 * s
+        })
+        .sum()
 }
 
 /// The split that shows the two pictures larger at fit (side by side wins a tie).
 pub fn auto_split(area: Pane, strip_h: f32, act_dims: (u32, u32), ref_dims: (u32, u32)) -> Split {
-    let side = shown_area(area, Split::SideBySide, strip_h, act_dims, ref_dims);
-    let stacked = shown_area(area, Split::Stacked, strip_h, act_dims, ref_dims);
+    auto_split_of(area, strip_h, &[act_dims, ref_dims])
+}
+
+/// [`auto_split`] for 2 or 3 panes (`dims` in slot order); four panes are 2x2 either way.
+pub fn auto_split_of(area: Pane, strip_h: f32, dims: &[(u32, u32)]) -> Split {
+    let side = shown_area(area, Split::SideBySide, strip_h, dims);
+    let stacked = shown_area(area, Split::Stacked, strip_h, dims);
     if stacked > side {
         Split::Stacked
     } else {
@@ -177,11 +226,24 @@ pub fn linked_view(
     out
 }
 
+/// A pane `a` added (T-331): a picture held there, with its own view (linked as the reference's).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pin {
+    pub id: ItemId,
+    pub view: ViewState,
+}
+
 /// The compare view's own state: the reference picture, its view, and the link and split settings.
 #[derive(Debug, Clone)]
 pub struct Compare {
     pub reference: ItemId,
     pub view: ViewState,
+    /// Panes 3 and 4 (T-331, D-350), in the order they were added.
+    pub pins: Vec<Pin>,
+    /// The screen slot of each role: `slots[0]` the active pane's, `slots[1]` the reference's,
+    /// `slots[2 + i]` pin i's; slot k is cell k of [`layout`]. ctrl+tab moves the active role
+    /// to the next slot and the pictures stay where they are.
+    pub slots: Vec<usize>,
     pub link: LinkMode,
     pub linked: bool,
     /// `None` = automatic ([`auto_split`]); `v` sets it until compare closes.
@@ -196,6 +258,8 @@ impl Compare {
         Compare {
             reference,
             view: ViewState::default(),
+            pins: Vec::new(),
+            slots: vec![0, 1],
             link: LinkMode::Region,
             linked: true,
             split: None,
@@ -214,6 +278,135 @@ impl Compare {
     ) {
         if self.linked {
             self.view = linked_view(act, act_dims, act_pane, ref_dims, ref_pane, self.link);
+        }
+    }
+
+    /// How many panes are up: 2, 3 or 4.
+    pub fn panes(&self) -> usize {
+        2 + self.pins.len()
+    }
+
+    /// Pin `i`'s view in line with the active one, as [`follow`](Self::follow) does the reference's.
+    pub fn follow_pin(
+        &mut self,
+        i: usize,
+        act: &ViewState,
+        act_dims: (u32, u32),
+        act_pane: (f32, f32),
+        pin_dims: (u32, u32),
+        pin_pane: (f32, f32),
+    ) {
+        if self.linked {
+            if let Some(pin) = self.pins.get_mut(i) {
+                pin.view = linked_view(act, act_dims, act_pane, pin_dims, pin_pane, self.link);
+            }
+        }
+    }
+
+    /// The pictures of the panes other than the active one: the reference, then the pins.
+    pub fn held(&self) -> Vec<ItemId> {
+        std::iter::once(self.reference)
+            .chain(self.pins.iter().map(|p| p.id))
+            .collect()
+    }
+
+    /// `a`: the active picture `cur` (at `view`) is held as a new pane in the next free slot; the
+    /// caller moves the active pane on. Refused at [`MAX_PANES`].
+    pub fn pin(&mut self, cur: ItemId, view: ViewState) -> Result<(), String> {
+        if self.panes() >= MAX_PANES {
+            return Err(format!(
+                "compare shows {MAX_PANES} panes at most (shift+a drops the active one)"
+            ));
+        }
+        self.slots.push(self.panes());
+        self.pins.push(Pin { id: cur, view });
+        Ok(())
+    }
+
+    /// ctrl+tab: the active role moves to the pane in the next slot (round), the pictures staying
+    /// where they are. The role there takes the active picture `cur` and its `view`; the returned
+    /// picture and view are the new active pane's.
+    pub fn next_pane(&mut self, cur: ItemId, view: ViewState) -> (ItemId, ViewState) {
+        let n = self.panes();
+        let from = self.slots[0];
+        let to = (from + 1) % n;
+        let role = self
+            .slots
+            .iter()
+            .position(|s| *s == to)
+            .expect("every slot holds a role");
+        let got = if role == 1 {
+            (
+                std::mem::replace(&mut self.reference, cur),
+                std::mem::replace(&mut self.view, view),
+            )
+        } else {
+            let pin = &mut self.pins[role - 2];
+            (
+                std::mem::replace(&mut pin.id, cur),
+                std::mem::replace(&mut pin.view, view),
+            )
+        };
+        self.slots[0] = to;
+        self.slots[role] = from;
+        got
+    }
+
+    /// shift+a: the active pane goes, the pane in the next slot becomes active (its picture and
+    /// view returned); the slots after the dropped one close up. Refused with two panes.
+    pub fn drop_active(
+        &mut self,
+        cur: ItemId,
+        view: ViewState,
+    ) -> Result<(ItemId, ViewState), String> {
+        if self.panes() <= 2 {
+            return Err("compare needs two panes (d closes it)".to_string());
+        }
+        let gone = self.slots[0];
+        let got = self.next_pane(cur, view);
+        let role = self
+            .slots
+            .iter()
+            .position(|s| *s == gone)
+            .expect("the dropped slot holds the old active picture");
+        self.remove_role(role);
+        Ok(got)
+    }
+
+    /// A held picture left the list: its pane goes (the reference's place taken by the first pin).
+    /// `false` when the reference went and no pin can take its place (compare closes).
+    pub fn drop_held(&mut self, id: ItemId) -> bool {
+        if let Some(i) = self.pins.iter().position(|p| p.id == id) {
+            self.remove_role(2 + i);
+            return true;
+        }
+        if self.reference == id {
+            if self.pins.is_empty() {
+                return false;
+            }
+            self.remove_role(1);
+        }
+        true
+    }
+
+    /// Take role `role` (1 = the reference, 2 + i = pin i) off the screen; a gone reference is
+    /// replaced by the first pin; the slots close up.
+    fn remove_role(&mut self, role: usize) {
+        let gone = self.slots[role];
+        if role == 1 {
+            let first = self.pins.remove(0);
+            self.reference = first.id;
+            self.view = first.view;
+            self.slots[1] = self.slots[2];
+            self.slots.remove(2);
+        } else {
+            self.pins.remove(role - 2);
+            self.slots.remove(role);
+        }
+        for s in &mut self.slots {
+            if *s > gone {
+                *s -= 1;
+            }
         }
     }
 }
@@ -374,6 +567,150 @@ mod tests {
             LinkMode::Region,
         );
         assert!(close(v.zoom, 1.0) && v.pan == (0.0, 0.0));
+    }
+
+    #[test]
+    fn three_panes_sit_in_a_row_or_a_column_and_four_in_two_by_two() {
+        let area = Pane::new(0.0, 0.0, 1204.0, 804.0);
+        let row = layout(area, Split::SideBySide, 20.0, 3);
+        assert_eq!(row.len(), 3);
+        for (k, c) in row.iter().enumerate() {
+            assert!(close(c.picture.w, 398.666_67), "{c:?}");
+            assert!(close(c.picture.x, k as f32 * (398.666_67 + GAP)), "{c:?}");
+            assert!(
+                close(c.picture.h, 784.0) && close(c.strip.y, 784.0),
+                "{c:?}"
+            );
+        }
+        let col = layout(area, Split::Stacked, 20.0, 3);
+        assert!(close(col[2].picture.y, 2.0 * (265.333_34 + GAP)), "{col:?}");
+        let grid = layout(area, Split::Stacked, 20.0, 4); // the split does not matter for four
+        let corners: Vec<(f32, f32)> = grid.iter().map(|c| (c.picture.x, c.picture.y)).collect();
+        assert_eq!(
+            corners,
+            vec![(0.0, 0.0), (604.0, 0.0), (0.0, 404.0), (604.0, 404.0)]
+        );
+        assert!(grid
+            .iter()
+            .all(|c| close(c.picture.w, 600.0) && close(c.picture.h, 380.0)));
+        // two panes are the old cells
+        let two = layout(area, Split::SideBySide, 20.0, 2);
+        assert_eq!(two, cells(area, Split::SideBySide, 20.0).to_vec());
+        // three panoramas stack on a square screen
+        let square = Pane::new(0.0, 0.0, 1416.0, 1416.0);
+        assert_eq!(
+            auto_split_of(square, 22.0, &[(4000, 1000); 3]),
+            Split::Stacked
+        );
+    }
+
+    #[test]
+    fn pins_take_the_next_slots_and_ctrl_tab_moves_the_active_role_not_the_pictures() {
+        let v = |z: f32| ViewState {
+            zoom: z,
+            ..ViewState::default()
+        };
+        let mut c = Compare::new(10); // the reference 10 in slot 1, the active pane in slot 0
+        c.pin(20, v(2.0)).unwrap(); // slot 2
+        c.pin(30, v(3.0)).unwrap(); // slot 3
+        assert_eq!(c.panes(), 4);
+        assert!(c.pin(40, v(4.0)).is_err(), "four at most");
+        assert_eq!(c.slots, vec![0, 1, 2, 3]);
+        // the active pane (slot 0) shows 40; ctrl+tab: slot 1 (the reference 10) becomes active
+        let (id, view) = c.next_pane(40, v(4.0));
+        assert_eq!((id, view.zoom), (10, 1.0));
+        assert_eq!(
+            (c.reference, c.view.zoom),
+            (40, 4.0),
+            "40 stays in slot 0, as the reference"
+        );
+        assert_eq!(c.slots, vec![1, 0, 2, 3]);
+        // which picture is in which slot: unchanged
+        let at = |c: &Compare, active: ItemId| -> Vec<ItemId> {
+            let mut by_slot = vec![0; c.panes()];
+            by_slot[c.slots[0]] = active;
+            by_slot[c.slots[1]] = c.reference;
+            for (i, p) in c.pins.iter().enumerate() {
+                by_slot[c.slots[2 + i]] = p.id;
+            }
+            by_slot
+        };
+        assert_eq!(at(&c, 10), vec![40, 10, 20, 30]);
+        let (id, _) = c.next_pane(10, v(1.0));
+        assert_eq!(id, 20);
+        assert_eq!(at(&c, 20), vec![40, 10, 20, 30]);
+        let (id, _) = c.next_pane(20, v(2.0));
+        let (id2, _) = c.next_pane(id, v(3.0));
+        assert_eq!((id, id2), (30, 40), "round from slot 3 to slot 0");
+        assert_eq!(at(&c, 40), vec![40, 10, 20, 30]);
+    }
+
+    #[test]
+    fn shift_a_drops_the_active_pane_and_the_slots_close_up() {
+        let mut c = Compare::new(10);
+        c.pin(20, ViewState::default()).unwrap();
+        c.pin(30, ViewState::default()).unwrap();
+        // 4 panes: active 40 in slot 0, 10 / 20 / 30 in slots 1 / 2 / 3; drop 40
+        let (id, _) = c.drop_active(40, ViewState::default()).unwrap();
+        assert_eq!(id, 10, "the next slot's picture is active");
+        assert_eq!(c.panes(), 3);
+        assert_eq!(c.slots[0], 0, "slot 1 closed up to 0");
+        let mut by_slot = vec![0; 3];
+        by_slot[c.slots[0]] = 10;
+        by_slot[c.slots[1]] = c.reference;
+        by_slot[c.slots[2]] = c.pins[0].id;
+        assert_eq!(
+            by_slot,
+            vec![10, 20, 30],
+            "the reference's place taken by the first pin"
+        );
+        c.drop_active(10, ViewState::default()).unwrap();
+        assert_eq!(c.panes(), 2);
+        assert!(
+            c.drop_active(20, ViewState::default()).is_err(),
+            "two panes stay"
+        );
+        // a held picture leaving the list
+        let mut c = Compare::new(10);
+        c.pin(20, ViewState::default()).unwrap();
+        assert!(c.drop_held(20));
+        assert_eq!((c.panes(), c.slots.clone()), (2, vec![0, 1]));
+        assert!(!c.drop_held(10), "the reference alone: compare closes");
+    }
+
+    #[test]
+    fn a_pin_follows_the_active_view_while_linked() {
+        let mut c = Compare::new(10);
+        c.pin(20, ViewState::default()).unwrap();
+        let act = ViewState {
+            zoom: 2.0,
+            ..ViewState::default()
+        };
+        c.follow_pin(
+            0,
+            &act,
+            (600, 400),
+            (600.0, 400.0),
+            (1200, 800),
+            (600.0, 400.0),
+        );
+        assert!(
+            close(c.pins[0].view.zoom, 2.0),
+            "same region: the same fit-relative zoom"
+        );
+        c.linked = false;
+        c.follow_pin(
+            0,
+            &ViewState::default(),
+            (600, 400),
+            (600.0, 400.0),
+            (1200, 800),
+            (600.0, 400.0),
+        );
+        assert!(
+            close(c.pins[0].view.zoom, 2.0),
+            "unlinked: the pin keeps its view"
+        );
     }
 
     #[test]
