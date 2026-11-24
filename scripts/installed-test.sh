@@ -58,6 +58,16 @@ main_items() {
     fi
     [ "$rc" -eq 0 ]
 }
+# T-351: the plugin suite also runs when the WASM engine moved: wasmtime or its cranelift / pulley family in
+# Cargo.lock (a pin's bump moves them together), or blik-core's wasmtime line; another crate's bump counts nothing.
+engine() {
+    awk '/^name = /{n=$3} /^version = /{if (n ~ /^"(wasmtime|cranelift|pulley)/) print n, $3}'
+}
+engine_moved() {
+    [ "$1" = plugin ] || return 1
+    [ "$(git show "$tag:Cargo.lock" 2>/dev/null | engine)" != "$(git show HEAD:Cargo.lock | engine)" ] && return 0
+    git diff -U0 "$tag"..HEAD -- crates/blik-core/Cargo.toml | grep -E '^[-+][^-+]' | grep -q wasmtime
+}
 if [ -n "$SUITES" ]; then
     suites="$SUITES"
     echo "suites: $suites (SUITES)"
@@ -81,6 +91,9 @@ else
         elif main_items "$s"; then
             suites="$suites $s"
             echo "$s part: runs (main.rs since $tag $hit)"
+        elif engine_moved "$s"; then
+            suites="$suites $s"
+            echo "$s part: runs (the WASM engine moved since $tag: wasmtime / cranelift / pulley, T-351)"
         else
             echo "NOTE: $s part skipped: no $s code since $tag (D-258)"
         fi
