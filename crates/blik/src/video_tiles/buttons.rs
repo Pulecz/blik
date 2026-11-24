@@ -158,17 +158,19 @@ impl App {
             egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
             egui::vec2(width, side),
         );
+        // laid out from the row's right end leftwards: a face wider than its square (a build
+        // without `chrome-icons` shows words) grows the row into the tile, never past its edge
         let mut strip = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center))
+                .layout(egui::Layout::right_to_left(egui::Align::Center))
                 .id_salt(("blik-tile-row", n)),
         );
         strip.set_clip_rect(r);
         strip.spacing_mut().item_spacing.x = style::STEP;
         let mut picked = None;
         let mut placed = Vec::new();
-        for b in &row {
+        for b in row.iter().rev() {
             let (icon, short, words) = b.faces(playing, picture);
             let resp = strip
                 .add(
@@ -182,6 +184,12 @@ impl App {
             }
             placed.push((b.name(), resp.rect));
         }
+        placed.reverse();
+        // the presses the row keeps from the tile: where its buttons are, inside the tile
+        let rect = placed
+            .iter()
+            .fold(egui::Rect::NOTHING, |a, (_, b)| a.union(*b))
+            .intersect(r);
         if verbose {
             let ppp = ctx.pixels_per_point();
             let line: Vec<String> = placed

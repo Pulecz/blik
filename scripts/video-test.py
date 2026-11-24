@@ -2301,7 +2301,7 @@ def tilesettings_part(rig, kb, ptr):
         # inside it); with no bar line the area is the whole window
         tops = [int(m.group(1)) for x in b.lines("blik: tiles bar ")
                 if (m := re.match(r"blik: tiles bar \w+ at \d+,(\d+),", x))]
-        floor = min(tops) - 4 if tops else wh
+        floor = tops[-1] - 4 if tops else wh  # the last line: the window's size now, not its first frame's
         dark = pixels(drv, wx, wy + floor - 40, 400, 40)
         names_seen = []
         for want in ["grid", "centre", "best"]:
