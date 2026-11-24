@@ -72,3 +72,11 @@ everything a saved tile set needs. blik keeps no saved set itself.
 - By hand: a tiles window on `W.sock`, then `{"command": ["blik", "button_add", "b1", "bar", "U+E2F6",
   "Hi", "a media library organizer hi"]}` from a client that prints the events (`socat - UNIX-CONNECT:W.sock`); a click
   on the new button prints `{"event":"client-message","args":["a media library organizer","hi"]}`.
+
+## Results
+- testpc, `PARTS=tilectl`: 8/8 on the bench build, which lacks `chrome-icons`, so the font's own
+  check did not run there; installed-test runs it on the package. The note saying so was lost until
+  004eebf.
+- The a media library organizer handoff: ../a media library organizer/image_viewer_organizator_handoff.md. It covers the new UI for a media library organizer's
+  docs, the button protocol step by step, `n` as a tile button (user-plus U+E4D0), the saved set,
+  and eight more button ideas with code points checked in blik's font.
