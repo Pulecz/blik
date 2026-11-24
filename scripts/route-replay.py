@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h160's routes (blik 0.6.115, D-341 batches A and B, h159's folded in: T-329 marks, T-327 time
-order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL through the
-module, T-328 time groups); the next owner test replaces them.
+holds h161's routes (blik 0.6.116, D-341 batches A, B and C, h159's and h160's folded in: T-329 marks,
+T-327 time order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL
+through the module, T-328 time groups, T-332 the command palette); the next owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.115/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.116/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
@@ -34,6 +34,7 @@ NAMES = {"a-2018.jpg": "cc0-camera-05.jpg", "b-2016.jpg": "cc0-camera-04.jpg",
          "c-2017-04.jpg": "cc0-camera-03.jpg", "d-2017-09.jpg": "cc0-camera-01.jpg"}
 RATINGS = {"b-2016.jpg": 2, "d-2017-09.jpg": 4}
 DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
+MATCH = re.compile(r"blik: palette '(.*)' (\d+) of (\d+) rows in \d+ us, first (.+)$")
 LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
 SETTLED = re.compile(r"blik: grid settled, cell (\d+) px")
 MINIMAL = '[ui]\nchrome = "minimal"\n'
@@ -145,6 +146,20 @@ class Run:
         finally:
             pointer.close()
         return True
+
+    def canvas(self):
+        """the window's top left pixel on screen: the canvas beside a fitted picture"""
+        scr = Screen(self.drv)
+        scr.grab()
+        return scr.img.getpixel((scr.x + 2, scr.y + 2))
+
+    def typed(self, text):
+        """`text` typed into the palette, a key per character; the match line of the whole text"""
+        n0 = len(self.b.out)
+        for i, ch in enumerate(text):
+            self.key("space" if ch == " " else ch)
+            wait_for(lambda: any((m := MATCH.match(ln)) and m.group(1) == text[:i + 1] for ln in self.b.out[n0:]), 5)
+        return next((m.groups() for ln in self.b.out[n0:] if (m := MATCH.match(ln)) and m.group(1) == text), None)
 
     def quit(self):
         self.key("q")
@@ -304,6 +319,50 @@ def route_a(rig, kb, env):
     check("A6 Enter: the grid's bars before cells 5 and 7",
           bool(r.said("Return", r"^blik: grid group bars on 2 cells: 5 7$", 15)), r.b.out[-3:])
     check("A6 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 7: the command palette
+    r = Run(rig, kb, env, "a7", MINIMAL, pics / "a-2018.jpg")
+    check("A7 `:` opens the palette in the viewer",
+          bool(r.said("shift+semicolon", r"^blik: palette opens in viewer, 200 rows")), r.b.out[-3:])
+    got = r.typed("rot")
+    check(f"A7 'rot': the rotations ({got})", bool(got) and int(got[1]) >= 4 and "rotate" in got[3])
+    n0 = len(r.b.out)
+    for _ in range(3):
+        r.key("BackSpace")
+    check("A7 BackSpace x3: every row again", bool(wait_for(
+        lambda: any((m := MATCH.match(ln)) and m.group(1) == "" and m.group(2) == "200" for ln in r.b.out[n0:]), 5)),
+        r.b.out[-3:])
+    got = r.typed("3")
+    check(f"A7 '3': go to picture 3 first ({got})", bool(got) and got[3] == "picture 3")
+    ok = r.said("Return", r"^blik: palette goes to picture 3 of 4$")
+    check("A7 Enter: picture 3 (c-2017-04)", bool(ok) and bool(wait_for(lambda: r.ipc.get("playlist-pos") == 2, 5))
+          and r.name() == "c-2017-04.jpg", r.b.out[-3:])
+    r.settle()
+    dark = r.canvas()
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("theme black")
+    check("A7 'theme black', Enter: the black theme", bool(r.said("Return", r"^blik: theme black \(theme_black\)$")),
+          r.b.out[-3:])
+    r.settle()
+    black = r.canvas()
+    # the difference h161 asks the owner to see, measured where the owner looks: #202024 -> #000000
+    check(f"A7 the canvas beside the picture turned from dark grey to black on screen ({dark} -> {black})",
+          dark == (32, 32, 36) and black == (0, 0, 0))
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("compare")
+    check(f"A7 'compare': compare on / off first ({got})", bool(got) and got[3] == "compare" and int(got[1]) == 7)
+    r.key("Down")
+    ok = r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")
+    check("A7 Down, Enter: compare_swap's reason on the plate", bool(ok), r.b.out[-3:])
+    r.settle()
+    check("A7 ctrl+p opens it too", bool(r.said("ctrl+p", r"^blik: palette opens in viewer")), r.b.out[-3:])
+    ok = r.said("Escape", r"^blik: palette closed$") and r.settle()
+    check("A7 Esc closes it, blik runs", bool(ok) and r.b.proc.poll() is None, r.b.out[-3:])
+    ok = r.said("Return", LAYOUT.pattern, 15) and r.settle()
+    ok = ok and r.said("shift+semicolon", r"^blik: palette opens in grid")
+    check("A7 Enter (the grid), `:`: the palette in the grid", bool(ok), r.b.out[-3:])
+    check("A7 Esc closes it", bool(r.said("Escape", r"^blik: palette closed$")), r.b.out[-3:])
+    r.settle()
+    check("A7 q quits", bool(r.quit()), r.b.err[-3:])
 
 
 def route_b(rig, kb, env):
@@ -364,6 +423,24 @@ def route_b(rig, kb, env):
     rx = re.compile(r"^blik: marked \d+ \(range \+\d+\)$")
     check("B shift+click on a grid cell marks a range",
           bool(ok) and bool(wait_for(lambda: any(rx.match(ln) for ln in r.b.out[n0:]), 5)), r.b.out[-3:])
+    r.settle()
+    # the palette from the grid: ctrl+p first, a blocked row, digits, `:` and Esc
+    check("B ctrl+p in the grid: the palette", bool(r.said("ctrl+p", r"^blik: palette opens in grid")), r.b.out[-3:])
+    r.typed("compare")
+    r.key("Down")
+    check("B 'compare', Down, Enter: compare_swap's reason",
+          bool(r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in grid")
+    r.typed("2")  # alt+f's filter shows 2 of the 5
+    check("B `:`, '2', Enter: picture 2 of the 2 shown",
+          bool(r.said("Return", r"^blik: palette goes to picture 2 of 2$"))
+          and bool(wait_for(lambda: r.ipc.get("playlist-pos") == 1, 5)), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in grid")
+    check("B `:`, Esc: closed, blik runs", bool(r.said("Escape", r"^blik: palette closed$"))
+          and r.b.proc.poll() is None, r.b.out[-3:])
+    r.settle()
     check("B q quits", bool(r.quit()), r.b.err[-3:])
 
 
@@ -375,7 +452,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h160's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h161's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer

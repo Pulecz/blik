@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0385 | 2026-11-24 | 0.6.116 built and checked; h160 folded into h161 (D-341 batch C) | (this) | D-341 R13, D-343 |
 | 0384 | 2026-11-24 | The command palette: every command by name on `:` / ctrl+p (T-332) | (this) | D-330 .. D-333, D-343 |
 | 0383 | 2026-11-24 | 0.6.115 built and checked; h159 folded into h160 (D-341 batch B) | (this) | D-341 R13, D-342 |
 | 0382 | 2026-11-24 | Time groups: a pause in shooting starts a group, ctrl+arrows jump between them (T-328) | (this) | D-341 R5 |

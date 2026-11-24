@@ -1059,8 +1059,11 @@ def fullscreen_part(rig, kb):
     fullscreen (as F11's) one f leaves it, so libmpv's f cycles from the window's state."""
     drv = rig.driver_env()
     mix = make_mix()
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("fs")), str(mix / "b-clip.mkv")],
-             rig.env_for("blik-video-fs", fresh=True))
+    sock = SCRATCH / "blik-fs.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("fs")), f"--input-ipc-server={sock}",
+              str(mix / "b-clip.mkv")], rig.env_for("blik-video-fs", fresh=True))
+    ipc = None
 
     def key_f(label):
         if not has_focus(drv, b):
@@ -1085,14 +1088,20 @@ def fullscreen_part(rig, kb):
         subprocess.run(["swaymsg", f"[pid={b.proc.pid}]", "fullscreen", "enable"], env=drv, check=True,
                        capture_output=True)
         sway_on = mode(1)
-        # counted from sway's state, not from the command: a playing video draws all along, and frames
-        # from before the configure would let f reach libmpv before blik told it the window's state
-        frames_after(b, len(b.out), 2, 1.5)  # blik's frames after the configure: libmpv told
+        # f only once the core itself reads the window's state: blik tells it through its calls thread
+        # (T-264), so frames drawn after the configure prove nothing (0.6.116's release run: f reached
+        # libmpv first, cycled its `fullscreen` no -> yes, and the window stayed); a socket get of
+        # `fullscreen` on a video is the core's (D-307) and queues behind blik's set
+        ipc = Ipc(sock)
+        told = wait_for(lambda: ipc.get("fullscreen") is True, 3)
         key_f("after sway")
         left = mode(0)
         check("after the window's own fullscreen one f leaves it (libmpv hears the window, T-196)",
-              sway_on and left, (window_fullscreen(drv, b.proc.pid), b.lines("blik: video fullscreen")))
+              sway_on and told and left,
+              (window_fullscreen(drv, b.proc.pid), told, b.lines("blik: video fullscreen")))
     finally:
+        if ipc:
+            ipc.close()
         b.stop()
 
 

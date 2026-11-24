@@ -8,14 +8,15 @@
 # desktop (Ryzen 9 9950X3D, 32 threads, 4 video rigs, 4 lanes): the longest of T-241's three green full runs
 # in a row of 2026-11-14 04:07-04:17 on the 0.6.97 package's binary (video 133-137 s, lanes 55-56 s,
 # 189-193 s in all; D-315's KNOWN counts as green, none came) + 25 %, rounded up; video D-290's 150
-# chrome 23: T-307's grid case (2026-11-15) took the suite alone to 18.2 s (36 launches) + 25 %
+# chrome 30: T-332's palette case (2026-11-24, 0.6.116's package) took the suite to 24 s beside the other
+# lanes (24 launches, 89 checks) + 25 %; T-307's grid case had set 23 from 18.2 s alone
 # box    suite    seconds
 desktop   video    150
 desktop   plugin   47
 desktop   ipc      39
 desktop   compare  13
 desktop   collage  37
-desktop   chrome   23
+desktop   chrome   30
 desktop   dialog   40
 desktop   lanes    70
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 2 lanes): the longest of its fleet runs of 2026-11-13

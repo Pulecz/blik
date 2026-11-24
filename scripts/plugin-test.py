@@ -1239,7 +1239,7 @@ def time_cases(rig, kb, drv):
         def pos():
             return (ipc(sock, "get_property", "playlist-pos") or {}).get("data")
 
-        got = key("ctrl+Right", "blik: alert time groups")
+        got = key("ctrl+Right", "blik: alert group_next: in the time order only")  # T-332: the id first
         check(f"TG: ctrl+right outside the time order says it needs it ({got})", got is not None, str(b.out[-3:]))
         done = key("shift+o", "blik: time pass", 10)
         got = names_of(sock)
