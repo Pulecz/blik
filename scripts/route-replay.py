@@ -379,7 +379,9 @@ def route_a(rig, kb, env):
     check("A8 q quits", bool(r.quit()), r.b.err[-3:])
     # step 9: the marked into date folders and back (T-338)
     dated = d / "dated"
-    pictures(dated)
+    dated.mkdir()
+    for name, src in NAMES.items():  # h162 copies the four JPEGs alone, no sidecar
+        shutil.copyfile(CAM / src, dated / name)
     r = Run(rig, kb, env, "a9", MINIMAL, dated / "a-2018.jpg")
     ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.said("m", r"^blik: marked 2$")
     r.said("shift+semicolon", r"^blik: palette opens in viewer")

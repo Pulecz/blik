@@ -53,6 +53,21 @@ not.
 - `just build`: check() 725 passed; namcap on the package lists the same dlopened libraries
   and the known ld-linux note (journal 0040). The extraction holds usr/bin/blik (sha256
   32143549728abdcd...) and usr/lib/blik/libblik_jxl.so (58e54b6a5949db9c...).
-- installed-test on testpc through the fleet, and the replay: the next commit files them.
+- installed-test on testpc through the fleet (`sh scripts/fleet-installed-test.sh
+  bench/scratch/pkg-0.6.117/usr/bin/blik testpc "chrome dialog video plugin ipc compare
+  collage"`), 413 s by the clock:
+  - ipc 266 of 266, plugin 151 of 151 plus its 23 timing checks, collage 58 of 58 plus 1,
+    dialog 32 of 32, chrome 101 of 101 (28 s of its 35), compare 60 of 60.
+  - video: 446 of 447. clipsync's h129 2c check FAILs: a paused screen shown again draws frame 1
+    on its way back. It FAILs the same way on `PARTS=clipsync` alone, on desktop too, and on
+    0.6.113's binary on testpc. The clip screens' code is unchanged since v0.6.113, so this is
+    no batch D regression: T-359 (S) places it. The tag waits on it and on the owner's y.
+- `BLIK=bench/scratch/pkg-0.6.117/usr/bin/blik python -I scripts/route-replay.py` here, after
+  rig-preflight: 84 of 84. That covers route A (A1-A11 in h162's order) and the minimal routes
+  B and B2. Two replay bugs went first:
+  - The shared `check()` raised TypeError on a FAIL whose detail was a list (compare-test.py's
+    helper, every suite's), hiding the FAIL behind "the replay ran to the end". It prints any
+    detail now.
+  - A9's dated copies carried h159's `.xmp` sidecar, which h162.sh does not copy.
 - After the owner's install: `sha256sum /usr/bin/blik /usr/lib/blik/libblik_jxl.so` against the
   extraction's hashes above.

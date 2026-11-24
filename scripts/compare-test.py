@@ -47,7 +47,7 @@ RESULTS = []
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok)))
     launch_ledger.check()
-    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
+    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + str(detail)) if detail and not ok else ''}", flush=True)
     return ok
 
 
