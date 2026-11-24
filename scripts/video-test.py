@@ -5893,6 +5893,7 @@ _VIDEO = "crates/blik/src/video.rs"
 _MAIN = "crates/blik/src/main.rs"
 _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_transport.rs",
           "crates/blik/src/video_tiles/clip_view.rs", "crates/blik/src/video_tiles/bar.rs",
+          "crates/blik/src/video_tiles/buttons.rs",
           "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
 # T-266: the clip tiles' frame ring
@@ -6369,6 +6370,169 @@ def tilesize_part(rig, kb):
         moved = wait_for(lambda: any(re.match(r"blik: tile 2 to place 1", x) for x in w.out[mark:]), 3)
         check("tilesize: `blik tile_grow` on a tile's own socket makes that tile the big one",
               moved and wait_for(lambda: label() == "share50", 3), (label(), w.out[mark:][-4:]))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def tilebuttons_part(rig, kb, ptr):
+    """T-366 (D-360, DESIGN 40.4): the buttons inside each tile. A plain video tile with a list of two clips and a
+    view tile on three pictures of one colour each (red, green, blue), `tile_sound = "all"`. The pointer moving
+    over a tile shows its row at the top-right: on the video previous, pause, next, info, sound, maximize, close;
+    on the pictures grid first and no sound. On the video: pause pauses and plays again, next goes to the list's
+    second clip, sound mutes it. The row hides 2 s after the pointer stops, the video playing as the buttons left
+    it. On the pictures: next shows the green one, pause starts the slideshow (the
+    blue one comes by itself), grid shows the list as a grid, maximize fills the window and back, close closes
+    the tile."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilebuttons"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [folder / f"v{i + 1}.mkv" for i in range(2)]
+    for c in clips:
+        sound_clip(c, "1280x720")
+    pics = []
+    for name, hexv in (("p1", "0xc02020"), ("p2", "0x20c020"), ("p3", "0x2020c0")):
+        pic = folder / f"{name}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"color=c={hexv}:s=800x450",
+                        "-frames:v", "1", str(pic)], check=True, stdin=subprocess.DEVNULL)
+        pics.append(pic)
+    env = rig.env_for("blik-video-tilebuttons", fresh=True)
+    cfg = str(config("tilebuttons", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\ntile_sound = "all"\n'))
+    win = folder / "w.sock"
+    socks = [folder / "t1.sock", folder / "t2.sock"]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+    row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+    last_click = [0.0]
+
+    def row():
+        """The last row line: (tile number, {name: (x, y, w, h)}), or None after a hide."""
+        for x in reversed(w.out):
+            if x == "blik: tile buttons hidden":
+                return None
+            m = row_pat.match(x)
+            if m:
+                got = {}
+                for part in m.group(2).split("; "):
+                    name, at = part.split(" at ")
+                    got[name] = tuple(int(float(v)) for v in at.split(","))
+                return int(m.group(1)), got
+        return None
+
+    def hover(r, fx=0.5, fy=0.6):
+        if not has_focus(drv, w):
+            raise RuntimeError("tilebuttons: blik is not focused - move not sent")
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        for dx in (0, 3):
+            n0 = len(w.out)
+            ptr.move_to(int(wx + r[0] + r[2] * fx) + dx, int(wy + r[1] + r[3] * fy))
+            frames_after(w, n0, 1, 1.0)
+
+    def press(name, k):
+        """A click on tile k's (0-based place) row button `name`, the row shown first by a move over the
+        tile; True when blik named the click."""
+        if not has_focus(drv, w):
+            raise RuntimeError(f"tilebuttons: blik is not focused - {name} not clicked")
+        gap = 0.65 - (time.monotonic() - last_click[0])
+        if gap > 0:
+            hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        r = tile_rects(w)[2][k]
+        n0 = len(w.out)
+        hover(r)
+        if not wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]) or (row() and name in row()[1]), 2):
+            return False
+        got = row()
+        if not got or name not in got[1]:
+            return False
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        bx, by, bw, bh = got[1][name]
+        for dx in (0, 1):
+            n0 = len(w.out)
+            ptr.move_to(wx + bx + bw // 2 + dx, wy + by + bh // 2)
+            frames_after(w, n0, 1, 1.0)
+        n0 = len(w.out)
+        ptr.click("left")
+        last_click[0] = time.monotonic()
+        return wait_for(lambda: any(x == f"blik: tile {got[0]} button {name}" for x in w.out[n0:]), 2)
+
+    def colour(r, fx=0.5, fy=0.6):
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        g = pixels(drv, int(wx + r[0] + r[2] * fx), int(wy + r[1] + r[3] * fy), 4, 4)
+        rr, gg, bb = (sum(g[k::3]) / max(1, len(g[k::3])) for k in range(3))
+        best = max((("R", rr), ("G", gg), ("B", bb)), key=lambda kv: kv[1])
+        return best[0] if best[1] > 120 and best[1] - min(rr, gg, bb) > 80 else "-"
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[0]}",
+                             *[str(c) for c in clips]], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                             f"--input-ipc-server={socks[1]}", *[str(x) for x in pics]], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
+        own = [Ipc(sk, timeout=10) for sk in socks]
+        ipcs.extend(own)
+        wait_for(lambda: (own[0].get("time-pos") or -1) > 0.5, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        rects = tile_rects(w)[2]
+        wait_for(lambda: colour(rects[1]) == "R", 5)
+        hover(rects[0])
+        wait_for(lambda: row() is not None, 3)
+        got = row()
+        names = list(got[1]) if got else []
+        check("tilebuttons: the pointer over the video tile shows previous, pause, next, info, sound, maximize, close",
+              names == ["prev", "pause", "next", "info", "sound", "maximize", "close"], got)
+        ok1 = press("pause", 0)
+        paused = wait_for(lambda: own[0].get("pause") is True, 2)
+        ok2 = press("pause", 0)
+        played = wait_for(lambda: own[0].get("pause") is False, 2)
+        check("tilebuttons: pause pauses the video and plays it again",
+              ok1 and ok2 and paused and played, (ok1, ok2, own[0].get("pause")))
+        ok = press("next", 0)
+        nxt = wait_for(lambda: own[0].get("playlist-pos") == 1, 3)
+        check("tilebuttons: next goes to the list's second clip", ok and nxt, own[0].get("playlist-pos"))
+        ok = press("sound", 0)
+        muted = wait_for(lambda: own[0].get("mute") is True, 2)
+        check('tilebuttons: sound under tile_sound = "all" mutes the tile', ok and muted, own[0].get("mute"))
+        n0 = len(w.out)
+        hid = wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3.5)
+        check("tilebuttons: the row hides 2 s after the pointer stops", hid and own[0].get("pause") is False,
+              (hid, own[0].get("pause")))
+        hover(rects[1])
+        wait_for(lambda: row() is not None and row()[0] != got[0], 3)
+        got2 = row()
+        names = list(got2[1]) if got2 else []
+        check("tilebuttons: the picture tile's row has the grid first and no sound",
+              names == ["grid", "prev", "pause", "next", "info", "maximize", "close"], got2)
+        ok = press("next", 1)
+        green = wait_for(lambda: colour(rects[1]) == "G", 3)
+        check("tilebuttons: next on the picture tile shows the next picture", ok and green, colour(rects[1]))
+        ok = press("pause", 1)
+        blue = wait_for(lambda: colour(rects[1]) == "B", 4)
+        ok2 = press("pause", 1)
+        check("tilebuttons: pause on a picture tile starts the slideshow (the next picture comes by itself)",
+              ok and blue and ok2, colour(rects[1]))
+        before = colour(rects[1])
+        ok = press("grid", 1)
+        gridded = wait_for(lambda: colour(rects[1]) != before, 3)
+        ok2 = press("grid", 1)
+        back = wait_for(lambda: colour(rects[1]) == before, 3)
+        check("tilebuttons: grid shows the tile's list as a grid, and back", ok and gridded and ok2 and back,
+              colour(rects[1]))
+        n0 = len(w.out)
+        ok = press("maximize", 1)
+        filled = wait_for(lambda: "blik: tile fill on" in w.out[n0:], 2)
+        ok2 = press("maximize", 1)
+        unfilled = wait_for(lambda: "blik: tile fill off" in w.out[n0:], 2)
+        check("tilebuttons: maximize fills the window with the tile, and back", ok and filled and ok2 and unfilled,
+              w.out[n0:][-4:])
+        ok = press("close", 1)
+        closed = wait_for(lambda: len(tile_rects(w)[2]) == 1, 3)
+        check("tilebuttons: close closes the tile", ok and closed, tile_rects(w)[2])
     finally:
         for ip in ipcs:
             ip.close()
@@ -7955,6 +8119,7 @@ PART_AREAS = {
     "tilebar": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik-core/src/input.rs",
                          "crates/blik-core/src/config.rs"],
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
+    "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
     "collagevideo": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -7977,7 +8142,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -8383,7 +8548,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -8574,6 +8739,7 @@ def main():
                  "tileorder": lambda: tileorder_part(rig, kb),
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
+                 "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),
                  "tilereorder": lambda: tilereorder_part(rig, kb, ptr),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),

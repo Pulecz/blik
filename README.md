@@ -50,7 +50,10 @@ video-test`). A bar of its own at the window's bottom (`[video] tiles_bar = top|
 moves it) holds the layouts, pause / play every tile (alt+p), the sound on every tile or the
 focused one (alt+a), the focused tile larger / smaller, fullscreen (`PARTS=tilebar just
 video-test`) and the reorder mode (alt+o: click the tiles in their new order, a right click undoes,
-Esc cancels; `PARTS=tilereorder`); clip screens keep their own transport and show none. A controller adds tiles one by one with
+Esc cancels; `PARTS=tilereorder`); each tile shows its own buttons top-right while the
+pointer moves over it (previous / pause / next, info, sound, maximize, close, the grid on a
+view tile; `PARTS=tilebuttons`); clip screens keep their own transport and show none. A
+controller adds tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its
 tile closes (`PARTS=tilesock just video-test`); `blik-tiles-layout` on any of the sockets sets

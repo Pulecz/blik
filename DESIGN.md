@@ -4246,7 +4246,9 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   the pointer stops, shown again at the next move (the hide is a scheduled repaint, never a busy
   frame loop). Hidden in the reorder mode and in a tile under 60 px tall.
 - **Beside uosc:** on a video tile whose core runs uosc, the row ends 64 px in from the right edge,
-  left of uosc's volume column (40 px wide, 20 px in, SURVEY); elsewhere 8 px in. uosc's top bar is
+  left of uosc's volume column (40 px wide, 20 px in, SURVEY); elsewhere 8 px in. Built: 64 px on
+  every video tile, since blik cannot tell which cores loaded uosc (a core without it loses 56 px);
+  hidden on clip screens too, whose transport keeps the tiles on one frame (D-296; journal 0409). uosc's top bar is
   off in a tile (its cores are not fullscreen), so nothing else sits there. A video tile shows
   two sets of controls, uosc's and blik's, until T-369 compares them and picks one.
 - **Buttons, left to right:**

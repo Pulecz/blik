@@ -14,6 +14,7 @@ use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 use crate::{color, video, video_path, App};
 
 mod bar;
+mod buttons;
 mod clip_transport;
 mod clip_view;
 
@@ -272,6 +273,10 @@ pub(crate) struct Tiles {
     bar_logged: Vec<(&'static str, [i32; 4])>,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
+    /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
+    hover_moved: Option<(usize, std::time::Instant)>,
+    /// The tile button row's line as last printed under `--verbose`.
+    row_logged: Option<String>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -504,6 +509,8 @@ impl Tiles {
             bar_rect: None,
             bar_logged: Vec::new(),
             reorder: None,
+            hover_moved: None,
+            row_logged: None,
         }
     }
 
@@ -2104,6 +2111,31 @@ impl App {
         if starting {
             ctx.request_repaint();
         }
+        // T-366 (D-360): the hovered tile's button row, top-right inside it; its clicks reach no mpv
+        let hover_now = ctx.input(|i| i.pointer.hover_pos());
+        let row_for = t.hover_moved.and_then(|(i, at)| {
+            let r = t.shown(i, rect)?;
+            hover_now
+                .is_some_and(|p| r.contains(p))
+                .then_some((i, r, at))
+        });
+        let (row_rect, row_click) = match row_for {
+            Some((i, r, at)) => {
+                let (rr, click) = self.tile_row(ui, ctx, i, r, at);
+                (rr, click.map(|b| (i, b)))
+            }
+            None => (None, None),
+        };
+        if let Some((i, b)) = row_click {
+            self.tile_button(i, b, ctx);
+            return;
+        }
+        let Some(t) = self.video_tiles.as_mut() else {
+            return;
+        };
+        if row_rect.is_none() && t.row_logged.take().is_some() && verbose {
+            println!("blik: tile buttons hidden");
+        }
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         let reordering = t.reorder.is_some();
         if reordering {
@@ -2155,6 +2187,10 @@ impl App {
                     }
                 }
                 egui::Event::PointerMoved(p) => {
+                    // T-366: the row shows for 2 s after a move over a tile
+                    if let Some(i) = t.hit(p, rect) {
+                        t.hover_moved = Some((i, std::time::Instant::now()));
+                    }
                     // T-271 (D-313): the pointer moving into a tile focuses it
                     let held = t.pressed.is_some() || ctx.input(|i| i.pointer.any_down());
                     let moved = t.last_pointer.is_some_and(|q| q != p);
@@ -2186,6 +2222,9 @@ impl App {
                         }
                     }
                 }
+                // T-366: a press or release on the tile's button row is the row's, never the mpv's
+                egui::Event::PointerButton { pos, .. }
+                    if row_rect.is_some_and(|r| r.contains(pos)) => {}
                 egui::Event::PointerButton {
                     pos,
                     button,
@@ -2775,6 +2814,8 @@ mod tests {
             bar_rect: None,
             bar_logged: Vec::new(),
             reorder: None,
+            hover_moved: None,
+            row_logged: None,
         }
     }
 
