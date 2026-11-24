@@ -29,7 +29,11 @@ libjxl hidden `--version` says jxl-paused, `recompress` and the viewer name the 
 palette (T-332): `:` opens it in the viewer, the grid, compare and the collage, ctrl+p too, typed words
 leave their rows, Enter runs one, an empty line shows the last run first, a whole id comes first, Esc
 closes without quitting, a blocked row's Enter names its reason, digits go to a picture, the box keeps
-its size from its first frame, a theme by name, each typed key's match time printed; colour
+its size from its first frame, a theme by name, each typed key's match time printed; file names in the
+palette (T-336) on 58 generated names: a name's piece finds it with a name that starts with it first,
+any case, Enter goes to it, a command's words still run the command, past 50 rows the rest counted,
+the box's size unchanged; `PALETTE_BENCH=1` runs only the 100000-name timing (image_viewer_organizator:
+B-85), the worker's match and the window thread's longest palette frame; colour
 management for the session (T-340): a Display P3 card's colour on screen managed, plain after
 `colour management` + Enter, managed again after a second. Prints PASS / FAIL per check and exits
 non-zero on any FAIL.
@@ -166,8 +170,58 @@ def stop(b, started):
         started.remove(b)
 
 
+FILES_RE = re.compile(r"blik: palette files '(.*)' (\d+) of (\d+) shown of (\d+) names in (\d+) us, first (.+)$")
+FRAMES_RE = re.compile(r"blik: palette frames (\d+) longest (\d+) us$")
+
+
+def name_files(d, names):
+    """`names` in `d`, each a hard link to one small PNG (10^5 of them cost one picture's bytes)"""
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    d.mkdir(parents=True)
+    seed = d.parent / f"{d.name}-seed.png"
+    Image.new("RGB", (64, 48), (90, 120, 150)).save(seed)
+    for n in names:
+        os.link(seed, d / n)
+
+
+def palette_files(rig, kb, drv, started, d, queries):
+    """T-336: open `d`, type each query (a key a character) and wait for its file line; returns the
+    blik, the per-query (query, shown, total, names, us, first) and the box's closing frame line"""
+    env = rig.env_for("blik-chrome-files", fresh=True)
+    conf = SCRATCH / "files.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    b = Blik(env, "--config", str(conf), str(d))
+    started.append(b)
+    wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 30)
+    wait_for(lambda: blik_focused(drv), 5)
+
+    def key(k):
+        if not blik_focused(drv):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+    results = []
+    for query in queries:
+        n0 = len(b.out)
+        key("shift+semicolon")
+        wait_for(lambda: any(line.startswith("blik: palette opens") for line in b.out[n0:]))
+        got = None
+        for i, ch in enumerate(query):
+            key({" ": "space", "_": "shift+minus", "-": "minus"}.get(ch, ch.lower() if ch.islower() or not ch.isalpha()
+                                                                      else f"shift+{ch.lower()}"))
+            typed = query[:i + 1]
+            got = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := FILES_RE.match(line))
+                                         and m.group(1) == typed), None), 10)
+            if got:
+                results.append(got)
+        results.append(("final", query, got))
+    return b, results
+
+
 def run(rig, kb):
     drv = rig.driver_env()
+    if os.environ.get("PALETTE_BENCH"):
+        palette_bench(rig, kb, drv)
+        return
     pics = SCRATCH / "rig" / "pics"
     if pics.exists():
         rig.scratch_rmtree(pics)
@@ -913,6 +967,73 @@ def run(rig, kb):
                   f"{len(ordered)} typed keys (image_viewer_organizator:B-84's numbers)")
         stop(b, started)
 
+        # ---- T-336 (D-347): file names in the palette, on 58 generated names ----
+        names = [f"beach-{i:02d}.png" for i in range(1, 56)] + ["Sunset-Beach.png", "x-zeb.png", "zebra.png"]
+        d = SCRATCH / "rig" / "names"
+        if d.exists():
+            rig.scratch_rmtree(d)
+        name_files(d, names)
+        b, _ = palette_files(rig, kb, drv, started, d, [])
+
+        def tap(k):
+            key(k, lambda: blik_focused(drv))
+
+        def ask(query):
+            """`:` and `query`; its file line and its command line"""
+            n0 = len(b.out)
+            tap("shift+semicolon")
+            wait_for(lambda: any(line.startswith("blik: palette opens") for line in b.out[n0:]))
+            for ch in query:
+                tap({" ": "space", "-": "minus"}.get(ch, f"shift+{ch.lower()}" if ch.isupper() else ch))
+            files = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := FILES_RE.match(line))
+                                           and m.group(1) == query), None), 5)
+            rows = wait_for(lambda: next((line for line in b.out[n0:]
+                                          if line.startswith(f"blik: palette '{query}' ")), None), 5)
+            return n0, files, rows
+
+        def enter_shows(name):
+            n1 = len(b.out)
+            tap("Return")
+            went = wait_for(lambda: next((line for line in b.out[n1:] if line.startswith("blik: palette goes to file ")),
+                                         None), 5)
+            shown = wait_for(lambda: any(line.startswith("blik: showing ") and f"/{name} (" in line
+                                         for line in b.out[n1:]), 5)
+            return went, shown
+        # blik's list order: the names sorted; zebra.png is the last, x-zeb.png the one before it
+        n0, files, rows = ask("zeb")
+        check(f"'zeb': two file rows, zebra.png (starts with it) before x-zeb.png, no command row ({files})",
+              files is not None and files[1:4] == ("2", "2", "58") and files[5] == "file 58"
+              and rows is not None and " 0 of " in rows, str(b.out[-3:]))
+        went, shown = enter_shows("zebra.png")
+        check(f"Enter goes to the first file row: zebra.png shown ({went})",
+              went == "blik: palette goes to file 58 of 58" and shown, str(b.out[-3:]))
+        n0, files, rows = ask("SUNSET")
+        went, shown = enter_shows("Sunset-Beach.png")
+        check(f"'SUNSET' (any case) finds Sunset-Beach.png and Enter shows it ({files}, {went})",
+              files is not None and files[1:3] == ("1", "1") and went is not None and shown, str(b.out[-3:]))
+        n0, files, rows = ask("beach")
+        frames = [m.groups() for line in b.out[n0:] if (m := re.match(r"blik: palette frame \d+ (\d+x\d+) at "
+                                                                     r"(-?\d+,-?\d+)$", line))]
+        check(f"'beach': 50 of its 56 shown, the rest counted on one more line ({files})",
+              files is not None and files[1:4] == ("50", "56", "58") and files[5] == "file 1", str(b.out[-3:]))
+        check("the box keeps its size and place with 50 file rows (T-321)",
+              len(frames) >= 4 and len(set(frames)) == 1, f"{len(frames)} frames, {sorted(set(frames))}")
+        n1 = len(b.out)
+        tap("Escape")
+        closed = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := FRAMES_RE.match(line))), None), 5)
+        check(f"Esc closes it; the window thread's longest palette frame said ({closed})", closed is not None)
+        n0, files, rows = ask("zoom in")
+        n1 = len(b.out)
+        tap("Return")
+        ran = wait_for(lambda: "blik: palette runs zoom_in" in b.out[n1:], 5)
+        check(f"a command's words still run the command first ({files})",
+              ran and files is not None and files[1:3] == ("0", "0"), str(b.out[-3:]))
+        check("no file name in blik's palette lines", not any(
+            n.lower().removesuffix(".png") in line.lower() for line in b.out
+            if line.startswith("blik: palette ") and not line.startswith("blik: palette '")
+            for n in ("zebra.png", "x-zeb.png", "Sunset-Beach.png")), "")
+        stop(b, started)
+
         # ---- T-340: colour management on / off for the session, on a Display P3 card ----
         # (200, 100, 0) tagged Display P3 shows (215, 93, 0) in sRGB (journal 0292); unmanaged its bytes
         card = SCRATCH / "rig" / "colour" / "card.png"
@@ -983,6 +1104,74 @@ def run(rig, kb):
     finally:
         for b in started:
             b.stop()
+
+
+def palette_bench(rig, kb, drv):
+    """image_viewer_organizator:B-85 (T-336): 100000 names in four families, five queries typed a
+    key at a time; the worker's match per key, the names read on the window thread, its longest
+    palette frame"""
+    d = SCRATCH / "rig" / "names-100k"
+    if d.exists():
+        rig.scratch_rmtree(d)
+    names = [f"{fam}{i:05d}.png" for i in range(25000) for fam in ("IMG_", "DSC_", "holiday-2019-", "scan-")]
+    name_files(d, names)
+    started = []
+    try:
+        queries = ["img_", "0042", "holiday-2019-1", "dsc_2499", "nothing"]
+        b, results = palette_files(rig, kb, drv, started, d, queries[:1])
+        read = next((line for line in b.out if line.startswith("blik: palette files read ")), None)
+        lowered = next((line for line in b.out if line.startswith("blik: palette files lowered ")), None)
+        per_key = [int(r[4]) for r in results if r[0] != "final"]
+        longest = []
+        for q in queries[1:]:
+            n0 = len(b.out)
+            kb.tap("Escape")
+            got = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := FRAMES_RE.match(line))), None), 5)
+            if got:
+                longest.append(int(got[1]))
+            _, more = palette_files_again(b, kb, drv, q)
+            per_key += [int(r[4]) for r in more if r[0] != "final"]
+            results += more
+        n0 = len(b.out)
+        kb.tap("Escape")
+        got = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := FRAMES_RE.match(line))), None), 5)
+        if got:
+            longest.append(int(got[1]))
+        finals = [r for r in results if r[0] == "final"]
+        for r in finals:
+            print(f"query '{r[1]}': {r[2][1] if r[2] else '?'} of {r[2][2] if r[2] else '?'} shown")
+        print(f"names read on the window thread: {read}")
+        print(f"names lowered on the worker: {lowered}")
+        if per_key:
+            s = sorted(per_key)
+            print(f"worker match per key: median {statistics.median(s)} us, max {s[-1]} us over {len(s)} keys")
+        print(f"window thread's longest palette frame per opening: {longest} us")
+        check("B-85: every query's file line came", len(finals) == len(queries) and all(r[2] for r in finals))
+    finally:
+        for b in started:
+            b.stop()
+
+
+def palette_files_again(b, kb, drv, query):
+    """one more query in the running blik (the bench's)"""
+    n0 = len(b.out)
+    if not blik_focused(drv):
+        raise RuntimeError("blik is not focused - : not sent")
+    kb.tap("shift+semicolon")
+    wait_for(lambda: any(line.startswith("blik: palette opens") for line in b.out[n0:]))
+    results = []
+    got = None
+    for i, ch in enumerate(query):
+        if not blik_focused(drv):
+            raise RuntimeError(f"blik is not focused - {ch} not sent")
+        kb.tap({" ": "space", "_": "shift+minus", "-": "minus"}.get(ch, ch))
+        typed = query[:i + 1]
+        got = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := FILES_RE.match(line))
+                                     and m.group(1) == typed), None), 10)
+        if got:
+            results.append(got)
+    results.append(("final", query, got))
+    return b, results
 
 
 def main():

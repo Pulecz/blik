@@ -76,6 +76,54 @@ pub fn number(query: &str) -> Option<usize> {
     q.parse().ok().filter(|n| *n >= 1)
 }
 
+/// The file rows shown at most (T-336, R7); past them one "+ N more" line.
+pub const FILES_SHOWN: usize = 50;
+
+/// The file names a query matches (T-336): the shown ones as indices into the names, and how many
+/// match in all.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileHits {
+    pub shown: Vec<usize>,
+    pub total: usize,
+}
+
+/// Each name lowercased once, for [`file_hits`]; done where the match runs, off the window thread.
+pub fn lower_names(names: &[String]) -> Vec<String> {
+    names.iter().map(|n| n.to_lowercase()).collect()
+}
+
+/// T-336 (R7, D-347): the names holding `query`, case-insensitive (Unicode lowercase), the names
+/// that start with it first, each group in list order; at most `cap` shown, `total` counts all.
+/// `lower` is [`lower_names`]'s output. An empty query matches nothing (the list has its own keys).
+pub fn file_hits(query: &str, lower: &[String], cap: usize) -> FileHits {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return FileHits::default();
+    }
+    let mut prefix = Vec::new();
+    let mut inside = Vec::new();
+    let mut total = 0;
+    for (i, name) in lower.iter().enumerate() {
+        if name.starts_with(&q) {
+            total += 1;
+            if prefix.len() < cap {
+                prefix.push(i);
+            }
+        } else if name.contains(&q) {
+            total += 1;
+            if inside.len() < cap {
+                inside.push(i);
+            }
+        }
+    }
+    prefix.extend(inside);
+    prefix.truncate(cap);
+    FileHits {
+        shown: prefix,
+        total,
+    }
+}
+
 /// The rows to show for `query`, as indices into `rows`:
 /// - an empty query: the `recent` commands first (newest first, at most [`RECENT`]), then every
 ///   other row in the list's order;
@@ -402,6 +450,69 @@ pub fn order_pick_name(o: OrderPick) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_names_match_by_substring_prefix_hits_first_capped() {
+        let names: Vec<String> = [
+            "x-Zeb.png",
+            "IMG_0001.JPG",
+            "zebra.jpg",
+            "Pruhovana ZEBRA.webp",
+            "cat.png",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let lower = lower_names(&names);
+        // case-insensitive; zebra.jpg starts with it, so it comes before the two earlier names
+        let hits = file_hits("ZEB", &lower, FILES_SHOWN);
+        assert_eq!(hits.shown, vec![2, 0, 3]);
+        assert_eq!(hits.total, 3);
+        assert_eq!(file_hits("img_", &lower, FILES_SHOWN).shown, vec![1]);
+        assert_eq!(
+            file_hits("  cat ", &lower, FILES_SHOWN).shown,
+            vec![4],
+            "trimmed"
+        );
+        assert_eq!(file_hits("", &lower, FILES_SHOWN), FileHits::default());
+        assert_eq!(file_hits("dog", &lower, FILES_SHOWN), FileHits::default());
+        // a non-ASCII name lowercases as Unicode does
+        let czech = lower_names(&["ZELVA-Cerna.png".to_string(), "Zluta-ZLUTA.png".to_string()]);
+        assert_eq!(file_hits("zluta", &czech, 5).shown, vec![1]);
+        let accent = lower_names(&["\u{17d}ELVA.png".to_string()]);
+        assert_eq!(file_hits("\u{17e}elva", &accent, 5).shown, vec![0]);
+    }
+
+    #[test]
+    fn file_hits_cap_the_shown_and_count_them_all() {
+        // 60 prefix hits and 10 inside: 50 shown, all prefix hits, 70 counted
+        let mut names: Vec<String> = (0..10).map(|i| format!("old-beach-{i}.png")).collect();
+        names.extend((0..60).map(|i| format!("beach-{i:02}.png")));
+        let lower = lower_names(&names);
+        let hits = file_hits("beach", &lower, FILES_SHOWN);
+        assert_eq!(hits.total, 70);
+        assert_eq!(hits.shown.len(), FILES_SHOWN);
+        assert_eq!(hits.shown[0], 10, "the first prefix hit leads");
+        assert!(
+            hits.shown.iter().all(|&i| i >= 10),
+            "no inside hit while prefix hits fill the cap"
+        );
+        // under the cap the inside hit follows: beach-00 .. 09 start with it, old-beach-0 holds it
+        let few = file_hits("beach-0", &lower, FILES_SHOWN);
+        assert_eq!(few.total, 11);
+        let mut want: Vec<usize> = (10..20).collect();
+        want.push(0);
+        assert_eq!(few.shown, want);
+        // none a prefix: list order, old-beach-5 before beach-50 .. 59
+        let inside = file_hits("each-5", &lower, FILES_SHOWN);
+        assert_eq!(inside.total, 11);
+        let mut want = vec![5];
+        want.extend(60..70);
+        assert_eq!(inside.shown, want);
+        let mixed = file_hits("b", &lower, 12);
+        assert_eq!(mixed.shown.len(), 12);
+        assert_eq!(mixed.total, 70);
+    }
     use crate::input::ThemePick;
 
     fn plain_rows() -> Vec<Row> {

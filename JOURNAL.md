@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0389 | 2026-11-24 | the palette goes to a file by its name (T-336) | (this) | D-347 |
 | 0388 | 2026-11-24 | optimize, strip, orient and recompress on the marked from the palette (T-337) | (this) | D-346 |
 | 0387 | 2026-11-24 | datefolders on the marked files from the palette (T-338) | (this) | D-345 |
 | 0386 | 2026-11-24 | Colour management and the tiles' sound as commands for the session (T-340) | (this) | D-344 |

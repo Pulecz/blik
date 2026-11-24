@@ -215,7 +215,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `edit-undo.toml` (the newest edit's undo record). No cache or data directory.
 - Keys (`?` or F1 lists every key of the current mode; `:` or ctrl+p opens the command
   palette, every command by name: type words of it (`so sh`, `rot`), Up / Down and Enter run
-  one, a number goes to that picture, Esc closes; on a video and in the tiles ctrl+p is mpv's
+  one, a number goes to that picture, a piece of a file's name (any case) lists the files
+  holding it after the commands, the names that start with it first, and Enter goes to one,
+  Esc closes; on a video and in the tiles ctrl+p is mpv's
   menu, `:` the palette; `order_time`, `filter_rated`, `theme_black` and the other direct
   picks can be bound in `[keys]`, as can `colour_management_toggle`, `tile_sound_focused`
   and `tile_sound_all`, which change those settings for the session only, and

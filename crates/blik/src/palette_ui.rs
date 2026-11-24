@@ -4,12 +4,14 @@
 //! frame (T-321), and runs the picked row through `execute`.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use blik_core::input::{OrderPick, ThemePick};
 use blik_core::palette::{self, Row};
+use blik_core::playlist::ItemId;
 use blik_core::{Command, Mode};
 
 use crate::{style, App, Host, SortBy};
@@ -41,6 +43,76 @@ pub(crate) struct PaletteBox {
     reveal: bool,
     /// `--verbose`: the box's frames said so far (T-321's check, as the help's).
     frames: u32,
+    /// The file rows (T-336): made at the first query that needs them.
+    files: Option<FileMatch>,
+    /// `--verbose`: the window thread's longest frame in the box so far, and the frames timed
+    /// (T-336's B-n: the names are read on this thread, matched off it).
+    longest_us: u128,
+    timed: u32,
+}
+
+/// The file rows' match (T-336, D-347): the list's names read once, at the first query that needs
+/// them, and matched on a worker thread, so a list of 10^5 names never holds a frame.
+struct FileMatch {
+    /// Each name's item, by the names' index (the list may change under the box: picked by id).
+    ids: Vec<ItemId>,
+    names: Arc<Vec<String>>,
+    ask: mpsc::Sender<String>,
+    answers: mpsc::Receiver<FileAnswer>,
+    /// The query sent last.
+    asked: Option<String>,
+    /// The newest answer.
+    got: Option<FileAnswer>,
+}
+
+struct FileAnswer {
+    query: String,
+    hits: palette::FileHits,
+    took_us: u128,
+    /// The worker's lowercasing of every name, on its first answer.
+    lowered_us: Option<u128>,
+}
+
+impl FileMatch {
+    /// The answer for `query`, once it came.
+    fn for_query(&self, query: &str) -> Option<&FileAnswer> {
+        self.got.as_ref().filter(|a| a.query == query)
+    }
+}
+
+/// The worker that matches the names: the newest query of those waiting, one answer each; it ends
+/// when the box (its sender) goes.
+fn file_worker(
+    names: Arc<Vec<String>>,
+    ctx: egui::Context,
+) -> std::io::Result<(mpsc::Sender<String>, mpsc::Receiver<FileAnswer>)> {
+    let (ask, asks) = mpsc::channel::<String>();
+    let (tell, answers) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("blik-palette-files".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let lower = palette::lower_names(&names);
+            let mut lowered_us = Some(started.elapsed().as_micros());
+            while let Ok(mut query) = asks.recv() {
+                while let Ok(newer) = asks.try_recv() {
+                    query = newer;
+                }
+                let started = Instant::now();
+                let hits = palette::file_hits(&query, &lower, palette::FILES_SHOWN);
+                let answer = FileAnswer {
+                    query,
+                    hits,
+                    took_us: started.elapsed().as_micros(),
+                    lowered_us: lowered_us.take(),
+                };
+                if tell.send(answer).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+            }
+        })?;
+    Ok((ask, answers))
 }
 
 impl PaletteBox {
@@ -49,16 +121,63 @@ impl PaletteBox {
         palette::number(&self.query)
     }
 
-    /// The lines shown: the digits' line, then the rows.
-    fn lines(&self) -> usize {
-        usize::from(self.number().is_some()) + self.shown.len()
+    /// The file rows shown for the query now: indices into the names.
+    fn file_rows(&self) -> &[usize] {
+        self.files
+            .as_ref()
+            .and_then(|f| f.for_query(&self.query))
+            .map_or(&[], |a| a.hits.shown.as_slice())
     }
+
+    /// The lines shown: the digits' line, then the command rows, then the file rows (T-336).
+    fn lines(&self) -> usize {
+        usize::from(self.number().is_some()) + self.shown.len() + self.file_rows().len()
+    }
+
+    /// Whether the file rows for the query now are still on the worker.
+    fn files_pending(&self) -> bool {
+        self.files.as_ref().is_some_and(|f| {
+            f.asked.as_deref() == Some(self.query.as_str()) && f.for_query(&self.query).is_none()
+        })
+    }
+
+    /// A line: the digits' line first when there is one, then the commands, then the files.
+    fn line_kind(&self, line: usize) -> Option<Line> {
+        let mut at = line;
+        if let Some(n) = self.number() {
+            if at == 0 {
+                return Some(Line::Number(n));
+            }
+            at -= 1;
+        }
+        if let Some(&i) = self.shown.get(at) {
+            return Some(Line::Row(i));
+        }
+        self.file_rows()
+            .get(at - self.shown.len())
+            .map(|&k| Line::File(k))
+    }
+}
+
+/// What a line of the box is.
+enum Line {
+    Number(usize),
+    /// A command row, by its index into the rows.
+    Row(usize),
+    /// A file row, by its index into the names.
+    File(usize),
+}
+
+/// The names the file rows were read from.
+fn f_len(b: &PaletteBox) -> usize {
+    b.files.as_ref().map_or(0, |f| f.names.len())
 }
 
 /// What a click or Enter picked.
 enum Pick {
     Picture(usize),
     Run(Command),
+    File(ItemId),
 }
 
 impl App {
@@ -173,6 +292,9 @@ impl App {
             sel: 0,
             reveal: false,
             frames: 0,
+            files: None,
+            longest_us: 0,
+            timed: 0,
         });
         ctx.request_repaint();
     }
@@ -184,6 +306,8 @@ impl App {
         let Some(mut b) = self.palette_box.take() else {
             return;
         };
+        let frame_started = Instant::now();
+        self.palette_file_answers(&mut b, false);
         let (up, down, page_up, page_down, enter, esc) = ctx.input(|i| {
             use egui::Key as K;
             (
@@ -214,6 +338,10 @@ impl App {
         }
         let mut pick: Option<Pick> = None;
         if enter && !esc {
+            if b.files_pending() {
+                // an Enter before the file rows came waits for them (a few ms on 10^5 names)
+                self.palette_file_answers(&mut b, true);
+            }
             pick = self.palette_line(&b, b.sel);
         }
         let width = (ctx.content_rect().width() * 0.8).min(640.0);
@@ -226,7 +354,7 @@ impl App {
                 sizing = ui.is_sizing_pass();
                 ui.set_width(width);
                 let out = egui::TextEdit::singleline(&mut b.query)
-                    .hint_text("a command's words, or a picture's number")
+                    .hint_text("a command's words, a picture's number or a file's name")
                     .desired_width(f32::INFINITY)
                     .show(ui);
                 if !out.response.has_focus() {
@@ -313,12 +441,34 @@ impl App {
                                 );
                             }
                         }
+                        // the file rows' cap (T-336, R7): one line for the rest, never selected
+                        let more = b.files.as_ref().and_then(|f| f.for_query(&b.query)).map_or(0, |a| {
+                            a.hits.total - a.hits.shown.len()
+                        });
+                        if more > 0 {
+                            let (rect, _) = ui.allocate_exact_size(
+                                egui::vec2(ui.available_width(), row_h),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter_at(rect).text(
+                                rect.left_center() + egui::vec2(6.0, 0.0),
+                                egui::Align2::LEFT_CENTER,
+                                format!("+ {more} more file names (type more of the name)"),
+                                body.clone(),
+                                visuals.weak_text_color(),
+                            );
+                        }
                     });
                 b.reveal = false;
                 ui.add_space(6.0);
+                let files = b
+                    .files
+                    .as_ref()
+                    .and_then(|f| f.for_query(&b.query))
+                    .map_or(String::new(), |a| format!(", {} of {} files", a.hits.total, f_len(&b)));
                 ui.label(
                     egui::RichText::new(format!(
-                        "{} of {} commands - Up / Down pick, Enter runs, a click too, Esc closes",
+                        "{} of {} commands{files} - Up / Down pick, Enter runs, a click too, Esc closes",
                         b.shown.len(),
                         b.rows.len()
                     ))
@@ -352,6 +502,7 @@ impl App {
                 );
             }
             b.matched = Some(b.query.clone());
+            self.palette_ask_files(&mut b, ctx);
             if text_changed || b.sel >= b.lines() {
                 b.sel = 0;
                 b.reveal = true;
@@ -375,16 +526,25 @@ impl App {
                 (r.min.y * ppp).round()
             );
         }
+        b.longest_us = b.longest_us.max(frame_started.elapsed().as_micros());
+        b.timed += 1;
         let close = esc || modal.should_close() || pick.is_some() || (enter && b.lines() == 0);
         if !close {
             self.palette_box = Some(b);
             return;
+        }
+        if self.verbose {
+            println!(
+                "blik: palette frames {} longest {} us",
+                b.timed, b.longest_us
+            );
         }
         if self.verbose && pick.is_none() {
             println!("blik: palette closed");
         }
         match pick {
             Some(Pick::Picture(n)) => self.palette_go(n),
+            Some(Pick::File(id)) => self.palette_go_file(id),
             Some(Pick::Run(cmd)) => {
                 self.palette_recent.retain(|c| *c != cmd);
                 self.palette_recent.insert(0, cmd);
@@ -401,11 +561,118 @@ impl App {
 
     /// The line `line` of the shown list: the digits' line first when there is one.
     fn palette_line(&self, b: &PaletteBox, line: usize) -> Option<Pick> {
-        match b.number() {
-            Some(n) if line == 0 => Some(Pick::Picture(n)),
-            Some(_) => b.shown.get(line - 1).map(|&i| Pick::Run(b.rows[i].cmd)),
-            None => b.shown.get(line).map(|&i| Pick::Run(b.rows[i].cmd)),
+        match b.line_kind(line)? {
+            Line::Number(n) => Some(Pick::Picture(n)),
+            Line::Row(i) => Some(Pick::Run(b.rows[i].cmd)),
+            Line::File(k) => b.files.as_ref().map(|f| Pick::File(f.ids[k])),
         }
+    }
+
+    /// T-336: a new query goes to the file worker; the list's names are read at the first one.
+    /// An empty query asks nothing (the list has its own keys); a number asks too, after its own
+    /// line (IMG_0001 by 0001).
+    fn palette_ask_files(&mut self, b: &mut PaletteBox, ctx: &egui::Context) {
+        let q = b.query.trim();
+        if q.is_empty() {
+            return;
+        }
+        if b.files.is_none() {
+            let started = Instant::now();
+            let items = self.playlist.items();
+            let ids: Vec<ItemId> = items.iter().map(|it| it.id).collect();
+            let names = Arc::new(items.iter().map(|it| it.source.label()).collect::<Vec<_>>());
+            let read_us = started.elapsed().as_micros();
+            match file_worker(Arc::clone(&names), ctx.clone()) {
+                Ok((ask, answers)) => {
+                    if self.verbose {
+                        // counts and times only: the names are drawn, never logged
+                        println!(
+                            "blik: palette files read {} names in {read_us} us",
+                            ids.len()
+                        );
+                    }
+                    b.files = Some(FileMatch {
+                        ids,
+                        names,
+                        ask,
+                        answers,
+                        asked: None,
+                        got: None,
+                    });
+                }
+                Err(e) => {
+                    self.alert(format!("palette: cannot match file names: {e}"));
+                    return;
+                }
+            }
+        }
+        let Some(f) = b.files.as_mut() else {
+            return;
+        };
+        if f.asked.as_deref() != Some(b.query.as_str()) && f.ask.send(b.query.clone()).is_ok() {
+            f.asked = Some(b.query.clone());
+        }
+    }
+
+    /// The worker's answers since the last frame; `wait`: block (at most 500 ms) for the one for
+    /// the query now, as an Enter typed before it came does.
+    fn palette_file_answers(&self, b: &mut PaletteBox, wait: bool) {
+        let Some(f) = b.files.as_mut() else {
+            return;
+        };
+        let deadline = Instant::now() + Duration::from_millis(500);
+        loop {
+            let got = if wait {
+                f.answers
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .ok()
+            } else {
+                f.answers.try_recv().ok()
+            };
+            let Some(answer) = got else {
+                break;
+            };
+            if self.verbose {
+                if let Some(us) = answer.lowered_us {
+                    println!(
+                        "blik: palette files lowered {} names in {us} us",
+                        f.names.len()
+                    );
+                }
+                // the first file row's place in the list, never its name
+                let first = answer
+                    .hits
+                    .shown
+                    .first()
+                    .map_or("-".to_string(), |&k| format!("file {}", k + 1));
+                println!(
+                    "blik: palette files '{}' {} of {} shown of {} names in {} us, first {first}",
+                    answer.query,
+                    answer.hits.shown.len(),
+                    answer.hits.total,
+                    f.names.len(),
+                    answer.took_us
+                );
+            }
+            let current = answer.query == b.query;
+            f.got = Some(answer);
+            if wait && current {
+                break;
+            }
+        }
+    }
+
+    /// A file row's pick (T-336): the item it named, wherever it sits in the list now.
+    fn palette_go_file(&mut self, id: ItemId) {
+        let len = self.playlist.len();
+        let Some(i) = self.playlist.index_of(id) else {
+            self.alert("that file left the list while the palette was up".to_string());
+            return;
+        };
+        if self.verbose {
+            println!("blik: palette goes to file {} of {len}", i + 1);
+        }
+        self.go(i);
     }
 
     /// A line's words: (the phrase with its extra, the config id, the keys, dimmed).
@@ -416,16 +683,25 @@ impl App {
             .current()
             .is_some_and(|it| it.source.is_page());
         let what = if page { "page" } else { "picture" };
-        let row = match b.number() {
-            Some(n) if line == 0 => {
+        let i = match b.line_kind(line) {
+            Some(Line::Number(n)) => {
                 let text = format!("go to {what} {n} of {len}");
                 return (text, String::new(), "Enter".to_string(), n > len);
             }
-            Some(_) => b.shown.get(line - 1),
-            None => b.shown.get(line),
-        };
-        let Some(&i) = row else {
-            return (String::new(), String::new(), String::new(), true);
+            Some(Line::File(k)) => {
+                let Some(f) = b.files.as_ref() else {
+                    return (String::new(), String::new(), String::new(), true);
+                };
+                let name = f.names.get(k).cloned().unwrap_or_default();
+                return (
+                    name,
+                    format!("{what} {} of {}", k + 1, f.names.len()),
+                    String::new(),
+                    false,
+                );
+            }
+            Some(Line::Row(i)) => i,
+            None => return (String::new(), String::new(), String::new(), true),
         };
         let r = &b.rows[i];
         let text = if b.extra[i].is_empty() {
