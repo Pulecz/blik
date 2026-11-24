@@ -22,7 +22,9 @@ ctrl+wheel step them, no thumbnail decoded again inside a tier, each step drawn 
 STEP_MS_BUDGET, the cell under the pointer kept under it; marks (T-329): alt+shift+m a range either
 way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target and read on disk; the
 view per picture (T-333): `[view] remember = "session"` draws a zoomed picture at its zoom again after
-next and back, off by default, a file rewritten meanwhile fitted. Prints PASS
+next and back, off by default, a file rewritten meanwhile fitted; `[open_with]` with `copy = true`
+(T-335): e makes `1 (edit).png`, lists it after its original, shows it, and shows a stand-in editor's
+save. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -656,6 +658,62 @@ def run(rig, kb):
                       ok and back == fit and not recalled, f"fit {fit} zoomed {zoomed} back {back}")
             stop(b, started)
         rig.scratch_rmtree(views)
+
+        # ---- T-335: `[open_with]` with `copy = true` (the shipped satty example's form): e makes
+        # `1 (edit).png` beside 1.png, lists it right after its original and shows it; the stand-in editor
+        # saves it when the test says so (a FIFO, no sleep) and blik shows the saved picture ----
+        ow = SCRATCH / "rig" / "openwith"
+        if ow.exists():
+            rig.scratch_rmtree(ow)
+        make_pictures(ow / "pics")
+        from PIL import Image  # noqa: PLC0415 (only the test needs it)
+        saved = ow / "saved.png"
+        Image.new("RGB", (300, 300), (240, 240, 20)).save(saved)  # square: drawn in another shape than 3:2
+        fifo = ow / "save-now"
+        os.mkfifo(fifo)
+        standin = ow / "standin.sh"
+        standin.write_text(f'#!/bin/sh\n# the stand-in editor: waits for the test, then saves over its file\n'
+                           f'read _ < "{fifo}"\ncp "{saved}" "$1"\n')
+        sock = rt / "chrome-openwith.sock"
+        text = ('[ui]\nchrome = "minimal"\n[open_with]\n'
+                f'standin = {{ command = ["sh", "{standin}", "{{path}}"], copy = true }}\n')
+        b = start(env, f"--input-ipc-server={sock}", "--config", config("openwith", text), str(ow / "pics"))
+        ipc = Ipc(sock)
+        try:
+            wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+            wait_for(focus)
+            copy = ow / "pics" / "1 (edit).png"
+            key("e", focus)
+            made = wait_for(lambda: copy.exists(), 5)
+            count = wait_for(lambda: ipc.get("playlist-count") == 5, 5)
+            pos, path = ipc.get("playlist-pos"), ipc.get("path")
+            check(f"e with copy = true makes 1 (edit).png and shows it next to 1.png ({path}, at {pos})",
+                  bool(made and count) and pos == 1 and str(path).endswith("/1 (edit).png"),
+                  f"{path} {pos} {b.out[-3:]}")
+            n0 = len(b.out)
+            with open(fifo, "w") as f:  # the stand-in saves now
+                f.write("save\n")
+            # the picture on screen takes the saved one's square shape (blik reloads a watched file)
+            reloaded = wait_for(lambda: (d := drawn(n0)) and d[2] == d[3] and d, 10)
+            check(f"the stand-in's save is shown: the copy drawn square now ({reloaded}), the original untouched",
+                  bool(reloaded) and Image.open(ow / "pics" / "1.png").size == (600, 400),
+                  str([ln for ln in b.out[n0:] if not ln.startswith(("blik: frame ", "blik: why"))][:8]))
+            names = []
+            for i in range(5):  # the list read over the socket, after the save (a move ends the watch)
+                ipc_cmd(ipc, "set_property", "playlist-pos", i)
+                wait_for(lambda: ipc.get("playlist-pos") == i)
+                names.append(Path(str(ipc.get("path"))).name)
+            check(f"the copy is listed right after its original ({names})",
+                  names == ["1.png", "1 (edit).png", "2.png", "3.png", "4.png"], str(names))
+        finally:
+            try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
+                fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                os.write(fd, b"end\n")
+                os.close(fd)
+            except OSError:
+                pass
+            stop(b, started)
+        rig.scratch_rmtree(ow)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"

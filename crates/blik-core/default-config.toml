@@ -907,10 +907,11 @@ q = "quit"
 #   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
 #   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
 #   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
-#   original instead, and shows that copy. Uncomment what you use:
+#   original instead, lists it right after the original and shows it; an annotation (satty,
+#   swappy) then never touches the original. Uncomment what you use:
 # [open_with]
-# satty = ["satty", "--filename", "{path}", "--output-filename", "{path}"]
-# swappy = ["swappy", "-f", "{path}", "-o", "{path}"]
+# satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = true }
+# swappy = { command = ["swappy", "-f", "{path}", "-o", "{path}"], copy = true }
 # gimp = { command = ["gimp", "{path}"], copy = true }
 # krita = { command = ["krita", "{path}"], copy = true }
 # inkscape = ["inkscape", "{path}"]
