@@ -95,6 +95,15 @@ From the next owner test on, a release's features each get their own `hNN-<featu
   `a_spelling_keeps_dot_bare_and_subfolder_forms_and_skips_absolute_lists` covers `./w`, a
   bare name, a subfolder and an absolute list. 749 passed, test-minimal 607, both clippy
   runs and fmt-check clean, the unsafe inventory unchanged at 277 sites.
+- chrome-test on testpc: the dev build 114 of 114; 0.6.120's package FAILs the relative case
+  with the bug's own signature, joined 0 left 0 (list 4). route-replay on 0.6.120 here: A13
+  FAILs the same way (116 of 117).
+- Step 14 headless: route-replay's A14b sends Right and shift+a back to back, with no wait for
+  Right's picture. On 0.6.120 shift+a still drops the pane, so no key is lost that a synthetic
+  keyboard can show, and no row opens; h165-panes.sh decides it.
+- h165's four scripts replayed with their exact command lines and cwd (`ROUTES=h165`, route
+  H165): 20 of 20 on the dev build. "swap the panes" leaves one row, compare_swap;
+  "recompress" puts recompress_marked on top.
 - chrome-test's watch case and route-replay's A13 now start blik as h164 did, on the
   relative `watch/c.png` / `watch/c.jpg` from the folder above.
 - `grep -E 'blik: (palette runs|compare|recompress|watch|alert)'

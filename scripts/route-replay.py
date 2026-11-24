@@ -598,6 +598,106 @@ def route_a_new(rig, kb, env, d, pics, groups):
           run.returncode == 2 and run.stderr.count("blik: config: ") == 1, run.stderr[-300:])
 
 
+class Script(Run):
+    """An h165 script's own start: its exact arguments from its own run folder, no socket (D-353)."""
+
+    def __init__(self, rig, kb, env, cwd, *args, ready="blik: showing "):
+        self.rig, self.kb, self.drv = rig, kb, rig.driver_env()
+        self.b = Blik(env, *args, cwd=cwd)
+        self.ipc = None
+        wait_for(lambda: any(line.startswith(ready) for line in self.b.out), 20)
+        wait_for(self.focus)
+
+
+def h165_run(rig, name):
+    """h165-NAME.sh's run folder, emptied"""
+    run = SCRATCH / "rig" / "h165" / name
+    if run.exists():
+        rig.scratch_rmtree(run)
+    run.mkdir(parents=True)
+    (run / "plain.toml").write_text(MINIMAL)
+    return run
+
+
+def route_h165(rig, kb, env):
+    """h165's four scripts, each with its own blik command line and its keys in its order"""
+    from PIL import Image  # noqa: PLC0415
+    # h165-palette.sh: blik --verbose --config plain.toml pics/a-2018.jpg
+    run = h165_run(rig, "palette")
+    (run / "pics").mkdir()
+    for n in ("a-2018.jpg", "b-2016.jpg"):
+        shutil.copyfile(CAM / NAMES[n], run / "pics" / n)
+    r = Script(rig, kb, env, run, "--config", "plain.toml", "pics/a-2018.jpg")
+    check("H165 palette 1. : opens it", bool(r.said("shift+semicolon", r"^blik: palette opens in viewer")), r.b.out[-3:])
+    got = r.typed("swap the panes")
+    check(f"H165 palette 2. 'swap the panes': compare_swap on top ({got})", bool(got) and got[3] == "compare_swap")
+    ok = r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")
+    check("H165 palette 3. Enter: the faint row's reason", bool(ok), r.b.out[-3:])
+    r.settle()
+    check("H165 palette 4. q quits", bool(r.quit()), r.b.err[-3:])
+    # h165-copies.sh: the same start, three pictures
+    run = h165_run(rig, "copies")
+    (run / "pics").mkdir()
+    for n in ("a-2018.jpg", "b-2016.jpg", "c-2017-04.jpg"):
+        shutil.copyfile(CAM / NAMES[n], run / "pics" / n)
+    r = Script(rig, kb, env, run, "--config", "plain.toml", "pics/a-2018.jpg")
+    ok = r.said("m", r"^blik: marked 1$") and r.said("Right", r"^blik: showing pics/b-2016\.jpg ")
+    ok = ok and r.said("m", r"^blik: marked 2$")
+    check("H165 copies 1-3. m, Right, m: two marked", bool(ok), r.b.out[-3:])
+    r.settle()
+    ok = r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("recompress")
+    check(f"H165 copies 4-5. `:`, 'recompress': recompress_marked on top ({got})",
+          bool(ok) and bool(got) and got[3] == "recompress_marked")
+    ok = r.said("Return", r"^blik: recompress confirm recompress 2 files")
+    check("H165 copies 6. Enter: the confirm line counts 2", bool(ok), r.b.out[-3:])
+    ok = r.said("Return", r"^blik: export done recompress: 2 written", 60)
+    jxl = sorted(p.name for p in (run / "pics" / "export").glob("*.jxl"))
+    check(f"H165 copies 7. Enter again: 2 written, pics/export holds {jxl}", bool(ok) and len(jxl) == 2,
+          r.b.out[-3:])
+    r.settle()
+    check("H165 copies 8. q quits", bool(r.quit()), r.b.err[-3:])
+    # h165-watch.sh: blik --verbose --grid --config plain.toml watch/c.jpg
+    run = h165_run(rig, "watch")
+    (run / "watch").mkdir()
+    for dst, src in (("a.jpg", "a-2018.jpg"), ("c.jpg", "c-2017-04.jpg"), ("e.jpg", "d-2017-09.jpg")):
+        shutil.copyfile(CAM / NAMES[src], run / "watch" / dst)
+    shutil.copyfile(CAM / NAMES["b-2016.jpg"], run / "b.jpg")
+    r = Script(rig, kb, env, run, "--grid", "--config", "plain.toml", "watch/c.jpg", ready="blik: watch ready 1 folder")
+    n0 = len(r.b.out)
+    shutil.copyfile(run / "b.jpg", run / "watch" / "b.jpg")
+    got = wait_for(lambda: next((m.groups() for ln in r.b.out[n0:] if (m := JOINED_RE.match(ln))), None), 10)
+    check(f"H165 watch 1. b.jpg copied in: it joined ({got})", got == ("1", "0"), r.b.out[-3:])
+    n1 = len(r.b.out)
+    (run / "watch" / "a.jpg").unlink()
+    got = wait_for(lambda: next((m.groups() for ln in r.b.out[n1:] if (m := JOINED_RE.match(ln))), None), 10)
+    check(f"H165 watch 2. a.jpg deleted: it left ({got})", got == ("0", "1"), r.b.out[-3:])
+    r.settle()
+    check("H165 watch 3. q quits", bool(r.quit()), r.b.err[-3:])
+    # h165-panes.sh: blik --verbose --config groups.toml groups/a.jpg, seven plain pictures
+    run = h165_run(rig, "panes")
+    (run / "groups").mkdir()
+    for name, rgb in (("a", (50, 70, 210)), ("b", (90, 210, 110)), ("c", (40, 170, 60)), ("d", (140, 20, 20)),
+                      ("e", (170, 30, 30)), ("f", (230, 80, 80)), ("g", (200, 40, 40))):
+        Image.new("RGB", (800, 600), rgb).save(run / "groups" / f"{name}.jpg")
+    (run / "groups.toml").write_text(MINIMAL + "[plugins]\nassess = false\n")
+    r = Script(rig, kb, env, run, "--config", "groups.toml", "groups/a.jpg")
+    ok = r.said("d", r"^blik: compare on")
+    check("H165 panes 1. d: compare on", bool(ok), r.b.out[-3:])
+    check("H165 panes 2. a: three panes", bool(r.said("a", r"^blik: compare panes 3 active slot 0$")), r.b.out[-3:])
+    check("H165 panes 3. a: four panes", bool(r.said("a", r"^blik: compare panes 4 active slot 0$")), r.b.out[-3:])
+    ok = r.said("ctrl+Tab", r"^blik: compare panes 4 active slot 1$")
+    check("H165 panes 4. ctrl+tab: pane 2 active", bool(ok), r.b.out[-3:])
+    r.settle()
+    check("H165 panes 5. Right: the active pane shows e", bool(r.said("Right", r"^blik: showing groups/e\.jpg ")),
+          r.b.out[-3:])
+    ok = r.said("shift+a", r"^blik: compare panes 3 active slot 1$")
+    check("H165 panes 6. shift+a: three panes", bool(ok), r.b.out[-3:])
+    check("H165 panes 7. Esc: compare off", bool(r.said("Escape", r"^blik: compare off$")), r.b.out[-3:])
+    r.settle()
+    check("H165 panes 8. q quits", bool(r.quit()), r.b.err[-3:])
+
+
 def route_b(rig, kb, env):
     """each feature's key once, in another order, in one start"""
     from PIL import Image  # noqa: PLC0415
@@ -755,7 +855,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's scripts (ROUTES=all|h164|h165) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -771,8 +871,11 @@ def main():
                 rig.scratch_rmtree(SCRATCH / "rig" / sub)
         kb = VirtualKeyboard(rig.driver_env())
         env = rig.env_for("blik-replay", fresh=True)
-        route_a(rig, kb, env)
-        route_b(rig, kb, env)
+        if os.environ.get("ROUTES", "all") in ("all", "h164"):
+            route_a(rig, kb, env)
+            route_b(rig, kb, env)
+        if os.environ.get("ROUTES", "all") in ("all", "h165"):
+            route_h165(rig, kb, env)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
