@@ -2768,7 +2768,7 @@ def frame_gaps(b, since_unix_ms):
     return gaps
 
 
-def viewtile_part(rig, kb):
+def viewtile_part(rig, kb, ptr):
     """T-208, D-260: view tiles. `blik --tile-into=WINDOW --tile-view --input-ipc-server=OWN` adds a tile that is
     a whole blik view: OWN speaks as a blik window's socket (path, playlist-pos, blik-collage), a mixed list plays
     its clip in blik's core, `focused` and the clip's sound follow Tab, the keys reach only the focused view (Right,
@@ -2950,7 +2950,7 @@ def viewtile_part(rig, kb):
         for p in reversed(procs):
             p.stop()
         (SCRATCH / "viewtile.out").write_text("\n".join(w.out) + "\n")
-    viewtile_beside(rig, folder, env, cfg, pics)
+    viewtile_beside(rig, folder, env, cfg, pics, ptr)
 
 
 MAGENTA = (255, 0, 255)
@@ -3253,12 +3253,14 @@ def tileleave_part(rig, kb, ptr):
             (SCRATCH / "tileleave.out").write_text("\n".join(w.out) + "\n")
 
 
-def viewtile_beside(rig, folder, env, cfg, pics):
+def viewtile_beside(rig, folder, env, cfg, pics, ptr):
     """H-112: with another window beside it the tiles window is half the screen and its two tiles stack;
     a view tile's clip must fill its cell. 0.6.74 rendered the view's first frames at the window's size
     (its cell not yet known) and libmpv drew broken frames for good after: a few lit rectangles, the
     rest black. Four shots of the clip's cell 1 s apart, each at least 90 % lit (the CC0 AV1 aerial of
-    the owner's test when present: night, so "lit" is any channel over 12)."""
+    the owner's test when present: night, so "lit" is any channel over 12). Then T-352 (D-337): a right
+    click on that view tile's video, `--keys=mpv` as a media library organizer starts it, pauses it and the next resumes it,
+    and mpv 0.42's context menu never opens."""
     drv = rig.driver_env()
     av1 = bench_sets.SETS / "public-videos-1" / "vhd-leningradskaya-aerial-av1.mkv"
     if av1.exists():
@@ -3284,7 +3286,6 @@ def viewtile_beside(rig, folder, env, cfg, pics):
         up = wait_for(lambda: w.lines("blik: tile 2 view up") and len(tile_rects(w)[2]) == 2, 10)
         b2 = Ipc(folder / "b2.sock")
         wait_for(lambda: (b2.get("time-pos") or 0) > 1.0, 9)  # the view tile's clip plays
-        b2.close()
         x, y, ww, wh = window_rect(drv, w.proc.pid)
         rects = sorted(tile_rects(w)[2], key=lambda r: (r[1], r[0]))
         lit = []
@@ -3297,6 +3298,24 @@ def viewtile_beside(rig, folder, env, cfg, pics):
                 hold(1.0, "measured: the 1 s step between the four shots")
         check("beside another window, a view tile's clip fills its cell (each shot at least 90 % lit; H-112)",
               len(lit) == 4 and min(lit) >= 0.9, (f"{ww}x{wh}", [tuple(int(v) for v in r) for r in rects], lit))
+        # T-352 (D-337): the view tile's own App reads `--keys=mpv` (main.rs App::new builds it from the
+        # config after `--keys`), so a right click on its video is the pause, never mpv's context menu
+        paused = resumed = menu = None
+        if up and len(rects) == 2:
+            r = rects[1]
+            ptr.move_to(x + r[0] + r[2] * 0.4, y + r[1] + r[3] * 0.4)
+            ptr.move_to(x + r[0] + r[2] * 0.5, y + r[1] + r[3] * 0.5)
+            if not has_focus(drv, w):
+                raise RuntimeError("blik is not focused - right click not sent")
+            ptr.click("right")
+            paused = wait_for(lambda: b2.get("pause") is True, 1.2)
+            menu = b2.get("user-data/mpv/context-menu/open")
+            ptr.click("right")
+            resumed = wait_for(lambda: b2.get("pause") is False, 1.2)
+        b2.close()
+        check("--keys=mpv: a right click on a view tile's video pauses it and resumes it, no mpv menu (T-352)",
+              bool(paused) and bool(resumed) and menu is not True,
+              (paused, resumed, menu, w.lines("blik: video mouse")[-2:]))
     finally:
         for p in reversed(procs):
             p.stop()
@@ -8071,7 +8090,7 @@ def main():
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesettings": lambda: tilesettings_part(rig, kb, ptr),
                  "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
-                 "viewtile": lambda: viewtile_part(rig, kb),
+                 "viewtile": lambda: viewtile_part(rig, kb, ptr),
                  "tilefs": lambda: tilefs_part(rig, kb),
                  "tileleave": lambda: tileleave_part(rig, kb, ptr),
                  "palette": lambda: palette_part(rig, kb),
