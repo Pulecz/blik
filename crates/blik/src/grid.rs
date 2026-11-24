@@ -273,6 +273,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let mut first_cell = egui::Pos2::ZERO;
     // the star plates drawn this frame (T-330), for the `--verbose` line
     let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
+    // the time group bars drawn this frame (T-328)
+    let mut breaks: Vec<usize> = Vec::new();
     #[cfg(feature = "video")]
     app.grid_shows.take(ctx);
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
@@ -361,6 +363,16 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 if let Some(plate) = draw_cell(painter, cell_at(idx), idx, cursor, icons, app) {
                     plates.push((idx, plate));
                 }
+                // T-328 (D-341 R5): a bar in the left margin of each time group's first cell
+                if idx > 0 && app.group_starts.binary_search(&idx).is_ok() {
+                    let r = cell_at(idx);
+                    let bar = egui::Rect::from_min_max(
+                        egui::pos2(r.min.x, r.min.y + INSET),
+                        egui::pos2(r.min.x + INSET * 0.5, r.max.y - INSET),
+                    );
+                    painter.rect_filled(bar, 1.0, color(app.palette.text));
+                    breaks.push(idx);
+                }
             }
         }
     });
@@ -370,6 +382,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         say_zoom(app, cell, tier, anchor, cols, t0);
         say_settled(app, cell, tier, on_screen.clone(), (first_cell, cols));
         say_stars(app, &plates, icons);
+        if breaks != app.grid_breaks_said {
+            let each: Vec<String> = breaks.iter().map(|i| (i + 1).to_string()).collect();
+            println!(
+                "blik: grid group bars on {} cells: {}",
+                breaks.len(),
+                each.join(" ")
+            );
+            app.grid_breaks_said = breaks;
+        }
     }
 
     // Apply the click after the paint pass (the closure only reads `app`). The state changed after this

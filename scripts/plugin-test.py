@@ -61,6 +61,10 @@ focus guard. Three windows:
   no EXIF whose file time falls between them: with `[plugins] assess = false` shift+o orders them by
   time (the PNG by its file time), the pass line counts 5 by EXIF and 1 by file time, shift+o again
   goes back to the folder's order; TB times the pass over bench/images/public-camera (a B-n).
+- TG (T-328, D-341 R5): seven JPEGs whose capture times make three groups at `group_gap_s = 3` (4, 2 and 1
+  pictures, two of them at one second): ctrl+right outside the time order says it needs it; in the
+  time order ctrl+right / ctrl+left land on each group's first picture, from inside a group too,
+  stop at both ends, and the grid draws its bars before cells 5 and 7.
 - BQ, BR (T-199, D-287): a photo-like frame (blurred grain, coloured blocks): `i` runs the
   brisque plugin, its line reads "BRISQUE N (0 best, 100 worst)"; with `[plugins] brisque = false`
   it does not run.
@@ -1211,7 +1215,79 @@ def time_cases(rig, kb, drv):
                      done or "")
         check(f"TB: the time pass over public-camera ({done})", m is not None and int(m.group(1)) >= 10, str(done))
 
+    # TG: in the time order g e f d | c b | a (e and f at one second keep their list order); d -> c is
+    # 6 s and b -> a 288 s, over the 3 s default, d's 3 s after e is not
+    groups = SCRATCH / "timegroups"
+    groups.mkdir(exist_ok=True)
+    for old in groups.iterdir():
+        old.unlink()
+    gtimes = {"a": "10:05:00", "b": "10:00:12", "c": "10:00:10", "d": "10:00:04", "e": "10:00:01",
+              "f": "10:00:01", "g": "10:00:00"}
+    for name, when in gtimes.items():
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = f"2026:05:03 {when}"  # DateTimeOriginal
+        Image.new("RGB", (320, 240), (90, 90, 90)).save(groups / f"{name}.jpg", exif=exif.tobytes())
+
+    def tg(b, sock):
+        def key(chord, line, timeout=5):
+            seen = len(b.out)
+            if focused_pid(drv) != b.proc.pid:
+                raise RuntimeError(f"blik is not focused - {chord} not sent")
+            kb.tap(chord)
+            return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(line)), None), timeout)
+
+        def pos():
+            return (ipc(sock, "get_property", "playlist-pos") or {}).get("data")
+
+        got = key("ctrl+Right", "blik: alert time groups")
+        check(f"TG: ctrl+right outside the time order says it needs it ({got})", got is not None, str(b.out[-3:]))
+        done = key("shift+o", "blik: time pass", 10)
+        got = names_of(sock)
+        want_g = ["g.jpg", "e.jpg", "f.jpg", "d.jpg", "c.jpg", "b.jpg", "a.jpg"]
+        check(f"TG: the time order ({got})", done is not None and got == want_g, f"want {want_g}")
+        steps = [(0, "ctrl+Right", "blik: group 2 of 3, 2 pictures, first at 5", 4),
+                 (None, "ctrl+Right", "blik: group 3 of 3, 1 picture, first at 7", 6),
+                 (None, "ctrl+Right", "blik: group jump: the last time group already", 6),
+                 (None, "ctrl+Left", "blik: group 2 of 3, 2 pictures, first at 5", 4),
+                 (2, "ctrl+Right", "blik: group 2 of 3, 2 pictures, first at 5", 4),
+                 (5, "ctrl+Left", "blik: group 1 of 3, 4 pictures, first at 1", 0),
+                 (None, "ctrl+Left", "blik: group jump: the first time group already", 0)]
+        for start, chord, line, at in steps:
+            if start is not None:
+                ipc(sock, "set_property", "playlist-pos", start)
+                if not pos_is(sock, start, 3):
+                    check(f"TG: at position {start} before {chord}", False, str(pos()))
+                    continue
+            got = key(chord, line)
+            where = pos()
+            check(f"TG: {chord} from {start if start is not None else 'there'} -> {line[6:]} (at {where})",
+                  got is not None and where == at, f"want {at}, {b.out[-2:]}")
+        got = key("Return", "blik: grid group bars on ")
+        check(f"TG: the grid says a bar before cells 5 and 7 ({got})",
+              got == "blik: grid group bars on 2 cells: 5 7", str(got))
+        # on screen: the bar is the theme's text colour in the cell's left margin (crates/blik/src/grid.rs,
+        # INSET / 2 wide), where a cell without one shows the grid's background
+        lay_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+        cell_re = re.compile(r"blik: grid settled, cell (\d+) px")
+        lay = wait_for(lambda: next((m.groups() for ln in b.out if (m := lay_re.match(ln))), None), 15)
+        cell = wait_for(lambda: next((int(m.group(1)) for ln in b.out if (m := cell_re.match(ln))), None), 15)
+        if not check(f"TG: the grid settled with its layout ({lay}, cell {cell})", bool(lay and cell)):
+            return
+        x0, y0, cols = (int(v) for v in lay)
+        shot = SCRATCH / "TG-shot.png"
+        subprocess.run(["grim", str(shot)], env=drv, check=True)
+        img = Image.open(shot).convert("RGB")
+        shot.unlink()
+
+        def margin(i):
+            r, g, bl = img.getpixel((x0 + (i % cols) * cell + 1, y0 + (i // cols) * cell + cell // 2))
+            return (r * 299 + g * 587 + bl * 114) // 1000
+        lit = {i + 1: margin(i) for i in range(7)}
+        check(f"TG: on screen the margins of cells 5 and 7 are lit, the others dark (luma {lit})",
+              all((v > 180) == (i in (5, 7)) for i, v in lit.items()), str(lit))
+
     run("TI", folder, ti)
+    run("TG", groups, tg)
     run("TB", ROOT / "bench" / "images" / "public-camera", tb)
 
 

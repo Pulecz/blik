@@ -3449,6 +3449,19 @@ sidecar T-096, the plugin pass D-253, organize D-074 / D-272).
   and the line says what was left out. The order re-sorts at most every 500 ms while the
   pass runs, the cursor staying on its picture. kamadak-exif reads a JPEG with no EXIF to
   its end, so such files cost their whole size on a slow mount.
+- Time groups (T-328, D-341 R5). BUILT 2026-11-24 (journal 0382). Only in the time order:
+  a gap of more than `[cull] group_gap_s` seconds (default 3, 0 .. 86400) between two
+  neighbours starts a group, so equal times never split one; the pictures without a time
+  are one group, last. ctrl+right / ctrl+left go to the first picture of the next /
+  previous group, from anywhere inside one; the plate says "group N of M, K pictures", or
+  "the last time group" at an end; outside the time order an amber line says it needs it.
+  The grid draws a bar in the left margin of each group's first cell, the theme's `text`
+  colour. On a video the two keys stay mpv's subtitle seek (`[keys.video]` binds neither).
+  The groups are counted again at each reorder (the pass's re-sorts, a filter, a Delete),
+  never per frame. blik-core `capture::group_starts` / `group_of` / `seconds`, unit-tested
+  on gaps, equal times, midnight, leap days and missing times. A file whose time came from
+  its modification time (a copy) can land in the wrong group; the time pass's plate counts
+  those.
 - Rename (D-281). F2 -> a worker plans (`organize::plan_with`, `[organize] rename_pattern`,
   the companion rule of the cull keys, `{genre}` with the genre plugin) -> the plate shows
   the count, the first old -> new name and the skipped counts -> Enter applies on a worker

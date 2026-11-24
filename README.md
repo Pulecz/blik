@@ -247,8 +247,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   marks, shift+m clears marks, alt+shift+m marks from the last marked picture to the shown
   one (shift+click in the grid), ctrl+shift+m inverts the marks; shift+o sorts the list
   sharpest first (measured once, in the background), again by colour, again by capture
-  time (EXIF, else the file's time), again back; alt+m marks every picture less sharp than
-  the shown one. ctrl+f filters the list (all, rated, labelled, no screenshots), alt+f
+  time (EXIF, else the file's time), again back; in the time order a pause of more than 3 s
+  starts a group (`[cull] group_gap_s`), ctrl+right / ctrl+left go to the next / previous
+  group's first picture and the grid marks each group's first cell with a bar; alt+m marks
+  every picture less sharp than the shown one. ctrl+f filters the list (all, rated, labelled, no screenshots), alt+f
   raises the rated filter's threshold a star at a time (1+ .. 5+); the grid shows a sidecar's
   rating as a star and its number in the cell's corner (`[grid] stars`).
   Companion files travel with an image (`shot.xmp`,

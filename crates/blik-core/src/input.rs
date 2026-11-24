@@ -194,6 +194,10 @@ pub enum Command {
     MarkInvert,
     /// T-164 (D-253): the list's order, then sharpest first (the folder pass measures it), then back.
     SortNext,
+    /// T-328 (D-341 R5): the first picture of the next time group (in shift+o's time order).
+    GroupNext,
+    /// T-328 (D-341 R5): the first picture of the previous time group.
+    GroupPrev,
     /// T-164 (D-253): mark every picture less sharp than the shown one (after the pass).
     MarkBelow,
     /// T-101 (D-271): mark every picture of a near-duplicate group but its sharpest (the pass first).
@@ -461,6 +465,8 @@ impl Command {
             Command::MarkRange => "mark_range",
             Command::MarkInvert => "mark_invert",
             Command::SortNext => "sort_next",
+            Command::GroupNext => "group_next",
+            Command::GroupPrev => "group_prev",
             Command::MarkBelow => "mark_below",
             Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
             Command::FilterNext => "filter_next",
@@ -520,7 +526,7 @@ impl Command {
         match self {
             Next | Prev | First | Last | ScrollPageDown | ScrollPageUp | ScrollTop
             | ScrollBottom | GridUp | GridDown | GridPageUp | GridPageDown | PanLeft | PanRight
-            | PanUp | PanDown => "navigate",
+            | PanUp | PanDown | GroupNext | GroupPrev => "navigate",
             ZoomIn | ZoomOut | GridLarger | GridSmaller | Fit | ScaleFit | ScaleFill
             | ScaleActual | ScaleWidth | ScaleHeight | ScaleCycleNext | ScaleCyclePrev
             | RotateCW | RotateCCW | TogglePlay | FramePrev | FrameNext | ToggleInfo
@@ -627,6 +633,8 @@ impl Command {
             SpreadShift => "shift the spreads' pairing",
             ReadingOrder => "right to left / left to right",
             SortNext => "order: list, sharpest, colour, time",
+            GroupNext => "next time group (in the time order)",
+            GroupPrev => "previous time group",
             FilterNext => "filter: all, rated, labelled, no screenshots",
             FilterStars => "filter: one more star, 1+ .. 5+",
             CompareToggle => "compare on / off",
@@ -881,6 +889,8 @@ impl FromStr for Command {
             "mark_range" => Command::MarkRange,
             "mark_invert" => Command::MarkInvert,
             "sort_next" => Command::SortNext,
+            "group_next" => Command::GroupNext,
+            "group_prev" => Command::GroupPrev,
             "mark_below" => Command::MarkBelow,
             "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
             "filter_next" => Command::FilterNext,
@@ -1537,6 +1547,9 @@ impl Keymap {
             (cs(Char('m')), MarkInvert),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
+            // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
+            (c(Right), GroupNext),
+            (c(Left), GroupPrev),
             (a(Char('m')), MarkBelow),
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
@@ -1659,6 +1672,9 @@ impl Keymap {
             (cs(Char('m')), MarkInvert),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
+            // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
+            (c(Right), GroupNext),
+            (c(Left), GroupPrev),
             (a(Char('m')), MarkBelow),
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
@@ -2663,6 +2679,8 @@ mod tests {
             Command::LutNext,
             Command::PeakingToggle,
             Command::SortNext,
+            Command::GroupNext,
+            Command::GroupPrev,
             Command::MarkBelow,
             Command::MarkDupesKeepSharpest,
             Command::FilterNext,
@@ -3128,6 +3146,24 @@ mod tests {
     }
 
     #[test]
+    fn group_keys_on_pictures_and_in_the_grid_never_on_a_video() {
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        for profile in [None, Some(KeyProfile::Mpv)] {
+            let mut km = Keymap::defaults();
+            if let Some(p) = profile {
+                assert_eq!(km.apply_profile(p), Vec::<String>::new());
+            }
+            for mode in [Mode::Viewer, Mode::Grid] {
+                assert_eq!(km.lookup(mode, &ch("ctrl+right")), Some(Command::GroupNext));
+                assert_eq!(km.lookup(mode, &ch("ctrl+left")), Some(Command::GroupPrev));
+            }
+            // on a video they stay mpv's subtitle seek (D-341 R5)
+            assert!(!km.video_takes(&ch("ctrl+right"), false));
+            assert!(!km.video_takes(&ch("ctrl+left"), false));
+        }
+    }
+
+    #[test]
     fn mpv_profile_binds_mpv_keys_and_keeps_the_rest() {
         let ch = |s: &str| s.parse::<KeyChord>().unwrap();
         let mut km = Keymap::defaults();
@@ -3172,6 +3208,9 @@ mod tests {
         assert_eq!(v("o"), Some(Command::OpenWithMenu));
         // T-164 (D-253): untouched by the mpv profile
         assert_eq!(v("shift+o"), Some(Command::SortNext));
+        // T-328 (D-341 R5): free on pictures in both key sets
+        assert_eq!(v("ctrl+right"), Some(Command::GroupNext));
+        assert_eq!(v("ctrl+left"), Some(Command::GroupPrev));
         assert_eq!(v("alt+m"), Some(Command::MarkBelow));
         assert_eq!(v("alt+d"), Some(Command::MarkDupesKeepSharpest));
         assert_eq!(v("u"), Some(Command::Undo));

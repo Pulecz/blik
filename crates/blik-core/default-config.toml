@@ -38,6 +38,7 @@
 #   mark_range mark_invert |
 #   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
 #   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
+#   group_next group_prev (in the time order: the next / previous time group's first picture) |
 #   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
@@ -177,6 +178,9 @@ m = "mark_toggle"
 # once); mark every picture less sharp than the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
+# T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+"ctrl+right" = "group_next"
+"ctrl+left" = "group_prev"
 # T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
 "alt+d" = "mark_dupes_keep_sharpest"
 # T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
@@ -336,6 +340,9 @@ m = "mark_toggle"
 # once); mark every picture less sharp than the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
+# T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+"ctrl+right" = "group_next"
+"ctrl+left" = "group_prev"
 # T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
 "alt+d" = "mark_dupes_keep_sharpest"
 # T-106: the selected picture's info panel, short -> full -> off
@@ -645,10 +652,15 @@ q = "quit"
 #   its own sidecars travel with it.
 # `companion_exts`: which extensions count. The default list is below; replace it to add your own
 #   sidecar types (an image type in the list is ignored with a warning).
+# `group_gap_s` (default 3, 0 .. 86400): in shift+o's time order ("order: by time"), a pause of more
+#   than this many seconds between two pictures starts a new group; ctrl+right / ctrl+left go to the
+#   next / previous group's first picture and the grid draws a bar before each group. Equal times never
+#   split; pictures without a time are one group, last.
 # [cull]
 # arm_on_start = false
 # companions = true
 # companion_exts = ["xmp", "txt", "json", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw"]
+# group_gap_s = 3
 
 # Folder tree panel (`t`). The defaults apply with this section absent.
 #   counts: show the number of images in each visible folder (counted in the background, one folder at a

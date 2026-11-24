@@ -253,6 +253,8 @@ pub const DEFAULT_TREE_RECENT: usize = 20;
 pub const DEFAULT_OPEN_FOLDER_LIMIT: usize = 20_000;
 /// `[session] remember` default (T-012, D-088): folders whose last file is kept.
 pub const DEFAULT_SESSION_REMEMBER: usize = 50;
+/// `[cull] group_gap_s` default (T-328, D-341 R5): 3 s; a slow burst at one frame in 3 s stays one group.
+pub const DEFAULT_GROUP_GAP_S: u32 = 3;
 const SESSION_REMEMBER_RANGE: std::ops::RangeInclusive<i64> = 1..=1000;
 const TREE_RECENT_RANGE: std::ops::RangeInclusive<i64> = 0..=100;
 /// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
@@ -580,6 +582,9 @@ pub struct LoadedConfig {
     /// image on move / copy / trash / undo: `[cull] companions` (default true; false = none) and
     /// `[cull] companion_exts` (default the built-in list, D-056).
     pub cull_companions: crate::fileops::CompanionRule,
+    /// `[cull] group_gap_s` (default 3; T-328, D-341 R5): in shift+o's time order, a gap of more than
+    /// this many seconds between two pictures starts a new group for ctrl+right / ctrl+left.
+    pub cull_group_gap_s: u32,
     /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
     pub sort: SortKey,
     pub sort_reverse: bool,
@@ -789,6 +794,7 @@ impl LoadedConfig {
             perf_thumb_cache: false,
             cull_arm_on_start: false,
             cull_companions: crate::fileops::CompanionRule::builtin(),
+            cull_group_gap_s: DEFAULT_GROUP_GAP_S,
             sort: SortKey::Natural,
             sort_reverse: false,
             view_recursive: false,
@@ -1021,7 +1027,15 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "remember",
         ],
     ),
-    ("cull", &["arm_on_start", "companions", "companion_exts"]),
+    (
+        "cull",
+        &[
+            "arm_on_start",
+            "companions",
+            "companion_exts",
+            "group_gap_s",
+        ],
+    ),
     (
         "perf",
         &[
@@ -1167,6 +1181,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     } else {
         crate::fileops::CompanionRule::none()
     };
+    // a day at most: a longer pause is another day's shooting, which a folder already splits
+    cfg.cull_group_gap_s = section_integer(
+        &table,
+        "cull",
+        "group_gap_s",
+        &(0..=86_400),
+        DEFAULT_GROUP_GAP_S as usize,
+        label,
+        w,
+    ) as u32;
     let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
     cfg.sort = sort;
     cfg.sort_reverse = sort_reverse;
@@ -2868,6 +2892,15 @@ mod tests {
             cfg.cull_companions,
             crate::fileops::CompanionRule::builtin()
         );
+        assert_eq!(cfg.cull_group_gap_s, DEFAULT_GROUP_GAP_S);
+        // T-328: 0 .. a day; past that it warns and keeps 3
+        assert_eq!(
+            parse("[cull]\ngroup_gap_s = 10\n", "t").cull_group_gap_s,
+            10
+        );
+        let long = parse("[cull]\ngroup_gap_s = 86401\n", "t");
+        assert_eq!(long.cull_group_gap_s, DEFAULT_GROUP_GAP_S);
+        assert_eq!(long.warnings.len(), 1, "{:?}", long.warnings);
         assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
         assert!(!cfg.view_recursive);
         assert!(parse("[view]\nrecursive = true\n", "t").view_recursive);

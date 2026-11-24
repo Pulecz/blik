@@ -557,6 +557,12 @@ struct App {
     sort_by: SortBy,
     /// T-327: this list's capture times by path (`None`: neither EXIF nor a file time could be read).
     cap_times: HashMap<PathBuf, Option<blik_core::organize::CaptureDate>>,
+    /// T-328 (D-341 R5): `[cull] group_gap_s`, and the list's time groups (the first index of each)
+    /// while shift+o's time order is on, empty otherwise; set again at each reorder.
+    group_gap_s: u32,
+    group_starts: Vec<usize>,
+    /// The group breaks the grid last said under `--verbose`, for the suite.
+    grid_breaks_said: Vec<usize>,
     /// The time pass over this list, until it ends or the list is replaced; its counts after.
     cap_pass: Option<TimeRun>,
     /// The finished pass's line for the plate: how many times came from the file's time.
@@ -1228,6 +1234,7 @@ impl App {
         let thumb_cache = loaded.perf_thumb_cache;
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
+        let group_gap_s = loaded.cull_group_gap_s;
         let companions = loaded.cull_companions;
         let rename_pattern = loaded.organize_rename_pattern.clone();
         let genre_on = cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre;
@@ -1426,6 +1433,9 @@ impl App {
             grid_stars_said: Vec::new(),
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
+            group_gap_s,
+            group_starts: Vec::new(),
+            grid_breaks_said: Vec::new(),
             cap_pass: None,
             cap_note: None,
             rename: None,
@@ -2257,9 +2267,10 @@ impl App {
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
         self.sort_by = SortBy::Sharp;
-        // T-327: the capture times belong to the list too
+        // T-327: the capture times belong to the list too, and T-328's groups with them
         self.cap_pass = None;
         self.cap_times.clear();
+        self.group_starts.clear();
         self.cap_note = None;
         // T-200: a new list starts unfiltered; the hidden items named the old one
         self.list_filter = list_filter::FilterRun::default();
@@ -4438,6 +4449,64 @@ impl App {
         }
     }
 
+    /// T-328 (D-341 R5): the shown list's time groups, only in shift+o's time order (the list is then
+    /// oldest first, so a gap is a pause in shooting); none in any other order.
+    fn refresh_groups(&mut self) {
+        self.group_starts.clear();
+        if self.sharp_base.is_none() || self.sort_by != SortBy::Time {
+            return;
+        }
+        let times: Vec<Option<blik_core::organize::CaptureDate>> = self
+            .playlist
+            .items()
+            .iter()
+            .map(|it| {
+                it.source
+                    .path()
+                    .and_then(|p| self.cap_times.get(p).copied().flatten())
+            })
+            .collect();
+        self.group_starts = blik_core::capture::group_starts(&times, self.group_gap_s);
+    }
+
+    /// ctrl+right / ctrl+left (T-328, D-341 R5): the first picture of the next / previous time group;
+    /// the plate names the group the cursor lands in.
+    fn group_jump(&mut self, forward: bool) {
+        let len = self.playlist.len();
+        let cursor = self.playlist.cursor();
+        let Some((g, _, _)) = blik_core::capture::group_of(&self.group_starts, len, cursor) else {
+            self.alert("time groups: in the time order only (shift+o until \"order: by time\")");
+            return;
+        };
+        let target = if forward {
+            self.group_starts.get(g + 1).copied()
+        } else {
+            g.checked_sub(1).map(|k| self.group_starts[k])
+        };
+        let Some(target) = target else {
+            let end = if forward { "the last" } else { "the first" };
+            self.status = Some(format!("{end} time group"));
+            if self.verbose {
+                println!("blik: group jump: {end} time group already");
+            }
+            return;
+        };
+        self.go(target);
+        let at = self.playlist.cursor();
+        if let Some((g, first, size)) = blik_core::capture::group_of(&self.group_starts, len, at) {
+            let of = self.group_starts.len();
+            let pictures = if size == 1 { "picture" } else { "pictures" };
+            self.status = Some(format!("group {} of {of}, {size} {pictures}", g + 1));
+            if self.verbose {
+                println!(
+                    "blik: group {} of {of}, {size} {pictures}, first at {}",
+                    g + 1,
+                    first + 1
+                );
+            }
+        }
+    }
+
     /// The capture-time pass over the whole list, the pictures a filter hides included (T-327).
     fn start_time_pass(&mut self, ctx: &egui::Context) -> std::io::Result<()> {
         let mut paths: Vec<PathBuf> = self
@@ -4627,6 +4696,7 @@ impl App {
     /// The list's order changed under the cursor (which stays on its picture): the prefetch window
     /// follows, the grid scrolls to the cursor.
     fn after_reorder(&mut self) {
+        self.refresh_groups();
         self.sharp_len = self.playlist.len();
         self.grid_scroll_to_cursor = true;
         self.refocus();
@@ -5438,6 +5508,8 @@ impl App {
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
             Command::FilterNext => self.filter_next(ctx),
             Command::FilterStars => self.filter_stars(ctx),
+            Command::GroupNext => self.group_jump(true),
+            Command::GroupPrev => self.group_jump(false),
             Command::RenameMarked => self.rename_marked(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
