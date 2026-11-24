@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/blik-core", "crates/blik"]
+members = ["crates/blik-core", "crates/blik", "crates/blik-jxl-abi", "crates/blik-jxl"]
 
 # blik (GUI front-end) landed with the v0.1 walking skeleton (DESIGN.md D-005 -> egui). The CLI and TUI
 # front-ends come later (O-2 / D-006). Spikes under spikes/ are intentionally NOT workspace members - each

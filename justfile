@@ -25,7 +25,9 @@ check:
 
 # run the workspace tests (with the heif + libwebp + wasm features the package ships)
 # BLIK_TEST_SETS=1: the RAW test reads bench/local/public-raw and fails when it is missing (D-327; `just test-sets`)
+# the JPEG XL module first (T-347, D-338): blik-core's tests open target/debug/libblik_jxl.so
 test:
+    cargo build -p blik-jxl
     BLIK_TEST_SETS=1 cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
 
 # T-325 (D-327): the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (from the NAS or raw.pixls.us,
@@ -37,7 +39,9 @@ test-sets:
 # the tests as the package build runs them: release mode, then on a pty. Not in the release flow since
 # D-258 (makepkg's check() is the package's gate); for a hunt after a check() failure.
 test-package:
+    cargo build --release -p blik-jxl
     cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
+    cargo build -p blik-jxl
     script -qec 'cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm' /dev/null
 
 # T-085 / T-115: the strip view's keys and tiles, headless (BLIK= another blik; needs bench-build and
@@ -168,10 +172,12 @@ uninstall:
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
 bench-build:
     cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics
+    cargo build --release -p blik-jxl
 
 # bench_kit's C-11 build (D-176): bench-build plus the bench-only knobs, into target/bench-knobs/
 bench-build-knobs:
     CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics,bench-knobs
+    CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik-jxl
 
 # decode every bench image set headless with target/release/blik (T-022; no window, read-only)
 bench-decode:

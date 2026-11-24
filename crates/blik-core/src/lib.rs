@@ -37,6 +37,8 @@ pub mod ipc;
 pub(crate) mod jpeg_meta;
 pub mod jpeg_thumb;
 pub mod jpeg_turn;
+#[cfg(feature = "jxl")]
+pub mod jxl;
 pub mod lut;
 pub mod open_with;
 pub mod organize;

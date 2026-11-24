@@ -120,6 +120,10 @@ class Run:
                 raise RuntimeError("blik is not focused - the click not sent")
             if shift:
                 with self.kb.held("shift"):
+                    # two Wayland clients: click once blik drew after the shift press (chrome-test's note)
+                    n2 = len(self.b.out)
+                    if not ct.suite_waits.frames_after(self.b, n2, 1, 2):
+                        print("  note: no frame after the shift press")
                     pointer.click()
             else:
                 pointer.click()

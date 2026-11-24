@@ -134,7 +134,12 @@ next-image) - no sugar, raw CSV + charts in bench/.
   the IPC socket (`ipc`), http:// pictures (`http`) and the toolbar's icons (`chrome-icons`,
   the Phosphor font; words without it);
   `--no-default-features` is the minimal pure-Rust build. `blik --version` names the
-  features a build has. Plugins that act on their own switch off in the config: `[plugins]
+  features a build has. JPEG XL goes through blik's own module `libblik_jxl.so` (in
+  /usr/lib/blik, or beside a dev build's binary; `cargo build --release -p blik-jxl` builds
+  it), opened at the first JPEG XL, so blik itself links no libjxl: when a libjxl upgrade
+  moves its library, JPEG XL pictures say "JPEG XL paused: ... (a blik rebuild brings it
+  back)" and `--version` adds `jxl-paused`, while everything else runs. Plugins that act on
+  their own switch off in the config: `[plugins]
   http = false`, `[plugins] ipc = false`; `[ipc] server = "auto"` opens a control socket on
   every start (`$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`).
 

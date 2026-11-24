@@ -9770,6 +9770,18 @@ impl MpvFlags {
 }
 
 /// The optional features this build has (D-128, T-066), for `--version`: a bug report names its build.
+/// T-347 (D-338): JPEG XL's module or its libjxl cannot be opened (`--version`'s `jxl-paused`).
+fn jxl_paused() -> bool {
+    #[cfg(feature = "jxl")]
+    {
+        blik_core::jxl::status().is_err()
+    }
+    #[cfg(not(feature = "jxl"))]
+    {
+        false
+    }
+}
+
 fn features_line() -> String {
     let all = [
         ("turbo", cfg!(feature = "turbo")),
@@ -9778,6 +9790,9 @@ fn features_line() -> String {
         ("libwebp", cfg!(feature = "libwebp")),
         ("png-squeeze", cfg!(feature = "png-squeeze")),
         ("jxl", cfg!(feature = "jxl")),
+        // T-347 (D-338): JPEG XL's module or its libjxl is missing (the module opened here, ~0.9 ms,
+        // spike S35); a controller reads that JPEG XL pictures will show the paused line
+        ("jxl-paused", jxl_paused()),
         ("ipc", cfg!(feature = "ipc")),
         ("http", cfg!(feature = "http")),
         ("chrome-icons", cfg!(feature = "chrome-icons")),

@@ -85,6 +85,10 @@ build() {
 	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/"
 	cargo build --frozen --release --package blik --no-default-features \
 		--features "${_features[*]}"
+	# JPEG XL's module, opened at the first JPEG XL (T-347, D-338): blik itself links no libjxl
+	if [[ " ${_features[*]} " == *" jxl "* ]]; then
+		cargo build --frozen --release --package blik-jxl
+	fi
 }
 
 check() {
@@ -102,6 +106,10 @@ check() {
 		feats=$(printf 'blik/%s,' "${_features[@]}")
 		feats=${feats%,}
 	fi
+	# the JPEG XL module blik-core's tests open from target/debug (T-347)
+	if [[ " ${_features[*]} " == *" jxl "* ]]; then
+		cargo build --frozen --package blik-jxl --config 'profile.dev.package."*".opt-level=0'
+	fi
 	cargo test --frozen --workspace --no-default-features --features "$feats" \
 		--config 'profile.dev.package."*".opt-level=0'
 }
@@ -109,6 +117,9 @@ check() {
 package() {
 	cd "$pkgname-$pkgver"
 	install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+	if [[ " ${_features[*]} " == *" jxl "* ]]; then
+		install -Dm755 target/release/libblik_jxl.so "$pkgdir/usr/lib/$pkgname/libblik_jxl.so"
+	fi
 	install -Dm644 crates/blik-core/default-config.toml \
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"

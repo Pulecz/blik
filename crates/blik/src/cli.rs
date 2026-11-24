@@ -444,6 +444,14 @@ pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
             return 2;
         }
     };
+    // the decoder (JPEG XL's module and its libjxl, T-347, DESIGN 37) and `cjxl` before any file is
+    // touched; their absence is the system's, so exit 1 and no usage text
+    if let Op::Recompress { restore } = job.op {
+        if let Err(e) = blik_core::recompress::ready(restore) {
+            eprintln!("blik {sub}: {e}");
+            return 1;
+        }
+    }
     let items = match batch::plan(&job) {
         Ok(items) => items,
         Err(e) => {
@@ -595,10 +603,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
                 "orient" => Op::Orient {
                     lossy_quality: allow_lossy.then_some(loaded.edit_jpeg_fallback_quality),
                 },
-                "recompress" => {
-                    blik_core::recompress::ready(restore)?;
-                    Op::Recompress { restore }
-                }
+                // `ready` runs in `run`: a missing library or tool is no usage error (exit 1, T-347)
+                "recompress" => Op::Recompress { restore },
                 _ => Op::Optimize { progressive, level },
             }
         }

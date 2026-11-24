@@ -20,7 +20,10 @@ plant = []
 libfuzzer-sys = "0.4"
 # The decoders the package ships (heif, libwebp, comics) and the parsers; no http (no fetch is
 # fuzzed, only the URL text) and no encoders.
-blik-core = { path = "../crates/blik-core", default-features = false, features = ["turbo", "jxl", "ipc", "heif", "libwebp", "comics"] }
+blik-core = { path = "../crates/blik-core", default-features = false, features = ["turbo", "ipc", "heif", "libwebp", "comics"] }
+# JPEG XL: the module's decode as a library (T-347): blik-core's `jxl` opens libblik_jxl.so, which a
+# fuzz binary has none of
+blik-jxl = { path = "../crates/blik-jxl" }
 
 # Out of blik's workspace: its lints and lock are the app's, this lock is the fuzz build's.
 [workspace]

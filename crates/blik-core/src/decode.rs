@@ -663,96 +663,24 @@ mod heif {
     }
 }
 
-/// JPEG XL backend through the system libjxl (T-105, D-168; T-040 had jxl-oxide), behind the `jxl`
-/// feature. The last frame of the file (as jpegxl-rs's `decode_with` returned it), upright (libjxl
-/// applies the header's orientation), RGBA at 8 bits per channel, in the file's own colour space (the viewer brings it to sRGB
-/// from `profile`, T-052). libjxl's resizable runner picks a
-/// thread count per picture (swayimg's way, spike S20). Driven event by event (T-149, D-206): blik's
-/// ceiling is checked at the basic info, before any pixel buffer exists, and libjxl writes into the
-/// buffer blik keeps, so a picture costs its RGBA size once.
+/// JPEG XL backend (T-105, D-168; T-040 had jxl-oxide), behind the `jxl` feature: the system libjxl
+/// inside the module libblik_jxl.so, opened at the first JPEG XL (T-347, D-338, `crate::jxl`). The last
+/// frame of the file, upright (libjxl applies the header's orientation), RGBA at 8 bits per channel,
+/// in the file's own colour space (the viewer brings it to sRGB from `profile`, T-052). blik's ceiling
+/// is checked when the size is known, before any pixel buffer exists, and libjxl writes into the buffer
+/// blik keeps, so a picture costs its RGBA size once (T-149, D-206).
 #[cfg(feature = "jxl")]
 mod jxl {
     use super::{DecodeError, DecodedImage};
-    use jpegxl_rs::decode::{Event, Events, PixelFormat};
-    use jpegxl_rs::{decoder_builder, ResizableRunner};
-    use jpegxl_sys::common::types::JxlDataType;
 
     /// The ICC profile of the pixel data libjxl returns (T-052): sRGB for most files, the original
     /// profile for one encoded in another space.
     pub fn profile(bytes: &[u8]) -> Option<crate::colour::Profile> {
-        use jpegxl_rs::decode::ColorProfileTarget;
-        let mut decoder = decoder_builder().build().ok()?;
-        let mut session = decoder.session(Events::COLOR_ENCODING).ok()?;
-        let mut input = bytes;
-        loop {
-            match session.process(&mut input).ok()? {
-                Event::ColorEncoding => {
-                    return session
-                        .icc_profile(ColorProfileTarget::Data)
-                        .ok()
-                        .filter(|icc| !icc.is_empty())
-                        .map(crate::colour::Profile::Icc);
-                }
-                Event::NeedMoreInput | Event::Success => return None,
-                _ => {}
-            }
-        }
+        crate::jxl::profile(bytes).map(crate::colour::Profile::Icc)
     }
 
     pub fn decode_jxl(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
-        let err = |e: &dyn std::fmt::Display| DecodeError::Format(format!("jxl: {e}"));
-        if !jpegxl_rs::utils::check_valid_signature(bytes).unwrap_or(false) {
-            return Err(err(&"not a JPEG XL file"));
-        }
-        let runner = ResizableRunner::new(None)
-            .ok_or_else(|| DecodeError::Format("jxl: libjxl's thread runner failed".into()))?;
-        let mut decoder = decoder_builder()
-            .parallel_runner(&runner)
-            .build()
-            .map_err(|e| err(&e))?;
-        let mut session = decoder.session(Events::FULL_IMAGE).map_err(|e| err(&e))?;
-        let rgba8 = PixelFormat {
-            num_channels: 4,
-            ..Default::default()
-        };
-        let (mut size, mut rgba) = (None, None);
-        let mut input = bytes;
-        loop {
-            match session.process(&mut input).map_err(|e| err(&e))? {
-                Event::BasicInfo(info) => {
-                    // libjxl reports the size before orientation; 5-8 (transpose, rotate 90) swap it.
-                    let (w, h) = if info.orientation as u32 >= 5 {
-                        (info.ysize, info.xsize)
-                    } else {
-                        (info.xsize, info.ysize)
-                    };
-                    super::check_size(w, h, max_mb)?;
-                    size = Some((w, h));
-                }
-                Event::NeedImageOutBuffer => session
-                    .alloc_image_buffer(rgba8, Some(JxlDataType::Uint8))
-                    .map_err(|e| err(&e))?,
-                // the frame's own buffer, moved out: no copy
-                Event::FullImage(Some(image)) => rgba = Some(image.data),
-                Event::NeedMoreInput => return Err(err(&"the file ends early")),
-                Event::Success => break,
-                _ => {}
-            }
-        }
-        let ((width, height), rgba) = size
-            .zip(rgba)
-            .ok_or_else(|| err(&"no picture in the file"))?;
-        if rgba.len() != width as usize * height as usize * 4 {
-            return Err(DecodeError::Format(format!(
-                "jxl: {} bytes for {width}x{height}",
-                rgba.len()
-            )));
-        }
-        Ok(DecodedImage {
-            width,
-            height,
-            rgba,
-        })
+        crate::jxl::decode(bytes, max_mb)
     }
 }
 

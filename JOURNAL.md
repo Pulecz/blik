@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0381 | 2026-11-24 | JPEG XL from a module opened at the first JPEG XL; blik links no libjxl (T-347, D-342) | (this) | D-338, D-342 |
 | 0380 | 2026-11-24 | The owner test's routes replayed by a kept script; it found `+` unbound on a US layout (T-357) | (this) | D-096, D-297 |
 | 0379 | 2026-11-24 | The shipped satty and swappy examples edit a copy (`copy = true`), checked with a stand-in editor (T-335) | (this) | D-089, D-341 |
 | 0378 | 2026-11-24 | Each picture's zoom, pan and view rotation kept for the session, `[view] remember = "session"` (T-333) | (this) | D-341 |

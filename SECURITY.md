@@ -37,7 +37,10 @@ section 34.
 - No sandbox. The system C decoders (libjpeg-turbo, libwebp, libheif, libjxl, libarchive)
   and, in a `video` build, libmpv and FFmpeg run inside blik's process with the user's
   rights. A memory bug in one of them is a bug in blik. blik relies on the distribution's
-  updates for them.
+  updates for them. libjxl sits in blik's own module libblik_jxl.so, opened at the first
+  JPEG XL (T-347): from /usr/lib/blik for the package's /usr/bin/blik, from the binary's own
+  folder for any other copy, so a copy of blik in a folder others can write takes their
+  module too, as it would take their binary.
 - The fuzzing reaches those C libraries through blik's wrappers, but the system copies carry
   no coverage instrumentation, so the fuzzer is blind inside them. Their own projects'
   fuzzing is what covers their internals.

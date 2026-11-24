@@ -24,7 +24,8 @@ way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target a
 view per picture (T-333): `[view] remember = "session"` draws a zoomed picture at its zoom again after
 next and back, off by default, a file rewritten meanwhile fitted; `[open_with]` with `copy = true`
 (T-335): e makes `1 (edit).png`, lists it after its original, shows it, and shows a stand-in editor's
-save. Prints PASS
+save; JPEG XL's module (T-347): blik links no libjxl, a JPEG XL shows through the module, and with
+libjxl hidden `--version` says jxl-paused, `recompress` and the viewer name the library. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -574,6 +575,7 @@ def run(rig, kb):
         lay = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := layout_re.match(line))), None), 15)
         cell = next((int(m.group(1)) for line in b.out[n0:] if (m := settled_re.match(line))), None)
         ok = bool(lay and cell) and at(0) and said("m", "blik: marked 1")
+        shifted = None
         if ok:
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
             x0, y0, cols = (int(v) for v in lay)
@@ -588,11 +590,15 @@ def run(rig, kb):
                 if not focus():
                     raise RuntimeError("blik is not focused - the shift+click not sent")
                 with kb.held("shift"):
+                    # the kit's keyboard and pointer are two Wayland clients, so sway can take the click
+                    # first (1 FAIL in 6 runs, 2026-11-24): click once blik drew after the shift press
+                    n2 = len(b.out)
+                    shifted = frames_after(b, n2, 1, 2)
                     pointer.click()
-                ok = wait_for(lambda: "blik: marked 3 (range +2)" in b.out[n1:], 5)
+                ok = shifted and wait_for(lambda: "blik: marked 3 (range +2)" in b.out[n1:], 5)
             finally:
                 pointer.close()
-        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} {b.out[-3:]}")
+        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {b.out[-3:]}")
         key("1", focus)
         moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)
         check("1 then moves a, b and c; d and e stay", bool(moved), f"{names(marks)} {names(target)}")
@@ -714,6 +720,66 @@ def run(rig, kb):
                 pass
             stop(b, started)
         rig.scratch_rmtree(ow)
+
+        # ---- T-347 (D-338, DESIGN 37): JPEG XL through libblik_jxl.so. blik links no libjxl, the module
+        # does; with libjxl hidden (a copy of blik beside a copy of the module that needs libjxl.so.0.99,
+        # the 2026-11-20 case), --version says jxl-paused, recompress refuses naming the library, and the
+        # viewer starts and names it for the picture ----
+        jx = SCRATCH / "rig" / "jxlmod"
+        if jx.exists():
+            rig.scratch_rmtree(jx)
+        (jx / "pics").mkdir(parents=True)
+
+        def needed(f):
+            out = subprocess.run(["readelf", "-d", str(f)], capture_output=True, text=True).stdout
+            return re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", out)
+        linked = needed(BLIK)
+        check(f"blik links no libjxl ({len(linked)} libraries linked)",
+              bool(linked) and not any(n.startswith("libjxl") for n in linked), str(linked))
+        module = (Path("/usr/lib/blik") if str(BLIK) == "/usr/bin/blik" else BLIK.parent) / "libblik_jxl.so"
+        mod_needed = needed(module) if module.exists() else []
+        jxl_libs = [n for n in mod_needed if n.startswith("libjxl")]
+        check(f"the module links libjxl ({jxl_libs})", any(n.startswith("libjxl.so") for n in jxl_libs), str(module))
+        ver = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, timeout=30).stdout
+        check("blik --version: jxl, not jxl-paused", " jxl " in f"{ver.strip()} " and "jxl-paused" not in ver, ver)
+        pic = jx / "pics" / "a.jxl"
+        pic.write_bytes((ROOT / "crates" / "blik-core" / "testdata" / "jxl-lossless.jxl").read_bytes())
+        b = start(env, "--config", config("jxlmod", '[ui]\nchrome = "minimal"\n'), str(pic))
+        shown = wait_for(lambda: next((ln for ln in b.out if ln.startswith("blik: showing ") and " 32x24 " in ln),
+                                      None), 15)
+        check("a JPEG XL is shown through the module (32x24)", bool(shown), str(b.err[-3:]))
+        stop(b, started)
+        hidden = jx / "bin"
+        hidden.mkdir()
+        copy = hidden / "blik"
+        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o755)  # executable at creation: no chmod
+        with os.fdopen(fd, "wb") as f:
+            f.write(BLIK.read_bytes())
+        swap = []
+        for n in jxl_libs:
+            swap += ["--replace-needed", n, re.sub(r"\.so\..*$", ".so.0.99", n)]
+        made = subprocess.run(["patchelf", *swap, "--output", str(hidden / "libblik_jxl.so"), str(module)],
+                              capture_output=True, text=True, timeout=60)
+        ver = subprocess.run([str(copy), "--version"], capture_output=True, text=True, timeout=30).stdout
+        check("libjxl hidden: --version says jxl-paused", made.returncode == 0 and "jxl-paused" in ver,
+              f"{made.stderr[-200:]} {ver}")
+        rc = subprocess.run([str(copy), "recompress", "--restore", "-o", str(jx / "out"), str(pic)],
+                            capture_output=True, text=True, timeout=30)
+        check("libjxl hidden: recompress --restore exits 1 naming libjxl.so.0.99",
+              rc.returncode == 1 and "JPEG XL paused: libjxl.so.0.99" in rc.stderr, f"{rc.returncode} {rc.stderr[-300:]}")
+        old = ct.BLIK
+        ct.BLIK = copy  # ct.Blik starts ct.BLIK
+        try:
+            b = start(env, "--config", config("jxlmod-hidden", '[ui]\nchrome = "minimal"\n'), str(pic))
+        finally:
+            ct.BLIK = old
+        said = wait_for(lambda: next((ln for ln in b.err if ln.startswith("blik: cannot decode ")
+                                      and "JPEG XL paused: libjxl.so.0.99" in ln), None), 15)
+        up = b.proc.poll() is None and bool(wait_for(lambda: any(ln.startswith("blik: frame ") for ln in b.out), 10))
+        check("libjxl hidden: the viewer starts and names libjxl.so.0.99 for the picture", bool(said) and up,
+              f"{b.err[-3:]} exit {b.proc.poll()}")
+        stop(b, started)
+        rig.scratch_rmtree(jx)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"

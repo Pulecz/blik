@@ -1,0 +1,10 @@
+[package]
+name = "blik-jxl-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The C ABI between blik and its JPEG XL module libblik_jxl.so (T-347, D-338, DESIGN 37): repr(C) types, no dependencies."
+
+[lints]
+workspace = true

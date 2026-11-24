@@ -20,6 +20,9 @@ pub fn ready(restore: bool) -> Result<(), String> {
     if !cfg!(feature = "jxl") {
         return Err("JPEG XL support not compiled in (rebuild with --features jxl)".into());
     }
+    // the module and its libjxl (T-347, D-338): a missing one refuses before any file is touched
+    #[cfg(feature = "jxl")]
+    crate::jxl::status()?;
     if restore {
         Ok(())
     } else {
@@ -84,14 +87,7 @@ pub fn to_jxl(src: &Path, jpeg: &[u8]) -> Result<Vec<u8>, String> {
 /// JPEG, not the original).
 #[cfg(feature = "jxl")]
 pub fn restore_jpeg(jxl: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    use jpegxl_rs::decode::Data;
-    let decoder = jpegxl_rs::decoder_builder()
-        .build()
-        .map_err(|e| format!("jxl: {e}"))?;
-    match decoder.reconstruct(jxl).map_err(|e| format!("jxl: {e}"))? {
-        (_, Data::Jpeg(jpeg)) => Ok(Some(jpeg)),
-        (_, Data::Pixels(_)) => Ok(None),
-    }
+    crate::jxl::restore(jxl)
 }
 
 /// Without the decoder nothing can be restored or verified.

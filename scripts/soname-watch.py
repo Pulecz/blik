@@ -2,7 +2,8 @@
 """T-348 (D-338): does a pending upgrade remove a library blik needs?
 
 blik links some libraries (readelf's NEEDED list) and opens others at run time (libmpv, libarchive,
-the window system's). A library whose soname moves in an upgrade (libjxl 0.12 -> 0.13 on 2026-11-20)
+the window system's, and its own JPEG XL module libblik_jxl.so, whose NEEDED list is read too: T-347,
+D-338). A library whose soname moves in an upgrade (libjxl 0.12 -> 0.13 on 2026-11-20)
 stops the linked blik before its first line, or pauses what the opened one serves. This reads
 `checkupdates`' pending upgrades and, for each soname blik needs, the package that owns it now and
 the soname that package provides after its upgrade. A soname the upgrade would remove, or one that is
@@ -27,6 +28,14 @@ OPENED = ["libmpv.so.2", "libarchive.so.13", "libwayland-client.so.0", "libwayla
 # the C runtime and the loader move with glibc / gcc, which a rebuild never answers
 SKIP = re.compile(r"^(libc|libm|libgcc_s|ld-linux-x86-64|libdl|libpthread|librt)\.so")
 LIBDIRS = [Path("/usr/lib"), Path("/usr/lib64")]
+MODULE = "libblik_jxl.so"
+
+
+def modules(binary):
+    """blik's own modules for `binary` (crates/blik-core/src/jxl.rs's places): /usr/lib/blik for the
+    package's /usr/bin/blik, beside a dev binary; only the ones that exist."""
+    here = Path("/usr/lib/blik") if str(binary) == "/usr/bin/blik" else Path(binary).parent
+    return [p for p in [here / MODULE] if p.exists()]
 
 
 def run(argv, env=None):
@@ -94,7 +103,10 @@ def watch(binary, env=None, libdirs=None):
     libdirs = libdirs or LIBDIRS
     env = dict(os.environ if env is None else env)
     env.setdefault("CHECKUPDATES_DB", f"{env.get('TMPDIR', '/tmp')}/checkup-db-{os.getuid()}")
-    names = [n for n in needed(binary, env) + OPENED if not SKIP.match(n)]
+    linked = needed(binary, env)
+    for m in modules(binary):
+        linked += [n for n in needed(m, env) if n not in linked]
+    names = [n for n in linked + OPENED if not SKIP.match(n)]
     ups = pending(env)
     lines, fails = [], 0
     for soname in names:
@@ -121,8 +133,11 @@ def watch(binary, env=None, libdirs=None):
 
 
 FAKE_READELF = """#!/bin/sh
-echo ' 0x0000000000000001 (NEEDED)             Shared library: [libjxl.so.0.13]'
-echo ' 0x0000000000000001 (NEEDED)             Shared library: [libheif.so.1]'
+# blik links libheif; its JPEG XL module links libjxl (T-347)
+case "$2" in
+    *libblik_jxl.so) echo ' 0x0000000000000001 (NEEDED)             Shared library: [libjxl.so.0.13]' ;;
+    *) echo ' 0x0000000000000001 (NEEDED)             Shared library: [libheif.so.1]' ;;
+esac
 echo ' 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]'
 """
 FAKE_PACMAN = """#!/bin/sh
@@ -147,8 +162,8 @@ printf '%b' "$UPS"
 
 
 def selftest():
-    """Three cases on fake tools: a libjxl soname bump FAILs, a soname-stable upgrade passes, a soname that
-    is already missing FAILs (the 2026-11-20 case)."""
+    """Three cases on fake tools: a libjxl soname bump FAILs (libjxl read from the module beside the binary),
+    a soname-stable upgrade passes, a soname that is already missing FAILs (the 2026-11-20 case)."""
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
         tools, lib = root / "bin", root / "lib"
@@ -162,6 +177,10 @@ def selftest():
         for so in ["libjxl.so.0.13", "libheif.so.1", "libc.so.6"] + OPENED:
             (lib / so).write_text("")
         base = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", CHECKUPDATES_DB=str(root / "db"))
+        app = root / "app"
+        app.mkdir()
+        (app / MODULE).write_text("")  # the module beside the fake binary: its NEEDED is read
+        blik = app / "blik"
         cases = [
             ("libjxl 0.13 -> 0.14 FAILs", dict(base, UPS="libjxl 0.13.0-1 -> 0.14.0-1\\n", JXL="0.14"), 1,
              "replaces libjxl.so.0.13 with libjxl.so.0.14"),
@@ -171,13 +190,13 @@ def selftest():
         ]
         bad = 0
         for what, env, want_code, want_text in cases:
-            lines, code = watch("/fake/blik", env, [lib])
+            lines, code = watch(blik, env, [lib])
             ok = code == want_code and (want_text is None or any(want_text in x for x in lines)) \
                 and (want_code == 1 or not any(x.startswith("FAIL") for x in lines))
             print(f"CHECK {'ok' if ok else 'FAIL'}: {what} (exit {code})")
             bad += not ok
         (lib / "libjxl.so.0.13").unlink()
-        lines, code = watch("/fake/blik", dict(base, UPS="", JXL="0.13"), [lib])
+        lines, code = watch(blik, dict(base, UPS="", JXL="0.13"), [lib])
         ok = code == 1 and any(x.startswith("FAIL: libjxl.so.0.13 is missing now") for x in lines)
         print(f"CHECK {'ok' if ok else 'FAIL'}: a soname missing now FAILs (exit {code})")
         bad += not ok

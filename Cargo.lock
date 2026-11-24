@@ -315,12 +315,11 @@ dependencies = [
 name = "blik-core"
 version = "0.6.114"
 dependencies = [
+ "blik-jxl-abi",
  "epaint_default_fonts",
  "fast_image_resize",
  "filetime",
  "image",
- "jpegxl-rs",
- "jpegxl-sys",
  "kamadak-exif",
  "libc",
  "libheif-rs",
@@ -344,6 +343,19 @@ dependencies = [
  "wasmtime",
  "wat",
 ]
+
+[[package]]
+name = "blik-jxl"
+version = "0.6.114"
+dependencies = [
+ "blik-jxl-abi",
+ "jpegxl-rs",
+ "jpegxl-sys",
+]
+
+[[package]]
+name = "blik-jxl-abi"
+version = "0.6.114"
 
 [[package]]
 name = "block-buffer"

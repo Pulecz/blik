@@ -1,7 +1,7 @@
 #!/bin/bash
 # T-239 (D-294): installed-test's suites on a fleet box (testpc) through exarch's fleet, while this box is busy.
 # Sent: HEAD's scripts/ and bench/mpv_ipc.py (committed files only, so scripts/ must match HEAD), the blik binary,
-# the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
+# its JPEG XL module (T-347), the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
 # uosc 5.13.0 and thumbfast (public mpv scripts) go from mpvtender's plugin folder, so the uosc checks run there
 # too (T-244, D-299); never the owner's mpv config.
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
@@ -30,6 +30,13 @@ rm -rf "$dest"
 args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest"
       --fetch "$R/bench/scratch/installed-test-*.out,$R/bench/scratch/video/*.ppm" --ship "$blik=$R/bench/bin/blik")
 shipped=1
+# JPEG XL's module goes beside the binary, where a binary that is not /usr/bin/blik looks first (T-347):
+# beside a dev binary, or the package's /usr/lib/blik one for /usr/bin/blik
+module="$(dirname "$blik")/libblik_jxl.so"
+[ "$blik" = /usr/bin/blik ] && module=/usr/lib/blik/libblik_jxl.so
+if [ -f "$module" ]; then
+    args+=(--ship "$module=$R/bench/bin/libblik_jxl.so") && shipped=$(( shipped + 1 ))
+fi
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
          bench/images/public-videos-1/*; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))

@@ -11,6 +11,8 @@ features=$(sed -n '/^\[features\]/,/^\[/p' crates/blik/Cargo.toml |
 [ -n "$features" ] || { echo "test-features: no features found in crates/blik/Cargo.toml"; exit 1; }
 
 echo "== test-features: no features"
+# the JPEG XL module the jxl runs open (T-347, D-338; blik-core's tests look in target/debug)
+cargo build -p blik-jxl
 cargo test --workspace --no-default-features
 for f in $features; do
     echo "== test-features: blik/$f alone"
