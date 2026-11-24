@@ -46,11 +46,13 @@ pub(crate) fn split(rect: egui::Rect, bar: TilesBar) -> (egui::Rect, Option<egui
     (tiles, Some(strip))
 }
 
-/// One button: its name in the verbose lines, the command, the icon, its words, lit or not.
+/// One button: its name in the verbose lines, the command, the icon, its face without the icon font
+/// (a build without `chrome-icons`), its words (tooltip and screen reader), lit or not.
 struct Button {
     name: &'static str,
     cmd: Command,
     icon: &'static str,
+    short: &'static str,
     words: &'static str,
     lit: bool,
 }
@@ -78,6 +80,7 @@ impl App {
             &[
                 Button {
                     name: "grid",
+                    short: "grid",
                     cmd: Command::TilesLayoutTo(Layout::Grid),
                     icon: "grid-four",
                     words: "layout: grid",
@@ -85,6 +88,7 @@ impl App {
                 },
                 Button {
                     name: "centre",
+                    short: "centre",
                     cmd: Command::TilesLayoutTo(Layout::Centre),
                     icon: "columns",
                     words: "layout: centre",
@@ -92,6 +96,7 @@ impl App {
                 },
                 Button {
                     name: "best",
+                    short: "best",
                     cmd: Command::TilesLayoutTo(Layout::Best),
                     icon: "layout",
                     words: "layout: best",
@@ -100,6 +105,7 @@ impl App {
             ],
             &[Button {
                 name: "reorder",
+                short: "order",
                 cmd: Command::TilesReorder,
                 icon: "list-numbers",
                 words: "reorder the tiles: click them in their new order",
@@ -108,6 +114,7 @@ impl App {
             &[
                 Button {
                     name: "pause_all",
+                    short: if playing { "pause" } else { "play" },
                     cmd: Command::TilesPauseAll,
                     icon: if playing { "pause" } else { "play" },
                     words: if playing {
@@ -119,6 +126,7 @@ impl App {
                 },
                 Button {
                     name: "sound",
+                    short: "sound",
                     cmd: Command::TilesSound,
                     icon: "speaker-high",
                     words: if sound_all {
@@ -132,6 +140,7 @@ impl App {
             &[
                 Button {
                     name: "grow",
+                    short: "larger",
                     cmd: Command::TileGrow,
                     icon: "arrows-out-simple",
                     words: "the focused tile larger",
@@ -139,6 +148,7 @@ impl App {
                 },
                 Button {
                     name: "shrink",
+                    short: "smaller",
                     cmd: Command::TileShrink,
                     icon: "arrows-in-simple",
                     words: "the focused tile smaller",
@@ -147,6 +157,7 @@ impl App {
             ],
             &[Button {
                 name: "fullscreen",
+                short: "full",
                 cmd: Command::ToggleFullscreen,
                 icon: if fullscreen {
                     "corners-in"
@@ -193,7 +204,7 @@ impl App {
                 };
                 let resp = strip
                     .add(
-                        egui::Button::new(chrome::face(b.icon, b.name, icons, style::LARGE))
+                        egui::Button::new(chrome::face(b.icon, b.short, icons, style::LARGE))
                             .selected(b.lit)
                             .min_size(egui::vec2(BUTTON, BUTTON)),
                     )

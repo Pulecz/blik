@@ -6510,7 +6510,8 @@ def tilebar_part(rig, kb, ptr):
                 frames_after(b, len(b.out), 3, 3.0)
             got = buttons(b)
             rects = tile_rects(b)[2]
-            ok = (len(got) == 9 and all(r[1] == 0 for r in got.values()) and min(r[1] for r in rects) >= 36) \
+            ok = (len(got) == 9 and all(r[1] >= 0 and r[1] + r[3] <= 36 for r in got.values())
+                  and min(r[1] for r in rects) >= 36) \
                 if want else (not got and bool(rects))
             check(f'tilebar: tiles_bar = "{edge}" puts the bar {"at the top" if want else "nowhere"}', ok,
                   (sorted(got.items()), rects))
