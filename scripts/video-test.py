@@ -6850,8 +6850,10 @@ def clipsync_part(rig, kb):
         return [band_of(g, ww, r) for r in tile_rects(b)[2]]
 
     def watch_show(b, n0, timeout=15):
-        """A screen change from n0 watched to its show line: (the line as op_done gives it, every tile band read
-        in the window captures before it). A tile still undrawn reads None and is left out."""
+        """A screen change from n0 watched to its show line: (the line as op_done gives it, the window captures
+        before it as (the tile count of blik's last layout line, the bands read through that layout)). A tile
+        still undrawn reads None and is left out. T-359: a capture taken before blik laid out the new screen
+        reads the screen being left, through its own layout; the caller tells the two apart by the count."""
         pat = re.compile(r"blik: clip transport show: spread (\S+) frames, \d+ ms( \(not met\))?, frame (\d+)")
         got, seen = [], []
 
@@ -6861,10 +6863,19 @@ def clipsync_part(rig, kb):
                 if m:
                     got.append((m.group(1), int(m.group(3)), m.group(2) is None))
                     return True
-            seen.extend(f for f in bands(b) if f is not None)
+            rects = tile_rects(b)[2]
+            g, ww = grab(b)
+            seen.append((len(rects), [f for f in (band_of(g, ww, r) for r in rects) if f is not None]))
             return False
         wait_for(done, timeout)
         return (got[0] if got else None), seen
+
+    def way_frames(way, tiles):
+        """The frames read on the way back through the shown screen's layout (`tiles` tiles), and those read
+        through the left screen's (its own picture, still up until blik's frame of the new layout)."""
+        on = sorted({f for n, v in way if n == tiles for f in v})
+        left = sorted({f for n, v in way if n != tiles for f in v})
+        return on, left
 
     def shows(b, frame, timeout=3):
         """Every tile's band shows `frame` (a capture can trail blik's draw by a refresh)."""
@@ -7034,9 +7045,14 @@ def clipsync_part(rig, kb):
         check("clipsync: a paused screen shown again is back at its frame, still paused (h128)",
               two is not None and two[1] == 0 and back is not None and back[1] == 48 and ok and not left,
               (two, back, seen, left))
-        stray = sorted({f for f in way if f != 48})
+        # T-359: only the captures through screen 1's layout show screen 1; the ones before it read screen 2,
+        # which plays from frame 0 (a screen never shown before starts playing), so its frame 1 is no stray
+        on, left = way_frames(way, 4)
+        stray = [f for f in on if f != 48]
+        print(f"  note: T-359 paused way back: {len(way)} captures, through screen 1's layout {on}, "
+              f"through screen 2's {left}", flush=True)
         check("clipsync: on its way back a paused screen's tiles draw no frame but the one it was left on (h129 2c)",
-              back is not None and not stray, (back, len(way), stray))
+              back is not None and not stray, (back, len(way), stray, left))
         n0 = tap(b, "space")
         op_done(b, n0, "play")
         wait_for(lambda: (bands(b)[0] or 0) >= 60, 4)
@@ -7056,10 +7072,16 @@ def clipsync_part(rig, kb):
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
         f0 = (bands(b)[0] or 0)
         moving = wait_for(lambda: (bands(b)[0] or 0) >= f0 + 12, 3)
-        stray = sorted({f for f in way if back is None or f != back[1]})
+        # T-359: blik prints the show line in the frame it sends the resume, so a frame past the one it resumes
+        # from is drawn after the line and a capture that reads it only read the line late; h129's fault was a
+        # run from frame 0 up to it, so the strays are the frames before it, through screen 1's layout
+        on, left = way_frames(way, 4)
+        stray = [f for f in on if back is None or f < back[1]]
+        print(f"  note: T-359 playing way back: {len(way)} captures, through screen 1's layout {on}, "
+              f"through screen 2's {left}", flush=True)
         check("clipsync: a playing screen shown again resumes playing from about where it was, drawing no frame "
               "on its way back but the one it resumes from (h129 2c)",
-              back is not None and back[1] >= 60 and moving and not stray, (back, f0, len(way), stray))
+              back is not None and back[1] >= 60 and moving and not stray, (back, f0, len(way), stray, left))
 
     run("no", main_body)
 
