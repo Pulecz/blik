@@ -6825,10 +6825,18 @@ def clipsync_part(rig, kb):
                   f"--input-ipc-server={sock}"], env)
         ipc = None
         try:
-            wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+            up = wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+            if not up:
+                # T-381: 0.6.123's framedrop=vo blik had no window here once in 7 full runs on testpc
+                raise RuntimeError(f"clipsync {framedrop}: 4 tiles not up in 20 s, blik rc {b.proc.poll()}, "
+                                   f"its last lines {b.out[-8:]}")
             has_focus(drv, b)
             ipc = Ipc(sock, timeout=10)
-            body(b, ipc)
+            try:
+                body(b, ipc)
+            except RuntimeError as e:
+                raise RuntimeError(f"{e}; clipsync {framedrop}: blik rc {b.proc.poll()}, "
+                                   f"its last lines {b.out[-8:]}") from e
         finally:
             if ipc:
                 ipc.close()
