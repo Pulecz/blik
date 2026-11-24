@@ -1,13 +1,14 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h162's routes (blik 0.6.117, D-341 batches A to D, h159's to h161's folded in: T-329 marks,
+holds h163's routes (blik 0.6.118, D-341 batches A to E, h159's to h162's folded in: T-329 marks,
 T-327 time order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL
 through the module, T-328 time groups, T-332 the command palette, T-340 colour management for the
-session, T-338 date folders, T-337 strip and recompress copies, T-336 a file by its name); the next
-owner test replaces them.
+session, T-338 date folders, T-337 strip and recompress copies, T-336 a file by its name, T-339 the
+stats plate, T-326 the list following its folder, T-331 four compare panes, T-355 a refused config);
+the next owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.117/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.118/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
@@ -457,6 +458,127 @@ def route_a(rig, kb, env):
     check("A11 Esc closes it", bool(r.said("Escape", r"^blik: palette closed$")), r.b.out[-3:])
     r.settle()
     check("A11 q quits", bool(r.quit()), r.b.err[-3:])
+    route_a_new(rig, kb, env, d, pics, groups)
+
+
+STATS_RE = re.compile(r"^blik: stats report of (\d+) files in \d+ ms, (\d+) lines$")
+JOINED_RE = re.compile(r"^blik: watch joined (\d+) left (\d+) ")
+
+
+def stats_plate(r):
+    """`:`, `stats report`, Enter: the report's file count, or None"""
+    r.said("shift+semicolon", r"^blik: palette opens in ")
+    r.typed("stats report")
+    n0 = len(r.b.out)
+    r.key("Return")
+    got = wait_for(lambda: next((m.groups() for ln in r.b.out[n0:] if (m := STATS_RE.match(ln))), None), 15)
+    return got[0] if got else None
+
+
+def watch_folder(d):
+    """h163's step 13: a c e in a folder, b beside it"""
+    w = d / "watch"
+    w.mkdir()
+    for dst, src in (("a.jpg", "a-2018.jpg"), ("c.jpg", "c-2017-04.jpg"), ("e.jpg", "d-2017-09.jpg")):
+        shutil.copyfile(CAM / NAMES[src], w / dst)
+    shutil.copyfile(CAM / NAMES["b-2016.jpg"], d / "b.jpg")
+    return w
+
+
+def refused(env, cfg_text, cfg_name, target):
+    """a blik on a refused config: (its stderr, its stdout, the exit after q)"""
+    cfg = SCRATCH / f"{cfg_name}.toml"
+    cfg.write_text(cfg_text)
+    b = Blik(env, "--config", str(cfg), str(target))
+    shown = wait_for(lambda: any(ln.startswith("blik: config refused, ") for ln in b.out), 10)
+    code = None
+    if shown and wait_for(lambda: cht.blik_focused(cht_drv[0]), 5):
+        ct_kb[0].tap("q")
+        try:
+            code = b.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            code = None
+    b.stop()
+    return cfg, b.err, b.out, code
+
+
+cht_drv, ct_kb = [None], [None]
+
+
+def route_a_new(rig, kb, env, d, pics, groups):
+    """h163's steps 12 to 16 (T-339, T-326, T-331, T-355)"""
+    cht_drv[0], ct_kb[0] = rig.driver_env(), kb
+    # step 12: the stats plate, on the list, then on the 2 marked
+    r = Run(rig, kb, env, "a12", MINIMAL, pics / "a-2018.jpg")
+    check("A12 `:`, 'stats report', Enter: the report on the 4 files", stats_plate(r) == "4", r.b.out[-3:])
+    check("A12 Esc closes it", bool(r.said("Escape", r"^blik: stats closed$")), r.b.out[-3:])
+    r.settle()
+    ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.said("m", r"^blik: marked 2$")
+    check("A12 m, Right, m, the report: on the 2 marked", bool(ok) and stats_plate(r) == "2", r.b.out[-3:])
+    check("A12 Esc closes it", bool(r.said("Escape", r"^blik: stats closed$")), r.b.out[-3:])
+    r.settle()
+    check("A12 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 13: the list follows its folder
+    w = watch_folder(d)
+    cfg = SCRATCH / "a13.toml"
+    cfg.write_text(MINIMAL)
+    b = Blik(env, "--grid", "--config", str(cfg), str(w / "c.jpg"))
+    ready = wait_for(lambda: "blik: watch ready 1 folder" in b.out, 15)
+    check("A13 blik in the grid on c: the folder watched", bool(ready), b.out[-3:])
+    n0 = len(b.out)
+    shutil.copyfile(d / "b.jpg", w / "b.jpg")
+    got = wait_for(lambda: next((m.groups() for ln in b.out[n0:] if (m := JOINED_RE.match(ln))), None), 10)
+    check(f"A13 b.jpg copied in: it joined ({got})", got == ("1", "0"), b.out[-3:])
+    n1 = len(b.out)
+    (w / "a.jpg").unlink()
+    got = wait_for(lambda: next((m.groups() for ln in b.out[n1:] if (m := JOINED_RE.match(ln))), None), 10)
+    check(f"A13 a.jpg deleted: it left ({got})", got == ("0", "1"), b.out[-3:])
+    shows = [ln for ln in b.out[n0:] if ln.startswith("blik: showing ")]
+    check("A13 c stayed shown", all("/c.jpg (" in ln for ln in shows), shows)
+    if wait_for(lambda: cht.blik_focused(rig.driver_env()), 5):
+        kb.tap("q")
+    check("A13 q quits", bool(wait_for(lambda: b.proc.poll() is not None, 10)), b.err[-3:])
+    b.stop()
+    # step 14: up to four compare panes on step 6's seven
+    r = Run(rig, kb, env, "a14", MINIMAL + "[plugins]\nassess = false\n", groups / "a.jpg")
+    ok = r.said("d", r"^blik: compare on") and wait_for(lambda: r.name() == "b.jpg", 5)
+    check("A14 d: two panes, b active", bool(ok), r.b.out[-3:])
+    ok = r.said("a", r"^blik: compare panes 3 active slot 0$") and wait_for(lambda: r.name() == "c.jpg", 5)
+    check("A14 a: three panes, c active", bool(ok), r.b.out[-3:])
+    ok = r.said("a", r"^blik: compare panes 4 active slot 0$") and wait_for(lambda: r.name() == "d.jpg", 5)
+    check("A14 a: four panes, d active", bool(ok), r.b.out[-3:])
+    check("A14 a: a fifth refused", bool(r.said("a", r"^blik: alert compare shows 4 panes at most")), r.b.out[-3:])
+    ok = r.said("ctrl+Tab", r"^blik: compare panes 4 active slot 1$") and wait_for(lambda: r.name() == "a.jpg", 5)
+    check("A14 ctrl+tab: pane 2 (a) active", bool(ok), r.b.out[-3:])
+    r.settle()
+    check("A14 Right: past the three held, to e", bool(r.step("Right", 4)) and r.name() == "e.jpg", r.b.out[-3:])
+    ok = r.said("shift+a", r"^blik: compare panes 3 active slot 1$") and wait_for(lambda: r.name() == "b.jpg", 5)
+    check("A14 shift+a: three panes, b active", bool(ok), r.b.out[-3:])
+    check("A14 Esc closes compare", bool(r.said("Escape", r"^blik: compare off$")), r.b.out[-3:])
+    r.settle()
+    check("A14 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 15: a config with errors
+    cfg, err, out, code = refused(env, '[view]\nsortt = "size"\nrecursive = "yes"\n', "a15", pics / "a-2018.jpg")
+    want = [f"blik: config: {cfg}:2: [view] sortt is not a blik setting",
+            f"blik: config: {cfg}:3: [view] recursive must be true or false, not a string"]
+    check("A15 the refused config: its window, both lines on stderr, q exits 2",
+          all(x in err for x in want) and "blik: config refused, 2 error(s) shown" in out and code == 2,
+          f"exit {code} {err[-3:]}")
+    # step 16: a config of one's own, read by --selftest-decode (here a scratch one, clean, then not)
+    own = SCRATCH / "rig" / "a16-config"
+    (own / "blik").mkdir(parents=True)
+    (own / "blik" / "config.toml").write_text(MINIMAL)
+    e16 = dict(env, XDG_CONFIG_HOME=str(own))
+    e16.pop("BLIK_CONFIG_HOME", None)
+    run = subprocess.run([str(BLIK), "--selftest-decode", str(pics)], env=e16, capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL)
+    check("A16 a clean config of one's own: --selftest-decode exits 0, no config line",
+          run.returncode == 0 and "blik: config: " not in run.stderr, run.stderr[-300:])
+    (own / "blik" / "config.toml").write_text(MINIMAL + "[view]\nsortt = 1\n")
+    run = subprocess.run([str(BLIK), "--selftest-decode", str(pics)], env=e16, capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL)
+    check("A16 an unknown key in it: exit 2, one config line",
+          run.returncode == 2 and run.stderr.count("blik: config: ") == 1, run.stderr[-300:])
 
 
 def route_b(rig, kb, env):
@@ -569,6 +691,43 @@ def route_b(rig, kb, env):
           bool(r.said("Return", r"^blik: colour management off \(this session\)$")), r.b.out[-3:])
     r.settle()
     check("B2 q quits", bool(r.quit()), r.b.err[-3:])
+    # B3: h163's new features, each once, in another order
+    b3 = d / "b3"
+    b3.mkdir()
+    cht_drv[0], ct_kb[0] = rig.driver_env(), kb
+    cfg, err, out, code = refused(env, '[view]\nsort = "size"\nrecursive = true\nsort = "name"\n', "b3bad",
+                                  b3)
+    check("B3 a key written twice: its window, line 4 on stderr, q exits 2",
+          any(ln.startswith(f"blik: config: {cfg}:4: ") and "duplicate key" in ln for ln in err) and code == 2,
+          f"exit {code} {err[-3:]}")
+    groups = b3 / "groups"
+    group_pictures(groups)
+    r = Run(rig, kb, env, "b3", MINIMAL + "[plugins]\nassess = false\n", groups / "a.jpg")
+    ok = r.said("d", r"^blik: compare on") and r.said("a", r"^blik: compare panes 3 active slot 0$")
+    ok = ok and r.said("ctrl+Tab", r"^blik: compare panes 3 active slot 1$")
+    ok = ok and r.said("shift+a", r"^blik: compare panes 2 active slot [01]$")
+    check("B3 d, a, ctrl+tab, shift+a: 3 panes, pane 2 active, back to 2", bool(ok), r.b.out[-3:])
+    check("B3 the report on the 7 in compare", stats_plate(r) == "7", r.b.out[-3:])
+    check("B3 Esc closes it", bool(r.said("Escape", r"^blik: stats closed$")), r.b.out[-3:])
+    r.settle()
+    check("B3 q quits", bool(r.quit()), r.b.err[-3:])
+    w = watch_folder(b3)
+    cfg = SCRATCH / "b3w.toml"
+    cfg.write_text(MINIMAL)
+    b = Blik(env, "--config", str(cfg), str(w / "e.jpg"))
+    ready = wait_for(lambda: "blik: watch ready 1 folder" in b.out, 15)
+    n0 = len(b.out)
+    (w / "a.jpg").unlink()
+    left = wait_for(lambda: next((m.groups() for ln in b.out[n0:] if (m := JOINED_RE.match(ln))), None), 10)
+    n1 = len(b.out)
+    shutil.copyfile(b3 / "b.jpg", w / "b.jpg")
+    joined = wait_for(lambda: next((m.groups() for ln in b.out[n1:] if (m := JOINED_RE.match(ln))), None), 10)
+    check(f"B3 the viewer on e: a deleted left, b copied joined ({left}, {joined})",
+          bool(ready) and left == ("0", "1") and joined == ("1", "0"), b.out[-3:])
+    if wait_for(lambda: cht.blik_focused(rig.driver_env()), 5):
+        kb.tap("q")
+    check("B3 q quits", bool(wait_for(lambda: b.proc.poll() is not None, 10)), b.err[-3:])
+    b.stop()
 
 
 def main():
@@ -579,7 +738,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h162's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h163's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer

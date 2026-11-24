@@ -22,16 +22,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-162** (2026-11-24, blik 0.6.117, D-341 batch D; H-161 folded in, which held H-160 and H-159;
-  0.6.116, 0.6.115 and 0.6.114 never installed, D-341 R13) Install and test 0.6.117: h161's seven
-  steps (marks by range and inverted T-329, the time order T-327, the stars and alt+f T-330, the view
-  per picture T-333, satty on a copy T-335, JPEG XL through blik's module T-347, time groups T-328,
-  the command palette T-332), then colour management for the session from the palette (T-340), the
-  marked into date folders and back (T-338), strip and recompress copies (T-337), a file by its name
-  in the palette (T-336).
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.117-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h162.sh` (eleven GUI
-     steps, each says what to press and what you will see; about 14 minutes).
+- **H-163** (2026-11-24, blik 0.6.118, D-341 batch E; H-162 folded in, which held H-161 to H-159;
+  0.6.117 down to 0.6.114 never installed, D-341 R13) Install and test 0.6.118: h162's eleven steps
+  (marks by range and inverted T-329, the time order T-327, the stars and alt+f T-330, the view per
+  picture T-333, satty on a copy T-335, JPEG XL through blik's module T-347, time groups T-328, the
+  command palette T-332, colour management for the session T-340, the marked into date folders
+  T-338, strip and recompress copies T-337, a file by its name T-336), then blik stats's report on a
+  plate (T-339), the list following its folder (T-326), up to four compare panes (T-331), a config
+  with errors stopping the start in a window (T-355), and your own config under the new strict
+  rules (T-355, counted only: the log gets the error count and each error's line and key).
+  0.6.118 also writes config.toml.new beside your config once: the new template, where `##` lines
+  explain and `# ` lines are settings at their defaults.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.118-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h163.sh` (sixteen
+     steps, fifteen of them in a window, each says what to press and what you will see; about 20
+     minutes).
   Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
