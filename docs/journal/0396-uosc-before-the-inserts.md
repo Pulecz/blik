@@ -57,4 +57,11 @@ file. The fix is D-352.
   to uosc's file, wherever it sits in blik's list: the list still matches what plays.
 
 ## How to verify
-- (filled when the route has run on testpc)
+- `just test` 747 (the new `a_start_after_blik_s_own_is_the_core_s_own_load`), `just test-minimal`
+  605, both clippy runs, `just fmt-check` clean; the unsafe inventory unchanged at 277 sites.
+- `PARTS=uosc` on testpc through the fleet (`PARTS=uosc sh scripts/fleet-installed-test.sh
+  target/release/blik testpc video`): 10 of 10 on the dev build. The same part on 0.6.119's
+  package FAILs both `stray_checks` with T-353's own signature: blik's path b-clip.mkv, the core
+  on bb-clip.mkv (or x-clip.mkv), its playlist of 3 built around the wrong file.
+- The touched parts on testpc, `PARTS=uosc,riffle,keys,mpvkeys,slideshow_video,end`: 75 of 75,
+  no stray in a riffle.

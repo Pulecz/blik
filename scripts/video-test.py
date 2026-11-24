@@ -8009,7 +8009,7 @@ def part_pick():
 # journal 0332); a part missing here counts as 10 s
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
-                "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
+                "slideshow_video": 13, "uosc": 6, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
