@@ -1153,7 +1153,15 @@ def palette_bench(rig, kb, drv):
             s = sorted(per_key)
             print(f"worker match per key: median {statistics.median(s)} us, max {s[-1]} us over {len(s)} keys")
         print(f"window thread's longest palette frame per opening: {longest} us")
-        check("B-85: every query's file line came", len(finals) == len(queries) and all(r[2] for r in finals))
+        # the numbers in the check's own line: a passing suite's output stays on a fleet box
+        s = sorted(per_key) or [0]
+        shown = "; ".join(f"'{r[1]}' {r[2][1] if r[2] else '?'} of {r[2][2] if r[2] else '?'}" for r in finals)
+        read_us = read.rsplit(" in ", 1)[1] if read else "?"
+        low_us = lowered.rsplit(" in ", 1)[1] if lowered else "?"
+        check(f"B-85: {len(names)} names read on the window thread in {read_us}, lowered on the worker in {low_us}; "
+              f"worker match per key median {statistics.median(s)} us, max {s[-1]} us over {len(per_key)} keys; "
+              f"the window thread's longest palette frame per opening {longest} us; {shown}",
+              len(finals) == len(queries) and all(r[2] for r in finals))
     finally:
         for b in started:
             b.stop()
