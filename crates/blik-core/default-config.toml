@@ -41,6 +41,7 @@
 #   group_next group_prev (in the time order: the next / previous time group's first picture) |
 #   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 #   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
+#   optimize_marked strip_marked orient_marked recompress_marked (copies into [batch] export_dir; Enter) |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 #   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |

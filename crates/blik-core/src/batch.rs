@@ -910,6 +910,41 @@ pub fn gui_job(
     }
 }
 
+/// The CLI's fix verbs as the GUI runs them on the marked files (T-337), at the CLI's defaults:
+/// optimize at level 2 without progressive coding, strip all but the ICC profile, orient losslessly
+/// only (an unaligned JPEG is skipped), recompress a JPEG into a JPEG XL.
+pub fn gui_fix_op(name: &str) -> Option<Op> {
+    match name {
+        "optimize" => Some(Op::Optimize {
+            progressive: false,
+            level: 2,
+        }),
+        "strip" => Some(Op::Strip { gps_only: false }),
+        "orient" => Some(Op::Orient {
+            lossy_quality: None,
+        }),
+        "recompress" => Some(Op::Recompress { restore: false }),
+        _ => None,
+    }
+}
+
+/// The line on the plate before a GUI fix verb runs (T-337): what it makes, how many files, where
+/// the copies go and that u deletes them; Enter runs it.
+pub fn confirm_line(op: &Op, files: usize, dest: &str) -> String {
+    let what = match op {
+        Op::Optimize { .. } => "smaller copies, same pixels",
+        Op::Strip { .. } => "copies without metadata (the ICC profile kept)",
+        Op::Orient { .. } => "copies turned upright (lossless; an unaligned JPEG skipped)",
+        Op::Recompress { .. } => "JPEG XL copies holding each JPEG's exact bytes",
+        Op::Shrink { .. } | Op::Convert => "copies",
+    };
+    format!(
+        "{} {files} file{}: {what}, into {dest}  (u deletes the copies)  Enter runs, Esc cancels",
+        op.name(),
+        if files == 1 { "" } else { "s" }
+    )
+}
+
 /// The items of a GUI export: each image's output goes to its own [`export_dir`].
 pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
     paths
@@ -1392,6 +1427,91 @@ mod tests {
         assert_eq!(export_dir(d, "~/exp"), home.join("exp"));
         let items = gui_items(&[d.join("a.jpg")], "");
         assert_eq!(items[0].dest_dir, d.join("export"));
+    }
+
+    #[test]
+    fn the_gui_fix_verbs_write_copies_and_leave_the_sources() {
+        // T-337: each verb the palette runs, on generated files, through the GUI's own job and items
+        let d = scratch("gui-fix");
+        let a = jpeg_file(&d, "a.jpg", 160, 96, 6); // MCU-aligned, turned 90 degrees, "TestCam" + ICC
+                                                    // recompress on a plain JPEG: cjxl refuses jpeg_file's 300-byte stand-in ICC profile as
+                                                    // corrupt (measured: "Error while decoding the JPEG image")
+        let plain = d.join("plain.jpg");
+        let bytes = encode::encode(&photo(160, 96), Format::Jpeg, settings(), None)
+            .unwrap()
+            .bytes;
+        std::fs::write(&plain, bytes).unwrap();
+        let cfg = crate::config::BatchConfig::default();
+        for name in ["optimize", "strip", "orient", "recompress"] {
+            let op = gui_fix_op(name).unwrap();
+            assert_eq!(op.name(), name);
+            if name == "recompress" && crate::recompress::ready(false).is_err() {
+                eprintln!("SKIP recompress in the_gui_fix_verbs_write_copies_and_leave_the_sources: no cjxl");
+                continue;
+            }
+            let src = if name == "recompress" { &plain } else { &a };
+            let before = std::fs::read(src).unwrap();
+            let out = d.join("export");
+            if out.exists() {
+                std::fs::remove_dir_all(&out).unwrap();
+            }
+            let items = gui_items(std::slice::from_ref(src), "");
+            assert_eq!(items[0].dest_dir, out);
+            let why = Mutex::new(Vec::new());
+            let s = run(&gui_job(op, None, false, &cfg), &items, &|_, o| {
+                if let Outcome::Failed(e) = o {
+                    why.lock().unwrap().push(e.clone());
+                }
+            });
+            if name == "optimize" && !cfg!(feature = "turbo") {
+                // the minimal build has no JPEG optimizer: skipped and said, nothing written
+                assert_eq!(s.skipped_other.get(SKIP_OPTIMIZE_NOT_BUILT), Some(&1));
+                continue;
+            }
+            if name == "orient" && !cfg!(feature = "turbo") {
+                // nor a lossless JPEG turn: the file fails with the reason, as `blik orient`'s does
+                assert_eq!(s.failed, 1);
+                assert!(why.lock().unwrap()[0].contains("not compiled in"));
+                continue;
+            }
+            assert_eq!(
+                s.written + s.copied,
+                1,
+                "{name}: {} {:?}",
+                s.line(name),
+                why.lock().unwrap()
+            );
+            let made: Vec<PathBuf> = std::fs::read_dir(&out)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect();
+            assert_eq!(made.len(), 1, "{name}: {made:?}");
+            let copy = std::fs::read(&made[0]).unwrap();
+            match name {
+                "strip" => assert!(
+                    !copy.windows(7).any(|w| w == b"TestCam"),
+                    "strip: EXIF gone"
+                ),
+                "orient" => {
+                    assert_eq!(dims(&made[0]), (96, 160));
+                    assert_eq!(crate::exif::read_orientation_bytes(&copy), Some(1));
+                }
+                "recompress" => assert_eq!(made[0].extension().unwrap(), "jxl"),
+                _ => assert!(copy.len() <= before.len(), "optimize: no bigger"),
+            }
+            assert_eq!(
+                std::fs::read(src).unwrap(),
+                before,
+                "{name}: the source untouched"
+            );
+        }
+        assert_eq!(gui_fix_op("shrink"), None);
+        assert_eq!(
+            confirm_line(&gui_fix_op("strip").unwrap(), 3, "/p/export"),
+            "strip 3 files: copies without metadata (the ICC profile kept), into /p/export  \
+             (u deletes the copies)  Enter runs, Esc cancels"
+        );
+        assert!(confirm_line(&gui_fix_op("orient").unwrap(), 1, "x").starts_with("orient 1 file: "));
     }
 
     #[test]

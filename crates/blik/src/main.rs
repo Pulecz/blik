@@ -879,6 +879,8 @@ struct App {
     /// A bulk rotate / flip running (T-046), and its count prompt while it is up.
     bulk: Option<BulkRun>,
     bulk_prompt: Option<BulkPrompt>,
+    /// A fix verb's confirm line on the plate (T-337): its op and the line; Enter runs it.
+    fix_confirm: Option<(batch::Op, String)>,
     /// A cull op or a single write-back on its worker (T-049, D-107); at most one of each, and
     /// never both (`disk_busy`).
     cull: Option<CullRun>,
@@ -1620,6 +1622,7 @@ impl App {
             export: None,
             bulk: None,
             bulk_prompt: None,
+            fix_confirm: None,
             cull: None,
             edit_run: None,
             quit_after_work: false,
@@ -1875,6 +1878,7 @@ impl App {
             || self.first_run
             || self.tree.recent_open()
             || self.rename_waits()
+            || self.fix_confirm.is_some()
     }
 
     /// The slideshow waits for a video cell's one full play (T-209, D-262); never without videos.
@@ -2295,6 +2299,8 @@ impl App {
         if self.rename_waits() {
             self.rename = None;
         }
+        // T-337: so did a fix verb's confirm line
+        self.fix_confirm = None;
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -3781,6 +3787,9 @@ impl App {
             },
             Action::Export(ex) => {
                 let (msg, _kept) = batch::undo_export(&ex.made);
+                if self.verbose {
+                    println!("blik: export undone {msg}");
+                }
                 // Kept files changed since the export: they are the user's now, never retried.
                 self.history.push_redo(Redo::Export(batch::Export {
                     made: Vec::new(),
@@ -5229,6 +5238,10 @@ impl App {
                 }
                 self.help = Some(mode);
             }
+            Command::OptimizeMarked
+            | Command::StripMarked
+            | Command::OrientMarked
+            | Command::RecompressMarked => self.confirm_fix(cmd),
             Command::ShrinkPrompt => {
                 if self.export.is_some() {
                     self.alert("an export is still running".to_string());
@@ -5564,6 +5577,75 @@ impl App {
         self.run_export(job, items, false, ctx);
     }
 
+    /// T-337: a fix verb's confirm line for the marked (else the shown) pictures: what it makes, how
+    /// many files, where the copies go and that u deletes them; a fresh Enter runs it.
+    fn confirm_fix(&mut self, cmd: Command) {
+        let name = match cmd {
+            Command::OptimizeMarked => "optimize",
+            Command::StripMarked => "strip",
+            Command::OrientMarked => "orient",
+            _ => "recompress",
+        };
+        let Some(op) = batch::gui_fix_op(name) else {
+            return;
+        };
+        if self.disk_busy() {
+            return;
+        }
+        if self.export.is_some() {
+            self.alert("an export is still running".to_string());
+            return;
+        }
+        if let batch::Op::Recompress { restore } = op {
+            if let Err(e) = blik_core::recompress::ready(restore) {
+                self.alert(format!("{}: {e}", cmd.name()));
+                return;
+            }
+        }
+        let paths: Vec<PathBuf> = self
+            .playlist
+            .action_targets()
+            .into_iter()
+            .filter_map(|id| self.playlist.get(id))
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        if paths.is_empty() {
+            self.alert(format!(
+                "{}: nothing to do (it reads files on disk)",
+                cmd.name()
+            ));
+            return;
+        }
+        let items = batch::gui_items(&paths, &self.batch_cfg.export_dir);
+        let first = items[0].dest_dir.clone();
+        let dest = if items.iter().all(|i| i.dest_dir == first) {
+            first.display().to_string()
+        } else {
+            "each picture's export folder".to_string()
+        };
+        let line = batch::confirm_line(&op, paths.len(), &dest);
+        if self.verbose {
+            println!("blik: {name} confirm {line}");
+        }
+        self.status = Some(line.clone());
+        self.fix_confirm = Some((op, line));
+    }
+
+    /// A key while a fix verb's confirm line waits: Enter runs it, anything else drops it.
+    fn fix_key(&mut self, enter: bool, ctx: &egui::Context) {
+        let Some((op, _)) = self.fix_confirm.take() else {
+            return;
+        };
+        if enter {
+            self.start_export(op, None, false, ctx);
+        } else {
+            self.status = Some(format!("{} cancelled", op.name()));
+            if self.verbose {
+                println!("blik: {} cancelled", op.name());
+            }
+        }
+    }
+
     /// Start `job` over `items` on a worker thread; progress and the result come back through a
     /// channel that [`Self::poll_export`] drains each frame.
     fn run_export(
@@ -5640,6 +5722,9 @@ impl App {
                         if let Some(dir) = first.parent() {
                             status = format!("{status}  -> {}  (u to undo)", dir.display());
                         }
+                    }
+                    if self.verbose {
+                        println!("blik: export done {}", summary.line(run.op));
                     }
                     if !export.made.is_empty() {
                         let note = if run.redo {
@@ -6699,6 +6784,13 @@ impl App {
                 self.rename_key(chord.key == Key::Enter && chord.mods == Mods::NONE, &ctx);
             }
         }
+        // A fix verb's confirm line owns the keyboard the same way (T-337): a fresh Enter runs it
+        let fix_owned_keys = self.fix_confirm.is_some();
+        if fix_owned_keys && !self.exit_dialog && !menu_open {
+            if let Some((chord, _)) = chords.iter().find(|(_, repeat)| !repeat) {
+                self.fix_key(chord.key == Key::Enter && chord.mods == Mods::NONE, &ctx);
+            }
+        }
         // The first-run question owns the keyboard (D-125): 1-4 show a mode behind it, Enter writes
         // the shown one, Esc writes minimal (H-59).
         let first_run_owned_keys = self.first_run;
@@ -6751,6 +6843,7 @@ impl App {
                 || self.first_run
                 || self.dialog.is_some()
                 || rename_owned_keys
+                || fix_owned_keys
             {
                 break;
             }
@@ -6954,6 +7047,10 @@ impl App {
         self.poll_sharpness();
         self.poll_filter();
         self.poll_rename();
+        if let Some((_, line)) = &self.fix_confirm {
+            // the confirm line stays on the plate while it waits
+            self.status = Some(line.clone());
+        }
         self.poll_info_facts();
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).

@@ -152,7 +152,17 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         cmd,
         WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop
     );
-    let export = matches!(cmd, Shrink | ShrinkPrompt | Convert | VideoTools);
+    let export = matches!(
+        cmd,
+        Shrink
+            | ShrinkPrompt
+            | Convert
+            | VideoTools
+            | OptimizeMarked
+            | StripMarked
+            | OrientMarked
+            | RecompressMarked
+    );
     let cull = matches!(
         cmd,
         Trash | DeletePermanent | MoveToTarget(_) | CopyToTarget(_)
@@ -307,6 +317,10 @@ fn need(cmd: Command) -> Need {
         | WriteFlipVertical
         | Shrink
         | ShrinkPrompt
+        | OptimizeMarked
+        | StripMarked
+        | OrientMarked
+        | RecompressMarked
         | Convert
         | VideoTools
         | Crop

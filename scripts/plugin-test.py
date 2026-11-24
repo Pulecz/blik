@@ -80,6 +80,11 @@ focus guard. Three windows:
   line (2 images, 1 companion, 2 folders) and moves nothing; Esc drops it; again, and a second Enter
   moves both and the sidecar into `%Y/%Y-%m-%d` folders under their own, the list follows; u puts
   them back.
+- FX (T-337): two JPEGs turned by EXIF (orientation 6, a camera's Make); m on both; for each of
+  optimize, strip, orient and recompress the palette's row + Enter shows its confirm line (2 files,
+  the export folder, u deletes the copies) and writes nothing; a second Enter writes the two copies
+  into `export/`, the sources unchanged; u deletes them. Esc drops a confirm line once. recompress
+  without cjxl names the missing tool instead.
 
 CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels);
 CASES=brisque only BQ, BR.
@@ -842,6 +847,7 @@ def list_cases(rig, kb, drv):
     time_cases(rig, kb, drv)
     rename_cases(rig, kb, drv)
     datefolders_cases(rig, kb, drv)
+    fix_cases(rig, kb, drv)
     info_cases(rig, kb, drv)
 
 
@@ -1090,6 +1096,102 @@ def datefolders_cases(rig, kb, drv):
         wait_for(lambda: files() == before, 0.9)
         check(f"DF: u puts them back ({undone})",
               undone == "blik: datefolders undone 3 restored 0 refused" and files() == before, str(files()))
+    finally:
+        b.stop()
+
+
+def fix_cases(rig, kb, drv):
+    """FX (T-337): optimize, strip, orient and recompress on the marked from the palette."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "fix"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for name in ("a", "b"):
+        exif = Image.Exif()
+        exif[0x0112] = 6  # Orientation: turned 90 degrees
+        exif[0x010F] = "TestCam"  # Make
+        Image.new("RGB", (640, 480), (90, 120, 150)).save(folder / f"{name}.jpg", exif=exif.tobytes(), quality=90)
+    sources = {x.name: x.read_bytes() for x in folder.iterdir()}
+    env = rig.env_for("blik-FX", fresh=True)
+    conf = SCRATCH / "FX.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    sock = SCRATCH / "FX.sock"
+    sock.unlink(missing_ok=True)
+    b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+    export = folder / "export"
+
+    def tap(key):
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"blik is not focused - {key} not sent")
+        kb.tap(key)
+
+    def after(key, prefix, timeout=5):
+        seen = len(b.out)
+        tap(key)
+        return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(prefix)), None), timeout)
+
+    def made():
+        return sorted(x.name for x in export.iterdir()) if export.is_dir() else []
+
+    def palette_row(words, cmd, line_prefix):
+        """`:`, the words, Enter on `cmd`'s row: the first line starting `line_prefix` after it"""
+        seen = len(b.out)
+        tap("shift+semicolon")
+        wait_for(lambda: any(ln.startswith("blik: palette opens") for ln in b.out[seen:]), 3)
+        for ch in words:
+            tap("space" if ch == " " else ch)
+        first = wait_for(lambda: any(ln.startswith(f"blik: palette '{words}' ") and ln.endswith(f"first {cmd}")
+                                     for ln in b.out[seen:]), 3)
+        n1 = len(b.out)
+        tap("Return")
+        got = wait_for(lambda: next((ln for ln in b.out[n1:] if ln.startswith(line_prefix)), None), 5)
+        return bool(first), got
+
+    want = {"optimize": ["a.jpg", "b.jpg"], "strip": ["a.jpg", "b.jpg"], "orient": ["a.jpg", "b.jpg"],
+            "recompress": ["a.jxl", "b.jxl"]}
+    try:
+        if not (check("FX: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("FX: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        tap("m")
+        tap("Right")
+        pos_is(sock, 1, 0.6)
+        tap("m")
+        found, line = palette_row("optimize copies", "optimize_marked", "blik: optimize confirm ")
+        gone = after("Escape", "blik: optimize cancelled")
+        check("FX: Esc drops a confirm line, nothing written", found and gone is not None and made() == [],
+              str(made()))
+        for verb, words in (("optimize", "optimize copies"), ("strip", "strip copies"),
+                            ("orient", "orient copies"), ("recompress", "recompress jpeg")):
+            if verb == "recompress" and not shutil.which("cjxl"):
+                found, line = palette_row(words, "recompress_marked", "blik: alert recompress_marked: ")
+                check(f"FX recompress: without cjxl the row names the missing tool ({line})",
+                      found and line is not None and "cjxl" in line, str(b.out[-3:]))
+                continue
+            found, line = palette_row(words, f"{verb}_marked", f"blik: {verb} confirm ")
+            check(f"FX {verb}: its row's Enter shows the confirm line, nothing written yet ({line})",
+                  found and line is not None and line.startswith(f"blik: {verb} confirm {verb} 2 files: ")
+                  and line.endswith(f"into {export}  (u deletes the copies)  Enter runs, Esc cancels")
+                  and made() == [], str(made()))
+            done = after("Return", "blik: export done ", 30)
+            wait_for(lambda: made() == want[verb], 2)
+            copies = {n: (export / n).read_bytes() for n in made()}
+            untouched = {x.name: x.read_bytes() for x in folder.iterdir() if x.is_file()} == sources
+            if verb == "strip":
+                what = all(b"TestCam" not in c for c in copies.values())
+            elif verb == "orient":
+                what = all(Image.open(export / n).size == (480, 640) for n in copies)
+            elif verb == "optimize":
+                what = all(len(copies[n]) <= len(sources[n]) for n in copies)
+            else:
+                what = all(c[:2] == b"\xff\x0a" or c[4:8] == b"JXL " for c in copies.values())
+            check(f"FX {verb}: the second Enter writes the two copies into export/, the sources unchanged ({done})",
+                  done is not None and done.startswith(f"blik: export done {verb}: ") and made() == want[verb]
+                  and untouched and what, (made(), untouched, what))
+            undone = after("u", "blik: export undone ")
+            wait_for(lambda: made() == [], 2)
+            check(f"FX {verb}: u deletes the copies ({undone})",
+                  undone == "blik: export undone undo: removed 2 of 2 exported files" and made() == [], str(made()))
     finally:
         b.stop()
 

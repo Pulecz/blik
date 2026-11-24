@@ -89,6 +89,12 @@ pub enum Command {
     /// Shrink with a typed size: a one-line prompt prefilled with `[batch] shrink_size` (N or WxH),
     /// Enter exports like [`Command::Shrink`] (T-042).
     ShrinkPrompt,
+    /// T-337: `blik optimize` / `strip` / `orient` / `recompress` on the marked (else the shown)
+    /// pictures, into the export folder as alt+s writes; a confirm line counts the files first.
+    OptimizeMarked,
+    StripMarked,
+    OrientMarked,
+    RecompressMarked,
     /// Open the format chooser, then export copies of the marked images (else the shown one) in the
     /// picked format (v0.7, D-070): the GUI face of `blik convert`.
     Convert,
@@ -449,6 +455,10 @@ impl Command {
             Command::WriteFlipVertical => "write_flip_vertical",
             Command::Shrink => "shrink",
             Command::ShrinkPrompt => "shrink_prompt",
+            Command::OptimizeMarked => "optimize_marked",
+            Command::StripMarked => "strip_marked",
+            Command::OrientMarked => "orient_marked",
+            Command::RecompressMarked => "recompress_marked",
             Command::Convert => "convert",
             Command::VideoTools => "video_tools",
             Command::Crop => "crop",
@@ -697,9 +707,8 @@ impl Command {
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
-            Shrink | ShrinkPrompt | Convert | VideoTools | CopyImage | CopyPath | SaveCopy => {
-                "export copies"
-            }
+            Shrink | ShrinkPrompt | Convert | VideoTools | CopyImage | CopyPath | SaveCopy
+            | OptimizeMarked | StripMarked | OrientMarked | RecompressMarked => "export copies",
             OpenWithMenu | OpenWith(_) => "open with",
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
@@ -836,6 +845,10 @@ impl Command {
             Crop => "crop the file",
             Shrink => "smaller copies",
             ShrinkPrompt => "smaller copies, a typed size",
+            OptimizeMarked => "optimize: smaller copies, same pixels",
+            StripMarked => "strip: copies without metadata",
+            OrientMarked => "orient: copies turned upright",
+            RecompressMarked => "recompress: JPEG XL copies of JPEGs",
             Convert => "copies in another format",
             VideoTools => "video tools: cut, frames",
             CopyImage => "copy the picture",
@@ -924,6 +937,10 @@ impl Command {
             Command::WriteFlipVertical,
             Command::Shrink,
             Command::ShrinkPrompt,
+            Command::OptimizeMarked,
+            Command::StripMarked,
+            Command::OrientMarked,
+            Command::RecompressMarked,
             Command::Convert,
             Command::VideoTools,
             Command::Crop,
@@ -1153,6 +1170,10 @@ impl FromStr for Command {
             "write_flip_vertical" => Command::WriteFlipVertical,
             "shrink" => Command::Shrink,
             "shrink_prompt" => Command::ShrinkPrompt,
+            "optimize_marked" => Command::OptimizeMarked,
+            "strip_marked" => Command::StripMarked,
+            "orient_marked" => Command::OrientMarked,
+            "recompress_marked" => Command::RecompressMarked,
             "convert" => Command::Convert,
             "video_tools" => Command::VideoTools,
             "crop" => Command::Crop,
@@ -2820,6 +2841,10 @@ mod tests {
             Command::Crop,
             Command::Shrink,
             Command::ShrinkPrompt,
+            Command::OptimizeMarked,
+            Command::StripMarked,
+            Command::OrientMarked,
+            Command::RecompressMarked,
             Command::Convert,
             Command::Quit,
         ] {
