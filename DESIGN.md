@@ -4099,7 +4099,8 @@ when its window gains focus [RESEARCH_Emulsion.md].
   The status line names the reason: `not watched: an sshfs or other FUSE mount`.
 
 38.3 Limits, written down:
-- A changed file is not reloaded (nsxiv's autoreload); a hard link or symlink made in the
+- A changed file is not reloaded (nsxiv's autoreload; the owner, 2026-11-24: not wanted, `e` / `o`
+  reload what blik opened, D-089); a hard link or symlink made in the
   folder sends only `IN_CREATE` and is seen at the next open; a file written into a
   subfolder while a recursive watch is starting is seen at the next open (`--verbose` says
   `blik: watch ready N folders` when every watch is in place).

@@ -243,7 +243,7 @@ next-image) - no sugar, raw CSV + charts in bench/.
   that program saves; an entry with `copy = true`, as the shipped satty and swappy
   examples, edits `<name> (edit).<ext>` beside the original and leaves the original alone;
   satty saves PNG only, so on PNG pictures): arrows / hjkl /
-  space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/- or
+  space / backspace navigate (held keys repeat), home / end (g / G) first / last, = / - or
   scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle
   scale mode, r / shift+r rotate the view, alt+r / alt+shift+r rotate
   the FILE on disk and alt+h / alt+v flip it (also from the grid; writes exactly what you
