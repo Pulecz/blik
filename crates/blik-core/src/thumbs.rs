@@ -377,7 +377,16 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             c.ready.contains_key(&(id, tier)) || c.failed.contains_key(&id)
         };
         if done {
-            shared.want.lock().unwrap().in_flight.remove(&(id, tier));
+            let mut w = shared.want.lock().unwrap();
+            w.in_flight.remove(&(id, tier));
+            // the pool's idle edge: the window's settled check may have run while this id was in
+            // flight (it holds the cache lock while it draws), so the skip that ends the work wakes
+            // it; else it waits for an unrelated repaint (5 s, the status fade)
+            let edge = w.in_flight.is_empty() && w.queue.is_empty();
+            drop(w);
+            if edge {
+                wake();
+            }
             continue;
         }
         let result = decode_thumb(
@@ -710,6 +719,41 @@ mod tests {
     }
 
     /// Scroll steps refill the queue while a slow decode runs: no second worker takes the same id.
+    #[test]
+    fn a_refill_of_ready_thumbs_wakes_the_window_when_the_pool_goes_idle() {
+        // A list change refills the queue with thumbnails already decoded and the worker skips
+        // each; the skip that leaves the pool idle wakes the window (the grid's settled check).
+        let (a, b) = (temp_png_path(), temp_png_path());
+        for p in [&a, &b] {
+            image::RgbaImage::new(64, 64)
+                .save(p)
+                .expect("write test png");
+        }
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&wakes);
+        let t = Thumbnailer::new(
+            move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            },
+            1,
+            false,
+        );
+        let one = (1u64, Source::File(a.clone()));
+        let two = (2u64, Source::File(b.clone()));
+        t.set_want(vec![one.clone(), two.clone()], 256);
+        poll_some(|| t.get(1, 256)).expect("1 decoded");
+        poll_some(|| t.get(2, 256)).expect("2 decoded");
+        poll_some(|| t.idle().then_some(())).expect("idle");
+        let before = wakes.load(Ordering::SeqCst);
+        // the window's order changed (a picture left): the same two, ready, queued again
+        t.set_want(vec![two, one], 256);
+        poll_some(|| (wakes.load(Ordering::SeqCst) > before).then_some(()))
+            .expect("the skips' idle edge wakes the window");
+        assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
+        crate::testutil::remove_file(&a);
+        crate::testutil::remove_file(&b);
+    }
+
     #[test]
     fn a_refilled_window_does_not_decode_an_id_twice() {
         let slow = temp_png_path();
