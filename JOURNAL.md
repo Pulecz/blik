@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0390 | 2026-11-24 | 0.6.117 built and checked; h161 folded into h162 (D-341 batch D) | (this) | D-341 |
 | 0389 | 2026-11-24 | the palette goes to a file by its name (T-336) | (this) | D-347 |
 | 0388 | 2026-11-24 | optimize, strip, orient and recompress on the marked from the palette (T-337) | (this) | D-346 |
 | 0387 | 2026-11-24 | datefolders on the marked files from the palette (T-338) | (this) | D-345 |

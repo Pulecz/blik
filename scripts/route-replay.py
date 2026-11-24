@@ -1,11 +1,13 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h161's routes (blik 0.6.116, D-341 batches A, B and C, h159's and h160's folded in: T-329 marks,
+holds h162's routes (blik 0.6.117, D-341 batches A to D, h159's to h161's folded in: T-329 marks,
 T-327 time order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL
-through the module, T-328 time groups, T-332 the command palette); the next owner test replaces them.
+through the module, T-328 time groups, T-332 the command palette, T-340 colour management for the
+session, T-338 date folders, T-337 strip and recompress copies, T-336 a file by its name); the next
+owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.116/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.117/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
@@ -157,7 +159,7 @@ class Run:
         """`text` typed into the palette, a key per character; the match line of the whole text"""
         n0 = len(self.b.out)
         for i, ch in enumerate(text):
-            self.key("space" if ch == " " else ch)
+            self.key({" ": "space", "-": "minus"}.get(ch, ch))
             wait_for(lambda: any((m := MATCH.match(ln)) and m.group(1) == text[:i + 1] for ln in self.b.out[n0:]), 5)
         return next((m.groups() for ln in self.b.out[n0:] if (m := MATCH.match(ln)) and m.group(1) == text), None)
 
@@ -321,15 +323,16 @@ def route_a(rig, kb, env):
     check("A6 q quits", bool(r.quit()), r.b.err[-3:])
     # step 7: the command palette
     r = Run(rig, kb, env, "a7", MINIMAL, pics / "a-2018.jpg")
-    check("A7 `:` opens the palette in the viewer",
-          bool(r.said("shift+semicolon", r"^blik: palette opens in viewer, 200 rows")), r.b.out[-3:])
+    opened = r.said("shift+semicolon", r"^blik: palette opens in viewer, \d+ rows")
+    rows = re.search(r"(\d+) rows", opened).group(1) if opened else "?"
+    check(f"A7 `:` opens the palette in the viewer ({rows} rows)", bool(opened) and int(rows) >= 200, r.b.out[-3:])
     got = r.typed("rot")
     check(f"A7 'rot': the rotations ({got})", bool(got) and int(got[1]) >= 4 and "rotate" in got[3])
     n0 = len(r.b.out)
     for _ in range(3):
         r.key("BackSpace")
     check("A7 BackSpace x3: every row again", bool(wait_for(
-        lambda: any((m := MATCH.match(ln)) and m.group(1) == "" and m.group(2) == "200" for ln in r.b.out[n0:]), 5)),
+        lambda: any((m := MATCH.match(ln)) and m.group(1) == "" and m.group(2) == rows for ln in r.b.out[n0:]), 5)),
         r.b.out[-3:])
     got = r.typed("3")
     check(f"A7 '3': go to picture 3 first ({got})", bool(got) and got[3] == "picture 3")
@@ -363,6 +366,95 @@ def route_a(rig, kb, env):
     check("A7 Esc closes it", bool(r.said("Escape", r"^blik: palette closed$")), r.b.out[-3:])
     r.settle()
     check("A7 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 8: colour management for the session (T-340)
+    shutil.copyfile(ROOT / "crates" / "blik-core" / "testdata" / "colour-p3.png", d / "p3-card.png")
+    r = Run(rig, kb, env, "a8", MINIMAL, d / "p3-card.png")
+    for state in ("off", "on"):
+        r.said("shift+semicolon", r"^blik: palette opens in viewer")
+        got = r.typed("colour management")
+        ok = r.said("Return", rf"^blik: colour management {state} \(this session\)$")
+        check(f"A8 'colour management', Enter: {state} for the session ({got})",
+              bool(got) and got[3] == "colour_management_toggle" and bool(ok), r.b.out[-3:])
+        r.settle()
+    check("A8 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 9: the marked into date folders and back (T-338)
+    dated = d / "dated"
+    pictures(dated)
+    r = Run(rig, kb, env, "a9", MINIMAL, dated / "a-2018.jpg")
+    ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.said("m", r"^blik: marked 2$")
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("date folders")
+    line = r.said("Return", r"^blik: datefolders line ")
+    check(f"A9 m, Right, m, 'date folders', Enter: the count line, nothing moved ({line})",
+          bool(ok) and bool(got) and got[3] == "datefolders_marked" and bool(line)
+          and line.startswith("blik: datefolders line datefolders 2 into 2 folders: 2018/2018-03-01")
+          and (dated / "a-2018.jpg").exists(), r.b.out[-3:])
+    moved = r.said("Return", r"^blik: datefolders applied 2 moved 0 failed$")
+    check("A9 Enter: the two moved into their date folders", bool(moved)
+          and (dated / "2018" / "2018-03-01" / "a-2018.jpg").exists() and not (dated / "b-2016.jpg").exists(),
+          r.b.out[-3:])
+    r.settle()
+    back = r.said("u", r"^blik: datefolders undone 2 restored 0 refused$")
+    left = sorted(x.name for x in dated.iterdir() if x.is_dir())
+    check(f"A9 u: both back in dated/, no date folder left ({left})",
+          bool(back) and (dated / "a-2018.jpg").exists() and (dated / "b-2016.jpg").exists() and not left,
+          r.b.out[-3:])
+    r.settle()
+    check("A9 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 10: strip and recompress copies of the marked (T-337)
+    r = Run(rig, kb, env, "a10", MINIMAL, pics / "a-2018.jpg")
+    ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.said("m", r"^blik: marked 2$")
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("strip copies")
+    line = r.said("Return", r"^blik: strip confirm strip 2 files: ")
+    check(f"A10 m, Right, m, 'strip copies', Enter: the confirm line, nothing written ({got})",
+          bool(ok) and bool(got) and got[3] == "strip_marked" and bool(line) and not (pics / "export").exists(),
+          r.b.out[-3:])
+    check("A10 Enter: strip wrote 2 copies",
+          bool(r.said("Return", r"^blik: export done strip: 2 written", 30)), r.b.out[-3:])
+    r.settle()
+    check("A10 u: the copies deleted",
+          bool(r.said("u", r"^blik: export undone undo: removed 2 of 2 exported files$")), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("recompress jpeg")
+    line = r.said("Return", r"^blik: recompress confirm recompress 2 files: ")
+    done = line and r.said("Return", r"^blik: export done recompress: 2 written", 60)
+    jx = sorted(x.name for x in (pics / "export").glob("*.jxl")) if (pics / "export").is_dir() else []
+    check(f"A10 'recompress jpeg', Enter, Enter: 2 JPEG XL copies in export/ ({jx})",
+          bool(got) and got[3] == "recompress_marked" and bool(done) and len(jx) == 2, r.b.out[-3:])
+    r.settle()
+    check("A10 q quits", bool(r.quit()), r.b.err[-3:])
+    # step 11: a file by its name (T-336), h162's 63 names
+    names = d / "names"
+    names.mkdir()
+    for i, n in enumerate([f"beach-{k:02d}.png" for k in range(1, 61)] + ["Sunset-Beach.png", "x-zeb.png", "zebra.png"]):
+        Image.new("RGB", (320, 240), (40 + i * 3, 120, 200 - i * 2)).save(names / n)
+    r = Run(rig, kb, env, "a11", MINIMAL, names / "beach-01.png")
+
+    def files_line(query):
+        return wait_for(lambda: next((m.groups() for ln in r.b.out if (m := cht.FILES_RE.match(ln))
+                                      and m.group(1) == query), None), 10)
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    got = r.typed("zeb")
+    files = files_line("zeb")
+    check(f"A11 'zeb': no command row, two file rows, zebra.png first ({files})",
+          bool(got) and got[1] == "0" and bool(files) and files[1:4] == ("2", "2", "63") and files[5] == "file 63")
+    ok = r.said("Return", r"^blik: palette goes to file 63 of 63$")
+    check("A11 Enter: zebra.png shown", bool(ok) and bool(wait_for(lambda: r.name() == "zebra.png", 5)), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("beach")
+    files = files_line("beach")
+    check(f"A11 'beach': 50 of 61 file rows ({files})", bool(files) and files[1:4] == ("50", "61", "63"))
+    n0 = len(r.b.out)
+    for _ in range(4):
+        r.key("Page_Down")
+    seen = wait_for(lambda: "blik: palette '+ 11 more' line in view" in r.b.out[n0:], 5)
+    check("A11 Page Down x4: the '+ 11 more file names' line in view", bool(seen), r.b.out[-3:])
+    check("A11 Esc closes it", bool(r.said("Escape", r"^blik: palette closed$")), r.b.out[-3:])
+    r.settle()
+    check("A11 q quits", bool(r.quit()), r.b.err[-3:])
 
 
 def route_b(rig, kb, env):
@@ -442,6 +534,39 @@ def route_b(rig, kb, env):
           and r.b.proc.poll() is None, r.b.out[-3:])
     r.settle()
     check("B q quits", bool(r.quit()), r.b.err[-3:])
+    # B2: h162's four new features, each once, in another order, in one start
+    b2 = d / "b2"
+    pictures(b2)
+    r = Run(rig, kb, env, "b2", MINIMAL, b2 / "a-2018.jpg")
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("c-20")
+    files = wait_for(lambda: next((m.groups() for ln in r.b.out if (m := cht.FILES_RE.match(ln))
+                                   and m.group(1) == "c-20"), None), 10)
+    ok = r.said("Return", r"^blik: palette goes to file 3 of 4$")
+    check(f"B2 'c-20', Enter: c-2017-04 by its name ({files})",
+          bool(files) and files[5] == "file 3" and bool(ok) and bool(wait_for(lambda: r.name() == "c-2017-04.jpg", 5)),
+          r.b.out[-3:])
+    r.settle()
+    r.said("m", r"^blik: marked 1$")
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("orient copies")
+    ok = r.said("Return", r"^blik: orient confirm orient 1 file: ") and r.said("Return", r"^blik: export done orient: ", 30)
+    check("B2 m, 'orient copies', Enter, Enter: its copy in export/",
+          bool(ok) and bool(wait_for(lambda: (b2 / "export" / "c-2017-04.jpg").exists(), 5)), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("date folders")
+    ok = r.said("Return", r"^blik: datefolders line ") and r.said("Return", r"^blik: datefolders applied 1 moved 0 failed$")
+    ok = ok and r.settle() and r.said("u", r"^blik: datefolders undone 1 restored 0 refused$")
+    check("B2 'date folders', Enter, Enter, u: moved and back",
+          bool(ok) and (b2 / "c-2017-04.jpg").exists(), r.b.out[-3:])
+    r.settle()
+    r.said("shift+semicolon", r"^blik: palette opens in viewer")
+    r.typed("colour management")
+    check("B2 'colour management', Enter: off for the session",
+          bool(r.said("Return", r"^blik: colour management off \(this session\)$")), r.b.out[-3:])
+    r.settle()
+    check("B2 q quits", bool(r.quit()), r.b.err[-3:])
 
 
 def main():
@@ -452,7 +577,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h161's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h162's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
