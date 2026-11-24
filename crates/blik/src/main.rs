@@ -572,6 +572,8 @@ struct App {
     rename: Option<rename::RenameRun>,
     /// `[organize] rename_pattern` (D-272), F2's pattern.
     rename_pattern: String,
+    /// `[organize] folder_pattern` (D-074), `datefolders_marked`'s (T-338).
+    folder_pattern: String,
     /// The genre plugin is on (`[plugins] wasm` and `genre`, a `wasm` build): `{genre}` works.
     genre_on: bool,
     /// The pass's width: `[perf] thumb_workers`, the same kind of work (D-257).
@@ -1244,6 +1246,7 @@ impl App {
         let group_gap_s = loaded.cull_group_gap_s;
         let companions = loaded.cull_companions;
         let rename_pattern = loaded.organize_rename_pattern.clone();
+        let folder_pattern = loaded.organize_folder_pattern.clone();
         let genre_on = cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre;
         let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
         let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
@@ -1447,6 +1450,7 @@ impl App {
             cap_note: None,
             rename: None,
             rename_pattern,
+            folder_pattern,
             genre_on,
             sharp_len: 0,
             sharp_workers: thumb_workers,
@@ -3757,7 +3761,9 @@ impl App {
                 let job = cull::plan_undo(&mut Some(op), attached);
                 self.run_cull(job, CullAfter::Undo { attached }, ctx);
             }
-            Action::Renamed { log, moves } => self.rename_undo(log, moves, attached, ctx),
+            Action::Renamed { log, moves, kind } => {
+                self.rename_undo(log, moves, kind, attached, ctx)
+            }
             Action::Saved(saved) => match blik_core::save::undo(&saved) {
                 Ok((msg, trashed)) => {
                     if self.verbose {
@@ -3829,7 +3835,7 @@ impl App {
                 let job = cull::plan_redo(&self.playlist, &r, &self.companions);
                 self.run_cull(job, CullAfter::Redo, ctx);
             }
-            Redo::Renamed(moves) => self.rename_redo(moves, ctx),
+            Redo::Renamed(moves, kind) => self.rename_redo(moves, kind, ctx),
             Redo::Saved(saved) => match blik_core::save::redo(&saved) {
                 Ok((msg, back)) => {
                     if self.verbose {
@@ -5406,6 +5412,7 @@ impl App {
             Command::GroupNext => self.group_jump(true),
             Command::GroupPrev => self.group_jump(false),
             Command::RenameMarked => self.rename_marked(ctx),
+            Command::DateFoldersMarked => self.datefolders_marked(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
             Command::ToggleGrid => match self.book_under_cursor() {

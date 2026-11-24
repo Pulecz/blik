@@ -665,10 +665,16 @@ pub fn plan_of(moves: Vec<Move>) -> Plan {
 /// What a plan skipped, for a status line: `2 skipped (no capture date 1, already named 1)`, empty
 /// when nothing was.
 pub fn skipped_line(plan: &Plan) -> String {
+    skipped_as(plan, "already named")
+}
+
+/// [`skipped_line`] with the word for a file that would not move (`already in its folder` for
+/// datefolders).
+fn skipped_as(plan: &Plan, in_place: &str) -> String {
     let mut why = Vec::new();
     for (n, what) in [
         (plan.undated, "no capture date"),
-        (plan.in_place, "already named"),
+        (plan.in_place, in_place),
         (plan.not_utf8, "non-UTF-8 name"),
         (plan.no_genre, "no genre"),
     ] {
@@ -712,6 +718,41 @@ pub fn rename_line(plan: &Plan) -> Option<String> {
         plan.images,
         name(&first.from),
         name(&first.to)
+    ))
+}
+
+/// The palette's datefolders plan on the status line (T-338): `datefolders 12 (+3 companions) into
+/// 2 folders: 2026/2026-05-03 ...  Enter moves, Esc cancels`, the first folder named as the pattern
+/// made it under the file's own folder, with what was skipped; `None` when nothing would move.
+pub fn datefolders_line(plan: &Plan) -> Option<String> {
+    let first = plan.moves.iter().find(|m| !m.companion)?;
+    let folders: std::collections::BTreeSet<&Path> = plan
+        .moves
+        .iter()
+        .filter(|m| !m.companion)
+        .filter_map(|m| m.to.parent())
+        .collect();
+    let base = first.from.parent().unwrap_or(Path::new(""));
+    let to = first.to.parent().unwrap_or(Path::new(""));
+    let shown = to.strip_prefix(base).unwrap_or(to).display().to_string();
+    let companions = plan.moves.iter().filter(|m| m.companion).count();
+    let with = if companions > 0 {
+        format!(" (+{companions} companions)")
+    } else {
+        String::new()
+    };
+    let n = folders.len();
+    let more = if n > 1 { " ..." } else { "" };
+    let skipped = skipped_as(plan, "already in its folder");
+    let skipped = if skipped.is_empty() {
+        String::new()
+    } else {
+        format!(", {skipped}")
+    };
+    Some(format!(
+        "datefolders {}{with} into {n} folder{}: {shown}{more}{skipped}  Enter moves, Esc cancels",
+        plan.images,
+        if n == 1 { "" } else { "s" }
     ))
 }
 
@@ -988,6 +1029,37 @@ mod tests {
             .contains(", 3 skipped (no capture date 1, already named 2)"));
         assert_eq!(rename_line(&Plan::default()), None);
         assert_eq!(skipped_line(&Plan::default()), "");
+    }
+
+    #[test]
+    fn datefolders_line_counts_the_images_and_the_folders() {
+        // T-338: the count line before the second Enter
+        let mv = |from: &str, to: &str, companion| Move {
+            from: PathBuf::from(from),
+            to: PathBuf::from(to),
+            companion,
+        };
+        let mut plan = plan_of(vec![
+            mv("/d/a.jpg", "/d/2026/2026-05-03/a.jpg", false),
+            mv("/d/a.jpg.xmp", "/d/2026/2026-05-03/a.jpg.xmp", true),
+            mv("/d/b.jpg", "/d/2026/2026-05-03/b.jpg", false),
+            mv("/d/c.jpg", "/d/2025/2025-12-31/c.jpg", false),
+        ]);
+        assert_eq!(
+            datefolders_line(&plan).as_deref(),
+            Some("datefolders 3 (+1 companions) into 2 folders: 2026/2026-05-03 ...  Enter moves, Esc cancels")
+        );
+        plan.undated = 1;
+        plan.in_place = 1;
+        assert!(datefolders_line(&plan)
+            .unwrap()
+            .contains(", 2 skipped (no capture date 1, already in its folder 1)  Enter"));
+        let one = plan_of(vec![mv("/d/a.jpg", "/d/2026/2026-05-03/a.jpg", false)]);
+        assert_eq!(
+            datefolders_line(&one).as_deref(),
+            Some("datefolders 1 into 1 folder: 2026/2026-05-03  Enter moves, Esc cancels")
+        );
+        assert_eq!(datefolders_line(&Plan::default()), None);
     }
     use crate::encode::{self, Format, Meta, Settings};
 

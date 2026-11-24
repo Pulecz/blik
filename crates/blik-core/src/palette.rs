@@ -342,6 +342,7 @@ fn need(cmd: Command) -> Need {
         | FilterNext
         | FilterStars
         | RenameMarked
+        | DateFoldersMarked
         | ToggleCullArm
         | MoveToTarget(_)
         | CopyToTarget(_)

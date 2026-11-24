@@ -248,6 +248,9 @@ pub enum Command {
     FilterStars,
     /// T-227 (D-281): plan a rename of the marked (else the shown) pictures; Enter carries it out.
     RenameMarked,
+    /// T-338: plan `blik datefolders` on the marked (else the shown) pictures, by `[organize]
+    /// folder_pattern`; its count line waits for Enter.
+    DateFoldersMarked,
     /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
     ToggleCullArm,
     /// Move the target(s) into configured target slot `n` (1..=9).
@@ -529,6 +532,7 @@ impl Command {
             Command::FilterNext => "filter_next",
             Command::FilterStars => "filter_stars",
             Command::RenameMarked => "rename_marked",
+            Command::DateFoldersMarked => "datefolders_marked",
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
@@ -684,6 +688,7 @@ impl Command {
             | MarkBelow
             | MarkDupesKeepSharpest
             | RenameMarked
+            | DateFoldersMarked
             | ToggleCullArm
             | MoveToTarget(_)
             | CopyToTarget(_)
@@ -818,6 +823,7 @@ impl Command {
             MarkBelow => "mark the less sharp ones",
             MarkDupesKeepSharpest => "mark near duplicates but the sharpest",
             RenameMarked => "rename",
+            DateFoldersMarked => "move into date folders",
             ToggleCullArm => "arm / disarm the digit keys",
             MoveToTarget(n) => return format!("move to target {n}"),
             CopyToTarget(n) => return format!("copy to target {n}"),
@@ -1001,6 +1007,7 @@ impl Command {
             Command::FilterNext,
             Command::FilterStars,
             Command::RenameMarked,
+            Command::DateFoldersMarked,
             Command::ToggleCullArm,
             Command::ToggleTree,
             Command::TreeHop,
@@ -1229,6 +1236,7 @@ impl FromStr for Command {
             "filter_next" => Command::FilterNext,
             "filter_stars" => Command::FilterStars,
             "rename_marked" => Command::RenameMarked,
+            "datefolders_marked" => Command::DateFoldersMarked,
             "toggle_cull_arm" => Command::ToggleCullArm,
             "toggle_tree" => Command::ToggleTree,
             "tree_hop" => Command::TreeHop,
@@ -3124,6 +3132,7 @@ mod tests {
             Command::MarkRange,
             Command::MarkInvert,
             Command::RenameMarked,
+            Command::DateFoldersMarked,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,

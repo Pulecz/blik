@@ -76,6 +76,10 @@ focus guard. Three windows:
   without one: m on two, F2 shows the plan (2 images, 1 companion), Esc drops it (nothing moved);
   F2 again and Enter renames both and the sidecar by the default pattern, the list follows; u puts
   the old names back, U renames again; F2 on the PNG says it has no capture date.
+- DF (T-338): the same kind of files; m on two, the palette's `date folders` + Enter shows the count
+  line (2 images, 1 companion, 2 folders) and moves nothing; Esc drops it; again, and a second Enter
+  moves both and the sidecar into `%Y/%Y-%m-%d` folders under their own, the list follows; u puts
+  them back.
 
 CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels);
 CASES=brisque only BQ, BR.
@@ -86,6 +90,7 @@ usage: python -I scripts/plugin-test.py
 
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -836,6 +841,7 @@ def list_cases(rig, kb, drv):
     stars_cases(rig, kb, drv)
     time_cases(rig, kb, drv)
     rename_cases(rig, kb, drv)
+    datefolders_cases(rig, kb, drv)
     info_cases(rig, kb, drv)
 
 
@@ -997,6 +1003,93 @@ def rename_cases(rig, kb, drv):
         none = after("F2", "blik: rename: nothing to rename")
         check(f"RN: F2 on a picture without a capture date says so ({none})",
               none == "blik: rename: nothing to rename, 1 skipped (no capture date 1)", str(none))
+    finally:
+        b.stop()
+
+
+def datefolders_cases(rig, kb, drv):
+    """DF (T-338): the palette's datefolders on the marked: its count line, Esc, a second Enter, u."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "datefolders"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    dates = {"p1": "2026:10:07 14:32:05", "p2": "2026:10:07 14:33:00", "p3": "2026:10:08 09:00:00"}
+    for name, when in dates.items():
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = when  # DateTimeOriginal
+        Image.new("RGB", (640, 480), (90, 120, 150)).save(folder / f"{name}.jpg", exif=exif.tobytes())
+    xmp_sidecar(folder / "p1.jpg", rating=2)
+    Image.new("RGB", (640, 480), (150, 90, 60)).save(folder / "z.png")
+    env = rig.env_for("blik-DF", fresh=True)
+    conf = SCRATCH / "DF.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    sock = SCRATCH / "DF.sock"
+    sock.unlink(missing_ok=True)
+    b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+
+    def tap(key):
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"blik is not focused - {key} not sent")
+        kb.tap(key)
+
+    def after(key, prefix, timeout=5):
+        seen = len(b.out)
+        tap(key)
+        return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(prefix)), None), timeout)
+
+    def files():
+        return sorted(str(x.relative_to(folder)) for x in folder.rglob("*") if x.is_file())
+
+    def palette_run():
+        """`:`, `date folders`, Enter: the plan's two lines (the verbose plan, the plate's count line)"""
+        seen = len(b.out)
+        tap("shift+semicolon")
+        wait_for(lambda: any(ln.startswith("blik: palette opens") for ln in b.out[seen:]), 3)
+        for ch in "date folders":
+            tap("space" if ch == " " else ch)
+        first = wait_for(lambda: any(ln.startswith("blik: palette 'date folders' ") and
+                                     ln.endswith("first datefolders_marked") for ln in b.out[seen:]), 3)
+        n1 = len(b.out)
+        tap("Return")
+        plan = wait_for(lambda: next((ln for ln in b.out[n1:] if ln.startswith("blik: datefolders plan ")), None), 5)
+        line = wait_for(lambda: next((ln for ln in b.out[n1:] if ln.startswith("blik: datefolders line ")), None), 5)
+        return first, plan, line
+
+    before = ["p1.jpg", "p1.jpg.xmp", "p2.jpg", "p3.jpg", "z.png"]
+    moved = ["2026/2026-10-07/p1.jpg", "2026/2026-10-07/p1.jpg.xmp", "2026/2026-10-08/p3.jpg", "p2.jpg", "z.png"]
+    try:
+        if not (check("DF: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("DF: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        tap("m")
+        tap("Right")
+        pos_is(sock, 1, 0.6)
+        tap("Right")
+        pos_is(sock, 2, 0.6)
+        tap("m")
+        first, plan, line = palette_run()
+        check(f"DF: `date folders` finds datefolders_marked; Enter plans the two marked with p1's sidecar ({plan})",
+              bool(first) and plan == "blik: datefolders plan 2 images 1 companions: p1.jpg -> 2026/2026-10-07/p1.jpg",
+              str(b.out[-3:]))
+        check(f"DF: the count line names the images, the companion and the folders, nothing moved yet ({line})",
+              line == "blik: datefolders line datefolders 2 (+1 companions) into 2 folders: 2026/2026-10-07 ...  "
+                      "Enter moves, Esc cancels" and files() == before, str(files()))
+        gone = after("Escape", "blik: datefolders cancelled")
+        check("DF: Esc drops the plan, nothing moved", gone is not None and files() == before, str(files()))
+        palette_run()
+        done = after("Return", "blik: datefolders applied ")
+        wait_for(lambda: files() == moved, 0.9)
+        check(f"DF: the second Enter moves both and the sidecar into their date folders ({done})",
+              done == "blik: datefolders applied 3 moved 0 failed" and files() == moved, str(files()))
+        ipc(sock, "set_property", "playlist-pos", 2)
+        pos_is(sock, 2, 0.9)
+        where = (ipc(sock, "get_property", "path") or {}).get("data") or ""
+        check(f"DF: the list follows, p3 is shown from its date folder ({Path(where).relative_to(folder) if where else None})",
+              where == str(folder / "2026" / "2026-10-08" / "p3.jpg"), where)
+        undone = after("u", "blik: datefolders undone ")
+        wait_for(lambda: files() == before, 0.9)
+        check(f"DF: u puts them back ({undone})",
+              undone == "blik: datefolders undone 3 restored 0 refused" and files() == before, str(files()))
     finally:
         b.stop()
 

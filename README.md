@@ -218,7 +218,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   one, a number goes to that picture, Esc closes; on a video and in the tiles ctrl+p is mpv's
   menu, `:` the palette; `order_time`, `filter_rated`, `theme_black` and the other direct
   picks can be bound in `[keys]`, as can `colour_management_toggle`, `tile_sound_focused`
-  and `tile_sound_all`, which change those settings for the session only; `n` cycles the
+  and `tile_sound_all`, which change those settings for the session only, and
+  `datefolders_marked`, which moves the marked into `[organize] folder_pattern` folders
+  after its count line and a second Enter (u takes it back); `n` cycles the
   pixel filter, F11 fullscreen, ctrl+c copies the image and ctrl+shift+c its path, o opens
   it with another program and e with your first `[open_with]` entry; blik reloads it when
   that program saves; an entry with `copy = true`, as the shipped satty and swappy
