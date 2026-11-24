@@ -596,6 +596,54 @@ impl Tiles {
         }
     }
 
+    /// `[video] tile_sound` changed for the session (T-340). Under "all" each tile gets its own mute
+    /// back (a tile held for a fill stays muted, its own kept for the release); under "focused" each
+    /// core's mute as heard becomes its own, and the next frame mutes all but the focused tile. A view
+    /// tile's own collage follows too.
+    pub(crate) fn sound_to(&mut self, sound: TileSound) {
+        let all = sound == TileSound::All;
+        if self.sound_all == all {
+            return;
+        }
+        self.sound_all = all;
+        self.sound_for = None;
+        for tile in &mut self.tiles {
+            if let Some(view) = tile.view.as_mut() {
+                view.tiles_cfg.sound = sound;
+                view.cells_sound_to(sound);
+                if all {
+                    view.tile_mute(false);
+                }
+                continue;
+            }
+            let Some(v) = tile.video.as_ref() else {
+                continue;
+            };
+            if all {
+                let own = tile.own_mute.own();
+                match tile.held.as_mut() {
+                    Some(h) => h.muted = Some(own),
+                    None => v.set_soon("mute", if own { "yes" } else { "no" }),
+                }
+            } else {
+                let heard = match tile.held.as_mut() {
+                    Some(h) => h.muted.take(),
+                    None => v.muted(),
+                };
+                tile.own_mute.take(heard);
+            }
+        }
+    }
+
+    /// The view tiles drop their decoded pictures (a colour switch, T-340).
+    pub(crate) fn views_forget_decoded(&mut self) {
+        for tile in &mut self.tiles {
+            if let Some(view) = tile.view.as_mut() {
+                view.forget_decoded();
+            }
+        }
+    }
+
     /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill, keeping what it
     /// had; nothing under `tile_fill = "play"`, or for a view tile, which keeps its own state.
     fn hold(&mut self, i: usize) {

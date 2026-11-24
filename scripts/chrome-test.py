@@ -29,8 +29,10 @@ libjxl hidden `--version` says jxl-paused, `recompress` and the viewer name the 
 palette (T-332): `:` opens it in the viewer, the grid, compare and the collage, ctrl+p too, typed words
 leave their rows, Enter runs one, an empty line shows the last run first, a whole id comes first, Esc
 closes without quitting, a blocked row's Enter names its reason, digits go to a picture, the box keeps
-its size from its first frame, a theme by name, each typed key's match time printed. Prints PASS
-/ FAIL per check and exits non-zero on any FAIL.
+its size from its first frame, a theme by name, each typed key's match time printed; colour
+management for the session (T-340): a Display P3 card's colour on screen managed, plain after
+`colour management` + Enter, managed again after a second. Prints PASS / FAIL per check and exits
+non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -38,6 +40,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -908,6 +911,50 @@ def run(rig, kb):
             ordered = sorted(match_us)
             print(f"palette match: median {statistics.median(ordered)} us, max {ordered[-1]} us over "
                   f"{len(ordered)} typed keys (image_viewer_organizator:B-84's numbers)")
+        stop(b, started)
+
+        # ---- T-340: colour management on / off for the session, on a Display P3 card ----
+        # (200, 100, 0) tagged Display P3 shows (215, 93, 0) in sRGB (journal 0292); unmanaged its bytes
+        card = SCRATCH / "rig" / "colour" / "card.png"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "crates" / "blik-core" / "testdata" / "colour-p3.png", card)
+        b = start(env, "--config", config("colour", '[ui]\nchrome = "minimal"\n'), str(card))
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out))
+        wait_for(lambda: blik_focused(drv))
+
+        def centre():
+            suite_waits.drawing_stopped(b, 0.3, 5)
+            scr = Screen(drv)
+            scr.grab()
+            return scr.img.getpixel((scr.x + scr.w // 2, scr.y + scr.h // 2))
+
+        def near(px, want, tol):
+            return all(abs(a - w) <= tol for a, w in zip(px, want))
+
+        def colour_switch(state):
+            n0 = len(b.out)
+            key("shift+semicolon", lambda: blik_focused(drv))
+            wait_for(lambda: any(line.startswith("blik: palette opens") for line in b.out[n0:]))
+            for ch in "colour management":
+                key("space" if ch == " " else ch, lambda: blik_focused(drv))
+            want = re.compile(r"^blik: palette 'colour management' \d+ of \d+ rows in \d+ us, "
+                              r"first colour_management_toggle$")
+            first = wait_for(lambda: any(want.match(line) for line in b.out[n0:]))
+            n1 = len(b.out)
+            key("Return", lambda: blik_focused(drv))
+            said = wait_for(lambda: f"blik: colour management {state} (this session)" in b.out[n1:])
+            # the picture decoded again and uploaded: its showing line comes back (forget_decoded)
+            shown = wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out[n1:]), 5)
+            return bool(first and said and shown)
+        on = centre()
+        check(f"colour management on: the P3 card shows (215, 93, 0) within 3 ({on})", near(on, (215, 93, 0), 3))
+        ok = colour_switch("off")
+        off = centre()
+        check(f"`colour management` + Enter: off for the session, the card drawn again as its bytes ({off})",
+              ok and near(off, (200, 100, 0), 1), str(b.out[-4:]))
+        ok = colour_switch("on")
+        again = centre()
+        check(f"again: on, the card managed again ({again})", ok and near(again, (215, 93, 0), 3), str(b.out[-4:]))
         stop(b, started)
 
         # ---- minimal costs nothing: 10 headless starts against the installed blik ----

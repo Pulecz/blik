@@ -829,6 +829,21 @@ impl OwnMute {
         self.sent = Some(m);
         m
     }
+
+    /// The user's own mute, kept while blik mutes the core (T-340: `tile_sound` switched to "all"
+    /// gives it back).
+    pub fn own(&self) -> bool {
+        self.own
+    }
+
+    /// The core's mute as heard is the user's own from now (T-340: switched from "all", where blik
+    /// set no mute, to "focused").
+    pub fn take(&mut self, heard: Option<bool>) {
+        if let Some(m) = heard {
+            self.own = m;
+        }
+        self.sent = None;
+    }
 }
 
 /// How the event thread wakes the window for an event (T-192).

@@ -195,7 +195,7 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         ));
     }
     let video_need = matches!(need(cmd), Need::Tiles | Need::ClipScreens | Need::Video);
-    if video_need && !s.videos {
+    if (video_need || matches!(cmd, TileSoundTo(_))) && !s.videos {
         return Some(format!("{id}: this build plays no videos"));
     }
     match cmd {
@@ -367,6 +367,8 @@ fn need(cmd: Command) -> Need {
         | OrderTo(_)
         | FilterTo(_)
         | Theme(_)
+        | ColourManagementToggle
+        | TileSoundTo(_)
         | SetChrome(_)
         | Quit => Need::Any,
     }
@@ -674,6 +676,21 @@ mod tests {
         assert_eq!(
             refusal(Command::TileNext, &State::default(), "").as_deref(),
             Some("tile_next: this build plays no videos")
+        );
+        // T-340: the tiles' sound by name needs no tiles open, only a build that plays videos
+        let sound = Command::TileSoundTo(crate::config::TileSound::All);
+        assert_eq!(
+            refusal(sound, &State::default(), "").as_deref(),
+            Some("tile_sound_all: this build plays no videos")
+        );
+        let videos = State {
+            videos: true,
+            ..State::default()
+        };
+        assert_eq!(refusal(sound, &videos, ""), None);
+        assert_eq!(
+            refusal(Command::ColourManagementToggle, &State::default(), ""),
+            None
         );
         assert_eq!(
             refusal(Command::OrderTo(OrderPick::Sharpest), &none, "").as_deref(),

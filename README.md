@@ -217,12 +217,13 @@ next-image) - no sugar, raw CSV + charts in bench/.
   palette, every command by name: type words of it (`so sh`, `rot`), Up / Down and Enter run
   one, a number goes to that picture, Esc closes; on a video and in the tiles ctrl+p is mpv's
   menu, `:` the palette; `order_time`, `filter_rated`, `theme_black` and the other direct
-  picks can be bound in `[keys]`; `n` cycles the pixel filter, F11
-  fullscreen, ctrl+c copies the image and ctrl+shift+c its path, o opens it with another
-  program and e with your first `[open_with]` entry; blik reloads it when that program
-  saves; an entry with `copy = true`, as the shipped satty and swappy examples, edits
-  `<name> (edit).<ext>` beside the original and leaves the original alone; satty saves PNG
-  only, so on PNG pictures): arrows / hjkl /
+  picks can be bound in `[keys]`, as can `colour_management_toggle`, `tile_sound_focused`
+  and `tile_sound_all`, which change those settings for the session only; `n` cycles the
+  pixel filter, F11 fullscreen, ctrl+c copies the image and ctrl+shift+c its path, o opens
+  it with another program and e with your first `[open_with]` entry; blik reloads it when
+  that program saves; an entry with `copy = true`, as the shipped satty and swappy
+  examples, edits `<name> (edit).<ext>` beside the original and leaves the original alone;
+  satty saves PNG only, so on PNG pictures): arrows / hjkl /
   space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/- or
   scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle
   scale mode, r / shift+r rotate the view, alt+r / alt+shift+r rotate

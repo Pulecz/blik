@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0386 | 2026-11-24 | Colour management and the tiles' sound as commands for the session (T-340) | (this) | D-344 |
 | 0385 | 2026-11-24 | 0.6.116 built and checked; h160 folded into h161 (D-341 batch C) | (this) | D-341 R13, D-343 |
 | 0384 | 2026-11-24 | The command palette: every command by name on `:` / ctrl+p (T-332) | (this) | D-330 .. D-333, D-343 |
 | 0383 | 2026-11-24 | 0.6.115 built and checked; h159 folded into h160 (D-341 batch B) | (this) | D-341 R13, D-342 |

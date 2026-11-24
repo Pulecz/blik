@@ -1973,6 +1973,38 @@ def tiles_part(rig, kb, ptr):
         tap(b, "space")
         check("Space pauses and resumes the focused tile (mpv's key)",
               paused and wait_for(lambda: ipc.get("pause") is False, 2), ipc.get("pause"))
+
+        # T-340: the tiles' sound for the session through the palette. Tiles 2-6 started muted; under
+        # "focused" a Tab gives the tile it reaches the sound (its `tile N sound` line), under "all" a Tab
+        # sets no mute, so no sound line and each core unmuted is the switch's own work
+        def sound_to(words, line):
+            n0 = len(b.out)
+            tap(b, "shift+semicolon")
+            wait_for(lambda: any(ln.startswith("blik: palette opens in tiles") for ln in b.out[n0:]), 3)
+            for ch in words:
+                tap(b, "space" if ch == " " else ch)
+            wait_for(lambda: any(ln.startswith(f"blik: palette '{words}' ") for ln in b.out[n0:]), 3)
+            n1 = len(b.out)
+            tap(b, "Return")
+            return wait_for(lambda: line in b.out[n1:], 3), n1
+        said, n_all = sound_to("tile sound every", "blik: tile sound: every tile (this session) (tile_sound_all)")
+        heard = []
+        for k in range(2, 7):
+            tap(b, "Tab")
+            focus_is(b, k)
+            wait_for(lambda: ipc.get("mute") is False, 2)
+            heard.append(ipc.get("mute"))  # the core's own value, True if the switch left it muted
+        tap(b, "Tab")
+        focus_is(b, 1)
+        set_by_tab = [ln for ln in b.out[n_all:] if re.fullmatch(r"blik: tile \d+ sound", ln)]
+        check(f"`tile sound every` + Enter: every tile plays its sound for the session, no Tab set a mute "
+              f"(tiles 2-6 {heard})", bool(said) and heard == [False] * 5 and not set_by_tab,
+              (said, heard, set_by_tab))
+        said, n1 = sound_to("tile sound focused",
+                            "blik: tile sound: the focused tile only (this session) (tile_sound_focused)")
+        again = wait_for(lambda: "blik: tile 1 sound" in b.out[n1:], 2)
+        check("`tile sound focused` + Enter: the sound follows the focus again (tile 1's sound line)",
+              bool(said) and bool(again) and ipc.get("mute") is False, (said, again, ipc.get("mute")))
         # alt+arrows: tile 1 (top left) -> right is tile 2 -> down is tile 5
         tap(b, "alt+Right")
         right = focus_is(b, 2)
@@ -7866,7 +7898,7 @@ def part_pick():
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
-                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
+                "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,

@@ -310,6 +310,18 @@ impl App {
     }
 
     /// What a video cell shows now; None for a picture's cell.
+    /// `[video] tile_sound` changed for the session (T-340): under "all" no cell is muted by blik, under
+    /// "focused" the next frame mutes all but the cursor's cell (a cell's `muted` None is set again).
+    pub(crate) fn cells_sound_to(&mut self, sound: TileSound) {
+        let all = sound == TileSound::All;
+        for c in &mut self.cell_cores.cells {
+            if all && c.muted == Some(true) {
+                c.video.set_soon("mute", "no");
+            }
+            c.muted = None;
+        }
+    }
+
     pub(crate) fn collage_video_cell(
         &mut self,
         id: ItemId,

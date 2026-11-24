@@ -416,6 +416,9 @@ impl App {
             Command::ToggleInfo => self.show_info,
             Command::ToggleFullscreen => fullscreen,
             Command::SetChrome(c) => self.chrome == c,
+            Command::ColourManagementToggle => blik_core::colour::enabled(),
+            #[cfg(feature = "video")]
+            Command::TileSoundTo(s) => self.tiles_cfg.sound == s,
             _ => false,
         }
     }

@@ -534,4 +534,73 @@ impl App {
             Err(e) => self.alert(format!("{}: {e}", Command::Theme(pick).name())),
         }
     }
+
+    /// T-340: `[view] colour_management` on / off for the running session; the config file is not
+    /// written, so the plate says "this session". The conversion runs at decode (T-052), so every
+    /// decoded picture and thumbnail goes and the shown picture decodes again at once; the switch is
+    /// the process's, so a tiles window's view tiles drop theirs too.
+    pub(crate) fn colour_management_toggle(&mut self, ctx: &egui::Context) {
+        let on = !blik_core::colour::enabled();
+        blik_core::colour::set_enabled(on);
+        self.forget_decoded();
+        #[cfg(feature = "video")]
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.views_forget_decoded();
+        }
+        let line = format!(
+            "colour management {} (this session)",
+            if on { "on" } else { "off" }
+        );
+        if self.verbose {
+            println!("blik: {line}");
+        }
+        self.status = Some(line);
+        ctx.request_repaint();
+    }
+
+    /// Every decoded picture, thumbnail and texture of this view (a colour switch, T-340): the ids
+    /// stay, the pixels are decoded again for the current window.
+    pub(crate) fn forget_decoded(&mut self) {
+        self.prefetch.clear();
+        self.thumbs.clear();
+        self.grid_tex.clear();
+        self.cell_tex.clear();
+        self.tex = None;
+        self.tiles = None;
+        self.tex_key = None;
+        self.spread_tex = None;
+        self.spread_tex_key = None;
+        self.ref_tex = None;
+        self.ref_tex_key = None;
+        // the picture decoded again is said again (`blik: showing`), the line a check waits on
+        self.verbose_id = None;
+        self.refocus();
+    }
+
+    /// T-340: `[video] tile_sound` for the running session: the tiles window's tiles and the collage's
+    /// videos follow at once; the config file is not written.
+    #[cfg(feature = "video")]
+    pub(crate) fn tile_sound_to(
+        &mut self,
+        sound: blik_core::config::TileSound,
+        ctx: &egui::Context,
+    ) {
+        self.tiles_cfg.sound = sound;
+        self.cells_sound_to(sound);
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.sound_to(sound);
+        }
+        let line = format!(
+            "tile sound: {} (this session)",
+            match sound {
+                blik_core::config::TileSound::Focused => "the focused tile only",
+                blik_core::config::TileSound::All => "every tile",
+            }
+        );
+        if self.verbose {
+            println!("blik: {line} ({})", Command::TileSoundTo(sound).name());
+        }
+        self.status = Some(line);
+        ctx.request_repaint();
+    }
 }

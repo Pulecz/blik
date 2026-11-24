@@ -337,6 +337,10 @@ pub enum Command {
     TilesLayoutTo(crate::collage::Layout),
     /// T-332: a shipped theme for the session.
     Theme(ThemePick),
+    /// T-340 (DESIGN 36.3 item 5): `[view] colour_management` on / off for the running session.
+    ColourManagementToggle,
+    /// T-340: `[video] tile_sound` by name for the running session (the tiles and the collage's videos).
+    TileSoundTo(crate::config::TileSound),
     Quit,
 }
 
@@ -599,6 +603,11 @@ impl Command {
                 ThemePick::Black => "theme_black",
                 ThemePick::HighContrast => "theme_high_contrast",
             },
+            Command::ColourManagementToggle => "colour_management_toggle",
+            Command::TileSoundTo(s) => match s {
+                crate::config::TileSound::Focused => "tile_sound_focused",
+                crate::config::TileSound::All => "tile_sound_all",
+            },
             Command::OpenFile => "open_file",
             Command::OpenFolder => "open_folder",
             Command::SaveCopy => "save_copy",
@@ -614,14 +623,47 @@ impl Command {
             Next | Prev | First | Last | ScrollPageDown | ScrollPageUp | ScrollTop
             | ScrollBottom | GridUp | GridDown | GridPageUp | GridPageDown | PanLeft | PanRight
             | PanUp | PanDown | GroupNext | GroupPrev => "navigate",
-            ZoomIn | ZoomOut | GridLarger | GridSmaller | Fit | ScaleFit | ScaleFill
-            | ScaleActual | ScaleWidth | ScaleHeight | ScaleCycleNext | ScaleCyclePrev
-            | RotateCW | RotateCCW | TogglePlay | FramePrev | FrameNext | ToggleInfo
-            | VideoStats | LutNext | PeakingToggle | ToggleSlideshow | ToggleGrid
-            | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
-            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
-            | SpreadShift | ReadingOrder | SortNext | FilterNext | FilterStars | OrderTo(_)
-            | FilterTo(_) | Theme(_) => "view",
+            ZoomIn
+            | ZoomOut
+            | GridLarger
+            | GridSmaller
+            | Fit
+            | ScaleFit
+            | ScaleFill
+            | ScaleActual
+            | ScaleWidth
+            | ScaleHeight
+            | ScaleCycleNext
+            | ScaleCyclePrev
+            | RotateCW
+            | RotateCCW
+            | TogglePlay
+            | FramePrev
+            | FrameNext
+            | ToggleInfo
+            | VideoStats
+            | LutNext
+            | PeakingToggle
+            | ToggleSlideshow
+            | ToggleGrid
+            | ToggleFilter
+            | ToggleFullscreen
+            | FullscreenOff
+            | SlideshowSlower
+            | SlideshowFaster
+            | SlideshowShuffle
+            | SetChrome(_)
+            | MenuBar
+            | SpreadToggle
+            | SpreadShift
+            | ReadingOrder
+            | SortNext
+            | FilterNext
+            | FilterStars
+            | OrderTo(_)
+            | FilterTo(_)
+            | Theme(_)
+            | ColourManagementToggle => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -630,7 +672,9 @@ impl Command {
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
             | TileMoveUp | TileMoveDown | TileGrow | TileShrink | ClipScreenNext
-            | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_) => "tiles",
+            | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_) | TileSoundTo(_) => {
+                "tiles"
+            }
             Trash
             | DeletePermanent
             | MarkToggle
@@ -835,6 +879,11 @@ impl Command {
                 ThemePick::Black => "theme: black",
                 ThemePick::HighContrast => "theme: high contrast",
             },
+            ColourManagementToggle => "colour management (embedded profiles to sRGB)",
+            TileSoundTo(s) => match s {
+                crate::config::TileSound::Focused => "tile sound: the focused tile only",
+                crate::config::TileSound::All => "tile sound: every tile",
+            },
             Quit => "quit",
         };
         s.to_string()
@@ -997,6 +1046,9 @@ impl Command {
             Command::Theme(ThemePick::Dark),
             Command::Theme(ThemePick::Black),
             Command::Theme(ThemePick::HighContrast),
+            Command::ColourManagementToggle,
+            Command::TileSoundTo(crate::config::TileSound::Focused),
+            Command::TileSoundTo(crate::config::TileSound::All),
             Command::Quit,
         ];
         for n in 1..=9 {
@@ -1222,6 +1274,9 @@ impl FromStr for Command {
             "theme_dark" => Command::Theme(ThemePick::Dark),
             "theme_black" => Command::Theme(ThemePick::Black),
             "theme_high_contrast" => Command::Theme(ThemePick::HighContrast),
+            "colour_management_toggle" => Command::ColourManagementToggle,
+            "tile_sound_focused" => Command::TileSoundTo(crate::config::TileSound::Focused),
+            "tile_sound_all" => Command::TileSoundTo(crate::config::TileSound::All),
             "quit" => Command::Quit,
             other => {
                 if let Some(l) = other

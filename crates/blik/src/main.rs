@@ -5465,6 +5465,11 @@ impl App {
             Command::OrderTo(pick) => self.order_to(pick, ctx),
             Command::FilterTo(f) => self.filter_set(f, ctx),
             Command::Theme(pick) => self.theme_to(pick, ctx),
+            Command::ColourManagementToggle => self.colour_management_toggle(ctx),
+            #[cfg(feature = "video")]
+            Command::TileSoundTo(sound) => self.tile_sound_to(sound, ctx),
+            #[cfg(not(feature = "video"))]
+            Command::TileSoundTo(_) => {}
             Command::Quit => self.request_quit(ctx),
         }
     }
