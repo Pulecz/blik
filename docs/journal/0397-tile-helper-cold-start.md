@@ -1,7 +1,7 @@
-# 0397 - a tile helper's first start, cold and warm, against a media library organizer's 12 s (T-354)
+# 0397 - a tile helper's cold start: 0.12 s to its socket, the hangs not the shader cache (T-354, B-86)
 
 - **Date:** 2026-11-24
-- **Commits:** (this)
+- **Commits:** 8a88924 (the script), this entry's last commit (the results)
 - **Tier:** 2 (a measuring script)
 - **Decisions:** the plan's R12 (D-341)
 - **Done when:** both times in BENCHMARKS as a B-n; under 12 s closes the row with the cause
@@ -32,5 +32,25 @@ that the first warm run filled. The page cache is not dropped, which would need 
   if:** the slow part is the page cache (the new binary and libraries read from disk), which this
   run cannot empty; then the cold numbers here stay low while the owner's first start is slow.
 
+## The result (image_viewer_organizator:B-86)
+On testpc, on 0.6.119's package, three cold and three warm starts:
+- cold: the helper's socket answered at 0.123 s (median; max 0.125), the video played at
+  0.185 s (median; the first run 0.279 s);
+- warm: the socket at 0.123 s, playing at 0.182 s;
+- every cold run filled its empty shader cache with 30 files, so the cold runs were cold.
+
+An empty shader cache costs about 0.1 s once. That is a hundred times short of a media library organizer's 12 s, so it
+is not the cause of the two hangs on 0.6.113's first start. By the row's done-when, T-354 closes
+with the cause unpinned. What this run cannot reach: an empty page cache (blik and its
+libraries read from disk after an upgrade, which needs root to drop), and a media library organizer's own start
+sequence around the helper. If the hang comes back, a media library organizer's log of the helper's first stderr
+lines (a media library organizer T-779) is the next evidence.
+
 ## How to verify
-- (filled when the run on testpc is in)
+- `python -I ../bench_kit/tools/fleet.py run testpc --repo . --paths scripts,bench/mpv_ipc.py
+  --dest bench/scratch/fleet-coldstart --ship
+  "bench/scratch/pkg-0.6.119/usr/bin/blik=image_viewer_organizator/bench/bin/blik" --ship (the
+  module and the clip the same way) -- sh -c 'BLIK="$PWD/bench/bin/blik" RUNS=3 python -I
+  scripts/tile-coldstart.py'`: PASS, every socket within 12 s.
+- `SELFTEST=1 python -I scripts/tile-coldstart.py`: the sleep guard passes on the script and
+  fails on its planted sleeps (D-290).

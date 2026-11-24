@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0397 | 2026-11-24 | A tile helper's first start, cold and warm, against a media library organizer's 12 s (T-354) | (this) | D-341 |
+| 0397 | 2026-11-24 | A tile helper's cold start: 0.12 s to its socket, the hangs not the shader cache (T-354, B-86) | (this) | D-341 |
 | 0396 | 2026-11-24 | uosc's next before blik's neighbours are in: blik's list follows the core (T-353) | (this) | D-352 |
 | 0395 | 2026-11-24 | 0.6.118 built, its suites found the watch losing a file; 0.6.119 checked (D-341 batch E) | (this) | D-341 |
 | 0394 | 2026-11-24 | config.toml read strictly, the template's `##` / `# ` split (T-355) | (this) | D-340, D-351 |
