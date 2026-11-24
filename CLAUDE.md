@@ -549,8 +549,13 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - OWNER TESTS ARE SCRIPTS (D-096): a package test is `hNN.sh` in the repo root (gitignored
   with its `hNN.log`): `#!/bin/sh`, `set -e`, works only in `~/tmp/blik_test/hNN`, echoes each
   step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
-  photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
-  (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
+  photos give counts only. Reason: copy-pasting commands from chat cost the owner six items a day.
+  One short script per feature (D-353): `hNN-<feature>.sh`, one blik start, at most 8 numbered
+  actions (one key or one click per line), the CHECKs printed as soon as blik quits; a FAIL shows
+  blik's last own lines and offers "run this step again? [y/n]" in a new run folder; a y/n
+  question only where a count cannot see; the replay runs each script's exact blik command line
+  (relative paths and cwd included). Reason: h164 held 16 steps; the owner redid it twice over
+  misreads ("let's never do this again!"), and the replay's absolute paths hid T-361.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
   version), which the AGENT runs on the packaged binary it built, alongside the owner's test

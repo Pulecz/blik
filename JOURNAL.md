@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0399 | 2026-11-24 | h164 on 0.6.120: two misreads, the watch's relative-path bug (T-361), owner tests split | (this) | D-353 |
 | 0398 | 2026-11-24 | 0.6.120 built and checked; h163 folded into h164 (D-341 batch F) | (this) | D-341 |
 | 0397 | 2026-11-24 | A tile helper's cold start: 0.12 s to its socket, the hangs not the shader cache (T-354, B-86) | (this) | D-341 |
 | 0396 | 2026-11-24 | uosc's next before blik's neighbours are in: blik's list follows the core (T-353) | (this) | D-352 |

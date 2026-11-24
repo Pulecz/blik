@@ -22,22 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-164** (2026-11-24, blik 0.6.120, D-341 batch F; H-163 folded in unchanged, which held batch E
-  and H-162 to H-159; 0.6.119 down to 0.6.114 never installed, D-341 R13; batch F adds no step of
-  yours, its checks ran headless) Install and test 0.6.120: h162's eleven steps
-  (marks by range and inverted T-329, the time order T-327, the stars and alt+f T-330, the view per
-  picture T-333, satty on a copy T-335, JPEG XL through blik's module T-347, time groups T-328, the
-  command palette T-332, colour management for the session T-340, the marked into date folders
-  T-338, strip and recompress copies T-337, a file by its name T-336), then blik stats's report on a
-  plate (T-339), the list following its folder (T-326), up to four compare panes (T-331), a config
-  with errors stopping the start in a window (T-355), and your own config under the new strict
-  rules (T-355, counted only: the log gets the error count and each error's line and key).
-  0.6.120 also writes config.toml.new beside your config once: the new template, where `##` lines
-  explain and `# ` lines are settings at their defaults.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.120-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h164.sh` (sixteen
-     steps, fifteen of them in a window, each says what to press and what you will see; about 20
-     minutes).
+- **H-165** (2026-11-24, blik 0.6.121; H-164 done: 12 of 16 steps ok on 0.6.120, steps 7 and 10
+  misreads, step 13 the watch bug T-361 fixed in 0.6.121, step 14 open; journal 0399) Install
+  0.6.121 and run the four steps that failed, each its own short script (D-353): one blik start,
+  numbered keys, the CHECKs right after you quit, and on a FAIL the script offers that step again.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.121-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h165-palette.sh`
+     (the palette's faint row; 1 minute).
+  3. `sh h165-copies.sh` (strip and recompress copies of the marked; 2 minutes).
+  4. `sh h165-watch.sh` (the grid follows its folder: a copy joins, a delete leaves; 1 minute).
+  5. `sh h165-panes.sh` (four compare panes, shift+a drops one; 2 minutes).
   Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
