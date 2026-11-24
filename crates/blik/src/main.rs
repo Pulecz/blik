@@ -5334,6 +5334,33 @@ impl App {
                     println!("blik: marked 0");
                 }
             }
+            // T-329 (D-341 R1): marks are one bit in memory, no file work, so neither goes into
+            // the undo history
+            Command::MarkRange => match self.playlist.mark_range() {
+                Some(added) => {
+                    let n = self.playlist.marked_count();
+                    self.status = Some(format!("{n} marked ({added} added by the range)"));
+                    if self.verbose {
+                        println!("blik: marked {n} (range +{added})");
+                    }
+                }
+                None => {
+                    self.alert("mark a range: mark a picture first (m), then go to the other end")
+                }
+            },
+            Command::MarkInvert => {
+                self.playlist.invert_marks();
+                let n = self.playlist.marked_count();
+                let hidden = self.list_filter.hidden();
+                self.status = Some(if hidden > 0 {
+                    format!("{n} marked (inverted; the {hidden} the filter hides keep theirs)")
+                } else {
+                    format!("{n} marked (inverted)")
+                });
+                if self.verbose {
+                    println!("blik: marked {n} (inverted)");
+                }
+            }
             Command::SortNext => self.sort_next(ctx),
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),

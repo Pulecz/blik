@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/vimiv-qt cbce18b). Changelog: 2026-11-14
+verified: 2026-11-14 (round 2 section, reference/vimiv-qt cbce18b). Changelog: 2026-11-24
+the mark range and invert flipped to HAVE (T-329); 2026-11-14
 round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
 clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, maintenance
@@ -155,7 +156,8 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   %m target` typed by hand. blik: HAVE marks toggle/clear/count (v0.2), marks act as the
   multi-select for every cull op (1-9 move / shift+1-9 copy / Delete trash / u undo), XDG
   trash + single-level undo, one keypress per target = the exact gap vimiv leaves. PARTIAL:
-  anchor/range/invert/paint/jump + named bins + a `%m` token are PLANNED. MISSING:
+  anchor/range/invert since T-329; paint/jump + named bins + a `%m` token are PLANNED.
+  MISSING:
   mark-restore (blik's `u` undoes file ops, not mark state), auto-unmark of vanished files,
   persisted mark-sets. PROPOSED: ADD mark-restore when the PLANNED marks slice lands (one
   saved Vec, cheap, and the shape is proven here); ADD the `%m` token as ruled (PLANNED

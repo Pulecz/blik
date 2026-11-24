@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/geeqie 284c855). Changelog: 2026-11-14
+verified: 2026-11-14 (round 2 section, reference/geeqie 284c855). Changelog: 2026-11-24
+the mark range and invert flipped to HAVE (T-329); 2026-11-14
 round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
 clone, the licence from its source; 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-09-01 measured section superseded by the published 2026-09-01 numbers (geeqie -f);
@@ -88,7 +89,8 @@ line numbers below are against the f754c55 checkout.
   overlap freely (one image can carry several); the bitmask survives restarts through the
   `marks` file; a keyword-bound mark is a one-key tagger for people who do want keywords.
 - blik: PARTIAL (v0.2 marks: `m` toggle / shift+m clear / count, cull acts on
-  current-or-marked; anchor/range/invert/paint/jump + named bins + `%m` token PLANNED).
+  current-or-marked; anchor/range/invert since T-329; paint/jump + named bins + `%m`
+  token PLANNED).
   PROPOSED: KEEP one mark bit through v1.0; persistent marks, filter-by-flag and
   flag-buckets are POST-1.0 by ruling - file Geeqie's AND-filter semantics, the
   mark<->selection algebra and the central `path,bitmask` file (central state, no sidecars,

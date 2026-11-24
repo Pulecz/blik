@@ -19,7 +19,8 @@ and the question comes back; a controller-driven start (`--input-ipc-server`) ne
 minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik;
 `none` skips it); `?` in one grid (T-305); the grid's cells on 1000 files (T-307): + / = / - and
 ctrl+wheel step them, no thumbnail decoded again inside a tier, each step drawn within
-STEP_MS_BUDGET, the cell under the pointer kept under it. Prints PASS
+STEP_MS_BUDGET, the cell under the pointer kept under it; marks (T-329): alt+shift+m a range either
+way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target and read on disk. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -518,6 +519,82 @@ def run(rig, kb):
             pointer.close()
         stop(b, started)
         rig.scratch_rmtree(many)
+
+        # ---- T-329 (D-341 R1): alt+shift+m marks a range, ctrl+shift+m inverts, shift+click in the grid;
+        # each set of marks is moved to target 1 and read back on disk ----
+        marks = SCRATCH / "rig" / "marks"
+        target = SCRATCH / "rig" / "marks-target"
+        for d in (marks, target):
+            if d.exists():
+                rig.scratch_rmtree(d)
+            d.mkdir(parents=True)
+        for i in range(8):  # a.png .. h.png
+            os.link(pics / f"{i % 4 + 1}.png", marks / f"{chr(97 + i)}.png")
+        sock = rt / "chrome-marks.sock"
+        b = start(env, f"--input-ipc-server={sock}", "--config",
+                  config("marks", f'[ui]\nchrome = "minimal"\n[cull]\narm_on_start = true\n[targets]\n1 = "{target}"\n'),
+                  str(marks))
+        ipc = Ipc(sock)
+
+        def focus():
+            return blik_focused(drv)
+
+        def at(pos):
+            ipc_cmd(ipc, "set_property", "playlist-pos", pos)
+            return wait_for(lambda: ipc.get("playlist-pos") == pos)
+
+        def said(k, line):
+            n0 = len(b.out)
+            key(k, focus)
+            return wait_for(lambda: line in b.out[n0:], 5)
+
+        def names(d):
+            return sorted(f.name for f in d.iterdir())
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+        wait_for(focus)
+        ok = at(1) and said("m", "blik: marked 1")
+        ok = ok and at(4) and said("alt+shift+m", "blik: marked 4 (range +3)")
+        check("alt+shift+m marks b .. e, from the last marked to the shown one", bool(ok), str(b.out[-3:]))
+        ok = at(0) and said("alt+shift+m", "blik: marked 5 (range +1)")
+        check("alt+shift+m backwards marks a, from e (the range's end) to the shown one", bool(ok), str(b.out[-3:]))
+        ok = said("ctrl+shift+m", "blik: marked 3 (inverted)")
+        key("1", focus)
+        moved = wait_for(lambda: names(target) == ["f.png", "g.png", "h.png"], 10)
+        check("ctrl+shift+m inverts: 1 moves exactly f, g and h", bool(ok and moved),
+              f"{names(target)} {b.out[-3:]}")
+        # the grid: m on the cursor's cell (a), shift+click on c, 1 moves a, b and c
+        n0 = len(b.out)
+        layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+        settled_re = re.compile(r"blik: grid settled, cell (\d+) px")
+        key("Return", focus)
+        lay = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := layout_re.match(line))), None), 15)
+        cell = next((int(m.group(1)) for line in b.out[n0:] if (m := settled_re.match(line))), None)
+        ok = bool(lay and cell) and at(0) and said("m", "blik: marked 1")
+        if ok:
+            from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+            x0, y0, cols = (int(v) for v in lay)
+            screen = Screen(drv)
+            pointer = VirtualPointer(drv)
+            try:
+                col, row = 2 % cols, 2 // cols  # cell 2, c.png
+                n1 = len(b.out)
+                pointer.move_to(screen.x + x0 + col * cell + cell // 2, screen.y + y0 + row * cell + cell // 2)
+                frames_after(b, n1, 2, 0.45)  # the window ran a frame after the motion, as `click` waits
+                n1 = len(b.out)
+                if not focus():
+                    raise RuntimeError("blik is not focused - the shift+click not sent")
+                with kb.held("shift"):
+                    pointer.click()
+                ok = wait_for(lambda: "blik: marked 3 (range +2)" in b.out[n1:], 5)
+            finally:
+                pointer.close()
+        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} {b.out[-3:]}")
+        key("1", focus)
+        moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)
+        check("1 then moves a, b and c; d and e stay", bool(moved), f"{names(marks)} {names(target)}")
+        stop(b, started)
+        for d in (marks, target):
+            rig.scratch_rmtree(d)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"

@@ -188,6 +188,10 @@ pub enum Command {
     MarkToggle,
     /// Clear all marks.
     MarkClear,
+    /// T-329 (D-341 R1): mark every picture from the last marked one to the shown one.
+    MarkRange,
+    /// T-329 (D-341 R1): flip every mark of the shown list (a filter's hidden pictures keep theirs).
+    MarkInvert,
     /// T-164 (D-253): the list's order, then sharpest first (the folder pass measures it), then back.
     SortNext,
     /// T-164 (D-253): mark every picture less sharp than the shown one (after the pass).
@@ -452,6 +456,8 @@ impl Command {
             Command::Redo => "redo",
             Command::MarkToggle => "mark_toggle",
             Command::MarkClear => "mark_clear",
+            Command::MarkRange => "mark_range",
+            Command::MarkInvert => "mark_invert",
             Command::SortNext => "sort_next",
             Command::MarkBelow => "mark_below",
             Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
@@ -532,6 +538,8 @@ impl Command {
             | DeletePermanent
             | MarkToggle
             | MarkClear
+            | MarkRange
+            | MarkInvert
             | MarkBelow
             | MarkDupesKeepSharpest
             | RenameMarked
@@ -661,6 +669,8 @@ impl Command {
             DeletePermanent => "delete for good (no undo)",
             MarkToggle => "mark on / off",
             MarkClear => "clear the marks",
+            MarkRange => "mark from the last marked to here",
+            MarkInvert => "invert the marks",
             MarkBelow => "mark the less sharp ones",
             MarkDupesKeepSharpest => "mark near duplicates but the sharpest",
             RenameMarked => "rename",
@@ -864,6 +874,8 @@ impl FromStr for Command {
             "redo" => Command::Redo,
             "mark_toggle" => Command::MarkToggle,
             "mark_clear" => Command::MarkClear,
+            "mark_range" => Command::MarkRange,
+            "mark_invert" => Command::MarkInvert,
             "sort_next" => Command::SortNext,
             "mark_below" => Command::MarkBelow,
             "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
@@ -1515,6 +1527,9 @@ impl Keymap {
             (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
+            (as_(Char('m')), MarkRange),
+            (cs(Char('m')), MarkInvert),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             (a(Char('m')), MarkBelow),
@@ -1633,6 +1648,9 @@ impl Keymap {
             (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
+            (as_(Char('m')), MarkRange),
+            (cs(Char('m')), MarkInvert),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             (a(Char('m')), MarkBelow),
@@ -3075,6 +3093,30 @@ mod tests {
 
     /// The `mpv` profile (T-080, D-154): mpv's keys where their action shows on a picture, blik's
     /// own everywhere else, laid over a keymap that already holds the config's full tables.
+    #[test]
+    fn the_range_and_invert_marks_in_both_modes_and_both_key_sets() {
+        // T-329 (D-341 R1): alt+shift+m and ctrl+shift+m in the viewer and the grid, kept by mpv's
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        let mut km = Keymap::defaults();
+        for round in 0..2 {
+            for mode in [Mode::Viewer, Mode::Grid] {
+                assert_eq!(
+                    km.lookup(mode, &ch("alt+shift+m")),
+                    Some(Command::MarkRange),
+                    "{mode:?} round {round}"
+                );
+                assert_eq!(
+                    km.lookup(mode, &ch("ctrl+shift+m")),
+                    Some(Command::MarkInvert),
+                    "{mode:?} round {round}"
+                );
+            }
+            assert_eq!(km.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        }
+        assert_eq!("mark_range".parse::<Command>(), Ok(Command::MarkRange));
+        assert_eq!(Command::MarkInvert.name(), "mark_invert");
+    }
+
     #[test]
     fn mpv_profile_binds_mpv_keys_and_keeps_the_rest() {
         let ch = |s: &str| s.parse::<KeyChord>().unwrap();

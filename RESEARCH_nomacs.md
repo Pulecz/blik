@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/nomacs 4c881488). Changelog: 2026-11-14
+verified: 2026-11-14 (round 2 section, reference/nomacs 4c881488). Changelog: 2026-11-24
+the mark range and invert flipped to HAVE (T-329); 2026-11-14
 round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
 clone, the licence from its source; 2026-10-07 JXL flipped to HAVE (D-100); 2026-09-16
 rotate/flip write-back flipped (v0.6, journal 0029); 2026-08-27 written; 2026-08-29 unfrozen
@@ -77,7 +78,7 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   prev/next, Home/End, PageUp/PageDown skip, Delete = trash, Shift+Delete = silent
   [DkCore/DkActionManager.h:364-369,448; DkCore/DkActionManager.cpp:1207]. blik: grid HAVE
   (v0.3 virtualized, worker pool, click/double-click/right-click mark, cull from grid);
-  marks PARTIAL (toggle/clear/count; anchor/range/invert PLANNED); trash + undo HAVE;
+  marks HAVE (toggle/clear/count, anchor/range/invert since T-329); trash + undo HAVE;
   keystroke move/copy to slots 1-9 HAVE (nomacs has nothing like it - differentiator
   confirmed); tree PARTIAL (S6 PASS -> v0.5 BUILD incl. drag images onto folders + new
   folder); recent dirs MISSING (v0.8 ruled); pattern rename MISSING (post-1.0 ruled); live

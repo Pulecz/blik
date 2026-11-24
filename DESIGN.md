@@ -473,8 +473,11 @@ Browser / organizer
   auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection
   token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count +
   auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018).
-  PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the
-  %m token.
+  Anchor + range / invert BUILT 2026-11-24 (T-329, D-341 R1, journal 0376): alt+shift+m
+  marks from the last marked picture (else the marked one nearest the cursor) to the shown
+  one, either way, shift+click in the grid the same; ctrl+shift+m inverts the shown list's
+  marks, pictures a filter hides keep theirs; neither is file work, so neither is undone.
+  PLANNED still: paint/jump, persisted + NAMED bins (O-5 SQLite), the %m token.
 - Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then
   advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no
   UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2); the RUNTIME "set

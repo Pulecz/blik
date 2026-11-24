@@ -44,8 +44,7 @@ impl FilterRun {
         self.aside.iter().map(|(it, _)| (it.id, it)).collect()
     }
 
-    /// The files of the hidden pictures.
-    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    /// The files of the hidden pictures (the sharpness and time passes read them too).
     pub(crate) fn aside_paths(&self) -> Vec<PathBuf> {
         self.aside
             .iter()

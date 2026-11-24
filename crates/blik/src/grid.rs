@@ -36,6 +36,8 @@ enum GridClick {
     Open,
     /// Right click: select the cell and toggle its mark (like `m`).
     Mark,
+    /// Shift+click (T-329): select the cell and mark from the last marked one to it (alt+shift+m).
+    Range,
 }
 
 /// One step of the cell's side (D-324).
@@ -259,6 +261,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // the cell under the pointer and the cells on screen, for the keyframe slideshows (T-139)
     let mut hovered: Option<usize> = None;
     let mut on_screen = 0..0;
+    // cell 0's corner in the window (above it once scrolled), for the `--verbose` layout line (T-329)
+    let mut first_cell = egui::Pos2::ZERO;
     #[cfg(feature = "video")]
     app.grid_shows.take(ctx);
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
@@ -273,6 +277,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             egui::Sense::CLICK | egui::Sense::DRAG,
         );
         let origin = area.min;
+        first_cell = origin;
         let cell_at = |idx: usize| -> egui::Rect {
             let (row, col) = (idx / cols, idx % cols);
             egui::Rect::from_min_size(
@@ -295,6 +300,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             // A double-click's second press also reports `clicked()`, so test the double first.
             let action = if resp.double_clicked() {
                 Some(GridClick::Open)
+            } else if resp.clicked() && ui.input(|i| i.modifiers.shift) {
+                Some(GridClick::Range)
             } else if resp.clicked() {
                 Some(GridClick::Select)
             } else if resp.secondary_clicked() {
@@ -349,7 +356,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     app.grid_scroll_to_cursor = false;
     if app.verbose {
         say_zoom(app, cell, tier, anchor, cols, t0);
-        say_settled(app, cell, tier, on_screen.clone());
+        say_settled(app, cell, tier, on_screen.clone(), (first_cell, cols));
     }
 
     // Apply the click after the paint pass (the closure only reads `app`). The state changed after this
@@ -360,6 +367,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             GridClick::Select => {}
             GridClick::Open => app.toggle_grid(),
             GridClick::Mark => app.execute(Command::MarkToggle, ctx),
+            GridClick::Range => app.execute(Command::MarkRange, ctx),
         }
         ctx.request_repaint();
     }
@@ -495,7 +503,13 @@ fn say_zoom(
 /// `--verbose`: once every cell on screen shows its thumbnail at the tier (or failed) and the pool has
 /// nothing left to decode for its window, the cell, the tier, the cells on screen and the pool's decodes
 /// so far; again when any of the first three moves. A zoom inside a tier adds no decode.
-fn say_settled(app: &mut App, cell: f32, tier: u32, on_screen: std::ops::Range<usize>) {
+fn say_settled(
+    app: &mut App,
+    cell: f32,
+    tier: u32,
+    on_screen: std::ops::Range<usize>,
+    (first_cell, cols): (egui::Pos2, usize),
+) {
     let now = (cell as u32, tier, on_screen.start, on_screen.end);
     if app.grid_zoom.settled == Some(now) || !app.thumbs.idle() {
         return;
@@ -515,6 +529,12 @@ fn say_settled(app: &mut App, cell: f32, tier: u32, on_screen: std::ops::Range<u
         now.0,
         on_screen.len(),
         app.thumbs.decoded_count()
+    );
+    // where a suite's pointer finds a cell (T-329): cell i's corner is first + (i % cols, i / cols)
+    // times the cell
+    println!(
+        "blik: grid layout first cell at {:.0},{:.0}, {cols} columns",
+        first_cell.x, first_cell.y
     );
 }
 

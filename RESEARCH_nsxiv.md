@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/nsxiv 691574e). Changelog: 2026-11-14 round
+verified: 2026-11-14 (round 2 section, reference/nsxiv 691574e). Changelog: 2026-11-24 the
+mark range and invert flipped to HAVE (T-329); 2026-11-14 round
 2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
 licence from its source; 2026-10-08 on-disk thumbnail cache and the JPEG embedded-thumbnail
 fast path flipped to HAVE (T-015, T-050); 2026-09-16 rotate/flip write-back flipped (v0.6,
@@ -69,8 +70,9 @@ KEEP` (slices per blik-truth.md).
   `-o` prints marked files on quit, `Q` (g_pick_quit) prints the current file if nothing is
   marked [options.c:112; commands.c:48-68; config.def.h:103]; `-0` NUL-separates
   [options.c:124]. blik: PARTIAL (marks `m` toggle / shift+m clear / count; right-click mark
-  in the grid; anchor/range/ invert/paint/jump + named bins + `%m` token PLANNED).
-  Persistent marks/flags: ruled POST-1.0. PROPOSED: ADD range/invert/paint/jump in the slice
+  in the grid; anchor/range/invert since T-329; paint/jump + named bins + `%m` token
+  PLANNED). Persistent marks/flags: ruled POST-1.0. PROPOSED: ADD paint/jump (range/invert
+  done, T-329) in the slice
   where marks are next touched (not ruled to a version - flag for the owner; v0.8 table
   stakes is the natural home). Picker `-o`: POST-1.0 (the re-scoped S4 `--print` CLI verb is
   the same idea).
@@ -137,7 +139,8 @@ RIGHT (`space` = i_navigate +1 [config.def.h:150], as are `n`, `p`, BackSpace).
    already ships it natively (v0.2); nsxiv's spawn -> stdin -> waitpid -> stat-diff back
    half is what NOT to do.
 2. The full mark vocabulary: anchor + range (`M`), invert, clear, paint-by-drag, jump
-   next/prev mark - the concrete list for blik's PLANNED marks work.
+   next/prev mark - the concrete list for blik's PLANNED marks work (anchor, range and
+   invert built, T-329).
 3. The gallery primitives: parallel thumb array, visible-window load/unload, EXIF-thumb fast
    path, atomic mkstemp+rename cache write (reimplement on the freedesktop layout for O-4).
 

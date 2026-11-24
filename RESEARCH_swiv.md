@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/swiv c353580). Changelog: 2026-11-14 round
+verified: 2026-11-14 (round 2 section, reference/swiv c353580). Changelog: 2026-11-24 the
+mark range and invert flipped to HAVE (T-329); 2026-11-14 round
 2 (T-089): the decoders, big pictures, archives and the first paint read from the clone, the
 licence from its source; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29
 verified pass (unverified claims resolved, blik status refreshed, deepened). Source:
@@ -151,8 +152,8 @@ dispatches once so the text is on screen [main.c:484-495]. Example handler: jpeg
 rotate, wl-copy (the only Wayland-specific edit vs sxiv's xclip), gimp, rawtherapee
 [exec/key-handler:16-35]. `D` only drops the entry from the list, disk untouched
 [commands.c:134-142; swiv.1:165-166]. No trash, no move, no undo, no ratings. blik: HAVE
-(v0.2+ native, undoable cull; marks toggle/clear/count only - anchor/range/invert/paint/jump
-PLANNED without a slice). PROPOSED: REJECT the key-handler (IPC/hooks = O-3 POST-1.0 as
+(v0.2+ native, undoable cull; marks toggle/clear/count, anchor/range/invert since T-329 -
+paint/jump PLANNED without a slice). PROPOSED: REJECT the key-handler (IPC/hooks = O-3 POST-1.0 as
 ruled; blik's async ops make the HUD-before-blocking trick unnecessary, though the HUD
 should still show any op that can take >100 ms, e.g. an EXDEV copy); POST-1.0 the `-o`
 idea = the single `--print` CLI verb of the re-scoped S4 (print marked paths on quit,

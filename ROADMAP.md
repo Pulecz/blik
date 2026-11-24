@@ -281,7 +281,8 @@ out (T-334) and the satty example on a copy (T-335); the palette's later parts a
 the live filter is done (T-200), EXIF-date folders are
 `blik datefolders` (T-031).
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5
-SQLite); flag- buckets; mark range/invert; ratings (0-5, separate from marks); per-image
+SQLite); flag- buckets; mark range/invert (done 2026-11-24, T-329); ratings (0-5, separate
+from marks); per-image
 view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command palette; Tier-1
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;

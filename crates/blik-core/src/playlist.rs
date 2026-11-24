@@ -35,6 +35,9 @@ pub struct Playlist {
     /// Multi-select marks, keyed by stable id (a removal auto-unmarks). In-memory only (persisted / named
     /// bins are the deferred O-5 SQLite feature).
     marks: HashSet<ItemId>,
+    /// The item marked last (T-329): a range mark starts there. Kept only while it is marked and in
+    /// the list; otherwise the range starts at the marked item nearest the cursor.
+    anchor: Option<ItemId>,
 }
 
 impl Playlist {
@@ -59,6 +62,7 @@ impl Playlist {
             cursor,
             next_id,
             marks: HashSet::new(),
+            anchor: None,
         }
     }
 
@@ -83,6 +87,7 @@ impl Playlist {
             start.min(self.items.len() - 1)
         };
         self.marks.clear();
+        self.anchor = None;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -263,6 +268,7 @@ impl Playlist {
     pub fn mark_toggle(&mut self, id: ItemId) {
         if !self.marks.remove(&id) {
             self.marks.insert(id);
+            self.anchor = Some(id);
         }
     }
     /// Whether `id` is marked.
@@ -276,6 +282,54 @@ impl Playlist {
     /// Clear all marks.
     pub fn clear_marks(&mut self) {
         self.marks.clear();
+        self.anchor = None;
+    }
+
+    /// Where a range mark starts (T-329): the item marked last while it is still marked and in the
+    /// list, else the marked item nearest the cursor (the earlier one on a tie); `None` with no
+    /// marked item in the list.
+    pub fn mark_anchor(&self) -> Option<usize> {
+        if let Some(i) = self
+            .anchor
+            .filter(|id| self.marks.contains(id))
+            .and_then(|id| self.index_of(id))
+        {
+            return Some(i);
+        }
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| self.marks.contains(&it.id))
+            .min_by_key(|(i, _)| (i.abs_diff(self.cursor), *i))
+            .map(|(i, _)| i)
+    }
+
+    /// Mark every item from the range's start ([`mark_anchor`](Self::mark_anchor)) to the cursor,
+    /// both ends included, either way; the cursor's item becomes the next range's start. Returns how
+    /// many items it newly marked, `None` when no item of the list is marked.
+    pub fn mark_range(&mut self) -> Option<usize> {
+        let from = self.mark_anchor()?;
+        let to = self.cursor.min(self.items.len().checked_sub(1)?);
+        let (lo, hi) = (from.min(to), from.max(to));
+        let mut added = 0;
+        for it in &self.items[lo..=hi] {
+            if self.marks.insert(it.id) {
+                added += 1;
+            }
+        }
+        self.anchor = Some(self.items[to].id);
+        Some(added)
+    }
+
+    /// Flip the mark of every item in the list (T-329). Items set aside by a filter are not in the
+    /// list, so they keep theirs. No range start survives: the next range starts nearest the cursor.
+    pub fn invert_marks(&mut self) {
+        for it in &self.items {
+            if !self.marks.remove(&it.id) {
+                self.marks.insert(it.id);
+            }
+        }
+        self.anchor = None;
     }
 
     /// The ids a cull op should act on: all MARKED ids in list order if any are marked, else just the
@@ -516,6 +570,75 @@ mod tests {
         p.remove(idx);
         assert!(!p.is_marked(2));
         assert_eq!(p.marked_count(), 0);
+    }
+
+    fn marked(p: &Playlist) -> Vec<ItemId> {
+        p.items()
+            .iter()
+            .filter(|it| p.is_marked(it.id))
+            .map(|it| it.id)
+            .collect()
+    }
+
+    #[test]
+    fn a_range_marks_from_the_last_marked_to_the_cursor_either_way() {
+        let mut p = pl(8, 0);
+        assert_eq!(p.mark_range(), None, "nothing marked: no range");
+        p.go(2);
+        p.mark_toggle(2);
+        p.go(5);
+        assert_eq!(p.mark_range(), Some(3));
+        assert_eq!(marked(&p), vec![2, 3, 4, 5]);
+        // backwards from the new start (5) to 0
+        p.go(0);
+        assert_eq!(p.mark_range(), Some(2));
+        assert_eq!(marked(&p), vec![0, 1, 2, 3, 4, 5]);
+        // a range onto the start itself marks nothing new
+        assert_eq!(p.mark_range(), Some(0));
+    }
+
+    #[test]
+    fn a_range_without_its_start_begins_at_the_nearest_mark() {
+        let mut p = pl(10, 0);
+        p.mark_toggle(1);
+        p.mark_toggle(7);
+        p.mark_toggle(7); // the last marked, unmarked again: no start kept
+        p.mark_toggle(6);
+        let idx = p.index_of(6).unwrap();
+        p.remove(idx); // the start removed (culled)
+        p.go(4); // ids 0..9 without 6: index 4 is id 4
+        assert_eq!(p.mark_anchor(), Some(1));
+        assert_eq!(p.mark_range(), Some(3));
+        assert_eq!(marked(&p), vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn invert_flips_the_list_and_a_filter_keeps_the_hidden_marks() {
+        let mut p = pl(6, 0);
+        p.mark_toggle(0);
+        p.mark_toggle(3);
+        p.mark_toggle(4);
+        // a filter hides 3 (marked) and 5 (unmarked)
+        let aside = p.set_aside(&HashSet::from([3, 5]));
+        p.invert_marks();
+        assert_eq!(marked(&p), vec![1, 2]);
+        assert_eq!(
+            p.mark_anchor(),
+            Some(1),
+            "id 1, the mark nearest the cursor at 0"
+        );
+        p.put_back(aside);
+        assert!(p.is_marked(3), "hidden and marked: still marked");
+        assert!(!p.is_marked(5), "hidden and unmarked: still unmarked");
+        // a range with a filter on runs over the shown items only
+        let mut q = pl(6, 0);
+        q.mark_toggle(0);
+        let aside = q.set_aside(&HashSet::from([2]));
+        q.go(3); // ids 0, 1, 3, 4, 5: index 3 is id 4
+        assert_eq!(q.mark_range(), Some(3));
+        assert_eq!(marked(&q), vec![0, 1, 3, 4]);
+        q.put_back(aside);
+        assert!(!q.is_marked(2));
     }
 
     #[test]
