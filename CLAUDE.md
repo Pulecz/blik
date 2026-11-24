@@ -467,7 +467,7 @@ next followed (T-353, D-352), the cold start measured (T-354, B-86) = 0.6.120, h
 .. 0.6.119 never installed, untagged, D-341 R13; T-359 and T-360 open from its suites). h164 on 0.6.120: 12 of 16
 steps ok, two misreads, the watch lost a delete on a relative start (T-361, journal 0399), so 0.6.120 stays
 untagged; owner tests are short scripts per feature from now on (D-353); a 20 GB cap on target/ before every
-build (POSTMORTEM 2026-11-24); T-361 fixed = 0.6.121, handed over (H-165, four scripts).
+build (POSTMORTEM 2026-11-24); T-361 fixed = 0.6.121 TAGGED (H-165: four short scripts, all passed).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -22,17 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-165** (2026-11-24, blik 0.6.121; H-164 done: 12 of 16 steps ok on 0.6.120, steps 7 and 10
-  misreads, step 13 the watch bug T-361 fixed in 0.6.121, step 14 open; journal 0399) Install
-  0.6.121 and run the four steps that failed, each its own short script (D-353): one blik start,
-  numbered keys, the CHECKs right after you quit, and on a FAIL the script offers that step again.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.121-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h165-palette.sh`
-     (the palette's faint row; 1 minute).
-  3. `sh h165-copies.sh` (strip and recompress copies of the marked; 2 minutes).
-  4. `sh h165-watch.sh` (the grid follows its folder: a copy joins, a delete leaves; 1 minute).
-  5. `sh h165-panes.sh` (four compare panes, shift+a drops one; 2 minutes).
-  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

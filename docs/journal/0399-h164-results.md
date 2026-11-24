@@ -119,3 +119,21 @@ From the next owner test on, a release's features each get their own `hNN-<featu
 - After the owner's install: `sha256sum /usr/bin/blik /usr/lib/blik/libblik_jxl.so` against
   the hashes above; the tag waits on the four h165 scripts.
 
+## H-165 on 0.6.121 (the owner, 2026-11-24)
+All four scripts passed. The owner: copies "fine, nice, step by step, no wall of text",
+watch "now works", panes "done, nice".
+- **h165-palette:** check 2 FAILed twice on the script's own check. The owner typed `swap`,
+  which already leaves the one row (`palette 'swap' 1 of 212 rows ... first compare_swap`),
+  and pressed Enter. The check wanted the line for the full text `swap the panes`, so it
+  tested the typing, not the outcome. Its check now takes any typed text that leaves
+  compare_swap alone on top, which both runs' logs hold (3 lines each). The faint row's
+  reason came both times, and the owner saw the row fainter (y). A D-353 check counts what
+  the step is for, never the exact keystrokes.
+- **h165-copies:** every CHECK ok; two JPEG XL copies in pics/export.
+- **h165-watch:** run 1 stopped after `watch ready` (ended early, nothing counted); run 2
+  every CHECK ok, the delete left the list (T-361 on the package), the owner y.
+- **h165-panes:** every CHECK ok, shift+a dropped the pane, the owner y; step 14's open
+  question in h164 was a key not pressed (blik's key path loses nothing at a person's speed,
+  A14b).
+- `sha256sum /usr/bin/blik /usr/lib/blik/libblik_jxl.so` equals the extraction
+  (38d876c41a375b96..., b207943285bc3da3...). 0.6.121 tagged.
