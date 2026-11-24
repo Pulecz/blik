@@ -816,18 +816,25 @@ def run(rig, kb):
         fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o755)  # executable at creation: no chmod
         with os.fdopen(fd, "wb") as f:
             f.write(BLIK.read_bytes())
-        swap = []
+        # each libjxl NEEDED name swapped in the module's string table for one of the same length that
+        # no box has (libjxl.so.0.13 -> libjxl.so.9.99): no tool needed, so any fleet box runs it
+        data = module.read_bytes()
+        fakes = {}
         for n in jxl_libs:
-            swap += ["--replace-needed", n, re.sub(r"\.so\..*$", ".so.0.99", n)]
-        made = subprocess.run(["patchelf", *swap, "--output", str(hidden / "libblik_jxl.so"), str(module)],
-                              capture_output=True, text=True, timeout=60)
+            head, ver = n.split(".so.", 1)
+            fakes[n] = f"{head}.so.{re.sub(r'[0-9]', '9', ver)}"
+            data = data.replace(n.encode() + b"\0", fakes[n].encode() + b"\0")
+        fake = next((f for n, f in fakes.items() if n.startswith("libjxl.so.")), "libjxl.so.?")
+        made = hidden / "libblik_jxl.so"
+        made.write_bytes(data)
         ver = subprocess.run([str(copy), "--version"], capture_output=True, text=True, timeout=30).stdout
-        check("libjxl hidden: --version says jxl-paused", made.returncode == 0 and "jxl-paused" in ver,
-              f"{made.stderr[-200:]} {ver}")
+        check(f"libjxl hidden ({fake}): --version says jxl-paused",
+              needed(made) == [fakes.get(n, n) for n in mod_needed] and "jxl-paused" in ver,
+              f"{needed(made)} {ver}")
         rc = subprocess.run([str(copy), "recompress", "--restore", "-o", str(jx / "out"), str(pic)],
                             capture_output=True, text=True, timeout=30)
-        check("libjxl hidden: recompress --restore exits 1 naming libjxl.so.0.99",
-              rc.returncode == 1 and "JPEG XL paused: libjxl.so.0.99" in rc.stderr, f"{rc.returncode} {rc.stderr[-300:]}")
+        check(f"libjxl hidden: recompress --restore exits 1 naming {fake}",
+              rc.returncode == 1 and f"JPEG XL paused: {fake}" in rc.stderr, f"{rc.returncode} {rc.stderr[-300:]}")
         old = ct.BLIK
         ct.BLIK = copy  # ct.Blik starts ct.BLIK
         try:
@@ -835,9 +842,9 @@ def run(rig, kb):
         finally:
             ct.BLIK = old
         said = wait_for(lambda: next((ln for ln in b.err if ln.startswith("blik: cannot decode ")
-                                      and "JPEG XL paused: libjxl.so.0.99" in ln), None), 15)
+                                      and f"JPEG XL paused: {fake}" in ln), None), 15)
         up = b.proc.poll() is None and bool(wait_for(lambda: any(ln.startswith("blik: frame ") for ln in b.out), 10))
-        check("libjxl hidden: the viewer starts and names libjxl.so.0.99 for the picture", bool(said) and up,
+        check(f"libjxl hidden: the viewer starts and names {fake} for the picture", bool(said) and up,
               f"{b.err[-3:]} exit {b.proc.poll()}")
         stop(b, started)
         rig.scratch_rmtree(jx)
