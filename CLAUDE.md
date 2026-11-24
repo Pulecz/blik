@@ -556,9 +556,11 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   One short script per feature (D-353): `hNN-<feature>.sh`, one blik start, at most 8 numbered
   actions (one key or one click per line), the CHECKs printed as soon as blik quits; a FAIL shows
   blik's last own lines and offers "run this step again? [y/n]" in a new run folder; a y/n
-  question only where a count cannot see; the replay runs each script's exact blik command line
-  (relative paths and cwd included). Reason: h164 held 16 steps; the owner redid it twice over
-  misreads ("let's never do this again!"), and the replay's absolute paths hid T-361.
+  question only where a count cannot see; a CHECK counts the step's outcome, never the exact
+  keys typed (h165-palette FAILed on "swap" where "swap the panes" was asked); the replay runs
+  each script's exact blik command line (relative paths and cwd included). Reason: h164 held
+  16 steps; the owner redid it twice over misreads ("let's never do this again!"), and the
+  replay's absolute paths hid T-361.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
   version), which the AGENT runs on the packaged binary it built, alongside the owner's test
