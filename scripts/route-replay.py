@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h163's routes (blik 0.6.119, D-341 batches A to E, h159's to h162's folded in: T-329 marks,
+holds h164's routes (blik 0.6.120, D-341 batches A to F (F adds no step), h159's to h162's folded in: T-329 marks,
 T-327 time order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL
 through the module, T-328 time groups, T-332 the command palette, T-340 colour management for the
 session, T-338 date folders, T-337 strip and recompress copies, T-336 a file by its name, T-339 the
 stats plate, T-326 the list following its folder, T-331 four compare panes, T-355 a refused config);
 the next owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.119/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.120/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
@@ -476,7 +476,7 @@ def stats_plate(r):
 
 
 def watch_folder(d):
-    """h163's step 13: a c e in a folder, b beside it"""
+    """h164's step 13: a c e in a folder, b beside it"""
     w = d / "watch"
     w.mkdir()
     for dst, src in (("a.jpg", "a-2018.jpg"), ("c.jpg", "c-2017-04.jpg"), ("e.jpg", "d-2017-09.jpg")):
@@ -506,7 +506,7 @@ cht_drv, ct_kb = [None], [None]
 
 
 def route_a_new(rig, kb, env, d, pics, groups):
-    """h163's steps 12 to 16 (T-339, T-326, T-331, T-355)"""
+    """h164's steps 12 to 16 (T-339, T-326, T-331, T-355)"""
     cht_drv[0], ct_kb[0] = rig.driver_env(), kb
     # step 12: the stats plate, on the list, then on the 2 marked
     r = Run(rig, kb, env, "a12", MINIMAL, pics / "a-2018.jpg")
@@ -691,7 +691,7 @@ def route_b(rig, kb, env):
           bool(r.said("Return", r"^blik: colour management off \(this session\)$")), r.b.out[-3:])
     r.settle()
     check("B2 q quits", bool(r.quit()), r.b.err[-3:])
-    # B3: h163's new features, each once, in another order
+    # B3: h164's new features, each once, in another order
     b3 = d / "b3"
     b3.mkdir()
     cht_drv[0], ct_kb[0] = rig.driver_env(), kb
@@ -738,7 +738,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h163's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer

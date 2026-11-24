@@ -22,9 +22,9 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-163** (2026-11-24, blik 0.6.119, D-341 batch E with the folder watch's fix; H-162 folded in,
-  which held H-161 to H-159; 0.6.118 down to 0.6.114 never installed, D-341 R13) Install and test
-  0.6.119: h162's eleven steps
+- **H-164** (2026-11-24, blik 0.6.120, D-341 batch F; H-163 folded in unchanged, which held batch E
+  and H-162 to H-159; 0.6.119 down to 0.6.114 never installed, D-341 R13; batch F adds no step of
+  yours, its checks ran headless) Install and test 0.6.120: h162's eleven steps
   (marks by range and inverted T-329, the time order T-327, the stars and alt+f T-330, the view per
   picture T-333, satty on a copy T-335, JPEG XL through blik's module T-347, time groups T-328, the
   command palette T-332, colour management for the session T-340, the marked into date folders
@@ -32,10 +32,10 @@ Report back "done", plus anything that looked wrong.
   plate (T-339), the list following its folder (T-326), up to four compare panes (T-331), a config
   with errors stopping the start in a window (T-355), and your own config under the new strict
   rules (T-355, counted only: the log gets the error count and each error's line and key).
-  0.6.119 also writes config.toml.new beside your config once: the new template, where `##` lines
+  0.6.120 also writes config.toml.new beside your config once: the new template, where `##` lines
   explain and `# ` lines are settings at their defaults.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.119-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h163.sh` (sixteen
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.120-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h164.sh` (sixteen
      steps, fifteen of them in a window, each says what to press and what you will see; about 20
      minutes).
   Report back: "done", plus anything that looked wrong.
