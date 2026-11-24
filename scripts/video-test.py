@@ -1430,10 +1430,72 @@ UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvt
                            / "uosc"))
 
 
+def stray_checks(rig):
+    """T-353 (D-352): the core loading a file by itself at its first start, before blik's neighbours are in, as
+    uosc's prev / next do on a one-entry playlist (`loadfile PATH`). A scratch mpv script does it at the first
+    `start-file`, so the race is decided: a file blik's list holds moves the list to it, adopted without a second
+    open, and its neighbours join; a file outside the list gets blik's own file loaded again."""
+    for case in ("in", "out"):
+        mix = make_mix()
+        shutil.copy(CLIPS / "h264-1080p60.mkv", mix / "bb-clip.mkv")
+        away = SCRATCH / "stray-away"
+        shutil.rmtree(away, ignore_errors=True)
+        away.mkdir(parents=True)
+        shutil.copy(CLIPS / "h264-1080p60.mkv", away / "x-clip.mkv")
+        target = mix / "bb-clip.mkv" if case == "in" else away / "x-clip.mkv"
+        mpv = SCRATCH / "mpv-stray"
+        shutil.rmtree(mpv, ignore_errors=True)
+        mpv.mkdir(parents=True)
+        lua = mpv / "stray.lua"
+        lua.write_text('local done = false\n'
+                       'mp.register_event("start-file", function()\n'
+                       '    if done then return end\n'
+                       '    done = true\n'
+                       f'    mp.commandv("loadfile", "{target}")\n'
+                       'end)\n')
+        (mpv / "mpv.conf").write_text(f"[blik-stray]\nosc=no\nscripts-append={lua}\n")
+        sock = SCRATCH / "stray.sock"
+        sock.unlink(missing_ok=True)
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("stray", "\n[video]\nat_end = \"stay\"\n")),
+                  f"--input-ipc-server={sock}", f"--mpv-config={mpv}", "--mpv-profile=blik-stray",
+                  str(mix / "b-clip.mkv")], rig.env_for("blik-video-stray", fresh=True))
+        ipc = None
+        try:
+            ipc = Ipc(sock)
+            want = target.name if case == "in" else "b-clip.mkv"
+            strayed = wait_for(lambda bb=b: bb.lines("blik: video core strayed to "), 10)
+            settled_on = wait_for(lambda ip=ipc, w=want: str(ip.get("path") or "").endswith(w)
+                                  and str(ip.get("filename") or "") == w
+                                  and (ip.get("time-pos") or 0) > 0, 10)
+            near = wait_for(lambda ip=ipc: ip.get("playlist/count") == 3, 5)
+            loads = [x for x in b.lines("blik: video load ") if want in x]
+            if case == "in":
+                check("T-353: the core's own load of a file in blik's list moves the list to it, adopted (no "
+                      "second open), its neighbours in the core",
+                      bool(strayed) and "(in the list)" in strayed[0] and bool(settled_on) and bool(near)
+                      and bool(b.lines("blik: video adopted ")) and not loads,
+                      f"{strayed}; blik's path {ipc.get('path')}, the core's {ipc.get('filename')}, playlist/count "
+                      f"{ipc.get('playlist/count')}; {[x for x in b.out if x.startswith('blik: video ')][:8]}")
+            else:
+                check("T-353: the core's own load of a file outside blik's list: blik's own file plays again, its "
+                      "neighbours in the core",
+                      bool(strayed) and "not in the list" in strayed[0] and bool(settled_on) and bool(near),
+                      f"{strayed}; blik's path {ipc.get('path')}, the core's {ipc.get('filename')}, playlist/count "
+                      f"{ipc.get('playlist/count')}; {[x for x in b.out if x.startswith('blik: video ')][:8]}")
+        finally:
+            if ipc:
+                ipc.close()
+            b.stop()
+            sock.unlink(missing_ok=True)
+
+
 def uosc_part(rig):
     """T-129: uosc's prev / next buttons inside blik (a media library organizer's `[a media library organizer]` profile shows them). A scratch mpv folder
     whose profile adds uosc the way mpv_tweaking's does (read from mpvtender's plugin folder, never the owner's
-    mpv config); each button runs `script-binding uosc/<name>`, sent here over IPC as the click would."""
+    mpv config); each button runs `script-binding uosc/<name>`, sent here over IPC as the click would. Then
+    T-353's checks: the core's own load before blik's neighbours (`stray_checks`, no uosc needed), and uosc's
+    next at the first `time-pos`."""
+    stray_checks(rig)
     if not UOSC.is_dir():
         print(f"NOTE  uosc part skipped, its checks not run: no {UOSC} (T-244)", flush=True)
         return

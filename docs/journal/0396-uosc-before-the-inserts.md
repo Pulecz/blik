@@ -38,10 +38,15 @@ file. The fix is D-352.
   `stray_of`, `strayed`, `reload`, and the adoption at the top of `load`; the unit test
   `a_start_after_blik_s_own_is_the_core_s_own_load`.
 - `crates/blik/src/main.rs`: the video frame asks `strayed` before `moved`.
-- `scripts/video-test.py`, the uosc part: four fresh starts, uosc's next sent at the first
-  `time-pos`. Each start must end with blik's list on bb-clip, the core playing it, and the
-  core's playlist holding blik's three items. The part prints which way each start went
-  (`strayed` or `moved`).
+- `scripts/video-test.py`, the uosc part:
+  - `stray_checks` decides the race with a scratch mpv script that runs `loadfile` at the core's
+    first `start-file`, as uosc's folder next does. For a file in blik's list: the list moves to
+    it, the file is adopted (no second `video load`), and its neighbours join the core. For a file
+    outside the list: blik's own file plays again, with its neighbours.
+  - Then four fresh starts with uosc's next at the first `time-pos`. Each start must end with
+    blik's list on bb-clip, the core playing it, and the core's playlist holding blik's three
+    items; the part prints which way each start went (`strayed` or `moved`). On testpc all four
+    came after the inserts, which is why `stray_checks` exists.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the core's `path` at its start event names the file it starts. **Would break
