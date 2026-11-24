@@ -56,12 +56,39 @@ impl FilterRun {
     pub(crate) fn hidden(&self) -> usize {
         self.aside.len()
     }
+
+    /// A picture's sidecar rating of 1 .. 5 for the grid's stars (T-330); `None` until the
+    /// sidecars are read, and for no rating, unrated 0 or rejected -1.
+    pub(crate) fn stars(&self, path: &Path) -> Option<i32> {
+        self.sidecars
+            .as_ref()?
+            .get(path)?
+            .rating
+            .filter(|r| (1..=5).contains(r))
+    }
+
+    /// The sidecars are read or being read for this list.
+    pub(crate) fn sidecars_asked(&self) -> bool {
+        self.sidecars.is_some() || self.reading.is_some()
+    }
 }
 
 impl App {
     /// ctrl+f: the next state; the hidden pictures come back first, then the new state hides its own.
     pub(crate) fn filter_next(&mut self, ctx: &egui::Context) {
         let next = self.list_filter.state.next();
+        self.filter_set(next, ctx);
+    }
+
+    /// alt+f (T-330, D-341 R2): `rated`'s threshold one star up, 1+ .. 5+ and round, and `rated`
+    /// on whatever state the filter was in. The threshold stays for the session.
+    pub(crate) fn filter_stars(&mut self, ctx: &egui::Context) {
+        self.rated_min = filter::next_min_rating(self.rated_min);
+        self.filter_set(ListFilter::Rated, ctx);
+    }
+
+    /// The filter to `next`: the hidden pictures come back, then `next` hides its own.
+    fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
         self.filter_restore();
         self.list_filter.state = next;
         if next == ListFilter::All {
@@ -74,7 +101,7 @@ impl App {
             }
             self.status = Some(format!(
                 "filter: {}, reading the sidecars of {} pictures ...",
-                next.name(),
+                next.label(self.rated_min),
                 self.playlist.len()
             ));
             return;
@@ -110,8 +137,9 @@ impl App {
         }
     }
 
-    /// Read every picture's sidecar (the shown and the hidden) on a thread, off the window's.
-    fn start_sidecar_read(&mut self, ctx: &egui::Context) {
+    /// Read every picture's sidecar (the shown and the hidden) on a thread, off the window's; the
+    /// filter and the grid's stars (T-330) use the one read.
+    pub(crate) fn start_sidecar_read(&mut self, ctx: &egui::Context) {
         let paths: Vec<PathBuf> = self
             .playlist
             .items()
@@ -196,7 +224,7 @@ impl App {
                     .copied()
                     .unwrap_or_default();
                 facts.screenshot = path.and_then(|p| self.sharp_results.screenshot(p));
-                !filter::shows(state, &facts)
+                !filter::shows(state, &facts, self.rated_min)
             })
             .map(|it| it.id)
             .collect();
@@ -241,7 +269,7 @@ impl App {
     fn filter_plate(&mut self) {
         let shown = self.playlist.len();
         let total = shown + self.list_filter.hidden();
-        let mut line = filter::plate(self.list_filter.state, shown, total);
+        let mut line = filter::plate(self.list_filter.state, self.rated_min, shown, total);
         if let (
             ListFilter::NoScreenshots,
             blik_core::sharpness::PassState::Running { done, total },

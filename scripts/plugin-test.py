@@ -52,6 +52,11 @@ focus guard. Three windows:
   order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
   by colour (red, yellow, green, blue, then the grey), then by time, then back to the folder's order.
+- SA, SB, SC (T-330, D-341 R2): a folder of seven white pictures, five with sidecar ratings 1 to 5,
+  one unrated, one rejected: alt+f steps `rated` 2+ (4 of 7), 3+, 4+, 5+ (r5 alone, over the
+  socket) and back to 1+ (5 of 7); in the grid the five rated cells show a dark plate with light ink
+  in a grim shot where blik's --verbose line says, the unrated and rejected cells none at that
+  place; with `[grid] stars = false` no cell shows one.
 - TI, TB (T-327, D-341 R4): five JPEGs whose EXIF capture times run against their names and a PNG with
   no EXIF whose file time falls between them: with `[plugins] assess = false` shift+o orders them by
   time (the PNG by its file time), the pass line counts 5 by EXIF and 1 by file time, shift+o again
@@ -824,6 +829,7 @@ def list_cases(rig, kb, drv):
     """The 0.6.83 list cases: FA .. FE the filter (T-200), CO the colour order (T-232)."""
     filter_cases(rig, kb, drv)
     colour_cases(rig, kb, drv)
+    stars_cases(rig, kb, drv)
     time_cases(rig, kb, drv)
     rename_cases(rig, kb, drv)
     info_cases(rig, kb, drv)
@@ -1033,6 +1039,118 @@ def colour_cases(rig, kb, drv):
         b.stop()
 
 
+def stars_cases(rig, kb, drv):
+    """SA, SB, SC (T-330, D-341 R2): alt+f's threshold, and the stars on the grid's cells on screen."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "stars"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    for name in ("r1", "r2", "r3", "r4", "r5", "u", "x"):
+        Image.new("RGB", (800, 600), (250, 250, 250)).save(folder / f"{name}.png")
+    for r in range(1, 6):
+        xmp_sidecar(folder / f"r{r}.png", rating=r)
+    xmp_sidecar(folder / "x.png", rating=-1)
+    plate_re = re.compile(r"(\d+) at (-?\d+),(-?\d+),(\d+),(\d+)")
+    layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+    cell_re = re.compile(r"blik: grid settled, cell (\d+) px")
+
+    def start(name, stars, *args):
+        env = rig.env_for(f"blik-{name}", fresh=True)
+        conf = SCRATCH / f"{name}.toml"
+        conf.write_text(f'[ui]\nchrome = "minimal"\n[grid]\nstars = {stars}\n')
+        sock = SCRATCH / f"{name}.sock"
+        sock.unlink(missing_ok=True)
+        return Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", *args, str(folder)), sock
+
+    def up(name, b):
+        return (check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)))
+
+    def luma(px):
+        return (px[0] * 299 + px[1] * 587 + px[2] * 114) // 1000
+
+    def grab():
+        shot = SCRATCH / "shot.png"
+        subprocess.run(["grim", str(shot)], env=drv, check=True)
+        img = Image.open(shot).convert("RGB")
+        shot.unlink()
+        return img
+
+    def plate_seen(img, x, y, w, h):
+        """(darkest, lightest) luma inside a plate's rect: a dark plate holding light ink"""
+        lum = [luma(img.getpixel((x + i, y + j))) for i in range(1, w - 1) for j in range(1, h - 1)]
+        return (min(lum), max(lum)) if lum else (255, 0)
+
+    b, sock = start("SA", "true")
+    try:
+        if up("SA", b):
+            seen = []
+            for want in ("rated 2+, 4 of 7", "rated 3+, 3 of 7", "rated 4+, 2 of 7", "rated 5+, 1 of 7",
+                         "rated 1+, 5 of 7"):
+                n0 = len(b.out)
+                if focused_pid(drv) != b.proc.pid:
+                    raise RuntimeError("blik is not focused - alt+f not sent")
+                kb.tap("alt+f")
+                got = wait_for(lambda: next((ln for ln in b.out[n0:] if ln.startswith("blik: filter: ")), None), 10)
+                seen.append(got)
+                if want.startswith("rated 5+"):
+                    five = names_of(sock)
+            check(f"SA: alt+f steps rated 2+ .. 5+ and back to 1+ ({seen})",
+                  seen == [f"blik: filter: {w}" for w in ("rated 2+, 4 of 7", "rated 3+, 3 of 7", "rated 4+, 2 of 7",
+                                                          "rated 5+, 1 of 7", "rated 1+, 5 of 7")], str(seen))
+            check(f"SA: at 5+ the list holds r5.png alone ({five})", five == ["r5.png"], str(five))
+    finally:
+        b.stop()
+    # the star glyph needs the icon font (`chrome-icons`, the package has it); without it the word "rated"
+    version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True).stdout
+    mark = "star glyph" if "chrome-icons" in version else "word"
+    sb_spot = []  # SB's first plate, relative to its cell: where SC looks
+    for name, stars in (("SB", "true"), ("SC", "false")):
+        b, sock = start(name, stars, "--grid")
+        try:
+            if not up(name, b):
+                continue
+            lay = wait_for(lambda: next((m.groups() for ln in b.out if (m := layout_re.match(ln))), None), 15)
+            cell = next((int(m.group(1)) for ln in b.out if (m := cell_re.match(ln))), None)
+            if not check(f"{name}: the grid settled with its layout ({lay}, cell {cell})", bool(lay and cell)):
+                continue
+            x0, y0, cols = (int(v) for v in lay)
+
+            def corner(i):
+                return x0 + (i % cols) * cell, y0 + (i // cols) * cell
+            if stars == "true":
+                said = wait_for(lambda: next((ln for ln in b.out
+                                              if ln.startswith(f"blik: grid stars on 5 cells ({mark})")), None), 10)
+                plates = {int(m.group(1)): tuple(int(v) for v in m.groups()[1:]) for m in plate_re.finditer(said or "")}
+                check(f"SB: the five rated cells, and only they, say a plate with the {mark} ({sorted(plates)})",
+                      sorted(plates) == [0, 1, 2, 3, 4], str(said))
+                if sorted(plates) != [0, 1, 2, 3, 4]:
+                    continue
+                img = grab()
+                looks = {i: plate_seen(img, *plates[i]) for i in plates}
+                check(f"SB: each plate on screen is dark with light ink ({looks})",
+                      all(lo < 100 and hi > 170 for lo, hi in looks.values()), str(looks))
+                # the same place in the unrated (5) and the rejected (6) cell shows the white picture
+                px, py, pw, ph = plates[0]
+                off = (px - corner(0)[0], py - corner(0)[1])
+                none = {i: plate_seen(img, corner(i)[0] + off[0], corner(i)[1] + off[1], pw, ph) for i in (5, 6)}
+                check(f"SB: the unrated and the rejected cell show no plate there ({none})",
+                      all(lo > 200 for lo, _ in none.values()), str(none))
+                sb_spot.append((off[0], off[1], pw, ph))
+            else:
+                # the plate's place is SB's (the same cell and font size): its first plate's offset
+                img = grab()
+                spot = sb_spot[0] if sb_spot else None
+                flat = {i: plate_seen(img, corner(i)[0] + spot[0], corner(i)[1] + spot[1], spot[2], spot[3])
+                        for i in range(5)} if spot else {}
+                said = b.lines("blik: grid stars on ")
+                check(f"SC: stars = false: no plate on the rated cells ({flat}), none said ({said})",
+                      bool(flat) and all(lo > 200 for lo, _ in flat.values()) and not said, str(flat))
+        finally:
+            b.stop()
+
+
 def time_cases(rig, kb, drv):
     """TI, TB (T-327, D-341 R4): shift+o's time order on generated pictures, and its pass on public-camera."""
     from PIL import Image  # noqa: PLC0415
@@ -1135,8 +1253,8 @@ def filter_cases(rig, kb, drv):
         if not (check("FA: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
                 and check("FA: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
             return
-        got = step("blik: filter: rated, ")
-        check(f"FA: ctrl+f shows the rated ({got})", got == "blik: filter: rated, 2 of 6", str(got))
+        got = step("blik: filter: rated 1+, ")
+        check(f"FA: ctrl+f shows the rated ({got})", got == "blik: filter: rated 1+, 2 of 6", str(got))
         check("FA: the list holds a.png and d.png", names() == ["a.png", "d.png"], str(names()))
         got = step("blik: filter: labelled, ")
         check(f"FB: ctrl+f shows the labelled ({got})", got == "blik: filter: labelled, 2 of 6", str(got))

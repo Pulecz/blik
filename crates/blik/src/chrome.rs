@@ -25,7 +25,7 @@ static PHOSPHOR_TTF: &[u8] = include_bytes!("../assets/Phosphor.ttf");
 /// 0.14.0 (src/variants/codepoints.rs). A new toolbar icon is one row here; the test below checks each
 /// code point is in the carried font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 18] = [
+const GLYPHS: [(&str, &str); 19] = [
     ("caret-left", "\u{E138}"),
     ("caret-right", "\u{E13A}"),
     ("magnifying-glass-minus", "\u{E30E}"),
@@ -44,6 +44,7 @@ const GLYPHS: [(&str, &str); 18] = [
     ("info", "\u{E2CE}"),
     ("question", "\u{E3E8}"),
     ("book", "\u{E0E2}"),
+    ("star", "\u{E46A}"),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -69,27 +70,81 @@ pub(crate) fn draw_book_mark(
     palette: &blik_core::config::Palette,
     size: f32,
 ) {
+    corner_mark(
+        painter,
+        shown,
+        false,
+        ("book", "book"),
+        pages,
+        icons,
+        palette,
+        size,
+    );
+}
+
+/// A rated picture's mark in the grid (T-330, D-341 R2): the same plate as a book's, in the
+/// top-left corner of `shown`, holding the star glyph and the rating (the word "rated" until the
+/// icon font is live). Returns the plate, for the `--verbose` line.
+pub(crate) fn draw_rating_mark(
+    painter: &egui::Painter,
+    shown: egui::Rect,
+    rating: i32,
+    icons: bool,
+    palette: &blik_core::config::Palette,
+    size: f32,
+) -> egui::Rect {
+    corner_mark(
+        painter,
+        shown,
+        true,
+        ("star", "rated"),
+        Some(rating as usize),
+        icons,
+        palette,
+        size,
+    )
+}
+
+/// The plate of a cell's mark: `glyph` (its icon name, then the word drawn without the icon font)
+/// and then `count`, in the top-left (`top_left`) or the bottom-right corner of `shown`.
+#[allow(clippy::too_many_arguments)]
+fn corner_mark(
+    painter: &egui::Painter,
+    shown: egui::Rect,
+    top_left: bool,
+    (icon, word): (&str, &str),
+    count: Option<usize>,
+    icons: bool,
+    palette: &blik_core::config::Palette,
+    size: f32,
+) -> egui::Rect {
     let ink = style::text(palette);
-    let first = match glyph("book").filter(|_| icons) {
+    let first = match glyph(icon).filter(|_| icons) {
         Some(g) => painter.layout_no_wrap(
             g.to_string(),
             egui::FontId::new(size, egui::FontFamily::Name(ICON_FAMILY.into())),
             ink,
         ),
-        None => painter.layout_no_wrap("book".to_string(), egui::FontId::proportional(size), ink),
+        None => painter.layout_no_wrap(word.to_string(), egui::FontId::proportional(size), ink),
     };
     let count =
-        pages.map(|n| painter.layout_no_wrap(n.to_string(), egui::FontId::proportional(size), ink));
+        count.map(|n| painter.layout_no_wrap(n.to_string(), egui::FontId::proportional(size), ink));
     let gap = size * 0.35;
     let width = first.size().x + count.as_ref().map_or(0.0, |c| gap + c.size().x);
     let height = count
         .as_ref()
         .map_or(first.size().y, |c| first.size().y.max(c.size().y));
-    // the plate's padding stays inside the cover, its corner a little off the cover's corner
+    // the plate's padding stays inside the picture, its corner a little off the picture's corner
     let pad = egui::vec2(size * 0.4, size * 0.15);
-    let corner = shown.right_bottom() - pad - egui::vec2(size * 0.3, size * 0.3);
-    let text = egui::Rect::from_min_max(corner - egui::vec2(width, height), corner);
-    painter.rect_filled(text.expand2(pad), 3.0, style::plate(palette));
+    let off = egui::vec2(size * 0.3, size * 0.3);
+    let text = if top_left {
+        egui::Rect::from_min_size(shown.left_top() + pad + off, egui::vec2(width, height))
+    } else {
+        let corner = shown.right_bottom() - pad - off;
+        egui::Rect::from_min_max(corner - egui::vec2(width, height), corner)
+    };
+    let plate = text.expand2(pad);
+    painter.rect_filled(plate, 3.0, style::plate(palette));
     let mid = text.center().y;
     let x = text.min.x;
     let next = x + first.size().x + gap;
@@ -97,6 +152,7 @@ pub(crate) fn draw_book_mark(
     if let Some(c) = count {
         painter.galley(egui::pos2(next, mid - c.size().y / 2.0), c, ink);
     }
+    plate
 }
 
 /// What the bars showed last frame, logged once per change under `--verbose` (the chrome test reads it).

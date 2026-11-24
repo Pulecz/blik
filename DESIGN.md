@@ -3411,6 +3411,15 @@ sidecar T-096, the plugin pass D-253, organize D-074 / D-272).
     when it is on); a picture that came back by an undo meanwhile keeps its place.
   - Rated / labelled: the XMP sidecar (`xmp::read_sidecar`, T-096) of every picture, read
     once per list on a worker; a picture without a sidecar is neither.
+  - The star threshold (T-330, D-341 R2, journal 0377): alt+f (`filter_stars`) steps
+    `rated`'s lowest rating 1+ -> 2+ -> ... -> 5+ -> 1+ and turns `rated` on from any state;
+    the threshold stays for the session, ctrl+f's `rated` uses it, and the plate says
+    `filter: rated 3+, 9 of 120` (at 1+ too, where it used to say `rated`).
+  - The grid's stars (T-330): `[grid] stars = true` (default) draws a plate in the top-left
+    corner of a cell whose sidecar holds a rating of 1 to 5, the star glyph and the number
+    (the word "rated" in a build without the icon font, `chrome-icons`). The sidecars come
+    from the filter's one read per list, which the grid starts when it is shown; unrated 0
+    and rejected -1 show nothing. Read only, as all of blik's XMP (D-256).
   - No screenshots: shift+o's folder pass (D-253) runs the screenshot plugin on its decode
     and keeps a yes / no per picture with the camera EXIF test (T-102); ctrl+f starts the
     pass when it has not run and filters as the numbers come.

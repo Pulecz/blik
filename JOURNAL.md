@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0377 | 2026-11-24 | The rating threshold (alt+f, rated 1+ .. 5+) and the stars on grid cells (`[grid] stars`) (T-330) | (this) | D-341 |
 | 0376 | 2026-11-24 | A range of marks (alt+shift+m, shift+click in the grid) and the marks inverted (ctrl+shift+m) (T-329) | (this) | D-341 |
 | 0375 | 2026-11-24 | shift+o sorts by capture time: EXIF, else the file's time, its own pass, no plugin needed (T-327, B-83) | (this) | D-341 |
 | 0374 | 2026-11-24 | Spike S35 PASS: libjxl in a module opened at the first JPEG XL (byte-equal, within 2.2 %, the paused line, a start 0.51 against 1.40 ms; T-349) | (this) | D-338 |

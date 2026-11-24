@@ -38,7 +38,7 @@
 #   mark_range mark_invert |
 #   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
 #   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
-#   filter_next (all, rated, labelled, no screenshots) | rename_marked (by [organize] rename_pattern, Enter to apply) |
+#   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 #   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
@@ -182,6 +182,8 @@ m = "mark_toggle"
 # T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 # acts on the shown pictures
 "ctrl+f" = "filter_next"
+# T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+"alt+f" = "filter_stars"
 # T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 # status line, Enter renames, Esc cancels, u undoes
 f2 = "rename_marked"
@@ -341,6 +343,8 @@ i = "toggle_info"
 # T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 # acts on the shown pictures
 "ctrl+f" = "filter_next"
+# T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+"alt+f" = "filter_stars"
 # T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 # status line, Enter renames, Esc cancels, u undoes
 f2 = "rename_marked"
@@ -874,9 +878,13 @@ q = "quit"
 #   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
 #   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
 #   and 512 px above that.
+# The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
+#   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
+#   per folder, off the window thread. false: no stars, no sidecar read for them.
 # [grid]
 # video_slideshow = "selected"
 # cell = 160
+# stars = true
 
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the

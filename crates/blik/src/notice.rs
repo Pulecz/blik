@@ -73,10 +73,10 @@ impl App {
     /// The middle line of an empty list (the viewer's and the grid's).
     pub(crate) fn empty_list_line(&self) -> String {
         let hidden = self.list_filter.hidden();
-        let rule = self.list_filter.state.name();
+        let rule = self.list_filter.state.label(self.rated_min);
         empty_list(
             &self.cur_dir,
-            (hidden > 0).then_some((rule, hidden)),
+            (hidden > 0).then_some((rule.as_str(), hidden)),
             &self.key_of(Command::FilterNext),
         )
     }

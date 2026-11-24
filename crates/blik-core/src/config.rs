@@ -736,6 +736,9 @@ pub struct LoadedConfig {
     /// `[grid] cell` (default 160; T-307, D-324): the grid's cell side in points at start, inside
     /// [`GRID_CELL_RANGE`]; out of range warns and keeps the default.
     pub grid_cell: usize,
+    /// `[grid] stars` (default true; T-330, D-341 R2): a cell with a sidecar rating of 1 .. 5
+    /// shows a star and the number.
+    pub grid_stars: bool,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -849,6 +852,7 @@ impl LoadedConfig {
             video_tile_outline_secs: 0.0,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
+            grid_stars: true,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -1084,7 +1088,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "clip_back_frames_mib",
         ],
     ),
-    ("grid", &["video_slideshow", "cell"]),
+    ("grid", &["video_slideshow", "cell", "stars"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -1425,6 +1429,7 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         label,
         w,
     );
+    cfg.grid_stars = section_bool(&table, "grid", "stars", true, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(

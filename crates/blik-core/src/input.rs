@@ -200,6 +200,8 @@ pub enum Command {
     MarkDupesKeepSharpest,
     /// T-200 (D-279): show all -> the rated -> the labelled -> no screenshots -> all.
     FilterNext,
+    /// T-330 (D-341 R2): the `rated` filter's threshold one star up, 1+ .. 5+ and round; `rated` on.
+    FilterStars,
     /// T-227 (D-281): plan a rename of the marked (else the shown) pictures; Enter carries it out.
     RenameMarked,
     /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
@@ -462,6 +464,7 @@ impl Command {
             Command::MarkBelow => "mark_below",
             Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
             Command::FilterNext => "filter_next",
+            Command::FilterStars => "filter_stars",
             Command::RenameMarked => "rename_marked",
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
@@ -524,7 +527,7 @@ impl Command {
             | VideoStats | LutNext | PeakingToggle | ToggleSlideshow | ToggleGrid
             | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
             | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
-            | SpreadShift | ReadingOrder | SortNext | FilterNext => "view",
+            | SpreadShift | ReadingOrder | SortNext | FilterNext | FilterStars => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -625,6 +628,7 @@ impl Command {
             ReadingOrder => "right to left / left to right",
             SortNext => "order: list, sharpest, colour, time",
             FilterNext => "filter: all, rated, labelled, no screenshots",
+            FilterStars => "filter: one more star, 1+ .. 5+",
             CompareToggle => "compare on / off",
             CompareSwap => "swap the panes",
             ComparePromote => "the shown one becomes the reference",
@@ -880,6 +884,7 @@ impl FromStr for Command {
             "mark_below" => Command::MarkBelow,
             "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
             "filter_next" => Command::FilterNext,
+            "filter_stars" => Command::FilterStars,
             "rename_marked" => Command::RenameMarked,
             "toggle_cull_arm" => Command::ToggleCullArm,
             "toggle_tree" => Command::ToggleTree,
@@ -1537,6 +1542,7 @@ impl Keymap {
             (a(Char('d')), MarkDupesKeepSharpest),
             // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
             (c(Char('f')), FilterNext),
+            (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
@@ -1658,6 +1664,7 @@ impl Keymap {
             (a(Char('d')), MarkDupesKeepSharpest),
             // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
             (c(Char('f')), FilterNext),
+            (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
@@ -2659,6 +2666,9 @@ mod tests {
             Command::MarkBelow,
             Command::MarkDupesKeepSharpest,
             Command::FilterNext,
+            Command::FilterStars,
+            Command::MarkRange,
+            Command::MarkInvert,
             Command::RenameMarked,
             Command::CompareToggle,
             Command::CompareSwap,

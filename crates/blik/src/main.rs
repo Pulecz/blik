@@ -538,6 +538,12 @@ struct App {
     sharp_len: usize,
     /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
     list_filter: list_filter::FilterRun,
+    /// T-330 (D-341 R2): the lowest rating `rated` shows, 1 .. 5 (alt+f), for the session.
+    rated_min: i32,
+    /// `[grid] stars` (T-330): a rated cell shows its stars.
+    grid_stars: bool,
+    /// The grid's star plates last said under `--verbose` (cell, rounded rect), for the suite.
+    grid_stars_said: Vec<(usize, [i32; 4])>,
     /// shift+o's order while `sharp_base` is set: sharpest first, by colour (T-232, D-280) or by
     /// capture time (T-327).
     sort_by: SortBy,
@@ -1194,6 +1200,7 @@ impl App {
         #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
         let grid_cell = loaded.grid_cell;
+        let grid_stars = loaded.grid_stars;
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
             count: loaded.video_tiles,
@@ -1401,6 +1408,9 @@ impl App {
             sharp_state: blik_core::sharpness::PassState::None,
             sharp_base: None,
             list_filter: list_filter::FilterRun::default(),
+            rated_min: 1,
+            grid_stars,
+            grid_stars_said: Vec::new(),
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
             cap_pass: None,
@@ -5365,6 +5375,7 @@ impl App {
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
             Command::FilterNext => self.filter_next(ctx),
+            Command::FilterStars => self.filter_stars(ctx),
             Command::RenameMarked => self.rename_marked(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).

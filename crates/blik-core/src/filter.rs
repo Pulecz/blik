@@ -35,7 +35,7 @@ impl ListFilter {
         }
     }
 
-    /// The status plate's word, `filter: rated, 37 of 120`.
+    /// The state's word (`rated` with no threshold; the plate uses [`label`](Self::label)).
     pub fn name(self) -> &'static str {
         match self {
             ListFilter::All => "all",
@@ -45,9 +45,27 @@ impl ListFilter {
         }
     }
 
+    /// The plate's words for the state, `rated 3+` with its threshold (T-330, D-341 R2).
+    pub fn label(self, min_rating: i32) -> String {
+        match self {
+            ListFilter::Rated => format!("rated {}+", min_rating.clamp(1, 5)),
+            f => f.name().to_string(),
+        }
+    }
+
     /// Whether this state reads the XMP sidecars.
     pub fn reads_sidecars(self) -> bool {
         matches!(self, ListFilter::Rated | ListFilter::Labelled)
+    }
+}
+
+/// alt+f's next threshold for `rated` (T-330, D-341 R2): 1+ -> 2+ -> ... -> 5+ -> 1+; anything
+/// out of 1 .. 5 starts again at 1+.
+pub fn next_min_rating(min_rating: i32) -> i32 {
+    if (1..5).contains(&min_rating) {
+        min_rating + 1
+    } else {
+        1
     }
 }
 
@@ -75,12 +93,13 @@ impl Facts {
     }
 }
 
-/// Whether `filter` shows a picture with `facts`. A picture the pass has not reached is shown under
-/// no screenshots (it leaves when its verdict comes).
-pub fn shows(filter: ListFilter, facts: &Facts) -> bool {
+/// Whether `filter` shows a picture with `facts`; `rated` shows a rating of `min_rating` (1 .. 5)
+/// or more. A picture the pass has not reached is shown under no screenshots (it leaves when its
+/// verdict comes).
+pub fn shows(filter: ListFilter, facts: &Facts, min_rating: i32) -> bool {
     match filter {
         ListFilter::All => true,
-        ListFilter::Rated => facts.rating.is_some_and(|r| r >= 1),
+        ListFilter::Rated => facts.rating.is_some_and(|r| r >= min_rating.clamp(1, 5)),
         ListFilter::Labelled => facts.labelled,
         ListFilter::NoScreenshots => facts.screenshot != Some(true),
     }
@@ -112,10 +131,10 @@ pub fn put_back(own: &[ItemId], current: &[ItemId], back: &[ItemId]) -> Vec<Item
 }
 
 /// The counts on the plate: how many the filter shows of how many there are.
-pub fn plate(filter: ListFilter, shown: usize, total: usize) -> String {
+pub fn plate(filter: ListFilter, min_rating: i32, shown: usize, total: usize) -> String {
     match filter {
         ListFilter::All => format!("filter: all, {total}"),
-        f => format!("filter: {}, {shown} of {total}", f.name()),
+        f => format!("filter: {}, {shown} of {total}", f.label(min_rating)),
     }
 }
 
@@ -148,25 +167,31 @@ mod tests {
             }))
         };
         let none = Facts::of_sidecar(None);
-        assert!(shows(ListFilter::Rated, &side(Some(1), None)));
-        assert!(shows(ListFilter::Rated, &side(Some(5), None)));
-        assert!(!shows(ListFilter::Rated, &side(Some(0), None)), "unrated");
-        assert!(!shows(ListFilter::Rated, &side(Some(-1), None)), "rejected");
-        assert!(!shows(ListFilter::Rated, &none));
-        assert!(shows(ListFilter::Labelled, &side(None, Some("Blue"))));
-        assert!(!shows(ListFilter::Labelled, &side(Some(3), Some("  "))));
-        assert!(!shows(ListFilter::Labelled, &none));
+        assert!(shows(ListFilter::Rated, &side(Some(1), None), 1));
+        assert!(shows(ListFilter::Rated, &side(Some(5), None), 1));
+        assert!(
+            !shows(ListFilter::Rated, &side(Some(0), None), 1),
+            "unrated"
+        );
+        assert!(
+            !shows(ListFilter::Rated, &side(Some(-1), None), 1),
+            "rejected"
+        );
+        assert!(!shows(ListFilter::Rated, &none, 1));
+        assert!(shows(ListFilter::Labelled, &side(None, Some("Blue")), 1));
+        assert!(!shows(ListFilter::Labelled, &side(Some(3), Some("  ")), 1));
+        assert!(!shows(ListFilter::Labelled, &none, 1));
         let shot = |s| Facts {
             screenshot: s,
             ..Facts::default()
         };
-        assert!(!shows(ListFilter::NoScreenshots, &shot(Some(true))));
-        assert!(shows(ListFilter::NoScreenshots, &shot(Some(false))));
+        assert!(!shows(ListFilter::NoScreenshots, &shot(Some(true)), 1));
+        assert!(shows(ListFilter::NoScreenshots, &shot(Some(false)), 1));
         assert!(
-            shows(ListFilter::NoScreenshots, &shot(None)),
+            shows(ListFilter::NoScreenshots, &shot(None), 1),
             "not measured yet"
         );
-        assert!(shows(ListFilter::All, &none));
+        assert!(shows(ListFilter::All, &none, 1));
     }
 
     #[test]
@@ -201,9 +226,50 @@ mod tests {
     #[test]
     fn the_plate_counts_the_shown_of_all() {
         assert_eq!(
-            plate(ListFilter::Rated, 37, 120),
-            "filter: rated, 37 of 120"
+            plate(ListFilter::Rated, 1, 37, 120),
+            "filter: rated 1+, 37 of 120"
         );
-        assert_eq!(plate(ListFilter::All, 120, 120), "filter: all, 120");
+        assert_eq!(
+            plate(ListFilter::Rated, 3, 9, 120),
+            "filter: rated 3+, 9 of 120"
+        );
+        assert_eq!(plate(ListFilter::All, 3, 120, 120), "filter: all, 120");
+        assert_eq!(
+            plate(ListFilter::Labelled, 3, 4, 120),
+            "filter: labelled, 4 of 120"
+        );
+    }
+
+    #[test]
+    fn alt_f_steps_the_threshold_and_rated_follows_it() {
+        // T-330 (D-341 R2): 1+ -> 2+ -> ... -> 5+ -> 1+
+        let mut n = 1;
+        let mut seen = Vec::new();
+        for _ in 0..5 {
+            n = next_min_rating(n);
+            seen.push(n);
+        }
+        assert_eq!(seen, [2, 3, 4, 5, 1]);
+        assert_eq!(next_min_rating(0), 1);
+        assert_eq!(next_min_rating(9), 1);
+        let rated = |r| Facts {
+            rating: Some(r),
+            ..Facts::default()
+        };
+        // ratings -1 .. 5 shown at each threshold
+        for (min, want) in [(1, 5), (2, 4), (3, 3), (4, 2), (5, 1)] {
+            let shown = (-1..=5)
+                .filter(|&r| shows(ListFilter::Rated, &rated(r), min))
+                .count();
+            assert_eq!(shown, want, "rated {min}+");
+        }
+        // a threshold out of range is held to 1 .. 5
+        assert!(shows(ListFilter::Rated, &rated(1), 0));
+        assert!(shows(ListFilter::Rated, &rated(5), 7));
+        assert!(!shows(ListFilter::Rated, &rated(4), 7));
+        // the other states do not look at the threshold
+        assert!(shows(ListFilter::All, &rated(1), 5));
+        assert_eq!(ListFilter::Rated.label(4), "rated 4+");
+        assert_eq!(ListFilter::Labelled.label(4), "labelled");
     }
 }

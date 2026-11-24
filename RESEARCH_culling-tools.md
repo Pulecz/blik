@@ -9,8 +9,9 @@ Tools: Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable cu
 digiKam Light Table.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
-journal 0294); 2026-09-01 companion files + tree flipped to HAVE (v0.5);
+verified: 2026-09-01. Changelog: 2026-11-24 rate flipped to PARTIAL+ (sidecar ratings
+read, filtered by threshold and shown on grid cells, T-330; range / invert marks, T-329);
+2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053, journal 0294); 2026-09-01 companion files + tree flipped to HAVE (v0.5);
 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
 claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
 superseded (v0.4.2, journal 0024). Source: vendor docs on the web, ALL accessed 2026-08-29
@@ -251,7 +252,7 @@ blik state = v0.4.1 per blik-truth / DESIGN.md sec 5; slices = the 2026-08-28/29
 | ingest | card copy + rename + IPTC template + open-while-copying (PM) | blik: MISSING (no ingest in any slice) | REJECT - card copy is udisks/cp/rsync; blik opens the folder (not a DAM) |
 | first pass, non-RAW | embedded-JPEG proxy, "no render delay" | blik: HAVE (v0.1 fast path, prefetch radius 3, in-flight handoff; S2 internal stamp 73 ms cold 16 MP, but the external probe on 2026-08-29 says 269 ms warm / 300 ms cold = slowest of 7 viewers, 191 ms of it wgpu/winit window init) | KEEP; the startup + memory debts are v0.8 (scaled decode-to-fit O-8, `[perf] cache_mb`) [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024] |
 | first pass, RAW | embedded JPEG (PM/Narrative/AfterShoot) or full decode 6-15 fps (FRV) | blik: HAVE (0.6.84, T-053, journal 0294: the largest embedded JPEG, turned by the RAW's orientation, D-288) | ADD v0.9 RAW = embedded preview first, gated by spike S7 (crate, preview-size gate, orientation); full decode post-1.0 behind the decoder trait - ruling 2026-08-29, sourced from sec 4 of this file |
-| flag / rate / class | stars + colors + pick + reject in XMP sidecar | blik: PARTIAL (v0.2 marks toggle `m` / clear shift+m / count only; no persistence, no ratings) | POST-1.0 (persistent marks / flags with filter-by-flag, flag-buckets, ratings - ruling 2026-08-29); XMP write-back REJECTED by design |
+| flag / rate / class | stars + colors + pick + reject in XMP sidecar | blik: PARTIAL (v0.2 marks toggle `m` / clear shift+m / count, range alt+shift+m and invert ctrl+shift+m since T-329; XMP sidecar ratings and labels READ: the ctrl+f filter (T-200), its alt+f threshold 1+ .. 5+ and the grid's stars (T-330); no persistence, no rating written, D-256) | POST-1.0 (persistent marks / flags with filter-by-flag, flag-buckets, ratings - ruling 2026-08-29); XMP write-back REJECTED by design |
 | burst grouping | AI duplicate sets / scenes | blik: MISSING | REJECT - ML; a time-gap grouping would be the only cheap proxy and is not in any slice |
 | compare | 2-up with linked zoom/pan (FRV padlock, darktable default, digiKam Sync; PM links scroll) | blik: MISSING (v0.4.1 has one pane) | ADD v0.9 compare view = 2-up linked zoom/pan, active + reference pane; N<=4 tiles post-1.0 - ruling 2026-08-29, sourced from this file |
 | focus check | loupe at cursor 25-800% (PM); peaking (FRV) | blik: PARTIAL (zoom to cursor, `actual` mode, `0` cycles fit/fill/actual/width/height; nearest/linear filter toggle by zoom = v0.8) | ADD "keep zoom level across next/prev" - not in the 2026-08-29 rulings, smallest fit is v0.9 beside compare (DESIGN to place); peaking REJECT (value only on a real RAW pipeline), superseded by D-160 B: blik: PARTIAL since T-092 (shift+f, focus peaking on the decoded frame, journal 0218; no RAW) |

@@ -240,7 +240,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   one (shift+click in the grid), ctrl+shift+m inverts the marks; shift+o sorts the list
   sharpest first (measured once, in the background), again by colour, again by capture
   time (EXIF, else the file's time), again back; alt+m marks every picture less sharp than
-  the shown one.
+  the shown one. ctrl+f filters the list (all, rated, labelled, no screenshots), alt+f
+  raises the rated filter's threshold a star at a time (1+ .. 5+); the grid shows a sidecar's
+  rating as a star and its number in the cell's corner (`[grid] stars`).
   Companion files travel with an image (`shot.xmp`,
   `shot.json`, `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp` /
   `shot.jpg.json`) on move / copy / trash and come back on undo; `[cull] companion_exts`

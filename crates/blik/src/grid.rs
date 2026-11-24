@@ -249,11 +249,19 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // Load textures for the visible window, unload everything else (the RSS bound, S1-confirmed).
     sync_textures(app, ctx, tex_start..tex_end, tier);
     // A comic book in view: the icon font joins egui's at the first one (T-183; live from the next pass).
+    // T-330: the stars need the sidecars, read once per list off the window thread
+    if app.grid_stars && !app.list_filter.sidecars_asked() {
+        app.start_sidecar_read(ctx);
+    }
     let icons = (tex_start..tex_end).any(|i| {
-        app.playlist
-            .items()
-            .get(i)
-            .is_some_and(|it| it.source.is_book())
+        app.playlist.items().get(i).is_some_and(|it| {
+            it.source.is_book()
+                || (app.grid_stars
+                    && it
+                        .source
+                        .path()
+                        .is_some_and(|p| app.list_filter.stars(p).is_some()))
+        })
     }) && app.load_icons(ctx);
 
     // --- paint only the rows inside the live viewport rect ---
@@ -263,6 +271,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let mut on_screen = 0..0;
     // cell 0's corner in the window (above it once scrolled), for the `--verbose` layout line (T-329)
     let mut first_cell = egui::Pos2::ZERO;
+    // the star plates drawn this frame (T-330), for the `--verbose` line
+    let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
     #[cfg(feature = "video")]
     app.grid_shows.take(ctx);
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
@@ -348,7 +358,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 if idx >= n {
                     break;
                 }
-                draw_cell(painter, cell_at(idx), idx, cursor, icons, app);
+                if let Some(plate) = draw_cell(painter, cell_at(idx), idx, cursor, icons, app) {
+                    plates.push((idx, plate));
+                }
             }
         }
     });
@@ -357,6 +369,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if app.verbose {
         say_zoom(app, cell, tier, anchor, cols, t0);
         say_settled(app, cell, tier, on_screen.clone(), (first_cell, cols));
+        say_stars(app, &plates, icons);
     }
 
     // Apply the click after the paint pass (the closure only reads `app`). The state changed after this
@@ -538,6 +551,32 @@ fn say_settled(
     );
 }
 
+/// `--verbose`: the cells that show a star plate, where, and whether it is the glyph or the word (the
+/// icon font not live yet), said again when they change, so a suite finds a plate on screen (T-330).
+fn say_stars(app: &mut App, plates: &[(usize, egui::Rect)], icons: bool) {
+    let now: Vec<(usize, [i32; 4])> = plates
+        .iter()
+        .map(|(i, r)| {
+            let n = |v: f32| v.round() as i32;
+            (*i, [n(r.min.x), n(r.min.y), n(r.width()), n(r.height())])
+        })
+        .collect();
+    if now == app.grid_stars_said {
+        return;
+    }
+    let each: Vec<String> = now
+        .iter()
+        .map(|(i, [x, y, w, h])| format!("{i} at {x},{y},{w},{h}"))
+        .collect();
+    let mark = if icons { "star glyph" } else { "word" };
+    println!(
+        "blik: grid stars on {} cells ({mark}): {}",
+        now.len(),
+        each.join("; ")
+    );
+    app.grid_stars_said = now;
+}
+
 /// The grid cells whose video flips through its keyframes (T-139, D-224): the cursor's cell
 /// (`selected`, `both`) and the pointer's (`hover`, `both`), each only when it is on screen and a
 /// video; at most two, never the same cell twice.
@@ -610,11 +649,9 @@ fn draw_cell(
     cursor: usize,
     icons: bool,
     app: &App,
-) {
+) -> Option<egui::Rect> {
     let inner = cell.shrink(INSET);
-    let Some(it) = app.playlist.items().get(idx) else {
-        return;
-    };
+    let it = app.playlist.items().get(idx)?;
     // where the picture sits in the cell (the play mark goes on its corner)
     let mut shown = inner;
     // a video cell in its keyframe slideshow shows that keyframe instead of its grid frame (T-139)
@@ -679,6 +716,15 @@ fn draw_cell(
             size,
         );
     }
+    // a rated picture: a star and its rating in the top-left corner (T-330, D-341 R2)
+    let plate = app
+        .grid_stars
+        .then(|| it.source.path().and_then(|p| app.list_filter.stars(p)))
+        .flatten()
+        .map(|rating| {
+            let size = (inner.width().min(inner.height()) * 0.09).clamp(10.0, 15.0);
+            crate::chrome::draw_rating_mark(painter, shown, rating, icons, &app.palette, size)
+        });
     if app.playlist.is_marked(it.id) {
         painter.rect_stroke(
             inner,
@@ -695,6 +741,7 @@ fn draw_cell(
             egui::StrokeKind::Inside,
         );
     }
+    plate
 }
 
 /// Draw `text` with a 1px black shadow for legibility over any thumbnail (matches the viewer's HUD style).
