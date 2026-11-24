@@ -222,6 +222,15 @@ need no hands-off window; each holds the timed mark and records bench_kit's dist
   under `scratch/t067-cli`; the originals' names, sizes and times are compared before and after
   and a change fails the run (2026-10-12: a wrong exiftool flag renamed g80-jpeg, journal 0134).
   Results: `results/<date>-t067-cli-<task>.csv` + manifest + packages.
+- **Part 4, the NAS (`bench.py --nas DIR`, `--selftest-nas`; D-357):** the same open / next /
+  grid runs as any set, with the set's disposable copies and the gallery folder under DIR, a
+  folder on the NAS (here /mnt/nas, sshfs from the file server) instead of the
+  local scratch; the XDG dirs, the rig and the logs stay local. DIR gets the bench's sentinel, and
+  the delete guard takes a folder only under a root with it, the scratch or DIR (the selftest:
+  seven cases). `file-cold` drops this PC's page cache for the two pictures (`dd iflag=nocache`);
+  the NAS's own cache stays warm, so a cold row is "this PC has not read it", never "the disks
+  spin". Rows carry `-nas` in their file names and `images_on` in the manifest. Compared against
+  the same set from the local disk.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

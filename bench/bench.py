@@ -370,8 +370,12 @@ class Bench:
     def __init__(self, args):
         self.args = args
         self.scratch = Path(args.scratch).expanduser().resolve()
+        # T-067 part 4 (D-357): `--nas DIR` puts the set's copies and the gallery folder on the NAS; the
+        # XDG dirs, the rig and the logs stay in the scratch.
+        self.nas = Path(args.nas).expanduser().resolve() if args.nas else None
+        self.img_root = self.nas or self.scratch
         # One disposable image dir per set, rebuilt from the set's source folder every invocation.
-        self.img_dir = self.scratch / f"img-{args.set}"
+        self.img_dir = self.img_root / f"img-{args.set}"
         self.manifest = {}
         self.drift_events = 0
         self.token = uuid.uuid4().hex
@@ -396,7 +400,8 @@ class Bench:
         # two sets run on the same day never share a CSV, a proof dir, or a chart.
         self.set_name = args.set
         tag = (("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "")
-               + ("-headless" if self.kit_rig else "") + (f"-{args.tag}" if args.tag else ""))
+               + ("-headless" if self.kit_rig else "") + ("-nas" if self.nas else "")
+               + (f"-{args.tag}" if args.tag else ""))
         self.rig["rig"] = "headless " + json.dumps(self.kit_rig.state()["gui"]) if self.kit_rig else "display (the owner's sway)"
         self.rig["no_net"] = "yes (bench_kit NO_NET)" if args.no_net else "no"
         self.rig["titlebar"] = ("none (the kit's sway-bench.conf)" if self.kit_rig
@@ -408,6 +413,7 @@ class Bench:
         # row `cap ` (not judged) when the run's median capture moved over 3 ms between the sides.
         self.rig["capture"] = "probe_capture_ms: open_t_image, open_t_map, open_t_change, next_t_image, probe_delta_internal"
         self.rig["set"] = args.set
+        self.rig["images_on"] = f"the NAS: {self.nas} (D-357)" if self.nas else "the scratch (local disk)"
         # T-062 (D-124): the seeds under bench/seed/blik*/ set `[ui] chrome = "minimal"`.
         self.rig["blik_chrome"] = "minimal (bench/seed/blik*/blik/config.toml)"
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
@@ -418,8 +424,9 @@ class Bench:
         """Delete a dir the harness itself created: it must sit under the scratch, and the scratch must carry
         the sentinel. Anything else aborts - the harness never deletes outside its own sandbox."""
         d = Path(d).resolve()
-        if self.scratch not in d.parents or not (self.scratch / SENTINEL).exists():
-            raise SystemExit(f"refusing to delete {d}: not inside the sandbox {self.scratch}")
+        roots = [self.scratch] + ([self.nas] if self.nas else [])
+        if not inside_sandbox(d, roots):
+            raise SystemExit(f"refusing to delete {d}: not inside the sandbox {' or '.join(map(str, roots))}")
         shutil.rmtree(d, ignore_errors=True)
 
     def resolve_set(self):
@@ -445,8 +452,9 @@ class Bench:
         chmod, ever). Safety against a stray Delete inside a viewer = the copies are throwaway and
         `check_sandbox` flags any run during which a file changed."""
         src_dir, first, second = self.resolve_set()
-        self.scratch.mkdir(parents=True, exist_ok=True)
-        (self.scratch / SENTINEL).touch()
+        for root in {self.scratch, self.img_root}:
+            root.mkdir(parents=True, exist_ok=True)
+            (root / SENTINEL).touch()
         if self.img_dir.exists():
             self.scratch_rmtree(self.img_dir)
         self.img_dir.mkdir(parents=True)
@@ -1657,7 +1665,7 @@ class Bench:
 
     # ---------- top level ----------
     def preflight(self):
-        free = shutil.disk_usage(self.scratch).free / 2**30
+        free = min(shutil.disk_usage(r).free for r in {self.scratch, self.img_root}) / 2**30
         load = os.getloadavg()[0]
         running = self.contenders_running()
         fs = sh(["stat", "-f", "-c", "%T", str(self.scratch)]).stdout.strip()
@@ -1839,7 +1847,7 @@ class Bench:
         `make-sets.py`) its first --gallery-count files are copied once; without it, the old fallback:
         hardlinks of the test JPEGs (10 inodes, ~60 MB - every file is in the page cache, which flatters
         decode). A marker file says which kind the folder is, so a switch rebuilds it."""
-        d = self.scratch / "gallery"
+        d = self.img_root / "gallery"
         many = sorted((IMAGES / "many-10k").glob("img-*.jpg"))
         kind = "many-10k" if len(many) >= self.args.gallery_count else "hardlinks"
         marker = d / f".gallery-{kind}"
@@ -1879,6 +1887,9 @@ def parse():
     ap.add_argument("--first", default="", help="override the set's toml: the image opened")
     ap.add_argument("--second", default="", help="override the set's toml: must directly follow --first in name order")
     ap.add_argument("--scratch", default=str(SCRATCH), help="disposable copies + private XDG dirs; a REAL filesystem (file-cold needs one)")
+    ap.add_argument("--nas", default="", help="T-067 part 4 (D-357): the set's copies and the gallery folder under "
+                    "this folder on the NAS (made by the bench, a sentinel guards its deletes); the XDG dirs stay in "
+                    "--scratch; file-cold drops only this PC's page cache, the NAS's own cache stays warm")
     ap.add_argument("--workspace", default="bench")
     ap.add_argument("--viewers", default="", help="comma list; default = every installed contender in viewers.toml")
     ap.add_argument("--viewers-file", default=str(HERE / "viewers.toml"), help="the viewer table (a spike brings its own, e.g. spikes/no_gpu/viewers.toml)")
@@ -2073,6 +2084,34 @@ def restore_culled(src, dst):
         os.rename(dst, src)
 
 
+def inside_sandbox(d, roots):
+    """True when `d` sits under one of `roots` and that root carries the sentinel (the bench made it): the
+    only places the harness ever deletes (the scratch; with --nas the NAS folder too, D-357)."""
+    return any(r in d.parents and (r / SENTINEL).exists() for r in roots)
+
+
+def selftest_nas():
+    """T-067 part 4 (D-357): the delete guard takes a folder under a root with the sentinel (the scratch or the
+    NAS folder) and refuses the root itself, a folder outside both, and a root without the sentinel."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        scratch, nas, bare = Path(d) / "scratch", Path(d) / "nas", Path(d) / "bare"
+        for r in (scratch, nas, bare):
+            (r / "img-x").mkdir(parents=True)
+        (scratch / SENTINEL).touch()
+        (nas / SENTINEL).touch()
+        roots = [scratch, nas]
+        cases = [(scratch / "img-x", True), (nas / "img-x", True), (nas / "gallery" / "a", True),
+                 (nas, False), (bare / "img-x", False), (Path(d) / "elsewhere", False)]
+        bad = [str(p) for p, want in cases if inside_sandbox(p, roots) != want]
+        # a root that lost its sentinel is no longer the bench's
+        (nas / SENTINEL).unlink()
+        if inside_sandbox(nas / "img-x", roots):
+            bad.append("nas without its sentinel")
+    print(f"nas selftest: {'ok' if not bad else 'FAIL ' + '; '.join(bad)} ({len(cases) + 1} cases)")
+    return 0 if not bad else 1
+
+
 def selftest_cull():
     """T-067 part 3: wait_moved sees a rename made 50 ms later, and restore_culled puts the same bytes back."""
     import tempfile
@@ -2156,4 +2195,6 @@ if __name__ == "__main__":
         sys.exit(selftest_riffle_lines())
     if sys.argv[1:] == ["--selftest-cull"]:
         sys.exit(selftest_cull())
+    if sys.argv[1:] == ["--selftest-nas"]:
+        sys.exit(selftest_nas())
     sys.exit(Bench(parse()).main())
