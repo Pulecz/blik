@@ -5328,6 +5328,7 @@ impl App {
             | Command::TileShrink
             | Command::TilesPauseAll
             | Command::TilesSound
+            | Command::TilesReorder
             | Command::ClipScreenNext
             | Command::ClipScreenPrev
             | Command::ClipPick
@@ -5397,8 +5398,9 @@ impl App {
             // mpv's Esc (D-154): leave fullscreen; windowed, nothing. Over the tiles a filled tile
             // goes back to its cell first (T-207, D-259).
             Command::FullscreenOff => {
+                // T-365 (D-359): the reorder mode first, its order unchanged
                 #[cfg(feature = "video")]
-                let unfilled = self.tiles_unfill();
+                let unfilled = self.tiles_reorder_cancel() || self.tiles_unfill();
                 #[cfg(not(feature = "video"))]
                 let unfilled = false;
                 if !unfilled && ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {

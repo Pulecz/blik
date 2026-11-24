@@ -298,6 +298,8 @@
 ## the bar's buttons (T-364, D-363): every tile paused / played, the sound on every tile / the focused one
 # "alt+p" = "tiles_pause_all"
 # "alt+a" = "tiles_sound"
+## the reorder mode (T-365, D-359): click the tiles in their new order, a right click undoes, Esc cancels
+# "alt+o" = "tiles_reorder"
 ## clip screens (D-291, --clip-screens): the next / previous screen; without screens the tile's mpv
 # pagedown = "clip_screen_next"
 # pageup = "clip_screen_prev"
@@ -919,7 +921,7 @@
 ##   `tiles_bar` is where the tiles window's bar sits, a strip of its own beside the tiles (T-364,
 ##   D-358): "bottom" (default), "top", "left", "right" or "off". Its buttons: the three layouts,
 ##   pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
-##   larger / smaller (alt+] / alt+[) and the window's fullscreen (f11).
+##   larger / smaller (alt+] / alt+[), the reorder mode (alt+o) and the window's fullscreen (f11).
 ##   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
 ##   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
 ##   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"

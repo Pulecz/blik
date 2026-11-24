@@ -195,6 +195,8 @@ pub enum Command {
     TilesPauseAll,
     /// T-364 (D-363): `[video] tile_sound` flips between "focused" and "all" for the session.
     TilesSound,
+    /// T-365 (D-359, D-363): the reorder mode: click the tiles in their new order; again leaves it.
+    TilesReorder,
     /// Clip screens (T-216, D-291): the next / previous screen of `--clip-screens` or `loadlist FILE
     /// clip-screens`; without screens the key goes to the focused tile's mpv as before.
     ClipScreenNext,
@@ -524,6 +526,7 @@ impl Command {
             Command::TileShrink => "tile_shrink",
             Command::TilesPauseAll => "tiles_pause_all",
             Command::TilesSound => "tiles_sound",
+            Command::TilesReorder => "tiles_reorder",
             Command::ClipScreenNext => "clip_screen_next",
             Command::ClipScreenPrev => "clip_screen_prev",
             Command::ClipPick => "clip_pick",
@@ -708,8 +711,8 @@ impl Command {
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
             | TileMoveUp | TileMoveDown | TileGrow | TileShrink | TilesPauseAll | TilesSound
-            | ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_)
-            | TileSoundTo(_) => "tiles",
+            | TilesReorder | ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame
+            | TilesLayoutTo(_) | TileSoundTo(_) => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -845,6 +848,7 @@ impl Command {
             TileShrink => "the tile smaller",
             TilesPauseAll => "pause / play every tile",
             TilesSound => "sound on every tile / the focused one",
+            TilesReorder => "reorder the tiles by clicks",
             ClipScreenNext => "next clip screen",
             ClipScreenPrev => "previous clip screen",
             ClipPick => "pick this screen",
@@ -1020,6 +1024,7 @@ impl Command {
             Command::TileShrink,
             Command::TilesPauseAll,
             Command::TilesSound,
+            Command::TilesReorder,
             Command::ClipScreenNext,
             Command::ClipScreenPrev,
             Command::ClipPick,
@@ -1259,6 +1264,7 @@ impl FromStr for Command {
             "tile_shrink" => Command::TileShrink,
             "tiles_pause_all" => Command::TilesPauseAll,
             "tiles_sound" => Command::TilesSound,
+            "tiles_reorder" => Command::TilesReorder,
             "clip_screen_next" => Command::ClipScreenNext,
             "clip_screen_prev" => Command::ClipScreenPrev,
             "clip_pick" => Command::ClipPick,
@@ -2329,6 +2335,8 @@ impl Keymap {
             // the bar's buttons (T-364, D-363): mpv 0.42 binds no Alt+p and no Alt+a
             (a(Char('p')), TilesPauseAll),
             (a(Char('a')), TilesSound),
+            // the reorder mode (T-365, D-363): mpv 0.42 binds no Alt+o
+            (a(Char('o')), TilesReorder),
             // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
             (p(PageDown), ClipScreenNext),
             (p(PageUp), ClipScreenPrev),

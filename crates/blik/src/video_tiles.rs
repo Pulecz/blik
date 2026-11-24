@@ -270,6 +270,8 @@ pub(crate) struct Tiles {
     pub(crate) bar_rect: Option<egui::Rect>,
     /// The bar's buttons as last printed under `--verbose`, in pixels.
     bar_logged: Vec<(&'static str, [i32; 4])>,
+    /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
+    pub(crate) reorder: Option<Vec<usize>>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -501,6 +503,7 @@ impl Tiles {
             outline: OutlineTimer::new(cfg.outline_hides, std::time::Instant::now()),
             bar_rect: None,
             bar_logged: Vec::new(),
+            reorder: None,
         }
     }
 
@@ -778,6 +781,78 @@ impl Tiles {
                 self.tiles[from].n,
                 from + 1
             );
+        }
+    }
+
+    /// T-365 (D-359): the reorder mode on (a fill ends first: every tile shows its place) or off.
+    fn reorder_toggle(&mut self, verbose: bool) -> bool {
+        let on = self.reorder.is_none() && self.tiles.len() > 1;
+        if on {
+            self.set_fill(false, verbose);
+        }
+        self.reorder = on.then(Vec::new);
+        if verbose {
+            println!("blik: tiles reorder {}", if on { "on" } else { "off" });
+        }
+        on
+    }
+
+    /// T-365 (D-359): a click on the tile at place `i` gives it the next place; with one tile left
+    /// unpicked the order applies, that tile last. A place picked already does nothing. True when
+    /// the order applied.
+    fn reorder_pick(&mut self, i: usize, verbose: bool) -> bool {
+        let len = self.tiles.len();
+        let Some(picks) = self.reorder.as_mut() else {
+            return false;
+        };
+        if i >= len || picks.contains(&i) {
+            return false;
+        }
+        picks.push(i);
+        if verbose {
+            println!("blik: tiles reorder pick {} as {}", i + 1, picks.len());
+        }
+        if picks.len() + 1 < len {
+            return false;
+        }
+        let picks = self.reorder.take().unwrap_or_default();
+        self.apply_order(&picks, verbose);
+        true
+    }
+
+    /// T-365: the last pick undone (a right click); nothing to undo leaves the mode as it is.
+    fn reorder_undo(&mut self, verbose: bool) {
+        if let Some(p) = self.reorder.as_mut().and_then(Vec::pop) {
+            if verbose {
+                println!("blik: tiles reorder undo {}", p + 1);
+            }
+        }
+    }
+
+    /// The tiles in the order picked (T-365, D-359; `tiles::reordered`): each tile keeps its core,
+    /// socket, sound and mute, the focus stays on its tile. `--verbose`: `blik: tiles order 3,1,2`,
+    /// the old places in their new order.
+    fn apply_order(&mut self, picks: &[usize], verbose: bool) {
+        let len = self.tiles.len();
+        let Some(order) = tiles::reordered(picks, len, self.big_place()) else {
+            return;
+        };
+        let focused = self.tiles.get(self.focus).map(|x| x.n);
+        let mut old: Vec<Option<Tile>> = std::mem::take(&mut self.tiles)
+            .into_iter()
+            .map(Some)
+            .collect();
+        self.tiles = order.iter().filter_map(|&o| old[o].take()).collect();
+        self.focus = self
+            .tiles
+            .iter()
+            .position(|x| Some(x.n) == focused)
+            .unwrap_or(0);
+        self.sound_for = None;
+        self.pressed = None;
+        if verbose {
+            let names: Vec<String> = order.iter().map(|o| (o + 1).to_string()).collect();
+            println!("blik: tiles order {}", names.join(","));
         }
     }
 
@@ -1695,6 +1770,17 @@ impl App {
                 ctx.request_repaint();
                 return;
             }
+            Command::TilesReorder => {
+                let on = t.reorder_toggle(verbose);
+                self.status = Some(if on {
+                    "reorder: click the tiles in their new order; right click undoes, Esc cancels"
+                        .to_string()
+                } else {
+                    "reorder: off, the order unchanged".to_string()
+                });
+                ctx.request_repaint();
+                return;
+            }
             Command::TilesPauseAll => {
                 let pause = t.any_playing();
                 let n = t.pause_all(pause);
@@ -1738,6 +1824,20 @@ impl App {
             .and_then(|t| t.tiles.get(t.focus))
             .and_then(|x| x.view.as_ref())
             .is_some_and(|v| v.prompt_open())
+    }
+
+    /// Esc in the reorder mode (T-365, D-359): it ends with the order unchanged; false when it is off.
+    pub(crate) fn tiles_reorder_cancel(&mut self) -> bool {
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_mut().filter(|t| t.reorder.is_some()) else {
+            return false;
+        };
+        t.reorder = None;
+        if verbose {
+            println!("blik: tiles reorder cancelled");
+        }
+        self.status = Some("reorder: cancelled, the order unchanged".to_string());
+        true
     }
 
     /// Esc over a filled tile (T-207, D-259): back to the cells; false when no tile fills the window.
@@ -1957,6 +2057,27 @@ impl App {
                 );
             }
         }
+        // T-365 (D-359): the reorder mode dims every tile and shows its place large in its middle,
+        // a picked tile its new place in the accent colour
+        if let Some(picks) = t.reorder.as_ref() {
+            for i in 0..t.tiles.len() {
+                let Some(r) = t.shown(i, rect) else {
+                    continue;
+                };
+                painter.rect_filled(r, 0.0, crate::style::REORDER_DIM);
+                let (text, ink) = match picks.iter().position(|&p| p == i) {
+                    Some(k) => ((k + 1).to_string(), accent),
+                    None => ((i + 1).to_string(), crate::style::TILE_INK),
+                };
+                painter.text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    text,
+                    egui::FontId::proportional((r.height() / 3.0).max(crate::style::BODY)),
+                    ink,
+                );
+            }
+        }
         // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
         if let (Some(lines), Some(r)) = (info.as_ref(), t.shown(t.focus, rect)) {
             crate::draw_info_panel(&painter.with_clip_rect(r), r, lines, &self.palette);
@@ -1982,6 +2103,26 @@ impl App {
         // socket's line wakes it)
         if starting {
             ctx.request_repaint();
+        }
+        // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
+        let reordering = t.reorder.is_some();
+        if reordering {
+            let mut applied = false;
+            if resp.clicked() {
+                if let Some(i) = resp.interact_pointer_pos().and_then(|p| t.hit(p, rect)) {
+                    applied = t.reorder_pick(i, verbose);
+                }
+            } else if resp.secondary_clicked() {
+                t.reorder_undo(verbose);
+            }
+            if applied {
+                self.status = Some("reorder: the new order applied".to_string());
+            }
+            ctx.request_repaint();
+            if toggle_window {
+                self.execute(Command::ToggleFullscreen, ctx);
+            }
+            return;
         }
         // a click focuses, a double click fills (egui reports both on the release)
         if resp.clicked() || resp.double_clicked() {
@@ -2633,6 +2774,7 @@ mod tests {
             outline: OutlineTimer::new(None, std::time::Instant::now()),
             bar_rect: None,
             bar_logged: Vec::new(),
+            reorder: None,
         }
     }
 

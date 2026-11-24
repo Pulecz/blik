@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0408 | 2026-11-24 | the tiles' reorder mode (T-365) | (this) | D-359, D-363 |
 | 0407 | 2026-11-24 | the tiles window's bar (T-364) | (this) | D-358, D-363 |
 | 0406 | 2026-11-24 | a clip tile's stopped frame count is anchored again at the next op (T-372) | (this) | D-364 |
 | 0405 | 2026-11-24 | open, next and the grid from the NAS (T-067 part 4, B-87) | (this) | D-357 |

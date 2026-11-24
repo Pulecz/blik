@@ -98,6 +98,9 @@ pub const DRAG_PLATE: Color32 = Color32::from_rgba_unmultiplied_const(30, 90, 16
 pub const SHADOW: Color32 = Color32::from_black_alpha(200);
 /// The crop's outside, dimmed.
 pub const CROP_DIM: Color32 = Color32::from_black_alpha(120);
+/// The reorder mode's dim over each tile, under its big place number (T-365, D-359).
+#[cfg(feature = "video")]
+pub const REORDER_DIM: Color32 = Color32::from_black_alpha(150);
 /// A video cell's play mark: its disc and its triangle (D-186).
 pub const PLAY_DISC: Color32 = Color32::from_black_alpha(0xa0);
 pub const PLAY_GLYPH: Color32 = Color32::from_gray(0xee);
@@ -182,6 +185,12 @@ pub fn fade(a: u8) -> Color32 {
 pub const STEP: f32 = 4.0;
 /// A plate's or panel's padding (two steps).
 pub const PAD: f32 = 2.0 * STEP;
+/// The tiles window's bar (T-364, DESIGN 40.2): the strip's size across and its buttons' side (the
+/// chrome's icon size in its frame).
+#[cfg(feature = "video")]
+pub const TILES_BAR: f32 = 9.0 * STEP;
+#[cfg(feature = "video")]
+pub const TILES_BAR_BUTTON: f32 = 7.0 * STEP;
 /// A plate's distance from the window's edge.
 pub const MARGIN: f32 = 10.0;
 

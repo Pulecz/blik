@@ -6423,14 +6423,14 @@ def tilebar_part(rig, kb, ptr):
         ipcs.extend(own)
         wait_for(lambda: all((o.get("time-pos") or -1) > 0.5 for o in own), 20)
         wait_for(lambda: has_focus(drv, w), 10)
-        names = ["grid", "centre", "best", "pause_all", "sound", "grow", "shrink", "fullscreen"]
+        names = ["grid", "centre", "best", "reorder", "pause_all", "sound", "grow", "shrink", "fullscreen"]
         wait_for(lambda: set(names) <= set(buttons(w)), 5)
         wx, wy, ww, wh = window_rect(drv, w.proc.pid)
         got = buttons(w)
         rects = tile_rects(w)[2]
         inside = all(n in got and got[n][1] >= wh - 36 and got[n][1] + got[n][3] <= wh for n in names)
         clear = bool(rects) and max(r[1] + r[3] for r in rects) <= wh - 36
-        check("tilebar: the bar is a strip of its own at the bottom, its 8 buttons in it, no tile under it",
+        check("tilebar: the bar is a strip of its own at the bottom, its 9 buttons in it, no tile under it",
               inside and clear, (sorted(got.items()), rects, (ww, wh)))
 
         def click(name):
@@ -6505,18 +6505,127 @@ def tilebar_part(rig, kb, ptr):
         try:
             wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
             if want:
-                wait_for(lambda: len(buttons(b)) == 8, 5)
+                wait_for(lambda: len(buttons(b)) == 9, 5)
             else:
                 frames_after(b, len(b.out), 3, 3.0)
             got = buttons(b)
             rects = tile_rects(b)[2]
-            ok = (len(got) == 8 and all(r[1] == 0 for r in got.values()) and min(r[1] for r in rects) >= 36) \
+            ok = (len(got) == 9 and all(r[1] == 0 for r in got.values()) and min(r[1] for r in rects) >= 36) \
                 if want else (not got and bool(rects))
             check(f'tilebar: tiles_bar = "{edge}" puts the bar {"at the top" if want else "nowhere"}', ok,
                   (sorted(got.items()), rects))
         finally:
             b.stop()
             h.stop()
+
+
+def tilereorder_part(rig, kb, ptr):
+    """T-365 (D-359, DESIGN 40.3): the reorder mode. Four tiles of one solid colour each (red, green, blue,
+    grey), so the order is read off the screen, not only from blik's line. The bar's reorder button turns it
+    on; clicks on places 3, 1, 4 give the new order and the fourth tile takes the last place by itself (N - 1
+    clicks): the screen shows blue, red, grey, green and blik says `tiles order 3,1,4,2`. alt+o turns it on
+    again: clicks on 2 and 4, a right click undoes 4, then 1 and 3: order 2,1,3,4. alt+o, a click, Esc: the
+    order unchanged."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilereorder"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    hues = {"R": "0xc02020", "G": "0x20c020", "B": "0x2020c0", "W": "0xc0c0c0"}
+    clips = []
+    for name, hexv in hues.items():
+        c = folder / f"{name}.mkv"
+        sound_clip(c, "640x360", picture=f"color=c={hexv}")
+        clips.append(c)
+    env = rig.env_for("blik-video-tilereorder", fresh=True)
+    cfg = str(config("tilereorder", '\n[video]\nat_end = "stay"\n'))
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg] + [str(c) for c in clips], env)
+    bar_pat = re.compile(r"blik: tiles bar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+    last_click = [0.0]
+
+    def colour(x, y):
+        g = pixels(drv, int(x), int(y), 4, 4)
+        r, gr, bl = (sum(g[k::3]) / max(1, len(g[k::3])) for k in range(3))
+        if min(r, gr, bl) > 150:
+            return "W"
+        return max((("R", r), ("G", gr), ("B", bl)), key=lambda kv: kv[1])[0]
+
+    def colours():
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        return "".join(colour(wx + r[0] + r[2] * 0.25, wy + r[1] + r[3] * 0.25) for r in tile_rects(b)[2])
+
+    def click(x, y, button="left"):
+        if not has_focus(drv, b):
+            raise RuntimeError("tilereorder: blik is not focused - click not sent")
+        gap = 0.65 - (time.monotonic() - last_click[0])
+        if gap > 0:
+            hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        for dx in (0, 1):  # a second motion: egui sees the pointer there before the press
+            n0 = len(b.out)
+            ptr.move_to(int(x) + dx, int(y))
+            frames_after(b, n0, 1, 1.0)
+        ptr.click(button)
+        last_click[0] = time.monotonic()
+
+    def place(k, button="left"):
+        """A click on place k (1-based), at a third of the tile, clear of the big number."""
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        r = tile_rects(b)[2][k - 1]
+        n0 = len(b.out)
+        click(wx + r[0] + r[2] * 0.3, wy + r[1] + r[3] * 0.3, button)
+        want = "blik: tiles reorder undo" if button == "right" else "blik: tiles reorder pick"
+        return wait_for(lambda: any(x.startswith(want) or x.startswith("blik: tiles order ")
+                                    for x in b.out[n0:]), 2)
+
+    def tap(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"tilereorder: blik is not focused - {k} not sent")
+        n0 = len(b.out)
+        kb.tap(k)
+        return n0
+
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+        wait_for(lambda: has_focus(drv, b), 10)
+        first = wait_for(lambda: colours() == "RGBW", 5)
+        check("tilereorder: four tiles in file order, red green blue grey", first, colours())
+        got = {}
+        wait_for(lambda: any(bar_pat.match(x) and " reorder " in x for x in b.out), 5)
+        for x in b.lines("blik: tiles bar "):
+            m = bar_pat.match(x)
+            if m:
+                got[m.group(1)] = tuple(int(m.group(k)) for k in range(2, 6))
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        bx, by, bw, bh = got["reorder"]
+        n0 = len(b.out)
+        click(wx + bx + bw / 2, wy + by + bh / 2)
+        on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
+        n0 = len(b.out)
+        picks = [place(3), place(1), place(4)]
+        applied = wait_for(lambda: "blik: tiles order 3,1,4,2" in b.out[n0:], 2)
+        seen = wait_for(lambda: colours() == "BRWG", 3)
+        check("tilereorder: the bar's button, then places 3, 1, 4: the order 3,1,4,2 on screen (blue red grey "
+              "green), the last tile placed by itself", on and all(picks) and applied and seen,
+              (on, picks, colours(), [x for x in b.out[n0:] if "reorder" in x or "order" in x][-6:]))
+        n0 = tap("alt+o")
+        on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
+        steps_ok = [place(2), place(4), place(4, "right"), place(1), place(3)]
+        applied = wait_for(lambda: "blik: tiles order 2,1,3,4" in b.out[n0:], 2)
+        seen = wait_for(lambda: colours() == "RBWG", 3)
+        check("tilereorder: alt+o, then 2, 4, a right click undoes 4, then 1, 3: the order 2,1,3,4 (red blue "
+              "grey green)", on and all(steps_ok) and applied and seen,
+              (on, steps_ok, colours(), [x for x in b.out[n0:] if "reorder" in x or "order" in x][-8:]))
+        n0 = tap("alt+o")
+        on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
+        picked = place(2)
+        n1 = tap("Escape")
+        cancelled = wait_for(lambda: "blik: tiles reorder cancelled" in b.out[n1:], 2)
+        kept = wait_for(lambda: colours() == "RBWG", 3)
+        check("tilereorder: alt+o, a click, Esc: the mode ends with the order unchanged",
+              on and picked and cancelled and kept and not any(x.startswith("blik: tiles order ")
+                                                                for x in b.out[n0:]),
+              (on, picked, cancelled, colours()))
+    finally:
+        b.stop()
 
 
 def tileinfo_part(rig, kb):
@@ -7839,6 +7948,7 @@ PART_AREAS = {
     "tileinfo": _TILES + [_MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "tilebar": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik-core/src/input.rs",
                          "crates/blik-core/src/config.rs"],
+    "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
     "collagevideo": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -7860,7 +7970,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
-              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize", "tilebar",
+              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize", "tilebar", "tilereorder",
               "tileinfo", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
@@ -8267,7 +8377,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -8459,6 +8569,7 @@ def main():
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),
+                 "tilereorder": lambda: tilereorder_part(rig, kb, ptr),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "collageload": lambda: collageload_part(rig, kb),
                  "blackheal": lambda: blackheal_part(rig, kb),

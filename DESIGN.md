@@ -4238,6 +4238,7 @@ adds, and the window's state readable for a saved set. Every button has a key (h
 - **Applied:** the tiles take the picked order in one move; best's first cell and centre's
   middle go to place 1, as alt+b does (D-275). `--verbose`: `blik: tiles order 3,1,2` (the old
   places in their new order). `blik-tiles-order` changes (40.6).
+  Built 2026-11-24 (journal 0408); a fill ends when the mode starts.
 
 40.4 The tile buttons (T-366, D-360).
 - **Where:** one row at the tile's top-right, inside the tile, drawn by blik over its picture or

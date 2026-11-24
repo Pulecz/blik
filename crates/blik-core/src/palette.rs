@@ -313,7 +313,9 @@ fn need(cmd: Command) -> Need {
         | CollageLayoutTo(_) => Need::Collage,
         TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown | TileFill | TileClose
         | TilesLayout | TileBig | TileMoveLeft | TileMoveRight | TileMoveUp | TileMoveDown
-        | TileGrow | TileShrink | TilesPauseAll | TilesSound | TilesLayoutTo(_) => Need::Tiles,
+        | TileGrow | TileShrink | TilesPauseAll | TilesSound | TilesReorder | TilesLayoutTo(_) => {
+            Need::Tiles
+        }
         ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame => Need::ClipScreens,
         // the grid's other moves step the cursor by the grid's rows in any view
         GridLarger | GridSmaller => Need::Grid,

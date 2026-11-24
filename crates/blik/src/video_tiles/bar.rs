@@ -9,11 +9,9 @@ use eframe::egui;
 
 use crate::{chrome, color, style, App};
 
-/// The strip's size across, in points (DESIGN 40.2).
-pub(crate) const BAR: f32 = 36.0;
-
-/// A button's side: the chrome's icon size with its frame.
-const BUTTON: f32 = 28.0;
+/// The strip's size across, in points (DESIGN 40.2), and a button's side.
+const BAR: f32 = style::TILES_BAR;
+const BUTTON: f32 = style::TILES_BAR_BUTTON;
 
 /// The window's content `rect` split into the tiles' part and the bar's strip. None for the bar when
 /// it is `off`, or when the window is too small to keep the strip and a tile beside it.
@@ -58,7 +56,8 @@ struct Button {
 }
 
 impl App {
-    /// The bar in its strip `rect`: the three layouts (the current one lit), pause / play every tile,
+    /// The bar in its strip `rect`: the three layouts (the current one lit), the reorder mode (T-365),
+    /// pause / play every tile,
     /// the sound on every tile, the focused tile larger / smaller, the window's fullscreen. A click
     /// runs the button's command after the strip is drawn; `--verbose` prints each button's place
     /// whenever the set changes (`blik: tiles bar NAME at x,y,w,h`, pixels) and each click.
@@ -74,7 +73,8 @@ impl App {
         let layout = t.share.is_none().then_some(t.layout);
         let playing = t.any_playing();
         let grown = t.share.is_some();
-        let groups: [&[Button]; 4] = [
+        let reordering = t.reorder.is_some();
+        let groups: [&[Button]; 5] = [
             &[
                 Button {
                     name: "grid",
@@ -98,6 +98,13 @@ impl App {
                     lit: layout == Some(Layout::Best),
                 },
             ],
+            &[Button {
+                name: "reorder",
+                cmd: Command::TilesReorder,
+                icon: "list-numbers",
+                words: "reorder the tiles: click them in their new order",
+                lit: reordering,
+            }],
             &[
                 Button {
                     name: "pause_all",

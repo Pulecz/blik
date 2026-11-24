@@ -64,6 +64,34 @@ pub fn core_fullscreen(before: Option<bool>, now: Option<bool>) -> CoreFullscree
     }
 }
 
+/// T-365 (D-359): the reorder mode's new order. `picks` are the old places (0-based) in the order the
+/// user clicked them; the tiles not picked follow in their old order. Place 1 of the new order goes to
+/// the layout's `big` place (best's first cell, centre's middle; D-275), the rest fill the other places
+/// in order. The result names, for each new place, the old place whose tile goes there; None while
+/// `picks` repeats a place or names one past `len`.
+pub fn reordered(picks: &[usize], len: usize, big: usize) -> Option<Vec<usize>> {
+    let mut seen = vec![false; len];
+    for &p in picks {
+        if p >= len || std::mem::replace(&mut seen[p], true) {
+            return None;
+        }
+    }
+    let order: Vec<usize> = picks
+        .iter()
+        .copied()
+        .chain((0..len).filter(|p| !seen[*p]))
+        .collect();
+    let big = big.min(len.saturating_sub(1));
+    let places: Vec<usize> = std::iter::once(big)
+        .chain((0..len).filter(|&p| p != big))
+        .collect();
+    let mut out = vec![0; len];
+    for (place, old) in places.into_iter().zip(order) {
+        out[place] = old;
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,5 +162,18 @@ mod tests {
         assert_eq!(step(3, 6, false), 2);
         assert_eq!(step(0, 1, true), 0);
         assert_eq!(step(0, 0, true), 0);
+    }
+
+    #[test]
+    fn a_reorder_puts_the_picks_first_the_rest_after_and_place_one_at_the_big_place() {
+        // grid / best: the big place is the first
+        assert_eq!(reordered(&[2, 0, 3], 4, 0), Some(vec![2, 0, 3, 1]));
+        assert_eq!(reordered(&[], 3, 0), Some(vec![0, 1, 2]));
+        // centre: place 1 goes to the middle, the others around it in order
+        assert_eq!(reordered(&[2, 0], 3, 1), Some(vec![0, 2, 1]));
+        // a repeated or a missing place is refused
+        assert_eq!(reordered(&[1, 1], 3, 0), None);
+        assert_eq!(reordered(&[3], 3, 0), None);
+        assert_eq!(reordered(&[], 0, 0), Some(vec![]));
     }
 }
