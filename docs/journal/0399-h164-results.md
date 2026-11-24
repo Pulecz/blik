@@ -1,8 +1,8 @@
 # 0399 - h164 on 0.6.120: two misreads, the watch loses a delete on a relative path (T-361), short owner scripts (D-353)
 
 - **Date:** 2026-11-24
-- **Commits:** (this) (the results and the rule), then T-361's fix and 0.6.121 (below as
-  they come)
+- **Commits:** 21f12b0 (the results and the rule), a85c5cb (T-361's fix), 0a6fdc5, 94f1ae5,
+  302500a (the replay), 4c8712a (0.6.121), c5f7857 (the fuzz lock), this entry's last commit
 - **Tier:** 1 (owner-test results, a rule); 2 (T-361's fix, below)
 - **Decisions:** D-353 (owner tests as short scripts, one per feature), D-096, D-341 R13
 - **Done when:** every h164 CHECK FAIL has its cause from blik's own lines (a misread or a
@@ -98,9 +98,9 @@ From the next owner test on, a release's features each get their own `hNN-<featu
 - chrome-test on testpc: the dev build 114 of 114; 0.6.120's package FAILs the relative case
   with the bug's own signature, joined 0 left 0 (list 4). route-replay on 0.6.120 here: A13
   FAILs the same way (116 of 117).
-- Step 14 headless: route-replay's A14b sends Right and shift+a back to back, with no wait for
-  Right's picture. On 0.6.120 shift+a still drops the pane, so no key is lost that a synthetic
-  keyboard can show, and no row opens; h165-panes.sh decides it.
+- Step 14 headless: route-replay's A14b sends Right and shift+a back to back, with no wait
+  for Right's picture. On 0.6.120 shift+a still drops the pane, so no key is lost that a
+  synthetic keyboard can show, and no row opens; h165-panes.sh decides it.
 - h165's four scripts replayed with their exact command lines and cwd (`ROUTES=h165`, route
   H165): 20 of 20 on the dev build. "swap the panes" leaves one row, compare_swap;
   "recompress" puts recompress_marked on top.
@@ -108,3 +108,14 @@ From the next owner test on, a release's features each get their own `hNN-<featu
   relative `watch/c.png` / `watch/c.jpg` from the folder above.
 - `grep -E 'blik: (palette runs|compare|recompress|watch|alert)'
   ~/tmp/blik_test/h164/run-5/step{7,10,13,14}.out` shows the lines quoted above.
+- 0.6.121's package: `just build`, check() 749 passed; namcap lists the same dlopened
+  libraries and the ld-linux note; /usr/bin/blik links no libjxl. The extraction:
+  usr/bin/blik sha256 38d876c41a375b96..., usr/lib/blik/libblik_jxl.so b207943285bc3da3....
+- On the package: chrome 114 of 114 and plugin 151 of 151 plus its 23 timing checks on
+  testpc through the fleet (`sh scripts/fleet-installed-test.sh
+  bench/scratch/pkg-0.6.121/usr/bin/blik testpc "chrome plugin"`, the watch's two suites;
+  nothing else changed since 0.6.120's full run); route-replay here 137 of 137 (h164's
+  routes with A13 relative and A14b, and H165).
+- After the owner's install: `sha256sum /usr/bin/blik /usr/lib/blik/libblik_jxl.so` against
+  the hashes above; the tag waits on the four h165 scripts.
+

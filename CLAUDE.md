@@ -464,7 +464,10 @@ The batches built the same day (journals 0374 .. 0398): S35 PASS and libjxl from
 T-330, T-333), the command palette and its commands (T-332, T-336 .. T-340), the stats plate, the folder
 watch, four compare panes, config.toml per rule 32 (T-339, T-326, T-331, T-355, D-340, D-351), uosc's own
 next followed (T-353, D-352), the cold start measured (T-354, B-86) = 0.6.120, handed over (H-164; 0.6.114
-.. 0.6.119 never installed, untagged, D-341 R13; T-359 and T-360 open from its suites).
+.. 0.6.119 never installed, untagged, D-341 R13; T-359 and T-360 open from its suites). h164 on 0.6.120: 12 of 16
+steps ok, two misreads, the watch lost a delete on a relative start (T-361, journal 0399), so 0.6.120 stays
+untagged; owner tests are short scripts per feature from now on (D-353); a 20 GB cap on target/ before every
+build (POSTMORTEM 2026-11-24); T-361 fixed = 0.6.121, handed over (H-165, four scripts).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
