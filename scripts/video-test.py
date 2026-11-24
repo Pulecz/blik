@@ -7217,8 +7217,10 @@ def clipback_part(rig, kb):
         def story():
             ring = [x for x in b.out[n_fwd:] if x.startswith("blik: clip ring")]
             made = [x for x in ring if " made: " in x or " let go " in x]
+            stops = [x for x in b.out if " frame count stopped " in x]
             return {"window": (rect0, window_rect(drv, b.proc.pid)), "windows": (wins0, rig_windows(drv)),
-                    "ring made / let go": made, "ring last": [x for x in ring if x not in made][-4:]}
+                    "ring made / let go": made, "ring last": [x for x in ring if x not in made][-4:],
+                    "count stops": stops[-4:], "drops": [x for x in b.out if " drop" in x and "clip" in x][-4:]}
         fwd, miss_f = steps(b, "period", range(frame + 1, top + 1), False)
         check(f"clipback: {cap} . step every tile forward through the barrier, every band on blik's frame",
               miss_f is None, (miss_f, frame))
@@ -7247,7 +7249,7 @@ def clipback_part(rig, kb):
         at = p2[1] if p2 else -1
         _, miss_c = steps(b, "comma", range(at - 1, at - 1 - k, -1), True)
         stopped = b.lines("blik: clip tile ")
-        stopped = [x for x in stopped if " ring count stopped " in x]
+        stopped = [x for x in stopped if " frame count stopped " in x]
         check(f"clipback: after playing, {k} , step back over the frames counted while playing, from the ring "
               "on both tiles, every band right (D-311)", p2 is not None and miss_c is None,
               (miss_c, p2, stopped, story() if miss_c else None))
