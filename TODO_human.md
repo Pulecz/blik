@@ -22,16 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-167** (2026-11-24, blik 0.6.123; T-362 journal 0404, T-363 journal 0403) Install 0.6.123
-  and run two short scripts (D-353):
-  - satty's edit back: when satty closes, blik writes your edit as `photo (edit).jpg` and deletes
-    the PNG;
-  - the fill: alt+Enter on one of three tiles pauses the other two again.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.123-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h167-satty-back.sh`
-     (6 numbered actions; about 1 minute).
-  3. Then `sh h167-fill.sh` (3 numbered actions with sound on; about 1 minute).
-  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

@@ -472,6 +472,11 @@ T-357 / T-358 and the changed-file reload closed by the owner; the grid's shift+
 press (T-360, D-355, journal 0400); `copy = "png"` hands a PNG-only editor such as satty a PNG copy of a
 JPEG (T-356, D-354, journal 0401); clipsync's stray frame 1 was the check reading the screen it left
 (T-359, journal 0402) = 0.6.122 TAGGED (H-166: satty on a JPEG, all checks ok, the line shown).
+satty's edit comes back as `photo (edit).jpg`, the PNG deleted at the editor's close (T-362, D-356,
+journal 0404); alt+enter's fill holds view tiles too (T-363, journal 0403); open / next / grid from the
+NAS (T-067 part 4, D-357, B-87, journal 0405: blik loses the most there, T-371) = 0.6.123 TAGGED
+(H-167; clipback's empty ring in testpc's full video suite is T-372). DESIGN 40 the tiles by mouse
+(D-358 .. D-363) for 0.6.124.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

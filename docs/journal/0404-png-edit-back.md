@@ -65,6 +65,15 @@ No new setting: `copy = "png"` means "PNG in, the original's format out". JPEG i
     jpg written.
 - README, default-config.toml: the satty line says what happens at the close.
 
+## Results on 0.6.123
+- chrome-test on testpc with the package: 118 of 118, the openwithpng case's save-and-close and
+  close-unsaved halves included; dialog-test 32 of 32.
+- The package's replay: 145 of 145, h167-satty-back's checks among them.
+- The owner's h167-satty-back.sh with real satty on the installed 0.6.123 (H-167, 2026-11-24): every
+  CHECK ok; `photo (edit).jpg` a JPEG, the PNG gone, the original unchanged; the line seen (y).
+- The release's video suite on testpc: 454 of 454 on its third full run; clipback FAILed in two of
+  the three (its ring kept no frame), opened as T-372, not a change of this release's.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the program's process ends when its window closes (satty and swappy do). **Would
   break if:** a program hands the file to a running instance and exits at once (`gimp` with a

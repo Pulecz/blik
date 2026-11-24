@@ -52,6 +52,13 @@ tile playing behind a fill, for one tile's picture beside another's sound.
 - `scripts/video-test.py` - `tilesize`: tile 3 is now a view tile started as a media library organizer starts it
   (`--tile-view`), playing and muted by its own socket; the fill must pause it and give it back.
 
+## Results on 0.6.123
+- testpc, `PARTS=tilesize` on the dev binary: 5 of 5; on 0.6.122's binary the fill check FAILs, the
+  view tile still playing.
+- The package's replay (`ROUTES=all`): 145 of 145, h167-fill's four checks among them.
+- The owner's h167-fill.sh on the installed 0.6.123 (H-167, 2026-11-24): every CHECK ok, one tile
+  filled, the other two held, their videos paused, all three back at the second alt+Enter.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a hidden view tile runs no slideshow step while it is held. Its frame is not drawn
   during a fill, and the slideshow's flag is off. **Would break if:** a later change runs a hidden
