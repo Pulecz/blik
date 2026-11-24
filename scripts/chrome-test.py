@@ -1026,6 +1026,12 @@ def run(rig, kb):
         check("the box keeps its size and place with 50 file rows (T-321)",
               len(frames) >= 4 and len(set(frames)) == 1, f"{len(frames)} frames, {sorted(set(frames))}")
         n1 = len(b.out)
+        for _ in range(4):
+            tap("Page_Down")  # 14 lines a press: the last of the 50 at the fourth
+        seen = wait_for(lambda: "blik: palette '+ 6 more' line in view" in b.out[n1:], 5)
+        check("Page Down x4 to the last file row: the '+ 6 more' line comes into view with it", seen,
+              str([ln for ln in b.out[n1:] if "palette" in ln][-3:]))
+        n1 = len(b.out)
         tap("Escape")
         closed = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := FRAMES_RE.match(line))), None), 5)
         check(f"Esc closes it; the window thread's longest palette frame said ({closed})", closed is not None)

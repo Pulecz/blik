@@ -49,6 +49,8 @@ pub(crate) struct PaletteBox {
     /// (T-336's B-n: the names are read on this thread, matched off it).
     longest_us: u128,
     timed: u32,
+    /// `--verbose`: the "+ N more" line came into view for the query now (said once).
+    more_seen: bool,
 }
 
 /// The file rows' match (T-336, D-347): the list's names read once, at the first query that needs
@@ -295,6 +297,7 @@ impl App {
             files: None,
             longest_us: 0,
             timed: 0,
+            more_seen: false,
         });
         ctx.request_repaint();
     }
@@ -457,6 +460,14 @@ impl App {
                                 body.clone(),
                                 visuals.weak_text_color(),
                             );
+                            // the last row selected by a key: this line comes into view with it
+                            if b.reveal && b.sel + 1 == b.lines() {
+                                ui.scroll_to_rect(rect, None);
+                            }
+                            if self.verbose && !b.more_seen && ui.is_rect_visible(rect) {
+                                b.more_seen = true;
+                                println!("blik: palette '+ {more} more' line in view");
+                            }
                         }
                     });
                 b.reveal = false;
@@ -502,6 +513,7 @@ impl App {
                 );
             }
             b.matched = Some(b.query.clone());
+            b.more_seen = false;
             self.palette_ask_files(&mut b, ctx);
             if text_changed || b.sel >= b.lines() {
                 b.sel = 0;
