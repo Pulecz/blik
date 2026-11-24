@@ -38,8 +38,10 @@ module="$(dirname "$blik")/libblik_jxl.so"
 if [ -f "$module" ]; then
     args+=(--ship "$module=$R/bench/bin/libblik_jxl.so") && shipped=$(( shipped + 1 ))
 fi
+# the fixtures chrome-test reads (T-347's JPEG XL, T-340's P3 card): committed, generated test data
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
-         bench/images/public-videos-1/*; do
+         bench/images/public-videos-1/* crates/blik-core/testdata/jxl-lossless.jxl \
+         crates/blik-core/testdata/colour-p3.png; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
 done
 # uosc (LGPL-2.1) and thumbfast (MPL-2.0), public code, from mpvtender's copy (T-244, D-299)
