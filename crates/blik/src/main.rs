@@ -6444,6 +6444,9 @@ impl App {
                 w.mtime = m;
                 let (id, name) = (w.id, w.path.file_name().unwrap_or_default().to_owned());
                 self.after_disk_edit(id);
+                if self.verbose {
+                    println!("blik: open_with reloaded {}", name.to_string_lossy());
+                }
                 self.status = Some(format!(
                     "{} changed on disk - reloaded",
                     name.to_string_lossy()
