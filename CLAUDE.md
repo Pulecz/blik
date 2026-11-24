@@ -459,6 +459,12 @@ its M rows and the rest of T-332, then the video rows.
 2026-11-24: standard 2.18.0 (journal 0372; config.toml under rule 32 in blik's form, D-340, T-355); B-82 filed,
 T-322 done (journal 0373); the next versions 0.6.114 .. 0.6.119 as batches of rows that wait on nothing, the
 plan's rulings R1 .. R14 in their rows (D-341).
+The batches built the same day (journals 0374 .. 0398): S35 PASS and libjxl from blik's own module
+(T-349, T-347), the time order and groups, mark ranges, stars, the view per picture (T-327, T-328, T-329,
+T-330, T-333), the command palette and its commands (T-332, T-336 .. T-340), the stats plate, the folder
+watch, four compare panes, config.toml per rule 32 (T-339, T-326, T-331, T-355, D-340, D-351), uosc's own
+next followed (T-353, D-352), the cold start measured (T-354, B-86) = 0.6.120, handed over (H-164; 0.6.114
+.. 0.6.119 never installed, untagged, D-341 R13; T-359 and T-360 open from its suites).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
