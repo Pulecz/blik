@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 """The owner test's key routes replayed headless on a package's binary (CLAUDE.md, OWNER TESTS ARE
 SCRIPTS): route A in the hNN.sh's order, route B each feature's key once in another order. This file
-holds h163's routes (blik 0.6.118, D-341 batches A to E, h159's to h162's folded in: T-329 marks,
+holds h163's routes (blik 0.6.119, D-341 batches A to E, h159's to h162's folded in: T-329 marks,
 T-327 time order, T-330 stars and alt+f, T-333 the view per picture, T-335 an edit copy, T-347 JPEG XL
 through the module, T-328 time groups, T-332 the command palette, T-340 colour management for the
 session, T-338 date folders, T-337 strip and recompress copies, T-336 a file by its name, T-339 the
 stats plate, T-326 the list following its folder, T-331 four compare panes, T-355 a refused config);
 the next owner test replaces them.
 
-  BLIK=bench/scratch/pkg-0.6.118/usr/bin/blik python -I scripts/route-replay.py
+  BLIK=bench/scratch/pkg-0.6.119/usr/bin/blik python -I scripts/route-replay.py
 
 Runs in bench_kit's private headless sway, never the owner's screen, with the kit's virtual keyboard and
 pointer; the pictures are copies of bench/images/public-camera (CC0), named by capture year as h159.sh
