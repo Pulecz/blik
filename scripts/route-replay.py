@@ -848,12 +848,13 @@ def route_b(rig, kb, env):
     b.stop()
 
 
-def route_h166(rig, kb, env):
-    """h166-satty.sh's start, `blik --verbose --config satty.toml pics/photo.jpg` from its run folder, the
-    shipped satty line's argv with a stand-in in satty's place: it refuses any name but .png, as satty does,
-    and saves a square PNG over the file when the replay says so (a FIFO, no sleep)"""
+def route_h167_satty(rig, kb, env):
+    """h167-satty-back.sh's start, `blik --verbose --config satty.toml pics/photo.jpg` from its run folder, the
+    shipped satty line's argv with a stand-in in satty's place: it refuses any name but .png, as satty does;
+    "save" saves a square PNG over the file and waits, the next line exits (Esc), any other line exits
+    unsaved (a FIFO, no sleep). At the exit the save goes back as photo (edit).jpg, the PNG deleted (T-362)"""
     from PIL import Image  # noqa: PLC0415
-    run = SCRATCH / "rig" / "h166" / "satty"
+    run = SCRATCH / "rig" / "h167" / "satty-back"
     if run.exists():
         rig.scratch_rmtree(run)
     (run / "pics").mkdir(parents=True)
@@ -866,32 +867,101 @@ def route_h166(rig, kb, env):
     standin = run / "satty-standin.sh"
     standin.write_text(f'#!/bin/sh\n# satty in the replay: --filename F --output-filename F, PNG only\n'
                        f'case "$4" in *.png) ;; *) echo "standin: only png" >&2; exit 1 ;; esac\n'
-                       f'read _ < "{fifo}"\ncp "{saved}" "$4"\n')
+                       f'read cmd < "{fifo}"\n'
+                       f'if [ "$cmd" = save ]; then cp "{saved}" "$4"; read _ < "{fifo}"; fi\n')
     (run / "satty.toml").write_text(
         MINIMAL + "[open_with]\n"
         f'satty = {{ command = ["sh", "{standin}", "--filename", "{{path}}", "--output-filename", "{{path}}"], '
         'copy = "png" }\n')
     r = Script(rig, kb, env, run, "--config", "satty.toml", "pics/photo.jpg")
+    png = run / "pics" / "photo (edit).png"
+    jpg = run / "pics" / "photo (edit).jpg"
     try:
         ok = r.said("e", r"^blik: open_with png copy photo \(edit\)\.png$", 20)
-        png = run / "pics" / "photo (edit).png"
-        check("H166 satty 1. e: the PNG copy made and handed over", bool(ok) and png.read_bytes()[:4] == b"\x89PNG",
-              r.b.out[-3:])
+        check("H167 satty-back 1. e: the PNG copy made and handed over",
+              bool(ok) and png.read_bytes()[:4] == b"\x89PNG", r.b.out[-3:])
         n0 = len(r.b.out)
-        with open(fifo, "w") as f:  # the stand-in saves now (steps 2-4: draw, ctrl+s, Esc)
+        with open(fifo, "w") as f:  # steps 2-3: draw, ctrl+s
             f.write("save\n")
         ok = wait_for(lambda: "blik: open_with reloaded photo (edit).png" in r.b.out[n0:], 10)
+        check("H167 satty-back 3. ctrl+s: the save reloaded", bool(ok), r.b.out[-3:])
+        n1 = len(r.b.out)
+        with open(fifo, "w") as f:  # step 4: Esc, satty closes
+            f.write("close\n")
+        ok = wait_for(lambda: "blik: open_with back photo (edit).jpg" in r.b.out[n1:], 15)
+        head = jpg.read_bytes()[:2] if jpg.exists() else b""
         same = hashlib.sha256((run / "pics" / "photo.jpg").read_bytes()).hexdigest() == before
-        check(f"H166 satty 3-5. the save reloaded, the JPEG unchanged ({same})", bool(ok) and same, r.b.out[-3:])
+        check(f"H167 satty-back 4-5. Esc: photo (edit).jpg a JPEG ({head}), the PNG deleted "
+              f"({not png.exists()}), the JPEG unchanged ({same})",
+              bool(ok) and head == b"\xff\xd8" and not png.exists() and same, r.b.out[-3:])
     finally:
-        try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
+        try:  # a stand-in still waiting (a FAIL before its exit) gets its line and ends
             fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
             os.write(fd, b"end\n")
             os.close(fd)
         except OSError:
             pass
     r.settle()
-    check("H166 satty 6. q quits", bool(r.quit()), r.b.err[-3:])
+    check("H167 satty-back 6. q quits", bool(r.quit()), r.b.err[-3:])
+
+
+def route_h167_fill(rig, kb, env):
+    """h167-fill.sh's starts from its run folder: `blik --verbose --config fill.toml --tiles
+    --input-ipc-server=w.sock`, then three view tiles as a media library organizer starts them, `blik --tile-into=w.sock --tile-view
+    --config fill.toml --input-ipc-server=tN.sock clips/tone-N.mkv`, one at a time; alt+Return fills, the other
+    two are held (their videos paused), alt+Return again gives them back, q quits (T-363)"""
+    run = SCRATCH / "rig" / "h167" / "fill"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "clips").mkdir(parents=True)
+    for k, hz in ((1, 300), (2, 600), (3, 1000)):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=90",
+                        "-f", "lavfi", "-i", f"sine=frequency={hz}:duration=90", "-c:v", "libx264", "-preset",
+                        "ultrafast", "-c:a", "aac", "-shortest", str(run / "clips" / f"tone-{k}.mkv")],
+                       stdin=subprocess.DEVNULL, check=True)
+    (run / "fill.toml").write_text(MINIMAL + '[video]\ntile_sound = "all"\n')
+    w = Blik(env, "--config", "fill.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)  # Blik adds --verbose
+    helpers = []
+    try:
+        up = wait_for(lambda: (run / "w.sock").is_socket(), 15)
+        for k in (1, 2, 3):
+            helpers.append(Blik(env, "--tile-into=w.sock", "--tile-view", "--config", "fill.toml",
+                                f"--input-ipc-server=t{k}.sock", f"clips/tone-{k}.mkv", cwd=run))
+            up = up and wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+        check("H167 fill: the tiles window and three view tiles up", bool(up), w.out[-3:])
+        own = [Ipc(run / f"t{k}.sock") for k in (1, 2, 3)]
+        playing = wait_for(lambda: all((o.get("time-pos") or -1) > 0.5 for o in own), 20)
+        focused = wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        n0 = len(w.out)
+        if focused:
+            kb.tap("alt+Return")
+        held = wait_for(lambda: "blik: tiles held 2" in w.out[n0:], 5)
+        # the focused tile fills (the pointer's or the first); the other two pause
+        paused = wait_for(lambda: sorted(bool(o.get("pause")) for o in own) == [False, True, True], 5)
+        check("H167 fill 1. alt+Return: one tile fills, the other two held, their videos paused",
+              bool(playing and held and paused) and "blik: tile fill on" in w.out[n0:]
+              and any(ln.startswith("blik: view held video true") for ln in w.out[n0:]),
+              (w.out[n0:][-4:], [o.get("pause") for o in own]))
+        n1 = len(w.out)
+        if cht.blik_focused(rig.driver_env()):
+            kb.tap("alt+Return")
+        back = wait_for(lambda: [o.get("pause") for o in own] == [False, False, False], 5)
+        check("H167 fill 2. alt+Return again: the tiles back, all three playing",
+              bool(back) and "blik: tile fill off" in w.out[n1:], w.out[n1:][-4:])
+        for o in own:
+            o.s.close()
+        for i in range(3):  # each q closes the focused tile, the third quits blik
+            if w.proc.poll() is None and cht.blik_focused(rig.driver_env()):
+                kb.tap("q")
+            wait_for(lambda i=i: w.proc.poll() is not None
+                     or sum(bool(re.match(r"blik: tile \d+ closed$", ln)) for ln in w.out) > i, 10)
+        closed = sum(bool(re.match(r"blik: tile \d+ closed$", ln)) for ln in w.out)
+        check(f"H167 fill 3. q three times: {closed} tiles closed, the third quits",
+              bool(wait_for(lambda: w.proc.poll() is not None, 10)) and closed == 3, (w.out[-3:], w.err[-3:]))
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
 
 
 def main():
@@ -902,7 +972,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h166's scripts (ROUTES=all|h164|h165|h166) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's scripts (ROUTES=all|h164|h165|h167) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -923,8 +993,9 @@ def main():
             route_b(rig, kb, env)
         if os.environ.get("ROUTES", "all") in ("all", "h165"):
             route_h165(rig, kb, env)
-        if os.environ.get("ROUTES", "all") in ("all", "h166"):
-            route_h166(rig, kb, env)
+        if os.environ.get("ROUTES", "all") in ("all", "h167"):
+            route_h167_satty(rig, kb, env)
+            route_h167_fill(rig, kb, env)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

@@ -65,4 +65,6 @@ tile playing behind a fill, for one tile's picture beside another's sound.
 ## How to verify
 - `PARTS=tilesize` on the dev binary (testpc, through the fleet): the fill check names the view
   tile; it FAILs on 0.6.122's binary and PASSes after.
-- The owner's h167-fill.sh on 0.6.123.
+- The owner's h167-fill.sh on 0.6.123; `ROUTES=h167 python -I scripts/route-replay.py` replays its exact
+  starts (dev: PASS; 0.6.122: step 1 FAILs, nothing held). Its first dev run caught the script's own slip:
+  one q closes one tile, only the last quits, so step 3 reads "q three times".

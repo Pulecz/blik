@@ -80,4 +80,5 @@ No new setting: `copy = "png"` means "PNG in, the original's format out". JPEG i
 ## How to verify
 - `just test`: the open_with tests named above.
 - chrome-test's openwithpng case on testpc (dev binary, then 0.6.123's package).
-- The owner's h167-satty-back.sh with real satty.
+- The owner's h167-satty-back.sh with real satty; `ROUTES=h167 python -I scripts/route-replay.py` replays
+  its exact start with the stand-in (dev: PASS; 0.6.122: step 4-5 FAILs, no jpg, the PNG kept).
