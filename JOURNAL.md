@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0372 | 2026-11-24 | standard 2.17.1 -> 2.18.0 (rules 26, 29, 31, 32, 33; "land" reworded); config.toml under rule 32 in blik's form (D-340, T-355); a media library organizer's report on 0.6.113 (T-354) | (this) | D-340 |
 | 0371 | 2026-11-20 | wasmtime 49.0.7 for RUSTSEC-2026-0566 .. 0573 (T-350); the soname watcher before upgrades (T-348) | (this) | D-338 |
 | 0370 | 2026-11-20 | The right click after mpv 0.42: mpv's menu in normal mode; `--keys=mpv` pauses (video, tile, slideshow) and the middle click goes back (T-346) | (this) | D-337 |
 | 0369 | 2026-11-20 | libjxl 0.13 stopped blik's start (0.6.112-2, T-345); mpv 0.42 checked; the right click (D-337) and the pause of a missing libjxl (D-338) ruled | 69e0a89 | 37, D-337, D-338 |

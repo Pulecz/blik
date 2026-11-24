@@ -1,10 +1,12 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.17.1
+Standard: llm_vibecoding_standard v2.18.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
-root, apply it first, delete it, commit.** A pending handoff never blocks a commit and is
-never deleted unapplied: it carries data nothing else holds. Then `just soname-watch` (T-348):
+root (`ls *_handoff.md`; `git status` hides one a whitelist `.gitignore` ignores), apply it
+first, delete it, commit.** A priority the owner names for the session goes before it, the
+reason written in the plan. A pending handoff never blocks a commit and is never deleted
+unapplied: it carries data nothing else holds. Then `just soname-watch` (T-348):
 a FAIL means the installed blik lost a library or an upgrade would remove one; rebuild first
 (POSTMORTEM 2026-11-20). Then read `DESIGN.md` sections 1-3, the open
 questions ledger (sec 11) and the "Decisions ledger", then `JOURNAL.md` (newest
@@ -474,8 +476,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - Before the first spike or tier 2/3 work in a new area: DESIGN section 1's `Searches:` line
   lists the searches (query, date; the web, the platform's package repository, code hosts),
   every tool they name is a row (SURVEY.md), (R) until read, never dropped, and the closest
-  tool is read from its own repository (standard rule 31). Reason: a closest tool named by
-  the first search was dropped, and five spikes ran before the owner found it (2026-10-21).
+  tool is read from its own repository (standard rule 31); many unrelated hits become
+  cluster rows with their filter, and where nothing comparable can exist the line reads
+  `Searches: none run (<reason>)`. Reason: a closest tool named by the first search was
+  dropped, and five spikes ran before the owner found it (2026-10-21).
 - Every decision is a `D-nnn` row in the DESIGN "Decisions ledger"; cite ids, not section
   numbers; another repo's decision is cited `<repo>:D-nnn`. A new dependency, network call,
   credential or file outside the repo needs its `D-nnn` before code. Prefer proven crates;
@@ -501,7 +505,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   estimates the session's own work; the owner's wait is reported apart (the plan-progress
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
-  (standard 2.17.1, 2026-11-08, 3934 steps): a step takes a median 0.15 of its estimate, a step dominated
+  (standard 2.18.0, 2026-11-23, 5202 steps): a step takes a median 0.15 of its estimate, a step dominated
   by host commands 0.3. A release step (bump, `just build`, installed-test, the hNN.sh and its
   replay) is estimated at 15 minutes or more (owner 2026-11-08: "the release tasks clearly takes
   at least 15+ minutes, never estimate less"; 0.6.74's took 15.6 against ~12). A bench run's
@@ -511,8 +515,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   the work goes on: the owner stops a plan, the session does not, and a complaint about time
   asks for estimates and reports, never a stop; a ruling on cost, size, cadence or measurement
   says what to record, never when to stop: work the owner asked for is never pushed to "a fresh
-  session", and "continue" means in this session. Scope that grows (a check that turns into a
-  fix and a release) is a new step with its own estimate, said the same way. The progress
+  session", and "continue" means in this session. Approval covers the steps written: a step
+  that yields more steps or a question sitting states their count and time on its line, hands
+  the list back when it runs, and none of them runs before the owner's yes; scope that grows
+  (a check that turns into a fix and a release) is never added by the session: it is noted
+  and asked at the plan's end, at once when nothing else can run; a defect a step's own test
+  finds is that step's work (standard rule 26). The progress
   line reads `done N of M, now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan
   said "about 4 h" and took 33 minutes; the owner: "you said it's going to take hours, you
   took 33m 24s"; unda's session ran 2 h unestimated the same day (its handoff to the
@@ -591,7 +599,15 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - External reviews (LLM chats, human critiques) are folded into a journal entry (taken /
   not taken, each with a reason, attribution, date) plus DESIGN edits; the raw transcript
   is then deleted. Reason: transcripts rot and get re-read instead of DESIGN.
-- Fail loudly: strict config (unknown keys warn), no silent fallbacks, no swallowed errors.
+- Fail loudly: strict config, no silent fallbacks, no swallowed errors.
+- A human-edited config file (config.toml, TOML by D-011; standard rule 32): comments, strict
+  parsing, a seeded template with every setting at its default commented out (`##` prose,
+  `# ` setting, said in its first lines) and a test that turns them all on and gets the
+  defaults; records as `[x.NAME]` in file order, read order-keeping (toml's `preserve_order`).
+  blik's form (D-340, T-355): a never-known key, a wrong type or a duplicate stops the start
+  with the file, the line and the key; a key an older blik knew warns and is ignored, so an
+  upgrade never stops a working config (a media library organizer's fallback, POSTMORTEM 2026-11-20). Until T-355
+  is built, an unknown key warns.
   File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
 - MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
@@ -606,7 +622,8 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   ascii-check`; config files and their `.example` templates count as code); only test-data
   strings are exempt. Stricter than the standard (which
   allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations; "land"
-  never means a change arrives, is merged or ships ("is done", "goes into", "ships in").
+  never means a change arrives, is merged or ships ("is done", "goes into", "ships in"); a
+  physical landing stays.
   Prose width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
 - Shell scripts are `#!/bin/sh` or `#!/bin/bash`; no zsh-only syntax; quote globs that
   must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner. A
@@ -620,8 +637,18 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - Ask before launching subagents; do not propose them either.
 - A choice offered to the owner: every option states its case against, the recommended one
   included; the premises are verified first or marked UNVERIFIED; check for an option that
-  combines the others before asking (standard rule 29). Reason: the owner had to question two
-  recommendations in one session to find they did not hold (2026-10-18).
+  combines the others before asking (standard rule 29). More than two question modals in a
+  row are labelled "modal N of M"; before more than three modals or twelve questions, one line
+  gives the counts and the owner's time and offers the bulk path first (the list with a
+  recommendation and case against each, accepted whole, only the argued items to modals).
+  Reason: the owner had to question two recommendations in one session to find they did not
+  hold (2026-10-18); 26 modals in one sitting with no warning (2026-11-22, the standard).
+- An owner's question or correction is answered in the turn's first message, before any tool
+  call; a lookup it needs is said, done alone, answered, and the turn ends. While the owner
+  clarifies, no plan write and no work on an unconfirmed reading; what the owner must read is
+  in the first or last message, never only between tool calls (standard rule 33). Reason:
+  owner questions went unanswered behind tool calls and a plan was written on an unconfirmed
+  reading (2026-11-22, the standard).
 - A failure that reached a person or did damage gets a short POSTMORTEM entry in the commit
   that fixes it; a failed direction a full one; normal work (a test failing before done, a
   typo, a rerun) none (standard rule 28). Reason: failures were mentioned in sessions and
@@ -648,7 +675,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   between a blik session and a kit session (owner 2026-10-13: "Simply handoff the plan to do
   45+40 minutes run in bench_kit"). Reason: owner 2026-10-11, "bench_kit needs to know about
   this if two sessions are running any kind of checks at the same time"; a build at 10:40 that
-  day could have landed inside a timed run.
+  day could have run inside a timed run.
 
 ## Rust experience KB
 Before writing Rust that handles external input, async/tokio lifecycles,

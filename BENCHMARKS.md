@@ -415,7 +415,7 @@ swayimg: testpc 17.9 / 16.6 / 10.9, laptop 18.7 / 22.4 / 16.2, z20 1.7 / 7.3 / 0
 - Lost runs: z20 qView's run 4 (two grab timeouts, T-174), then `probe died` ended the batch;
   laptop swayimg after 8 runs on `probe died`, with 75 `Page-flip failed on output eDP-1`
   lines (B-30's error). The probe's sampling thread keeps its first grab error and stops
-  (bench_kit T-129); until that lands, a lost run on z20 ends the batch.
+  (bench_kit T-129); until that is done, a lost run on z20 ends the batch.
 
 B-58, z20, swayimg on public-sizes, `--next --runs 15 --probe-trace`, sway at `-d`:
 - 2 of 15 runs: runs 0 and 1 `next-image not detected (no change within 10s)`, run 2 lost, then
@@ -1708,7 +1708,7 @@ per release, so `--quick` is the cheap form: blik + swayimg + qView (the fast na
 reference and the fastest opener), warm N=10, next-image + idle/RSS, its own
 `<date>-<host>-quick.csv`, and the open / map / next / RSS tables plus blik's own
 `--verbose` stamps (`t_app_new`, `decode_ms`, `scale_ms`, `upload_ms`) printed at the end.
-About three minutes; run it before a feature lands, paste the blik line into the commit
+About three minutes; run it before a feature is committed, paste the blik line into the commit
 body. The published tables above come ONLY from the full batch at a release (EXCEPTION,
 owner ruling 2026-09-01: v0.4.2 was tagged on the 48dd5ec quick column below - the
 twelve-viewer tables stay 0.4.1 until the next release-time batch). Display-free check with

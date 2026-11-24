@@ -117,8 +117,8 @@ all build on the cache shape and the decode path. Contents: O-13 INSTRUMENTATION
 (default 256) with the prefetch radius derived from it; O-8 decode-to-fit (neighbours cached
 at fit size, full-res on demand when zoomed past fit; the max_tex downscale leaves the UI
 thread); a three-minute `bench.py --quick` regression preset (blik + swayimg + qView) to run
-before a feature lands; a headless decode-crate spike (png vs zune-png, image-jpeg vs
-turbojpeg DCT scaling) whose verdict feeds v0.8. STATE: all of it landed the same day
+before a feature is committed; a headless decode-crate spike (png vs zune-png, image-jpeg vs
+turbojpeg DCT scaling) whose verdict feeds v0.8. STATE: all of it was done the same day
 (c50e37d, 8579eec, 8c7f720, 7a09190 + the decode-to-fit commit; journal 0024) - headless
 `--selftest` RSS on the 16 MP folder 506 -> 150 MB with radius 8, scale 6-8 ms per
 neighbour. Windowed `--quick` (blik only, same day, BENCHMARKS.md "Regression preset"): next
@@ -282,7 +282,7 @@ view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command pal
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by
-EXIF date; adjacent folder loads (recursive landed in v0.5.1); inotify watch; persistent
+EXIF date; adjacent folder loads (recursive shipped in v0.5.1); inotify watch; persistent
 marks / flags with filter-by-flag (Geeqie's 10 marks) and collections (.gqv-style
 cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
 compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a

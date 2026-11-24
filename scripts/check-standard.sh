@@ -487,22 +487,39 @@ if [ -f DESIGN.md ] && grep -q '^## 1\.' DESIGN.md \
 fi
 
 # 18. `waits on` in a TASKS status cell (rule 30; 2.17.0, a research note on task boards's
-# request): `waits on <id>[, <id>...]`, each id `T-nnn`, `<repo>:T-nnn` or `H-n`, names what must
-# be done before the row can start. Fails: a T-nnn that is no row here, a cycle, an H-n that
-# TODO_human.md never held (a deleted H-n is done, rule 21). Notes: every target done (the row is
-# ready), a `<repo>:T-nnn` whose ../<repo>/TASKS.md is missing, a cell no tool can read (old prose
-# such as `waits on Q-7` stays legal).
+# request): `waits on <id>[, <id>...]` names what must be done before the row can start; an id is
+# `T-nnn`, `H-n`, `Q-n` or `O-n`, a T, Q or O id may carry `<repo>:`, and a reason may follow the
+# ids as ` (<reason>)` or `; <reason>` (2.18.0). Fails: a T-nnn that is no row here, a cycle, an
+# H-n that TODO_human.md never held (a deleted H-n is done, rule 21; `**H-n**` items and `### H-n`
+# headings both count, 2.18.0), a Q-n or O-n that DESIGN.md never held. A Q-n or O-n line marked
+# RESOLVED or CLOSED, or deleted, is done. Notes: every target done (the row is ready), a sibling's
+# TASKS.md or DESIGN.md missing, a cell no tool can read (a wait on an outside event stays prose).
 if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
-    h_now=$([ -f TODO_human.md ] && grep -o '[*][*]H-[0-9]*[*][*]' TODO_human.md | tr -d '*' | tr '\n' ' ')
+    h_now=$([ -f TODO_human.md ] && grep -oE '[*][*]H-[0-9]+[*][*]|^#+ +H-[0-9]+' TODO_human.md \
+        | grep -oE 'H-[0-9]+' | tr '\n' ' ')
     h_ever=$([ "$in_git" -eq 1 ] && git log -p --format= -- TODO_human.md 2>/dev/null \
-        | grep -o '[*][*]H-[0-9]*[*][*]' | tr -d '*' | sort -u | tr '\n' ' ')
-    res=$(awk -F'|' -v h_now=" $h_now " -v h_ever=" $h_now $h_ever " '
+        | grep -oE '[*][*]H-[0-9]+[*][*]|^[-+ ]#+ +H-[0-9]+' | grep -oE 'H-[0-9]+' | sort -u | tr '\n' ' ')
+    q_ever=
+    if grep -E '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md | grep -qE '[QO]-[0-9]'; then
+        q_ever=$([ "$in_git" -eq 1 ] && git log -p --format= -- DESIGN.md 2>/dev/null \
+            | grep -oE '^[-+ ](- *|[|] *|#+ *)?([*][*])?[QO]-[0-9]+' | grep -oE '[QO]-[0-9]+' | sort -u | tr '\n' ' ')
+    fi
+    res=$(awk -F'|' -v h_now=" $h_now " -v h_ever=" $h_now $h_ever " -v q_ever=" $q_ever " '
         function sib(repo, id,    f, line, a, s, st, r) {
             f = "../" repo "/TASKS.md"; st = "norow"
             r = (getline line < f); if (r < 0) return "missing"
             while (r > 0) {
                 split(line, a, "|"); s = a[2]; gsub(/ /, "", s)
                 if (s == id) { st = a[3]; sub(/^ +/, "", st); break }
+                r = (getline line < f)
+            }
+            close(f); return st
+        }
+        function qstat(f, id,    line, re, st, r) {  # a Q-n / O-n ledger line: open, done, norow, missing
+            re = "^(- *|[|] *|#+ *)?([*][*])?" id "([*][*])?([^0-9]|$)"; st = "norow"
+            r = (getline line < f); if (r < 0) return "missing"
+            while (r > 0) {
+                if (line ~ re) { st = (line ~ /RESOLVED|CLOSED/) ? "done" : "open"; break }
                 r = (getline line < f)
             }
             close(f); return st
@@ -521,17 +538,31 @@ if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
             row[id] = 1; status[id] = st; if (st ~ /^waits on/) wait[id] = st
         }
         END {
-            ok = "^waits on (([A-Za-z0-9_.-]+:)?T-[0-9]+|H-[0-9]+)(, (([A-Za-z0-9_.-]+:)?T-[0-9]+|H-[0-9]+))*$"
+            one = "(([A-Za-z0-9_.-]+:)?[TQO]-[0-9]+|H-[0-9]+)"
+            ok = "^waits on " one "(, " one ")*( [(].*|; .*)?$"
             for (id in wait) {
                 st = wait[id]
-                if (st !~ ok) { printf "N %s: \"%s\" names no T-nnn or H-n a tool reads\n", id, st; continue }
-                n = split(substr(st, 10), t, ", "); open_ = 0; bad = 0
+                if (st !~ ok) { printf "N %s: \"%s\" names no T-nnn, H-n, Q-n or O-n a tool reads\n", id, st; continue }
+                ids = substr(st, 10); cut = index(ids, " ("); c2 = index(ids, "; ")
+                if (c2 && (!cut || c2 < cut)) cut = c2
+                if (cut) ids = substr(ids, 1, cut - 1)
+                n = split(ids, t, ", "); open_ = 0; bad = 0
                 for (i = 1; i <= n; i++) {
                     x = t[i]
                     if (x ~ /^H-/) {
                         if (index(h_now, " " x " ")) open_++
                         else if (!index(h_ever, " " x " ")) {
                             printf "F %s waits on %s, which TODO_human.md never held\n", id, x; bad = 1 }
+                    } else if (x ~ /^[QO]-/) {
+                        s = qstat("DESIGN.md", x)
+                        if (s == "open") open_++
+                        else if (s != "done" && !index(q_ever, " " x " ")) {
+                            printf "F %s waits on %s, which DESIGN.md never held\n", id, x; bad = 1 }
+                    } else if (x ~ /:[QO]-/) {
+                        split(x, rp, ":"); s = qstat("../" rp[1] "/DESIGN.md", rp[2])
+                        if (s == "missing") printf "N %s waits on %s; ../%s/DESIGN.md is not here\n", id, x, rp[1]
+                        else if (s == "norow") printf "N %s waits on %s, no line of ../%s/DESIGN.md\n", id, x, rp[1]
+                        else if (s == "open") open_++
                     } else if (x ~ /:/) {
                         split(x, rp, ":"); s = sib(rp[1], rp[2])
                         if (s == "missing") printf "N %s waits on %s; ../%s/TASKS.md is not here\n", id, x, rp[1]
@@ -540,7 +571,7 @@ if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
                     } else if (!(x in row)) { printf "F %s waits on %s, which is no row of TASKS.md\n", id, x; bad = 1 }
                     else { adj[id] = adj[id] " " x; if (status[x] !~ /^done/) open_++ }
                 }
-                if (!bad && open_ == 0) printf "N %s waits on rows that are all done: it is ready\n", id
+                if (!bad && open_ == 0) printf "N %s waits on what is all done: it is ready\n", id
             }
             for (id in wait) { split("", seen); if (reach(id, id, 0))
                 printf "F %s is in a cycle of waits on; one of the rows cannot wait\n", id }
