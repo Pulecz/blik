@@ -7,7 +7,8 @@
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-11-14 (round 2 section, reference/vimiv-qt cbce18b). Changelog: 2026-11-24
-the mark range and invert flipped to HAVE (T-329); 2026-11-14
+the `:` command palette flipped the command line to PARTIAL (T-332); the mark range and
+invert flipped to HAVE (T-329); 2026-11-14
 round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
 clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, maintenance
@@ -73,10 +74,13 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   per-mode history persisted to history.json [vimiv/commands/history.py:26-41,72-74]; tab
   completion [vimiv/gui/completionwidget.py:49-52]. blik: PARTIAL (v0.4.1 `[keys]` tables
   bind keys to named actions per table, typos warned, keys applied in file order = the
-  key->name half of the indirection; NO sequences, counts, which-key, shadow check, or `:`
-  line). PROPOSED: KEEP the named-action vocabulary as the one thing every front-end points
-  at (v0.5 `[keys.tree]` extends it); the trie + count + timeout + which-key + shadow-check
-  package and a `:` palette are POST-1.0 (they belong with the post-1.0 "config presets
+  key->name half of the indirection; NO sequences, counts, which-key or shadow check). The `:`
+  line: PARTIAL since T-332 (2026-11-24, D-330 .. D-333, D-343): `:` and ctrl+p open a palette
+  of every command by phrase and id with a word-prefix match, digits go to picture N; no
+  arguments beyond the digits, no history file, no tab completion. PROPOSED: KEEP the
+  named-action vocabulary as the one thing every front-end points at (v0.5 `[keys.tree]`
+  extends it); the trie + count + timeout + which-key + shadow-check package is POST-1.0 (the
+  `:` palette came before it, T-332; the rest belongs with the post-1.0 "config presets
   (vim/mc)" ruling - a vim preset without `gg`/counts is half a preset). REJECT MANIPULATE
   mode (blik is not an editor) and `!` shell-out from keys (post-1.0 IPC/hooks O-3 covers
   it).

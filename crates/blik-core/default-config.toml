@@ -43,7 +43,12 @@
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 #   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
-#   help (the key list) |
+#   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
+#   order_list order_sharpest order_colour order_time (shift+o's orders by name) |
+#   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
+#   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
+#   tiles_layout_grid tiles_layout_centre tiles_layout_best |
+#   theme_dark theme_black theme_high_contrast (a shipped theme for the session; [colors] stays over it) |
 #   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
@@ -239,6 +244,9 @@ b = "spread_toggle"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
+# T-332: the command palette, every command by name (Esc closes it)
+":" = "palette"
+"ctrl+p" = "palette"
 
 # quit
 q = "quit"
@@ -287,6 +295,8 @@ f10 = "menu_bar"
 f11 = "toggle_fullscreen"
 "?" = "help"
 f1 = "help"
+# T-332: the command palette on `:`; ctrl+p stays mpv's menu here
+":" = "palette"
 # Esc never quits the tiles window: a filled tile goes back to its cell, else fullscreen ends (q closes
 # one tile)
 escape = "fullscreen_off"
@@ -391,6 +401,9 @@ e = "open_with_1"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
+# T-332: the command palette, every command by name (Esc closes it)
+":" = "palette"
+"ctrl+p" = "palette"
 q = "quit"
 escape = "quit"
 
@@ -468,6 +481,8 @@ f10 = "menu_bar"
 f11 = "toggle_fullscreen"
 "?" = "help"
 f1 = "help"
+# T-332: the command palette on `:`; ctrl+p stays mpv's menu here
+":" = "palette"
 "ctrl+o" = "open_file"
 "ctrl+shift+o" = "open_folder"
 q = "quit"
@@ -538,6 +553,9 @@ f10 = "menu_bar"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
+# T-332: the command palette, every command by name (Esc closes it)
+":" = "palette"
+"ctrl+p" = "palette"
 q = "quit"
 
 # Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.

@@ -10,6 +10,46 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
+/// A direct pick of shift+o's order (T-332, DESIGN 36.3 item 1): the state by name, where shift+o
+/// cycles through them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OrderPick {
+    List,
+    Sharpest,
+    Colour,
+    Time,
+}
+
+impl OrderPick {
+    pub const ALL: [OrderPick; 4] = [
+        OrderPick::List,
+        OrderPick::Sharpest,
+        OrderPick::Colour,
+        OrderPick::Time,
+    ];
+}
+
+/// A shipped theme by name for the session (T-332, D-324's three; `[colors]` stays over it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ThemePick {
+    Dark,
+    Black,
+    HighContrast,
+}
+
+impl ThemePick {
+    pub const ALL: [ThemePick; 3] = [ThemePick::Dark, ThemePick::Black, ThemePick::HighContrast];
+
+    /// The shipped theme's name (`[ui] theme`).
+    pub fn theme(self) -> &'static str {
+        match self {
+            ThemePick::Dark => "dark",
+            ThemePick::Black => "black",
+            ThemePick::HighContrast => "high-contrast",
+        }
+    }
+}
+
 /// A named action the viewer can perform. Keys bind to these (not to functions directly), so rebinding is
 /// data and every front-end shares one vocabulary. New actions are added here as features land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +324,19 @@ pub enum Command {
     SetChrome(crate::chrome::Chrome),
     /// Show / hide the menu bar in the `toolbar` mode (F10, D-124).
     MenuBar,
+    /// T-332 (D-330): the command palette, every command by name (`:` everywhere, ctrl+p but on a
+    /// video and in the tiles).
+    Palette,
+    /// T-332 (DESIGN 36.3 item 1): shift+o's order by name.
+    OrderTo(OrderPick),
+    /// T-332: ctrl+f's filter by name.
+    FilterTo(crate::filter::ListFilter),
+    /// T-332: the collage's layout by name (one of `collage::Layout::ALL`).
+    CollageLayoutTo(crate::collage::Layout),
+    /// T-332: the tiles' layout by name (one of `collage::Layout::TILES`).
+    TilesLayoutTo(crate::collage::Layout),
+    /// T-332: a shipped theme for the session.
+    Theme(ThemePick),
     Quit,
 }
 
@@ -512,6 +565,40 @@ impl Command {
                 crate::chrome::Chrome::Full => "chrome_full",
             },
             Command::MenuBar => "menu_bar",
+            Command::Palette => "palette",
+            Command::OrderTo(o) => match o {
+                OrderPick::List => "order_list",
+                OrderPick::Sharpest => "order_sharpest",
+                OrderPick::Colour => "order_colour",
+                OrderPick::Time => "order_time",
+            },
+            Command::FilterTo(f) => match f {
+                crate::filter::ListFilter::All => "filter_all",
+                crate::filter::ListFilter::Rated => "filter_rated",
+                crate::filter::ListFilter::Labelled => "filter_labelled",
+                crate::filter::ListFilter::NoScreenshots => "filter_no_screenshots",
+            },
+            Command::CollageLayoutTo(l) => match l {
+                crate::collage::Layout::Justified => "collage_layout_justified",
+                crate::collage::Layout::Grid => "collage_layout_grid",
+                crate::collage::Layout::Masonry => "collage_layout_masonry",
+                crate::collage::Layout::Featured => "collage_layout_featured",
+                crate::collage::Layout::Centre => "collage_layout_centre",
+                crate::collage::Layout::Best => "collage_layout_best",
+            },
+            Command::TilesLayoutTo(l) => match l {
+                crate::collage::Layout::Justified => "tiles_layout_justified",
+                crate::collage::Layout::Grid => "tiles_layout_grid",
+                crate::collage::Layout::Masonry => "tiles_layout_masonry",
+                crate::collage::Layout::Featured => "tiles_layout_featured",
+                crate::collage::Layout::Centre => "tiles_layout_centre",
+                crate::collage::Layout::Best => "tiles_layout_best",
+            },
+            Command::Theme(t) => match t {
+                ThemePick::Dark => "theme_dark",
+                ThemePick::Black => "theme_black",
+                ThemePick::HighContrast => "theme_high_contrast",
+            },
             Command::OpenFile => "open_file",
             Command::OpenFolder => "open_folder",
             Command::SaveCopy => "save_copy",
@@ -533,16 +620,17 @@ impl Command {
             | VideoStats | LutNext | PeakingToggle | ToggleSlideshow | ToggleGrid
             | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
             | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
-            | SpreadShift | ReadingOrder | SortNext | FilterNext | FilterStars => "view",
+            | SpreadShift | ReadingOrder | SortNext | FilterNext | FilterStars | OrderTo(_)
+            | FilterTo(_) | Theme(_) => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
             | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
-            | CollageSlideshowMode | CollageOpen => "collage",
+            | CollageSlideshowMode | CollageOpen | CollageLayoutTo(_) => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
             | TileMoveUp | TileMoveDown | TileGrow | TileShrink | ClipScreenNext
-            | ClipScreenPrev | ClipPick | ClipPickSame => "tiles",
+            | ClipScreenPrev | ClipPick | ClipPickSame | TilesLayoutTo(_) => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -568,7 +656,7 @@ impl Command {
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
             | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
             | TreeToggleCounts | Recent | OpenFile | OpenFolder | LeaveBook => "folders",
-            Help | Quit => "app",
+            Help | Quit | Palette => "app",
         }
     }
 
@@ -727,9 +815,202 @@ impl Command {
             OpenFolder => "open a folder...",
             LeaveBook => "back out of the comic book",
             Help => "this help",
+            Palette => "command palette",
+            OrderTo(o) => match o {
+                OrderPick::List => "order: the list's own",
+                OrderPick::Sharpest => "order: sharpest first",
+                OrderPick::Colour => "order: by colour",
+                OrderPick::Time => "order: by time",
+            },
+            FilterTo(f) => match f {
+                crate::filter::ListFilter::All => "filter: off, every picture",
+                crate::filter::ListFilter::Rated => "filter: the rated",
+                crate::filter::ListFilter::Labelled => "filter: the labelled",
+                crate::filter::ListFilter::NoScreenshots => "filter: no screenshots",
+            },
+            CollageLayoutTo(l) => return format!("collage layout: {}", l.name()),
+            TilesLayoutTo(l) => return format!("tiles layout: {}", l.name()),
+            Theme(t) => match t {
+                ThemePick::Dark => "theme: dark",
+                ThemePick::Black => "theme: black",
+                ThemePick::HighContrast => "theme: high contrast",
+            },
             Quit => "quit",
         };
         s.to_string()
+    }
+
+    /// Every command (T-332, D-331): each plain one in the parser's order, then the numbered ones
+    /// (move / copy / set target 1-9, open with 1-9), the four chrome modes and the layouts by name.
+    /// A test holds it equal to the parser's names, so a new command cannot be left out.
+    pub fn all() -> Vec<Command> {
+        let mut all = vec![
+            Command::Next,
+            Command::Prev,
+            Command::First,
+            Command::Last,
+            Command::ScrollPageDown,
+            Command::ScrollPageUp,
+            Command::ScrollTop,
+            Command::ScrollBottom,
+            Command::ZoomIn,
+            Command::ZoomOut,
+            Command::Fit,
+            Command::ScaleFit,
+            Command::ScaleFill,
+            Command::ScaleActual,
+            Command::ScaleWidth,
+            Command::ScaleHeight,
+            Command::RotateCW,
+            Command::RotateCCW,
+            Command::WriteRotateCW,
+            Command::WriteRotateCCW,
+            Command::WriteFlipHorizontal,
+            Command::WriteFlipVertical,
+            Command::Shrink,
+            Command::ShrinkPrompt,
+            Command::Convert,
+            Command::VideoTools,
+            Command::Crop,
+            Command::TogglePlay,
+            Command::FramePrev,
+            Command::FrameNext,
+            Command::ToggleInfo,
+            Command::VideoStats,
+            Command::LutNext,
+            Command::PeakingToggle,
+            Command::ToggleSlideshow,
+            Command::CompareToggle,
+            Command::CompareSwap,
+            Command::ComparePromote,
+            Command::CompareBlink,
+            Command::CompareFlip,
+            Command::CompareLink,
+            Command::CompareLinkMode,
+            Command::CollageToggle,
+            Command::CollageLayout,
+            Command::CollageMore,
+            Command::CollageFewer,
+            Command::CollageLeft,
+            Command::CollageRight,
+            Command::CollageUp,
+            Command::CollageDown,
+            Command::CollagePageNext,
+            Command::CollagePagePrev,
+            Command::CollageSlideshowMode,
+            Command::CollageOpen,
+            Command::TilesToggle,
+            Command::TileNext,
+            Command::TilePrev,
+            Command::TileLeft,
+            Command::TileRight,
+            Command::TileUp,
+            Command::TileDown,
+            Command::TileFill,
+            Command::TileClose,
+            Command::TilesLayout,
+            Command::TileBig,
+            Command::TileMoveLeft,
+            Command::TileMoveRight,
+            Command::TileMoveUp,
+            Command::TileMoveDown,
+            Command::TileGrow,
+            Command::TileShrink,
+            Command::ClipScreenNext,
+            Command::ClipScreenPrev,
+            Command::ClipPick,
+            Command::ClipPickSame,
+            Command::SlideshowSlower,
+            Command::SlideshowFaster,
+            Command::SlideshowShuffle,
+            Command::ToggleGrid,
+            Command::PanLeft,
+            Command::PanRight,
+            Command::PanUp,
+            Command::PanDown,
+            Command::ScaleCycleNext,
+            Command::ScaleCyclePrev,
+            Command::GridUp,
+            Command::GridDown,
+            Command::GridPageUp,
+            Command::GridPageDown,
+            Command::GridLarger,
+            Command::GridSmaller,
+            Command::Trash,
+            Command::DeletePermanent,
+            Command::Undo,
+            Command::Redo,
+            Command::MarkToggle,
+            Command::MarkClear,
+            Command::MarkRange,
+            Command::MarkInvert,
+            Command::SortNext,
+            Command::GroupNext,
+            Command::GroupPrev,
+            Command::MarkBelow,
+            Command::MarkDupesKeepSharpest,
+            Command::FilterNext,
+            Command::FilterStars,
+            Command::RenameMarked,
+            Command::ToggleCullArm,
+            Command::ToggleTree,
+            Command::TreeHop,
+            Command::TreeUp,
+            Command::TreeDown,
+            Command::TreePageUp,
+            Command::TreePageDown,
+            Command::TreeHome,
+            Command::TreeEnd,
+            Command::TreeExpand,
+            Command::TreeCollapse,
+            Command::TreeToggleExpand,
+            Command::TreeOpen,
+            Command::TreeOpenRecursive,
+            Command::TreeNewFolder,
+            Command::TreeToggleHidden,
+            Command::TreeToggleCounts,
+            Command::Recent,
+            Command::LeaveBook,
+            Command::SpreadToggle,
+            Command::SpreadShift,
+            Command::ReadingOrder,
+            Command::ToggleFilter,
+            Command::ToggleFullscreen,
+            Command::FullscreenOff,
+            Command::CopyImage,
+            Command::CopyPath,
+            Command::OpenWithMenu,
+            Command::Help,
+            Command::MenuBar,
+            Command::OpenFile,
+            Command::OpenFolder,
+            Command::SaveCopy,
+            Command::Palette,
+            Command::OrderTo(OrderPick::List),
+            Command::OrderTo(OrderPick::Sharpest),
+            Command::OrderTo(OrderPick::Colour),
+            Command::OrderTo(OrderPick::Time),
+            Command::FilterTo(crate::filter::ListFilter::All),
+            Command::FilterTo(crate::filter::ListFilter::Rated),
+            Command::FilterTo(crate::filter::ListFilter::Labelled),
+            Command::FilterTo(crate::filter::ListFilter::NoScreenshots),
+            Command::Theme(ThemePick::Dark),
+            Command::Theme(ThemePick::Black),
+            Command::Theme(ThemePick::HighContrast),
+            Command::Quit,
+        ];
+        for n in 1..=9 {
+            all.extend([
+                Command::MoveToTarget(n),
+                Command::CopyToTarget(n),
+                Command::SetTarget(n),
+                Command::OpenWith(n),
+            ]);
+        }
+        all.extend(crate::chrome::Chrome::ALL.map(Command::SetChrome));
+        all.extend(crate::collage::Layout::ALL.map(Command::CollageLayoutTo));
+        all.extend(crate::collage::Layout::TILES.map(Command::TilesLayoutTo));
+        all
     }
 
     /// The help overlay's sections, in display order.
@@ -929,8 +1210,34 @@ impl FromStr for Command {
             "open_file" => Command::OpenFile,
             "open_folder" => Command::OpenFolder,
             "save_copy" => Command::SaveCopy,
+            "palette" => Command::Palette,
+            "order_list" => Command::OrderTo(OrderPick::List),
+            "order_sharpest" => Command::OrderTo(OrderPick::Sharpest),
+            "order_colour" => Command::OrderTo(OrderPick::Colour),
+            "order_time" => Command::OrderTo(OrderPick::Time),
+            "filter_all" => Command::FilterTo(crate::filter::ListFilter::All),
+            "filter_rated" => Command::FilterTo(crate::filter::ListFilter::Rated),
+            "filter_labelled" => Command::FilterTo(crate::filter::ListFilter::Labelled),
+            "filter_no_screenshots" => Command::FilterTo(crate::filter::ListFilter::NoScreenshots),
+            "theme_dark" => Command::Theme(ThemePick::Dark),
+            "theme_black" => Command::Theme(ThemePick::Black),
+            "theme_high_contrast" => Command::Theme(ThemePick::HighContrast),
             "quit" => Command::Quit,
             other => {
+                if let Some(l) = other
+                    .strip_prefix("collage_layout_")
+                    .and_then(crate::collage::Layout::from_name)
+                    .filter(|l| crate::collage::Layout::ALL.contains(l))
+                {
+                    return Ok(Command::CollageLayoutTo(l));
+                }
+                if let Some(l) = other
+                    .strip_prefix("tiles_layout_")
+                    .and_then(crate::collage::Layout::from_name)
+                    .filter(|l| crate::collage::Layout::TILES.contains(l))
+                {
+                    return Ok(Command::TilesLayoutTo(l));
+                }
                 if let Some(c) = other
                     .strip_prefix("chrome_")
                     .and_then(crate::chrome::Chrome::from_name)
@@ -1581,6 +1888,9 @@ impl Keymap {
             (p(Char('?')), Help),
             (s(Char('/')), Help),
             (p(F(1)), Help),
+            // the command palette (T-332, D-330)
+            (p(Char(':')), Palette),
+            (c(Char('p')), Palette),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -1698,6 +2008,9 @@ impl Keymap {
             (p(Char('?')), Help),
             (s(Char('/')), Help),
             (p(F(1)), Help),
+            // the command palette (T-332, D-330)
+            (p(Char(':')), Palette),
+            (c(Char('p')), Palette),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -1756,6 +2069,9 @@ impl Keymap {
             (p(Char('?')), Help),
             (s(Char('/')), Help),
             (p(F(1)), Help),
+            // the command palette (T-332, D-330)
+            (p(Char(':')), Palette),
+            (c(Char('p')), Palette),
             (p(Char('q')), Quit),
         ];
         let mut tree = HashMap::new();
@@ -1845,6 +2161,8 @@ impl Keymap {
             (p(F(11)), ToggleFullscreen),
             (p(Char('?')), Help),
             (p(F(1)), Help),
+            // the palette on `:` only: ctrl+p stays mpv's menu (D-330)
+            (p(Char(':')), Palette),
             (ctrl(Char('o')), OpenFile),
             (ctrl_shift(Char('o')), OpenFolder),
             (p(Char('q')), Quit),
@@ -1896,6 +2214,8 @@ impl Keymap {
             (p(F(11)), ToggleFullscreen),
             (p(Char('?')), Help),
             (p(F(1)), Help),
+            // the palette on `:` only: ctrl+p stays the tile's mpv menu (D-330)
+            (p(Char(':')), Palette),
             // Esc never quits the tiles window, with either key set (T-207, D-259): it leaves a
             // filled tile, else fullscreen, else nothing; q closes one tile at a time.
             (p(Esc), FullscreenOff),
@@ -2625,6 +2945,67 @@ mod tests {
             .iter()
             .map(|n| n.parse().unwrap_or_else(|e| panic!("{n}: {e}")))
             .collect()
+    }
+
+    #[test]
+    fn all_holds_every_command_once_and_each_parses_back() {
+        let all = Command::all();
+        let parsed = every_command();
+        for c in &parsed {
+            assert!(all.contains(c), "{} missing from Command::all", c.name());
+        }
+        let mut names: Vec<&str> = all.iter().map(|c| c.name()).collect();
+        for c in &all {
+            assert_eq!(c.name().parse::<Command>(), Ok(*c), "{}", c.name());
+        }
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), all.len(), "a command twice");
+        // the parser's quoted names and numbered sets, the chrome modes, the layouts by name
+        assert_eq!(all.len(), parsed.len() + 4 + 4 + 3);
+    }
+
+    #[test]
+    fn the_palette_opens_on_colon_everywhere_and_ctrl_p_but_on_a_video_and_the_tiles() {
+        let km = Keymap::defaults();
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        for mode in [
+            Mode::Viewer,
+            Mode::Grid,
+            Mode::Tree,
+            Mode::Compare,
+            Mode::Collage,
+            Mode::Video,
+            Mode::Tiles,
+        ] {
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Char(':'))),
+                Some(Command::Palette),
+                "{mode:?}"
+            );
+        }
+        for mode in [
+            Mode::Viewer,
+            Mode::Grid,
+            Mode::Tree,
+            Mode::Compare,
+            Mode::Collage,
+        ] {
+            assert_eq!(
+                km.lookup(mode, &ch("ctrl+p")),
+                Some(Command::Palette),
+                "{mode:?}"
+            );
+        }
+        // D-330: mpv's menu (ctrl+p) on a video and on a tile
+        assert_eq!(km.lookup(Mode::Video, &ch("ctrl+p")), None);
+        assert_eq!(km.lookup(Mode::Tiles, &ch("ctrl+p")), None);
+        let mut mpv = Keymap::defaults();
+        assert_eq!(mpv.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        assert_eq!(
+            mpv.lookup(Mode::Viewer, &KeyChord::plain(Key::Char(':'))),
+            Some(Command::Palette)
+        );
     }
 
     #[test]

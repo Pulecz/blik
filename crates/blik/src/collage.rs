@@ -252,6 +252,23 @@ impl App {
                 }
                 self.status = Some(format!("collage: {}", self.layout_kind().name()));
             }
+            Command::CollageLayoutTo(l) => {
+                // a layout `[collage] layouts` leaves out joins the cycle for the session (T-332)
+                let i = match self.collage_cfg.layouts.iter().position(|x| *x == l) {
+                    Some(i) => i,
+                    None => {
+                        self.collage_cfg.layouts.push(l);
+                        self.collage_cfg.layouts.len() - 1
+                    }
+                };
+                if let Some(c) = self.collage.as_mut() {
+                    c.layout = i;
+                }
+                self.status = Some(format!("collage: {}", l.name()));
+                if self.verbose {
+                    println!("blik: collage layout {}", l.name());
+                }
+            }
             Command::CollageSlideshowMode => {
                 self.collage_cfg.rolling = !self.collage_cfg.rolling;
                 self.status = Some(format!(

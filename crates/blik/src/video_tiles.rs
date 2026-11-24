@@ -1566,6 +1566,14 @@ impl App {
                 ctx.request_repaint();
                 return;
             }
+            Command::TilesLayoutTo(l) => {
+                self.status = Some(
+                    t.set_layout(l, verbose)
+                        .unwrap_or_else(|| format!("tiles: layout {} already", l.name())),
+                );
+                ctx.request_repaint();
+                return;
+            }
             Command::TileClose => {
                 let i = t.focus;
                 t.close(i, verbose);

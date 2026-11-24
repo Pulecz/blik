@@ -2922,6 +2922,85 @@ def count_rgb(px, rgb, tol=40):
                if all(abs(px[i + k] - rgb[k]) <= tol for k in range(3)))
 
 
+def palette_part(rig, kb):
+    """T-332 (D-330): the command palette on a video and in the tiles. `:` opens it over a playing video and
+    in a tiles window; the keys typed into it reach neither blik's video keys nor mpv (q, space: the video
+    plays on, blik runs); Esc closes it and blik runs; ctrl+p is mpv's there (its menu, D-330): blik hands it
+    to the core and opens no palette."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "palette"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = []
+    for k in (1, 2):
+        c = folder / f"c{k}-clip.mkv"
+        os.link(CLIPS / "h264-1080p60.mkv", c)
+        clips.append(c)
+    cfg = str(config("palette", '\n[video]\nat_end = "stay"\n'))
+    procs, ipcs = [], []
+    try:
+        for where, argv in (("video", [str(clips[0])]), ("tiles", ["--tiles", *map(str, clips)])):
+            sock = folder / f"{where}.sock"
+            b = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}", *argv],
+                     rig.env_for(f"blik-video-palette-{where}", fresh=True))
+            procs.append(b)
+            if where == "video":
+                ip = Ipc(sock, timeout=10)
+                ipcs.append(ip)
+                up = wait_for(lambda: (ip.get("time-pos") or 0) > 0.5, 20)
+            else:
+                ip = None
+                up = wait_for(lambda: len(b.lines("blik: tile ")) > 0
+                              and sum(1 for x in b.out if x.startswith("blik: tile ")
+                                      and x.endswith(" first video frame")) >= 2, 20)
+
+            def tap(k):
+                if not has_focus(drv, b):
+                    raise RuntimeError(f"palette {where}: blik is not focused - {k} not sent")
+                kb.tap(k)
+
+            def opened(n0):
+                return [x for x in b.out[n0:] if x.startswith("blik: palette opens in ")]
+            n0 = len(b.out)
+            tap("shift+semicolon")
+            got = wait_for(lambda: opened(n0), 5)
+            check(f"palette {where}: `:` opens the palette in the {where} (D-330)",
+                  up and bool(got) and got[0].startswith(f"blik: palette opens in {where},"), (up, got, b.out[-3:]))
+            n1 = len(b.out)
+            tap("q")
+            wait_for(lambda: any(x.startswith("blik: palette 'q' ") for x in b.out[n1:]), 5)
+            tap("space")
+            typed = wait_for(lambda: any(x.startswith("blik: palette 'q ' ") for x in b.out[n1:]), 5)
+            handed = [x for x in b.out[n1:] if x.startswith("blik: video key ")]
+            playing = ip.get("pause") is False if ip else True
+            check(f"palette {where}: q and space typed into it reach neither blik nor mpv (it plays, blik runs)",
+                  typed and not handed and playing and b.proc.poll() is None,
+                  (typed, handed, playing, b.proc.poll()))
+            n2 = len(b.out)
+            tap("Escape")
+            closed = wait_for(lambda: "blik: palette closed" in b.out[n2:], 5)
+            drawn = frames_after(b, n2, 2, 5)
+            check(f"palette {where}: Esc closes it and blik runs", closed and drawn and b.proc.poll() is None,
+                  (closed, drawn, b.proc.poll(), b.out[-3:]))
+            n3 = len(b.out)
+            tap("ctrl+p")
+            # the core's own line for a key blik hands it (video.rs), the focused tile's core in the tiles
+            handed = wait_for(lambda: "blik: video key Ctrl+p" in b.out[n3:], 5)
+            frames_after(b, len(b.out), 2, 5)
+            check(f"palette {where}: ctrl+p is mpv's (its menu): blik hands it to the core, no palette (D-330)",
+                  handed and not opened(n3), (handed, opened(n3), [x for x in b.out[n3:] if " key " in x][:3]))
+            if ip:
+                ip.close()
+                ipcs.remove(ip)
+            b.stop()
+            procs.remove(b)
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for p in procs:
+            p.stop()
+
+
 def tilefs_part(rig, kb):
     """T-341 (D-334), T-342 (D-335), a media library organizer round 0363: a tile is windowed for its progress lines and its
     core. In a fullscreen tiles window a bare tile's core and a view tile's core read `fullscreen` false
@@ -7333,6 +7412,8 @@ PART_AREAS = {
     "viewtile": _TILES + [_MAIN],
     "tilefs": _TILES + [_MAIN, "crates/blik/src/collage.rs", "crates/blik-core/src/tiles.rs"],
     "tileleave": _TILES + [_MAIN, "crates/blik-core/src/config.rs"],
+    "palette": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs", "crates/blik-core/src/palette.rs",
+                         "crates/blik-core/src/input.rs"],
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "firstframe": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
@@ -7371,8 +7452,8 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "viewmem",
-              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
+              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
@@ -7776,7 +7857,8 @@ def part_pick():
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
-                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "thumbnames": 1,
+                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
+                "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
@@ -7951,6 +8033,7 @@ def main():
                  "viewtile": lambda: viewtile_part(rig, kb),
                  "tilefs": lambda: tilefs_part(rig, kb),
                  "tileleave": lambda: tileleave_part(rig, kb, ptr),
+                 "palette": lambda: palette_part(rig, kb),
                  "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),

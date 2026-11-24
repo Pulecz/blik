@@ -1,0 +1,715 @@
+//! The command palette's logic (T-332, DESIGN 36, D-330 .. D-333): its rows (every command with its
+//! phrase, config id and keys), the word-prefix match (D-332), the order the rows are shown in, the
+//! digits rule (go to picture N), and the one refusal function that both the palette and `execute`
+//! read, so a dimmed row and a refused key can never disagree (D-333).
+
+use crate::input::{Command, OrderPick};
+
+/// At most this many commands run through the palette come first on an empty line (DESIGN 36.4).
+pub const RECENT: usize = 5;
+
+/// One row: a command, its phrase, its config id, and its keys in the mode the palette opened in
+/// (empty when none is bound there).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub cmd: Command,
+    pub phrase: String,
+    pub id: &'static str,
+    pub keys: String,
+    /// The lower-cased words of the phrase and the id, for the match.
+    words: Vec<String>,
+}
+
+impl Row {
+    pub fn new(cmd: Command, keys: String) -> Row {
+        let phrase = cmd.phrase();
+        let id = cmd.name();
+        let mut words = words_of(&phrase);
+        words.extend(words_of(id));
+        Row {
+            cmd,
+            phrase,
+            id,
+            keys,
+            words,
+        }
+    }
+}
+
+/// Every command's row, in `?`'s group order (`Command::GROUPS`), each group in `Command::all`'s
+/// order; `keys` gives a command's keys for the mode the palette opened in.
+pub fn rows(keys: impl Fn(Command) -> String) -> Vec<Row> {
+    let all = Command::all();
+    let mut rows = Vec::with_capacity(all.len());
+    for group in Command::GROUPS {
+        for &cmd in all.iter().filter(|c| c.group() == group) {
+            rows.push(Row::new(cmd, keys(cmd)));
+        }
+    }
+    rows
+}
+
+/// The words of a text: its runs of ASCII letters and digits, lower-cased (`order: sharpest first`
+/// -> order, sharpest, first; `rotate_cw` -> rotate, cw).
+fn words_of(s: &str) -> Vec<String> {
+    s.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+/// D-332: every word of the query starts a word of the row's phrase or config id, in any order,
+/// case ignored. An empty query matches every row.
+pub fn matches(query: &str, row: &Row) -> bool {
+    words_of(query)
+        .iter()
+        .all(|q| row.words.iter().any(|w| w.starts_with(q.as_str())))
+}
+
+/// A query of digits only (spaces around them allowed): go to picture N, or page N in a book.
+/// `None` for anything else, and for 0.
+pub fn number(query: &str) -> Option<usize> {
+    let q = query.trim();
+    if q.is_empty() || !q.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    q.parse().ok().filter(|n| *n >= 1)
+}
+
+/// The rows to show for `query`, as indices into `rows`:
+/// - an empty query: the `recent` commands first (newest first, at most [`RECENT`]), then every
+///   other row in the list's order;
+/// - else the matching rows, a row whose config id is the whole query first, then the list's order;
+/// - in both, the rows that cannot act now (`blocked`) after all the others, in the same order
+///   (D-333).
+pub fn order(
+    query: &str,
+    rows: &[Row],
+    recent: &[Command],
+    blocked: &dyn Fn(Command) -> bool,
+) -> Vec<usize> {
+    let mut picked: Vec<usize> = Vec::new();
+    let q = query.trim().to_ascii_lowercase();
+    if q.is_empty() {
+        for cmd in recent.iter().take(RECENT) {
+            if let Some(i) = rows.iter().position(|r| r.cmd == *cmd) {
+                if !picked.contains(&i) {
+                    picked.push(i);
+                }
+            }
+        }
+        picked.extend(
+            (0..rows.len()).filter(|i| !recent.iter().take(RECENT).any(|c| *c == rows[*i].cmd)),
+        );
+    } else {
+        picked.extend((0..rows.len()).filter(|&i| rows[i].id == q));
+        picked.extend((0..rows.len()).filter(|&i| rows[i].id != q && matches(&q, &rows[i])));
+    }
+    let (open, shut): (Vec<usize>, Vec<usize>) =
+        picked.into_iter().partition(|&i| !blocked(rows[i].cmd));
+    open.into_iter().chain(shut).collect()
+}
+
+/// What the window shows, for [`refusal`]: one field per guard `execute` keeps.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct State {
+    /// The window is a view tile (T-208): no tree there.
+    pub view_tile: bool,
+    pub compare: bool,
+    pub collage: bool,
+    /// The video tiles are open in this window.
+    pub tiles: bool,
+    /// The clip compare's screens are up (D-265).
+    pub clip_screens: bool,
+    pub grid: bool,
+    /// The current item is a page inside a comic archive (view-only, T-086).
+    pub page: bool,
+    /// A comic book opened from a folder's list, so alt+up has a list to go back to (T-189).
+    pub book_return: bool,
+    /// The current item is a comic book in a folder's list (T-182).
+    pub book: bool,
+    /// Two pages show as a spread (T-180).
+    pub spread: bool,
+    /// The current file is a video.
+    pub video: bool,
+    /// shift+o's time order is on (T-328's groups).
+    pub time_order: bool,
+    /// The build plays videos (cargo feature `video`).
+    pub videos: bool,
+    /// shift+o's sharpest first can run: a `wasm` build with the assess plugin on.
+    pub sharp: bool,
+    /// shift+o's by colour can run: the colours plugin on as well.
+    pub colours: bool,
+}
+
+/// Why `cmd` cannot act in `s`, as the line `execute` shows ("crop: close compare first (d)"), or
+/// `None` when it can. `book` names the comic book for its line. One place for both the palette's
+/// dimmed rows and `execute`'s refusals (D-333).
+pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
+    use Command::*;
+    let id = cmd.name();
+    let edit = matches!(
+        cmd,
+        WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop
+    );
+    let export = matches!(cmd, Shrink | ShrinkPrompt | Convert | VideoTools);
+    let cull = matches!(
+        cmd,
+        Trash | DeletePermanent | MoveToTarget(_) | CopyToTarget(_)
+    );
+    // the guards `execute` had, in its order
+    if s.view_tile && matches!(cmd, ToggleTree | TreeHop | Recent) {
+        return Some(format!("{id}: no tree in a view tile"));
+    }
+    // the collage's own toggle said the same before the guard moved here
+    if s.compare
+        && matches!(
+            cmd,
+            Crop | ToggleSlideshow | ToggleGrid | OpenFile | OpenFolder | CollageToggle
+        )
+    {
+        return Some(format!("{id}: close compare first (d)"));
+    }
+    if s.collage
+        && (cull || edit || matches!(cmd, CompareToggle | ToggleGrid | OpenFile | OpenFolder))
+    {
+        return Some(format!("{id}: not in the collage yet - close it first (w)"));
+    }
+    if s.page && (cull || edit || export) {
+        return Some(format!("{id}: {}", crate::archive::VIEW_ONLY));
+    }
+    if s.spread
+        && (cull
+            || edit
+            || export
+            || matches!(cmd, OpenWithMenu | OpenWith(_) | CopyImage | SaveCopy))
+    {
+        return Some(format!("{id}: a spread shows two pages - b shows one"));
+    }
+    if s.book && (edit || export || matches!(cmd, CopyImage | SaveCopy)) {
+        return Some(format!("{id}: {book} is a comic book, not a picture"));
+    }
+    if cmd == TilesToggle && !s.tiles && (s.compare || s.collage) {
+        return Some(format!(
+            "{id}: close the compare view (d) or the collage (w) first"
+        ));
+    }
+    let video_need = matches!(need(cmd), Need::Tiles | Need::ClipScreens | Need::Video);
+    if video_need && !s.videos {
+        return Some(format!("{id}: this build plays no videos"));
+    }
+    match cmd {
+        OrderTo(OrderPick::Sharpest) if !s.sharp => {
+            return Some(format!(
+                "{id}: needs the assess plugin ([plugins] wasm, assess)"
+            ));
+        }
+        OrderTo(OrderPick::Colour) if !s.colours => {
+            return Some(format!(
+                "{id}: needs the colours plugin ([plugins] wasm, colours)"
+            ));
+        }
+        _ => {}
+    }
+    // a command of a mode that is not open, in the words its own handler used
+    match need(cmd) {
+        Need::Any => None,
+        Need::Compare if !s.compare => Some(format!("{id}: compare is off (d opens it)")),
+        Need::Collage if !s.collage => Some(format!("{id}: the collage is off (w opens it)")),
+        Need::Tiles if !s.tiles => Some(format!("{id}: the tiles are off (shift+w opens them)")),
+        Need::ClipScreens if !s.clip_screens => Some(format!(
+            "{id}: clip screens: none open (blik --clip-screens FILE)"
+        )),
+        Need::Grid if !s.grid => Some(format!("{id}: in the grid only")),
+        Need::Book if !s.book_return => Some(format!("{id}: not inside a comic book")),
+        Need::Video if !s.video => Some(format!("{id}: on a video only")),
+        Need::TimeOrder if !s.time_order => Some(format!(
+            "{id}: in the time order only (shift+o until \"order: by time\")"
+        )),
+        _ => None,
+    }
+}
+
+/// What a command needs open to act at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Need {
+    Any,
+    Compare,
+    Collage,
+    Tiles,
+    ClipScreens,
+    Grid,
+    Book,
+    Video,
+    TimeOrder,
+}
+
+/// Every command's need, written out (no wildcard): a new command is placed here before it builds.
+fn need(cmd: Command) -> Need {
+    use Command::*;
+    match cmd {
+        CompareSwap | ComparePromote | CompareBlink | CompareFlip | CompareLink
+        | CompareLinkMode => Need::Compare,
+        CollageLayout | CollageMore | CollageFewer | CollageLeft | CollageRight | CollageUp
+        | CollageDown | CollagePageNext | CollagePagePrev | CollageSlideshowMode | CollageOpen
+        | CollageLayoutTo(_) => Need::Collage,
+        TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown | TileFill | TileClose
+        | TilesLayout | TileBig | TileMoveLeft | TileMoveRight | TileMoveUp | TileMoveDown
+        | TileGrow | TileShrink | TilesLayoutTo(_) => Need::Tiles,
+        ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame => Need::ClipScreens,
+        // the grid's other moves step the cursor by the grid's rows in any view
+        GridLarger | GridSmaller => Need::Grid,
+        LeaveBook => Need::Book,
+        VideoStats => Need::Video,
+        GroupNext | GroupPrev => Need::TimeOrder,
+        Next
+        | Prev
+        | First
+        | Last
+        | ScrollPageDown
+        | ScrollPageUp
+        | ScrollTop
+        | ScrollBottom
+        | GridUp
+        | GridDown
+        | GridPageUp
+        | GridPageDown
+        | TreeUp
+        | TreeDown
+        | TreePageUp
+        | TreePageDown
+        | TreeHome
+        | TreeEnd
+        | TreeExpand
+        | TreeCollapse
+        | TreeToggleExpand
+        | TreeOpen
+        | TreeOpenRecursive
+        | TreeNewFolder
+        | TreeToggleHidden
+        | TreeToggleCounts
+        | SetTarget(_)
+        | ZoomIn
+        | ZoomOut
+        | Fit
+        | ScaleFit
+        | ScaleFill
+        | ScaleActual
+        | ScaleWidth
+        | ScaleHeight
+        | ScaleCycleNext
+        | ScaleCyclePrev
+        | RotateCW
+        | RotateCCW
+        | WriteRotateCW
+        | WriteRotateCCW
+        | WriteFlipHorizontal
+        | WriteFlipVertical
+        | Shrink
+        | ShrinkPrompt
+        | Convert
+        | VideoTools
+        | Crop
+        | TogglePlay
+        | FramePrev
+        | FrameNext
+        | ToggleInfo
+        | LutNext
+        | PeakingToggle
+        | ToggleSlideshow
+        | SlideshowSlower
+        | SlideshowFaster
+        | SlideshowShuffle
+        | CompareToggle
+        | CollageToggle
+        | TilesToggle
+        | ToggleGrid
+        | PanLeft
+        | PanRight
+        | PanUp
+        | PanDown
+        | Trash
+        | DeletePermanent
+        | Undo
+        | Redo
+        | MarkToggle
+        | MarkClear
+        | MarkRange
+        | MarkInvert
+        | SortNext
+        | MarkBelow
+        | MarkDupesKeepSharpest
+        | FilterNext
+        | FilterStars
+        | RenameMarked
+        | ToggleCullArm
+        | MoveToTarget(_)
+        | CopyToTarget(_)
+        | ToggleTree
+        | TreeHop
+        | Recent
+        | SpreadToggle
+        | SpreadShift
+        | ReadingOrder
+        | ToggleFilter
+        | ToggleFullscreen
+        | FullscreenOff
+        | CopyImage
+        | CopyPath
+        | OpenWithMenu
+        | OpenWith(_)
+        | Help
+        | MenuBar
+        | OpenFile
+        | OpenFolder
+        | SaveCopy
+        | Palette
+        | OrderTo(_)
+        | FilterTo(_)
+        | Theme(_)
+        | SetChrome(_)
+        | Quit => Need::Any,
+    }
+}
+
+/// The picks' order words, for a front-end's plate ("order: by time").
+pub fn order_pick_name(o: OrderPick) -> &'static str {
+    match o {
+        OrderPick::List => "list",
+        OrderPick::Sharpest => "sharpest",
+        OrderPick::Colour => "colour",
+        OrderPick::Time => "time",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::ThemePick;
+
+    fn plain_rows() -> Vec<Row> {
+        rows(|_| String::new())
+    }
+
+    fn ids(rows: &[Row], picked: &[usize]) -> Vec<&'static str> {
+        picked.iter().map(|&i| rows[i].id).collect()
+    }
+
+    #[test]
+    fn every_command_has_one_row_in_the_group_order() {
+        let rows = plain_rows();
+        let all = Command::all();
+        assert_eq!(rows.len(), all.len());
+        for c in &all {
+            assert_eq!(
+                rows.iter().filter(|r| r.cmd == *c).count(),
+                1,
+                "{}",
+                c.name()
+            );
+        }
+        // the groups come in `?`'s order, each once
+        let mut seen: Vec<&str> = Vec::new();
+        for r in &rows {
+            let g = r.cmd.group();
+            if seen.last() != Some(&g) {
+                assert!(!seen.contains(&g), "{g} split");
+                seen.push(g);
+            }
+        }
+        let want: Vec<&str> = Command::GROUPS.to_vec();
+        assert_eq!(seen, want);
+        assert!(rows.len() >= 190, "{} rows", rows.len());
+    }
+
+    #[test]
+    fn word_prefixes_match_in_any_order_case_ignored() {
+        let rows = plain_rows();
+        let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
+        // DESIGN 36.5's example: `so sh` finds shift+o's "order: list, sharpest, ..." (sort_next)
+        assert!(matches("so sh", row("sort_next")));
+        assert!(!matches("so sh", row("order_sharpest")));
+        assert!(matches("SHARP ord", row("order_sharpest")));
+        assert!(matches("rot", row("rotate_cw")));
+        assert!(matches("rot", row("write_rotate_ccw")));
+        assert!(
+            !matches("fscr", row("toggle_fullscreen")),
+            "no subsequence match (D-332)"
+        );
+        assert!(matches("full", row("toggle_fullscreen")));
+        assert!(matches("", row("quit")));
+        // the id's words count: `cw` is a word of rotate_cw
+        assert!(matches("cw", row("rotate_cw")));
+        assert!(!matches("otate", row("rotate_cw")), "a word's start only");
+    }
+
+    #[test]
+    fn a_whole_id_comes_first_then_the_list_order() {
+        let rows = plain_rows();
+        let none = |_: Command| false;
+        let got = ids(&rows, &order("fit", &rows, &[], &none));
+        assert_eq!(got[0], "fit");
+        assert!(got.contains(&"scale_fit"));
+        // `rot` lists every rotate, in the list's order
+        let got = ids(&rows, &order("rot", &rows, &[], &none));
+        let pos = |id: &str| got.iter().position(|g| *g == id).unwrap();
+        assert!(pos("rotate_cw") < pos("rotate_ccw"));
+        assert!(got.iter().all(|id| rows
+            .iter()
+            .find(|r| r.id == *id)
+            .unwrap()
+            .words
+            .iter()
+            .any(|w| w.starts_with("rot"))));
+    }
+
+    #[test]
+    fn an_empty_line_shows_the_recent_first_then_everything() {
+        let rows = plain_rows();
+        let none = |_: Command| false;
+        let recent = [Command::Quit, Command::ZoomIn, Command::Quit];
+        let got = order("", &rows, &recent, &none);
+        assert_eq!(got.len(), rows.len(), "every row once");
+        assert_eq!(ids(&rows, &got[..2]), vec!["quit", "zoom_in"]);
+        // at most RECENT of them
+        let many: Vec<Command> = Command::all().into_iter().rev().take(9).collect();
+        let got = order("", &rows, &many, &none);
+        assert_eq!(rows[got[RECENT]].cmd, rows[0].cmd);
+    }
+
+    #[test]
+    fn blocked_rows_go_last_in_their_order() {
+        let rows = plain_rows();
+        let blocked = |c: Command| c.group() == "compare";
+        let got = order("", &rows, &[], &blocked);
+        let first_blocked = got.iter().position(|&i| blocked(rows[i].cmd)).unwrap();
+        assert!(got[first_blocked..].iter().all(|&i| blocked(rows[i].cmd)));
+        let tail: Vec<&str> = ids(&rows, &got[first_blocked..]);
+        assert_eq!(tail[0], "compare");
+    }
+
+    #[test]
+    fn digits_alone_go_to_a_picture() {
+        assert_eq!(number("12"), Some(12));
+        assert_eq!(number(" 3 "), Some(3));
+        assert_eq!(number("0"), None);
+        assert_eq!(number("1a"), None);
+        assert_eq!(number(""), None);
+        assert_eq!(number("99999999999999999999999"), None);
+    }
+
+    #[test]
+    fn every_command_in_every_state_acts_or_gives_its_reason() {
+        let states = [
+            State::default(),
+            State {
+                grid: true,
+                ..State::default()
+            },
+            State {
+                compare: true,
+                ..State::default()
+            },
+            State {
+                collage: true,
+                ..State::default()
+            },
+            State {
+                tiles: true,
+                ..State::default()
+            },
+            State {
+                tiles: true,
+                clip_screens: true,
+                ..State::default()
+            },
+            State {
+                video: true,
+                ..State::default()
+            },
+            State {
+                page: true,
+                ..State::default()
+            },
+            State {
+                book: true,
+                ..State::default()
+            },
+            State {
+                spread: true,
+                page: true,
+                ..State::default()
+            },
+            State {
+                view_tile: true,
+                ..State::default()
+            },
+            State {
+                time_order: true,
+                book_return: true,
+                ..State::default()
+            },
+        ];
+        for s in states {
+            // each state as a build with and without videos and plugins
+            let full = State {
+                videos: true,
+                sharp: true,
+                colours: true,
+                ..s
+            };
+            let mut acts = 0;
+            for cmd in Command::all() {
+                match refusal(cmd, &full, "book.cbz") {
+                    Some(why) => assert!(why.starts_with(&format!("{}: ", cmd.name())), "{why}"),
+                    None => acts += 1,
+                }
+            }
+            assert!(acts > 100, "{acts} commands act in {full:?}");
+            for cmd in Command::all() {
+                if let Some(why) = refusal(cmd, &s, "book.cbz") {
+                    assert!(why.starts_with(&format!("{}: ", cmd.name())), "{why}");
+                    assert!(why.len() > cmd.name().len() + 4, "{why}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_guards_execute_had_say_what_they_said() {
+        let compare = State {
+            compare: true,
+            ..State::default()
+        };
+        assert_eq!(
+            refusal(Command::Crop, &compare, "").as_deref(),
+            Some("crop: close compare first (d)")
+        );
+        let collage = State {
+            collage: true,
+            ..State::default()
+        };
+        assert_eq!(
+            refusal(Command::Trash, &collage, "").as_deref(),
+            Some("trash: not in the collage yet - close it first (w)")
+        );
+        let book = State {
+            book: true,
+            ..State::default()
+        };
+        assert_eq!(
+            refusal(Command::Crop, &book, "b.cbz").as_deref(),
+            Some("crop: b.cbz is a comic book, not a picture")
+        );
+        // a book in a list is culled like a file
+        assert_eq!(refusal(Command::Trash, &book, "b.cbz"), None);
+        let tile = State {
+            view_tile: true,
+            ..State::default()
+        };
+        assert_eq!(
+            refusal(Command::ToggleTree, &tile, "").as_deref(),
+            Some("toggle_tree: no tree in a view tile")
+        );
+        // the modes' own words
+        let none = State {
+            videos: true,
+            ..State::default()
+        };
+        assert_eq!(
+            refusal(Command::CompareSwap, &none, "").as_deref(),
+            Some("compare_swap: compare is off (d opens it)")
+        );
+        assert_eq!(
+            refusal(Command::CollageMore, &none, "").as_deref(),
+            Some("collage_more: the collage is off (w opens it)")
+        );
+        assert_eq!(
+            refusal(Command::TileNext, &none, "").as_deref(),
+            Some("tile_next: the tiles are off (shift+w opens them)")
+        );
+        // the grid's moves step the cursor anywhere; its cell size is the grid's own
+        assert_eq!(refusal(Command::GridDown, &none, ""), None);
+        assert_eq!(
+            refusal(Command::GridLarger, &none, "").as_deref(),
+            Some("grid_larger: in the grid only")
+        );
+        assert_eq!(
+            refusal(Command::GridLarger, &State { grid: true, ..none }, ""),
+            None
+        );
+        // ipc-test's book: case waits for this line (T-189)
+        assert_eq!(
+            refusal(Command::LeaveBook, &none, "").as_deref(),
+            Some("leave_book: not inside a comic book")
+        );
+        assert_eq!(
+            refusal(Command::VideoStats, &none, "").as_deref(),
+            Some("video_stats: on a video only")
+        );
+        assert_eq!(
+            refusal(
+                Command::CollageToggle,
+                &State {
+                    compare: true,
+                    ..none
+                },
+                ""
+            )
+            .as_deref(),
+            Some("collage: close compare first (d)")
+        );
+        assert_eq!(
+            refusal(
+                Command::TilesToggle,
+                &State {
+                    collage: true,
+                    ..none
+                },
+                ""
+            )
+            .as_deref(),
+            Some("tiles: close the compare view (d) or the collage (w) first")
+        );
+        assert_eq!(
+            refusal(Command::TileNext, &State::default(), "").as_deref(),
+            Some("tile_next: this build plays no videos")
+        );
+        assert_eq!(
+            refusal(Command::OrderTo(OrderPick::Sharpest), &none, "").as_deref(),
+            Some("order_sharpest: needs the assess plugin ([plugins] wasm, assess)")
+        );
+        assert_eq!(
+            refusal(
+                Command::OrderTo(OrderPick::Colour),
+                &State {
+                    sharp: true,
+                    ..none
+                },
+                ""
+            )
+            .as_deref(),
+            Some("order_colour: needs the colours plugin ([plugins] wasm, colours)")
+        );
+        assert!(refusal(Command::GroupNext, &none, "").is_some());
+        assert_eq!(
+            refusal(
+                Command::GroupNext,
+                &State {
+                    time_order: true,
+                    ..none
+                },
+                ""
+            ),
+            None
+        );
+        // the picks act anywhere
+        for c in [
+            Command::Theme(ThemePick::Black),
+            Command::OrderTo(OrderPick::Time),
+            Command::Palette,
+        ] {
+            assert_eq!(refusal(c, &none, ""), None, "{}", c.name());
+        }
+    }
+}

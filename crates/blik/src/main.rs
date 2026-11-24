@@ -52,6 +52,7 @@ mod info_view;
 mod ipc;
 mod list_filter;
 mod notice;
+mod palette_ui;
 mod rename;
 mod signals;
 mod spreads;
@@ -901,6 +902,12 @@ struct App {
     sheet_theme: blik_core::sheet::Theme,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
     help: Option<Mode>,
+    /// `:` / ctrl+p: the command palette while it is up (T-332, DESIGN 36).
+    palette_box: Option<palette_ui::PaletteBox>,
+    /// The commands run through the palette this session, newest first (DESIGN 36.4).
+    palette_recent: Vec<Command>,
+    /// The `[colors]` roles the config set over its theme, kept over a theme switch (T-332).
+    colors_over: Vec<String>,
     /// `--verbose`: the help's layout line said for this opening (T-305).
     help_said: bool,
     /// `--verbose`: the help's frames shown since it opened, each one's size said (T-321).
@@ -1624,6 +1631,9 @@ impl App {
             sheet_theme: loaded.sheet.resolve(None, None, None),
             shrink_prompt: None,
             help: None,
+            palette_box: None,
+            palette_recent: Vec::new(),
+            colors_over: loaded.colors_over.clone(),
             help_said: false,
             help_frames: 0,
             quit_confirmed: false,
@@ -1840,7 +1850,10 @@ impl App {
 
     /// A prompt with a text field is up (egui's widget focus is its).
     fn prompt_open(&self) -> bool {
-        self.tree.prompt_open() || self.shrink_prompt.is_some() || self.dialog.is_some()
+        self.tree.prompt_open()
+            || self.shrink_prompt.is_some()
+            || self.dialog.is_some()
+            || self.palette_box.is_some()
     }
 
     /// A prompt, picker, chooser or the help is up and takes every key (the key loop's gate): a view
@@ -4372,14 +4385,8 @@ impl App {
             }
             return;
         }
-        if let Some(base) = self.sharp_base.take() {
-            self.sort_by = SortBy::Sharp;
-            self.playlist.reorder(&base);
-            self.after_reorder();
-            self.status = Some("order: the list's own".into());
-            if self.verbose {
-                println!("blik: order list");
-            }
+        if self.sharp_base.is_some() {
+            self.order_list_own();
             return;
         }
         #[cfg(not(feature = "wasm"))]
@@ -4415,6 +4422,19 @@ impl App {
             if self.verbose {
                 println!("blik: order sharpest first");
             }
+        }
+    }
+
+    /// shift+o back to the list's own order, from any of its other states (and `order_list`).
+    fn order_list_own(&mut self) {
+        if let Some(base) = self.sharp_base.take() {
+            self.sort_by = SortBy::Sharp;
+            self.playlist.reorder(&base);
+            self.after_reorder();
+        }
+        self.status = Some("order: the list's own".into());
+        if self.verbose {
+            println!("blik: order list");
         }
     }
 
@@ -4976,15 +4996,6 @@ impl App {
             self.status_sticky = false;
             self.status_alert_shown = false;
         }
-        // A view tile has no tree (T-208, D-260).
-        if self.host != Host::Window
-            && matches!(
-                cmd,
-                Command::ToggleTree | Command::TreeHop | Command::Recent
-            )
-        {
-            return self.alert(format!("{}: no tree in a view tile", cmd.name()));
-        }
         // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
         if !matches!(
@@ -4996,135 +5007,17 @@ impl App {
         ) {
             self.pending_lossy = None;
         }
-        // Compare view (D-136): crop, the slideshow, the grid and opening another folder (T-079) wait
-        // until it closes.
-        if self.compare.is_some()
-            && matches!(
-                cmd,
-                Command::Crop
-                    | Command::ToggleSlideshow
-                    | Command::ToggleGrid
-                    | Command::OpenFile
-                    | Command::OpenFolder
-            )
-        {
-            self.alert(format!("{}: close compare first (d)", cmd.name()));
-            return;
-        }
-        // Collage (D-141): cull and edit keys, crop, compare and the grid wait until the owner has
-        // used it (T-072).
-        if self.collage.is_some()
-            && matches!(
-                cmd,
-                Command::Crop
-                    | Command::CompareToggle
-                    | Command::ToggleGrid
-                    | Command::OpenFile
-                    | Command::OpenFolder
-                    | Command::Trash
-                    | Command::DeletePermanent
-                    | Command::MoveToTarget(_)
-                    | Command::CopyToTarget(_)
-                    | Command::WriteRotateCW
-                    | Command::WriteRotateCCW
-                    | Command::WriteFlipHorizontal
-                    | Command::WriteFlipVertical
-            )
-        {
-            self.alert(format!(
-                "{}: not in the collage yet - close it first (w)",
-                cmd.name()
-            ));
-            return;
-        }
-        // A page inside a comic archive is view-only (T-086, DESIGN 26): nothing to send, trash, write
-        // back or export (a book opens alone, so the current page speaks for the marks too).
-        if self
-            .playlist
-            .current()
-            .is_some_and(|it| it.source.is_page())
-            && matches!(
-                cmd,
-                Command::Trash
-                    | Command::DeletePermanent
-                    | Command::MoveToTarget(_)
-                    | Command::CopyToTarget(_)
-                    | Command::WriteRotateCW
-                    | Command::WriteRotateCCW
-                    | Command::WriteFlipHorizontal
-                    | Command::WriteFlipVertical
-                    | Command::Crop
-                    | Command::Shrink
-                    | Command::ShrinkPrompt
-                    | Command::Convert
-                    | Command::VideoTools
-            )
-        {
-            if self.verbose {
-                println!("blik: {}: {}", cmd.name(), blik_core::archive::VIEW_ONLY);
-            }
-            self.alert(format!("{}: {}", cmd.name(), blik_core::archive::VIEW_ONLY));
-            return;
-        }
-        // A spread's pair is two pictures: a cull or an edit must act on the one seen (T-180, D-241).
-        if matches!(
-            cmd,
-            Command::Trash
-                | Command::DeletePermanent
-                | Command::MoveToTarget(_)
-                | Command::CopyToTarget(_)
-                | Command::WriteRotateCW
-                | Command::WriteRotateCCW
-                | Command::WriteFlipHorizontal
-                | Command::WriteFlipVertical
-                | Command::Crop
-                | Command::Shrink
-                | Command::ShrinkPrompt
-                | Command::Convert
-                | Command::VideoTools
-                | Command::OpenWithMenu
-                | Command::OpenWith(_)
-                | Command::CopyImage
-                | Command::SaveCopy
-        ) && self.spread_partner().is_some()
-        {
-            let line = format!("{}: a spread shows two pages - b shows one", cmd.name());
+        // D-333 (T-332): every guard in one function, which the palette's dimmed rows read too: a
+        // view tile has no tree (D-260); compare (D-136) and the collage (D-141) keep their own
+        // keys; a book's page is view-only (DESIGN 26); a spread's pair is two pictures (D-241); a
+        // book in a folder's list is a file to cull, not a picture (D-237); a mode's command
+        // outside its mode.
+        if let Some(line) = self.refusal(cmd) {
             if self.verbose {
                 println!("blik: {line}");
             }
             self.alert(line);
             return;
-        }
-        // A comic book in a folder's list is a file to cull, not a picture to edit or copy out
-        // (T-182, D-237): its read gives the cover's bytes, which no write-back or copy may take for
-        // the book's.
-        if matches!(
-            cmd,
-            Command::WriteRotateCW
-                | Command::WriteRotateCCW
-                | Command::WriteFlipHorizontal
-                | Command::WriteFlipVertical
-                | Command::Crop
-                | Command::Shrink
-                | Command::ShrinkPrompt
-                | Command::Convert
-                | Command::VideoTools
-                | Command::CopyImage
-                | Command::SaveCopy
-        ) {
-            if let Some(name) = self
-                .playlist
-                .current()
-                .filter(|it| it.source.is_book())
-                .map(|it| it.source.label())
-            {
-                let line = format!("{}: {name} is a comic book, not a picture", cmd.name());
-                if self.verbose {
-                    println!("blik: {line}");
-                }
-                self.alert(line);
-                return;
-            }
         }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
@@ -5179,7 +5072,8 @@ impl App {
             | Command::CollagePageNext
             | Command::CollagePagePrev
             | Command::CollageSlideshowMode
-            | Command::CollageOpen => self.collage_command(cmd),
+            | Command::CollageOpen
+            | Command::CollageLayoutTo(_) => self.collage_command(cmd),
             Command::TilesToggle
             | Command::TileNext
             | Command::TilePrev
@@ -5200,7 +5094,8 @@ impl App {
             | Command::ClipScreenNext
             | Command::ClipScreenPrev
             | Command::ClipPick
-            | Command::ClipPickSame => {
+            | Command::ClipPickSame
+            | Command::TilesLayoutTo(_) => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]
@@ -5566,6 +5461,10 @@ impl App {
                     self.alert(e);
                 }
             }
+            Command::Palette => self.open_palette(ctx),
+            Command::OrderTo(pick) => self.order_to(pick, ctx),
+            Command::FilterTo(f) => self.filter_set(f, ctx),
+            Command::Theme(pick) => self.theme_to(pick, ctx),
             Command::Quit => self.request_quit(ctx),
         }
     }
@@ -6612,7 +6511,7 @@ impl App {
                             let mut mods = to_core_mods(*modifiers);
                             // `?`, `{` and `}` arrive with shift held on most layouts; the binding
                             // and mpv's name are the plain character.
-                            if matches!(k, Key::Char('?' | '{' | '}')) {
+                            if matches!(k, Key::Char('?' | '{' | '}' | ':')) {
                                 mods.shift = false;
                             }
                             (KeyChord::new(k, mods), *repeat)
@@ -6820,19 +6719,7 @@ impl App {
             }
         }
         // The tree's own table while the panel has the focus; the content's table otherwise.
-        let key_mode = if self.tiles_on() {
-            Mode::Tiles
-        } else if self.tree.focused() {
-            Mode::Tree
-        } else if self.video_shown().is_some() {
-            Mode::Video
-        } else if self.compare.is_some() && self.mode == Mode::Viewer {
-            Mode::Compare
-        } else if self.collage.is_some() && self.mode == Mode::Viewer {
-            Mode::Collage
-        } else {
-            self.mode
-        };
+        let key_mode = self.key_mode();
         for (chord, repeat) in chords {
             if menu_open
                 || self.exit_dialog
@@ -7043,6 +6930,7 @@ impl App {
         self.poll_watch(&ctx);
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
+        self.show_palette(&ctx);
         self.show_first_run(&ctx);
         self.show_dialog(&ctx);
         self.poll_save();
@@ -8177,6 +8065,9 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Equals => Key::Equals,
         E::Comma => Key::Char(','),
         E::Questionmark => Key::Char('?'),
+        // `:` (T-332's palette) arrives as shift+; on a US layout, as its own key on others
+        E::Colon => Key::Char(':'),
+        E::Semicolon => Key::Char(';'),
         E::Slash => Key::Char('/'),
         E::Period => Key::Char('.'),
         E::OpenBracket => Key::Char('['),

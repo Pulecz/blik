@@ -148,6 +148,11 @@ def shots(m):
         ("info-short", MIN, [first], ["i"], "quiet"),
         ("info-full", MIN, [first], ["i", "i"], "quiet"),
         ("help", MIN, [first], ["shift+slash"], "quiet"),
+        # T-332: the command palette, its empty line (every command) and "compare" typed (compare's
+        # own rows dimmed while it is off, D-333)
+        ("palette", MIN, [first], ["shift+semicolon"], "quiet"),
+        ("palette-compare", MIN, [first],
+         ["shift+semicolon", "c", "o", "m", "p", "a", "r", "e"], "quiet"),
         ("grid", MIN, [first], ["Return"], "quiet"),
         # T-307: one step up (cells 200), and three (313, the 512 px thumbnail tier)
         ("grid-200", MIN, [first], ["Return", "equal"], "quiet"),

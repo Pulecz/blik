@@ -88,7 +88,7 @@ impl App {
     }
 
     /// The filter to `next`: the hidden pictures come back, then `next` hides its own.
-    fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
+    pub(crate) fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
         self.filter_restore();
         self.list_filter.state = next;
         if next == ListFilter::All {

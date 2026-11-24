@@ -213,7 +213,7 @@ const GO: &[Item] = &[
     top(C::LeaveBook),
 ];
 
-const HELP: &[Item] = &[top(C::Help)];
+const HELP: &[Item] = &[top(C::Help), top(C::Palette)];
 
 /// A top menu's rows, in order. Rows sharing a submenu name are one submenu, at its first row.
 pub fn items(menu: Menu) -> &'static [Item] {
@@ -311,6 +311,7 @@ impl Command {
             C::OpenFolder => "Open folder...",
             C::SaveCopy => "Save a copy as...",
             C::Help => "Keys",
+            C::Palette => "Command palette...",
             C::Quit => "Quit",
             C::MoveToTarget(n) | C::CopyToTarget(n) | C::OpenWith(n) | C::SetTarget(n) => {
                 return format!("Target {n}");

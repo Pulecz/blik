@@ -43,6 +43,7 @@ pub mod lut;
 pub mod open_with;
 pub mod organize;
 pub mod pack;
+pub mod palette;
 pub mod playlist;
 pub mod plugin;
 #[cfg(feature = "wasm")]

@@ -381,7 +381,7 @@ impl App {
 
     /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed,
     /// and so is Leave the comic book outside a book (T-189, D-239).
-    fn entry_label(&self, cmd: Command) -> (String, bool) {
+    pub(crate) fn entry_label(&self, cmd: Command) -> (String, bool) {
         match cmd {
             Command::LeaveBook => (cmd.label(), self.book_return.is_some()),
             Command::MoveToTarget(n) | Command::CopyToTarget(n) => {
@@ -406,7 +406,7 @@ impl App {
     }
 
     /// Whether a toggle is on now, shown as a selected row or button.
-    fn command_on(&self, cmd: Command, fullscreen: bool) -> bool {
+    pub(crate) fn command_on(&self, cmd: Command, fullscreen: bool) -> bool {
         match cmd {
             Command::ToggleGrid => self.mode == Mode::Grid,
             Command::ToggleTree => self.tree.open,

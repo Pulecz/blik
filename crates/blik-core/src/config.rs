@@ -380,6 +380,23 @@ pub const THEMES: [(&str, &str); 3] = [
 /// The theme blik starts with when `[ui] theme` is not set.
 pub const DEFAULT_THEME: &str = "dark";
 
+/// A shipped theme for the session (T-332's `theme_*` commands): its palette with the roles that
+/// `[colors]` set (`over`) kept from `current`, as the start put `[colors]` over the theme.
+pub fn switch_theme(name: &str, current: &Palette, over: &[String]) -> Result<Palette, String> {
+    let (_, text) = THEMES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .ok_or_else(|| format!("no shipped theme '{name}'"))?;
+    let mut next = parse_theme(text, name)?;
+    let mut cur = *current;
+    for key in over {
+        if let (Some(dst), Some(src)) = (next.role_mut(key), cur.role_mut(key)) {
+            *dst = *src;
+        }
+    }
+    Ok(next)
+}
+
 /// The 1-based line of `text` that sets `key` (`key = ...`), for a refusal that names its line.
 fn line_of(text: &str, key: &str) -> Option<usize> {
     text.lines()
@@ -2867,6 +2884,23 @@ mod tests {
     }
 
     #[test]
+    fn a_theme_switch_keeps_the_colors_set_over_the_start_theme() {
+        let dark = parse_theme(THEMES[0].1, "dark").unwrap();
+        let black = parse_theme(THEMES[1].1, "black").unwrap();
+        assert_ne!(dark, black);
+        let mut mine = dark;
+        mine.accent = [1, 2, 3];
+        let got = switch_theme("black", &mine, &["accent".to_string()]).unwrap();
+        assert_eq!(got.accent, [1, 2, 3]);
+        assert_eq!(got.background, black.background);
+        assert_eq!(switch_theme("black", &mine, &[]).unwrap(), black);
+        for (name, _) in THEMES {
+            assert!(switch_theme(name, &mine, &[]).is_ok(), "{name}");
+        }
+        assert!(switch_theme("pink", &mine, &[]).is_err());
+    }
+
+    #[test]
     fn template_reproduces_defaults() {
         // The shipped template, applied to an empty keymap, must equal the built-in defaults (no drift).
         let mut km = Keymap::default();
@@ -4175,6 +4209,37 @@ mod tests {
             "nothing from a broken file applies"
         );
         assert_eq!(cfg.keymap, Keymap::defaults());
+    }
+
+    #[test]
+    fn every_direct_pick_binds_in_keys_and_shows_in_the_help() {
+        // T-332: the palette holds no action a key cannot have; `?` lists a bound pick
+        use crate::input::Command;
+        let picks: Vec<Command> = Command::all()
+            .into_iter()
+            .filter(|c| {
+                matches!(
+                    c,
+                    Command::OrderTo(_)
+                        | Command::FilterTo(_)
+                        | Command::CollageLayoutTo(_)
+                        | Command::TilesLayoutTo(_)
+                        | Command::Theme(_)
+                )
+            })
+            .collect();
+        assert_eq!(picks.len(), 4 + 4 + 4 + 3 + 3);
+        let keys = "abcdefghijklmnopqrstuvwxyz";
+        let mut text = String::from("[keys.viewer]\n");
+        for (c, k) in picks.iter().zip(keys.chars()) {
+            text.push_str(&format!("\"alt+ctrl+{k}\" = \"{}\"\n", c.name()));
+        }
+        let cfg = parse(&text, "t");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let help = cfg.keymap.bindings(Mode::Viewer);
+        for c in &picks {
+            assert!(help.iter().any(|(_, b)| b == c), "{} not in ?", c.name());
+        }
     }
 
     #[test]

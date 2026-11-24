@@ -25,7 +25,11 @@ view per picture (T-333): `[view] remember = "session"` draws a zoomed picture a
 next and back, off by default, a file rewritten meanwhile fitted; `[open_with]` with `copy = true`
 (T-335): e makes `1 (edit).png`, lists it after its original, shows it, and shows a stand-in editor's
 save; JPEG XL's module (T-347): blik links no libjxl, a JPEG XL shows through the module, and with
-libjxl hidden `--version` says jxl-paused, `recompress` and the viewer name the library. Prints PASS
+libjxl hidden `--version` says jxl-paused, `recompress` and the viewer name the library; the command
+palette (T-332): `:` opens it in the viewer, the grid, compare and the collage, ctrl+p too, typed words
+leave their rows, Enter runs one, an empty line shows the last run first, a whole id comes first, Esc
+closes without quitting, a blocked row's Enter names its reason, digits go to a picture, the box keeps
+its size from its first frame, a theme by name, each typed key's match time printed. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -804,6 +808,106 @@ def run(rig, kb):
             return seen[0] is not None and seen[0][0] == 0
         check("a 256 x 64 picture of every level at 100 % shows byte for byte on screen (D-318)",
               shown and wait_for(same, 4, step=0.1), f"(differing bytes, largest, at) and the window: {seen}")
+        stop(b, started)
+
+        # ---- T-332 (D-330 .. D-333): the command palette ----
+        b = start(env, "--config", config("palette", '[ui]\nchrome = "minimal"\n'), str(pics))
+        wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out))
+
+        def focus():
+            return blik_focused(drv)
+        wait_for(focus)
+        opens_re = re.compile(r"blik: palette opens in (\w+), (\d+) rows, (\d+) blocked$")
+        match_re = re.compile(r"blik: palette '(.*)' (\d+) of (\d+) rows in (\d+) us, first (.+)$")
+        pframe_re = re.compile(r"blik: palette frame \d+ (\d+x\d+) at (-?\d+,-?\d+)$")
+        match_us = []
+
+        def opened(n0):
+            return next((m.groups() for line in b.out[n0:] if (m := opens_re.match(line))), None)
+
+        def matched(n0, query):
+            return next((m.groups() for line in b.out[n0:] if (m := match_re.match(line)) and m.group(1) == query),
+                        None)
+
+        def said(n0, text):
+            return any(line == text for line in b.out[n0:])
+
+        empty = []
+
+        def palette(how="shift+semicolon"):
+            """open the palette with `how`; its opening line's (mode, rows, blocked); the empty line's
+            match in `empty`"""
+            n0 = len(b.out)
+            key(how, focus)
+            got = wait_for(lambda: opened(n0))
+            empty[:] = [wait_for(lambda: matched(n0, ""))]
+            return got
+
+        def type_in(text):
+            """each character a key; every key's match is said (its time kept for the B-n)"""
+            n0 = len(b.out)
+            for i, ch in enumerate(text):
+                key("space" if ch == " " else ch, focus)
+                got = wait_for(lambda: matched(n0, text[:i + 1]))
+                if got:
+                    match_us.append(int(got[3]))
+            return matched(n0, text)
+
+        def closed_by(k, line, what):
+            n0 = len(b.out)
+            key(k, focus)
+            return check(what, wait_for(lambda: said(n0, line)), str(b.out[-3:]))
+        n0 = len(b.out)
+        got = palette()
+        check(f": opens the palette in the viewer, every command a row ({got})",
+              bool(got) and got[0] == "viewer" and int(got[1]) >= 190 and int(got[2]) >= 1, str(b.out[-3:]))
+        got = type_in("zoom in")
+        check(f"typing 'zoom in' leaves its rows, zoom_in first ({got})", bool(got) and got[4] == "zoom_in")
+        frames = [m.groups() for line in b.out[n0:] if (m := pframe_re.match(line))]
+        check("the palette's box the same size and place from its first frame through 7 keys (T-321)",
+              len(frames) >= 6 and len(set(frames)) == 1, f"{len(frames)} frames, {sorted(set(frames))}")
+        closed_by("Return", "blik: palette runs zoom_in", "Enter runs the row: zoom_in")
+        palette()
+        got = empty[0]
+        check(f"an empty line shows the command run last first ({got})", bool(got) and got[4] == "zoom_in")
+        got = type_in("fit")
+        check(f"'fit': the whole id first, then its other rows ({got})",
+              bool(got) and got[4] == "fit" and int(got[1]) >= 2)
+        n1 = len(b.out)
+        key("Escape", focus)
+        gone = wait_for(lambda: said(n1, "blik: palette closed"))
+        drawn = wait_for(lambda: any(line.startswith("blik: frame ") for line in b.out[n1:]), 5)
+        check("Esc closes the palette and does not quit (Esc alone quits the viewer)",
+              gone and drawn and b.proc.poll() is None, f"{b.out[-3:]} exit {b.proc.poll()}")
+        palette()
+        got = type_in("compare swap")
+        check(f"'compare swap' finds its row while compare is off ({got})", bool(got) and got[4] == "compare_swap")
+        closed_by("Return", "blik: alert compare_swap: compare is off (d opens it)",
+                  "a blocked row's Enter: its reason on the plate (D-333)")
+        palette()
+        got = type_in("3")
+        check(f"'3': go to picture 3 first ({got})", bool(got) and got[4] == "picture 3")
+        closed_by("Return", "blik: palette goes to picture 3 of 4", "Enter goes to picture 3")
+        got = palette("ctrl+p")
+        check(f"ctrl+p opens it too, in the viewer ({got})", bool(got) and got[0] == "viewer")
+        type_in("theme black")
+        closed_by("Return", "blik: theme black (theme_black)", "'theme black' + Enter: the black theme, by name")
+        for open_key, mode, close_key in (("Return", "grid", "Return"), ("d", "compare", "d"),
+                                          ("w", "collage", "w")):
+            n1 = len(b.out)
+            key(open_key, focus)
+            wait_for(lambda: frames_after(b, n1, 1, 2))
+            got = palette()
+            check(f": opens the palette in the {mode} ({got})", bool(got) and got[0] == mode, str(b.out[-3:]))
+            closed_by("Escape", "blik: palette closed", f"Esc closes it in the {mode}")
+            n1 = len(b.out)
+            key(close_key, focus)
+            wait_for(lambda: frames_after(b, n1, 1, 2))
+        check("blik still runs after every palette key", b.proc.poll() is None, str(b.err[-3:]))
+        if match_us:
+            ordered = sorted(match_us)
+            print(f"palette match: median {statistics.median(ordered)} us, max {ordered[-1]} us over "
+                  f"{len(ordered)} typed keys (image_viewer_organizator:B-84's numbers)")
         stop(b, started)
 
         # ---- minimal costs nothing: 10 headless starts against the installed blik ----
