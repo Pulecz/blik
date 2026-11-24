@@ -571,7 +571,7 @@ fn colors_from_toml(
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read. Clone: the tiles window
 /// builds each view tile from the window's own (T-208, D-260).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct LoadedConfig {
     pub keymap: Keymap,
     pub targets: [Option<PathBuf>; 9],
@@ -791,6 +791,9 @@ pub struct LoadedConfig {
     pub theme_source: String,
     /// The roles `[colors]` set over the theme, in the palette's order.
     pub colors_over: Vec<String>,
+    /// Rule 32's errors (T-355, D-340): each names the file, the line and the key; any one stops the
+    /// start ([`LoadedConfig::stop_report`]).
+    pub errors: Vec<String>,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -801,6 +804,24 @@ fn no_targets() -> [Option<PathBuf>; 9] {
 }
 
 impl LoadedConfig {
+    /// What stops the start (rule 32, T-355, D-340): the errors, one a line, and what to do; None
+    /// when the config holds none.
+    pub fn stop_report(&self) -> Option<String> {
+        if self.errors.is_empty() {
+            return None;
+        }
+        let file = self
+            .path
+            .as_ref()
+            .map_or("the config file".to_string(), |p| p.display().to_string());
+        Some(format!(
+            "{}\nblik: {} error(s) in {file} - blik does not start until they are fixed \
+             (`blik --config /dev/null` starts with the built-in defaults)",
+            self.errors.join("\n"),
+            self.errors.len()
+        ))
+    }
+
     /// The built-in defaults - exactly what blik runs on with no config file.
     fn builtin() -> Self {
         LoadedConfig {
@@ -899,6 +920,7 @@ impl LoadedConfig {
             theme: DEFAULT_THEME.to_string(),
             theme_source: "shipped".to_string(),
             colors_over: Vec::new(),
+            errors: Vec::new(),
             warnings: Vec::new(),
             path: None,
         }
@@ -1023,139 +1045,260 @@ fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), St
 
 /// The settings tables blik knows and their keys, for the unknown-key warnings. `[targets]` (slots 1..9)
 /// and `[keys.<mode>]` validate their own entries.
-const KNOWN_TABLES: &[(&str, &[&str])] = &[
+/// The TOML kind a known key takes (T-355, D-340, standard rule 32): another kind stops the start.
+/// A value of the right kind that blik cannot use (a bad name, a number out of range) warns and keeps
+/// the default, as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Bool,
+    Int,
+    /// A whole number or one with a point.
+    Num,
+    Str,
+    /// A list of strings.
+    StrList,
+}
+
+impl Kind {
+    fn holds(self, v: &toml::Value) -> bool {
+        match self {
+            Kind::Bool => v.is_bool(),
+            Kind::Int => v.is_integer(),
+            Kind::Num => v.is_integer() || v.is_float(),
+            Kind::Str => v.is_str(),
+            Kind::StrList => v
+                .as_array()
+                .is_some_and(|a| a.iter().all(toml::Value::is_str)),
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Kind::Bool => "true or false",
+            Kind::Int => "a whole number",
+            Kind::Num => "a number",
+            Kind::Str => "a string in quotes",
+            Kind::StrList => "a list of strings in quotes",
+        }
+    }
+}
+
+/// What a TOML value is, in the error's words.
+fn kind_of(v: &toml::Value) -> &'static str {
+    match v {
+        toml::Value::String(_) => "a string",
+        toml::Value::Integer(_) => "a whole number",
+        toml::Value::Float(_) => "a number with a point",
+        toml::Value::Boolean(_) => "true / false",
+        toml::Value::Datetime(_) => "a date",
+        toml::Value::Array(_) => "a list",
+        toml::Value::Table(_) => "a table",
+    }
+}
+
+/// Keys an older blik read and this one does not: (table, key or "*" for the whole table, the
+/// version that stopped reading it). A config that holds one warns and starts (D-340: an upgrade
+/// never stops a working config). A key that leaves [`KNOWN_TABLES`] comes here; the frozen list
+/// in the tests fails when one just goes. Empty: no key left since `KNOWN_TABLES` began (v0.4.1).
+const RETIRED: &[(&str, &str, &str)] = &[];
+
+/// The key sets of `[keys.NAME]`.
+const KEY_SETS: [&str; 7] = [
+    "viewer", "grid", "tree", "compare", "collage", "video", "tiles",
+];
+
+/// Every table blik reads and each of its keys with the kind it takes (T-355). `[colors]` is
+/// [`COLOR_KEYS`], every one a string; `[keys.NAME]`, `[targets]` and `[open_with]` hold the user's
+/// own names and are checked apart.
+const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
     (
         "view",
         &[
-            "sort",
-            "sort_reverse",
-            "recursive",
-            "open_folder_recursive",
-            "slideshow_secs",
-            "slideshow_loop",
-            "slideshow_order",
-            "slideshow_transition",
-            "slideshow_fade_ms",
-            "slideshow_step",
-            "slideshow_progress",
-            "slideshow_progress_px",
-            "slideshow_progress_color",
-            "slideshow_hover_pause",
-            "transparency",
-            "fullscreen_fit",
-            "strip_detect",
-            "colour_management",
-            "remember",
+            ("sort", Kind::Str),
+            ("sort_reverse", Kind::Bool),
+            ("recursive", Kind::Bool),
+            ("open_folder_recursive", Kind::Bool),
+            ("slideshow_secs", Kind::Num),
+            ("slideshow_loop", Kind::Bool),
+            ("slideshow_order", Kind::Str),
+            ("slideshow_transition", Kind::Str),
+            ("slideshow_fade_ms", Kind::Int),
+            ("slideshow_step", Kind::Num),
+            ("slideshow_progress", Kind::Str),
+            ("slideshow_progress_px", Kind::Int),
+            ("slideshow_progress_color", Kind::Str),
+            ("slideshow_hover_pause", Kind::Bool),
+            ("transparency", Kind::Str),
+            ("fullscreen_fit", Kind::Str),
+            ("strip_detect", Kind::Bool),
+            ("colour_management", Kind::Bool),
+            ("remember", Kind::Str),
         ],
     ),
     (
         "cull",
         &[
-            "arm_on_start",
-            "companions",
-            "companion_exts",
-            "group_gap_s",
+            ("arm_on_start", Kind::Bool),
+            ("companions", Kind::Bool),
+            ("companion_exts", Kind::StrList),
+            ("group_gap_s", Kind::Int),
         ],
     ),
     (
         "perf",
         &[
-            "thumb_workers",
-            "cache_mb",
-            "decode_max_mb",
-            "gpu",
-            "renderer",
-            "thumb_cache",
+            ("thumb_workers", Kind::Int),
+            ("cache_mb", Kind::Int),
+            ("decode_max_mb", Kind::Int),
+            ("gpu", Kind::Bool),
+            ("renderer", Kind::Str),
+            ("thumb_cache", Kind::Bool),
         ],
     ),
-    ("info", &["fields", "video_fields", "full_fields"]),
-    ("mouse", &["click_navigates"]),
+    (
+        "info",
+        &[
+            ("fields", Kind::StrList),
+            ("video_fields", Kind::StrList),
+            ("full_fields", Kind::StrList),
+        ],
+    ),
+    ("mouse", &[("click_navigates", Kind::Bool)]),
     (
         "tree",
-        &["counts", "show_hidden", "width", "open_on_start", "recent"],
+        &[
+            ("counts", Kind::Bool),
+            ("show_hidden", Kind::Bool),
+            ("width", Kind::Int),
+            ("open_on_start", Kind::Bool),
+            ("recent", Kind::Int),
+        ],
     ),
-    ("session", &["resume", "remember"]),
-    ("files", &["watch"]),
+    (
+        "session",
+        &[("resume", Kind::Bool), ("remember", Kind::Int)],
+    ),
+    ("files", &[("watch", Kind::Bool)]),
     (
         "advanced",
-        &["open_folder_limit", "jpeg_scaled_first_paint"],
+        &[
+            ("open_folder_limit", Kind::Int),
+            ("jpeg_scaled_first_paint", Kind::Bool),
+        ],
     ),
     (
         "edit",
         &[
-            "rotate_keeps_mtime",
-            "jpeg_lossy_fallback",
-            "jpeg_fallback_quality",
-            "crop_aspect_ratios",
-            "undo",
-            "undo_memory_mb",
+            ("rotate_keeps_mtime", Kind::Bool),
+            ("jpeg_lossy_fallback", Kind::Bool),
+            ("jpeg_fallback_quality", Kind::Int),
+            ("crop_aspect_ratios", Kind::StrList),
+            ("undo", Kind::Str),
+            ("undo_memory_mb", Kind::Int),
         ],
     ),
-    ("undo", &["depth"]),
-    ("ui", &["chrome", "picker_path_line", "theme"]),
+    ("undo", &[("depth", Kind::Int)]),
+    (
+        "ui",
+        &[
+            ("chrome", Kind::Str),
+            ("picker_path_line", Kind::Bool),
+            ("theme", Kind::Str),
+        ],
+    ),
     (
         "plugins",
         &[
-            "http",
-            "ipc",
-            "wasm",
-            "histogram",
-            "shake",
-            "tilt",
-            "phone",
-            "genre",
-            "colours",
-            "screenshot",
-            "xmp",
-            "lut",
-            "peaking",
-            "assess",
-            "brisque",
-            "video",
+            ("http", Kind::Bool),
+            ("ipc", Kind::Bool),
+            ("wasm", Kind::Bool),
+            ("histogram", Kind::Bool),
+            ("shake", Kind::Bool),
+            ("tilt", Kind::Bool),
+            ("phone", Kind::Bool),
+            ("genre", Kind::Bool),
+            ("colours", Kind::Bool),
+            ("screenshot", Kind::Bool),
+            ("xmp", Kind::Bool),
+            ("lut", Kind::Bool),
+            ("peaking", Kind::Bool),
+            ("assess", Kind::Bool),
+            ("brisque", Kind::Bool),
+            ("video", Kind::Bool),
         ],
     ),
     (
         "video",
         &[
-            "at_end",
-            "hint",
-            "tiles",
-            "tiles_layout",
-            "tile_sound",
-            "tile_focus",
-            "tile_fill",
-            "tile_outline_secs",
-            "clip_framedrop",
-            "clip_back_frames_mib",
+            ("at_end", Kind::Str),
+            ("hint", Kind::Str),
+            ("tiles", Kind::Int),
+            ("tiles_layout", Kind::Str),
+            ("tile_sound", Kind::Str),
+            ("tile_focus", Kind::Str),
+            ("tile_fill", Kind::Str),
+            ("tile_outline_secs", Kind::Num),
+            ("clip_framedrop", Kind::Str),
+            ("clip_back_frames_mib", Kind::Int),
         ],
     ),
-    ("grid", &["video_slideshow", "cell", "stars"]),
-    ("ipc", &["server"]),
-    ("http", &["max_mb"]),
-    ("clipboard", &["image_command", "text_command"]),
-    ("organize", &["rename_pattern", "folder_pattern"]),
+    (
+        "grid",
+        &[
+            ("video_slideshow", Kind::Str),
+            ("cell", Kind::Int),
+            ("stars", Kind::Bool),
+        ],
+    ),
+    ("ipc", &[("server", Kind::Str)]),
+    ("http", &[("max_mb", Kind::Int)]),
+    (
+        "clipboard",
+        &[
+            ("image_command", Kind::StrList),
+            ("text_command", Kind::StrList),
+        ],
+    ),
+    (
+        "organize",
+        &[("rename_pattern", Kind::Str), ("folder_pattern", Kind::Str)],
+    ),
     (
         "batch",
         &[
-            "shrink_size",
-            "jpeg_quality",
-            "avif_quality",
-            "webp_quality",
-            "avif_speed",
-            "jobs",
-            "metadata",
-            "export_dir",
+            ("shrink_size", Kind::Int),
+            ("jpeg_quality", Kind::Int),
+            ("avif_quality", Kind::Int),
+            ("webp_quality", Kind::Int),
+            ("avif_speed", Kind::Int),
+            ("jobs", Kind::Int),
+            ("metadata", Kind::Str),
+            ("export_dir", Kind::Str),
         ],
     ),
-    ("sheet", &["theme", "background", "ink"]),
-    ("collage", &["count", "layouts", "slideshow"]),
-    ("colors", &COLOR_KEYS),
+    (
+        "sheet",
+        &[
+            ("theme", Kind::Str),
+            ("background", Kind::Str),
+            ("ink", Kind::Str),
+        ],
+    ),
+    (
+        "collage",
+        &[
+            ("count", Kind::Int),
+            ("layouts", Kind::StrList),
+            ("slideshow", Kind::Str),
+        ],
+    ),
 ];
 
 /// Parse a config TOML text (overlaid on the built-in defaults) into a `LoadedConfig`. The text is parsed
-/// ONCE and every section reads the same table. A syntax error warns once and yields the pure defaults -
-/// the warning says so, since every section (not just the keymap) is dropped. Unknown tables and keys warn:
-/// a config is blik's whole UI surface, so a silent typo would be an invisible no-op.
+/// ONCE and every section reads the same table. Rule 32 (T-355, D-340): a syntax error, a duplicate key,
+/// a key or table blik never read, or a value of the wrong kind is an ERROR naming the file, the line and
+/// the key, and the caller stops the start ([`LoadedConfig::stop_report`]); a key an older blik read
+/// ([`RETIRED`]) warns; a value of the right kind blik cannot use warns and keeps the default.
 pub fn parse(text: &str, label: &str) -> LoadedConfig {
     parse_in(text, label, None)
 }
@@ -1167,14 +1310,21 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     let table: toml::Table = match toml::from_str(text) {
         Ok(t) => t,
         Err(e) => {
-            cfg.warnings.push(format!(
-                "config: {label} is not valid TOML ({e}) - ALL settings fall back to the built-in defaults"
-            ));
+            // a duplicate key is a parse error too: its message names the key, the span its line
+            let line = e
+                .span()
+                .and_then(|s| text.get(..s.start))
+                .map(|before| before.matches('\n').count() + 1);
+            let at = line.map_or(String::new(), |n| format!(":{n}"));
+            cfg.errors
+                .push(format!("config: {label}{at}: {}", e.message().trim()));
             return cfg;
         }
     };
+    let (errors, retired) = strict_check(text, &table, label, RETIRED);
+    cfg.errors = errors;
     let w = &mut cfg.warnings;
-    warn_unknown_entries(&table, label, w);
+    w.extend(retired);
     w.extend(apply_keys(&mut cfg.keymap, &table, label));
     cfg.targets = targets_from_toml(&table, label, w);
     cfg.thumb_workers = perf_thumb_workers(&table, label, w);
@@ -1926,32 +2076,241 @@ fn sheet_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> She
 }
 
 /// Warn about tables and keys blik does not know (a typo like `[perf] thumb_wokers` must not be silent).
-fn warn_unknown_entries(table: &toml::Table, label: &str, warnings: &mut Vec<String>) {
+/// Rule 32's check of a parsed config (T-355, D-340): the errors (an unknown table or key, a value of
+/// the wrong kind, a bad `[keys.NAME]` / `[targets]` / `[open_with]` entry), each with the file, the
+/// line and the key, and the warnings for keys an older blik read (`retired`).
+fn strict_check(
+    text: &str,
+    table: &toml::Table,
+    label: &str,
+    retired: &[(&str, &str, &str)],
+) -> (Vec<String>, Vec<String>) {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    let at = |path: &str, key: Option<&str>| match line_in(text, path, key) {
+        Some(n) => format!("config: {label}:{n}:"),
+        None => format!("config: {label}:"),
+    };
+    let retired_since = |t: &str, k: &str| {
+        retired
+            .iter()
+            .find(|(rt, rk, _)| *rt == t && (*rk == k || *rk == "*"))
+            .map(|r| r.2)
+    };
     for (name, value) in table {
-        if name == "targets" || name == "keys" || name == "open_with" {
+        let Some(sect) = value.as_table() else {
+            match retired_since("", name) {
+                Some(v) => warnings.push(format!(
+                    "{} {name} is no longer read (since blik {v}), ignored",
+                    at("", Some(name))
+                )),
+                None => errors.push(format!(
+                    "{} {name} is not a blik setting (settings sit under a [table])",
+                    at("", Some(name))
+                )),
+            }
+            continue;
+        };
+        match name.as_str() {
+            "keys" => check_keys(sect, &at, &mut errors),
+            "targets" => {
+                for (slot, v) in sect {
+                    if !matches!(slot.parse::<u8>(), Ok(1..=9)) {
+                        errors.push(format!(
+                            "{} [targets] {slot} is not a slot (1 .. 9)",
+                            at("targets", Some(slot))
+                        ));
+                    } else if !v.is_str() {
+                        errors.push(format!(
+                            "{} [targets] {slot} must be a folder path in quotes, not {}",
+                            at("targets", Some(slot)),
+                            kind_of(v)
+                        ));
+                    }
+                }
+            }
+            "open_with" => check_open_with(sect, &at, &mut errors),
+            _ => {
+                let known: Option<Vec<(&str, Kind)>> = if name == "colors" {
+                    Some(COLOR_KEYS.iter().map(|k| (*k, Kind::Str)).collect())
+                } else {
+                    KNOWN_TABLES
+                        .iter()
+                        .find(|(t, _)| t == name)
+                        .map(|(_, keys)| keys.to_vec())
+                };
+                let Some(known) = known else {
+                    match retired_since(name, "*") {
+                        Some(v) => warnings.push(format!(
+                            "{} [{name}] is no longer read (since blik {v}), ignored",
+                            at(name, None)
+                        )),
+                        None => {
+                            errors.push(format!("{} [{name}] is not a blik table", at(name, None)))
+                        }
+                    }
+                    continue;
+                };
+                for (key, v) in sect {
+                    match known.iter().find(|(k, _)| k == key) {
+                        Some((_, kind)) if kind.holds(v) => {}
+                        Some((_, kind)) => errors.push(format!(
+                            "{} [{name}] {key} must be {}, not {}",
+                            at(name, Some(key)),
+                            kind.words(),
+                            kind_of(v)
+                        )),
+                        None => match retired_since(name, key) {
+                            Some(ver) => warnings.push(format!(
+                                "{} [{name}] {key} is no longer read (since blik {ver}), ignored",
+                                at(name, Some(key))
+                            )),
+                            None => errors.push(format!(
+                                "{} [{name}] {key} is not a blik setting",
+                                at(name, Some(key))
+                            )),
+                        },
+                    }
+                }
+            }
+        }
+    }
+    (errors, warnings)
+}
+
+/// `[keys.NAME]`: a known key set each, every binding a command name in quotes. A chord or a command
+/// blik does not know stays a warning ([`apply_keys`]): the chords are the user's own names.
+fn check_keys(
+    keys: &toml::Table,
+    at: &dyn Fn(&str, Option<&str>) -> String,
+    errors: &mut Vec<String>,
+) {
+    for (set, v) in keys {
+        let path = format!("keys.{set}");
+        let Some(binds) = v.as_table() else {
+            errors.push(format!(
+                "{} [keys] {set} must be a [keys.{set}] table, not {}",
+                at("keys", Some(set)),
+                kind_of(v)
+            ));
+            continue;
+        };
+        if !KEY_SETS.contains(&set.as_str()) {
+            errors.push(format!(
+                "{} [keys.{set}] is not a key set ({})",
+                at(&path, None),
+                KEY_SETS.join(", ")
+            ));
             continue;
         }
-        let Some((_, known_keys)) = KNOWN_TABLES.iter().find(|(t, _)| *t == name) else {
-            let kind = if value.is_table() {
-                "table"
-            } else {
-                "top-level key"
-            };
-            warnings.push(format!("config: {label} unknown {kind} '{name}' ignored"));
-            continue;
-        };
-        let Some(sect) = value.as_table() else {
-            warnings.push(format!("config: {label} [{name}] must be a table"));
-            continue;
-        };
-        for key in sect.keys() {
-            if !known_keys.contains(&key.as_str()) {
-                warnings.push(format!(
-                    "config: {label} unknown key [{name}] {key} ignored"
+        for (chord, cmd) in binds {
+            if !cmd.is_str() {
+                errors.push(format!(
+                    "{} [keys.{set}] {chord} must be a command name in quotes, not {}",
+                    at(&path, Some(chord)),
+                    kind_of(cmd)
                 ));
             }
         }
     }
+}
+
+/// `[open_with]`: each record `NAME = ["program", ...]` or a table (`[open_with.NAME]` or inline)
+/// holding `command` (a list of strings) and `copy` (true or false).
+fn check_open_with(
+    records: &toml::Table,
+    at: &dyn Fn(&str, Option<&str>) -> String,
+    errors: &mut Vec<String>,
+) {
+    for (name, v) in records {
+        // the key's own line in an `[open_with.NAME]` block, else that header's, else the
+        // `NAME = ...` line under `[open_with]`
+        let path = format!("open_with.{name}");
+        let here_key = |key: Option<&str>| {
+            let none = at("\0", None);
+            [at(&path, key), at(&path, None), at("open_with", Some(name))]
+                .into_iter()
+                .find(|c| *c != none)
+                .unwrap_or(none)
+        };
+        let here = || here_key(None);
+        match v {
+            toml::Value::Array(_) if Kind::StrList.holds(v) => {}
+            toml::Value::Table(t) => {
+                for (key, kv) in t {
+                    let want = match key.as_str() {
+                        "command" => Kind::StrList,
+                        "copy" => Kind::Bool,
+                        _ => {
+                            errors.push(format!(
+                                "{} [open_with.{name}] {key} is not a blik setting (command, copy)",
+                                here_key(Some(key))
+                            ));
+                            continue;
+                        }
+                    };
+                    if !want.holds(kv) {
+                        errors.push(format!(
+                            "{} [open_with.{name}] {key} must be {}, not {}",
+                            here_key(Some(key)),
+                            want.words(),
+                            kind_of(kv)
+                        ));
+                    }
+                }
+            }
+            _ => errors.push(format!(
+                "{} [open_with] {name} must be [\"program\", \"{{path}}\"] or an [open_with.{name}] \
+                 table, not {}",
+                here(),
+                kind_of(v)
+            )),
+        }
+    }
+}
+
+/// The 1-based line of `key` under the header `[path]` ("" = before any header), or of the header
+/// itself when `key` is None. blik's own plain form only: a key written dotted or inside an inline
+/// table is not found, and its message then names no line.
+fn line_in(text: &str, path: &str, key: Option<&str>) -> Option<usize> {
+    let mut cur = String::new();
+    for (i, raw) in text.lines().enumerate() {
+        let l = raw.trim();
+        if let Some(h) = l.strip_prefix('[') {
+            let name: String = h
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !matches!(c, '"' | '\'' | ' '))
+                .collect();
+            if key.is_none() && name == path {
+                return Some(i + 1);
+            }
+            cur = name;
+            continue;
+        }
+        if let Some(k) = key {
+            if cur == path && key_of(l) == Some(k) {
+                return Some(i + 1);
+            }
+        }
+    }
+    None
+}
+
+/// The key a `key = value` line sets (quotes taken off), or None.
+fn key_of(line: &str) -> Option<&str> {
+    for q in ['"', '\''] {
+        if let Some(rest) = line.strip_prefix(q) {
+            let (k, after) = rest.split_once(q)?;
+            return after.trim_start().starts_with('=').then_some(k);
+        }
+    }
+    let (k, _) = line.split_once('=')?;
+    let k = k.trim();
+    (!k.is_empty() && !k.starts_with('#')).then_some(k)
 }
 
 /// Built-in `[edit] crop_aspect_ratios`.
@@ -2908,9 +3267,10 @@ mod tests {
 
     #[test]
     fn template_reproduces_defaults() {
-        // The shipped template, applied to an empty keymap, must equal the built-in defaults (no drift).
+        // The shipped template with every setting on, applied to an empty keymap, must equal the
+        // built-in defaults (no drift).
         let mut km = Keymap::default();
-        let warnings = apply_keys(&mut km, &table(DEFAULT_CONFIG), "DEFAULT_CONFIG");
+        let warnings = apply_keys(&mut km, &table(&all_on(DEFAULT_CONFIG)), "DEFAULT_CONFIG");
         assert!(
             warnings.is_empty(),
             "template has bad entries: {warnings:?}"
@@ -3115,7 +3475,11 @@ mod tests {
         );
         assert_eq!(cfg.batch.avif_speed, 6);
         assert!(cfg.batch.metadata);
-        assert_eq!(cfg.warnings.len(), 3, "{:?}", cfg.warnings);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert_eq!(
+            cfg.errors,
+            vec!["config: t:4: [batch] quality is not a blik setting"]
+        );
     }
 
     #[test]
@@ -3233,7 +3597,11 @@ mod tests {
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse("[ipc]\nserver = \"on\"\nsocket = \"x\"\n", "t");
         assert!(!cfg.ipc_server_auto);
-        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+        assert_eq!(
+            cfg.errors,
+            vec!["config: t:3: [ipc] socket is not a blik setting"]
+        );
     }
 
     #[test]
@@ -3285,7 +3653,11 @@ mod tests {
         let cfg = parse("[plugins]\nhttps = false\n[http]\nmax_mb = 0\n", "t");
         assert!(cfg.plugins_http);
         assert_eq!(cfg.http_max_mb, 200);
-        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+        assert_eq!(
+            cfg.errors,
+            vec!["config: t:2: [plugins] https is not a blik setting"]
+        );
     }
 
     #[test]
@@ -3347,7 +3719,11 @@ mod tests {
             "t",
         );
         assert_eq!(bad.sheet, SheetConfig::default());
-        assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);
+        assert_eq!(bad.warnings.len(), 2, "{:?}", bad.warnings);
+        assert_eq!(
+            bad.errors,
+            vec!["config: t:4: [sheet] border is not a blik setting"]
+        );
         // the colours: a flag over the table, the table over the theme's own
         let t = cfg.sheet.resolve(Some("print"), None, Some([1, 2, 3]));
         let print = crate::sheet::Theme::preset("print").unwrap();
@@ -3567,11 +3943,10 @@ mod tests {
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         assert_eq!((cfg.session_resume, cfg.session_remember), (false, 7));
         let cfg = parse("[session]\nremember = 0\nresum = true\n", "t");
+        assert_eq!(cfg.warnings.len(), 1, "out of range: {:?}", cfg.warnings);
         assert_eq!(
-            cfg.warnings.len(),
-            2,
-            "out of range + unknown key: {:?}",
-            cfg.warnings
+            cfg.errors,
+            vec!["config: t:3: [session] resum is not a blik setting"]
         );
         assert_eq!(cfg.session_remember, DEFAULT_SESSION_REMEMBER);
     }
@@ -3954,10 +4329,10 @@ mod tests {
         assert_eq!(get("[video]\nat_end = 1\n", &mut w), VideoEnd::Next);
         assert_eq!(w.len(), 2, "{w:?}");
         assert!(w[0].contains("next | stay"), "{w:?}");
-        assert!(parse("[video]\nfoo = 1\n", "t")
-            .warnings
-            .iter()
-            .any(|x| x.contains("foo")));
+        assert_eq!(
+            parse("[video]\nfoo = 1\n", "t").errors,
+            vec!["config: t:2: [video] foo is not a blik setting"]
+        );
     }
 
     #[test]
@@ -4181,42 +4556,263 @@ mod tests {
     }
 
     #[test]
-    fn parse_warns_on_unknown_tables_and_keys() {
+    fn an_unknown_key_or_table_stops_the_start_with_its_line() {
         let text =
             "zoom = 2\n[view]\nslideshow_sec = 2\nsort = \"size\"\n[perff]\nthumb_workers = 3\n";
         let cfg = parse(text, "t");
-        let w = &cfg.warnings;
-        assert_eq!(w.len(), 3, "{w:?}");
-        assert!(
-            w.iter().any(|m| m.contains("unknown top-level key 'zoom'")),
-            "{w:?}"
+        assert_eq!(
+            cfg.errors,
+            vec![
+                "config: t:1: zoom is not a blik setting (settings sit under a [table])",
+                "config: t:3: [view] slideshow_sec is not a blik setting",
+                "config: t:5: [perff] is not a blik table",
+            ]
         );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let report = cfg.stop_report().expect("errors stop the start");
         assert!(
-            w.iter()
-                .any(|m| m.contains("unknown key [view] slideshow_sec")),
-            "{w:?}"
+            report.contains("3 error(s)") && report.contains("--config /dev/null"),
+            "{report}"
         );
-        assert!(
-            w.iter().any(|m| m.contains("unknown table 'perff'")),
-            "{w:?}"
-        );
-        // the typos did nothing; the valid key next to them still applied
-        assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
-        assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
-        assert_eq!(cfg.sort, SortKey::Size);
+        assert!(parse("[view]\nsort = \"size\"\n", "t")
+            .stop_report()
+            .is_none());
     }
 
     #[test]
-    fn parse_syntax_error_yields_defaults_with_one_warning() {
-        let cfg = parse("[view\nsort = \"mtime\"\n", "t");
-        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
-        assert!(cfg.warnings[0].contains("ALL settings fall back"));
+    fn a_syntax_error_or_a_duplicate_key_stops_the_start_with_its_line() {
+        let cfg = parse("[view]\n\n[perf\nsort = \"mtime\"\n", "t");
+        assert_eq!(cfg.errors.len(), 1, "{:?}", cfg.errors);
+        assert!(
+            cfg.errors[0].starts_with("config: t:3: "),
+            "{:?}",
+            cfg.errors
+        );
         assert_eq!(
             cfg.sort,
             SortKey::Natural,
             "nothing from a broken file applies"
         );
         assert_eq!(cfg.keymap, Keymap::defaults());
+        let dup = parse(
+            "[view]\nsort = \"size\"\nrecursive = true\nsort = \"mtime\"\n",
+            "t",
+        );
+        assert_eq!(dup.errors.len(), 1, "{:?}", dup.errors);
+        assert!(
+            dup.errors[0].starts_with("config: t:4: ")
+                && dup.errors[0].contains("duplicate key")
+                && dup.errors[0].contains("sort"),
+            "{:?}",
+            dup.errors
+        );
+        let twice = parse("[view]\nsort = \"size\"\n[view]\nrecursive = true\n", "t");
+        assert!(
+            twice.errors.len() == 1 && twice.errors[0].starts_with("config: t:3: "),
+            "{:?}",
+            twice.errors
+        );
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_kind_stops_the_start_with_its_line() {
+        let text = "[view]\nrecursive = \"yes\"\nslideshow_secs = 2.5\n\
+                    [keys.viewer]\nl = 3\n\
+                    [targets]\n1 = 5\n12 = \"~/x\"\n\
+                    [open_with]\ngimp = \"gimp\"\n\
+                    [open_with.krita]\ncommand = \"krita\"\nkopy = true\n\
+                    [keys.viewr]\nl = \"next\"\n";
+        let cfg = parse(text, "t");
+        assert_eq!(
+            cfg.errors,
+            vec![
+                "config: t:2: [view] recursive must be true or false, not a string",
+                "config: t:5: [keys.viewer] l must be a command name in quotes, not a whole number",
+                "config: t:14: [keys.viewr] is not a key set (viewer, grid, tree, compare, collage, \
+                 video, tiles)",
+                "config: t:7: [targets] 1 must be a folder path in quotes, not a whole number",
+                "config: t:8: [targets] 12 is not a slot (1 .. 9)",
+                "config: t:10: [open_with] gimp must be [\"program\", \"{path}\"] or an \
+                 [open_with.gimp] table, not a string",
+                "config: t:12: [open_with.krita] command must be a list of strings in quotes, not \
+                 a string",
+                "config: t:13: [open_with.krita] kopy is not a blik setting (command, copy)",
+            ]
+        );
+        // a number with a point where a whole one or a point is fine; the right kind, a bad value:
+        // a warning, as before
+        let ok = parse("[view]\nslideshow_secs = 2.5\nsort = \"sizes\"\n", "t");
+        assert!(ok.errors.is_empty(), "{:?}", ok.errors);
+        assert_eq!(ok.warnings.len(), 1, "{:?}", ok.warnings);
+    }
+
+    #[test]
+    fn a_key_an_older_blik_read_warns_and_starts() {
+        let text = "zoom = 2\n[view]\nslideshow_sec = 2\n[old]\nx = 1\n";
+        let retired = [
+            ("", "zoom", "0.6.200"),
+            ("view", "slideshow_sec", "0.6.201"),
+            ("old", "*", "0.6.202"),
+        ];
+        let (errors, warnings) = strict_check(text, &table(text), "t", &retired);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            warnings,
+            vec![
+                "config: t:1: zoom is no longer read (since blik 0.6.200), ignored",
+                "config: t:3: [view] slideshow_sec is no longer read (since blik 0.6.201), ignored",
+                "config: t:4: [old] is no longer read (since blik 0.6.202), ignored",
+            ]
+        );
+    }
+
+    /// The template with every setting on: each `# ` line without its two characters, `##` prose
+    /// dropped (standard rule 32).
+    fn all_on(template: &str) -> String {
+        template
+            .lines()
+            .map(|l| match l.strip_prefix("# ") {
+                Some(setting) => setting,
+                None if l.starts_with('#') => "",
+                None => l,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn every_setting_turned_on_gives_exactly_the_defaults() {
+        // rule 32: `##` explains, `# ` is a setting at its default, said in the first lines; no line
+        // is live and no prose is a single `#`
+        let head: String = DEFAULT_CONFIG
+            .lines()
+            .take(12)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(head.contains("`##`") && head.contains("`# `"), "{head}");
+        for (i, l) in DEFAULT_CONFIG.lines().enumerate() {
+            assert!(
+                l.is_empty() || l.starts_with("##") || l.starts_with("# "),
+                "line {}: {l}",
+                i + 1
+            );
+        }
+        let text = all_on(DEFAULT_CONFIG);
+        let mut on = parse(&text, "all-on");
+        assert!(on.errors.is_empty(), "{:?}", on.errors);
+        assert!(on.warnings.is_empty(), "{:?}", on.warnings);
+        // the colours the template names are the dark theme's own, so nothing is over the theme; the
+        // renderer it names is the package's (glow, D-179), the built-in None = the build's own
+        on.colors_over.clear();
+        if on.perf_renderer == Some(Renderer::Glow) {
+            on.perf_renderer = None;
+        }
+        // the sheet's theme unset is dark (D-102)
+        if on.sheet.theme.as_deref() == Some("dark") {
+            on.sheet.theme = None;
+        }
+        // the keymap's maps print in no fixed order: compared as maps, the rest field by field
+        let builtin = LoadedConfig::builtin();
+        assert_eq!(on.keymap, builtin.keymap);
+        on.keymap = builtin.keymap.clone();
+        let (got, want) = (format!("{on:?}"), format!("{builtin:?}"));
+        let at = got
+            .bytes()
+            .zip(want.bytes())
+            .position(|(a, b)| a != b)
+            .unwrap_or(got.len().min(want.len()));
+        let near = |s: &str| {
+            s.get(at.saturating_sub(120)..(at + 120).min(s.len()))
+                .unwrap_or("")
+                .to_string()
+        };
+        assert!(
+            got == want,
+            "all on: ...{}...\nbuilt-in: ...{}...",
+            near(&got),
+            near(&want)
+        );
+        // every key blik reads is in the template, of the kind it takes; the three with no literal
+        // default (unset = the accent colour, the sheet theme's own) are told in prose
+        let no_literal = [
+            ("view", "slideshow_progress_color"),
+            ("sheet", "background"),
+            ("sheet", "ink"),
+        ];
+        let t = table(&text);
+        for (name, keys) in KNOWN_TABLES {
+            for (key, kind) in *keys {
+                if no_literal.contains(&(*name, *key)) {
+                    continue;
+                }
+                let v = t.get(*name).and_then(|s| s.get(*key));
+                assert!(
+                    v.is_some_and(|v| kind.holds(v)),
+                    "[{name}] {key}: {v:?} in the template, {kind:?} wanted"
+                );
+            }
+        }
+        for key in COLOR_KEYS {
+            assert!(
+                t.get("colors").and_then(|s| s.get(key)).is_some(),
+                "[colors] {key}"
+            );
+        }
+    }
+
+    /// Every key blik has read (as of 0.6.118), table.key. A key never just leaves blik: it goes to
+    /// [`RETIRED`] with the version, so an older config still starts (D-340). A new key is added here.
+    const EVER_KNOWN: &str =
+        "view.sort view.sort_reverse view.recursive view.open_folder_recursive \
+         view.slideshow_secs view.slideshow_loop view.slideshow_order \
+         view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
+         view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
+         view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
+         view.colour_management view.remember cull.arm_on_start cull.companions \
+         cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
+         perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
+         info.video_fields info.full_fields mouse.click_navigates tree.counts \
+         tree.show_hidden tree.width tree.open_on_start tree.recent session.resume \
+         session.remember files.watch advanced.open_folder_limit \
+         advanced.jpeg_scaled_first_paint edit.rotate_keeps_mtime edit.jpeg_lossy_fallback \
+         edit.jpeg_fallback_quality edit.crop_aspect_ratios edit.undo edit.undo_memory_mb \
+         undo.depth ui.chrome ui.picker_path_line ui.theme plugins.http plugins.ipc \
+         plugins.wasm plugins.histogram plugins.shake plugins.tilt plugins.phone \
+         plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \
+         plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
+         video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
+         video.tile_fill video.tile_outline_secs video.clip_framedrop \
+         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
+         http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
+         organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
+         batch.webp_quality batch.avif_speed batch.jobs batch.metadata batch.export_dir \
+         sheet.theme sheet.background sheet.ink collage.count collage.layouts \
+         collage.slideshow colors.background colors.grid_background colors.panel_background \
+         colors.accent colors.mark colors.alert colors.text colors.dim_text \
+         colors.faint_text colors.ok colors.armed colors.tree_other_fs \
+         colors.tree_unreadable colors.tree_gone colors.tree_cursor_idle";
+
+    #[test]
+    fn a_key_blik_read_once_is_read_or_retired_never_unknown() {
+        let live: Vec<String> = KNOWN_TABLES
+            .iter()
+            .flat_map(|(t, keys)| keys.iter().map(move |(k, _)| format!("{t}.{k}")))
+            .chain(COLOR_KEYS.iter().map(|k| format!("colors.{k}")))
+            .collect();
+        let ever: Vec<&str> = EVER_KNOWN.split_whitespace().collect();
+        for k in &ever {
+            let (t, key) = k.split_once('.').expect("table.key");
+            let retired = RETIRED
+                .iter()
+                .any(|(rt, rk, _)| *rt == t && (*rk == key || *rk == "*"));
+            assert!(
+                live.iter().any(|l| l == k) || retired,
+                "{k} went without RETIRED"
+            );
+        }
+        for k in &live {
+            assert!(ever.contains(&k.as_str()), "{k}: add it to EVER_KNOWN");
+        }
     }
 
     #[test]

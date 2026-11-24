@@ -609,8 +609,8 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   defaults; records as `[x.NAME]` in file order, read order-keeping (toml's `preserve_order`).
   blik's form (D-340, T-355): a never-known key, a wrong type or a duplicate stops the start
   with the file, the line and the key; a key an older blik knew warns and is ignored, so an
-  upgrade never stops a working config (a media library organizer's fallback, POSTMORTEM 2026-11-20). Until T-355
-  is built, an unknown key warns.
+  upgrade never stops a working config (a media library organizer's fallback, POSTMORTEM 2026-11-20). Built
+  (T-355, DESIGN 39; a window start shows the errors in a window too, D-351).
   File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
 - MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).

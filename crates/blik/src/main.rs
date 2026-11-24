@@ -44,6 +44,7 @@ mod collage;
 #[cfg(feature = "video")]
 mod collage_video;
 mod compare;
+mod config_stop;
 mod dialog;
 mod fit;
 mod folder_watch;
@@ -8836,6 +8837,9 @@ fn run_selftest_collage(dir: &Path, count: usize, config_path: Option<&Path>) ->
     use blik_core::collage::{self, Layout};
     use blik_core::compare::Pane;
     let loaded = blik_core::config::load(config_path);
+    if let Some(code) = config_stop::refused(&loaded) {
+        return code;
+    }
     let cache_bytes = loaded.cache_mb * 1024 * 1024;
     let files = scan_dir(dir);
     if files.len() < count {
@@ -8983,6 +8987,9 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     let pl = Playlist::new(files.into_iter().map(Source::File), 0);
     // Use the configured pool width so tuning `[perf] thumb_workers` and re-benching reflects the real app.
     let loaded = blik_core::config::load(config_path);
+    if let Some(code) = config_stop::refused(&loaded) {
+        return code;
+    }
     let workers = loaded.thumb_workers;
     let thumbs = Thumbnailer::new(|| {}, workers, loaded.perf_thumb_cache);
 
@@ -9096,6 +9103,9 @@ fn run_selftest_decode(dir: &Path, config_path: Option<&Path>) -> i32 {
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
+    }
+    if let Some(code) = config_stop::refused(&loaded) {
+        return code;
     }
     let files = scan_dir(dir);
     if files.is_empty() {
@@ -10402,6 +10412,14 @@ fn main() -> eframe::Result<()> {
 
     // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
     let mut loaded = blik_core::config::load(config_path.as_deref());
+    // rule 32 (T-355, D-340): a refused config stops here, in a window of its own as well, its
+    // warnings printed first (a start that goes on prints them below)
+    if !loaded.errors.is_empty() {
+        for w in &loaded.warnings {
+            eprintln!("blik: {w}");
+        }
+    }
+    config_stop::stop_in_window(&loaded, verbose);
     if no_gpu {
         loaded.perf_gpu = false;
     }

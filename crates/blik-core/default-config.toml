@@ -1,612 +1,621 @@
-# blik configuration - the COMPLETE default keymap. Edit freely; this file is yours.
-#
-# Where it lives: $BLIK_CONFIG_HOME/config.toml, else $XDG_CONFIG_HOME/blik/config.toml, else
-# ~/.config/blik/config.toml (`--config PATH` overrides for one run). Create/recreate it with `blik init`.
-# On a package upgrade that changes these defaults, blik writes the new version beside this file as
-# `config.toml.new` (diff it, take what you want, delete it) - your file is never touched. (It remembers the
-# shipped version in $XDG_STATE_HOME/blik/config-template-id; blik's other state files - recent folders,
-# the session, edit undo - live beside it.)
-# blik also runs perfectly with NO config file: these same defaults apply built-in. Anything blik does not
-# recognise here - a misspelled key or table - is reported on stderr at startup, never silently ignored.
-#
-# Under [keys.viewer], each line is `<chord> = "<command>"`. A chord is a key name, optionally prefixed with
-# modifiers joined by '+', e.g. "l", "ctrl+p", "shift+right". The literal '+' key is written "plus". Use the
-# command "none" to disable a default binding. Lines apply top to bottom, so a later line for the same key
-# wins (blik warns when two spellings such as "esc" and "escape" name the same key).
-#
-# Key names: letters/digits/punctuation as themselves ("a", "0", ",", "."); left right up down; space enter
-#   esc backspace delete tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt
-#   shift. (The super/logo key is accepted by the parser but never delivered by the egui front-end, so a
-#   "super+..." bind never fires - blik warns about it.)
-# Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
-#   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
-#   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
-#   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
-#   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
-#   lut_next peaking_toggle (previews only, see [plugins] lut and peaking) |
-#   toggle_slideshow slideshow_slower slideshow_faster slideshow_shuffle | toggle_grid | compare (and
-#   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
-#   compare_link_mode) | collage (and under [keys.collage]: collage_left collage_right collage_up
-#   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
-#   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
-#   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout tile_big tile_move_left
-#   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
-#   clip_screen_prev clip_pick clip_pick_same) |
-#   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
-#   grid_larger grid_smaller (grid mode: the cells' size) |
-#   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear
-#   mark_range mark_invert |
-#   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
-#   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
-#   group_next group_prev (in the time order: the next / previous time group's first picture) |
-#   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
-#   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
-#   optimize_marked strip_marked orient_marked recompress_marked (copies into [batch] export_dir; Enter) |
-#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
-#   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
-#   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
-#   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
-#   order_list order_sharpest order_colour order_time (shift+o's orders by name) |
-#   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
-#   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
-#   tiles_layout_grid tiles_layout_centre tiles_layout_best |
-#   theme_dark theme_black theme_high_contrast (a shipped theme for the session; [colors] stays over it) |
-#   colour_management_toggle tile_sound_focused tile_sound_all ([view] / [video] below, for the session) |
-#   stats_report (blik stats's report of the marked, else the list, on a plate) |
-#   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
-# Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
+## blik configuration: every setting at its default, the complete default keymap included. This file is
+## yours: blik never rewrites it.
+##
+## How to read it: a line starting `##` explains, a line starting `# ` is a setting at its default. Delete
+## those two characters to turn a setting on, then change its value; turn its `# [table]` header on too.
+## blik reads this file strictly (T-355): a key or table it does not know, a value of the wrong kind (a word
+## where true / false belongs) or a key written twice stops the start, naming the file, the line and the
+## key. A key an older blik read and this one no longer does only warns, so an upgrade never stops a file
+## that worked. A value of the right kind blik cannot use (a sort name it does not know) warns and keeps
+## the default.
+##
+## Where it lives: $BLIK_CONFIG_HOME/config.toml, else $XDG_CONFIG_HOME/blik/config.toml, else
+## ~/.config/blik/config.toml (`--config PATH` overrides for one run). Create/recreate it with `blik init`.
+## On a package upgrade that changes these defaults, blik writes the new version beside this file as
+## `config.toml.new` (diff it, take what you want, delete it) - your file is never touched. (It remembers the
+## shipped version in $XDG_STATE_HOME/blik/config-template-id; blik's other state files - recent folders,
+## the session, edit undo - live beside it.)
+## blik also runs perfectly with NO config file: these same defaults apply built-in (`blik --config
+## /dev/null` starts with them whatever file is there).
+##
+## Under [keys.viewer], each line is `<chord> = "<command>"`. A chord is a key name, optionally prefixed with
+## modifiers joined by '+', e.g. "l", "ctrl+p", "shift+right". The literal '+' key is written "plus". Use the
+## command "none" to disable a default binding. Lines apply top to bottom, so a later line for the same key
+## wins (blik warns when two spellings such as "esc" and "escape" name the same key).
+##
+## Key names: letters/digits/punctuation as themselves ("a", "0", ",", "."); left right up down; space enter
+##   esc backspace delete tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt
+##   shift. (The super/logo key is accepted by the parser but never delivered by the egui front-end, so a
+##   "super+..." bind never fires - blik warns about it.)
+## Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
+##   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
+##   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
+##   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
+##   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
+##   lut_next peaking_toggle (previews only, see [plugins] lut and peaking) |
+##   toggle_slideshow slideshow_slower slideshow_faster slideshow_shuffle | toggle_grid | compare (and
+##   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
+##   compare_link_mode compare_pin compare_unpin compare_next_pane) | collage (and under [keys.collage]: collage_left collage_right collage_up
+##   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
+##   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
+##   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout tile_big tile_move_left
+##   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
+##   clip_screen_prev clip_pick clip_pick_same) |
+##   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
+##   grid_larger grid_smaller (grid mode: the cells' size) |
+##   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear
+##   mark_range mark_invert |
+##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
+##   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
+##   group_next group_prev (in the time order: the next / previous time group's first picture) |
+##   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
+##   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
+##   optimize_marked strip_marked orient_marked recompress_marked (copies into [batch] export_dir; Enter) |
+##   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
+##   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
+##   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
+##   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
+##   order_list order_sharpest order_colour order_time (shift+o's orders by name) |
+##   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
+##   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
+##   tiles_layout_grid tiles_layout_centre tiles_layout_best |
+##   theme_dark theme_black theme_high_contrast (a shipped theme for the session; [colors] stays over it) |
+##   colour_management_toggle tile_sound_focused tile_sound_all ([view] / [video] below, for the session) |
+##   stats_report (blik stats's report of the marked, else the list, on a plate) |
+##   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
+## Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
-[keys.viewer]
-# navigate
-right = "next"
-l = "next"
-j = "next"
-# Space / PageDown / PageUp / Home / End: in a tall strip (T-085) they scroll it - a screen down (then the
-# next picture at its bottom), a screen up, its top, its bottom; on any other picture they are
-# next / next / prev / first / last, as always.
-space = "scroll_page_down"
-pagedown = "scroll_page_down"
-pageup = "scroll_page_up"
-left = "prev"
-h = "prev"
-k = "prev"
-backspace = "prev"
-# < > as on a video (mpv's playlist keys, D-185): holding > riffles a folder of pictures and videos
-"<" = "prev"
-">" = "next"
-home = "scroll_top"
-g = "first"
-end = "scroll_bottom"
-"shift+g" = "last"
+# [keys.viewer]
+## navigate
+# right = "next"
+# l = "next"
+# j = "next"
+## Space / PageDown / PageUp / Home / End: in a tall strip (T-085) they scroll it - a screen down (then the
+## next picture at its bottom), a screen up, its top, its bottom; on any other picture they are
+## next / next / prev / first / last, as always.
+# space = "scroll_page_down"
+# pagedown = "scroll_page_down"
+# pageup = "scroll_page_up"
+# left = "prev"
+# h = "prev"
+# k = "prev"
+# backspace = "prev"
+## < > as on a video (mpv's playlist keys, D-185): holding > riffles a folder of pictures and videos
+# "<" = "prev"
+# ">" = "next"
+# home = "scroll_top"
+# g = "first"
+# end = "scroll_bottom"
+# "shift+g" = "last"
 
-# zoom
-plus = "zoom_in"
-equals = "zoom_in"
-minus = "zoom_out"
+## zoom
+# plus = "zoom_in"
+# equals = "zoom_in"
+# minus = "zoom_out"
 
-# reset view + scale-mode cycle. `f` fits instantly; `0` cycles fit -> actual -> width -> height -> fill,
-# `shift+0` cycles the other way. The four exact modes are still bindable (e.g. `"ctrl+1" = "scale_actual"`).
-f = "fit"
-"0" = "scale_cycle"
-"shift+0" = "scale_cycle_rev"
+## reset view + scale-mode cycle. `f` fits instantly; `0` cycles fit -> actual -> width -> height -> fill,
+## `shift+0` cycles the other way. The four exact modes are still bindable (e.g. `"ctrl+1" = "scale_actual"`).
+# f = "fit"
+# "0" = "scale_cycle"
+# "shift+0" = "scale_cycle_rev"
 
-# rotate view
-r = "rotate_cw"
-"shift+r" = "rotate_ccw"
+## rotate view
+# r = "rotate_cw"
+# "shift+r" = "rotate_ccw"
 
-# rotate/flip the FILE on disk (v0.6): alt = "act on the file". Writes exactly what you see plus the
-# op - the view rotation and the EXIF orientation are baked in, the EXIF tag is reset. JPEG is
-# transformed losslessly (a non-aligned JPEG warns, then re-encodes on a second press - see [edit]),
-# PNG re-encoded (also lossless); other formats are refused.
-"alt+r" = "write_rotate_cw"
-"alt+shift+r" = "write_rotate_ccw"
-"alt+h" = "write_flip_horizontal"
-"alt+v" = "write_flip_vertical"
-"alt+s" = "shrink"
-"alt+shift+s" = "shrink_prompt"
-"alt+x" = "convert"
-# crop mode (viewer only, v0.6): drag a rubber-band over the image (handles resize, drag inside
-# moves; Alt = centered, Shift = snap aspect, Ctrl = square), Enter writes the crop to disk, Esc
-# cancels. On a JPEG the origin snaps to the compression grid so the crop stays LOSSLESS; the
-# mtime always updates (a crop changes what the photo is - see [edit]).
-"alt+c" = "crop"
+## rotate/flip the FILE on disk (v0.6): alt = "act on the file". Writes exactly what you see plus the
+## op - the view rotation and the EXIF orientation are baked in, the EXIF tag is reset. JPEG is
+## transformed losslessly (a non-aligned JPEG warns, then re-encodes on a second press - see [edit]),
+## PNG re-encoded (also lossless); other formats are refused.
+# "alt+r" = "write_rotate_cw"
+# "alt+shift+r" = "write_rotate_ccw"
+# "alt+h" = "write_flip_horizontal"
+# "alt+v" = "write_flip_vertical"
+# "alt+s" = "shrink"
+# "alt+shift+s" = "shrink_prompt"
+# "alt+x" = "convert"
+## crop mode (viewer only, v0.6): drag a rubber-band over the image (handles resize, drag inside
+## moves; Alt = centered, Shift = snap aspect, Ctrl = square), Enter writes the crop to disk, Esc
+## cancels. On a JPEG the origin snaps to the compression grid so the crop stays LOSSLESS; the
+## mtime always updates (a crop changes what the photo is - see [edit]).
+# "alt+c" = "crop"
 
-# animation (p play/pause; , and . step one frame back/forward on a gif/webp, pausing - mpv-style)
-p = "toggle_play"
-"," = "frame_prev"
-"." = "frame_next"
+## animation (p play/pause; , and . step one frame back/forward on a gif/webp, pausing - mpv-style)
+# p = "toggle_play"
+# "," = "frame_prev"
+# "." = "frame_next"
 
-# info overlay
-i = "toggle_info"
+## info overlay
+# i = "toggle_info"
 
-# the next colour LUT from luts/ in the config folder, a preview never saved ([plugins] lut)
-"shift+l" = "lut_next"
-# focus peaking: in-focus edges green, blown highlights red, crushed shadows blue; a preview never
-# saved ([plugins] peaking)
-"shift+f" = "peaking_toggle"
+## the next colour LUT from luts/ in the config folder, a preview never saved ([plugins] lut)
+# "shift+l" = "lut_next"
+## focus peaking: in-focus edges green, blown highlights red, crushed shadows blue; a preview never
+## saved ([plugins] peaking)
+# "shift+f" = "peaking_toggle"
 
-# slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
-# [view] slideshow_step, shift+s shuffles; p pauses it together with an animation
-s = "toggle_slideshow"
-"[" = "slideshow_slower"
-"]" = "slideshow_faster"
-"shift+s" = "slideshow_shuffle"
+## slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
+## [view] slideshow_step, shift+s shuffles; p pauses it together with an animation
+# s = "toggle_slideshow"
+# "[" = "slideshow_slower"
+# "]" = "slideshow_faster"
+# "shift+s" = "slideshow_shuffle"
 
-# collage: the folder (or the marked pictures) several to a page; its keys are under [keys.collage]
-w = "collage"
-# video tiles: the marked videos (else the folder's videos from the cursor on), each its own mpv in a
-# tile of this window; their keys are under [keys.tiles]
-"shift+w" = "tiles"
+## collage: the folder (or the marked pictures) several to a page; its keys are under [keys.collage]
+# w = "collage"
+## video tiles: the marked videos (else the folder's videos from the cursor on), each its own mpv in a
+## tile of this window; their keys are under [keys.tiles]
+# "shift+w" = "tiles"
 
-# compare view (as `vim -d`): the shown picture becomes the reference; its keys are under [keys.compare]
-d = "compare"
+## compare view (as `vim -d`): the shown picture becomes the reference; its keys are under [keys.compare]
+# d = "compare"
 
-# texture filter: auto (smooth up to 200%, sharp pixels above) -> nearest -> linear
-n = "toggle_filter"
+## texture filter: auto (smooth up to 200%, sharp pixels above) -> nearest -> linear
+# n = "toggle_filter"
 
-# fullscreen (with its own scale mode: [view] fullscreen_fit)
-f11 = "toggle_fullscreen"
-# the menu bar in the "toolbar" chrome mode ([ui] chrome below)
-f10 = "menu_bar"
+## fullscreen (with its own scale mode: [view] fullscreen_fit)
+# f11 = "toggle_fullscreen"
+## the menu bar in the "toolbar" chrome mode ([ui] chrome below)
+# f10 = "menu_bar"
 
-# clipboard: the file itself / its path ([clipboard] below)
-"ctrl+c" = "copy_image"
-"ctrl+shift+c" = "copy_path"
+## clipboard: the file itself / its path ([clipboard] below)
+# "ctrl+c" = "copy_image"
+# "ctrl+shift+c" = "copy_path"
 
-# the file dialogs (T-079): Open... (a picture opens within its folder), Open folder..., Save a copy as...
-"ctrl+o" = "open_file"
-"ctrl+shift+o" = "open_folder"
-"ctrl+s" = "save_copy"
+## the file dialogs (T-079): Open... (a picture opens within its folder), Open folder..., Save a copy as...
+# "ctrl+o" = "open_file"
+# "ctrl+shift+o" = "open_folder"
+# "ctrl+s" = "save_copy"
 
-# open with ([open_with] below): o = the chooser (your entries, the desktop's image apps, the
-# default app); e = your first entry, e.g. an editor (open_with_2..open_with_9 are bindable)
-o = "open_with"
-e = "open_with_1"
+## open with ([open_with] below): o = the chooser (your entries, the desktop's image apps, the
+## default app); e = your first entry, e.g. an editor (open_with_2..open_with_9 are bindable)
+# o = "open_with"
+# e = "open_with_1"
 
-# pan (when zoomed in)
-"shift+left" = "pan_left"
-"shift+right" = "pan_right"
-"shift+up" = "pan_up"
-"shift+down" = "pan_down"
+## pan (when zoomed in)
+# "shift+left" = "pan_left"
+# "shift+right" = "pan_right"
+# "shift+up" = "pan_up"
+# "shift+down" = "pan_down"
 
-# cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes
-# the newest action, shift+u redoes (history depth: [undo] below).
-# m toggles the mark on the current image; shift+m clears all marks. A cull op (move/copy/trash) acts on
-# every MARKED image if any are marked, else just the current one.
-delete = "trash"
-"shift+delete" = "delete_permanent"
-u = "undo"
-"shift+u" = "redo"
-m = "mark_toggle"
-"shift+m" = "mark_clear"
-# T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
-# invert the marks of the shown list (pictures a filter hides keep theirs)
-"alt+shift+m" = "mark_range"
-"ctrl+shift+m" = "mark_invert"
-# T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
-# once); mark every picture less sharp than the shown one
-"shift+o" = "sort_next"
-"alt+m" = "mark_below"
-# T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
-"ctrl+right" = "group_next"
-"ctrl+left" = "group_prev"
-# T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
-"alt+d" = "mark_dupes_keep_sharpest"
-# T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
-# acts on the shown pictures
-"ctrl+f" = "filter_next"
-# T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
-"alt+f" = "filter_stars"
-# T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
-# status line, Enter renames, Esc cancels, u undoes
-f2 = "rename_marked"
-# c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
-c = "toggle_cull_arm"
+## cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes
+## the newest action, shift+u redoes (history depth: [undo] below).
+## m toggles the mark on the current image; shift+m clears all marks. A cull op (move/copy/trash) acts on
+## every MARKED image if any are marked, else just the current one.
+# delete = "trash"
+# "shift+delete" = "delete_permanent"
+# u = "undo"
+# "shift+u" = "redo"
+# m = "mark_toggle"
+# "shift+m" = "mark_clear"
+## T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
+## invert the marks of the shown list (pictures a filter hides keep theirs)
+# "alt+shift+m" = "mark_range"
+# "ctrl+shift+m" = "mark_invert"
+## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
+## once); mark every picture less sharp than the shown one
+# "shift+o" = "sort_next"
+# "alt+m" = "mark_below"
+## T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+# "ctrl+right" = "group_next"
+# "ctrl+left" = "group_prev"
+## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+# "alt+d" = "mark_dupes_keep_sharpest"
+## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
+## acts on the shown pictures
+# "ctrl+f" = "filter_next"
+## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+# "alt+f" = "filter_stars"
+## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
+## status line, Enter renames, Esc cancels, u undoes
+# f2 = "rename_marked"
+## c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
+# c = "toggle_cull_arm"
 
-# grid overview toggle (Enter, or Shift+Enter as under the mpv profile); from the grid, Enter opens the
-# selected cell in the viewer
-enter = "toggle_grid"
-"shift+enter" = "toggle_grid"
+## grid overview toggle (Enter, or Shift+Enter as under the mpv profile); from the grid, Enter opens the
+## selected cell in the viewer
+# enter = "toggle_grid"
+# "shift+enter" = "toggle_grid"
 
-# cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
-# marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so
-# a bare press copies and shift moves, rebind here (e.g. `"1" = "copy_to_1"` and `"shift+1" = "move_to_1"`).
-"1" = "move_to_1"
-"2" = "move_to_2"
-"3" = "move_to_3"
-"4" = "move_to_4"
-"5" = "move_to_5"
-"6" = "move_to_6"
-"7" = "move_to_7"
-"8" = "move_to_8"
-"9" = "move_to_9"
-"shift+1" = "copy_to_1"
-"shift+2" = "copy_to_2"
-"shift+3" = "copy_to_3"
-"shift+4" = "copy_to_4"
-"shift+5" = "copy_to_5"
-"shift+6" = "copy_to_6"
-"shift+7" = "copy_to_7"
-"shift+8" = "copy_to_8"
-"shift+9" = "copy_to_9"
+## cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
+## marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so
+## a bare press copies and shift moves, rebind here (e.g. `"1" = "copy_to_1"` and `"shift+1" = "move_to_1"`).
+# "1" = "move_to_1"
+# "2" = "move_to_2"
+# "3" = "move_to_3"
+# "4" = "move_to_4"
+# "5" = "move_to_5"
+# "6" = "move_to_6"
+# "7" = "move_to_7"
+# "8" = "move_to_8"
+# "9" = "move_to_9"
+# "shift+1" = "copy_to_1"
+# "shift+2" = "copy_to_2"
+# "shift+3" = "copy_to_3"
+# "shift+4" = "copy_to_4"
+# "shift+5" = "copy_to_5"
+# "shift+6" = "copy_to_6"
+# "shift+7" = "copy_to_7"
+# "shift+8" = "copy_to_8"
+# "shift+9" = "copy_to_9"
 
-# folder tree (v0.5): t shows the side panel and gives it the focus (its own keys are under [keys.tree]),
-# tab hops the focus between tree and content while the panel is shown, ctrl+r opens the recent folders.
-t = "toggle_tree"
-tab = "tree_hop"
-"ctrl+r" = "recent"
-# a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
-"alt+up" = "leave_book"
-# two-page spreads for the session, in a book or a folder (off at every start): b on / off, shift+b on a
-# pair shows its first page alone and moves the pairing after it by one page; alt+b reads right to left
-# (a book whose ComicInfo.xml says Manga = Yes opens that way)
-b = "spread_toggle"
-"shift+b" = "spread_shift"
-"alt+b" = "reading_order"
+## folder tree (v0.5): t shows the side panel and gives it the focus (its own keys are under [keys.tree]),
+## tab hops the focus between tree and content while the panel is shown, ctrl+r opens the recent folders.
+# t = "toggle_tree"
+# tab = "tree_hop"
+# "ctrl+r" = "recent"
+## a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
+# "alt+up" = "leave_book"
+## two-page spreads for the session, in a book or a folder (off at every start): b on / off, shift+b on a
+## pair shows its first page alone and moves the pairing after it by one page; alt+b reads right to left
+## (a book whose ComicInfo.xml says Manga = Yes opens that way)
+# b = "spread_toggle"
+# "shift+b" = "spread_shift"
+# "alt+b" = "reading_order"
 
-# key help: every binding of the current mode
-"?" = "help"
-"shift+/" = "help"
-f1 = "help"
-# T-332: the command palette, every command by name (Esc closes it)
-":" = "palette"
-"ctrl+p" = "palette"
+## key help: every binding of the current mode
+# "?" = "help"
+# "shift+/" = "help"
+# f1 = "help"
+## T-332: the command palette, every command by name (Esc closes it)
+# ":" = "palette"
+# "ctrl+p" = "palette"
 
-# quit
-q = "quit"
-escape = "quit"
+## quit
+# q = "quit"
+# escape = "quit"
 
-# Video tiles keymap (T-161, D-226): ONLY these keys stay blik's while the tiles are open; every other
-# key goes to the focused tile's mpv (its arrows seek, space pauses, m mutes, < > its own playlist), as
-# [keys.video] above does for one video. Tab / shift+tab and alt+arrows move the focus, a click focuses
-# a tile (and goes to its mpv), a double click or alt+enter fills the window with it and back; q closes
-# the focused tile as q closes an mpv window, the last one quits blik (or, opened with shift+w, goes back
-# to the viewer). alt+l lays the tiles out by the next layout, grid -> centre -> best (T-170, D-229; mpv
-# binds no alt+l). Each tile is its own mpv with its own list: blik's marks and cull keys stay outside.
-[keys.tiles]
-tab = "tile_next"
-"shift+tab" = "tile_prev"
-# a controller may bind Tab on a tile (a media library organizer's info panel); ctrl+tab cycles then (D-277)
-"ctrl+tab" = "tile_next"
-"ctrl+shift+tab" = "tile_prev"
-"alt+left" = "tile_left"
-"alt+right" = "tile_right"
-"alt+up" = "tile_up"
-"alt+down" = "tile_down"
-"alt+enter" = "tile_fill"
-q = "tile_close"
-"alt+l" = "tiles_layout"
-# the order (D-275): alt+b gives the focused tile the big place (best's first cell, centre's middle,
-# grid's first); alt+shift+arrows swap it with its neighbour that way
-"alt+b" = "tile_big"
-"alt+shift+left" = "tile_move_left"
-"alt+shift+right" = "tile_move_right"
-"alt+shift+up" = "tile_move_up"
-"alt+shift+down" = "tile_move_down"
-# the size (D-276): alt+] the focused tile larger beside a column of the others, alt+[ back
-"alt+]" = "tile_grow"
-"alt+[" = "tile_shrink"
-# clip screens (D-291, --clip-screens): the next / previous screen; without screens the tile's mpv
-pagedown = "clip_screen_next"
-pageup = "clip_screen_prev"
-y = "clip_pick"
-equals = "clip_pick_same"
-"shift+w" = "tiles"
-# a tile's info as a single video's (D-278): blik's panel on the focused tile, mpv's stats page
-i = "toggle_info"
-"shift+i" = "video_stats"
-f10 = "menu_bar"
-f11 = "toggle_fullscreen"
-"?" = "help"
-f1 = "help"
-# T-332: the command palette on `:`; ctrl+p stays mpv's menu here
-":" = "palette"
-# Esc never quits the tiles window: a filled tile goes back to its cell, else fullscreen ends (q closes
-# one tile)
-escape = "fullscreen_off"
+## Video tiles keymap (T-161, D-226): ONLY these keys stay blik's while the tiles are open; every other
+## key goes to the focused tile's mpv (its arrows seek, space pauses, m mutes, < > its own playlist), as
+## [keys.video] above does for one video. Tab / shift+tab and alt+arrows move the focus, a click focuses
+## a tile (and goes to its mpv), a double click or alt+enter fills the window with it and back; q closes
+## the focused tile as q closes an mpv window, the last one quits blik (or, opened with shift+w, goes back
+## to the viewer). alt+l lays the tiles out by the next layout, grid -> centre -> best (T-170, D-229; mpv
+## binds no alt+l). Each tile is its own mpv with its own list: blik's marks and cull keys stay outside.
+# [keys.tiles]
+# tab = "tile_next"
+# "shift+tab" = "tile_prev"
+## a controller may bind Tab on a tile (a media library organizer's info panel); ctrl+tab cycles then (D-277)
+# "ctrl+tab" = "tile_next"
+# "ctrl+shift+tab" = "tile_prev"
+# "alt+left" = "tile_left"
+# "alt+right" = "tile_right"
+# "alt+up" = "tile_up"
+# "alt+down" = "tile_down"
+# "alt+enter" = "tile_fill"
+# q = "tile_close"
+# "alt+l" = "tiles_layout"
+## the order (D-275): alt+b gives the focused tile the big place (best's first cell, centre's middle,
+## grid's first); alt+shift+arrows swap it with its neighbour that way
+# "alt+b" = "tile_big"
+# "alt+shift+left" = "tile_move_left"
+# "alt+shift+right" = "tile_move_right"
+# "alt+shift+up" = "tile_move_up"
+# "alt+shift+down" = "tile_move_down"
+## the size (D-276): alt+] the focused tile larger beside a column of the others, alt+[ back
+# "alt+]" = "tile_grow"
+# "alt+[" = "tile_shrink"
+## clip screens (D-291, --clip-screens): the next / previous screen; without screens the tile's mpv
+# pagedown = "clip_screen_next"
+# pageup = "clip_screen_prev"
+# y = "clip_pick"
+# equals = "clip_pick_same"
+# "shift+w" = "tiles"
+## a tile's info as a single video's (D-278): blik's panel on the focused tile, mpv's stats page
+# i = "toggle_info"
+# "shift+i" = "video_stats"
+# f10 = "menu_bar"
+# f11 = "toggle_fullscreen"
+# "?" = "help"
+# f1 = "help"
+## T-332: the command palette on `:`; ctrl+p stays mpv's menu here
+# ":" = "palette"
+## Esc never quits the tiles window: a filled tile goes back to its cell, else fullscreen ends (q closes
+## one tile)
+# escape = "fullscreen_off"
 
-# Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
-# (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
-# selected cell. Cull keys mirror the viewer and act on the marked-or-current set (bare digit MOVES into
-# slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
-[keys.grid]
-enter = "toggle_grid"
-"shift+enter" = "toggle_grid"
-"shift+w" = "tiles"
-right = "next"
-l = "next"
-left = "prev"
-h = "prev"
-up = "grid_up"
-k = "grid_up"
-down = "grid_down"
-j = "grid_down"
-pageup = "grid_page_up"
-pagedown = "grid_page_down"
-# T-307: the cells larger / smaller, x1.25 a step inside [grid] cell's 96 .. 512; ctrl+wheel and a
-# touchpad pinch do the same
-plus = "grid_larger"
-equals = "grid_larger"
-minus = "grid_smaller"
-home = "first"
-g = "first"
-end = "last"
-"shift+g" = "last"
-s = "toggle_slideshow"
-"alt+r" = "write_rotate_cw"
-"alt+shift+r" = "write_rotate_ccw"
-"alt+h" = "write_flip_horizontal"
-"alt+v" = "write_flip_vertical"
-"alt+s" = "shrink"
-"alt+shift+s" = "shrink_prompt"
-"alt+x" = "convert"
-delete = "trash"
-"shift+delete" = "delete_permanent"
-u = "undo"
-"shift+u" = "redo"
-m = "mark_toggle"
-"shift+m" = "mark_clear"
-# T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
-# invert the marks of the shown list (pictures a filter hides keep theirs)
-"alt+shift+m" = "mark_range"
-"ctrl+shift+m" = "mark_invert"
-# T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
-# once); mark every picture less sharp than the shown one
-"shift+o" = "sort_next"
-"alt+m" = "mark_below"
-# T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
-"ctrl+right" = "group_next"
-"ctrl+left" = "group_prev"
-# T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
-"alt+d" = "mark_dupes_keep_sharpest"
-# T-106: the selected picture's info panel, short -> full -> off
-i = "toggle_info"
-# T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
-# acts on the shown pictures
-"ctrl+f" = "filter_next"
-# T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
-"alt+f" = "filter_stars"
-# T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
-# status line, Enter renames, Esc cancels, u undoes
-f2 = "rename_marked"
-c = "toggle_cull_arm"
-"1" = "move_to_1"
-"2" = "move_to_2"
-"3" = "move_to_3"
-"4" = "move_to_4"
-"5" = "move_to_5"
-"6" = "move_to_6"
-"7" = "move_to_7"
-"8" = "move_to_8"
-"9" = "move_to_9"
-"shift+1" = "copy_to_1"
-"shift+2" = "copy_to_2"
-"shift+3" = "copy_to_3"
-"shift+4" = "copy_to_4"
-"shift+5" = "copy_to_5"
-"shift+6" = "copy_to_6"
-"shift+7" = "copy_to_7"
-"shift+8" = "copy_to_8"
-"shift+9" = "copy_to_9"
-t = "toggle_tree"
-tab = "tree_hop"
-"ctrl+r" = "recent"
-# a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
-"alt+up" = "leave_book"
-f11 = "toggle_fullscreen"
-f10 = "menu_bar"
-"ctrl+c" = "copy_image"
-"ctrl+shift+c" = "copy_path"
-"ctrl+o" = "open_file"
-"ctrl+shift+o" = "open_folder"
-"ctrl+s" = "save_copy"
-o = "open_with"
-e = "open_with_1"
-"?" = "help"
-"shift+/" = "help"
-f1 = "help"
-# T-332: the command palette, every command by name (Esc closes it)
-":" = "palette"
-"ctrl+p" = "palette"
-q = "quit"
-escape = "quit"
+## Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
+## (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
+## selected cell. Cull keys mirror the viewer and act on the marked-or-current set (bare digit MOVES into
+## slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
+# [keys.grid]
+# enter = "toggle_grid"
+# "shift+enter" = "toggle_grid"
+# "shift+w" = "tiles"
+# right = "next"
+# l = "next"
+# left = "prev"
+# h = "prev"
+# up = "grid_up"
+# k = "grid_up"
+# down = "grid_down"
+# j = "grid_down"
+# pageup = "grid_page_up"
+# pagedown = "grid_page_down"
+## T-307: the cells larger / smaller, x1.25 a step inside [grid] cell's 96 .. 512; ctrl+wheel and a
+## touchpad pinch do the same
+# plus = "grid_larger"
+# equals = "grid_larger"
+# minus = "grid_smaller"
+# home = "first"
+# g = "first"
+# end = "last"
+# "shift+g" = "last"
+# s = "toggle_slideshow"
+# "alt+r" = "write_rotate_cw"
+# "alt+shift+r" = "write_rotate_ccw"
+# "alt+h" = "write_flip_horizontal"
+# "alt+v" = "write_flip_vertical"
+# "alt+s" = "shrink"
+# "alt+shift+s" = "shrink_prompt"
+# "alt+x" = "convert"
+# delete = "trash"
+# "shift+delete" = "delete_permanent"
+# u = "undo"
+# "shift+u" = "redo"
+# m = "mark_toggle"
+# "shift+m" = "mark_clear"
+## T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
+## invert the marks of the shown list (pictures a filter hides keep theirs)
+# "alt+shift+m" = "mark_range"
+# "ctrl+shift+m" = "mark_invert"
+## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
+## once); mark every picture less sharp than the shown one
+# "shift+o" = "sort_next"
+# "alt+m" = "mark_below"
+## T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+# "ctrl+right" = "group_next"
+# "ctrl+left" = "group_prev"
+## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+# "alt+d" = "mark_dupes_keep_sharpest"
+## T-106: the selected picture's info panel, short -> full -> off
+# i = "toggle_info"
+## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
+## acts on the shown pictures
+# "ctrl+f" = "filter_next"
+## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+# "alt+f" = "filter_stars"
+## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
+## status line, Enter renames, Esc cancels, u undoes
+# f2 = "rename_marked"
+# c = "toggle_cull_arm"
+# "1" = "move_to_1"
+# "2" = "move_to_2"
+# "3" = "move_to_3"
+# "4" = "move_to_4"
+# "5" = "move_to_5"
+# "6" = "move_to_6"
+# "7" = "move_to_7"
+# "8" = "move_to_8"
+# "9" = "move_to_9"
+# "shift+1" = "copy_to_1"
+# "shift+2" = "copy_to_2"
+# "shift+3" = "copy_to_3"
+# "shift+4" = "copy_to_4"
+# "shift+5" = "copy_to_5"
+# "shift+6" = "copy_to_6"
+# "shift+7" = "copy_to_7"
+# "shift+8" = "copy_to_8"
+# "shift+9" = "copy_to_9"
+# t = "toggle_tree"
+# tab = "tree_hop"
+# "ctrl+r" = "recent"
+## a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
+# "alt+up" = "leave_book"
+# f11 = "toggle_fullscreen"
+# f10 = "menu_bar"
+# "ctrl+c" = "copy_image"
+# "ctrl+shift+c" = "copy_path"
+# "ctrl+o" = "open_file"
+# "ctrl+shift+o" = "open_folder"
+# "ctrl+s" = "save_copy"
+# o = "open_with"
+# e = "open_with_1"
+# "?" = "help"
+# "shift+/" = "help"
+# f1 = "help"
+## T-332: the command palette, every command by name (Esc closes it)
+# ":" = "palette"
+# "ctrl+p" = "palette"
+# q = "quit"
+# escape = "quit"
 
-# Compare view keymap (T-051, D-136), active while two pictures are compared: these keys sit over the
-# [keys.viewer] keys, which keep working (riffle, zoom, pan and the cull keys act on the ACTIVE pane; zoom
-# and pan are mirrored to the reference while linked). d or escape closes compare (escape does not quit
-# here); x swaps the panes, shift+x makes the active picture the reference, hold b to see the reference in
-# the active pane's place, v flips the split, shift+d unlinks / relinks, z switches same region / same pixel.
-# Up to four panes (T-331): a holds the active picture as a new pane and moves the active pane on, shift+a
-# drops the active pane, ctrl+tab makes the next pane the active one (the pictures stay where they are);
-# three panes sit in a row (v: a column), four as 2x2. Pairs (--compare-pairs) keep their two panes.
-[keys.compare]
-d = "compare"
-escape = "compare"
-x = "compare_swap"
-"shift+x" = "compare_promote"
-b = "compare_blink"
-v = "compare_flip"
-"shift+d" = "compare_link"
-z = "compare_link_mode"
-a = "compare_pin"
-"shift+a" = "compare_unpin"
-"ctrl+tab" = "compare_next_pane"
+## Compare view keymap (T-051, D-136), active while two pictures are compared: these keys sit over the
+## [keys.viewer] keys, which keep working (riffle, zoom, pan and the cull keys act on the ACTIVE pane; zoom
+## and pan are mirrored to the reference while linked). d or escape closes compare (escape does not quit
+## here); x swaps the panes, shift+x makes the active picture the reference, hold b to see the reference in
+## the active pane's place, v flips the split, shift+d unlinks / relinks, z switches same region / same pixel.
+## Up to four panes (T-331): a holds the active picture as a new pane and moves the active pane on, shift+a
+## drops the active pane, ctrl+tab makes the next pane the active one (the pictures stay where they are);
+## three panes sit in a row (v: a column), four as 2x2. Pairs (--compare-pairs) keep their two panes.
+# [keys.compare]
+# d = "compare"
+# escape = "compare"
+# x = "compare_swap"
+# "shift+x" = "compare_promote"
+# b = "compare_blink"
+# v = "compare_flip"
+# "shift+d" = "compare_link"
+# z = "compare_link_mode"
+# a = "compare_pin"
+# "shift+a" = "compare_unpin"
+# "ctrl+tab" = "compare_next_pane"
 
-# Collage keymap (T-065): these sit over the viewer's keys, so a key not named here does what it does in
-# the viewer. The cursor (a highlighted picture) is the picture blik's other keys and a controller such
-# as a media library organizer act on; left / right turn the page at its edge. Enter shows the cursor's picture full size
-# (+ / - zoom it there), Enter again returns. Cull and edit keys are refused inside the collage for now.
-[keys.collage]
-w = "collage"
-escape = "collage"
-left = "collage_left"
-h = "collage_left"
-right = "collage_right"
-l = "collage_right"
-up = "collage_up"
-k = "collage_up"
-down = "collage_down"
-j = "collage_down"
-space = "collage_page_next"
-backspace = "collage_page_prev"
-plus = "collage_more"
-equals = "collage_more"
-minus = "collage_fewer"
-v = "collage_layout"
-r = "collage_slideshow_mode"
-enter = "collage_open"
+## Collage keymap (T-065): these sit over the viewer's keys, so a key not named here does what it does in
+## the viewer. The cursor (a highlighted picture) is the picture blik's other keys and a controller such
+## as a media library organizer act on; left / right turn the page at its edge. Enter shows the cursor's picture full size
+## (+ / - zoom it there), Enter again returns. Cull and edit keys are refused inside the collage for now.
+# [keys.collage]
+# w = "collage"
+# escape = "collage"
+# left = "collage_left"
+# h = "collage_left"
+# right = "collage_right"
+# l = "collage_right"
+# up = "collage_up"
+# k = "collage_up"
+# down = "collage_down"
+# j = "collage_down"
+# space = "collage_page_next"
+# backspace = "collage_page_prev"
+# plus = "collage_more"
+# equals = "collage_more"
+# minus = "collage_fewer"
+# v = "collage_layout"
+# r = "collage_slideshow_mode"
+# enter = "collage_open"
 
-# Video keymap (T-116, D-180): ONLY these keys stay blik's while a video is the current file; every
-# other key and the mouse go to libmpv, the core of mpv, so mpv's own keys act on the video: arrows
-# seek, space / p / right click pause, m mute, 9 / 0 volume, , / . step a frame, [ / ] speed, l the
-# A-B loop, the wheel the volume (and anything in ~/.config/blik/mpv/input.conf). Right at the end of
-# a video goes to the next file. The digits move / copy only while the cull is armed (c); unarmed they
-# are mpv's. m is mpv's mute here, so the mark is ctrl+m; to swap, bind `m = "mark_toggle"` here and
-# put `ctrl+m cycle mute` in that input.conf. A key unbound here (`x = "none"`) goes to mpv.
-# w opens the collage, as on a picture (D-264); mpv's own w (panscan) is given up, `w = "none"`
-# gives it back.
-# alt+x opens the video tools (D-197): c cuts mpv's A-B range fast, C exact, w saves it as an
-# animated WebP, g as a GIF, r turns the rotation flag right, R left, m MKV <-> MP4, a a copy
-# without sound, s a contact sheet; each writes a new file beside the video and u trashes it.
-# i is blik's info overlay on a video as on a picture ([info] video_fields); shift+i is mpv's own
-# stats page, on and off (D-274).
-[keys.video]
-"<" = "prev"
-">" = "next"
-delete = "trash"
-"shift+delete" = "delete_permanent"
-u = "undo"
-"shift+u" = "redo"
-"ctrl+m" = "mark_toggle"
-"alt+x" = "video_tools"
-i = "toggle_info"
-"shift+i" = "video_stats"
-c = "toggle_cull_arm"
-enter = "toggle_grid"
-"shift+enter" = "toggle_grid"
-t = "toggle_tree"
-tab = "tree_hop"
-w = "collage"
-f10 = "menu_bar"
-f11 = "toggle_fullscreen"
-"?" = "help"
-f1 = "help"
-# T-332: the command palette on `:`; ctrl+p stays mpv's menu here
-":" = "palette"
-"ctrl+o" = "open_file"
-"ctrl+shift+o" = "open_folder"
-q = "quit"
-escape = "quit"
-"1" = "move_to_1"
-"2" = "move_to_2"
-"3" = "move_to_3"
-"4" = "move_to_4"
-"5" = "move_to_5"
-"6" = "move_to_6"
-"7" = "move_to_7"
-"8" = "move_to_8"
-"9" = "move_to_9"
-"shift+1" = "copy_to_1"
-"shift+2" = "copy_to_2"
-"shift+3" = "copy_to_3"
-"shift+4" = "copy_to_4"
-"shift+5" = "copy_to_5"
-"shift+6" = "copy_to_6"
-"shift+7" = "copy_to_7"
-"shift+8" = "copy_to_8"
-"shift+9" = "copy_to_9"
+## Video keymap (T-116, D-180): ONLY these keys stay blik's while a video is the current file; every
+## other key and the mouse go to libmpv, the core of mpv, so mpv's own keys act on the video: arrows
+## seek, space / p / right click pause, m mute, 9 / 0 volume, , / . step a frame, [ / ] speed, l the
+## A-B loop, the wheel the volume (and anything in ~/.config/blik/mpv/input.conf). Right at the end of
+## a video goes to the next file. The digits move / copy only while the cull is armed (c); unarmed they
+## are mpv's. m is mpv's mute here, so the mark is ctrl+m; to swap, bind `m = "mark_toggle"` here and
+## put `ctrl+m cycle mute` in that input.conf. A key unbound here (`x = "none"`) goes to mpv.
+## w opens the collage, as on a picture (D-264); mpv's own w (panscan) is given up, `w = "none"`
+## gives it back.
+## alt+x opens the video tools (D-197): c cuts mpv's A-B range fast, C exact, w saves it as an
+## animated WebP, g as a GIF, r turns the rotation flag right, R left, m MKV <-> MP4, a a copy
+## without sound, s a contact sheet; each writes a new file beside the video and u trashes it.
+## i is blik's info overlay on a video as on a picture ([info] video_fields); shift+i is mpv's own
+## stats page, on and off (D-274).
+# [keys.video]
+# "<" = "prev"
+# ">" = "next"
+# delete = "trash"
+# "shift+delete" = "delete_permanent"
+# u = "undo"
+# "shift+u" = "redo"
+# "ctrl+m" = "mark_toggle"
+# "alt+x" = "video_tools"
+# i = "toggle_info"
+# "shift+i" = "video_stats"
+# c = "toggle_cull_arm"
+# enter = "toggle_grid"
+# "shift+enter" = "toggle_grid"
+# t = "toggle_tree"
+# tab = "tree_hop"
+# w = "collage"
+# f10 = "menu_bar"
+# f11 = "toggle_fullscreen"
+# "?" = "help"
+# f1 = "help"
+## T-332: the command palette on `:`; ctrl+p stays mpv's menu here
+# ":" = "palette"
+# "ctrl+o" = "open_file"
+# "ctrl+shift+o" = "open_folder"
+# q = "quit"
+# escape = "quit"
+# "1" = "move_to_1"
+# "2" = "move_to_2"
+# "3" = "move_to_3"
+# "4" = "move_to_4"
+# "5" = "move_to_5"
+# "6" = "move_to_6"
+# "7" = "move_to_7"
+# "8" = "move_to_8"
+# "9" = "move_to_9"
+# "shift+1" = "copy_to_1"
+# "shift+2" = "copy_to_2"
+# "shift+3" = "copy_to_3"
+# "shift+4" = "copy_to_4"
+# "shift+5" = "copy_to_5"
+# "shift+6" = "copy_to_6"
+# "shift+7" = "copy_to_7"
+# "shift+8" = "copy_to_8"
+# "shift+9" = "copy_to_9"
 
-# Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
-# content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
-# j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
-# space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
-# TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
-# (shift+Enter loads the folder WITH its subfolders), `.` shows dot-folders, `c` toggles the per-folder
-# image counts, `r` opens the recent folders, tab / escape
-# hop back to the content, t hides the panel.
-[keys.tree]
-down = "tree_down"
-j = "tree_down"
-up = "tree_up"
-k = "tree_up"
-right = "tree_expand"
-l = "tree_expand"
-left = "tree_collapse"
-h = "tree_collapse"
-pageup = "tree_page_up"
-pagedown = "tree_page_down"
-home = "tree_home"
-g = "tree_home"
-end = "tree_end"
-"shift+g" = "tree_end"
-space = "tree_toggle_expand"
-enter = "tree_open"
-"shift+enter" = "tree_open_recursive"
-"1" = "set_target_1"
-"2" = "set_target_2"
-"3" = "set_target_3"
-"4" = "set_target_4"
-"5" = "set_target_5"
-"6" = "set_target_6"
-"7" = "set_target_7"
-"8" = "set_target_8"
-"9" = "set_target_9"
-n = "tree_new_folder"
-"." = "tree_toggle_hidden"
-c = "tree_toggle_counts"
-r = "recent"
-"ctrl+r" = "recent"
-tab = "tree_hop"
-escape = "tree_hop"
-t = "toggle_tree"
-f10 = "menu_bar"
-"?" = "help"
-"shift+/" = "help"
-f1 = "help"
-# T-332: the command palette, every command by name (Esc closes it)
-":" = "palette"
-"ctrl+p" = "palette"
-q = "quit"
+## Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
+## content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
+## j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
+## space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
+## TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
+## (shift+Enter loads the folder WITH its subfolders), `.` shows dot-folders, `c` toggles the per-folder
+## image counts, `r` opens the recent folders, tab / escape
+## hop back to the content, t hides the panel.
+# [keys.tree]
+# down = "tree_down"
+# j = "tree_down"
+# up = "tree_up"
+# k = "tree_up"
+# right = "tree_expand"
+# l = "tree_expand"
+# left = "tree_collapse"
+# h = "tree_collapse"
+# pageup = "tree_page_up"
+# pagedown = "tree_page_down"
+# home = "tree_home"
+# g = "tree_home"
+# end = "tree_end"
+# "shift+g" = "tree_end"
+# space = "tree_toggle_expand"
+# enter = "tree_open"
+# "shift+enter" = "tree_open_recursive"
+# "1" = "set_target_1"
+# "2" = "set_target_2"
+# "3" = "set_target_3"
+# "4" = "set_target_4"
+# "5" = "set_target_5"
+# "6" = "set_target_6"
+# "7" = "set_target_7"
+# "8" = "set_target_8"
+# "9" = "set_target_9"
+# n = "tree_new_folder"
+# "." = "tree_toggle_hidden"
+# c = "tree_toggle_counts"
+# r = "recent"
+# "ctrl+r" = "recent"
+# tab = "tree_hop"
+# escape = "tree_hop"
+# t = "toggle_tree"
+# f10 = "menu_bar"
+# "?" = "help"
+# "shift+/" = "help"
+# f1 = "help"
+## T-332: the command palette, every command by name (Esc closes it)
+# ":" = "palette"
+# "ctrl+p" = "palette"
+# q = "quit"
 
-# Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
-# An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
-# Slots can also be set at RUNTIME from the folder tree (a digit or the row menu on a folder); when you
-# quit with changed slots blik asks Save / Forget / Stay - "save" writes them to
-# $XDG_STATE_HOME/blik/targets.toml, which is loaded OVER this table slot by slot at the next start. This
-# file is never rewritten by blik.
-# Example - uncomment and edit:
+## Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
+## An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
+## Slots can also be set at RUNTIME from the folder tree (a digit or the row menu on a folder); when you
+## quit with changed slots blik asks Save / Forget / Stay - "save" writes them to
+## $XDG_STATE_HOME/blik/targets.toml, which is loaded OVER this table slot by slot at the next start. This
+## file is never rewritten by blik.
+## Example - uncomment and edit:
 # [targets]
-# 1 = "~/photos/keep"
-# 2 = "~/photos/portfolio"
-# 5 = "~/photos/print"
-# 9 = "~/photos/maybe"
+##   1 = "~/photos/keep"
+##   2 = "~/photos/portfolio"
+##   5 = "~/photos/print"
+##   9 = "~/photos/maybe"
 
-# View / browsing. `sort` orders a scanned folder's images before you start browsing.
-#   "natural" (default): by file name, numeric-aware and case-insensitive (img2 before img10, a before B);
-#     no per-file stat, fast on any directory. The folder tree orders its folders the same way.
-#   "name": by path in plain byte order (img10 before img2, uppercase before lowercase); no stat.
-#   "mtime": by last-modified time.   "size": by file size in bytes.
-#   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; natural and name
-#   never stat.
-#   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
-# `recursive` (default false): a DIRECTORY given on the command line (`blik .`, a dir among `blik *`) loads
-#   its subfolders too, a folder's own images first, then each subfolder in turn; dot-folders are skipped
-#   and another filesystem is never entered. `-r` / `--recursive` does the same for one run. In the tree,
-#   Enter always loads just the folder and shift+Enter (or the menu) loads it recursively.
-# `open_folder_recursive` (default true): File > Open folder... (ctrl+shift+o) loads the picked folder with
-#   its subfolders, the same walk as `recursive`; false loads only that folder. File > Open... (ctrl+o)
-#   always shows a picture within its own folder.
-# `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
-#   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
-#   the slideshow on the last image ("slideshow finished" in the status line).
-# `slideshow_order`: "in-order" or "shuffle" (each picture once a round; shift+s switches).
-#   `slideshow_transition`: "none" or "fade" (a cross-fade of `slideshow_fade_ms`, 50 .. 10000).
-#   `slideshow_step`: the seconds `[` and `]` add or take away (0.1 .. 60).
-#   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
-#   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
-#   while paused. `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` its
-#   colour ("R,G,B" or "#rrggbb"; unset = the accent colour). `slideshow_hover_pause` = true waits
-#   while the pointer is over the window.
+## View / browsing. `sort` orders a scanned folder's images before you start browsing.
+##   "natural" (default): by file name, numeric-aware and case-insensitive (img2 before img10, a before B);
+##     no per-file stat, fast on any directory. The folder tree orders its folders the same way.
+##   "name": by path in plain byte order (img10 before img2, uppercase before lowercase); no stat.
+##   "mtime": by last-modified time.   "size": by file size in bytes.
+##   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; natural and name
+##   never stat.
+##   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
+## `recursive` (default false): a DIRECTORY given on the command line (`blik .`, a dir among `blik *`) loads
+##   its subfolders too, a folder's own images first, then each subfolder in turn; dot-folders are skipped
+##   and another filesystem is never entered. `-r` / `--recursive` does the same for one run. In the tree,
+##   Enter always loads just the folder and shift+Enter (or the menu) loads it recursively.
+## `open_folder_recursive` (default true): File > Open folder... (ctrl+shift+o) loads the picked folder with
+##   its subfolders, the same walk as `recursive`; false loads only that folder. File > Open... (ctrl+o)
+##   always shows a picture within its own folder.
+## `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
+##   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
+##   the slideshow on the last image ("slideshow finished" in the status line).
+## `slideshow_order`: "in-order" or "shuffle" (each picture once a round; shift+s switches).
+##   `slideshow_transition`: "none" or "fade" (a cross-fade of `slideshow_fade_ms`, 50 .. 10000).
+##   `slideshow_step`: the seconds `[` and `]` add or take away (0.1 .. 60).
+##   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
+##   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
+##   while paused. `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` its
+##   colour ("R,G,B" or "#rrggbb"; unset = the accent colour). `slideshow_hover_pause` = true waits
+##   while the pointer is over the window.
 # [view]
 # sort = "natural"
 # sort_reverse = false
@@ -624,82 +633,82 @@ q = "quit"
 # transparency = "checker"   # a checkerboard behind transparent images; "background" = plain
 # fullscreen_fit = "fit"      # the scale mode F11 switches to: fit | actual | width | height | fill
 # strip_detect = true         # a tall strip (height >= 3 x width and >= 3000 px) opens fitted to the
-#                             # width at its top: the wheel scrolls, ctrl+wheel zooms; false = as any picture
+##                             # width at its top: the wheel scrolls, ctrl+wheel zooms; false = as any picture
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
-#                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
-#                             # and CMYK show as decoded with a note; false = every picture as decoded
+##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
+##                             # and CMYK show as decoded with a note; false = every picture as decoded
 # remember = "off"            # T-333: "session" = coming back to a picture gives back its zoom, pan, scale
-#                             # mode and view rotation (memory only, until blik quits; a file changed on disk
-#                             # starts fitted); "off" = every picture opens fitted. Comparing and tall strips
-#                             # keep their own view either way
+##                             # mode and view rotation (memory only, until blik quits; a file changed on disk
+##                             # starts fitted); "off" = every picture opens fitted. Comparing and tall strips
+##                             # keep their own view either way
 
-# Collage (`w`, T-065): `count` pictures on a page (1 .. 24; + / - change it), `layouts` the order `v`
-#   cycles them in: "justified" (rows of equal height), "grid" (equal cells), "masonry" (equal-width
-#   columns), "featured" (one large plus a strip). `slideshow` is what `s` does in the collage: "pages"
-#   (every picture changes) or "rolling" (one at a time, the oldest first); `r` switches.
+## Collage (`w`, T-065): `count` pictures on a page (1 .. 24; + / - change it), `layouts` the order `v`
+##   cycles them in: "justified" (rows of equal height), "grid" (equal cells), "masonry" (equal-width
+##   columns), "featured" (one large plus a strip). `slideshow` is what `s` does in the collage: "pages"
+##   (every picture changes) or "rolling" (one at a time, the oldest first); `r` switches.
 # [collage]
 # count = 6
 # layouts = ["justified", "grid", "masonry", "featured"]
 # slideshow = "pages"
 
-# Info overlay (`i`, T-106): on a picture the first `i` shows `fields` (short), the second
-#   `full_fields` (full), the third hides it; in the viewer and the grid. Each list chooses which lines
-#   show, in order. Available field names:
-#   name index path dims format size mtime zoom rotation frame
-#   colour (what colour management did: "Display P3 -> sRGB", "sRGB", "no profile"; viewer only)
-#   camera lens exposure aperture iso focal taken (from the file's EXIF; taken = the capture date)
-#   rating label (from the XMP sidecar, `[plugins] xmp`)
-#   plugins (the plugins' lines, the histogram and the swatches; `[plugins]` turns each on or off)
-#   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
-#   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based; a field the picture has no
-#   value for shows no line; zoom, rotation, frame, colour and plugins show in the viewer only). An empty list
-#   hides the overlay content. The defaults (used when [info] is absent) are:
+## Info overlay (`i`, T-106): on a picture the first `i` shows `fields` (short), the second
+##   `full_fields` (full), the third hides it; in the viewer and the grid. Each list chooses which lines
+##   show, in order. Available field names:
+##   name index path dims format size mtime zoom rotation frame
+##   colour (what colour management did: "Display P3 -> sRGB", "sRGB", "no profile"; viewer only)
+##   camera lens exposure aperture iso focal taken (from the file's EXIF; taken = the capture date)
+##   rating label (from the XMP sidecar, `[plugins] xmp`)
+##   plugins (the plugins' lines, the histogram and the swatches; `[plugins]` turns each on or off)
+##   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
+##   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based; a field the picture has no
+##   value for shows no line; zoom, rotation, frame, colour and plugins show in the viewer only). An empty list
+##   hides the overlay content. The defaults (used when [info] is absent) are:
 # [info]
 # fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
 # full_fields = ["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation",
 #                "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating",
 #                "label", "plugins"]
-# `video_fields` does the same for a video's `i` overlay (shift+i shows mpv's own stats page instead);
-#   its names: name index dims format size mtime time fps bitrate audio hwdec colour (format = the
-#   container and the video codec; audio = its codec and channels; hwdec = the decoder in use, "no" for
-#   software; colour = SDR or HDR with the transfer and primaries). The default is all twelve:
+## `video_fields` does the same for a video's `i` overlay (shift+i shows mpv's own stats page instead);
+##   its names: name index dims format size mtime time fps bitrate audio hwdec colour (format = the
+##   container and the video codec; audio = its codec and channels; hwdec = the decoder in use, "no" for
+##   software; colour = SDR or HDR with the transfer and primaries). The default is all twelve:
 # video_fields = ["name", "index", "dims", "format", "size", "mtime", "time", "fps", "bitrate", "audio",
 #                 "hwdec", "colour"]
 
-# Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
-#   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
-#     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9
-#     works and `c` locks again. Trash (Delete) and Undo are never gated by this.
-#   true: the digits move immediately from startup (no arming step) - the fast-cull flow, if you accept the
-#     accident risk; `c` then acts as a temporary lock you toggle on.
-# `companions` (default true): files that belong to an image travel with it on move / copy / trash and
-#   come back on undo - a file with the same name and one of the `companion_exts` (so a RAW+JPEG pair,
-#   or a photo and its JSON metadata, move as one), plus `<image>.xmp` / `<image>.json`
-#   (`shot.jpg.xmp`, `shot.jpg.json`). Never another viewable image. Set false to move only the image.
-#   A RAW with no same-named picture is a picture itself, shown by its embedded preview (T-053);
-#   its own sidecars travel with it.
-# `companion_exts`: which extensions count. The default list is below; replace it to add your own
-#   sidecar types (an image type in the list is ignored with a warning).
-# `group_gap_s` (default 3, 0 .. 86400): in shift+o's time order ("order: by time"), a pause of more
-#   than this many seconds between two pictures starts a new group; ctrl+right / ctrl+left go to the
-#   next / previous group's first picture and the grid draws a bar before each group. Equal times never
-#   split; pictures without a time are one group, last.
+## Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
+##   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
+##     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9
+##     works and `c` locks again. Trash (Delete) and Undo are never gated by this.
+##   true: the digits move immediately from startup (no arming step) - the fast-cull flow, if you accept the
+##     accident risk; `c` then acts as a temporary lock you toggle on.
+## `companions` (default true): files that belong to an image travel with it on move / copy / trash and
+##   come back on undo - a file with the same name and one of the `companion_exts` (so a RAW+JPEG pair,
+##   or a photo and its JSON metadata, move as one), plus `<image>.xmp` / `<image>.json`
+##   (`shot.jpg.xmp`, `shot.jpg.json`). Never another viewable image. Set false to move only the image.
+##   A RAW with no same-named picture is a picture itself, shown by its embedded preview (T-053);
+##   its own sidecars travel with it.
+## `companion_exts`: which extensions count. The default list is below; replace it to add your own
+##   sidecar types (an image type in the list is ignored with a warning).
+## `group_gap_s` (default 3, 0 .. 86400): in shift+o's time order ("order: by time"), a pause of more
+##   than this many seconds between two pictures starts a new group; ctrl+right / ctrl+left go to the
+##   next / previous group's first picture and the grid draws a bar before each group. Equal times never
+##   split; pictures without a time are one group, last.
 # [cull]
 # arm_on_start = false
 # companions = true
 # companion_exts = ["xmp", "txt", "json", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw"]
 # group_gap_s = 3
 
-# Folder tree panel (`t`). The defaults apply with this section absent.
-#   counts: show the number of images in each visible folder (counted in the background, one folder at a
-#     time, only for the rows on screen; never for a folder on another filesystem). Set false on a slow
-#     network share if the counting keeps it busy.
-#   show_hidden: list dot-folders (`.` toggles this at runtime).
-#   width: the panel's starting width in points (160 .. 2000; drag its edge to resize during a session).
-#   open_on_start: show the panel when blik starts (`t` toggles it either way). A folder opened with no
-#     images in it shows the panel regardless, so you can pick another.
-#   recent: how many recently opened folders to remember in $XDG_STATE_HOME/blik/recent.toml (0 .. 100;
-#     0 = remember nothing and never write that file). `r` in the tree, ctrl+r elsewhere, opens the list.
+## Folder tree panel (`t`). The defaults apply with this section absent.
+##   counts: show the number of images in each visible folder (counted in the background, one folder at a
+##     time, only for the rows on screen; never for a folder on another filesystem). Set false on a slow
+##     network share if the counting keeps it busy.
+##   show_hidden: list dot-folders (`.` toggles this at runtime).
+##   width: the panel's starting width in points (160 .. 2000; drag its edge to resize during a session).
+##   open_on_start: show the panel when blik starts (`t` toggles it either way). A folder opened with no
+##     images in it shows the panel regardless, so you can pick another.
+##   recent: how many recently opened folders to remember in $XDG_STATE_HOME/blik/recent.toml (0 .. 100;
+##     0 = remember nothing and never write that file). `r` in the tree, ctrl+r elsewhere, opens the list.
 # [tree]
 # counts = true
 # show_hidden = false
@@ -707,39 +716,39 @@ q = "quit"
 # open_on_start = false
 # recent = 20
 
-# Resume (v0.8): blik remembers where you were in $XDG_STATE_HOME/blik/session.toml.
-#   resume: bare `blik` (no file or folder) reopens the last folder at the last image; `blik DIR`
-#     and opening a folder from the tree return to the image you last had there. A file given on
-#     the command line always wins. false = start at the first image and never read or write
-#     that file.
-#   remember: how many folders keep their last image (1 .. 1000; the oldest is forgotten).
+## Resume (v0.8): blik remembers where you were in $XDG_STATE_HOME/blik/session.toml.
+##   resume: bare `blik` (no file or folder) reopens the last folder at the last image; `blik DIR`
+##     and opening a folder from the tree return to the image you last had there. A file given on
+##     the command line always wins. false = start at the first image and never read or write
+##     that file.
+##   remember: how many folders keep their last image (1 .. 1000; the oldest is forgotten).
 # [session]
 # resume = true
 # remember = 50
 
-# The list follows its folder (T-326): a picture another program writes or moves into the open
-# folder (and its subfolders when the list is recursive) joins the list in its sort place, and a
-# file it deletes or moves away leaves, its mark with it; the shown picture stays. A folder on
-# sshfs or another FUSE mount, NFS or SMB is not watched (changes made elsewhere send no events
-# there), and the status line says so when it opens.
-#   watch: false = the list changes only by blik's own keys and a reopen.
+## The list follows its folder (T-326): a picture another program writes or moves into the open
+## folder (and its subfolders when the list is recursive) joins the list in its sort place, and a
+## file it deletes or moves away leaves, its mark with it; the shown picture stays. A folder on
+## sshfs or another FUSE mount, NFS or SMB is not watched (changes made elsewhere send no events
+## there), and the status line says so when it opens.
+##   watch: false = the list changes only by blik's own keys and a reopen.
 # [files]
 # watch = true
 
-# Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
-# that is not a hex color warns and keeps the theme's.
-#   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
-#   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
-#   mark: marked images (rings, the marked count) and the tree's targets line.
-#   alert: a failure or refusal on the status line (it stays until your next key); information lines
-#     are in text. Both sit on a dark plate, so they read over any picture.
-#   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
-#   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
-#   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
-#   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
-#   tree_other_fs: a folder on another file system in the tree.   tree_unreadable: a folder the
-#     tree cannot read.   tree_gone: a recent folder that is gone (the r list).
-#   tree_cursor_idle: the tree cursor's frame while the tree is not focused.
+## Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
+## that is not a hex color warns and keeps the theme's.
+##   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
+##   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
+##   mark: marked images (rings, the marked count) and the tree's targets line.
+##   alert: a failure or refusal on the status line (it stays until your next key); information lines
+##     are in text. Both sit on a dark plate, so they read over any picture.
+##   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
+##   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
+##   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
+##   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
+##   tree_other_fs: a folder on another file system in the tree.   tree_unreadable: a folder the
+##     tree cannot read.   tree_gone: a recent folder that is gone (the r list).
+##   tree_cursor_idle: the tree cursor's frame while the tree is not focused.
 # [colors]
 # background = "#202024"
 # grid_background = "#16161a"
@@ -757,38 +766,38 @@ q = "quit"
 # tree_gone = "#6e6e6e"
 # tree_cursor_idle = "#787878"
 
-# Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
-#   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG
-#   whose width/height is not a multiple of the 16-pixel encoding block cannot be rotated losslessly -
-#   see jpeg_lossy_fallback below). PNG is re-encoded, which is lossless too. Lossy formats
-#   (webp/avif/heif/gif) are refused - re-encoding them loses quality on every save. The overwrite is
-#   atomic (a temporary file replaces the original in one step). `u` undoes the last edit (below).
-# rotate_keeps_mtime = true (default): the file keeps its original modified-time - a lossless rotate
-#   does not change what the photo is, so date-sorted order stays put. Set false if you want backup
-#   tools to see rotated files as changed. Applies to the lossy fallback below too.
-# jpeg_lossy_fallback = true (default): a JPEG that cannot be rotated losslessly first WARNS in the
-#   status line; pressing the same key again decodes, rotates and re-encodes it (a real but one-time
-#   quality loss; EXIF and other metadata are kept). Set false to refuse such files outright and
-#   never re-encode a JPEG. With images marked, the keys turn all of them: one prompt with counts
-#   (Enter all / s lossless only / Esc) when some would re-encode; `u` turns the whole set back.
-# jpeg_fallback_quality = 95 (1-100): the re-encode quality of that fallback. 95 is visually lossless
-#   for a single generation; repeated re-encodes of the same file still add up.
-# Crop (alt+c) is always lossless (JPEG origin snapped to the compression grid, PNG exact) and has
-#   no mtime key: a crop changes WHAT the photo is, so the mtime always updates.
-# crop_aspect_ratios = ["1:1", "4:3", "3:2", "16:9"]: the ratios Shift snaps a crop to while
-#   dragging (each also turned, 3:2 -> 2:3; the nearest wins). [] = Shift does not snap.
-# undo = "trash" (default): `u` undoes on-disk edits, in the same history as cull ([undo] below).
-#   A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes to the trash first (on
-#   the same disk that is a rename: instant, no copy) and undo brings it back, sending the edited
-#   version to the trash too - undo never deletes anything; shift+u swaps them back. The newest
-#   edit survives a restart. If the trash refuses (some network or removable drives have none),
-#   the edit is refused and the file stays as it was. A lossless rotate / flip is undone by turning
-#   it back; nothing is stored.
-#   "memory": the original stays in RAM (lost on quit).
-#   "off": no undo for edits.
-# undo_memory_mb = 512 (1-65536): the RAM all "memory" undo records may use together; the oldest
-#   are dropped beyond it, and a single file bigger than it refuses the edit instead of editing
-#   without undo.
+## Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
+##   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG
+##   whose width/height is not a multiple of the 16-pixel encoding block cannot be rotated losslessly -
+##   see jpeg_lossy_fallback below). PNG is re-encoded, which is lossless too. Lossy formats
+##   (webp/avif/heif/gif) are refused - re-encoding them loses quality on every save. The overwrite is
+##   atomic (a temporary file replaces the original in one step). `u` undoes the last edit (below).
+## rotate_keeps_mtime = true (default): the file keeps its original modified-time - a lossless rotate
+##   does not change what the photo is, so date-sorted order stays put. Set false if you want backup
+##   tools to see rotated files as changed. Applies to the lossy fallback below too.
+## jpeg_lossy_fallback = true (default): a JPEG that cannot be rotated losslessly first WARNS in the
+##   status line; pressing the same key again decodes, rotates and re-encodes it (a real but one-time
+##   quality loss; EXIF and other metadata are kept). Set false to refuse such files outright and
+##   never re-encode a JPEG. With images marked, the keys turn all of them: one prompt with counts
+##   (Enter all / s lossless only / Esc) when some would re-encode; `u` turns the whole set back.
+## jpeg_fallback_quality = 95 (1-100): the re-encode quality of that fallback. 95 is visually lossless
+##   for a single generation; repeated re-encodes of the same file still add up.
+## Crop (alt+c) is always lossless (JPEG origin snapped to the compression grid, PNG exact) and has
+##   no mtime key: a crop changes WHAT the photo is, so the mtime always updates.
+## crop_aspect_ratios = ["1:1", "4:3", "3:2", "16:9"]: the ratios Shift snaps a crop to while
+##   dragging (each also turned, 3:2 -> 2:3; the nearest wins). [] = Shift does not snap.
+## undo = "trash" (default): `u` undoes on-disk edits, in the same history as cull ([undo] below).
+##   A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes to the trash first (on
+##   the same disk that is a rename: instant, no copy) and undo brings it back, sending the edited
+##   version to the trash too - undo never deletes anything; shift+u swaps them back. The newest
+##   edit survives a restart. If the trash refuses (some network or removable drives have none),
+##   the edit is refused and the file stays as it was. A lossless rotate / flip is undone by turning
+##   it back; nothing is stored.
+##   "memory": the original stays in RAM (lost on quit).
+##   "off": no undo for edits.
+## undo_memory_mb = 512 (1-65536): the RAM all "memory" undo records may use together; the oldest
+##   are dropped beyond it, and a single file bigger than it refuses the edit instead of editing
+##   without undo.
 # [edit]
 # rotate_keeps_mtime = true
 # jpeg_lossy_fallback = true
@@ -797,76 +806,76 @@ q = "quit"
 # undo = "trash"
 # undo_memory_mb = 512
 
-# Undo history (v0.6.4): `u` undoes the newest action - a trash, move, copy or on-disk edit - and
-#   keeps going back, `depth` actions deep (1-1000); shift+u redoes what undo brought back, until
-#   you do something new. The history lasts the session; after you open another folder, undo still
-#   puts files back on disk (they stay out of the new folder's list) and redo starts over.
+## Undo history (v0.6.4): `u` undoes the newest action - a trash, move, copy or on-disk edit - and
+##   keeps going back, `depth` actions deep (1-1000); shift+u redoes what undo brought back, until
+##   you do something new. The history lasts the session; after you open another folder, undo still
+##   puts files back on disk (they stay out of the new folder's list) and redo starts over.
 # [undo]
 # depth = 100
 
-# Clipboard (ctrl+c = the shown image's file, with its type; ctrl+shift+c = its path as text): the
-#   bytes are piped into this command, run directly (no shell). `{mime}` becomes the file's type
-#   (image/jpeg, image/png, ...). X11: ["xclip", "-selection", "clipboard", "-t", "{mime}"].
+## Clipboard (ctrl+c = the shown image's file, with its type; ctrl+shift+c = its path as text): the
+##   bytes are piped into this command, run directly (no shell). `{mime}` becomes the file's type
+##   (image/jpeg, image/png, ...). X11: ["xclip", "-selection", "clipboard", "-t", "{mime}"].
 # [clipboard]
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
 
-# Chrome (T-062, D-124): what surrounds the picture.
-#   "minimal": nothing - the keys, `?` for the key list, the right-click menu.
-#   "menus":   a menu bar on top; every entry shows its key.
-#   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
-#   "full":    the menu bar and the toolbar.
-#   The bars hide in full screen. View > Chrome (or chrome_minimal / chrome_menus / chrome_toolbar /
-#   chrome_full) switches for the session; this key keeps it. The first start without a config file
-#   asks once and writes this file with the answer.
-# picker_path_line (default true): File > Open... and Open folder... open the file picker with its path
-#   line ready: type or paste a folder or a picture's path and press Enter (blik is keyboard first).
-#   false = the picker's own look: the path shows as buttons, a small edit icon (or `/`) opens the line.
-# theme (T-310, default "dark"): the whole palette, menus and dialogs included. Shipped: "dark" (these
-#   colours), "black" (black canvas, grid, panel and plates, for OLED screens) and "high-contrast"
-#   (white text, bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
-#   role of [colors] below as "#rrggbb" and nothing else (a missing role or an unknown key refuses
-#   the theme with its line, and blik keeps dark); a file named like a shipped theme comes first.
-#   [colors] keys set single roles on top of the theme.
+## Chrome (T-062, D-124): what surrounds the picture.
+##   "minimal": nothing - the keys, `?` for the key list, the right-click menu.
+##   "menus":   a menu bar on top; every entry shows its key.
+##   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
+##   "full":    the menu bar and the toolbar.
+##   The bars hide in full screen. View > Chrome (or chrome_minimal / chrome_menus / chrome_toolbar /
+##   chrome_full) switches for the session; this key keeps it. The first start without a config file
+##   asks once and writes this file with the answer.
+## picker_path_line (default true): File > Open... and Open folder... open the file picker with its path
+##   line ready: type or paste a folder or a picture's path and press Enter (blik is keyboard first).
+##   false = the picker's own look: the path shows as buttons, a small edit icon (or `/`) opens the line.
+## theme (T-310, default "dark"): the whole palette, menus and dialogs included. Shipped: "dark" (these
+##   colours), "black" (black canvas, grid, panel and plates, for OLED screens) and "high-contrast"
+##   (white text, bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
+##   role of [colors] below as "#rrggbb" and nothing else (a missing role or an unknown key refuses
+##   the theme with its line, and blik keeps dark); a file named like a shipped theme comes first.
+##   [colors] keys set single roles on top of the theme.
 # [ui]
 # chrome = "minimal"
 # picker_path_line = true
 # theme = "dark"
 
-# Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
-#   (`blik --version` lists what this build has).
-#   http = false refuses every http:// and https:// picture (from the command line or a list a
-#   controller such as a media library organizer sends over the IPC socket) with a line saying so.
-#   ipc = false refuses the control socket: `--input-ipc-server` exits with a line saying so, and
-#   [ipc] server below opens nothing.
-#   wasm = false runs no WASM plugin (builds with the `wasm` feature: the package); one key per
-#   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay;
-#   shake = false drops its "shake risk: 1/30 s at 50 mm" line (a shutter slower than 1 / the 35 mm
-#   focal length, from EXIF); tilt = false drops the "tilted 2.3 degrees clockwise" hint (the
-#   picture's dominant lines off level or upright by 0.4 to 20 degrees; a hint only, blik never
-#   straightens); phone = false drops the "phone processing: Google (HDR+ multi-frame merge)" line
-#   (a phone's computational pipeline, from EXIF Make / Model / Software); genre = false refuses
-#   `blik rename`'s {genre} token (landscape, portrait, street, macro, wildlife, architecture, night,
-#   astro, sports, event or uncategorized, from EXIF focal length, ISO, shutter, lens, GPS and flash;
-#   Luminary's rules); colours = false drops the
-#   five dominant-colour swatches under the histogram; screenshot = false drops "looks like a
-#   screenshot: 84 % flat, no camera EXIF" (flat fills crossed by sharp edges, no camera EXIF).
-#   xmp = false drops "XMP: rated 4 of 5, label Blue", read from an <image>.xmp sidecar next to the
-#   picture (Luminary, darktable, digiKam, Lightroom write them; blik only reads; no WASM needed).
-#   lut = false turns off the LUT preview: shift+l (lut_next) puts the shown picture through the next
-#   3D LUT of ~/.config/blik/luts/*.cube (by name), then none; a preview only, never saved.
-#   peaking = false turns off focus peaking: shift+f (peaking_toggle) marks the shown picture's sharp
-#   edges green, its blown highlights (a channel at 253 or more) red and crushed shadows (every channel
-#   at 2 or less) blue, over a LUT when one is on; a preview only, never saved.
-#   assess = false drops "sharp 412, mean 118, blown 0.3 %, crushed 1.2 %, noise 2 / 1 / 3" (the
-#   variance of the Laplacian, the mean brightness, the shares at 250+ and 5-, the noise per channel;
-#   Luminary's measures on a 512 px copy, raw numbers with no blurry threshold yet).
-#   brisque = false drops "BRISQUE 23.4 (0 best, 100 worst)", OpenCV's no-reference quality score
-#   (the LIVE model: blur, noise and JPEG blocks against natural photos) on the same 512 px copy.
-#   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
-#   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
-#   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
-#   in ~/.config/blik/mpv/ (mpv.conf, input.conf, scripts/), empty by default.
+## Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
+##   (`blik --version` lists what this build has).
+##   http = false refuses every http:// and https:// picture (from the command line or a list a
+##   controller such as a media library organizer sends over the IPC socket) with a line saying so.
+##   ipc = false refuses the control socket: `--input-ipc-server` exits with a line saying so, and
+##   [ipc] server below opens nothing.
+##   wasm = false runs no WASM plugin (builds with the `wasm` feature: the package); one key per
+##   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay;
+##   shake = false drops its "shake risk: 1/30 s at 50 mm" line (a shutter slower than 1 / the 35 mm
+##   focal length, from EXIF); tilt = false drops the "tilted 2.3 degrees clockwise" hint (the
+##   picture's dominant lines off level or upright by 0.4 to 20 degrees; a hint only, blik never
+##   straightens); phone = false drops the "phone processing: Google (HDR+ multi-frame merge)" line
+##   (a phone's computational pipeline, from EXIF Make / Model / Software); genre = false refuses
+##   `blik rename`'s {genre} token (landscape, portrait, street, macro, wildlife, architecture, night,
+##   astro, sports, event or uncategorized, from EXIF focal length, ISO, shutter, lens, GPS and flash;
+##   Luminary's rules); colours = false drops the
+##   five dominant-colour swatches under the histogram; screenshot = false drops "looks like a
+##   screenshot: 84 % flat, no camera EXIF" (flat fills crossed by sharp edges, no camera EXIF).
+##   xmp = false drops "XMP: rated 4 of 5, label Blue", read from an <image>.xmp sidecar next to the
+##   picture (Luminary, darktable, digiKam, Lightroom write them; blik only reads; no WASM needed).
+##   lut = false turns off the LUT preview: shift+l (lut_next) puts the shown picture through the next
+##   3D LUT of ~/.config/blik/luts/*.cube (by name), then none; a preview only, never saved.
+##   peaking = false turns off focus peaking: shift+f (peaking_toggle) marks the shown picture's sharp
+##   edges green, its blown highlights (a channel at 253 or more) red and crushed shadows (every channel
+##   at 2 or less) blue, over a LUT when one is on; a preview only, never saved.
+##   assess = false drops "sharp 412, mean 118, blown 0.3 %, crushed 1.2 %, noise 2 / 1 / 3" (the
+##   variance of the Laplacian, the mean brightness, the shares at 250+ and 5-, the noise per channel;
+##   Luminary's measures on a 512 px copy, raw numbers with no blurry threshold yet).
+##   brisque = false drops "BRISQUE 23.4 (0 best, 100 worst)", OpenCV's no-reference quality score
+##   (the LIVE model: blur, noise and JPEG blocks against natural photos) on the same 512 px copy.
+##   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
+##   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
+##   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
+##   in ~/.config/blik/mpv/ (mpv.conf, input.conf, scripts/), empty by default.
 # [plugins]
 # http = true
 # ipc = true
@@ -885,33 +894,33 @@ q = "quit"
 # brisque = true
 # video = true
 
-# Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file
-#   by itself, as a playlist does, and after the list's last file blik quits, as mpv does (D-244; not
-#   when started with --input-ipc-server: then the last frame holds); "stay" holds the last frame and
-#   Right moves on. Pictures and animated GIF / WebP never move on by themselves (the slideshow does that).
-# hint (T-128, D-245): "once" (default) shows mpv's keys on one line at the first video of each list;
-#   "help" shows no line, only ? lists them (? lists them in any list that holds a video).
-# Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
-#   most (1 .. 9; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
-#   they are laid out ("grid": equal cells, each video at its own shape; "centre": tile 2 in the middle
-#   at twice a side tile's width, the rest down the sides; "best": the layout whose smallest tile is
-#   biggest, tile 1 in the big place; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play
-#   their sound: "focused" (default, only the tile with the keyboard) or "all" (every tile, mixed).
-#   `tile_focus` what focuses a tile besides the keys: "pointer" (default: moving the pointer into a
-#   tile, and a click) or "click" (a click only; T-271, D-313).
-#   `tile_fill` what a tile filling the window (alt+enter, a double click) does to the others: "pause"
-#   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
-#   `tile_outline_secs` hides the focused tile's outline after that many seconds without a focus
-#   change, a key or a pointer move; the next one shows it again (T-344, D-336; 0 = always shown,
-#   the default). The outline sits outside the tile, so it never covers a tile's picture (D-335).
-#   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
-#   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
-#   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
-#   (default: a late frame shows late, never skipped, as a compare by eye wants) or "vo" (mpv's own).
-#   `clip_back_frames_mib` is the video memory clip screens' tiles share for the frames they drew
-#   (T-266, D-308; 0 = off): a step back to a kept frame shows at once, any other takes an exact seek.
-#   Frames kept = MiB / (window pixels x 4 bytes): 512 (default) holds 16 frames at a 4K window and
-#   64 at 1080p; 2048 or more suits a GPU with 8 GB or more of its own memory.
+## Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file
+##   by itself, as a playlist does, and after the list's last file blik quits, as mpv does (D-244; not
+##   when started with --input-ipc-server: then the last frame holds); "stay" holds the last frame and
+##   Right moves on. Pictures and animated GIF / WebP never move on by themselves (the slideshow does that).
+## hint (T-128, D-245): "once" (default) shows mpv's keys on one line at the first video of each list;
+##   "help" shows no line, only ? lists them (? lists them in any list that holds a video).
+## Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
+##   most (1 .. 9; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
+##   they are laid out ("grid": equal cells, each video at its own shape; "centre": tile 2 in the middle
+##   at twice a side tile's width, the rest down the sides; "best": the layout whose smallest tile is
+##   biggest, tile 1 in the big place; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play
+##   their sound: "focused" (default, only the tile with the keyboard) or "all" (every tile, mixed).
+##   `tile_focus` what focuses a tile besides the keys: "pointer" (default: moving the pointer into a
+##   tile, and a click) or "click" (a click only; T-271, D-313).
+##   `tile_fill` what a tile filling the window (alt+enter, a double click) does to the others: "pause"
+##   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
+##   `tile_outline_secs` hides the focused tile's outline after that many seconds without a focus
+##   change, a key or a pointer move; the next one shows it again (T-344, D-336; 0 = always shown,
+##   the default). The outline sits outside the tile, so it never covers a tile's picture (D-335).
+##   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
+##   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
+##   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
+##   (default: a late frame shows late, never skipped, as a compare by eye wants) or "vo" (mpv's own).
+##   `clip_back_frames_mib` is the video memory clip screens' tiles share for the frames they drew
+##   (T-266, D-308; 0 = off): a step back to a kept frame shows at once, any other takes an exact seek.
+##   Frames kept = MiB / (window pixels x 4 bytes): 512 (default) holds 16 frames at a 4K window and
+##   64 at 1080p; 2048 or more suits a GPU with 8 GB or more of its own memory.
 # [video]
 # at_end = "next"
 # hint = "once"
@@ -924,71 +933,71 @@ q = "quit"
 # clip_framedrop = "no"
 # clip_back_frames_mib = 512
 
-# The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
-#   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the
-#   one under the mouse pointer, "both" of them, or "off" (every video keeps its one grid frame).
-# The cell (T-307, D-324): its side in points at start, 96 .. 512 (default 160). In the grid + / =
-#   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
-#   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
-#   and 512 px above that.
-# The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
-#   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
-#   per folder, off the window thread. false: no stars, no sidecar read for them.
+## The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
+##   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the
+##   one under the mouse pointer, "both" of them, or "off" (every video keeps its one grid frame).
+## The cell (T-307, D-324): its side in points at start, 96 .. 512 (default 160). In the grid + / =
+##   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
+##   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
+##   and 512 px above that.
+## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
+##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
+##   per folder, off the window thread. false: no stars, no sidecar read for them.
 # [grid]
 # video_slideshow = "selected"
 # cell = 160
 # stars = true
 
-# The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
-#   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the
-#   default) opens one only when `--input-ipc-server=PATH` asks.
+## The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
+##   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the
+##   default) opens one only when `--input-ipc-server=PATH` asks.
 # [ipc]
 # server = "off"
 
-# Pictures from URLs (T-064): held in memory, never written to disk, view-only. max_mb is the
-#   largest picture a URL may send (1-4096); a bigger one is an error on the canvas. https checks
-#   the server against the system's certificates (SSL_CERT_FILE / SSL_CERT_DIR override them).
+## Pictures from URLs (T-064): held in memory, never written to disk, view-only. max_mb is the
+##   largest picture a URL may send (1-4096); a bigger one is an error on the canvas. https checks
+##   the server against the system's certificates (SSL_CERT_FILE / SSL_CERT_DIR override them).
 # [http]
 # max_mb = 200
 
-# Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
-#   them, then every desktop app that opens images, then the desktop's default (xdg-open). Each is
-#   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
-#   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
-#   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
-#   original instead, lists it right after the original and shows it; an annotation (satty,
-#   swappy) then never touches the original. satty saves PNG only, so its line works on PNG
-#   pictures; on a JPEG's copy satty refuses the save. Uncomment what you use:
+## Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
+##   them, then every desktop app that opens images, then the desktop's default (xdg-open). Each is
+##   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
+##   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
+##   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
+##   original instead, lists it right after the original and shows it; an annotation (satty,
+##   swappy) then never touches the original. satty saves PNG only, so its line works on PNG
+##   pictures; on a JPEG's copy satty refuses the save. Uncomment what you use:
 # [open_with]
-# satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = true }
-# swappy = { command = ["swappy", "-f", "{path}", "-o", "{path}"], copy = true }
-# gimp = { command = ["gimp", "{path}"], copy = true }
-# krita = { command = ["krita", "{path}"], copy = true }
-# inkscape = ["inkscape", "{path}"]
-# patchy = ["flatpak", "run", "<its id: flatpak list --app>", "{path}"]
+##   satty = { command = ["satty", "--filename", "{path}", "--output-filename", "{path}"], copy = true }
+##   swappy = { command = ["swappy", "-f", "{path}", "-o", "{path}"], copy = true }
+##   gimp = { command = ["gimp", "{path}"], copy = true }
+##   krita = { command = ["krita", "{path}"], copy = true }
+##   inkscape = ["inkscape", "{path}"]
+##   patchy = ["flatpak", "run", "<its id: flatpak list --app>", "{path}"]
 
-# Organize commands (v0.7): `blik rename INPUT...` names images by their capture date (EXIF
-#   DateTimeOriginal); `blik datefolders INPUT...` moves them into date folders inside the given
-#   folder (`--to ROOT` elsewhere). Both only PRINT the plan unless you add --apply; companion files
-#   travel along; nothing is ever replaced; every --apply writes an undo log and `blik undo`
-#   reverses the newest one. Patterns: %Y %m %d %H %M %S, %%, and {name} = the original name.
+## Organize commands (v0.7): `blik rename INPUT...` names images by their capture date (EXIF
+##   DateTimeOriginal); `blik datefolders INPUT...` moves them into date folders inside the given
+##   folder (`--to ROOT` elsewhere). Both only PRINT the plan unless you add --apply; companion files
+##   travel along; nothing is ever replaced; every --apply writes an undo log and `blik undo`
+##   reverses the newest one. Patterns: %Y %m %d %H %M %S, %%, and {name} = the original name.
 # [organize]
 # rename_pattern = "%Y%m%d_%H%M%S_{name}"   # 20261007_143205_P1260112.jpg
-#   %Y %m %d %H %M %S (the capture date), {name} (the original name), and (T-094) {make} {model}
-#   {lens} (EXIF Make, Model, LensModel: spaces and slashes become "-", empty when missing),
-#   {n} (a counter over the run's dated images, 001 002 ... padded to the count), {genre} (the genre
-#   plugin, [plugins] genre). E.g. "%Y%m%d_{model}_{n}" -> 20261007_DC-G9_001.jpg
+##   %Y %m %d %H %M %S (the capture date), {name} (the original name), and (T-094) {make} {model}
+##   {lens} (EXIF Make, Model, LensModel: spaces and slashes become "-", empty when missing),
+##   {n} (a counter over the run's dated images, 001 002 ... padded to the count), {genre} (the genre
+##   plugin, [plugins] genre). E.g. "%Y%m%d_{model}_{n}" -> 20261007_DC-G9_001.jpg
 # folder_pattern = "%Y/%Y-%m-%d"            # 2026/2026-10-07/
 
-# Batch commands (v0.7): `blik shrink -o DIR INPUT...` and `blik convert -o DIR --to FMT INPUT...`
-#   write NEW files into DIR (created if missing); the sources are only read, and a file already in
-#   DIR is never replaced (`name (1).jpg`). A folder given with -r keeps its subfolders under DIR.
-#   Every flag (`blik --help`) overrides the key here.
-#   shrink_size  - the long edge shrink fits into (16-65535); never enlarges
-#   jpeg_quality / webp_quality / avif_quality - 1-100;  avif_speed - 1 (slow, smallest) to 10 (fast)
-#   jobs         - images at once; 0 = up to 4 (each holds a full-size picture in memory)
-#   metadata     - "all" carries EXIF / ICC / XMP as far as the format can (the summary counts what
-#                  could not be carried); "none" writes none
+## Batch commands (v0.7): `blik shrink -o DIR INPUT...` and `blik convert -o DIR --to FMT INPUT...`
+##   write NEW files into DIR (created if missing); the sources are only read, and a file already in
+##   DIR is never replaced (`name (1).jpg`). A folder given with -r keeps its subfolders under DIR.
+##   Every flag (`blik --help`) overrides the key here.
+##   shrink_size  - the long edge shrink fits into (16-65535); never enlarges
+##   jpeg_quality / webp_quality / avif_quality - 1-100;  avif_speed - 1 (slow, smallest) to 10 (fast)
+##   jobs         - images at once; 0 = up to 4 (each holds a full-size picture in memory)
+##   metadata     - "all" carries EXIF / ICC / XMP as far as the format can (the summary counts what
+##                  could not be carried); "none" writes none
 # [batch]
 # shrink_size = 2048
 # jpeg_quality = 85
@@ -998,82 +1007,81 @@ q = "quit"
 # jobs = 0
 # metadata = "all"
 # export_dir = ""      # alt+s / alt+x write here: "" = an export/ subfolder of each image's folder,
-#                       # a relative path = under that folder, "~/..." or an absolute path = as given
+##                       # a relative path = under that folder, "~/..." or an absolute path = as given
 
-# `blik sheet` contact sheets (D-099). The --theme / --background / --ink flags override these.
-#   theme      - "dark" (a film proof sheet), "light" (230 grey, dark names), "print" (white paper,
-#                a thin grey frame round each photo)
-#   background / ink - the page and name colours over the theme's own: "R,G,B" (0-255) or "#rrggbb"
+## `blik sheet` contact sheets (D-099). The --theme / --background / --ink flags override these.
+##   theme      - "dark" (a film proof sheet), "light" (230 grey, dark names), "print" (white paper,
+##                a thin grey frame round each photo)
+##   background / ink - the page and name colours over the theme's own: "R,G,B" (0-255) or "#rrggbb"
+##   Unset, background and ink are the theme's own (dark: background = "30,30,30", ink = "200,200,200").
 # [sheet]
 # theme = "dark"
-# background = "30,30,30"
-# ink = "200,200,200"
 
-# Mouse. Never required (every action has a key), on by default:
-#   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
-#     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click
-#     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you.
-#   grid: click selects a cell, double-click opens it in the viewer, right-click toggles its mark.
+## Mouse. Never required (every action has a key), on by default:
+##   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
+##     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click
+##     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you.
+##   grid: click selects a cell, double-click opens it in the viewer, right-click toggles its mark.
 # [mouse]
 # click_navigates = true
 
-# Performance / advanced tunables. The defaults apply with this section absent - only change these if you
-# know why; blik runs identically with no config file.
-#
-# thumb_workers: how many images the GRID decodes at once (its thumbnail worker-pool width) - the main
-#   memory-vs-speed knob. Each worker decodes a FULL-size image to pixels before shrinking it to a
-#   thumbnail, so while you scroll, a folder of very large images (e.g. 4K AI renders) holds roughly
-#   `thumb_workers x full-image-size` of transient RAM. The decoded THUMBNAILS themselves are separately
-#   capped (a fixed memory budget), so it is this decode width, not the folder size, that sets peak memory.
-#   Default 6 keeps peak memory modest while still filling the grid quickly. Raise it (up to 64) on a
-#   big-RAM machine for faster thumbnails; lower it (down to 1) on a small or slow machine. Out-of-range or
-#   non-integer values warn and fall back to 6. Measure the effect with
-#   `blik --selftest-thumbs <dir>` - a read-only, no-window benchmark that prints decode throughput and
-#   peak RSS for the currently configured width.
-# cache_mb: the VIEWER's decoded-pixel budget in MiB (default 256). blik decodes the images around the one
-#   on screen ahead of you so next/previous is instant; this is how much memory those decoded images may
-#   take, and blik derives how many neighbours it reads ahead from it (a 16 MP photo is 63 MiB decoded at
-#   full size, a screenshot a few MiB - so the read-ahead is wider on small images). Raise it on a big-RAM
-#   machine for a deeper read-ahead on large photos; lower it (down to 32) on a small one. Out-of-range or
-#   non-integer values warn and fall back to 256. `blik --selftest <folder>` prints the radius it derives.
-#   Measured (2026-09-01, 16 MP JPEG folder on a 3440x1440 output): 256 = about 250 MB resident, flat
-#   while you navigate, with 8 neighbours a side cached at screen size; 32 = about 190 MB with one
-#   neighbour a side. Caveats of a low budget: read-ahead narrows (riffling big photos waits on decode
-#   more often), and zooming past fit re-decodes the full image more often because fewer full-size
-#   frames stay cached. About 155 MB of the resident total is the GPU toolkit itself (Mesa driver
-#   libraries, wgpu) and no setting removes it; 32 is the floor because one 4K frame must still fit.
-# decode_max_mb: the largest picture blik decodes, as MiB of decoded pixels (default 2048, 256 ..
-#   65536). A picture takes width x height x 4 bytes once decoded: a 24 MP photo 92 MiB, a 216 MP
-#   scan (12000 x 18000) 824 MiB, and while a PNG decodes its own pixels sit beside that copy, about
-#   1.5 GB at the peak. A picture over the limit shows "W x H needs N MB decoded, over the M MB limit"
-#   instead of filling the memory. The first start writes this machine's own value here, a quarter of
-#   its RAM counted in whole GiB (8 GB -> 2048, 32 GB -> 8192), as an active line under [perf];
-#   change it freely. The grid's thumbnails decode up to thumb_workers pictures at once, each under
-#   this limit. Out-of-range or non-integer values warn and fall back to 2048.
-# gpu: false draws blik on the CPU (Mesa's lavapipe, package vulkan-swrast) and takes no graphics-card
-#   memory - for a machine whose VRAM is kept for something else (local LLMs). Same UI; measured
-#   (2026-10-08, spike S10, 32 threads): next image 42 ms vs 37 on the GPU, idle 0 %, but each zoom step
-#   costs about 0.8 s of CPU time and RSS grows by about 170 MB. `blik --no-gpu` does it for one run.
-# renderer: how blik draws on the graphics card (ignored when gpu = false). The difference is small
-#   either way; measured on an RX 9070 at 3440x1440 (2026-10-08, journal 0093):
-#   "vulkan" (the default of a build without videos): Vulkan, the graphics memory reserved in small
-#     blocks - 121 MB of VRAM, the least.
-#   "vulkan-performance": Vulkan with big blocks (wgpu's own default, blik 0.6.23 and older) - 285 MB.
-#     Fewer, larger allocations; a case that needs more VRAM at once may run smoother with it.
-#   "gl": OpenGL - 179 MB, and the window opens about 85 ms sooner (169 vs 255 ms to the picture).
-#   Next image and zoom take the same time with all three.
-#   "glow" (the default of a build with videos): eframe's own OpenGL renderer, the only one videos play
-#     through. Against "vulkan" (2026-10-16, journal 0170): the picture opens about 20 % sooner; next
-#     image and zoom about the same; VRAM 16 % more on camera photos, 38 % less on mixed sizes.
-#   Unset, blik uses the build's default; a wrong value warns and uses the build's default.
-# thumb_cache: true keeps the grid's thumbnails on disk, in the freedesktop shared cache
-#   (~/.cache/thumbnails/large, the one file managers use - blik reads theirs too), so a folder seen
-#   once shows its thumbnails without reading the photos again. Off by default: on a local disk the
-#   grid already keeps up with a fast scroll (10-40 ms a thumbnail against 0.5 ms from the cache), so
-#   there the cache mostly costs disk space. It pays on a slow folder: on an sshfs folder (2026-10-08,
-#   journal 0094) reading the photo was 84 % of each thumbnail's time. Each thumbnail is about 90 KB
-#   on disk (a 256 px PNG: 17,000 photos take about 1.5 GB). Whatever this says, blik removes a
-#   file's cached thumbnail when it trashes, deletes, moves, renames or edits that file.
+## Performance / advanced tunables. The defaults apply with this section absent - only change these if you
+## know why; blik runs identically with no config file.
+##
+## thumb_workers: how many images the GRID decodes at once (its thumbnail worker-pool width) - the main
+##   memory-vs-speed knob. Each worker decodes a FULL-size image to pixels before shrinking it to a
+##   thumbnail, so while you scroll, a folder of very large images (e.g. 4K AI renders) holds roughly
+##   `thumb_workers x full-image-size` of transient RAM. The decoded THUMBNAILS themselves are separately
+##   capped (a fixed memory budget), so it is this decode width, not the folder size, that sets peak memory.
+##   Default 6 keeps peak memory modest while still filling the grid quickly. Raise it (up to 64) on a
+##   big-RAM machine for faster thumbnails; lower it (down to 1) on a small or slow machine. Out-of-range or
+##   non-integer values warn and fall back to 6. Measure the effect with
+##   `blik --selftest-thumbs <dir>` - a read-only, no-window benchmark that prints decode throughput and
+##   peak RSS for the currently configured width.
+## cache_mb: the VIEWER's decoded-pixel budget in MiB (default 256). blik decodes the images around the one
+##   on screen ahead of you so next/previous is instant; this is how much memory those decoded images may
+##   take, and blik derives how many neighbours it reads ahead from it (a 16 MP photo is 63 MiB decoded at
+##   full size, a screenshot a few MiB - so the read-ahead is wider on small images). Raise it on a big-RAM
+##   machine for a deeper read-ahead on large photos; lower it (down to 32) on a small one. Out-of-range or
+##   non-integer values warn and fall back to 256. `blik --selftest <folder>` prints the radius it derives.
+##   Measured (2026-09-01, 16 MP JPEG folder on a 3440x1440 output): 256 = about 250 MB resident, flat
+##   while you navigate, with 8 neighbours a side cached at screen size; 32 = about 190 MB with one
+##   neighbour a side. Caveats of a low budget: read-ahead narrows (riffling big photos waits on decode
+##   more often), and zooming past fit re-decodes the full image more often because fewer full-size
+##   frames stay cached. About 155 MB of the resident total is the GPU toolkit itself (Mesa driver
+##   libraries, wgpu) and no setting removes it; 32 is the floor because one 4K frame must still fit.
+## decode_max_mb: the largest picture blik decodes, as MiB of decoded pixels (default 2048, 256 ..
+##   65536). A picture takes width x height x 4 bytes once decoded: a 24 MP photo 92 MiB, a 216 MP
+##   scan (12000 x 18000) 824 MiB, and while a PNG decodes its own pixels sit beside that copy, about
+##   1.5 GB at the peak. A picture over the limit shows "W x H needs N MB decoded, over the M MB limit"
+##   instead of filling the memory. The first start writes this machine's own value here, a quarter of
+##   its RAM counted in whole GiB (8 GB -> 2048, 32 GB -> 8192), as an active line under [perf];
+##   change it freely. The grid's thumbnails decode up to thumb_workers pictures at once, each under
+##   this limit. Out-of-range or non-integer values warn and fall back to 2048.
+## gpu: false draws blik on the CPU (Mesa's lavapipe, package vulkan-swrast) and takes no graphics-card
+##   memory - for a machine whose VRAM is kept for something else (local LLMs). Same UI; measured
+##   (2026-10-08, spike S10, 32 threads): next image 42 ms vs 37 on the GPU, idle 0 %, but each zoom step
+##   costs about 0.8 s of CPU time and RSS grows by about 170 MB. `blik --no-gpu` does it for one run.
+## renderer: how blik draws on the graphics card (ignored when gpu = false). The difference is small
+##   either way; measured on an RX 9070 at 3440x1440 (2026-10-08, journal 0093):
+##   "vulkan" (the default of a build without videos): Vulkan, the graphics memory reserved in small
+##     blocks - 121 MB of VRAM, the least.
+##   "vulkan-performance": Vulkan with big blocks (wgpu's own default, blik 0.6.23 and older) - 285 MB.
+##     Fewer, larger allocations; a case that needs more VRAM at once may run smoother with it.
+##   "gl": OpenGL - 179 MB, and the window opens about 85 ms sooner (169 vs 255 ms to the picture).
+##   Next image and zoom take the same time with all three.
+##   "glow" (the default of a build with videos): eframe's own OpenGL renderer, the only one videos play
+##     through. Against "vulkan" (2026-10-16, journal 0170): the picture opens about 20 % sooner; next
+##     image and zoom about the same; VRAM 16 % more on camera photos, 38 % less on mixed sizes.
+##   Unset, blik uses the build's default; a wrong value warns and uses the build's default.
+## thumb_cache: true keeps the grid's thumbnails on disk, in the freedesktop shared cache
+##   (~/.cache/thumbnails/large, the one file managers use - blik reads theirs too), so a folder seen
+##   once shows its thumbnails without reading the photos again. Off by default: on a local disk the
+##   grid already keeps up with a fast scroll (10-40 ms a thumbnail against 0.5 ms from the cache), so
+##   there the cache mostly costs disk space. It pays on a slow folder: on an sshfs folder (2026-10-08,
+##   journal 0094) reading the photo was 84 % of each thumbnail's time. Each thumbnail is about 90 KB
+##   on disk (a 256 px PNG: 17,000 photos take about 1.5 GB). Whatever this says, blik removes a
+##   file's cached thumbnail when it trashes, deletes, moves, renames or edits that file.
 # [perf]
 # thumb_workers = 6
 # cache_mb = 256
@@ -1082,18 +1090,18 @@ q = "quit"
 # renderer = "glow"
 # thumb_cache = false
 
-# Advanced (H-63): limits that keep a slip from becoming a long wait.
-#   open_folder_limit: File > Open folder... (ctrl+shift+o) first counts the pictures it would load
-#     (with subfolders unless `[view] open_folder_recursive = false`) and refuses a folder that holds
-#     more than this, with a line saying why; the list you had stays. It stops counting at the first
-#     picture past the limit, so a refusal is quick. A pick of your home folder or a whole disk can
-#     hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
-#     shift+Enter are never limited: there you asked for that folder by name.
-#   jpeg_scaled_first_paint: a JPEG at least twice the size of the window is first shown from a
-#     smaller decode that still fills the window (fast, small in memory), and zooming in brings the
-#     full picture a moment later (D-162). false decodes every JPEG in full at once: sharp at any
-#     zoom from the start, slower to open and riffle big pictures. The collage always uses the
-#     smaller decode.
+## Advanced (H-63): limits that keep a slip from becoming a long wait.
+##   open_folder_limit: File > Open folder... (ctrl+shift+o) first counts the pictures it would load
+##     (with subfolders unless `[view] open_folder_recursive = false`) and refuses a folder that holds
+##     more than this, with a line saying why; the list you had stays. It stops counting at the first
+##     picture past the limit, so a refusal is quick. A pick of your home folder or a whole disk can
+##     hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
+##     shift+Enter are never limited: there you asked for that folder by name.
+##   jpeg_scaled_first_paint: a JPEG at least twice the size of the window is first shown from a
+##     smaller decode that still fills the window (fast, small in memory), and zooming in brings the
+##     full picture a moment later (D-162). false decodes every JPEG in full at once: sharp at any
+##     zoom from the start, slower to open and riffle big pictures. The collage always uses the
+##     smaller decode.
 # [advanced]
 # open_folder_limit = 20000
 # jpeg_scaled_first_paint = true

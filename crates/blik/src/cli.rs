@@ -318,6 +318,9 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
     }
+    if let Some(code) = crate::config_stop::refused(&loaded) {
+        return code;
+    }
     layout.theme = loaded.sheet.resolve(theme.as_deref(), background, ink);
     let video_failed = if videos.is_empty() {
         0
@@ -494,6 +497,9 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
+    }
+    if crate::config_stop::refused(&loaded).is_some() {
+        std::process::exit(crate::config_stop::EXIT);
     }
     let cfg = loaded.batch;
     let mut out: Option<PathBuf> = None;
@@ -703,6 +709,9 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
+    }
+    if let Some(code) = crate::config_stop::refused(&loaded) {
+        return code;
     }
     let kind = match sub {
         "rename" => organize::Kind::Rename {

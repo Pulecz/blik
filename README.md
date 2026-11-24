@@ -205,7 +205,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
 - `blik init` writes a complete, commented default config to
   `$BLIK_CONFIG_HOME/config.toml`, else `$XDG_CONFIG_HOME/blik/config.toml`, else
   `~/.config/blik/config.toml`. Editing it is optional - blik runs on the built-in defaults
-  with no config file; a misspelled key or table warns on stderr. When a package upgrade
+  with no config file. In the file `##` explains and `# ` is a setting at its default:
+  delete those two characters to turn one on. blik reads it strictly: a misspelled key or
+  table, a value of the wrong kind or a key written twice stops the start with the file, the
+  line and the key (on stderr, and in a small window of its own when blik starts as a
+  window); a key an older blik read only warns. When a package upgrade
   changes the shipped defaults, blik writes `config.toml.new` beside your file (never
   touching it; it remembers the shipped version in
   `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash. State files blik writes

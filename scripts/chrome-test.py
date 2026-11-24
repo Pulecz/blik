@@ -37,7 +37,9 @@ B-85), the worker's match and the window thread's longest palette frame; the sta
 three generated JPEGs with set EXIF and a PNG: `stats report` + Enter shows `blik stats`'s exact lines
 for the list, then for two marked, the box the same size from its first frame, Esc closes it; colour
 management for the session (T-340): a Display P3 card's colour on screen managed, plain after
-`colour management` + Enter, managed again after a second; the list follows its folder (T-326): a
+`colour management` + Enter, managed again after a second; a config with errors (T-355) stops the
+start in a window of its own, stderr naming the file, the line and the key, q exits 2, and the template
+with every setting on starts clean; the list follows its folder (T-326): a
 picture copied in joins the grid within a second and a deleted one leaves, the shown picture kept,
 `[files] watch = false` starts no watch, and a folder on an sshfs mount made here (sshfs -o passive
 over a local sftp-server, no network) is named not watched. Prints PASS / FAIL per check and exits
@@ -1122,6 +1124,36 @@ def run(rig, kb):
               bool(got) and got[0] == "2" and lines == want, f"{lines} vs {want}")
         key("Escape", lambda: blik_focused(drv))
         wait_for(lambda: "blik: stats closed" in b.out[n1:], 5)
+        stop(b, started)
+
+        # ---- T-355 (D-340): a config with errors stops the start, in a window of its own too ----
+        cenv = rig.env_for("blik-config", fresh=True)
+        bad = config("refused", '[view]\nsortt = "size"\nrecursive = "yes"\n')
+        b = start(cenv, "--config", bad, str(pics))
+        shown = wait_for(lambda: "blik: config refused, 2 error(s) shown" in b.out)
+        check("a config with an unknown key and a wrong kind stops the start: its window opens, no picture",
+              shown and not any(line.startswith("blik: showing ") for line in b.out), str(b.out[-3:]))
+        want = [f"blik: config: {bad}:2: [view] sortt is not a blik setting",
+                f"blik: config: {bad}:3: [view] recursive must be true or false, not a string"]
+        check("stderr names the file, the line and the key of each", all(w in b.err for w in want),
+              str(b.err[-4:]))
+        wait_for(lambda: blik_focused(drv))
+        key("q", lambda: blik_focused(drv))
+        try:
+            code = b.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            code = None
+        check("q closes the window and blik exits 2", code == 2, f"exit {code}")
+        stop(b, started)
+        # the template with every setting on (each `# ` taken off, `##` prose dropped) starts clean
+        tmpl = (ROOT / "crates" / "blik-core" / "default-config.toml").read_text().split("\n")
+        on = "\n".join(line[2:] if line.startswith("# ") else ("" if line.startswith("#") else line)
+                       for line in tmpl)
+        b = start(cenv, "--config", config("all-on", on), str(pics))
+        got = wait_for(lambda: chrome_line(b) and any(line.startswith("blik: showing ") for line in b.out))
+        check("the template with every setting on starts and shows a picture, no config line on stderr",
+              bool(got) and not any(line.startswith("blik: config") for line in b.err),
+              str([line for line in b.err if "config" in line][:3]))
         stop(b, started)
 
         # ---- T-326 (D-349): the list follows its folder ----
