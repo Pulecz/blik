@@ -7281,6 +7281,38 @@ def clipback_part(rig, kb):
               f"ring {round(mb * 1000) if mb else None} ms (median); {len(stopped)} count stops", flush=True)
     finally:
         b.stop()
+    # T-372 (D-364): a count stopped while playing is anchored again by the next op's exact seek, so the steps
+    # after a pause are kept. Played at 4x under framedrop=vo the cores drop frames (96 frames a second against
+    # the rig's refresh), which stops the counts: the precondition, checked on its own. On 0.6.123 the pause
+    # left them stopped and no step after it was kept.
+    cfg_vo = str(config("clipback-vo", f'\n[video]\nat_end = "stay"\nclip_framedrop = "vo"\n'
+                                       f'clip_back_frames_mib = {budget_mib}\n'))
+    b = Proc([str(BLIK), "--verbose", "--config", cfg_vo, "--clip-screens", str(screens),
+              f"--input-ipc-server={folder / 'clipback-vo.sock'}"], env)
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 2 and len(tile_rects(b)[2]) == 2, 20)
+        op_done(b, 0, "show", 20)
+        for _ in range(2):
+            n0, _ = tap(b, "shift+bracketright")
+            wait_for(lambda n0=n0: any(x.startswith("blik: clip transport speed") for x in b.out[n0:]), 3)
+        fast = b.lines("blik: clip transport speed")[-1:]
+        n_play, _ = tap(b, "space")
+        op_done(b, n_play, "play")
+        wait_for(lambda: all(v is not None and v >= 96 for v in bands(b)), 5)
+        n0, _ = tap(b, "space")
+        p3 = op_done(b, n0, "pause")
+        stops = [x for x in b.out[n_play:n0] if " frame count stopped " in x]
+        check("clipback: playing at 4x under framedrop=vo stops a tile's frame count (the case below needs one)",
+              fast == ["blik: clip transport speed 4.000"] and len(stops) >= 1, (fast, stops[-2:], p3))
+        if p3 and stops:
+            at = p3[1]
+            _, miss_f = steps(b, "period", range(at + 1, at + 4), False)
+            _, miss_r = steps(b, "comma", range(at + 2, at, -1), True)
+            check("clipback: after a count stopped while playing, the pause anchors it again: 3 . kept, 2 , back "
+                  "from the ring on both tiles, every band right (D-364)", miss_f is None and miss_r is None,
+                  (miss_f, miss_r, at, [x for x in b.out[n0:] if " frame count stopped " in x][-2:]))
+    finally:
+        b.stop()
 
 
 def clipzoom_part(rig, kb, ptr):
@@ -8076,7 +8108,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
-                "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
+                "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
