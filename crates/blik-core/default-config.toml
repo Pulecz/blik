@@ -593,6 +593,10 @@ q = "quit"
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
 #                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
 #                             # and CMYK show as decoded with a note; false = every picture as decoded
+# remember = "off"            # T-333: "session" = coming back to a picture gives back its zoom, pan, scale
+#                             # mode and view rotation (memory only, until blik quits; a file changed on disk
+#                             # starts fitted); "off" = every picture opens fitted. Comparing and tall strips
+#                             # keep their own view either way
 
 # Collage (`w`, T-065): `count` pictures on a page (1 .. 24; + / - change it), `layouts` the order `v`
 #   cycles them in: "justified" (rows of equal height), "grid" (equal cells), "masonry" (equal-width

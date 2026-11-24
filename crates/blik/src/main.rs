@@ -483,6 +483,14 @@ struct App {
     strip_detect: bool,
     /// Set by a picture change: the next frame that knows the picture's size puts a strip at its top.
     strip_pending: bool,
+    /// The shown picture opened as a strip (T-085): its view is the strip's own, never kept (T-333).
+    strip_shown: bool,
+    /// T-333 (D-341 R3): each picture's view for the session, with `[view] remember = "session"`.
+    view_memory: Option<blik_core::view::ViewMemory>,
+    /// The file the viewer's view belongs to now, kept under it when the viewer leaves (T-333).
+    view_of: Option<PathBuf>,
+    /// `--verbose`: the picture's drawn centre, half size and quarters last said (T-333's check).
+    drawn_said: Option<[i32; 5]>,
     /// The viewer's last picture area (points), for the strip math between frames.
     view_area: (f32, f32),
     /// `[plugins] wasm` and `histogram` (T-090, T-098): the RGB histogram in the `i` overlay.
@@ -1254,6 +1262,7 @@ impl App {
         let show_lut = loaded.plugins_wasm && loaded.plugins_lut;
         let show_peaking = loaded.plugins_wasm && loaded.plugins_peaking;
         let strip_detect = loaded.view_strip_detect;
+        let view_remember = loaded.view_remember;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
@@ -1376,6 +1385,10 @@ impl App {
             show_histogram,
             strip_detect,
             strip_pending: true,
+            strip_shown: false,
+            view_memory: view_remember.then(blik_core::view::ViewMemory::default),
+            view_of: None,
+            drawn_said: None,
             view_area: (0.0, 0.0),
             #[cfg(feature = "wasm")]
             plugin_rt: None,
@@ -2757,9 +2770,12 @@ impl App {
     fn on_current_changed(&mut self) {
         // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
         if self.compare.is_none() {
+            self.keep_view();
             self.view.reset();
+            self.recall_view();
         }
         self.strip_pending = true;
+        self.strip_shown = false;
         self.anim_base = Instant::now();
         self.anim_offset_ms = 0;
         self.playing = !self.paused;
@@ -2767,6 +2783,52 @@ impl App {
         // image-display-duration counts per picture; a controller moves the cursor too).
         self.slide_timer.restart(Instant::now());
         self.refocus();
+    }
+
+    /// T-333 (D-341 R3): the view of the picture the viewer leaves, kept under its file. A strip's
+    /// view is its own (T-085), so a strip keeps nothing.
+    fn keep_view(&mut self) {
+        let Some(path) = self.view_of.take() else {
+            return;
+        };
+        let Some(mem) = self.view_memory.as_mut() else {
+            return;
+        };
+        let view = if self.strip_shown {
+            ViewState::default()
+        } else {
+            self.view
+        };
+        mem.keep(&path, blik_core::sharpness::Stamp::of(&path), view);
+    }
+
+    /// T-333: the view kept for the picture now shown, when its file is the same as then.
+    fn recall_view(&mut self) {
+        let Some(mem) = self.view_memory.as_mut() else {
+            return;
+        };
+        let Some(path) = self
+            .playlist
+            .current()
+            .and_then(|it| it.source.path())
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        if let Some(v) = mem.recall(&path, blik_core::sharpness::Stamp::of(&path)) {
+            self.view = v;
+            if self.verbose {
+                println!(
+                    "blik: view recalled zoom {:.3} pan {:.0},{:.0} quarters {} ({} kept)",
+                    v.zoom,
+                    v.pan.0,
+                    v.pan.1,
+                    v.rotation_quarters,
+                    mem.len()
+                );
+            }
+        }
+        self.view_of = Some(path);
     }
 
     /// The current item when it is a comic book in a folder's list and the plain viewer or grid shows it
@@ -7040,6 +7102,7 @@ impl App {
         {
             self.strip_pending = false;
             if self.strip_limit().is_some() {
+                self.strip_shown = true;
                 self.view.set_mode(ScaleMode::Width);
                 if let Some(limit) = self.strip_limit() {
                     self.view.strip_end(true, limit);
@@ -7355,6 +7418,32 @@ impl App {
             let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);
             let center = view_rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
+            // T-333: the first picture of a start reaches no `on_current_changed`; its view
+            // belongs to it from its first frame
+            if self.view_of.is_none() && self.view_memory.is_some() {
+                self.view_of = self
+                    .playlist
+                    .current()
+                    .and_then(|it| it.source.path())
+                    .map(Path::to_path_buf);
+            }
+            if self.verbose {
+                // where the picture is drawn, said when it changes (T-333's headless check)
+                let now = [
+                    center.x.round() as i32,
+                    center.y.round() as i32,
+                    half.x.round() as i32,
+                    half.y.round() as i32,
+                    self.view.rotation_quarters as i32,
+                ];
+                if self.drawn_said != Some(now) {
+                    self.drawn_said = Some(now);
+                    println!(
+                        "blik: picture drawn centre {},{} half {}x{} quarters {}",
+                        now[0], now[1], now[2], now[3], now[4]
+                    );
+                }
+            }
             // T-013: the filter the next upload uses (a change re-uploads from the cached frame).
             let want = self.filter.nearest_at(scale * ppp);
             if want != self.want_nearest {

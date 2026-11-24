@@ -611,6 +611,9 @@ pub struct LoadedConfig {
     /// `[view] strip_detect` (T-085, D-156, D-177, default true): a tall strip (`view::is_strip`) opens
     /// fitted to the width at its top and scrolls; false = every picture opens as today.
     pub view_strip_detect: bool,
+    /// `[view] remember` (default "off"; T-333, D-341 R3): "session" keeps each picture's zoom, pan,
+    /// scale mode and view rotation for the session and gives them back on return.
+    pub view_remember: bool,
     /// `[view] colour_management` (T-052, D-285, default true): a picture whose embedded profile is not
     /// sRGB is shown converted to sRGB, in the viewer and the grid; false shows every picture as decoded.
     pub view_colour_management: bool,
@@ -804,6 +807,7 @@ impl LoadedConfig {
             open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             view_strip_detect: true,
+            view_remember: false,
             view_colour_management: true,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
@@ -1014,6 +1018,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "fullscreen_fit",
             "strip_detect",
             "colour_management",
+            "remember",
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
@@ -1217,6 +1222,15 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         cfg.open_with = crate::open_with::parse_config(v, label, w);
     }
     cfg.view_strip_detect = section_bool(&table, "view", "strip_detect", true, label, w);
+    cfg.view_remember = section_choice(
+        &table,
+        "view",
+        "remember",
+        &["off", "session"],
+        "off",
+        label,
+        w,
+    ) == "session";
     cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;

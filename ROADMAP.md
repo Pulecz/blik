@@ -283,7 +283,8 @@ the live filter is done (T-200), EXIF-date folders are
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5
 SQLite); flag- buckets; mark range/invert (done 2026-11-24, T-329); ratings (0-5, separate
 from marks); per-image
-view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command palette; Tier-1
+view state (O-5; for one session `[view] remember`, T-333, 2026-11-24); info-overlay
+`{token}` templates; the ':' + Ctrl+P command palette; Tier-1
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by

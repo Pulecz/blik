@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0378 | 2026-11-24 | Each picture's zoom, pan and view rotation kept for the session, `[view] remember = "session"` (T-333) | (this) | D-341 |
 | 0377 | 2026-11-24 | The rating threshold (alt+f, rated 1+ .. 5+) and the stars on grid cells (`[grid] stars`) (T-330) | (this) | D-341 |
 | 0376 | 2026-11-24 | A range of marks (alt+shift+m, shift+click in the grid) and the marks inverted (ctrl+shift+m) (T-329) | (this) | D-341 |
 | 0375 | 2026-11-24 | shift+o sorts by capture time: EXIF, else the file's time, its own pass, no plugin needed (T-327, B-83) | (this) | D-341 |

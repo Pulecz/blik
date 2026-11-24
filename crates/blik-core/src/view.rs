@@ -134,7 +134,7 @@ pub fn tiles_near(tiles: &[TileRows], top: f32, bottom: f32) -> Option<(usize, u
 /// `zoom` multiplies the mode's base scale (1.0 = exactly the mode); `pan` is the pixel offset of the image
 /// center from the viewport center; `rotation_quarters` is 0..3 clockwise 90-degree steps applied ON TOP of
 /// the image's baked-in EXIF orientation.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewState {
     pub mode: ScaleMode,
     pub zoom: f32,
@@ -239,9 +239,118 @@ impl ViewState {
     }
 }
 
+/// T-333 (D-341 R3, `[view] remember = "session"`): each picture's zoom, pan, scale mode and view
+/// rotation, kept for the session when the viewer leaves it and given back when it returns. Memory
+/// only (no per-picture store, O-5). A picture whose file changed meanwhile (its size or mtime,
+/// `sharpness::Stamp`) gets no old view back, and its entry goes.
+#[derive(Debug, Default)]
+pub struct ViewMemory {
+    kept: std::collections::HashMap<std::path::PathBuf, (crate::sharpness::Stamp, ViewState)>,
+}
+
+impl ViewMemory {
+    /// The viewer leaves `path` showing `view`. A view at its default, or a file that cannot be
+    /// read (`stamp` None: moved, trashed), keeps nothing, and any earlier entry goes.
+    pub fn keep(
+        &mut self,
+        path: &std::path::Path,
+        stamp: Option<crate::sharpness::Stamp>,
+        view: ViewState,
+    ) {
+        match stamp {
+            Some(stamp) if view != ViewState::default() => {
+                self.kept.insert(path.to_path_buf(), (stamp, view));
+            }
+            _ => {
+                self.kept.remove(path);
+            }
+        }
+    }
+
+    /// The view kept for `path` when its file is the same as then (`stamp`); an entry whose file
+    /// changed goes.
+    pub fn recall(
+        &mut self,
+        path: &std::path::Path,
+        stamp: Option<crate::sharpness::Stamp>,
+    ) -> Option<ViewState> {
+        let (then, view) = *self.kept.get(path)?;
+        if stamp == Some(then) {
+            Some(view)
+        } else {
+            self.kept.remove(path);
+            None
+        }
+    }
+
+    /// How many pictures have a kept view.
+    pub fn len(&self) -> usize {
+        self.kept.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.kept.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn turned_and_zoomed() -> ViewState {
+        let mut v = ViewState::default();
+        v.zoom_by(2.0);
+        v.pan_by(30.0, -12.0);
+        v.rotation_quarters = 1;
+        v
+    }
+
+    #[test]
+    fn memory_gives_a_kept_view_back_for_the_same_file() {
+        let d = std::env::temp_dir().join(format!("blik-viewmem-{}", std::process::id()));
+        crate::testutil::remove_tree(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("a.png"), d.join("b.png"));
+        std::fs::write(&a, b"one").unwrap();
+        std::fs::write(&b, b"two").unwrap();
+        let stamp = |p: &std::path::Path| crate::sharpness::Stamp::of(p);
+        let mut mem = ViewMemory::default();
+        let v = turned_and_zoomed();
+        mem.keep(&a, stamp(&a), v);
+        // b left at the default view keeps nothing
+        mem.keep(&b, stamp(&b), ViewState::default());
+        assert_eq!(mem.len(), 1);
+        assert_eq!(mem.recall(&a, stamp(&a)), Some(v));
+        assert_eq!(mem.recall(&b, stamp(&b)), None);
+        // given back again on the next return: a recall does not use it up
+        assert_eq!(mem.recall(&a, stamp(&a)), Some(v));
+        // back at fit (Command::Fit) and left again: the entry goes
+        mem.keep(&a, stamp(&a), ViewState::default());
+        assert!(mem.is_empty());
+        crate::testutil::remove_tree(&d);
+    }
+
+    #[test]
+    fn memory_drops_a_view_whose_file_changed_or_went() {
+        let d = std::env::temp_dir().join(format!("blik-viewmem2-{}", std::process::id()));
+        crate::testutil::remove_tree(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let a = d.join("a.png");
+        std::fs::write(&a, b"one").unwrap();
+        let stamp = |p: &std::path::Path| crate::sharpness::Stamp::of(p);
+        let mut mem = ViewMemory::default();
+        mem.keep(&a, stamp(&a), turned_and_zoomed());
+        // rewritten (alt+r on disk, another tool): a new size, so a new stamp
+        std::fs::write(&a, b"one, turned").unwrap();
+        assert_eq!(mem.recall(&a, stamp(&a)), None);
+        assert!(mem.is_empty(), "the stale entry went");
+        // a file moved away while shown keeps nothing
+        mem.keep(&a, stamp(&a), turned_and_zoomed());
+        std::fs::remove_file(&a).unwrap();
+        mem.keep(&a, stamp(&a), turned_and_zoomed());
+        assert!(mem.is_empty());
+        crate::testutil::remove_tree(&d);
+    }
 
     #[test]
     fn strip_tiles_cut_rows_overlap_and_a_short_last_tile() {

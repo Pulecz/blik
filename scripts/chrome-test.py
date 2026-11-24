@@ -20,7 +20,9 @@ minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/b
 `none` skips it); `?` in one grid (T-305); the grid's cells on 1000 files (T-307): + / = / - and
 ctrl+wheel step them, no thumbnail decoded again inside a tier, each step drawn within
 STEP_MS_BUDGET, the cell under the pointer kept under it; marks (T-329): alt+shift+m a range either
-way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target and read on disk. Prints PASS
+way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target and read on disk; the
+view per picture (T-333): `[view] remember = "session"` draws a zoomed picture at its zoom again after
+next and back, off by default, a file rewritten meanwhile fitted. Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -595,6 +597,65 @@ def run(rig, kb):
         stop(b, started)
         for d in (marks, target):
             rig.scratch_rmtree(d)
+
+        # ---- T-333 (D-341 R3): `[view] remember = "session"`: zoom picture 1, next, back, the zoom is back
+        # where it is drawn; off by default; a file rewritten meanwhile opens fitted ----
+        views = SCRATCH / "rig" / "views"
+        if views.exists():
+            rig.scratch_rmtree(views)
+        make_pictures(views)
+        drawn_re = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
+
+        def drawn(since=0):
+            got = [m.groups() for line in b.out[since:] if (m := drawn_re.match(line))]
+            return got[-1] if got else None
+
+        def shown_at(pos):
+            """the socket moves to `pos`; True once blik showed it and stopped drawing (its last frame on
+            screen)"""
+            n0 = len(b.out)
+            ipc_cmd(ipc, "set_property", "playlist-pos", pos)
+            return (wait_for(lambda: ipc.get("playlist-pos") == pos)
+                    and wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out[n0:]), 10)
+                    and suite_waits.drawing_stopped(b, 0.3, 5))
+
+        for name, remember in (("remember", True), ("default", False)):
+            sock = rt / f"chrome-views-{name}.sock"
+            text = '[ui]\nchrome = "minimal"\n' + ('[view]\nremember = "session"\n' if remember else "")
+            b = start(env, f"--input-ipc-server={sock}", "--config", config(f"views-{name}", text), str(views))
+            ipc = Ipc(sock)
+            wait_for(lambda: any(line.startswith("blik: showing ") for line in b.out), 15)
+            suite_waits.drawing_stopped(b, 0.3, 5)
+            wait_for(focus)
+            fit = drawn()
+            n0 = len(b.out)
+            key("equal", focus)
+            key("equal", focus)
+            zoomed = wait_for(lambda: (d := drawn(n0)) and int(d[2]) > int(fit[2]) * 1.15 and d, 5)
+            ok = bool(fit and zoomed) and shown_at(1) and shown_at(0)
+            back = drawn()
+            recalled = any(line.startswith("blik: view recalled zoom 1.210") for line in b.out)
+            if remember:
+                check(f"remember = session: picture 1 zoomed {zoomed}, next and back, drawn at its zoom again ({back})",
+                      ok and back == zoomed and recalled, f"fit {fit} zoomed {zoomed} back {back} {b.out[-3:]}")
+                # picture 1 zoomed again, its file rewritten while picture 2 shows: back at fit
+                n1 = len(b.out)
+                key("equal", focus)
+                wait_for(lambda: (d := drawn(n1)) and d != back, 5)
+                ok = shown_at(1)
+                from PIL import Image  # noqa: PLC0415 (only the test needs it)
+                Image.new("RGB", (600, 400), (10, 10, 10)).save(views / "1.png")
+                n2 = len(b.out)
+                ok = ok and shown_at(0)
+                again = drawn()
+                check(f"a picture rewritten meanwhile opens fitted ({again} against {fit})",
+                      ok and again == fit and not any(line.startswith("blik: view recalled") for line in b.out[n2:]),
+                      f"{again} {fit} {b.out[-3:]}")
+            else:
+                check(f"remember off (the default): back at picture 1 it is fitted ({back})",
+                      ok and back == fit and not recalled, f"fit {fit} zoomed {zoomed} back {back}")
+            stop(b, started)
+        rig.scratch_rmtree(views)
 
         # ---- D-318 (T-245): a picture at 100 % shows its own pixels, byte for byte ----
         exact = SCRATCH / "rig" / "exact"

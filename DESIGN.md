@@ -335,6 +335,13 @@ Viewer
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit +
   zoom + pan on a once-uploaded texture); ZOOM-TO-CURSOR added v0.4 (scroll-zoom holds the
   pixel under the mouse via `ViewState::zoom_at`; journal 0020)
+- The view per picture for a session (T-333, D-341 R3, journal 0378): BUILT 2026-11-24,
+  off by default; `[view] remember = "session"` keeps each picture's zoom, pan, scale mode
+  and view rotation when the viewer leaves it (`view::ViewMemory`, memory only) and gives
+  them back on return. A file whose size or mtime changed meanwhile (an edit, alt+r on disk)
+  opens fitted and its entry goes; a view left at fit keeps nothing. Comparing keeps its own
+  view across pictures (D-136) and a tall strip opens at its top (D-177), so neither is kept.
+  The stored per-picture state of O-5 (a DB) stays post-1.0.
 - Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT
   (v0.1.x: fit/fill/actual/width/height; journal 0012). v0.2 SUPERSEDES the digit bindings:
   the number row became cull target slots, so `0` / `shift+0` now CYCLE the modes

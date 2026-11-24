@@ -1,7 +1,8 @@
 # RESEARCH: shufti
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-14 (round 2 section, reference/shufti 48c98e9). Changelog: 2026-11-14
+verified: 2026-11-14 (round 2 section, reference/shufti 48c98e9). Changelog: 2026-11-24
+the per-image view state flipped to PARTIAL (one session, T-333); 2026-11-14
 round 2 (T-089): the decoders, big pictures, archives and the first paint read from the
 clone, the licence from its source; 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened).
@@ -80,8 +81,9 @@ state in a central SQLite DB so reopening an image restores exactly where you we
   and WM-maximized windows break restore) [README.md LIMITATIONS].
 
 ## 3. Verdicts for blik (against v0.4.1 + the 2026-08-29 rulings)
-- Per-image view-state restore (zoom + rotation + pan keyed by file): blik: MISSING (v0.4.1
-  keeps zoom/rotation in RAM for the session only; nothing per-image is persisted).
+- Per-image view-state restore (zoom + rotation + pan keyed by file): blik: PARTIAL (since
+  2026-11-24, T-333: `[view] remember = "session"` gives each picture its zoom, pan, scale mode
+  and rotation back within a session, keyed by path + size + mtime; nothing is persisted).
   PROPOSED: POST-1.0 (per-image view-state restore is post-1.0 by ruling). Re-engineered
   when it lands: key by canonical realpath + optional content hash so state follows renames;
   store only zoom / rotation / pan; write on change with a short debounce, not only on
