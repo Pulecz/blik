@@ -16,6 +16,8 @@ use crate::{color, video, video_path, App};
 mod bar;
 mod buttons;
 mod clip_transport;
+mod ctl;
+pub(crate) use ctl::{Ctl, To};
 mod clip_view;
 
 pub(crate) use bar::split as bar_split;
@@ -158,6 +160,8 @@ struct Tile {
     held: Option<Held>,
     /// Its clip's label on a plate at its top left (clip screens, T-216): the reference's `REF ...`.
     label: Option<String>,
+    /// The controller's buttons its own socket added (T-367, D-361); a view tile's are its view's.
+    ctl: Vec<Ctl>,
     /// Its clip's place on the screen shown, 0 the reference (T-219): a pick names the clip, not the
     /// tile's place, which alt+b and the moves change (T-225).
     clip: Option<usize>,
@@ -199,6 +203,7 @@ impl Tile {
             own_mute: video::OwnMute::default(),
             held: None,
             label: None,
+            ctl: Vec::new(),
             clip: None,
             sync: clip_transport::CoreSync::default(),
             view_applied: None,
@@ -270,7 +275,7 @@ pub(crate) struct Tiles {
     /// The bar's strip this frame (T-364): the pointer over it holds the outline.
     pub(crate) bar_rect: Option<egui::Rect>,
     /// The bar's buttons as last printed under `--verbose`, in pixels.
-    bar_logged: Vec<(&'static str, [i32; 4])>,
+    bar_logged: Vec<(String, [i32; 4])>,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
@@ -844,6 +849,12 @@ impl Tiles {
         let Some(order) = tiles::reordered(picks, len, self.big_place()) else {
             return;
         };
+        self.put_in_order(&order, verbose);
+    }
+
+    /// The tiles in `order` (for each new place, the old place whose tile goes there): each tile keeps
+    /// its core, socket, sound and mute, the focus follows its tile (T-365, T-367).
+    pub(crate) fn put_in_order(&mut self, order: &[usize], verbose: bool) {
         let focused = self.tiles.get(self.focus).map(|x| x.n);
         let mut old: Vec<Option<Tile>> = std::mem::take(&mut self.tiles)
             .into_iter()
@@ -2321,6 +2332,7 @@ mod socket {
             // blik's own (tile_run sets it), never a core's
             SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
             SetProp::ClipScreen(k) => ("blik-clip-screen", k.to_string()),
+            SetProp::TilesOrder(paths) => ("blik-tiles-order", paths.join(",")),
             // a bare tile's line goes to its core whole (`video_ipc`); this is the same value
             SetProp::HttpHeaderFields(fields) => (
                 "http-header-fields",
@@ -2634,6 +2646,11 @@ mod socket {
                 IpcCommand::PlaylistPrev => self.tile_cmd(n, &["playlist-prev"]),
                 IpcCommand::CyclePause => self.tile_cmd(n, &["cycle", "pause"]),
                 IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
+                // the window's order on a tile's socket too, as its layout (T-367)
+                IpcCommand::Set(SetProp::TilesOrder(paths)) => self.tiles_order_set(&paths, ctx),
+                // a tile's socket adds that tile's buttons (T-367, D-361)
+                IpcCommand::ButtonAdd(words) => self.button_add(target, &words, ctx),
+                IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
                 // the window's screens on a tile's socket too, as its layout (T-216)
                 IpcCommand::Set(SetProp::ClipScreen(k)) => {
                     let r = self.clip_screen_set(k);

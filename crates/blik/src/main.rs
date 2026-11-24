@@ -971,6 +971,10 @@ struct App {
     /// The tiles' table's shortest key per command (the tiles bar's tooltips, T-364).
     #[cfg(feature = "video")]
     tile_key_text: HashMap<&'static str, String>,
+    /// A controller's own buttons (T-367, D-361): the window's bar and every tile's, or a view tile's
+    /// own (its view's socket adds them).
+    #[cfg(feature = "video")]
+    ctl_buttons: Vec<video_tiles::Ctl>,
     /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Enter, Esc).
     first_run: bool,
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
@@ -1731,6 +1735,8 @@ impl App {
             key_text,
             #[cfg(feature = "video")]
             tile_key_text,
+            #[cfg(feature = "video")]
+            ctl_buttons: Vec::new(),
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             status_alert: false,

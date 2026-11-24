@@ -4286,6 +4286,11 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   "a media library organizer new-tile"]` (the icon is an example).
 - **Errors** come back as mpv's do: `{"error": "invalid parameter", "request_id": N}` with
   blik's reason on stderr under `--verbose`.
+- **Built** 2026-11-24 (journal 0410). The window's tile buttons show only in tiles with a socket
+  of their own, since a click's message has nowhere else to go. A view tile's socket is its view's,
+  so its buttons are kept by the view. The icon is checked against the carried font once the font
+  is live (the first pass checks the range only). A build without `chrome-icons` shows the label's
+  first word as the face.
 
 40.6 The saved set (T-367, D-362). A controller saves a tile set from what it can read:
 - the window's socket: `blik-tiles-layout` (D-229, as now) and NEW `blik-tiles-order`, the
@@ -4293,7 +4298,8 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   another order reorders, anything else is an error reply);
 - each tile's socket: mpv's `playlist`, `playlist-pos`, `path` and `time-pos`, as now.
 To restore, the controller starts the tiles in the saved order and seeks each; blik keeps no
-saved set itself.
+saved set itself. Built 2026-11-24 (journal 0410): a set with a path missing, doubled or not a
+tile's is refused, so is any set while a tile has no socket of its own (its `""` names no tile).
 
 40.7 Keys (D-363). alt+o `tiles_reorder`, alt+p `tiles_pause_all`, alt+a `tiles_sound` join
 `[keys.tiles]`; mpv 0.42's input.conf binds none of them (its alt bindings are alt+arrows,

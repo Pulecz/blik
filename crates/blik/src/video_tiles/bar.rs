@@ -185,7 +185,7 @@ impl App {
         // a window too narrow for every button shows those that fit, blik's first (T-368 the rest)
         strip.set_clip_rect(rect);
         let mut picked = None;
-        let mut placed = Vec::new();
+        let mut placed: Vec<(String, egui::Rect)> = Vec::new();
         for (g, group) in groups.iter().enumerate() {
             if g > 0 {
                 strip.add_space(style::PAD);
@@ -218,15 +218,47 @@ impl App {
                 if resp.clicked() {
                     picked = Some((b.name, b.cmd));
                 }
-                placed.push((b.name, resp.rect));
+                placed.push((b.name.to_string(), resp.rect));
+            }
+        }
+        // the controller's bar buttons (T-367, DESIGN 40.5) at the strip's far end
+        let ctls: Vec<crate::video_tiles::Ctl> =
+            self.ctl_buttons.iter().filter(|b| b.bar).cloned().collect();
+        let mut ctl_picked = None;
+        if !ctls.is_empty() {
+            let far = if across {
+                egui::Layout::right_to_left(egui::Align::Center)
+            } else {
+                egui::Layout::bottom_up(egui::Align::Center)
+            };
+            let mut end = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect.shrink((BAR - BUTTON) / 2.0))
+                    .layout(far)
+                    .id_salt("blik-tiles-bar-ctl"),
+            );
+            end.set_clip_rect(rect);
+            for b in ctls.iter().rev() {
+                let resp = end
+                    .add(
+                        egui::Button::new(b.face(icons, style::LARGE))
+                            .min_size(egui::vec2(BUTTON, BUTTON)),
+                    )
+                    .on_hover_text(b.label.as_str());
+                let label = b.label.clone();
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                if resp.clicked() {
+                    ctl_picked = Some(b.clone());
+                }
+                placed.push((format!("ctl:{}", b.id), resp.rect));
             }
         }
         let ppp = ctx.pixels_per_point();
-        let px: Vec<(&'static str, [i32; 4])> = placed
+        let px: Vec<(String, [i32; 4])> = placed
             .iter()
             .map(|(n, r)| {
                 (
-                    *n,
+                    n.clone(),
                     [
                         (r.min.x * ppp).round() as i32,
                         (r.min.y * ppp).round() as i32,
@@ -244,6 +276,9 @@ impl App {
                 }
                 t.bar_logged = px;
             }
+        }
+        if let Some(b) = ctl_picked {
+            self.ctl_click(crate::video_tiles::To::Window, &b);
         }
         if let Some((name, cmd)) = picked {
             if verbose {

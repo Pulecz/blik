@@ -258,6 +258,11 @@ impl Server {
         }
     }
 
+    /// The socket's path (`blik-tiles-order`, T-367).
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Queue a line for every client.
     pub fn broadcast(&self, line: &str) {
         for tx in self.lock().values() {
@@ -770,6 +775,19 @@ impl App {
             IpcCommand::PlaylistNext => self.ipc_step(1),
             IpcCommand::PlaylistPrev => self.ipc_step(-1),
             IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
+            #[cfg(feature = "video")]
+            IpcCommand::Set(SetProp::TilesOrder(paths)) => self.tiles_order_set(&paths, ctx),
+            #[cfg(not(feature = "video"))]
+            IpcCommand::Set(SetProp::TilesOrder(_)) => Err(proto::ERR_UNAVAILABLE.to_string()),
+            // T-367 (D-361): a controller's own buttons
+            #[cfg(feature = "video")]
+            IpcCommand::ButtonAdd(words) => self.button_add(target, &words, ctx),
+            #[cfg(feature = "video")]
+            IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
+            #[cfg(not(feature = "video"))]
+            IpcCommand::ButtonAdd(_) | IpcCommand::ButtonRemove(_) => {
+                Err("button_add: videos not compiled in (cargo feature `video`)".to_string())
+            }
             IpcCommand::Set(SetProp::ClipScreen(k)) => {
                 let r = self.clip_screen_set(k);
                 ctx.request_repaint();
@@ -961,6 +979,10 @@ impl App {
             }
             // ipc_run sets it (it needs the frame's context)
             SetProp::TilesLayout(name) => return self.tiles_layout_set_later(&name),
+            #[cfg(feature = "video")]
+            SetProp::TilesOrder(paths) => return self.tiles_order_set_later(&paths),
+            #[cfg(not(feature = "video"))]
+            SetProp::TilesOrder(_) => return Err(proto::ERR_UNAVAILABLE.to_string()),
             SetProp::ClipScreen(k) => return self.clip_screen_set(k),
             // T-252: the next http:// entry of `loadlist` / `loadfile` carries these, never a log line
             SetProp::HttpHeaderFields(fields) => match self.ipc.as_mut() {
@@ -1122,6 +1144,7 @@ impl App {
                 )),
                 Prop::Collage => Some(Value::Null),
                 Prop::TilesLayout => Some(self.tiles_layout_value()),
+                Prop::TilesOrder => Some(self.tiles_order_value()),
                 Prop::ClipScreen => Some(self.clip_screen_value()),
                 Prop::ClipPick => Some(self.clip_pick_value()),
                 Prop::ClipPicks => Some(self.clip_picks_value()),
@@ -1169,6 +1192,10 @@ impl App {
             Prop::LoopFile => json!(false),
             Prop::Collage => json!(self.collage_indexes()),
             Prop::TilesLayout => self.tiles_layout_value(),
+            #[cfg(feature = "video")]
+            Prop::TilesOrder => self.tiles_order_value(),
+            #[cfg(not(feature = "video"))]
+            Prop::TilesOrder => Value::Null,
             Prop::ClipScreen => self.clip_screen_value(),
             Prop::ClipPick => self.clip_pick_value(),
             Prop::ClipPicks => self.clip_picks_value(),
@@ -1241,7 +1268,11 @@ impl App {
                 return None;
             }
             if let Ok(
-                IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
+                IpcCommand::Set(
+                    SetProp::TilesLayout(_) | SetProp::TilesOrder(_) | SetProp::ClipScreen(_),
+                )
+                | IpcCommand::ButtonAdd(_)
+                | IpcCommand::ButtonRemove(_)
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1284,7 +1315,11 @@ impl App {
             }
             _ if own => return None,
             Ok(
-                IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
+                IpcCommand::Set(
+                    SetProp::TilesLayout(_) | SetProp::TilesOrder(_) | SetProp::ClipScreen(_),
+                )
+                | IpcCommand::ButtonAdd(_)
+                | IpcCommand::ButtonRemove(_)
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

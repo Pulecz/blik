@@ -70,6 +70,9 @@ pub enum Prop {
     /// The video tiles' layout, `grid` | `centre` | `best`, on the window's and every tile's socket;
     /// null without tiles (T-170, D-229).
     TilesLayout,
+    /// The tiles' own socket paths in place order (T-367, D-362), `""` for a tile without one; on the
+    /// window's socket; null without tiles. A set with the same paths in another order reorders.
+    TilesOrder,
     /// The clip screen shown, 1-based; null without clip screens; a set shows that screen (T-216).
     ClipScreen,
     /// The newest pick on clip screens (T-219), `{"n", "screen", "tile", "label", "path"}` or `{"n",
@@ -93,6 +96,7 @@ impl Prop {
             "loop-file" => Prop::LoopFile,
             "blik-collage" => Prop::Collage,
             "blik-tiles-layout" => Prop::TilesLayout,
+            "blik-tiles-order" => Prop::TilesOrder,
             "blik-clip-screen" => Prop::ClipScreen,
             "blik-clip-pick" => Prop::ClipPick,
             "blik-clip-picks" => Prop::ClipPicks,
@@ -112,6 +116,7 @@ impl Prop {
             Prop::LoopFile => "loop-file",
             Prop::Collage => "blik-collage",
             Prop::TilesLayout => "blik-tiles-layout",
+            Prop::TilesOrder => "blik-tiles-order",
             Prop::ClipScreen => "blik-clip-screen",
             Prop::ClipPick => "blik-clip-pick",
             Prop::ClipPicks => "blik-clip-picks",
@@ -129,6 +134,7 @@ impl Prop {
             Prop::Focused
                 | Prop::Collage
                 | Prop::TilesLayout
+                | Prop::TilesOrder
                 | Prop::ClipScreen
                 | Prop::ClipPick
                 | Prop::ClipPicks
@@ -149,6 +155,9 @@ pub enum SetProp {
     /// A layout's name for the video tiles (T-170, D-229), checked where it is set (a wrong one is
     /// "invalid parameter" from blik, never a line passed on to a tile's mpv).
     TilesLayout(String),
+    /// The tiles' own socket paths in their new place order (T-367, D-362); checked where it is set:
+    /// the same paths as now in another order, else "invalid parameter".
+    TilesOrder(Vec<String>),
     /// The clip screen to show, 1-based (T-216), checked against the screens where it is set.
     ClipScreen(i64),
     /// `http-header-fields` (T-252): what the next http:// read of a blik window's or a view tile's
@@ -221,6 +230,14 @@ impl SetProp {
                 Value::String(s) => s.clone(),
                 other => other.to_string(),
             }),
+            Prop::TilesOrder => SetProp::TilesOrder(
+                value
+                    .as_array()
+                    .ok_or(ERR_PARAM)?
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string).ok_or(ERR_PARAM))
+                    .collect::<Result<_, _>>()?,
+            ),
             Prop::ClipScreen => SetProp::ClipScreen(as_i64(value).ok_or(ERR_PARAM)?),
             Prop::PlaylistCount
             | Prop::Path
@@ -292,6 +309,13 @@ pub enum IpcCommand {
     Quit,
     /// `blik NAME`: any named command of blik's keymap registry.
     Blik(Command),
+    /// `blik button_add ID PLACE ICON LABEL MESSAGE` (T-367, D-361): a controller's own button on the
+    /// tiles window's bar or in a tile; the same ID again replaces it. The words as sent: the GUI
+    /// checks them (`CtlButton::parse`, then the icon against its font), its reason on stderr under
+    /// `--verbose` and "invalid parameter" in the reply, as mpv answers.
+    ButtonAdd(Vec<String>),
+    /// `blik button_remove ID` (T-367).
+    ButtonRemove(String),
     /// `blik-tile-open SOCK [OPTION...] [--] FILE...` (T-169, D-227; options T-178, D-232): a new video
     /// tile in this window, answering on SOCK (`""` = no socket of its own), with its own mpv flags,
     /// its list the files (none = empty until a `loadlist`).
@@ -398,6 +422,90 @@ pub struct Request {
 
 /// Parse one line from the socket. A line that is not a JSON object with a `command` array is an error
 /// reply (mpv also takes input.conf text lines; blik does not).
+/// Where a controller's button sits (DESIGN 40.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonPlace {
+    /// The tiles window's bar, at its far end.
+    Bar,
+    /// Each tile's button row (the window's socket: every tile with a socket of its own; a tile's
+    /// socket: that tile only).
+    Tile,
+}
+
+/// At most this many controller buttons per place (DESIGN 40.5).
+pub const MAX_BUTTONS: usize = 8;
+/// A button's label (its tooltip and screen reader label), in characters.
+pub const MAX_LABEL: usize = 40;
+/// A button's message, in bytes.
+pub const MAX_MESSAGE: usize = 200;
+/// An ID, in bytes.
+pub const MAX_ID: usize = 64;
+
+/// A controller's button (T-367, D-361): a click sends `MESSAGE`'s words back as mpv's
+/// `client-message` event, on the window's socket for a bar button, on the tile's own for a tile's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CtlButton {
+    pub id: String,
+    pub place: ButtonPlace,
+    /// A Phosphor code point (the private use area); the GUI checks it against the carried font.
+    pub icon: char,
+    pub label: String,
+    pub message: Vec<String>,
+}
+
+impl CtlButton {
+    /// `ID PLACE ICON LABEL MESSAGE`: PLACE `bar` / `tile`, ICON `U+E3D4`, LABEL 1 .. 40 characters,
+    /// MESSAGE 1 .. 200 bytes of words.
+    pub fn parse(words: &[String]) -> Result<CtlButton, String> {
+        let [id, place, icon, label, message] = words else {
+            return Err(format!(
+                "button_add: ID PLACE ICON LABEL MESSAGE, got {} words",
+                words.len()
+            ));
+        };
+        if id.is_empty() || id.len() > MAX_ID || id.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "button_add: an ID is 1 .. {MAX_ID} bytes, no spaces"
+            ));
+        }
+        let place = match place.as_str() {
+            "bar" => ButtonPlace::Bar,
+            "tile" => ButtonPlace::Tile,
+            other => return Err(format!("button_add: place '{other}' is not bar or tile")),
+        };
+        let icon = icon
+            .strip_prefix("U+")
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .and_then(char::from_u32)
+            .filter(|c| ('\u{e000}'..='\u{f8ff}').contains(c))
+            .ok_or_else(|| {
+                format!("button_add: icon '{icon}' is not a Phosphor code point U+E000 .. U+F8FF")
+            })?;
+        let chars = label.chars().count();
+        if chars == 0 || chars > MAX_LABEL || label.chars().any(char::is_control) {
+            return Err(format!(
+                "button_add: a label is 1 .. {MAX_LABEL} characters"
+            ));
+        }
+        let message_words: Vec<String> = split_words(message)
+            .into_iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        if message.len() > MAX_MESSAGE || message_words.is_empty() {
+            return Err(format!(
+                "button_add: a message is 1 .. {MAX_MESSAGE} bytes of words"
+            ));
+        }
+        Ok(CtlButton {
+            id: id.clone(),
+            place,
+            icon,
+            label: label.clone(),
+            message: message_words,
+        })
+    }
+}
+
 pub fn parse_request(line: &str) -> Request {
     let v: Value = match serde_json::from_str(line) {
         Ok(v) => v,
@@ -484,7 +592,13 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
         "quit" | "quit-watch-later" => IpcCommand::Quit,
         "blik" => {
             let cmd = word(arg(1)?)?;
-            IpcCommand::Blik(Command::from_str(&cmd)?)
+            match cmd.as_str() {
+                "button_add" => {
+                    IpcCommand::ButtonAdd(args[2..].iter().map(word).collect::<Result<_, _>>()?)
+                }
+                "button_remove" => IpcCommand::ButtonRemove(word(arg(2)?)?),
+                _ => IpcCommand::Blik(Command::from_str(&cmd)?),
+            }
         }
         "blik-tile-open" => {
             let socket = word(arg(1)?)?;
@@ -1138,5 +1252,72 @@ mod tests {
                 .unwrap_err()
                 .contains("takes no value")
         );
+    }
+
+    #[test]
+    fn button_add_takes_id_place_icon_label_message_and_refuses_the_rest() {
+        let words = |s: &[&str]| s.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        let sent = words(&[
+            "a media library organizer-n",
+            "tile",
+            "U+E3D4",
+            "New tile with this actor",
+            "a media library organizer new-tile",
+        ]);
+        assert_eq!(
+            cmd(
+                r#"{"command":["blik","button_add","a media library organizer-n","tile","U+E3D4","New tile with this actor","a media library organizer new-tile"]}"#
+            ),
+            Ok(IpcCommand::ButtonAdd(sent.clone()))
+        );
+        assert_eq!(
+            CtlButton::parse(&sent),
+            Ok(CtlButton {
+                id: "a media library organizer-n".into(),
+                place: ButtonPlace::Tile,
+                icon: '\u{e3d4}',
+                label: "New tile with this actor".into(),
+                message: vec!["a media library organizer".into(), "new-tile".into()],
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_remove","a media library organizer-n"]}"#),
+            Ok(IpcCommand::ButtonRemove("a media library organizer-n".into()))
+        );
+        let long = "x".repeat(MAX_LABEL + 1);
+        let message = "m".repeat(MAX_MESSAGE + 1);
+        for bad in [
+            words(&["a", "side", "U+E3D4", "x", "m"]),
+            words(&["a", "bar", "U+0041", "x", "m"]),
+            words(&["a", "bar", "E3D4", "x", "m"]),
+            words(&["a", "bar", "U+E3D4", "", "m"]),
+            words(&["a", "bar", "U+E3D4", "x", ""]),
+            words(&["a b", "bar", "U+E3D4", "x", "m"]),
+            words(&["a", "bar", "U+E3D4", "x"]),
+            words(&["a", "bar", "U+E3D4", &long, "m"]),
+            words(&["a", "bar", "U+E3D4", "x", &message]),
+        ] {
+            assert!(CtlButton::parse(&bad).is_err(), "{bad:?}");
+        }
+        // a blik command of its keymap is still one
+        assert_eq!(
+            cmd(r#"{"command":["blik","next"]}"#),
+            Ok(IpcCommand::Blik(Command::Next))
+        );
+    }
+
+    #[test]
+    fn blik_tiles_order_is_the_windows_and_a_set_takes_a_list_of_paths() {
+        assert!(Prop::parse("blik-tiles-order").is_window_own());
+        assert_eq!(Prop::TilesOrder.name(), "blik-tiles-order");
+        assert_eq!(
+            cmd(r#"{"command":["set_property","blik-tiles-order",["/a.sock","/b.sock"]]}"#),
+            Ok(IpcCommand::Set(SetProp::TilesOrder(vec![
+                "/a.sock".into(),
+                "/b.sock".into()
+            ])))
+        );
+        assert!(cmd(r#"{"command":["set_property","blik-tiles-order","/a.sock"]}"#).is_err());
+        assert!(cmd(r#"{"command":["set_property","blik-tiles-order",[1,2]]}"#).is_err());
     }
 }

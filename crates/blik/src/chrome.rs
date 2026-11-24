@@ -13,7 +13,7 @@ use crate::App;
 
 /// The icons' own font family: Phosphor alone, so neither egui's emoji font shadows an icon nor
 /// Phosphor's letter glyphs reach ordinary text.
-const ICON_FAMILY: &str = "phosphor";
+pub(crate) const ICON_FAMILY: &str = "phosphor";
 
 /// Phosphor's regular font, carried in blik (D-322): the bytes egui-phosphor 0.14.0 shipped as
 /// res/Phosphor.ttf, MIT (assets/LICENSE-Phosphor). egui-phosphor 0.14 asks for egui 0.36, so blik

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0410 | 2026-11-24 | a controller's own buttons and the tiles' order on the socket (T-367) | (this) | D-361, D-362 |
 | 0409 | 2026-11-24 | the buttons inside each tile (T-366) | (this) | D-360 |
 | 0408 | 2026-11-24 | the tiles' reorder mode (T-365) | (this) | D-359, D-363 |
 | 0407 | 2026-11-24 | the tiles window's bar (T-364) | (this) | D-358, D-363 |

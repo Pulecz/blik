@@ -5893,7 +5893,7 @@ _VIDEO = "crates/blik/src/video.rs"
 _MAIN = "crates/blik/src/main.rs"
 _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_transport.rs",
           "crates/blik/src/video_tiles/clip_view.rs", "crates/blik/src/video_tiles/bar.rs",
-          "crates/blik/src/video_tiles/buttons.rs",
+          "crates/blik/src/video_tiles/buttons.rs", "crates/blik/src/video_tiles/ctl.rs",
           "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
 # T-266: the clip tiles' frame ring
@@ -6370,6 +6370,210 @@ def tilesize_part(rig, kb):
         moved = wait_for(lambda: any(re.match(r"blik: tile 2 to place 1", x) for x in w.out[mark:]), 3)
         check("tilesize: `blik tile_grow` on a tile's own socket makes that tile the big one",
               moved and wait_for(lambda: label() == "share50", 3), (label(), w.out[mark:][-4:]))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def tilectl_part(rig, kb, ptr):
+    """T-367 (D-361, D-362, DESIGN 40.5, 40.6): a controller's own buttons and the tiles' order on the window's
+    socket. A plain video tile and a view tile on pictures, each with its own socket. A bar button added on the
+    window's socket shows at the bar's far end and its click comes back as mpv's `client-message` on the window's
+    socket only; a tile button added on the plain tile's socket shows first in that tile's row and its click comes
+    back on that tile's socket only; a tile button added on the window's socket shows in every tile with a socket
+    and its click on the view tile comes back on the view tile's socket. Refused, as "invalid parameter": an icon
+    outside Phosphor's range, a place not bar or tile, a bar button from a tile's socket, a ninth bar button, an
+    unknown ID to remove. `blik-tiles-order` reads the tiles' socket paths in place order, a set with them
+    reversed swaps the tiles (observed as a property-change), a wrong path is refused, and after alt+o and one
+    click the order reads as at first again."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilectl"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "v1.mkv"
+    sound_clip(clip, "1280x720")
+    pics = []
+    for name, hexv in (("p1", "0xc02020"), ("p2", "0x20c020")):
+        pic = folder / f"{name}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"color=c={hexv}:s=800x450",
+                        "-frames:v", "1", str(pic)], check=True, stdin=subprocess.DEVNULL)
+        pics.append(pic)
+    env = rig.env_for("blik-video-tilectl", fresh=True)
+    cfg = str(config("tilectl", '\n[video]\nat_end = "stay"\n'))
+    win = folder / "w.sock"
+    socks = [folder / "t1.sock", folder / "t2.sock"]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+    row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+    bar_pat = re.compile(r"blik: tiles bar (\S+) at (\d+),(\d+),(\d+),(\d+)$")
+    last_click = [0.0]
+    version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL).stdout
+
+    def row():
+        for x in reversed(w.out):
+            if x == "blik: tile buttons hidden":
+                return None
+            m = row_pat.match(x)
+            if m:
+                got = {}
+                for part in m.group(2).split("; "):
+                    name, at = part.split(" at ")
+                    got[name] = tuple(int(float(v)) for v in at.split(","))
+                return int(m.group(1)), got
+        return None
+
+    def bar():
+        """The bar's buttons as last printed: {name: (x, y, w, h)}, later lines over earlier ones."""
+        got = {}
+        for x in w.lines("blik: tiles bar "):
+            m = bar_pat.match(x)
+            if m:
+                got[m.group(1)] = tuple(int(m.group(k)) for k in range(2, 6))
+        return got
+
+    def click_at(x, y):
+        if not has_focus(drv, w):
+            raise RuntimeError("tilectl: blik is not focused - click not sent")
+        gap = 0.65 - (time.monotonic() - last_click[0])
+        if gap > 0:
+            hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        for dx in (0, 1):
+            n0 = len(w.out)
+            ptr.move_to(int(x) + dx, int(y))
+            frames_after(w, n0, 1, 1.0)
+        ptr.click("left")
+        last_click[0] = time.monotonic()
+
+    def press_row(name, k):
+        """A click on the button `name` of the row of the tile at place k (0-based), shown by a move."""
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        r = tile_rects(w)[2][k]
+        for dx in (0, 3):
+            n0 = len(w.out)
+            ptr.move_to(int(wx + r[0] + r[2] * 0.5) + dx, int(wy + r[1] + r[3] * 0.6))
+            frames_after(w, n0, 1, 1.0)
+        if not wait_for(lambda: row() is not None and name in row()[1], 2):
+            return False
+        bx, by, bw, bh = row()[1][name]
+        click_at(wx + bx + bw // 2, wy + by + bh // 2)
+        return True
+
+    def messages(ip):
+        with ip.lock:
+            return [e.get("args") for _, e in ip.timed if e.get("event") == "client-message"]
+
+    def err(ip, *args):
+        return ip.cmd(*args).get("error")
+
+    try:
+        wipc = Ipc(win, timeout=10)
+        ipcs.append(wipc)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[0]}",
+                             str(clip)], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                             f"--input-ipc-server={socks[1]}", *[str(x) for x in pics]], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
+        own = [Ipc(sk, timeout=10) for sk in socks]
+        ipcs.extend(own)
+        wait_for(lambda: (own[0].get("time-pos") or -1) > 0.5, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        # the bar's button, its click on the window's socket only
+        added = err(wipc, "blik", "button_add", "b1", "bar", "U+E2F6", "Bar one", "a media library organizer bar-one")
+        shown = wait_for(lambda: "ctl:b1" in bar(), 3)
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        clicked = False
+        if shown:
+            bx, by, bw, bh = bar()["ctl:b1"]
+            click_at(wx + bx + bw // 2, wy + by + bh // 2)
+            clicked = wait_for(lambda: ["a media library organizer", "bar-one"] in messages(wipc), 2)
+        far = shown and bar()["ctl:b1"][0] > max(v[0] for k, v in bar().items() if not k.startswith("ctl:"))
+        check("tilectl: a bar button from the window's socket shows at the bar's far end, its click a client-message "
+              "on the window's socket only", added == "success" and shown and far and clicked
+              and not messages(own[0]) and not messages(own[1]),
+              (added, bar().get("ctl:b1"), messages(wipc), messages(own[0]), messages(own[1])))
+        # a tile's own button, its click on that tile's socket only
+        added = err(own[0], "blik", "button_add", "t1", "tile", "U+E3D4", "Tile one", "a media library organizer tile-one")
+        ok = added == "success" and press_row("ctl:t1", 0)
+        first = row() is not None and list(row()[1])[0] == "ctl:t1"
+        got = wait_for(lambda: ["a media library organizer", "tile-one"] in messages(own[0]), 2)
+        check("tilectl: a tile button from a tile's socket shows first in its row, its click a client-message on that "
+              "tile's socket only", ok and first and got and messages(wipc) == [["a media library organizer", "bar-one"]]
+              and not messages(own[1]), (added, row(), messages(wipc), messages(own[0]), messages(own[1])))
+        # the window's tile button: every tile with a socket, the view tile's click on its own socket
+        added = err(wipc, "blik", "button_add", "all", "tile", "U+E3D0", "Every tile", "a media library organizer every")
+        ok = added == "success" and press_row("ctl:all", 1)
+        got = wait_for(lambda: ["a media library organizer", "every"] in messages(own[1]), 2)
+        on_plain = press_row("ctl:all", 0) and wait_for(lambda: ["a media library organizer", "every"] in messages(own[0]), 2)
+        check("tilectl: a tile button from the window's socket shows in every tile, its click on the view tile a "
+              "client-message on the view tile's socket", ok and got and on_plain
+              and ["a media library organizer", "every"] not in messages(wipc), (added, messages(own[0]), messages(own[1])))
+        # the refusals
+        refused = {
+            "icon U+0041": err(wipc, "blik", "button_add", "x", "bar", "U+0041", "X", "x"),
+            "place side": err(wipc, "blik", "button_add", "x", "side", "U+E2F6", "X", "x"),
+            "bar from a tile": err(own[0], "blik", "button_add", "x", "bar", "U+E2F6", "X", "x"),
+            "remove unknown": err(wipc, "blik", "button_remove", "nobody"),
+        }
+        for k in range(2, 9):
+            err(wipc, "blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}")
+        refused["a ninth bar button"] = err(wipc, "blik", "button_add", "b9", "bar", "U+E2F6", "Bar 9", "x")
+        if "chrome-icons" in version:
+            refused["U+F8FF, not in the font"] = err(wipc, "blik", "button_add", "x", "bar", "U+F8FF", "X", "x")
+        else:
+            print("  NOTE  tilectl: this build has no chrome-icons, so the font's own check is not run")
+        check('tilectl: refused as "invalid parameter": an icon outside the range, a place not bar or tile, a bar '
+              "button from a tile's socket, an unknown ID, a ninth bar button (and a code point the font lacks)",
+              all(v == "invalid parameter" for v in refused.values()), refused)
+        # remove
+        n0 = len(w.out)
+        removed = [err(wipc, "blik", "button_remove", f"b{k}") for k in range(1, 9)]
+        gone = wait_for(lambda: "blik: button remove b8" in w.out[n0:], 2)
+        frames_after(w, len(w.out), 2, 1.0)
+        after = [x for x in w.out[n0:] if bar_pat.match(x)]
+        check("tilectl: button_remove takes the bar's buttons away", gone and all(r == "success" for r in removed)
+              and after and not any("ctl:" in x for x in after[-9:]), (removed, after[-10:]))
+        # the order
+        paths = [str(s) for s in socks]
+        start = wipc.get("blik-tiles-order")
+        wipc.cmd("observe_property", 7, "blik-tiles-order")
+        t0 = time.monotonic()
+        n0 = len(w.out)
+        swapped = err(wipc, "set_property", "blik-tiles-order", paths[::-1])
+
+        def seen(value, since):
+            with wipc.lock:
+                return any(tt >= since and e.get("event") == "property-change" and e.get("name") == "blik-tiles-order"
+                           and e.get("data") == value for tt, e in wipc.timed)
+        observed = wait_for(lambda: seen(paths[::-1], t0), 3)
+        check("tilectl: blik-tiles-order reads the tiles' sockets in place order; a set with them reversed swaps the "
+              "tiles, observed as a property-change", start == paths and swapped == "success" and observed
+              and wipc.get("blik-tiles-order") == paths[::-1] and "blik: tiles order 2,1" in w.out[n0:],
+              (start, swapped, wipc.get("blik-tiles-order"), w.lines("blik: tiles order ")))
+        wrong = {
+            "a path not a tile's": err(wipc, "set_property", "blik-tiles-order", [paths[0], str(folder / "x.sock")]),
+            "one path twice": err(wipc, "set_property", "blik-tiles-order", [paths[0], paths[0]]),
+            "one path short": err(wipc, "set_property", "blik-tiles-order", [paths[0]]),
+        }
+        check("tilectl: a set of blik-tiles-order with a wrong path, a path twice or one short is refused",
+              all(v == "invalid parameter" for v in wrong.values()) and wipc.get("blik-tiles-order") == paths[::-1],
+              wrong)
+        # after the reorder mode: alt+o, one click on the tile now at place 2 gives it place 1, the last by itself
+        t0 = time.monotonic()
+        if not has_focus(drv, w):
+            raise RuntimeError("tilectl: blik is not focused - alt+o not sent")
+        kb.tap("alt+o")
+        wait_for(lambda: w.lines("blik: tiles reorder on"), 2)
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        r = tile_rects(w)[2][1]
+        click_at(wx + r[0] + r[2] * 0.3, wy + r[1] + r[3] * 0.3)
+        back = wait_for(lambda: seen(paths, t0), 3)
+        check("tilectl: after alt+o and a click the order reads as at first, observed", back
+              and wipc.get("blik-tiles-order") == paths, (wipc.get("blik-tiles-order"), w.lines("blik: tiles reorder")))
     finally:
         for ip in ipcs:
             ip.close()
@@ -8120,6 +8324,7 @@ PART_AREAS = {
                          "crates/blik-core/src/config.rs"],
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
+    "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
     "collagevideo": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -8142,7 +8347,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "tilectl", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -8548,7 +8753,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -8740,6 +8945,7 @@ def main():
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
+                 "tilectl": lambda: tilectl_part(rig, kb, ptr),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),
                  "tilereorder": lambda: tilereorder_part(rig, kb, ptr),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
