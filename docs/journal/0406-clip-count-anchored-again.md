@@ -69,3 +69,6 @@ A drop cannot be the trigger on the rig: clipsync's `framedrop=vo` counted 0 dro
 
 ## Results
 - PARTS=clipback on testpc: 0.6.123 9/10 (the D-364 check FAILs), the fix 10/10.
+- Three full video suites on testpc with the fix: 456/456 (283 s), 456/456 (280 s), and 480/480
+  (297 s) on the build with the tiles bar and the tile buttons; the 4x case's note read 2-4 count
+  stops each run, every one anchored again at the pause.

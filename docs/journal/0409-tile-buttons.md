@@ -66,4 +66,6 @@ The row stays out of the way:
 - By hand: `blik --tiles A.mkv B.mkv`, move the pointer over a tile, click pause, then next.
 
 ## Results
-- (testpc's run below)
+- testpc, `PARTS=tilesettings,tilebuttons`: 24/24 (tilebuttons 11/11) after 68093bc; before it the row
+  ran past a tile's edge in a build without `chrome-icons` (close placed at x 3454 on a 3440 screen).
+- testpc's full video suite on 68093bc: 480/480 in 297 s of its 309 s budget.

@@ -48,3 +48,6 @@ goes to the layout's big place, as alt+b does (best's first cell, centre's middl
 ## How to verify
 - `PARTS=tilereorder just video-test`.
 - By hand: `blik --tiles A.mkv B.mkv C.mkv`, alt+o, click C, then A.
+
+## Results
+- testpc: tilereorder 4/4; the full video suite 480/480 in 297 s of its 309 s budget.

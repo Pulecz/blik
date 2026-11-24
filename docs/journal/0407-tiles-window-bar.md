@@ -72,3 +72,8 @@ bar's pause all would go around it (D-296).
   artifact) has an exception the owner made on 2026-11-24. A design the owner asks for with "/design"
   or "using claude design" goes to a Claude Design canvas: DESIGN 40 went there, and the owner
   reviewed and approved it. The default stays the local file.
+
+## Results
+- testpc: tilebar 9/9; its top check fixed in c34c26d. The alt+l plate check read the bar's glyphs
+  until b49e59f / 68093bc.
+- testpc's full video suite on 68093bc: 480/480 in 297 s of its 309 s budget.
