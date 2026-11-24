@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0396 | 2026-11-24 | uosc's next before blik's neighbours are in: blik's list follows the core (T-353) | (this) | D-352 |
 | 0395 | 2026-11-24 | 0.6.118 built, its suites found the watch losing a file; 0.6.119 checked (D-341 batch E) | (this) | D-341 |
 | 0394 | 2026-11-24 | config.toml read strictly, the template's `##` / `# ` split (T-355) | (this) | D-340, D-351 |
 | 0393 | 2026-11-24 | Compare with up to four panes: a, shift+a, ctrl+tab (T-331) | (this) | D-350 |

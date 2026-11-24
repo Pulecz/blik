@@ -3030,6 +3030,35 @@ impl App {
         // A slideshow has one pause, mpv's way (a media library organizer's handoff 2026-10-17): a video it reaches plays
         // unless the slideshow is paused (libmpv's `pause` outlives a loadfile), and a pause made on
         // the video (space, a click, IPC) is the slideshow's. Not at the end: keep-open pauses there.
+        // T-353: uosc's prev / next pressed before blik's neighbours were in loaded the folder's
+        // file in the core itself: blik's list goes to it, or blik's own file plays again
+        if let Some(to) = v.strayed() {
+            let at = self
+                .playlist
+                .items()
+                .iter()
+                .position(|it| it.source.path() == Some(to.as_path()));
+            if self.verbose {
+                println!(
+                    "blik: video core strayed to {} ({})",
+                    to.display(),
+                    if at.is_some() {
+                        "in the list"
+                    } else {
+                        "not in the list: blik's file again"
+                    }
+                );
+            }
+            match at {
+                Some(i) => self.go(i),
+                None => {
+                    if let Some(v) = self.video.as_mut() {
+                        v.reload();
+                    }
+                }
+            }
+            return;
+        }
         // uosc's prev / next (T-129) moved the core onto a neighbour: blik's list follows
         if let Some(dir) = v.moved() {
             if self.verbose {

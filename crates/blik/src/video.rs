@@ -662,6 +662,25 @@ struct Mirror {
     /// a close waits on between the frames it takes (T-267).
     nudges: Mutex<u64>,
     nudged: std::sync::Condvar,
+    /// The paths of the core's `START_FILE`s since blik's own last load, at most `STARTS_KEPT`
+    /// (T-353): a start after blik's own file's start is the core's own load (`stray_of`).
+    starts: Mutex<Vec<String>>,
+}
+
+/// How many of the core's starts `Mirror::starts` keeps (T-353).
+const STARTS_KEPT: usize = 8;
+
+/// T-353: the file the core started by itself after blik's own `current`: uosc's prev / next on a
+/// one-file playlist go through the folder (`loadfile PATH`, replace) when they come before blik's
+/// neighbours are in. The last start after the last start of `current` that names another file;
+/// starts before it (a riffle's older loads, heard late) are blik's own, never a stray.
+fn stray_of<'a>(starts: &'a [String], current: &str) -> Option<&'a str> {
+    let own = starts.iter().rposition(|s| s == current)?;
+    starts[own + 1..]
+        .iter()
+        .rev()
+        .find(|s| *s != current)
+        .map(String::as_str)
 }
 
 impl Mirror {
@@ -686,7 +705,19 @@ impl Mirror {
             close_ack: AtomicBool::new(false),
             nudges: Mutex::new(0),
             nudged: std::sync::Condvar::new(),
+            starts: Mutex::new(Vec::new()),
         }
+    }
+
+    /// A `START_FILE`'s path, on the event thread (T-353).
+    fn note_start(&self, path: Option<String>) {
+        let (Some(path), Ok(mut starts)) = (path, self.starts.lock()) else {
+            return;
+        };
+        if starts.len() == STARTS_KEPT {
+            starts.remove(0);
+        }
+        starts.push(path);
     }
 
     /// The `i` overlay's property `i` (an `INFO_PROPS` index) as mpv's OSD prints it (T-211).
@@ -1188,6 +1219,9 @@ pub struct Video {
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
     near: Option<(Option<String>, Option<String>)>,
+    /// The file the core loaded by itself (T-353, `strayed`): blik's next `load` of it takes what
+    /// plays instead of loading it again.
+    adopt: Option<PathBuf>,
     /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161); the
     /// last one reported is held between files (T-222, `held_aspect`).
     aspect: Arc<AtomicU32>,
@@ -1573,6 +1607,8 @@ impl Video {
                         ffi::EVENT_START_FILE => {
                             playing.store(false, Ordering::Release);
                             heard.eof.store(false, Ordering::Release);
+                            // T-353: which file started; this thread may call into the core
+                            heard.note_start(get(h.0, "path"));
                         }
                         ffi::EVENT_FILE_LOADED => {
                             heard.loads.fetch_add(1, Ordering::AcqRel);
@@ -1793,6 +1829,7 @@ impl Video {
             end_taken: false,
             pos: 0,
             near: None,
+            adopt: None,
             aspect,
             seeks,
             mirror,
@@ -2132,6 +2169,23 @@ impl Video {
             return false;
         }
         let s = path.to_string_lossy();
+        if self.adopt.take().as_deref() == Some(path) {
+            // T-353: the core plays it already (its own load); blik's list followed it, so only
+            // the neighbours are blik's to add, once it plays
+            self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+            self.pos = 0;
+            self.pos_synced = false;
+            self.passes = 0;
+            self.end_taken = false;
+            self.current = Some(path.to_path_buf());
+            if self.verbose {
+                println!("blik: video adopted {s} unix_ms={}", crate::unix_ms_now());
+            }
+            return true;
+        }
+        if let Ok(mut starts) = self.mirror.starts.lock() {
+            starts.clear();
+        }
         let r = self.command(&["loadfile", &s, "replace"]);
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
@@ -2155,6 +2209,28 @@ impl Video {
         self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
         true
+    }
+
+    /// T-353: the file the core started by itself before blik's neighbours were in (uosc's prev /
+    /// next on a one-file playlist go through the folder), once. blik's list goes to it and the next
+    /// `load` of it adopts what plays; a file the list does not hold is `reload`ed over.
+    pub fn strayed(&mut self) -> Option<PathBuf> {
+        self.near.as_ref()?;
+        let current = self.current.as_ref()?.to_string_lossy().into_owned();
+        let to = {
+            let starts = self.mirror.starts.lock().ok()?;
+            PathBuf::from(stray_of(&starts, &current)?)
+        };
+        self.near = None;
+        self.adopt = Some(to.clone());
+        Some(to)
+    }
+
+    /// The core plays a file blik's list does not hold (T-353): blik's own file again at the next
+    /// `load`.
+    pub fn reload(&mut self) {
+        self.current = None;
+        self.adopt = None;
     }
 
     /// The core moved to blik's previous (-1) or next (1) item by itself: uosc's prev / next or its
@@ -4578,6 +4654,26 @@ mod tests {
     }
 
     /// T-192: the core's `playlist-pos` is a move only once it has reported blik's own position.
+    #[test]
+    fn a_start_after_blik_s_own_is_the_core_s_own_load() {
+        let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        // uosc's next before blik's neighbours: blik's b, then the folder's bb
+        assert_eq!(
+            stray_of(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv"),
+            Some("/v/bb.mkv")
+        );
+        // a riffle's older load heard late comes before blik's own start: never a stray
+        assert_eq!(stray_of(&s(&["/v/a.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
+        // nothing of blik's own started yet, or only it (a loop restarts it)
+        assert_eq!(stray_of(&s(&["/v/a.mkv"]), "/v/b.mkv"), None);
+        assert_eq!(stray_of(&s(&["/v/b.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
+        // two of the core's own after blik's: the last one plays
+        assert_eq!(
+            stray_of(&s(&["/v/b.mkv", "/v/c.mkv", "/v/d.mkv"]), "/v/b.mkv"),
+            Some("/v/d.mkv")
+        );
+    }
+
     #[test]
     fn moved_dir_waits_for_the_core() {
         let (mut pos, mut synced) = (1, false);

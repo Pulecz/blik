@@ -1482,6 +1482,37 @@ def uosc_part(rig):
         if ipc:
             ipc.close()
         b.stop()
+    # T-353: uosc's next at the first `time-pos`, before blik's neighbours may be in the core: with one entry
+    # uosc loads the folder's next file itself, and blik's list must follow it (`core strayed`), as it follows a
+    # move in the core's playlist (`core moved`); fresh starts, so the race is taken both ways
+    took = []
+    for k in range(4):
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("uosc", "\n[video]\nat_end = \"stay\"\n")),
+                  f"--input-ipc-server={sock}", f"--mpv-config={mpv}", "--mpv-profile=blik-uosc",
+                  str(mix / "b-clip.mkv")], rig.env_for("blik-video-uosc", fresh=True))
+        ipc = None
+        try:
+            ipc = Ipc(sock)
+            first = wait_for(lambda ip=ipc: (ip.get("time-pos") or -1) > 0, 15)
+            count = ipc.get("playlist/count")
+            ipc.cmd("script-binding", "uosc/next")
+            moved = wait_for(lambda ip=ipc: str(ip.get("path") or "").endswith("bb-clip.mkv")
+                             and str(ip.get("filename") or "") == "bb-clip.mkv", 5)
+            near = wait_for(lambda ip=ipc: ip.get("playlist/count") == 3, 5)
+            way = ("strayed" if any("video core strayed" in x for x in b.out)
+                   else "moved" if any("video core moved" in x for x in b.out) else "neither")
+            took.append(way)
+            check(f"T-353: uosc's next at the first time-pos moves blik's list too (start {k + 1}: the core held "
+                  f"{count} entries, blik {way})",
+                  bool(first) and bool(moved) and bool(near) and way != "neither",
+                  f"blik's path {ipc.get('path')}, the core's filename {ipc.get('filename')}, playlist/count "
+                  f"{ipc.get('playlist/count')}; {[x for x in b.out if 'video ' in x and ('load' in x or 'core' in x or 'adopted' in x)][:6]}")
+        finally:
+            if ipc:
+                ipc.close()
+            b.stop()
+            sock.unlink(missing_ok=True)
+    print(f"  note: T-353's four starts: {took}", flush=True)
 
 
 def cc0_part(rig):
