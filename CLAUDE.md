@@ -468,6 +468,10 @@ next followed (T-353, D-352), the cold start measured (T-354, B-86) = 0.6.120, h
 steps ok, two misreads, the watch lost a delete on a relative start (T-361, journal 0399), so 0.6.120 stays
 untagged; owner tests are short scripts per feature from now on (D-353); a 20 GB cap on target/ before every
 build (POSTMORTEM 2026-11-24); T-361 fixed = 0.6.121 TAGGED (H-165: four short scripts, all passed).
+T-357 / T-358 and the changed-file reload closed by the owner; the grid's shift+click reads shift at the
+press (T-360, D-355, journal 0400); `copy = "png"` hands a PNG-only editor such as satty a PNG copy of a
+JPEG (T-356, D-354, journal 0401); clipsync's stray frame 1 was the check reading the screen it left
+(T-359, journal 0402) = 0.6.122 TAGGED (H-166: satty on a JPEG, all checks ok, the line shown).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

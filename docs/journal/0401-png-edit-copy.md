@@ -79,7 +79,10 @@ Mistakes in the setting fail loudly, never quietly onto the original:
   each: `PASS e with copy = "png" on a JPEG makes 1 (edit).png, upright (400, 600), shown next to
   1.jpg` and `PASS the stand-in's PNG save is shown, the JPEG's bytes unchanged (True)`.
 - Route H166 on the package binary: 3/3 alone, 140/140 with every route (`ROUTES=all`).
-- The owner's h166-satty.sh: satty on a JPEG, the drawing saved and shown, the JPEG unchanged.
+- The owner's h166-satty.sh (H-166, run 1, 2026-11-24 13:46, on the installed 0.6.122-1 whose
+  /usr/bin/blik matches the package's sha256): all four CHECKs ok (the PNG copy made, blik reloaded
+  satty's save, the copy on disk a PNG, the JPEG unchanged) and "was your line in blik's picture?"
+  answered y. 0.6.122 tagged on it.
 - `ROUTES=h166 BLIK=... python -I scripts/route-replay.py`: route H166 starts blik with h166-satty.sh's
   exact command line from its run folder, the shipped satty argv on a stand-in that refuses any
   name but `.png` and saves when the replay writes its FIFO.
