@@ -1,0 +1,10 @@
+[package]
+name = "host"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# No libjxl here: the module is opened with dlopen at the first JPEG XL.
+[dependencies]
+s35-abi = { path = "../abi" }
+libc = "0.2"

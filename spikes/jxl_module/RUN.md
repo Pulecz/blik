@@ -1,7 +1,7 @@
 # S35 - jxl_module: RUN
 
-**Status (2026-11-20):** designed, not run. The criterion below is fixed before the first
-run (T-349, the owner: "spike in next session").
+**Status (2026-11-24):** run, PASS (RESULTS.md, journal 0374); designed 2026-11-20.
+The criterion below was fixed before the first run (T-349, the owner: "spike in next session").
 
 **Risk (T-347, D-338, DESIGN 37):** libjxl's soname moves with each minor release (0.12 ->
 0.13 on 2026-11-20), and a linked blik then stops before its first line (POSTMORTEM

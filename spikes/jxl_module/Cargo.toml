@@ -1,0 +1,8 @@
+# Spike S35 (T-349, D-338, DESIGN 37): libjxl in a module loaded at first use.
+# Standalone: its own workspace, so it never joins the blik app workspace.
+[workspace]
+resolver = "2"
+members = ["abi", "jxlmod", "host", "linked"]
+
+[profile.release]
+opt-level = 3

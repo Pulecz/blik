@@ -1,0 +1,14 @@
+[package]
+name = "jxlmod"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# The versions blik-core pins (T-105, T-149): the system libjxl, no vendored copy.
+[dependencies]
+s35-abi = { path = "../abi" }
+jpegxl-rs = { version = "=0.16.0", default-features = false }
+jpegxl-sys = { version = "=0.13.0", default-features = false }

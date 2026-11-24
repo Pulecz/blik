@@ -1,0 +1,10 @@
+[package]
+name = "linked"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# The reference: the same decode linked to libjxl, as blik 0.6.113 is.
+[dependencies]
+jpegxl-rs = { version = "=0.16.0", default-features = false }
+jpegxl-sys = { version = "=0.13.0", default-features = false }

@@ -3929,7 +3929,10 @@ is the way out the rows themselves name.
 
 ## 37. Libraries loaded at first use (T-347, T-349; D-338) - DESIGNED 2026-11-20
 
-Status: spike S35 (T-349) runs next session; no app code before its PASS.
+Status: spike S35 (T-349) PASS 2026-11-24 (journal 0374, spikes/jxl_module/RESULTS.md): the
+shape below held; T-347 builds it. Measured: decodes through the module within 2.2 % of the
+linked build (noise, the lead swaps between rounds); a start without libjxl linked 0.51 ms
+against 1.40; opening the module about 0.9 ms, so `--version` may open it for `jxl-paused`.
 
 The problem (POSTMORTEM 2026-11-20): a linked library whose soname moves stops blik before
 its first line, and a caller such as a media library organizer sees only that blik exited. libmpv and libarchive
