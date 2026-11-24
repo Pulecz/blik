@@ -558,6 +558,22 @@ def route_a_new(rig, kb, env, d, pics, groups):
     check("A14 Esc closes compare", bool(r.said("Escape", r"^blik: compare off$")), r.b.out[-3:])
     r.settle()
     check("A14 q quits", bool(r.quit()), r.b.err[-3:])
+    # h164 step 14 at a person's speed: Right and shift+a back to back, no wait for Right's picture
+    # (h164's log had no line at all for its shift+a: pressed or lost while the pane loaded, D-353)
+    r = Run(rig, kb, env, "a14b", MINIMAL + "[plugins]\nassess = false\n", groups / "a.jpg")
+    ok = r.said("d", r"^blik: compare on") and r.said("a", r"^blik: compare panes 3 active slot 0$")
+    ok = ok and r.said("a", r"^blik: compare panes 4 active slot 0$")
+    ok = ok and r.said("ctrl+Tab", r"^blik: compare panes 4 active slot 1$")
+    check("A14b four panes, pane 2 active", bool(ok), r.b.out[-3:])
+    r.settle()
+    n0 = len(r.b.out)
+    r.key("Right")
+    r.key("shift+a")
+    dropped = wait_for(lambda: any(ln == "blik: compare panes 3 active slot 1" for ln in r.b.out[n0:]), 10)
+    check("A14b Right then shift+a at once: shift+a still drops the pane", bool(dropped), r.b.out[n0:][-4:])
+    check("A14b Esc closes compare", bool(r.said("Escape", r"^blik: compare off$")), r.b.out[-3:])
+    r.settle()
+    check("A14b q quits", bool(r.quit()), r.b.err[-3:])
     # step 15: a config with errors
     cfg, err, out, code = refused(env, '[view]\nsortt = "size"\nrecursive = "yes"\n', "a15", pics / "a-2018.jpg")
     want = [f"blik: config: {cfg}:2: [view] sortt is not a blik setting",
