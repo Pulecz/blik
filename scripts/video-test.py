@@ -1687,7 +1687,7 @@ def progressbar_part(rig):
     ipc = None
     try:
         ipc = Ipc(sock)
-        wait_for(lambda: b.line("blik: first-paint"), 15)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
         box = mapped_rect(drv, b.proc.pid, 10)
         if box is None:
             check("progressbar: blik's window mapped", False)
