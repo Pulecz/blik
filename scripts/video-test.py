@@ -6898,9 +6898,11 @@ def tilereorder_part(rig, kb, ptr):
     grey), so the order is read off the screen, not only from blik's line. The bar's reorder button turns it
     on; clicks on places 3, 1, 4 give the new order and the fourth tile takes the last place by itself (N - 1
     clicks): the screen shows blue, red, grey, green and blik says `tiles order 3,1,4,2`. alt+o turns it on
-    again: clicks on 2 and 4, a right click undoes 4, then 1 and 3: order 2,1,3,4. alt+o, a click, Esc: the
-    order unchanged. The grey tile is a view tile from a helper, as a media library organizer starts every list: a view tile's own
-    widgets took the clicks the mode reads until H-168's replay found it."""
+    again: clicks on 2 and 4, a right click undoes 4, then 1 and 3: order 2,1,3,4. alt+o, a click, a right
+    click on the grey tile undoes it, Esc: the order unchanged. The grey tile is a view tile from a helper, as
+    a media library organizer starts every list: a view tile's own widgets took the clicks the mode reads until H-168's replay
+    found it, and its video passed every click in the mode to its mpv, whose right click opened mpv 0.42's
+    context menu (T-384, H-168): no `video mouse MBTN_...` line may come while the mode is on."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilereorder"
     shutil.rmtree(folder, ignore_errors=True)
@@ -6981,6 +6983,7 @@ def tilereorder_part(rig, kb, ptr):
         click(wx + bx + bw / 2, wy + by + bh / 2)
         on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
         n0 = len(b.out)
+        first_on = n0
         picks = [place(3), place(1), place(4)]
         applied = wait_for(lambda: "blik: tiles order 3,1,4,2" in b.out[n0:], 2)
         seen = wait_for(lambda: colours() == "BRWG", 3)
@@ -6998,13 +7001,19 @@ def tilereorder_part(rig, kb, ptr):
         n0 = tap("alt+o")
         on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
         picked = place(2)
+        grey_view = colours()[2] == "W"
+        undone = place(3, "right")
         n1 = tap("Escape")
         cancelled = wait_for(lambda: "blik: tiles reorder cancelled" in b.out[n1:], 2)
         kept = wait_for(lambda: colours() == "RBWG", 3)
-        check("tilereorder: alt+o, a click, Esc: the mode ends with the order unchanged",
-              on and picked and cancelled and kept and not any(x.startswith("blik: tiles order ")
-                                                                for x in b.out[n0:]),
-              (on, picked, cancelled, colours()))
+        check("tilereorder: alt+o, a click, a right click on the grey view tile undoes it, Esc: the mode ends "
+              "with the order unchanged",
+              on and picked and grey_view and undone and cancelled and kept
+              and not any(x.startswith("blik: tiles order ") for x in b.out[n0:]),
+              (on, picked, grey_view, undone, cancelled, colours()))
+        mpv_clicks = [x for x in b.out[first_on:] if x.startswith("blik: video mouse MBTN")]
+        check("tilereorder: no click in the mode reached a tile's mpv, the view tile's included (T-384)",
+              not mpv_clicks, mpv_clicks[:4])
     finally:
         b.stop()
         if helper:

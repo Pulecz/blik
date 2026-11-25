@@ -801,6 +801,14 @@ impl Tiles {
         let on = self.reorder.is_none() && self.tiles.len() > 1;
         if on {
             self.set_fill(false, verbose);
+            // T-384: no core sees the pointer in the mode, so each hears it leave now (uosc's and
+            // the OSC's bars hide), a view tile's video too
+            for tile in &self.tiles {
+                let view_video = tile.view.as_ref().and_then(|v| v.video.as_ref());
+                for v in tile.video.iter().chain(view_video) {
+                    v.mouse_leave();
+                }
+            }
         }
         self.reorder = on.then(Vec::new);
         if verbose {
@@ -832,13 +840,15 @@ impl Tiles {
         true
     }
 
-    /// T-365: the last pick undone (a right click); nothing to undo leaves the mode as it is.
-    fn reorder_undo(&mut self, verbose: bool) {
-        if let Some(p) = self.reorder.as_mut().and_then(Vec::pop) {
-            if verbose {
-                println!("blik: tiles reorder undo {}", p + 1);
-            }
+    /// T-365: the last pick undone (a right click); nothing to undo leaves the mode as it is. The
+    /// place it held, counted from 1 (T-384), or None.
+    fn reorder_undo(&mut self, verbose: bool) -> Option<usize> {
+        let picks = self.reorder.as_mut()?;
+        let p = picks.pop()?;
+        if verbose {
+            println!("blik: tiles reorder undo {}", p + 1);
         }
+        Some(picks.len() + 1)
     }
 
     /// The tiles in the order picked (T-365, D-359; `tiles::reordered`): each tile keeps its core,
@@ -1997,7 +2007,10 @@ impl App {
             }
         }
         // the view tiles (T-208, D-260): each a whole blik view drawn in its cell (or over the whole
-        // area when it fills the window), clipped to it, its egui ids its own
+        // area when it fills the window), clipped to it, its egui ids its own. In the reorder mode no
+        // view sees the pointer (T-384): its video passed every click to its mpv, and mpv 0.42's right
+        // click opened its context menu over the tile; the pointer is back for the reorder's own sense
+        let hidden = t.reorder.is_some().then(|| hide_pointer(ctx));
         for i in 0..t.tiles.len() {
             let Some(r) = t.shown(i, rect) else {
                 continue;
@@ -2013,6 +2026,9 @@ impl App {
                 v.frame_ui(&mut child, None);
             }
         }
+        if let Some(h) = hidden {
+            show_pointer(ctx, h);
+        }
         // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
         // gives a click to the last widget made under the pointer, so `resp` (made before them) never
         // saw a click on a view tile, the kind a media library organizer starts for every list
@@ -2020,7 +2036,7 @@ impl App {
         let reorder_resp = t
             .reorder
             .is_some()
-            .then(|| ui.interact(rect, reorder_id, egui::Sense::click()));
+            .then(|| ui.interact(rect, reorder_id, egui::Sense::click_and_drag()));
         // clip screens (T-216): each tile's label on an opaque plate at its top left, the reference's
         // prefixed REF; drawn over the video, under the focus outline
         for i in 0..t.tiles.len() {
@@ -2166,7 +2182,11 @@ impl App {
                     applied = t.reorder_pick(i, verbose);
                 }
             } else if resp.secondary_clicked() {
-                t.reorder_undo(verbose);
+                // T-384: the undo said on the plate, a number dimmed alone went unseen (H-168)
+                self.status = Some(match t.reorder_undo(verbose) {
+                    Some(place) => format!("reorder: place {place} taken back"),
+                    None => "reorder: nothing to take back; Esc cancels".to_string(),
+                });
             }
             if applied {
                 self.status = Some("reorder: the new order applied".to_string());
@@ -2749,9 +2769,98 @@ mod socket {
     }
 }
 
+/// The pointer's part of egui's input, taken out while the view tiles draw in the reorder mode
+/// (T-384).
+struct HiddenPointer {
+    pointer: egui::PointerState,
+    scroll: egui::Vec2,
+    events: Vec<egui::Event>,
+}
+
+/// T-384: an event of the pointer (a move, a button, the wheel, a pinch, a touch).
+fn pointer_event(e: &egui::Event) -> bool {
+    matches!(
+        e,
+        egui::Event::PointerMoved(_)
+            | egui::Event::MouseMoved(_)
+            | egui::Event::PointerButton { .. }
+            | egui::Event::PointerGone
+            | egui::Event::MouseWheel { .. }
+            | egui::Event::Zoom(_)
+            | egui::Event::Rotate(_)
+            | egui::Event::Touch { .. }
+    )
+}
+
+/// T-384: the pointer's events, its state and the scroll out of this frame's input, so the code
+/// that runs until `show_pointer` sees no pointer at all.
+fn hide_pointer(ctx: &egui::Context) -> HiddenPointer {
+    ctx.input_mut(|i| {
+        let (events, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut i.events)
+            .into_iter()
+            .partition(pointer_event);
+        i.events = rest;
+        HiddenPointer {
+            pointer: std::mem::take(&mut i.pointer),
+            scroll: std::mem::take(&mut i.smooth_scroll_delta),
+            events,
+        }
+    })
+}
+
+/// T-384: the pointer `hide_pointer` took out, back in this frame's input.
+fn show_pointer(ctx: &egui::Context, h: HiddenPointer) {
+    ctx.input_mut(|i| {
+        i.pointer = h.pointer;
+        i.smooth_scroll_delta = h.scroll;
+        i.events.extend(h.events);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // T-384: the reorder mode's views draw with no pointer at all, and the reorder's own sense after
+    // them gets every pointer event back
+    #[test]
+    fn the_reorder_mode_hides_the_pointer_from_the_views_and_gives_it_back() {
+        let ctx = egui::Context::default();
+        let pos = egui::pos2(10.0, 10.0);
+        let raw = egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Secondary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Text("a".to_string()),
+            ],
+            ..Default::default()
+        };
+        let mut checked = false;
+        let mut output = ctx.run_pass(raw, |ctx| {
+            let h = hide_pointer(ctx);
+            ctx.input(|i| {
+                assert_eq!(i.events.len(), 1, "only the text stays: {:?}", i.events);
+                assert!(!i.events.iter().any(pointer_event));
+                assert!(!i.pointer.any_down());
+                assert_eq!(i.pointer.hover_pos(), None);
+            });
+            show_pointer(ctx, h);
+            ctx.input(|i| {
+                assert_eq!(i.events.iter().filter(|e| pointer_event(e)).count(), 2);
+                assert!(i.pointer.secondary_down());
+                assert_eq!(i.pointer.hover_pos(), Some(pos));
+            });
+            checked = true;
+        });
+        // the font atlas's upload, which no painter takes here (epaint asserts it was handled)
+        output.textures_delta.clear();
+        assert!(checked);
+    }
 
     #[test]
     fn the_focus_outline_stays_in_the_window_and_off_every_other_cell() {
