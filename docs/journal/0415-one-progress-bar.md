@@ -74,7 +74,7 @@ On testpc's headless rig, the dev build (2026-11-25):
 - The tile checks FAILed first, both one row high. The bar was right; blik's verbose
   `tiles N LAYOUT focus K: x,y,w,h ...` line was not: it rounded each layout pane's x, y, w and h
   on its own, while the tile is drawn at snapped edges, so the logged rect could end a pixel above
-  the drawn tile (logged bottom 1184, the bar's last row 1185, the focus outline right below).
+  the drawn tile (the logged last row 1183, the bar's last row 1184, the focus outline right below).
   The line now names the drawn rects (8b9effd). The 26 parts that read it ran 234 / 235 on
   testpc; the one FAIL was codecswitch reading sway's tree before sway listed the window, a race
   of the test (d145399; then 8 / 8).
@@ -84,3 +84,7 @@ On testpc's headless rig, the dev build (2026-11-25):
 ## Commits by row
 - T-370: 6997a0b; the checks b6545da, dae67d3, c460120; the tiles line 8b9effd; codecswitch's
   wait d145399; h170's routes fc7ea98 and this commit
+
+## GUI KB feedback
+None: the lesson went in directly (gui_lessons_learned 77a73cf, a Battlefield under "A texture drawn
+into a rect lands on whole pixels": report the snapped rect, never the pane rounded field by field).
