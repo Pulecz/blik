@@ -85,6 +85,10 @@ test-minimal: _target-cap
 test-features: _target-cap
     sh scripts/test-features.sh
 
+# clippy with each blik feature alone, zero warnings, timed (T-383, D-366); every release runs it
+clippy-features: _target-cap
+    sh scripts/clippy-features.sh
+
 # both clippy runs a code commit needs, zero warnings: the package's features, then the minimal build
 clippy: _target-cap
     cargo clippy --workspace --all-targets --features blik/heif,blik/libwebp,blik/wasm -- -D warnings

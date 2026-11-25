@@ -112,4 +112,5 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
 - T-373 a HEIF grid's tiles: af2075a
 - T-374 the headers stay with the first host: 35ef452
 - T-378 a URL body held once (B-88): 155f612
-- T-377 an SVG's embedded picture (D-365): this commit
+- T-377 an SVG's embedded picture (D-365): 619a2df
+- T-383 each feature alone (D-366): this commit

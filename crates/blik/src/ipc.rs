@@ -74,6 +74,9 @@ impl Turns {
         None
     }
 
+    /// Only a libmpv answer (`Reply::Later`) holds a client's turn (T-383: no caller without `video`
+    /// but the turn tests).
+    #[cfg(any(feature = "video", test))]
     fn wait(&mut self, client: u64) {
         self.waiting.insert(client);
     }
@@ -258,7 +261,8 @@ impl Server {
         }
     }
 
-    /// The socket's path (`blik-tiles-order`, T-367).
+    /// The socket's path (`blik-tiles-order`, T-367; only the tiles window asks, T-383).
+    #[cfg(feature = "video")]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -307,6 +311,8 @@ impl Server {
         self.lock().get(&client).cloned()
     }
 
+    /// Drop one client (a tile's own socket when its tile closes; T-383: only the tiles window).
+    #[cfg(feature = "video")]
     pub fn close(&self, client: u64) {
         if let Some(tx) = self.lock().remove(&client) {
             blik_core::besteffort::send(&tx, blik_core::ipc::event_shutdown());
@@ -435,6 +441,8 @@ impl IpcState {
 
     /// Send `reply` for request `id`: now, or from the core's calls thread when libmpv answers, the
     /// client's later lines held until then (T-264, D-310).
+    // `ctx` wakes the window for a libmpv answer, which only a `video` build has (T-383)
+    #[cfg_attr(not(feature = "video"), allow(unused_variables))]
     fn reply(&mut self, client: u64, id: i64, reply: Reply, ctx: &egui::Context) {
         match reply {
             Reply::Now(r) => self.server.send(client, proto::reply(id, r)),
@@ -461,7 +469,9 @@ impl IpcState {
         }
     }
 
-    /// A controller bound `chord` on this socket (`keybind`; `ignore` too, which uses the key up).
+    /// A controller bound `chord` on this socket (`keybind`; `ignore` too, which uses the key up);
+    /// asked by a view tile's keys (T-254), so only in a `video` build (T-383).
+    #[cfg(feature = "video")]
     pub(crate) fn bound(&self, chord: &KeyChord) -> bool {
         self.binds.contains_key(chord)
     }

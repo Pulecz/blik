@@ -767,9 +767,10 @@ file in the KB's root: the KB pulls it with `make intake`.
 - `git add` explicit paths, never `-A`. Push only when asked.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
-  pkgver, pkgrel=1; packaging-only change = pkgrel + 1; `just deny` and `just unsafe-check`
-  pass first, since 0.6.40 .. 0.6.100 shipped known rustls / wasmtime advisories, journal 0344,
-  and 0345's inventory is read at each new site) -> the agent runs `namcap
+  pkgver, pkgrel=1; packaging-only change = pkgrel + 1; `just deny`, `just unsafe-check` and
+  `just clippy-features` pass first, since 0.6.40 .. 0.6.100 shipped known rustls / wasmtime
+  advisories, journal 0344, 0345's inventory is read at each new site, and a `video` build
+  without `ipc` did not compile from T-332 to T-383, D-366) -> the agent runs `namcap
   dist/PKGBUILD`, then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no
   root; only the agent runs makepkg there, since two runs in one dist/ clobbered each other on
   2026-09-01; its check() is the package's test gate, no `just test-package` before it, D-258),
@@ -792,7 +793,8 @@ file in the KB's root: the KB pulls it with `make intake`.
 - Code commits: `just test` (the package's feature set, heif + libwebp + wasm included),
   `just test-minimal` (the `--no-default-features` build, D-087), `just clippy` (`cargo clippy
   --workspace --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
-  `--no-default-features`, zero warnings), `just fmt-check`. Docs-only and justfile-only
+  `--no-default-features`, zero warnings), `just fmt-check`; a commit that adds or moves a feature
+  gate also `just clippy-features` (each feature alone, 38 s, D-366). Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
 - One run per suite (D-258): the headless suites (plugin, ipc, compare, collage, video, chrome,
   dialog) run once per release, on the packaged binary through `just installed-test`, which
@@ -857,7 +859,8 @@ first, then only the DESIGN sections the current step names.
 ## Commands
 - `just` / `just help` - list recipes. `just docs-check` - docs consistency (the standard).
 - `just check` / `just test` / `just fmt` / `just fmt-check` - cargo over the workspace;
-  `just test-minimal` the minimal build, `just test-features` each feature alone (scripts/test-features.sh).
+  `just test-minimal` the minimal build, `just test-features` each feature alone (scripts/test-features.sh),
+  `just clippy-features` clippy on each feature alone, every release (D-366).
 - `just test-sets` - the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (D-327);
   `just test` fails without it.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to

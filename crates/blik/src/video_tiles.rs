@@ -1357,8 +1357,9 @@ impl App {
         ))
     }
 
-    /// The screen shown, 1-based, for the socket's `blik-clip-screen`; None without clip screens.
-    #[cfg(feature = "ipc")]
+    /// The screen shown, 1-based, for the socket's `blik-clip-screen` and the palette's state; None
+    /// without clip screens. Not gated to `ipc` (T-383): the palette reads it in a `video` build
+    /// without the socket too.
     pub(crate) fn clip_screen_number(&self) -> Option<usize> {
         let s = self.video_tiles.as_ref()?.screens.as_ref()?;
         Some(s.at + 1)
