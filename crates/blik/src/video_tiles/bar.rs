@@ -7,6 +7,7 @@ use blik_core::config::{TileSound, TilesBar};
 use blik_core::Command;
 use eframe::egui;
 
+use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
 use crate::{chrome, color, style, App};
 
 /// The strip's size across, in points (DESIGN 40.2), and a button's side.
@@ -182,15 +183,45 @@ impl App {
                 .layout(flow)
                 .id_salt("blik-tiles-bar"),
         );
-        // a window too narrow for every button shows those that fit, blik's first (T-368 the rest)
         strip.set_clip_rect(rect);
+        // the controller's bar buttons (T-367, DESIGN 40.5), drawn at the strip's far end
+        let ctls: Vec<crate::video_tiles::Ctl> = self
+            .ctl_buttons
+            .iter()
+            .filter(|b| b.bar())
+            .cloned()
+            .collect();
+        // a window too narrow for every button shows blik's first, then the controller's in add
+        // order, and the rest in the more list at the far end (T-390, D-374)
+        let spacing = if across {
+            strip.spacing().item_spacing.x
+        } else {
+            strip.spacing().item_spacing.y
+        };
+        let along = if across { rect.width() } else { rect.height() } - (BAR - BUTTON);
+        let sizes: Vec<usize> = groups.iter().map(|g| g.len()).collect();
+        let (blik_n, ctl_n, more_button) = more::bar_fit(
+            &sizes,
+            ctls.len(),
+            along,
+            BUTTON + spacing,
+            style::PAD + spacing,
+        );
+        let listed = more_button && t.more.is_some_and(|m| m.at == MoreAt::Bar);
+        let mut hidden: Vec<&Button> = Vec::new();
+        let mut drawn = 0;
         let mut picked = None;
         let mut placed: Vec<(String, egui::Rect)> = Vec::new();
         for (g, group) in groups.iter().enumerate() {
-            if g > 0 {
+            if g > 0 && drawn < blik_n {
                 strip.add_space(style::PAD);
             }
             for b in *group {
+                if drawn >= blik_n {
+                    hidden.push(b);
+                    continue;
+                }
+                drawn += 1;
                 let key = match b.cmd {
                     Command::TilesLayoutTo(_) => self.tile_key_of(Command::TilesLayout),
                     c => self.tile_key_of(c),
@@ -221,15 +252,10 @@ impl App {
                 placed.push((b.name.to_string(), resp.rect));
             }
         }
-        // the controller's bar buttons (T-367, DESIGN 40.5) at the strip's far end
-        let ctls: Vec<crate::video_tiles::Ctl> = self
-            .ctl_buttons
-            .iter()
-            .filter(|b| b.bar())
-            .cloned()
-            .collect();
         let mut ctl_picked = None;
-        if !ctls.is_empty() {
+        let mut more_rect = None;
+        let mut more_clicked = false;
+        if ctl_n > 0 || more_button {
             let far = if across {
                 egui::Layout::right_to_left(egui::Align::Center)
             } else {
@@ -242,7 +268,22 @@ impl App {
                     .id_salt("blik-tiles-bar-ctl"),
             );
             end.set_clip_rect(rect);
-            for b in ctls.iter().rev() {
+            if more_button {
+                let resp = end
+                    .add(
+                        egui::Button::new(chrome::face("dots-three", "...", icons, style::LARGE))
+                            .selected(listed)
+                            .min_size(egui::vec2(BUTTON, BUTTON)),
+                    )
+                    .on_hover_text("more buttons");
+                resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, "more buttons")
+                });
+                more_clicked = resp.clicked();
+                more_rect = Some(resp.rect);
+                placed.push(("more".to_string(), resp.rect));
+            }
+            for b in ctls[..ctl_n].iter().rev() {
                 let resp = end
                     .add(
                         egui::Button::new(b.face(icons, style::LARGE))
@@ -257,7 +298,86 @@ impl App {
                 placed.push((format!("ctl:{}", b.id), resp.rect));
             }
         }
+        // the more list (T-390): the hidden ones, blik's first; above a bottom bar, below a top one,
+        // beside a side one
+        let mut listed = listed;
+        if more_clicked {
+            listed = !listed;
+            if verbose {
+                println!(
+                    "blik: tiles bar more {}",
+                    if listed { "open" } else { "closed" }
+                );
+            }
+        }
         let ppp = ctx.pixels_per_point();
+        let mut list = None;
+        if let (true, Some(anchor)) = (listed, more_rect) {
+            let mut items: Vec<MoreItem> = hidden
+                .iter()
+                .map(|b| MoreItem {
+                    name: b.name.to_string(),
+                    face: chrome::face(b.icon, b.short, icons, style::BODY),
+                    label: b.words.to_string(),
+                })
+                .collect();
+            items.extend(ctls[ctl_n..].iter().map(|b| MoreItem {
+                name: format!("ctl:{}", b.id),
+                face: b.face(icons, style::BODY),
+                label: b.label.clone(),
+            }));
+            let gap = egui::vec2(style::STEP, style::STEP);
+            let (pos, pivot) = match edge {
+                TilesBar::Top => (
+                    anchor.right_bottom() + egui::vec2(0.0, gap.y),
+                    egui::Align2::RIGHT_TOP,
+                ),
+                TilesBar::Left => (
+                    anchor.right_bottom() + egui::vec2(gap.x, 0.0),
+                    egui::Align2::LEFT_BOTTOM,
+                ),
+                TilesBar::Right => (
+                    anchor.left_bottom() - egui::vec2(gap.x, 0.0),
+                    egui::Align2::RIGHT_BOTTOM,
+                ),
+                TilesBar::Bottom | TilesBar::Off => (
+                    anchor.right_top() - egui::vec2(0.0, gap.y),
+                    egui::Align2::RIGHT_BOTTOM,
+                ),
+            };
+            let d = more::draw(ctx, "bar", pos, pivot, anchor, &items);
+            if let Some(k) = d.picked {
+                if verbose {
+                    println!("blik: tiles bar click {} (more)", items[k].name);
+                }
+                match hidden.get(k) {
+                    Some(b) => picked = Some((b.name, b.cmd)),
+                    None => ctl_picked = ctls.get(ctl_n + k - hidden.len()).cloned(),
+                }
+                listed = false;
+            } else if d.outside {
+                listed = false;
+                if verbose {
+                    println!("blik: tiles bar more closed");
+                }
+            }
+            if listed {
+                list = Some((d.rect, more::lines_text(&d.lines, ppp)));
+            }
+        }
+        let names: Vec<String> = hidden
+            .iter()
+            .map(|b| b.name.to_string())
+            .chain(ctls[ctl_n..].iter().map(|b| format!("ctl:{}", b.id)))
+            .collect();
+        let more_line = match (&list, names.is_empty()) {
+            (_, true) => String::new(),
+            (None, false) => format!("blik: tiles bar hidden {}", names.join(",")),
+            (Some((_, l)), false) => format!(
+                "blik: tiles bar hidden {}\nblik: tiles bar list {l}",
+                names.join(",")
+            ),
+        };
         let px: Vec<(String, [i32; 4])> = placed
             .iter()
             .map(|(n, r)| {
@@ -279,6 +399,20 @@ impl App {
                     println!("blik: tiles bar {n} at {x},{y},{w},{h}");
                 }
                 t.bar_logged = px;
+            }
+            if verbose && t.bar_more_logged != more_line {
+                if !more_line.is_empty() {
+                    println!("{more_line}");
+                }
+                t.bar_more_logged = more_line;
+            }
+            if listed {
+                t.more = Some(MoreOpen {
+                    at: MoreAt::Bar,
+                    rect: list.map(|(r, _)| r),
+                });
+            } else if t.more.is_some_and(|m| m.at == MoreAt::Bar) {
+                t.more = None;
             }
         }
         if let Some(b) = ctl_picked {

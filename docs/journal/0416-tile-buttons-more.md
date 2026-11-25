@@ -36,8 +36,25 @@ The owner ruled blik's side in two modal batches the same day:
   a key on the focused tile does, so they seek mpv's 5 s, or whatever the user's input.conf binds
   there. a media library organizer asked for 10 s; the button follows the key instead, so the two can never differ.
   The big place runs alt+b's command on the clicked tile.
+- **T-390** (D-374): the more menu. A tile row used to drop buttons from the left (a media library organizer's first)
+  when the tile was too narrow, and the dropped ones had no mouse way at all. Now the row puts a
+  more button (three dots) first, gives blik's own buttons the room next, then a media library organizer's in the
+  order a media library organizer added them, and lists everything else; a click on the more button opens the list
+  below it, a click on a line runs that button. The bar does the same at its far end, its list
+  opening above a bottom bar. Esc, a press outside the list or the more button again closes it.
+  On the way: a view tile (a whole blik view in a cell) is drawn before the row, and its video
+  forwards every press inside its area to its mpv, so by the code a press on a view tile's row
+  reached its mpv as well. Read in the code, not seen in a run (UNVERIFIED). The presses over the
+  row and over an open list are now taken out of the input while the views draw, as the reorder
+  mode does for every press (T-384).
 
 ## Concepts explained
+- **A popup in its own layer.** The list is an `egui::Area` on the foreground layer, so it draws
+  over the tiles and wins the clicks over them; its rect is kept between frames, because the view
+  tiles are drawn before it and must know where it was.
+- **Taking presses out for a while.** egui hands each frame's events to everything drawn that
+  frame. `take_presses_in` moves the presses over the row and the list out of that list while the
+  view tiles draw and puts them back after, so the row's own buttons still get them.
 - **One test for "shows a video".** The row's own buttons and the controller's now ask the same
   helper (`App::tile_shows_video`), so blik's sound button and a media library organizer's marker can never disagree
   about what a tile shows.
@@ -47,6 +64,9 @@ The owner ruled blik's side in two modal batches the same day:
   protocol's words and the rule for which tile draws a button.
 - `crates/blik/src/video_tiles/ctl.rs` - `Ctl`, `App::tile_ctls`, `App::tile_shows_video` -
   the controller's buttons for one tile's row.
+- `crates/blik/src/video_tiles/more.rs` - `draw`, `bar_fit` - the list and the bar's fit.
+- `crates/blik/src/video_tiles/buttons.rs` - `fitted`, `App::tile_row` - the row's fit, its more
+  button and list.
 
 ## Assumptions + risks
 - **Assumed:** the user's `LEFT` / `RIGHT` in a tile's core still seek. **Would break if:** an
@@ -56,9 +76,16 @@ The owner ruled blik's side in two modal batches the same day:
   on pictures through mpv (its picture tiles are view tiles today); a `tile-picture` button
   would then never show there. **DESIGN bet:** D-373.
 
+- **Assumed:** a list's rect from the last frame covers this frame's presses. **Would break if:**
+  the list moves between two frames under a press (it moves only with its row, which does not
+  move while the pointer is on it). **DESIGN bet:** D-374.
+
 ## How to verify
 - `cargo test -p blik-core --lib button_add` (the places and their rule);
 - `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
   tile-picture one in the picture view tile's only, the thirteenth bar button refused);
 - `PARTS=tilebuttons just video-test` (the rows' names, forward / back move `time-pos` by 5 s,
-  big gives `tiles order 2,1`).
+  big gives `tiles order 2,1`; at 1100x700 with 12 controller buttons the more button, the
+  hidden list in add order, a click on a list line sending its message on the tile's socket);
+- `PARTS=tilebar just video-test` (at 700x600 with 12 bar buttons the bar's more button, its
+  list, a line's message on the window's socket).

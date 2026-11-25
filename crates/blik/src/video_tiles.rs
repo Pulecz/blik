@@ -19,6 +19,7 @@ mod clip_transport;
 mod ctl;
 pub(crate) use ctl::{Ctl, To};
 mod clip_view;
+mod more;
 
 pub(crate) use bar::split as bar_split;
 
@@ -276,12 +277,19 @@ pub(crate) struct Tiles {
     pub(crate) bar_rect: Option<egui::Rect>,
     /// The bar's buttons as last printed under `--verbose`, in pixels.
     bar_logged: Vec<(String, [i32; 4])>,
+    /// The bar's hidden buttons and its open list as last printed (T-390).
+    bar_more_logged: String,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
     hover_moved: Option<(usize, std::time::Instant)>,
     /// The tile button row's line as last printed under `--verbose`.
     row_logged: Option<String>,
+    /// The open more list (T-390, D-374): a tile row's or the bar's; None = closed.
+    pub(crate) more: Option<more::MoreOpen>,
+    /// The row's rect (its list's included) as last drawn: a view tile, drawn before the row, sees no
+    /// press there (its video would pass it to its mpv).
+    row_prev: Option<egui::Rect>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -516,6 +524,9 @@ impl Tiles {
             reorder: None,
             hover_moved: None,
             row_logged: None,
+            more: None,
+            row_prev: None,
+            bar_more_logged: String::new(),
         }
     }
 
@@ -1865,6 +1876,25 @@ impl App {
             .is_some_and(|v| v.prompt_open())
     }
 
+    /// Esc with a more list open (T-390, D-374): the list closes and the key does nothing else; false
+    /// when no list is open.
+    pub(crate) fn tiles_more_close(&mut self) -> bool {
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_mut() else {
+            return false;
+        };
+        let Some(m) = t.more.take() else {
+            return false;
+        };
+        if verbose {
+            match m.at {
+                more::MoreAt::Tile(n) => println!("blik: tile {n} more closed"),
+                more::MoreAt::Bar => println!("blik: tiles bar more closed"),
+            }
+        }
+        true
+    }
+
     /// Esc in the reorder mode (T-365, D-359): it ends with the order unchanged; false when it is off.
     pub(crate) fn tiles_reorder_cancel(&mut self) -> bool {
         let verbose = self.verbose;
@@ -2021,6 +2051,13 @@ impl App {
         // view sees the pointer (T-384): its video passed every click to its mpv, and mpv 0.42's right
         // click opened its context menu over the tile; the pointer is back for the reorder's own sense
         let hidden = t.reorder.is_some().then(|| hide_pointer(ctx));
+        // a press or the wheel on the row, its more list or the bar's is theirs, never a view's (T-390)
+        let over: Vec<egui::Rect> = t
+            .row_prev
+            .into_iter()
+            .chain(t.more.and_then(|m| m.rect))
+            .collect();
+        let kept = (hidden.is_none() && !over.is_empty()).then(|| take_presses_in(ctx, &over));
         for i in 0..t.tiles.len() {
             let Some(r) = t.shown(i, rect) else {
                 continue;
@@ -2038,6 +2075,9 @@ impl App {
         }
         if let Some(h) = hidden {
             show_pointer(ctx, h);
+        }
+        if let Some(events) = kept {
+            ctx.input_mut(|i| i.events.extend(events));
         }
         // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
         // gives a click to the last widget made under the pointer, so `resp` (made before them) never
@@ -2157,14 +2197,28 @@ impl App {
         if starting {
             ctx.request_repaint();
         }
-        // T-366 (D-360): the hovered tile's button row, top-right inside it; its clicks reach no mpv
+        // T-366 (D-360): the hovered tile's button row, top-right inside it; its clicks reach no mpv.
+        // A tile whose more list is open keeps its row, wherever the pointer is (T-390)
         let hover_now = ctx.input(|i| i.pointer.hover_pos());
-        let row_for = t.hover_moved.and_then(|(i, at)| {
-            let r = t.shown(i, rect)?;
-            hover_now
-                .is_some_and(|p| r.contains(p))
-                .then_some((i, r, at))
+        let listed = t.more.and_then(|m| match m.at {
+            more::MoreAt::Tile(n) => t.tiles.iter().position(|x| x.n == n),
+            more::MoreAt::Bar => None,
         });
+        if t.more
+            .is_some_and(|m| matches!(m.at, more::MoreAt::Tile(_)))
+            && listed.is_none()
+        {
+            t.more = None;
+        }
+        let row_for = match listed {
+            Some(i) => t.shown(i, rect).map(|r| (i, r, std::time::Instant::now())),
+            None => t.hover_moved.and_then(|(i, at)| {
+                let r = t.shown(i, rect)?;
+                hover_now
+                    .is_some_and(|p| r.contains(p))
+                    .then_some((i, r, at))
+            }),
+        };
         let (row_rect, row_click) = match row_for {
             Some((i, r, at)) => {
                 let (rr, click) = self.tile_row(ui, ctx, i, r, at);
@@ -2179,6 +2233,13 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        t.row_prev = row_rect;
+        if row_rect.is_none()
+            && t.more
+                .is_some_and(|m| matches!(m.at, more::MoreAt::Tile(_)))
+        {
+            t.more = None;
+        }
         if row_rect.is_none() && t.row_logged.take().is_some() && verbose {
             println!("blik: tile buttons hidden");
         }
@@ -2223,6 +2284,11 @@ impl App {
         let ppp = ctx.pixels_per_point();
         let events = ctx.input(|i| i.events.clone());
         let hover = ctx.input(|i| i.pointer.hover_pos());
+        // the row's presses, its list's and the bar's list's are theirs, never a tile's mpv (T-390)
+        let list = t.more.and_then(|m| m.rect);
+        let blocked = |p: egui::Pos2| {
+            row_rect.is_some_and(|r| r.contains(p)) || list.is_some_and(|r| r.contains(p))
+        };
         for e in events {
             if t.clip_pointer(&e, rect, hover, verbose) {
                 continue;
@@ -2274,8 +2340,7 @@ impl App {
                     }
                 }
                 // T-366: a press or release on the tile's button row is the row's, never the mpv's
-                egui::Event::PointerButton { pos, .. }
-                    if row_rect.is_some_and(|r| r.contains(pos)) => {}
+                egui::Event::PointerButton { pos, .. } if blocked(pos) => {}
                 egui::Event::PointerButton {
                     pos,
                     button,
@@ -2316,7 +2381,9 @@ impl App {
                         }
                     }
                 }
-                egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => {
+                egui::Event::MouseWheel { delta, .. }
+                    if delta.y != 0.0 && !hover.is_some_and(blocked) =>
+                {
                     let over = ctx.pointer_hover_pos().and_then(|p| t.hit(p, rect));
                     if let Some(v) = over.and_then(|i| t.tiles[i].video.as_ref()) {
                         v.key(if delta.y > 0.0 {
@@ -2818,6 +2885,25 @@ fn hide_pointer(ctx: &egui::Context) -> HiddenPointer {
     })
 }
 
+/// T-390: the presses and wheel turns over `rects` out of this frame's input (the moves stay), so a view
+/// drawn before the row or a list over it never hands them to its mpv; put back after the views.
+fn take_presses_in(ctx: &egui::Context, rects: &[egui::Rect]) -> Vec<egui::Event> {
+    ctx.input_mut(|i| {
+        let hover = i.pointer.hover_pos();
+        let inside = |p: egui::Pos2| rects.iter().any(|r| r.contains(p));
+        let (taken, rest): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut i.events)
+                .into_iter()
+                .partition(|e| match e {
+                    egui::Event::PointerButton { pos, .. } => inside(*pos),
+                    egui::Event::MouseWheel { .. } => hover.is_some_and(inside),
+                    _ => false,
+                });
+        i.events = rest;
+        taken
+    })
+}
+
 /// T-384: the pointer `hide_pointer` took out, back in this frame's input.
 fn show_pointer(ctx: &egui::Context, h: HiddenPointer) {
     ctx.input_mut(|i| {
@@ -2962,6 +3048,9 @@ mod tests {
             reorder: None,
             hover_moved: None,
             row_logged: None,
+            more: None,
+            row_prev: None,
+            bar_more_logged: String::new(),
         }
     }
 

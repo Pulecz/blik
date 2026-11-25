@@ -7319,6 +7319,15 @@ impl App {
                 }
                 continue;
             }
+            // T-390 (D-374): Esc closes an open more list first, and does nothing else
+            #[cfg(feature = "video")]
+            if key_mode == Mode::Tiles
+                && chord.key == Key::Esc
+                && chord.mods == Mods::NONE
+                && self.tiles_more_close()
+            {
+                continue;
+            }
             // Video tiles (T-161, D-226): the focused tile's mpv takes every key blik does not keep.
             #[cfg(feature = "video")]
             if key_mode == Mode::Tiles && self.tiles_key(&chord, repeat) {

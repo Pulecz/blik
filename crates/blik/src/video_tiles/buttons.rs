@@ -8,6 +8,7 @@ use blik_core::config::TileSound;
 use blik_core::Command;
 use eframe::egui;
 
+use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
 use crate::video_tiles::To;
 use crate::{chrome, style, App};
 
@@ -41,6 +42,8 @@ pub(crate) enum TileButton {
     Big,
     Maximize,
     Close,
+    /// The row's more button: the buttons that did not fit, in a list (T-390, D-374).
+    More,
 }
 
 impl TileButton {
@@ -58,6 +61,7 @@ impl TileButton {
             TileButton::Big => "big",
             TileButton::Maximize => "maximize",
             TileButton::Close => "close",
+            TileButton::More => "more",
         }
     }
 
@@ -80,6 +84,7 @@ impl TileButton {
             TileButton::Big => ("number-square-one", "1", "the big place (alt+b)"),
             TileButton::Maximize => ("arrows-out", "max", "fill the window, and back (alt+enter)"),
             TileButton::Close => ("x", "x", "close the tile (q)"),
+            TileButton::More => ("dots-three", "...", "more buttons"),
         }
     }
 }
@@ -110,18 +115,22 @@ pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileBut
     out
 }
 
-/// A row too wide for its tile drops buttons from the left: the controller's first, then grid, info,
-/// the big place, previous / next, back / forward; maximize and close stay (DESIGN 40.4). `fits` is how many buttons the tile has
-/// room for.
-pub(crate) fn fitted(mut row: Vec<TileButton>, fits: usize) -> Vec<TileButton> {
-    while row.len() > fits {
-        match row.iter().position(|b| matches!(b, TileButton::Ctl(_))) {
-            Some(k) => {
-                row.remove(k);
-            }
-            None => break,
-        }
+/// The row a tile has room for (DESIGN 40.4, 40.9, D-374): `row` is the controller's buttons in add
+/// order, then blik's; `fits` how many buttons the tile has room for. When all fit, all show. Else a more
+/// button goes first and takes one place, blik's buttons take the room next (dropping grid, info, the
+/// big place, previous / next, back / forward, sound, pause in that order while short; maximize and
+/// close stay), then the controller's in add order. Returns the row as drawn, left to right, and the
+/// hidden buttons for the more list: the controller's in add order, then blik's in row order.
+pub(crate) fn fitted(row: Vec<TileButton>, fits: usize) -> (Vec<TileButton>, Vec<TileButton>) {
+    if row.len() <= fits {
+        return (row, Vec::new());
     }
+    let room = fits.saturating_sub(1);
+    let (ctls, mut blik): (Vec<TileButton>, Vec<TileButton>) = row
+        .into_iter()
+        .partition(|b| matches!(b, TileButton::Ctl(_)));
+    let order = blik.clone();
+    let mut hidden_blik = Vec::new();
     for drop in [
         TileButton::Grid,
         TileButton::Info,
@@ -133,12 +142,21 @@ pub(crate) fn fitted(mut row: Vec<TileButton>, fits: usize) -> Vec<TileButton> {
         TileButton::Sound,
         TileButton::Pause,
     ] {
-        if row.len() <= fits {
+        if blik.len() <= room {
             break;
         }
-        row.retain(|b| *b != drop);
+        if let Some(k) = blik.iter().position(|b| *b == drop) {
+            hidden_blik.push(blik.remove(k));
+        }
     }
-    row
+    hidden_blik.sort_by_key(|b| order.iter().position(|x| x == b));
+    let keep = room.saturating_sub(blik.len()).min(ctls.len());
+    let mut shown = vec![TileButton::More];
+    shown.extend_from_slice(&ctls[..keep]);
+    shown.extend(blik);
+    let mut hidden = ctls[keep..].to_vec();
+    hidden.extend(hidden_blik);
+    (shown, hidden)
 }
 
 impl App {
@@ -161,12 +179,21 @@ impl App {
         let Some(tile) = t.tiles.get(i) else {
             return (None, None);
         };
+        let n = tile.n;
+        // the row stays while its more list is open (T-390)
+        let listed = t.more.is_some_and(|m| m.at == MoreAt::Tile(n));
         let left = SHOWN_FOR.saturating_sub(moved_at.elapsed());
         // clip screens keep their own transport (D-296): a tile's pause or next would go around it
-        if left.is_zero() || r.height() < MIN_TILE || t.reorder.is_some() || t.clip_screens_open() {
+        if (left.is_zero() && !listed)
+            || r.height() < MIN_TILE
+            || t.reorder.is_some()
+            || t.clip_screens_open()
+        {
             return (None, None);
         }
-        ctx.request_repaint_after(left);
+        if !listed {
+            ctx.request_repaint_after(left);
+        }
         let view = tile.view.as_ref();
         let video = self.tile_shows_video(i);
         let picture = view.is_some() && !video;
@@ -186,8 +213,7 @@ impl App {
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
         all.extend(tile_buttons(view.is_some(), video, t.tiles.len()));
-        let row = fitted(all, room);
-        let n = tile.n;
+        let (row, hidden) = fitted(all, room);
         let width = row.len() as f32 * (side + style::STEP);
         let rect = egui::Rect::from_min_size(
             egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
@@ -205,25 +231,32 @@ impl App {
         strip.spacing_mut().item_spacing.x = style::STEP;
         let mut picked = None;
         let mut placed = Vec::new();
-        for b in row.iter().rev() {
-            let (face, words, name) = match b {
+        let item = |b: &TileButton| -> MoreItem {
+            match b {
                 TileButton::Ctl(k) => {
                     let c = &ctls[usize::from(*k)];
-                    (
-                        c.face(icons, style::BODY),
-                        c.label.clone(),
-                        format!("ctl:{}", c.id),
-                    )
+                    MoreItem {
+                        name: format!("ctl:{}", c.id),
+                        face: c.face(icons, style::BODY),
+                        label: c.label.clone(),
+                    }
                 }
                 _ => {
                     let (icon, short, words) = b.faces(playing, picture);
-                    (
-                        chrome::face(icon, short, icons, style::BODY),
-                        words.to_string(),
-                        b.name().to_string(),
-                    )
+                    MoreItem {
+                        name: b.name().to_string(),
+                        face: chrome::face(icon, short, icons, style::BODY),
+                        label: words.to_string(),
+                    }
                 }
-            };
+            }
+        };
+        for b in row.iter().rev() {
+            let MoreItem {
+                name,
+                face,
+                label: words,
+            } = item(b);
             let resp = strip
                 .add(egui::Button::new(face).min_size(egui::vec2(side, side)))
                 .on_hover_text(words.as_str());
@@ -239,8 +272,57 @@ impl App {
             .iter()
             .fold(egui::Rect::NOTHING, |a, (_, b)| a.union(*b))
             .intersect(r);
+        let ppp = ctx.pixels_per_point();
+        // the more button opens or closes the list; a line clicked runs its button (T-390, D-374)
+        let mut listed = listed;
+        if picked == Some(TileButton::More) {
+            picked = None;
+            listed = !listed;
+            if verbose {
+                println!(
+                    "blik: tile {n} more {}",
+                    if listed { "open" } else { "closed" }
+                );
+            }
+        }
+        let mut list_line = None;
+        let mut list_rect = None;
+        if listed {
+            let anchor = placed
+                .iter()
+                .find(|(name, _)| name == "more")
+                .map_or(rect, |(_, b)| *b);
+            let items: Vec<MoreItem> = hidden.iter().map(item).collect();
+            let drawn = more::draw(
+                ctx,
+                ("tile", n),
+                anchor.left_bottom() + egui::vec2(0.0, style::STEP),
+                egui::Align2::LEFT_TOP,
+                anchor,
+                &items,
+            );
+            if let Some(k) = drawn.picked {
+                if verbose {
+                    println!("blik: tile {n} button {} (more)", items[k].name);
+                }
+                picked = hidden.get(k).copied();
+                listed = false;
+            } else if drawn.outside {
+                listed = false;
+                if verbose {
+                    println!("blik: tile {n} more closed");
+                }
+            }
+            list_rect = listed.then_some(drawn.rect);
+            list_line = listed.then(|| more::lines_text(&drawn.lines, ppp));
+        }
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.more = listed.then_some(MoreOpen {
+                at: MoreAt::Tile(n),
+                rect: list_rect,
+            });
+        }
         if verbose {
-            let ppp = ctx.pixels_per_point();
             let line: Vec<String> = placed
                 .iter()
                 .map(|(name, r)| {
@@ -253,7 +335,14 @@ impl App {
                     )
                 })
                 .collect();
-            let line = format!("blik: tile {n} buttons {}", line.join("; "));
+            let mut line = format!("blik: tile {n} buttons {}", line.join("; "));
+            if !hidden.is_empty() {
+                let names: Vec<String> = hidden.iter().map(|b| item(b).name).collect();
+                line.push_str(&format!("\nblik: tile {n} hidden {}", names.join(",")));
+            }
+            if let Some(l) = list_line {
+                line.push_str(&format!("\nblik: tile {n} list {l}"));
+            }
             if let Some(t) = self.video_tiles.as_mut() {
                 if t.row_logged.as_deref() != Some(line.as_str()) {
                     println!("{line}");
@@ -261,6 +350,8 @@ impl App {
                 }
             }
         }
+        // the list's presses are the row's too
+        let rect = list_rect.map_or(rect, |l| rect.union(l));
         (Some(rect), picked)
     }
 
@@ -321,7 +412,8 @@ impl App {
                 | TileButton::Sound
                 | TileButton::Big
                 | TileButton::Maximize
-                | TileButton::Close => {}
+                | TileButton::Close
+                | TileButton::More => {}
             }
         } else if let Some(v) = tile.video.as_ref() {
             match b {
@@ -373,27 +465,42 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_tile_drops_the_controllers_buttons_first() {
-        let mut all = vec![Ctl(0), Ctl(1)];
-        all.extend(tile_buttons(false, true, 2));
-        assert_eq!(fitted(all.clone(), 12), all);
-        assert_eq!(fitted(all.clone(), 11)[0], Ctl(1));
-        assert_eq!(fitted(all, 10), tile_buttons(false, true, 2));
+    fn a_narrow_tile_keeps_blik_first_then_the_controllers_in_add_order_and_lists_the_rest() {
+        let blik = tile_buttons(false, true, 2);
+        let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
+        all.extend(blik.clone());
+        // 13 buttons: all fit, no more button
+        assert_eq!(fitted(all.clone(), 13), (all.clone(), vec![]));
+        // one short: the more button takes a place, the first-added Ctl(0) stays, the rest listed
+        let mut row = vec![More, Ctl(0)];
+        row.extend(blik.clone());
+        assert_eq!(fitted(all.clone(), 12), (row, vec![Ctl(1), Ctl(2)]));
+        // room for blik's ten and the more button only: every controller's button listed
+        let mut row = vec![More];
+        row.extend(blik.clone());
+        assert_eq!(fitted(all, 11), (row, vec![Ctl(0), Ctl(1), Ctl(2)]));
     }
 
     #[test]
-    fn a_narrow_tile_drops_grid_info_then_previous_and_next_keeping_maximize_and_close() {
+    fn a_narrow_tile_lists_grid_info_big_then_previous_and_next_keeping_maximize_and_close() {
         let all = tile_buttons(true, true, 2);
-        assert_eq!(fitted(all.clone(), 11), all);
+        assert_eq!(fitted(all.clone(), 11), (all.clone(), vec![]));
+        // 8 places: the more button and 7 of blik's
         assert_eq!(
             fitted(all.clone(), 8),
-            vec![Prev, Back, Pause, Forward, Next, Sound, Maximize, Close]
+            (
+                vec![More, Back, Pause, Forward, Next, Sound, Maximize, Close],
+                vec![Grid, Prev, Info, Big]
+            )
         );
         assert_eq!(
-            fitted(all.clone(), 6),
-            vec![Back, Pause, Forward, Sound, Maximize, Close]
+            fitted(all.clone(), 5),
+            (
+                vec![More, Pause, Sound, Maximize, Close],
+                vec![Grid, Prev, Back, Forward, Next, Info, Big]
+            )
         );
-        assert_eq!(fitted(all.clone(), 4), vec![Pause, Sound, Maximize, Close]);
-        assert_eq!(fitted(all, 2), vec![Maximize, Close]);
+        // maximize and close stay, whatever the room
+        assert_eq!(fitted(all, 1).0, vec![More, Maximize, Close]);
     }
 }

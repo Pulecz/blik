@@ -6109,7 +6109,7 @@ _MAIN = "crates/blik/src/main.rs"
 _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_transport.rs",
           "crates/blik/src/video_tiles/clip_view.rs", "crates/blik/src/video_tiles/bar.rs",
           "crates/blik/src/video_tiles/buttons.rs", "crates/blik/src/video_tiles/ctl.rs",
-          "crates/blik/src/tile_into.rs", _VIDEO]
+          "crates/blik/src/video_tiles/more.rs", "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
 # T-266: the clip tiles' frame ring
 _RING = "crates/blik/src/video/ring.rs"
@@ -6828,7 +6828,10 @@ def tilebuttons_part(rig, kb, ptr):
     on by mpv's 5 s and back takes it back (the core's own arrows). The row hides 2 s after the pointer stops,
     the video playing as the buttons left it. On the pictures: next shows the green one, pause starts the
     slideshow (the blue one comes by itself), grid shows the list as a grid, maximize fills the window and back,
-    big gives the picture tile the first place (`tiles order 2,1`), close closes the tile."""
+    big gives the picture tile the first place (`tiles order 2,1`). Then 12 controller buttons on the window's
+    socket and the window floated to 1100x700 (T-390, D-374): the video tile's row keeps blik's buttons, the
+    controller's first-added after them, and a more button first; its list holds the rest, and a click on a
+    line sends that button's message on the tile's socket. Last, close closes the tile."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilebuttons"
     shutil.rmtree(folder, ignore_errors=True)
@@ -6899,7 +6902,9 @@ def tilebuttons_part(rig, kb, ptr):
         n0 = len(w.out)
         ptr.click("left")
         last_click[0] = time.monotonic()
-        return wait_for(lambda: any(x == f"blik: tile {got[0]} button {name}" for x in w.out[n0:]), 2)
+        # the more button opens its list (T-390); every other button names its click
+        said = f"blik: tile {got[0]} more open" if name == "more" else f"blik: tile {got[0]} button {name}"
+        return wait_for(lambda: any(x == said for x in w.out[n0:]), 2)
 
     def colour(r, fx=0.5, fy=0.6):
         wx, wy, _, _ = window_rect(drv, w.proc.pid)
@@ -6987,6 +6992,58 @@ def tilebuttons_part(rig, kb, ptr):
         big = wait_for(lambda: "blik: tiles order 2,1" in w.out[n0:], 2)
         check("tilebuttons: big gives the picture tile the first place, as alt+b", ok and big,
               w.lines("blik: tiles order "))
+        # T-390 (D-374): a row too wide for its tile, the rest in the more list
+        added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"a media library organizer c{k}").get("error")
+                 for k in range(1, 13)]
+        was = window_rect(drv, w.proc.pid)[2:]
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 1100 700"], env=drv,
+                       capture_output=True, check=True)
+        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
+        n0 = len(w.out)
+        ok = press("more", 1)
+        opened = wait_for(lambda: any(x.endswith(" more open") for x in w.out[n0:]), 2)
+        got = row()
+        names = list(got[1]) if got else []
+        hidden_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ hidden ", x)), "")
+        hidden_names = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
+        blik_row = ["prev", "back", "pause", "forward", "next", "info", "sound", "big", "maximize", "close"]
+        ctl_shown = [x for x in names if x.startswith("ctl:")]
+        ordered = (names[:1] == ["more"] and names[-len(blik_row):] == blik_row
+                   and ctl_shown == [f"ctl:c{k}" for k in range(1, len(ctl_shown) + 1)]
+                   and hidden_names == [f"ctl:c{k}" for k in range(len(ctl_shown) + 1, 13)])
+        check("tilebuttons: a row too wide keeps blik's buttons, the controller's first-added after them and a more "
+              "button first; the list holds the rest in add order", all(a == "success" for a in added) and ok
+              and opened and ordered and hidden_names, (added, names, hidden_line))
+        list_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ list ", x)), "")
+        lines = {}
+        for part in (list_line.split(" list ", 1)[1].split("; ") if list_line else []):
+            name, at = part.split(" at ")
+            lines[name] = tuple(int(float(v)) for v in at.split(","))
+        target = hidden_names[-1] if hidden_names else "ctl:c12"
+        clicked = False
+        if target in lines:
+            wx, wy, _, _ = window_rect(drv, w.proc.pid)
+            lx, ly, lw, lh = lines[target]
+            gap = 0.65 - (time.monotonic() - last_click[0])
+            if gap > 0:
+                hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+            for dx in (0, 1):
+                n1 = len(w.out)
+                ptr.move_to(wx + lx + lw // 2 + dx, wy + ly + lh // 2)
+                frames_after(w, n1, 1, 1.0)
+            if not has_focus(drv, w):
+                raise RuntimeError("tilebuttons: blik is not focused - the list's line not clicked")
+            ptr.click("left")
+            last_click[0] = time.monotonic()
+            msg = ["a media library organizer", target.split(":", 1)[1]]
+
+            def sent():
+                with own[0].lock:
+                    return msg in [e.get("args") for _, e in own[0].timed if e.get("event") == "client-message"]
+            clicked = wait_for(sent, 2)
+        via = any(x.endswith(f" button {target} (more)") for x in w.out[n0:])
+        check("tilebuttons: a click on a line of the more list sends that button's message on the tile's socket",
+              clicked and via, (target, list_line, w.out[n0:][-6:]))
         ok = press("close", 1)
         closed = wait_for(lambda: len(tile_rects(w)[2]) == 1, 3)
         check("tilebuttons: close closes the tile", ok and closed, tile_rects(w)[2])
@@ -7004,8 +7061,10 @@ def tilebar_part(rig, kb, ptr):
     inside it and no tile under it; a click on each runs its command: centre / best / grid set the layout (the
     lit one follows), pause all pauses every tile (the view tile's video too) and plays them again, sound flips
     `tile_sound` between "focused" and "all", grow / shrink step the focused tile's share, fullscreen toggles the
-    window; with `tile_outline_secs = 1` the outline stays while the pointer rests on the bar. `tiles_bar =
-    "top"` puts it at the top, `"off"` leaves none."""
+    window; with `tile_outline_secs = 1` the outline stays while the pointer rests on the bar. Then 12 controller
+    bar buttons and the window floated to 700x600 (T-390, D-374): blik's buttons stay, the controller's
+    first-added next, a more button at the far end; its list holds the rest, and a click on a line sends that
+    button's message on the window's socket. `tiles_bar = "top"` puts it at the top, `"off"` leaves none."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilebar"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7068,7 +7127,9 @@ def tilebar_part(rig, kb, ptr):
                 ptr.move_to(wx + bx + bw // 2 + dx, wy + by + bh // 2)
                 frames_after(w, len(w.out), 1, 1.0)
             ptr.click("left")
-            return n0, wait_for(lambda: f"blik: tiles bar click {name}" in w.out[n0:], 2)
+            # the more button opens its list (T-390); every other button names its click
+            said = "blik: tiles bar more open" if name == "more" else f"blik: tiles bar click {name}"
+            return n0, wait_for(lambda: said in w.out[n0:], 2)
 
         seen = []
         for name in ("centre", "best", "grid"):
@@ -7119,6 +7180,49 @@ def tilebar_part(rig, kb, ptr):
         hid = wait_for(lambda: "blik: tile outline hidden" in w.out[n0:], 2.5)
         check("tilebar: the focus outline stays while the pointer rests on the bar (tile_outline_secs = 1)",
               not hid, w.out[n0:][-3:])
+        # T-390 (D-374): a bar too narrow for every button: blik's first, the controller's next, the rest listed
+        added = [ipcs[0].cmd("blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}").get("error")
+                 for k in range(1, 13)]
+        was = window_rect(drv, w.proc.pid)[2:]
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 700 600"], env=drv,
+                       capture_output=True, check=True)
+        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
+        wait_for(lambda: "more" in buttons(w) and any(x.startswith("blik: tiles bar hidden ") for x in w.out), 3)
+        wx, wy, ww, wh = window_rect(drv, w.proc.pid)
+        hidden_line = next((x for x in reversed(w.out) if x.startswith("blik: tiles bar hidden ")), "")
+        hidden = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
+        got = buttons(w)
+        in_bar = all(n in got and got[n][0] + got[n][2] <= ww for n in names) and "more" in got
+        n0, ok = click("more")
+        listed = wait_for(lambda: any(x.startswith("blik: tiles bar list ") for x in w.out[n0:]), 2)
+        check("tilebar: a bar too narrow keeps blik's buttons and the controller's first-added, a more button at the "
+              "far end; its list holds the rest in add order", all(a == "success" for a in added) and in_bar and ok
+              and listed and bool(hidden) and hidden == [f"ctl:b{k}" for k in range(13 - len(hidden), 13)],
+              (added, hidden_line, sorted(got.items()), (ww, wh)))
+        list_line = next((x for x in reversed(w.out) if x.startswith("blik: tiles bar list ")), "")
+        lines = {}
+        for part in (list_line.split(" list ", 1)[1].split("; ") if list_line else []):
+            name, at = part.split(" at ")
+            lines[name] = tuple(int(float(v)) for v in at.split(","))
+        sent = False
+        if "ctl:b12" in lines:
+            if not has_focus(drv, w):
+                raise RuntimeError("tilebar: blik is not focused - the list's line not clicked")
+            lx, ly, lw, lh = lines["ctl:b12"]
+            n0 = len(w.out)
+            for dx in (0, 1):
+                ptr.move_to(wx + lx + lw // 2 + dx, wy + ly + lh // 2)
+                frames_after(w, len(w.out), 1, 1.0)
+            ptr.click("left")
+
+            def bar_12():
+                with ipcs[0].lock:
+                    return ["a media library organizer", "bar-12"] in [e.get("args") for _, e in ipcs[0].timed
+                                                 if e.get("event") == "client-message"]
+            sent = wait_for(bar_12, 2)
+        via = "blik: tiles bar click ctl:b12 (more)" in w.out[n0:]
+        check("tilebar: a click on a line of the bar's more list sends that button's message on the window's socket",
+              sent and via, (list_line, w.out[n0:][-5:]))
     finally:
         for ip in ipcs:
             ip.close()

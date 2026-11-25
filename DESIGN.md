@@ -4354,8 +4354,13 @@ left end, the bar's far end), shown only when something is hidden. A click opens
 (above it on a bottom bar): one line per hidden button, its icon and its label; a click on a line
 runs what the button runs (a controller's sends its message, 40.5); Esc or a click outside closes
 the list. The row stays shown while the list is open; pointer events over the list reach no tile.
-`--verbose`: `blik: tile N more NAME,...` when the hidden set changes, `blik: tile N button NAME
-(more)` for a click through the list; the bar's alike. Against: a popup over a video, and two
+`--verbose`, printed when they change: `blik: tile N hidden NAME,...` (the listed buttons),
+`blik: tile N more open|closed`, `blik: tile N list NAME at x,y,w,h; ...` (the open list's lines,
+pixels), `blik: tile N button NAME (more)` for a click through the list; the bar's as `blik: tiles
+bar hidden|more|list ...` and `blik: tiles bar click NAME (more)`. Built 2026-11-25 (journal 0416);
+the presses over a row, its list or the bar's list are kept from a view tile drawn under them;
+by the code a view tile's video handed a press on its row to its mpv before (read, UNVERIFIED by a
+run; T-390). Against: a popup over a video, and two
 clicks for a hidden button; a media library organizer asked for its own order (marker, rating, blik's seek, the rest)
 and gets none.
 
