@@ -153,13 +153,16 @@ impl Source {
 
 impl Source {
     /// A URL's host (and port), without any `user:password@` part; `None` for a file or a book page.
+    /// The `user:password@` goes first (T-375): a password may hold `?` or `#`, so cutting at those
+    /// before the `@` painted the user and part of the password in the waiting line.
     pub fn host(&self) -> Option<&str> {
         let Source::Url { url, .. } = self else {
             return None;
         };
         let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-        Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
+        let authority = rest.split('/').next().unwrap_or(rest);
+        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        Some(host.split(['?', '#']).next().unwrap_or(host))
     }
 
     /// The viewer's line while this picture is not on screen yet (T-313): a URL whose bytes are not
@@ -310,6 +313,30 @@ mod tests {
         let secret = Source::from_arg("http://me:pw@127.0.0.1:9997/blob/ab", &no_headers());
         assert_eq!(secret.host(), Some("127.0.0.1:9997"));
         assert!(!secret.waiting_line(false, "1 of 1").contains("pw"));
+    }
+
+    /// T-375: a password holding `?` or `#` never reaches the waiting line, and an `@` in the path is
+    /// not taken for the end of a login.
+    #[test]
+    fn a_password_with_query_or_fragment_marks_stays_off_the_screen() {
+        for url in [
+            "https://me:p?ss@example.org/a.jpg",
+            "https://me:p#ss@example.org/a.jpg",
+            "https://me:p?s#s@example.org:8443/a.jpg?w=1#top",
+        ] {
+            let s = Source::from_arg(url, &no_headers());
+            let host = s.host().unwrap();
+            assert!(host.starts_with("example.org"), "{url}: {host}");
+            let line = s.waiting_line(false, "1 of 1");
+            assert!(
+                !line.contains("me") && !line.contains("ss"),
+                "{url}: {line}"
+            );
+        }
+        let s = Source::from_arg("https://example.org/u/@name/a.jpg?x=@y", &no_headers());
+        assert_eq!(s.host(), Some("example.org"));
+        let s = Source::from_arg("https://example.org?q=1", &no_headers());
+        assert_eq!(s.host(), Some("example.org"));
     }
 
     #[test]
