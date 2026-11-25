@@ -1617,15 +1617,20 @@ impl App {
                 t.tiles.len(),
                 t.layout_label(),
                 if t.filled { " filled" } else { "" },
-                panes
+                // the drawn rects (snapped edges), not the layout's panes rounded field by field, which
+                // could end a pixel short of the tile (T-370's bar checks read the bottom row)
+                t.tiles
                     .iter()
-                    .map(|r| format!(
-                        "{},{},{},{}",
-                        r.x.round(),
-                        r.y.round(),
-                        r.w.round(),
-                        r.h.round()
-                    ))
+                    .map(|tile| {
+                        let r = tile.rect;
+                        format!(
+                            "{},{},{},{}",
+                            r.min.x.round(),
+                            r.min.y.round(),
+                            r.width().round(),
+                            r.height().round()
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(" ")
             );
