@@ -35,6 +35,9 @@ shipped=1
 # beside a dev binary, or the package's /usr/lib/blik one for /usr/bin/blik
 module="$(dirname "$blik")/libblik_jxl.so"
 [ "$blik" = /usr/bin/blik ] && module=/usr/lib/blik/libblik_jxl.so
+# an extracted package (PKG/usr/bin/blik) keeps it in PKG/usr/lib/blik, where the package installs it:
+# shipped beside the binary all the same (0.6.126's first testpc run had no module, 4 + 1 FAILs)
+[ -f "$module" ] || module="$(dirname "$blik")/../lib/blik/libblik_jxl.so"
 if [ -f "$module" ]; then
     args+=(--ship "$module=$R/bench/bin/libblik_jxl.so") && shipped=$(( shipped + 1 ))
 fi
