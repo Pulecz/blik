@@ -54,6 +54,10 @@ The owner ruled blik's side in two modal batches the same day:
   more list, the more button and the list count as the button. The tiles close one by one as q
   closes them, so the last close does what q on the last tile does: `--tiles` (a media library organizer's window)
   quits, a window opened by shift+w goes back to the viewer.
+- **A build fix on the way:** T-389 made the row code read `ButtonPlace` from blik-core's socket
+  module, which only a build with `ipc` has; a `video` build without `ipc` stopped compiling,
+  the exact break D-366 put `just clippy-features` in the release for. The type now lives in
+  blik-core's `tiles` module, and the socket code re-exports it. It never reached a package.
 - **T-391** (D-371): the bar hides. With `[video] tiles_bar_hide_secs = 3`, the new default, the
   tiles take the whole window and the bar is drawn over their bottom edge. It shows at the open,
   while the pointer is in its 36 px at the edge, while its more list or the close-all question is

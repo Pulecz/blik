@@ -4,7 +4,7 @@
 //! the window's socket, a tile button's on that tile's own socket, where a media library organizer already reads its key
 //! bindings' `script-message`.
 
-use blik_core::ipc::ButtonPlace;
+use blik_core::tiles::ButtonPlace;
 use eframe::egui;
 
 use crate::App;

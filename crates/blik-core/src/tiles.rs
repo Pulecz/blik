@@ -8,6 +8,43 @@ pub const MOST: usize = 9;
 /// `[video] tiles` when the config does not say.
 pub const DEFAULT_TILES: usize = 6;
 
+/// Where a controller's button sits (DESIGN 40.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonPlace {
+    /// The tiles window's bar, at its far end.
+    Bar,
+    /// Each tile's button row (the window's socket: every tile with a socket of its own; a tile's
+    /// socket: that tile only).
+    Tile,
+    /// A tile's row, only while the tile shows a video (D-373: a media library organizer's marker, watch later).
+    TileVideo,
+    /// A tile's row, only while the tile shows a picture (D-373).
+    TilePicture,
+}
+
+impl ButtonPlace {
+    /// Its word on the socket.
+    pub fn name(self) -> &'static str {
+        match self {
+            ButtonPlace::Bar => "bar",
+            ButtonPlace::Tile => "tile",
+            ButtonPlace::TileVideo => "tile-video",
+            ButtonPlace::TilePicture => "tile-picture",
+        }
+    }
+
+    /// Whether a tile showing a video (else a picture) draws it: the bar's never, a tile's always,
+    /// the two kinds by what the tile shows (D-373).
+    pub fn in_tile(self, video: bool) -> bool {
+        match self {
+            ButtonPlace::Bar => false,
+            ButtonPlace::Tile => true,
+            ButtonPlace::TileVideo => video,
+            ButtonPlace::TilePicture => !video,
+        }
+    }
+}
+
 /// How many tiles open for `files` files with `[video] tiles` = `want`: the least of the three.
 pub fn count(files: usize, want: usize) -> usize {
     files.min(want).min(MOST)
