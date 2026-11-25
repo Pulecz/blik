@@ -121,7 +121,8 @@ TIMED = os.environ.get("SUITE_TIMED", "all")
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok)))
     launch_ledger.check()
-    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
+    # a detail may be any value (a tuple of the read state): str() it, or a FAIL raises instead of printing
+    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + str(detail)) if detail and not ok else ''}", flush=True)
     return ok
 
 
