@@ -1257,24 +1257,29 @@ H171_BAR = {"away": r"^blik: tiles bar away$", "edge": r"^blik: tiles bar shown$
             "alt+q": r"^blik: tiles close all (asked )?\(2\)$"}
 
 
-def route_h171_bar(rig, kb, ptr, env, steps, tag):
-    """h171-bar.sh: two view tiles with tones, the default config (the bar over the tiles, hidden 3 s after the
-    pointer leaves, close all asked first): `steps` of away (the pointer to the window's middle), edge (to its
-    bottom edge), click (the bar's close all), esc, alt+q, each with its outcome line (T-391, T-388); the last
-    close quits the window."""
-    run = SCRATCH / "rig" / "h171" / f"bar-{tag[0]}"
+def route_h171_bar(rig, kb, ptr, env, steps, tag, label="H171"):
+    """h171-bar.sh / h172-bar.sh: two view tiles with tones, the default config (the bar over the tiles, hidden
+    3 s after the pointer leaves, close all asked first): `steps` of away (the pointer to the window's middle),
+    edge (to its bottom edge), click (the bar's close all), hold (h172's step 4: the question stays 6.5 s, no
+    plate fade), esc, alt+q, each with its outcome line (T-391, T-388); the last close quits the window."""
+    run = SCRATCH / "rig" / label.lower() / f"bar-{tag[0]}"
     if run.exists():
         rig.scratch_rmtree(run)
     h168_clips(run, "tone", 2)
     (run / "bar.toml").write_text(MINIMAL)
     w, helpers, up = h168_start(env, run, "bar.toml", [[f"clips/tone-{k}.mkv"] for k in (1, 2)])
     try:
-        check(f"H171 bar {tag}: the tiles window and two view tiles up", up, h168_why(w, helpers))
+        check(f"{label} bar {tag}: the tiles window and two view tiles up", up, h168_why(w, helpers))
         wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
         mouse = Mouse(rig, ptr, w)
         _, _, ww, wh = sway_rect(rig.driver_env(), w.proc.pid)
         for step in steps:
             n0 = len(w.out)
+            if step == "hold":
+                faded = wait_for(lambda n0=n0: "blik: status faded" in w.out[n0:], 6.5)
+                check(f"{label} bar {tag}: hold -> the question stays 6.5 s, no plate fade", not faded,
+                      [x for x in w.out[n0:] if x.startswith("blik: tiles") or x.startswith("blik: status")][-4:])
+                continue
             if step == "away":
                 mouse.move(ww / 2, wh / 2)
                 timeout = 8
@@ -1290,10 +1295,10 @@ def route_h171_bar(rig, kb, ptr, env, steps, tag):
                 kb.tap("Escape" if step == "esc" else step)
                 timeout = 3
             got = wait_for(lambda n0=n0, step=step: any(re.match(H171_BAR[step], x) for x in w.out[n0:]), timeout)
-            check(f"H171 bar {tag}: {step} -> {H171_BAR[step]}", bool(got),
+            check(f"{label} bar {tag}: {step} -> {H171_BAR[step]}", bool(got),
                   [x for x in w.out[n0:] if x.startswith("blik: tiles")][-4:])
         closed = any(re.match(r"^blik: tiles close all \(2\)$", x) for x in w.out)
-        check(f"H171 bar {tag}: close all closed both tiles and the window quit", closed
+        check(f"{label} bar {tag}: close all closed both tiles and the window quit", closed
               and bool(wait_for(lambda: w.proc.poll() is not None, 10)), w.out[-3:])
     finally:
         w.stop()
@@ -1526,7 +1531,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1597,6 +1602,12 @@ def main():
                                                    ("forward", 0)], "minimal")
             route_h171_bar(rig, kb, ptr, env, ["away", "edge", "click", "esc", "alt+q", "click"], "script")
             route_h171_bar(rig, kb, ptr, env, ["away", "edge", "alt+q", "esc", "click", "alt+q"], "minimal")
+        # h172-bar.sh (0.6.129): h171's bar route with step 4's hold, then a minimal route holding on alt+q's
+        if os.environ.get("ROUTES", "all") in ("all", "h172"):
+            route_h171_bar(rig, kb, ptr, env, ["away", "edge", "click", "hold", "esc", "alt+q", "click"], "script",
+                           "H172")
+            route_h171_bar(rig, kb, ptr, env, ["away", "edge", "alt+q", "esc", "click", "hold", "alt+q"],
+                           "minimal", "H172")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
