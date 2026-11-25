@@ -14,6 +14,7 @@ at once (T-236; default one rig per 8 CPU threads: 4 on desktop, 2 on testpc, D-
 """
 
 import json
+import math
 import os
 import re
 import select
@@ -1645,6 +1646,14 @@ def bar_look(run, rows, w, above_grey):
     return fill_ok and past_ok and top_ok and above_ok, detail
 
 
+def tile_box(wx, wy, r):
+    """A tile's fractional rect (blik's points) as whole screen pixels that hold all of it: the top-left
+    floored, the bottom-right ceiled. Truncating x, y, w and h apart lost the tile's last pixel row, where the
+    bar's bottom row is (the first testpc run of `progressbar`)."""
+    x0, y0 = math.floor(wx + r[0]), math.floor(wy + r[1])
+    return x0, y0, math.ceil(wx + r[0] + r[2]) - x0, math.ceil(wy + r[1] + r[3]) - y0
+
+
 def progressbar_part(rig):
     """T-370 (D-369, DESIGN 41): one progress bar on pictures and videos, a white fill from the left over a dark
     track one pixel taller, read from the screen at the bottom edge. A grey background (`[colors]`) and grey
@@ -1757,8 +1766,7 @@ def progressbar_part(rig):
         if not (up and len(rects) == 2):
             check("progressbar: the tiles window with a video tile and a picture tile", False, rects)
             return
-        r = rects[1]
-        box = (int(wx + r[0]), int(wy + r[1]), int(r[2]), int(r[3]))
+        box = tile_box(wx, wy, rects[1])
         run, rows = fill_between(0.25, 0.8, box, 6)
         ok, detail = bar_look(run, rows, box[2], True)
         check("progressbar: a picture tile's slideshow bar in the same look", ok, detail)
@@ -1766,8 +1774,7 @@ def progressbar_part(rig):
             wait_for(lambda: (own.get("time-pos") or -1) > 0, 15)
             own.cmd("set", "pause", "yes")
             own.cmd("seek", "50", "absolute-percent")
-            r = tile_rects(w)[2][0]
-            box = (int(wx + r[0]), int(wy + r[1]), int(r[2]), int(r[3]))
+            box = tile_box(wx, wy, tile_rects(w)[2][0])
             run, rows = fill_between(0.4, 0.6, box, 5)
             ok, detail = bar_look(run, rows, box[2], False)
             check("progressbar: a video tile's uosc bar in the same look, half filled at half its time", ok, detail)
