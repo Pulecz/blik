@@ -67,7 +67,7 @@ impl TileButton {
             TileButton::Info => ("info", "i", "info (i)"),
             TileButton::Sound => ("speaker-high", "sound", "sound here (m)"),
             TileButton::Maximize => ("arrows-out", "max", "fill the window, and back (alt+enter)"),
-            TileButton::Close => ("trash", "x", "close the tile (q)"),
+            TileButton::Close => ("x", "x", "close the tile (q)"),
         }
     }
 }
