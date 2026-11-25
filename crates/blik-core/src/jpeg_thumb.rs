@@ -205,9 +205,25 @@ fn embedded(b: &[u8], (w, h): (u32, u32), px: u32) -> Option<DecodedImage> {
 
 /// Decode a preview's pixels as stored (no orientation: the photo's tag is applied by the caller).
 fn raw_decode(p: &[u8]) -> Option<DecodedImage> {
+    raw_decode_under(p, crate::decode::max_mb())
+}
+
+/// [`raw_decode`] under the ceiling `max_mb` (T-376): the preview's header size is checked before
+/// its pixels exist, and the decode runs under the image crate's limits at that ceiling, not the
+/// crate's own 512 MiB default.
+fn raw_decode_under(p: &[u8], max_mb: usize) -> Option<DecodedImage> {
+    use crate::decode::DecodeError;
     crate::decode::guarded(|| {
-        let img = image::load_from_memory_with_format(p, image::ImageFormat::Jpeg)
-            .map_err(|e| crate::decode::DecodeError::Format(e.to_string()))?
+        let (w, h) = crate::decode::header_size(p).ok_or_else(|| {
+            DecodeError::Format("RAW preview: no picture size in its header".into())
+        })?;
+        crate::decode::check_size(w, h, max_mb)?;
+        let mut reader =
+            image::ImageReader::with_format(std::io::Cursor::new(p), image::ImageFormat::Jpeg);
+        reader.limits(crate::decode::limits_for(max_mb));
+        let img = reader
+            .decode()
+            .map_err(|e| DecodeError::Format(e.to_string()))?
             .to_rgba8();
         let (width, height) = img.dimensions();
         Ok(DecodedImage {
@@ -398,6 +414,19 @@ mod tests {
 
     use super::*;
     use crate::encode::{encode, Format, Settings};
+
+    /// T-376: a RAW's embedded preview is held to blik's decode ceiling before it decodes; the same
+    /// preview decodes under the default ceiling.
+    #[test]
+    fn a_raw_preview_over_the_ceiling_is_refused_before_its_decode() {
+        let preview = jpeg(&picture(1024, 1024, 200));
+        assert!(
+            raw_decode_under(&preview, 1).is_none(),
+            "4 MB of pixels at a 1 MB ceiling"
+        );
+        let shown = raw_decode_under(&preview, 64).expect("the same preview under 64 MB");
+        assert_eq!((shown.width, shown.height), (1024, 1024));
+    }
 
     fn picture(w: u32, h: u32, shade: u8) -> DecodedImage {
         let rgba = (0..w * h)

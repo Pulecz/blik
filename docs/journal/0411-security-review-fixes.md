@@ -107,4 +107,5 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
 
 ## Commits by row
 - T-375 the waiting line's host: bc9c8ba
-- T-379 the fuzz crate's book file: this commit
+- T-379 the fuzz crate's book file: 18bbece
+- T-376 a RAW's preview under the ceiling: this commit

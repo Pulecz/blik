@@ -27,7 +27,7 @@ pub fn image_limits() -> image::Limits {
     limits_for(max_mb())
 }
 
-fn limits_for(max_mb: usize) -> image::Limits {
+pub(crate) fn limits_for(max_mb: usize) -> image::Limits {
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(max_mb as u64 * 1024 * 1024);
     limits
@@ -172,7 +172,7 @@ fn widen_rgb_in_place(buf: &mut [u8]) {
 }
 
 /// A raster file's width and height from its header alone, when the image crate can read it.
-fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?
