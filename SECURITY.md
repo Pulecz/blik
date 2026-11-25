@@ -11,7 +11,7 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104, 2026-11-14; 0.6.123, 2026-11-24)
+## What has been checked (0.6.104, 2026-11-14; 0.6.123, 2026-11-24; 0.6.125, 2026-11-25)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
@@ -22,9 +22,16 @@ section 34.
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
   set to a quarter of the RAM at the first start) before any buffer is made: at the image
   crate's header, at each C decoder's own allocation (libjpeg-turbo, libwebp, libheif,
-  libjxl) and across an animation's frames (journals 0347, 0349, 0351).
+  libjxl) and across an animation's frames (journals 0347, 0349, 0351); since 0.6.125 also a
+  HEIF grid's tiles in flight with its picture, and a RAW file's embedded preview (journal
+  0411).
 - An SVG reads no file outside itself, and the pictures it embeds are held to the same
-  ceiling (journal 0351). An https picture is fetched once per open (journal 0346).
+  ceiling (journal 0351); since 0.6.125 blik decodes each embedded picture itself and hands
+  the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365). An https
+  picture is fetched once per open (journal 0346).
+- URLs (0.6.125, journal 0411): blik follows a redirect itself, and the
+  `--http-header-fields` go only to the first URL's scheme, host and port, never to another
+  host or from https to http; a URL's login never reaches the waiting line.
 - Fuzzing: 26 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the
   decoders, each run 15 minutes with libFuzzer's value profile and no crash left open. 25 of
   them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did
@@ -33,7 +40,8 @@ section 34.
   fixed.
 - An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree,
   and a model's review of 0.6.100 .. 0.6.104. The one shipped advisory, rustix's
-  RUSTSEC-2026-0486, is fixed for 0.6.124; the review's findings are open below.
+  RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven findings are fixed in 0.6.125
+  (journal 0411), their re-review asked of auditer.
 
 ## Limits
 - The code was written by language models (the README's first block). These checks give the
@@ -50,10 +58,10 @@ section 34.
   fuzzing is what covers their internals.
 - The ceiling counts the output picture, not a decoder's working memory, so a decoder can
   use more for a while.
-- Open from the 2026-11-24 review, each a TASKS row before 1.0: a HEIF grid's tiles and a RAW
-  file's embedded preview are not yet held to the ceiling (T-373, T-376); an SVG's embedded
-  picture is checked by one parser and decoded by another (T-377); `--http-header-fields`
-  follow a redirect to another host (T-374).
+- The 2026-11-24 review's fixes (0.6.125) are re-reviewed by auditer, not yet done.
+- A redirect's `Location` with `../` is sent as written, not resolved; the server resolves it.
+  Which host the headers go to is decided on the host and port alone, so this changes no
+  header's way.
 - chrono, unmaintained (RUSTSEC-2026-0543), comes in through `trash`; it stays until `trash`
   drops it (T-380).
 - Not fuzzed: videos (libmpv), the WASM plugins' host calls, the http client's handling of a
