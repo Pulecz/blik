@@ -222,8 +222,12 @@ impl App {
             }
         }
         // the controller's bar buttons (T-367, DESIGN 40.5) at the strip's far end
-        let ctls: Vec<crate::video_tiles::Ctl> =
-            self.ctl_buttons.iter().filter(|b| b.bar).cloned().collect();
+        let ctls: Vec<crate::video_tiles::Ctl> = self
+            .ctl_buttons
+            .iter()
+            .filter(|b| b.bar())
+            .cloned()
+            .collect();
         let mut ctl_picked = None;
         if !ctls.is_empty() {
             let far = if across {

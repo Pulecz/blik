@@ -150,10 +150,7 @@ impl App {
         }
         ctx.request_repaint_after(left);
         let view = tile.view.as_ref();
-        let video = match view {
-            Some(v) => v.video_shown().is_some(),
-            None => tile.video.is_some(),
-        };
+        let video = self.tile_shows_video(i);
         let picture = view.is_some() && !video;
         let playing = match view {
             Some(v) => v.view_playing(),

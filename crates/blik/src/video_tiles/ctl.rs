@@ -4,6 +4,7 @@
 //! the window's socket, a tile button's on that tile's own socket, where a media library organizer already reads its key
 //! bindings' `script-message`.
 
+use blik_core::ipc::ButtonPlace;
 use eframe::egui;
 
 use crate::App;
@@ -12,14 +13,19 @@ use crate::App;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Ctl {
     pub(crate) id: String,
-    /// On the bar; else in the tiles' rows.
-    pub(crate) bar: bool,
+    /// The bar, or the tiles' rows (every tile, or only those showing a video / a picture, D-373).
+    pub(crate) place: ButtonPlace,
     pub(crate) icon: char,
     pub(crate) label: String,
     pub(crate) message: Vec<String>,
 }
 
 impl Ctl {
+    /// On the bar; else in the tiles' rows.
+    pub(crate) fn bar(&self) -> bool {
+        self.place == ButtonPlace::Bar
+    }
+
     /// Its face: the icon in blik's Phosphor font, or the label's first word in a build without it.
     pub(crate) fn face(&self, icons: bool, size: f32) -> egui::RichText {
         if icons {
@@ -43,26 +49,39 @@ pub(crate) enum To {
 impl App {
     /// The controller's buttons for tile `i`'s row, left to right: the window's (every tile with a
     /// socket of its own, since its message goes there), then the tile's own (a plain tile's socket,
-    /// or a view tile's view).
+    /// or a view tile's view); a `tile-video` / `tile-picture` one only on that kind (D-373).
     pub(crate) fn tile_ctls(&self, i: usize) -> Vec<Ctl> {
         let Some(tile) = self.video_tiles.as_ref().and_then(|t| t.tiles.get(i)) else {
             return Vec::new();
         };
+        let video = self.tile_shows_video(i);
         let own: &[Ctl] = match tile.view.as_ref() {
             Some(v) => &v.ctl_buttons,
             None => &tile.ctl,
         };
-        let mut out: Vec<Ctl> = if self.tile_socket(i).is_some() {
-            self.ctl_buttons
-                .iter()
-                .filter(|b| !b.bar)
-                .cloned()
-                .collect()
+        let window: &[Ctl] = if self.tile_socket(i).is_some() {
+            &self.ctl_buttons
         } else {
-            Vec::new()
+            &[]
         };
-        out.extend(own.iter().cloned());
-        out
+        window
+            .iter()
+            .chain(own)
+            .filter(|b| b.place.in_tile(video))
+            .cloned()
+            .collect()
+    }
+
+    /// Whether tile `i` shows a video now: a plain tile always (its core plays it), a view tile while
+    /// its view shows one (a mixed list moves between pictures and videos).
+    pub(crate) fn tile_shows_video(&self, i: usize) -> bool {
+        let Some(tile) = self.video_tiles.as_ref().and_then(|t| t.tiles.get(i)) else {
+            return false;
+        };
+        match tile.view.as_ref() {
+            Some(v) => v.video_shown().is_some(),
+            None => tile.video.is_some(),
+        }
     }
 
     /// Tile `i`'s own socket path, if it has one.
@@ -135,7 +154,7 @@ mod socket {
         let bar = b.place == ButtonPlace::Bar;
         let ctl = Ctl {
             id: b.id,
-            bar,
+            place: b.place,
             icon: b.icon,
             label: b.label,
             message: b.message,
@@ -144,7 +163,7 @@ mod socket {
             *old = ctl;
             return Ok(());
         }
-        if list.iter().filter(|x| x.bar == bar).count() >= MAX_BUTTONS {
+        if list.iter().filter(|x| x.bar() == bar).count() >= MAX_BUTTONS {
             return Err(format!(
                 "button_add: {MAX_BUTTONS} {} buttons already",
                 if bar { "bar" } else { "tile" }
@@ -199,17 +218,14 @@ mod socket {
                         b.icon as u32
                     ));
                 }
-                let (id, bar) = (b.id.clone(), b.place == ButtonPlace::Bar);
-                put(self.ctl_list(target, bar)?, b)?;
-                Ok((id, bar))
+                let (id, place) = (b.id.clone(), b.place);
+                put(self.ctl_list(target, place == ButtonPlace::Bar)?, b)?;
+                Ok((id, place))
             });
             match r {
-                Ok((id, bar)) => {
+                Ok((id, place)) => {
                     if self.verbose {
-                        println!(
-                            "blik: button add {id} ({})",
-                            if bar { "bar" } else { "tile" }
-                        );
+                        println!("blik: button add {id} ({})", place.name());
                     }
                     ctx.request_repaint();
                     Ok(Value::Null)

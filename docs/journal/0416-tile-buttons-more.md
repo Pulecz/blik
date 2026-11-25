@@ -1,0 +1,53 @@
+# 0416 - a media library organizer's buttons: seek, the big place, close every tile, a more menu, a bar that hides
+
+- **Date:** 2026-11-25
+- **Commits:** one per row, under "Commits by row" below
+- **Tier:** 2
+- **Decisions:** D-371 (the bar hides), D-372 (three tile buttons), D-373 (tile-video /
+  tile-picture, 12 per place), D-374 (the more menu), D-375 (close every tile); DESIGN 40
+- **Done when:** the rows' own lines (TASKS T-387 .. T-391): each part's checks in
+  `PARTS=tilectl,tilebuttons,tilebar` on testpc, the unit tests, the owner's h171 scripts
+
+> Plain English for an owner who does not read Rust fluently.
+
+## What + why
+T-368 asked a media library organizer which actions it would want as buttons on the tiles window. a media library organizer answered
+with 12 (round 0369), and the owner approved all 12 in a media library organizer. Nine of them a media library organizer draws itself
+through `button_add`: blik only had to say where they may go. The other three are blik's own.
+The owner ruled blik's side in two modal batches the same day:
+- blik's three: seek back / forward and the big place in a tile's row, and close every tile on
+  the bar, which asks first unless a setting says not to;
+- two protocol changes for a media library organizer's: a tile button for video tiles only or picture tiles only,
+  and 12 buttons per place instead of 8;
+- no rank for a controller's buttons ("blik buttons first, a media library organizer keys don't have priority"), so
+  whatever does not fit a row or the bar goes into a more menu;
+- the tiles bar hides 3 s after the pointer leaves it, drawn over the tiles so nothing
+  reshapes, and comes back when the pointer reaches the window's edge.
+
+## Commits by row
+- **T-389** (D-373): `button_add` takes PLACE `tile-video` / `tile-picture`. A button kept
+  with one of them is drawn only while its tile shows that kind. The test is the one the tile
+  row already used for its own sound button: a plain tile is a video (its core plays it), a view
+  tile is a video while its view shows one, so a view tile with a mixed list changes its row as it
+  moves. A place now holds 12 buttons per list.
+
+## Concepts explained
+- **One test for "shows a video".** The row's own buttons and the controller's now ask the same
+  helper (`App::tile_shows_video`), so blik's sound button and a media library organizer's marker can never disagree
+  about what a tile shows.
+
+## Key files walked
+- `crates/blik-core/src/ipc.rs` - `ButtonPlace` (`name`, `in_tile`), `MAX_BUTTONS` - the
+  protocol's words and the rule for which tile draws a button.
+- `crates/blik/src/video_tiles/ctl.rs` - `Ctl`, `App::tile_ctls`, `App::tile_shows_video` -
+  the controller's buttons for one tile's row.
+
+## Assumptions + risks
+- **Assumed:** a plain tile always shows a video. **Would break if:** a media library organizer starts plain tiles
+  on pictures through mpv (its picture tiles are view tiles today); a `tile-picture` button
+  would then never show there. **DESIGN bet:** D-373.
+
+## How to verify
+- `cargo test -p blik-core --lib button_add` (the places and their rule);
+- `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
+  tile-picture one in the picture view tile's only, the thirteenth bar button refused).

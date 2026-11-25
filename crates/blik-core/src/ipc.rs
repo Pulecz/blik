@@ -430,10 +430,38 @@ pub enum ButtonPlace {
     /// Each tile's button row (the window's socket: every tile with a socket of its own; a tile's
     /// socket: that tile only).
     Tile,
+    /// A tile's row, only while the tile shows a video (D-373: a media library organizer's marker, watch later).
+    TileVideo,
+    /// A tile's row, only while the tile shows a picture (D-373).
+    TilePicture,
 }
 
-/// At most this many controller buttons per place (DESIGN 40.5).
-pub const MAX_BUTTONS: usize = 8;
+impl ButtonPlace {
+    /// Its word on the socket.
+    pub fn name(self) -> &'static str {
+        match self {
+            ButtonPlace::Bar => "bar",
+            ButtonPlace::Tile => "tile",
+            ButtonPlace::TileVideo => "tile-video",
+            ButtonPlace::TilePicture => "tile-picture",
+        }
+    }
+
+    /// Whether a tile showing a video (else a picture) draws it: the bar's never, a tile's always,
+    /// the two kinds by what the tile shows (D-373).
+    pub fn in_tile(self, video: bool) -> bool {
+        match self {
+            ButtonPlace::Bar => false,
+            ButtonPlace::Tile => true,
+            ButtonPlace::TileVideo => video,
+            ButtonPlace::TilePicture => !video,
+        }
+    }
+}
+
+/// At most this many controller buttons per place and list (DESIGN 40.5; 8 until D-373), the three
+/// tile places counted as one.
+pub const MAX_BUTTONS: usize = 12;
 /// A button's label (its tooltip and screen reader label), in characters.
 pub const MAX_LABEL: usize = 40;
 /// A button's message, in bytes.
@@ -454,8 +482,8 @@ pub struct CtlButton {
 }
 
 impl CtlButton {
-    /// `ID PLACE ICON LABEL MESSAGE`: PLACE `bar` / `tile`, ICON `U+E3D4`, LABEL 1 .. 40 characters,
-    /// MESSAGE 1 .. 200 bytes of words.
+    /// `ID PLACE ICON LABEL MESSAGE`: PLACE `bar` / `tile` / `tile-video` / `tile-picture`, ICON
+    /// `U+E3D4`, LABEL 1 .. 40 characters, MESSAGE 1 .. 200 bytes of words.
     pub fn parse(words: &[String]) -> Result<CtlButton, String> {
         let [id, place, icon, label, message] = words else {
             return Err(format!(
@@ -471,7 +499,13 @@ impl CtlButton {
         let place = match place.as_str() {
             "bar" => ButtonPlace::Bar,
             "tile" => ButtonPlace::Tile,
-            other => return Err(format!("button_add: place '{other}' is not bar or tile")),
+            "tile-video" => ButtonPlace::TileVideo,
+            "tile-picture" => ButtonPlace::TilePicture,
+            other => {
+                return Err(format!(
+                    "button_add: place '{other}' is not bar, tile, tile-video or tile-picture"
+                ))
+            }
         };
         let icon = icon
             .strip_prefix("U+")
@@ -1284,10 +1318,27 @@ mod tests {
             cmd(r#"{"command":["blik","button_remove","a media library organizer-n"]}"#),
             Ok(IpcCommand::ButtonRemove("a media library organizer-n".into()))
         );
+        // D-373: the two kinds of tile, each drawn only on its kind
+        for (word, place, video, picture) in [
+            ("tile-video", ButtonPlace::TileVideo, true, false),
+            ("tile-picture", ButtonPlace::TilePicture, false, true),
+            ("tile", ButtonPlace::Tile, true, true),
+            ("bar", ButtonPlace::Bar, false, false),
+        ] {
+            let b = CtlButton::parse(&words(&["m", word, "U+E316", "marker (c)", "a media library organizer marker"]))
+                .unwrap();
+            assert_eq!(b.place, place);
+            assert_eq!(b.place.name(), word);
+            assert_eq!(
+                (b.place.in_tile(true), b.place.in_tile(false)),
+                (video, picture)
+            );
+        }
         let long = "x".repeat(MAX_LABEL + 1);
         let message = "m".repeat(MAX_MESSAGE + 1);
         for bad in [
             words(&["a", "side", "U+E3D4", "x", "m"]),
+            words(&["a", "tile-audio", "U+E3D4", "x", "m"]),
             words(&["a", "bar", "U+0041", "x", "m"]),
             words(&["a", "bar", "E3D4", "x", "m"]),
             words(&["a", "bar", "U+E3D4", "", "m"]),

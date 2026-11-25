@@ -6599,9 +6599,10 @@ def tilectl_part(rig, kb, ptr):
     window's socket shows at the bar's far end and its click comes back as mpv's `client-message` on the window's
     socket only; a tile button added on the plain tile's socket shows first in that tile's row and its click comes
     back on that tile's socket only; a tile button added on the window's socket shows in every tile with a socket
-    and its click on the view tile comes back on the view tile's socket. Refused, as "invalid parameter": an icon
-    outside Phosphor's range, a place not bar or tile, a bar button from a tile's socket, a ninth bar button, an
-    unknown ID to remove. `blik-tiles-order` reads the tiles' socket paths in place order, a set with them
+    and its click on the view tile comes back on the view tile's socket; a `tile-video` one (D-373, T-389) shows in
+    the video tile's row only, a `tile-picture` one in the picture view tile's only. Refused, as "invalid
+    parameter": an icon outside Phosphor's range, a place not bar or tile, a bar button from a tile's socket, a
+    thirteenth bar button (12 per place since D-373), an unknown ID to remove. `blik-tiles-order` reads the tiles' socket paths in place order, a set with them
     reversed swaps the tiles (observed as a property-change), a wrong path is refused, and after alt+o and one
     click the order reads as at first again."""
     drv = rig.driver_env()
@@ -6727,6 +6728,27 @@ def tilectl_part(rig, kb, ptr):
         check("tilectl: a tile button from the window's socket shows in every tile, its click on the view tile a "
               "client-message on the view tile's socket", ok and got and on_plain
               and ["a media library organizer", "every"] not in messages(wipc), (added, messages(own[0]), messages(own[1])))
+        # D-373: a tile-video button in the video tile's row only, a tile-picture one in the picture tile's only
+        kinds = (err(wipc, "blik", "button_add", "tv", "tile-video", "U+E316", "Marker (c)", "a media library organizer marker"),
+                 err(wipc, "blik", "button_add", "tp", "tile-picture", "U+E46A", "Rate (1)", "a media library organizer rate"))
+
+        def row_on(k, plain):
+            """Tile k's row names once shown: the plain video tile's holds its own ctl:t1, the view tile's not."""
+            wx, wy, _, _ = window_rect(drv, w.proc.pid)
+            r = tile_rects(w)[2][k]
+            for dx in (0, 3):
+                n0 = len(w.out)
+                ptr.move_to(int(wx + r[0] + r[2] * 0.5) + dx, int(wy + r[1] + r[3] * 0.6))
+                frames_after(w, n0, 1, 1.0)
+            if wait_for(lambda: row() is not None and "ctl:all" in row()[1]
+                        and ("ctl:t1" in row()[1]) == plain, 3):
+                return set(row()[1])
+            return None
+        on_video, on_picture = row_on(0, True), row_on(1, False)
+        check("tilectl: a tile-video button shows in the video tile's row only, a tile-picture one in the picture "
+              "view tile's only", kinds == ("success", "success") and on_video is not None and on_picture is not None
+              and "ctl:tv" in on_video and "ctl:tp" not in on_video
+              and "ctl:tp" in on_picture and "ctl:tv" not in on_picture, (kinds, on_video, on_picture))
         # the refusals
         refused = {
             "icon U+0041": err(wipc, "blik", "button_add", "x", "bar", "U+0041", "X", "x"),
@@ -6734,20 +6756,20 @@ def tilectl_part(rig, kb, ptr):
             "bar from a tile": err(own[0], "blik", "button_add", "x", "bar", "U+E2F6", "X", "x"),
             "remove unknown": err(wipc, "blik", "button_remove", "nobody"),
         }
-        for k in range(2, 9):
+        for k in range(2, 13):
             err(wipc, "blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}")
-        refused["a ninth bar button"] = err(wipc, "blik", "button_add", "b9", "bar", "U+E2F6", "Bar 9", "x")
+        refused["a thirteenth bar button"] = err(wipc, "blik", "button_add", "b13", "bar", "U+E2F6", "Bar 13", "x")
         if "chrome-icons" in version:
             refused["U+F8FF, not in the font"] = err(wipc, "blik", "button_add", "x", "bar", "U+F8FF", "X", "x")
         else:
             print("NOTE  tilectl: this build has no chrome-icons, so the font's own check is not run", flush=True)
         check('tilectl: refused as "invalid parameter": an icon outside the range, a place not bar or tile, a bar '
-              "button from a tile's socket, an unknown ID, a ninth bar button (and a code point the font lacks)",
+              "button from a tile's socket, an unknown ID, a thirteenth bar button (and a code point the font lacks)",
               all(v == "invalid parameter" for v in refused.values()), refused)
         # remove
         n0 = len(w.out)
-        removed = [err(wipc, "blik", "button_remove", f"b{k}") for k in range(1, 9)]
-        gone = wait_for(lambda: "blik: button remove b8" in w.out[n0:], 2)
+        removed = [err(wipc, "blik", "button_remove", f"b{k}") for k in range(1, 13)]
+        gone = wait_for(lambda: "blik: button remove b12" in w.out[n0:], 2)
         frames_after(w, len(w.out), 2, 1.0)
         after = [x for x in w.out[n0:] if bar_pat.match(x)]
         check("tilectl: button_remove takes the bar's buttons away", gone and all(r == "success" for r in removed)
