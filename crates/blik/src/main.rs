@@ -2903,7 +2903,7 @@ impl App {
             && self.prefetch.error(it.id).is_none()
     }
 
-    fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32)>) {
+    fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32, f32)>) {
         if self.first_paint_done {
             return;
         }
@@ -2913,10 +2913,11 @@ impl App {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis())
                 .unwrap_or(0);
-            let (decode_ms, scale_ms, upload_ms) = stamps.unwrap_or((0.0, 0.0, 0.0));
+            let (decode_ms, read_ms, scale_ms, upload_ms) = stamps.unwrap_or((0.0, 0.0, 0.0, 0.0));
+            // T-371: read_ms is the part of decode_ms spent reading the file
             println!(
                 "blik: first-paint unix_ms={unix_ms} mono_ms={} decode_ms={decode_ms:.1} \
-                 scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
+                 read_ms={read_ms:.1} scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
                 self.started.elapsed().as_millis()
             );
         }
@@ -7825,11 +7826,11 @@ impl App {
                     .map(|r| r.full_dims)
                     .unwrap_or((img.width, img.height));
                 self.tex_px = tex_px;
-                let (decode_ms, scale_ms) = ready
+                let (decode_ms, read_ms, scale_ms) = ready
                     .as_ref()
-                    .map(|r| (r.decode_ms, r.scale_ms))
-                    .unwrap_or((0.0, 0.0));
-                self.note_first_paint(Some((decode_ms, scale_ms, upload_ms)));
+                    .map(|r| (r.decode_ms, r.read_ms, r.scale_ms))
+                    .unwrap_or((0.0, 0.0, 0.0));
+                self.note_first_paint(Some((decode_ms, read_ms, scale_ms, upload_ms)));
                 if new_image {
                     if let Some(book) = src.path().filter(|_| src.is_book()) {
                         // T-182: the cover's line, its page count kept by the cover's read.

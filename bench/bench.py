@@ -1124,6 +1124,7 @@ class Bench:
                     ("t_app_new", "blik_t_app_new", "ms from main() to App::new (eframe + wgpu init done)"),
                     ("t_first_frame", "blik_t_first_frame", "ms from main() to the first ui() frame"),
                     ("decode_ms", "blik_decode_ms", "decode() wall time of the first image (worker thread)"),
+                    ("read_ms", "blik_read_ms", "the part of decode_ms spent reading the first image's file (T-371)"),
                     ("scale_ms", "blik_scale_ms", "fit-scale wall time of the first image (worker thread)"),
                     ("upload_ms", "blik_upload_ms", "max_tex downscale + ColorImage + load_texture of the first image (UI thread)"),
                 ):
@@ -1135,7 +1136,7 @@ class Bench:
                 if ahead is not None:
                     add("open_ahead_done", "count", ahead, "read-ahead decodes landed before the open_vmhwm read (T-156)")
                 if "decode_ms" in stamps:
-                    log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
+                    log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "read_ms", "scale_ms", "upload_ms") if k in stamps))
         if run == 1 and not grid:
             time.sleep(0.3)
             self.proof_dir.mkdir(parents=True, exist_ok=True)

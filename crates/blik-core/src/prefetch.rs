@@ -93,6 +93,9 @@ pub struct Ready {
     /// `Limits::max_dim`); false for a fit-size copy.
     pub is_full: bool,
     pub decode_ms: f32,
+    /// T-371: the part of `decode_ms` spent reading the file (or fetching the URL); 0 for bytes kept
+    /// from an earlier read. On a network mount it is the open's whole wait (B-89).
+    pub read_ms: f32,
     pub scale_ms: f32,
     /// T-297: a URL picture's encoded bytes, kept with its entry so a refit or the full-size decode
     /// reads no second time (each read of a URL is a GET); `None` for a file, whose re-read comes from
@@ -490,6 +493,7 @@ fn decode_entry(
     // moves into the kept copy before the decode (T-378): the read buffer is gone by then, so a body
     // near `[http] max_mb` is held once through the decode, not twice; `read` stays empty for it.
     let read: Vec<u8>;
+    let kept_read = kept.is_some();
     let keep: Option<Arc<[u8]>> = match kept {
         Some(b) => {
             read = Vec::new();
@@ -510,10 +514,16 @@ fn decode_entry(
             }
         }
     };
+    let read_ms = if kept_read {
+        0.0
+    } else {
+        t_decode.elapsed().as_secs_f32() * 1000.0
+    };
     let bytes: &[u8] = keep.as_deref().unwrap_or(&read);
     let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
     let with = |mut r: Ready| {
         r.source = keep.clone();
+        r.read_ms = read_ms;
         r
     };
     (entry.map(with), fit_copy.map(with))
@@ -555,6 +565,7 @@ fn decode_read(
                 full_dims,
                 is_full: false,
                 decode_ms,
+                read_ms: 0.0,
                 scale_ms,
                 source: None,
             };
@@ -593,6 +604,7 @@ fn sized_entry(
             full_dims,
             is_full: true,
             decode_ms,
+            read_ms: 0.0,
             scale_ms: 0.0,
             source: None,
         };
@@ -612,6 +624,7 @@ fn sized_entry(
         // With no fit bound the scaled copy IS the largest the GPU takes: that counts as full.
         is_full: clamped_only,
         decode_ms,
+        read_ms: 0.0,
         scale_ms,
         source: None,
     };
@@ -621,6 +634,7 @@ fn sized_entry(
             full_dims,
             is_full: true,
             decode_ms,
+            read_ms: 0.0,
             scale_ms,
             source: None,
         };
@@ -651,6 +665,7 @@ fn shrink_to_fit(entry: &Ready, limits: Limits) -> Option<Ready> {
         full_dims: entry.full_dims,
         is_full: false,
         decode_ms: entry.decode_ms,
+        read_ms: entry.read_ms,
         scale_ms: t_scale.elapsed().as_secs_f32() * 1000.0,
         source: entry.source.clone(),
     })
@@ -751,6 +766,7 @@ mod tests {
             full_dims: (px as u32, 1),
             is_full: true,
             decode_ms: 0.0,
+            read_ms: 0.0,
             scale_ms: 0.0,
             source: None,
         }
