@@ -62,7 +62,25 @@ Two changes do it:
 - The owner's h170-bar.sh: a picture slideshow and a video, both bars alike.
 
 ## Results
-To follow the testpc run.
+On testpc's headless rig, the dev build (2026-11-25):
+- collage-test 60 / 60, its new bar look case included: the single view's slideshow bar a white
+  fill from the left, the dark track past it, the track's extra row above the fill, the grey
+  background above the track.
+- video-test `progressbar` 7 / 7: the same four rows for a picture (blik's bar) and then the
+  slideshow's video (uosc's, half filled at half its time), in the single view and in a tiles
+  window (a picture view tile, a video tile); the cores' `script-opts` carry
+  `uosc-timeline_style=bar`, none with a uosc.conf naming the key, `line` with an mpv.conf
+  `script-opts-append`.
+- The tile checks FAILed first, both one row high. The bar was right; blik's verbose
+  `tiles N LAYOUT focus K: x,y,w,h ...` line was not: it rounded each layout pane's x, y, w and h
+  on its own, while the tile is drawn at snapped edges, so the logged rect could end a pixel above
+  the drawn tile (logged bottom 1184, the bar's last row 1185, the focus outline right below).
+  The line now names the drawn rects (8b9effd). The 26 parts that read it ran 234 / 235 on
+  testpc; the one FAIL was codecswitch reading sway's tree before sway listed the window, a race
+  of the test (d145399; then 8 / 8).
+- h170-bar.sh's two routes on testpc, 8 / 8 (the picture shown, the video after it, uosc loaded
+  from the script's relative mpv folder, q).
 
 ## Commits by row
-- T-370: this commit
+- T-370: 6997a0b; the checks b6545da, dae67d3, c460120; the tiles line 8b9effd; codecswitch's
+  wait d145399; h170's routes fc7ea98 and this commit
