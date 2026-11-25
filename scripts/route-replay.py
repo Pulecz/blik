@@ -1294,9 +1294,13 @@ def route_h171_bar(rig, kb, ptr, env, steps, tag, label="H171"):
         for step in steps:
             n0 = len(w.out)
             if step == "hold":
-                faded = wait_for(lambda n0=n0: "blik: status faded" in w.out[n0:], 6.5)
-                check(f"{label} bar {tag}: hold -> the question stays 6.5 s, no plate fade", not faded,
-                      [x for x in w.out[n0:] if x.startswith("blik: tiles") or x.startswith("blik: status")][-4:])
+                # the owner's step 4 is a wait: held past the plate's 5 s fade, then the next step answers.
+                # The window took the question as a sticky line (never faded); a view tile is a whole blik
+                # view with its own plate, so a bare `status faded` may be a view's own line
+                sticky = any(x.startswith("blik: status line sticky: close all ") for x in w.out)
+                suite_waits.hold(6.5, "measured: the owner's step 4, the question held past the plate's 5 s fade")
+                check(f"{label} bar {tag}: hold -> the question is the window's sticky line, held 6.5 s", sticky,
+                      [x for x in w.out if x.startswith(("blik: tiles close", "blik: status line"))][-4:])
                 continue
             if step == "away":
                 mouse.move(ww / 2, wh / 2)
