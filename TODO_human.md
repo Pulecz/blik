@@ -22,14 +22,12 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-171** (2026-11-25, blik 0.6.128: T-387 .. T-391, journal 0416) The tiles window's new
-  buttons, two short scripts.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.128-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h171-tilebuttons.sh` (three video
-     tiles in a 1100 x 700 floating window, 12 extra buttons: forward, back, the three-dots list,
-     a list line, the 1-in-a-square button; then q three times)
-  3. `sh h171-bar.sh` (two video tiles: the bar goes after 3 s and comes back at the bottom edge;
-     close all asked, Esc keeps, alt+q asks, a click closes)
+- **H-172** (2026-11-25, blik 0.6.129: close all's question stays until answered, T-388; H-171's
+  run 1 found it faded, POSTMORTEM 2026-11-25) One short script.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.129-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h172-bar.sh` (two video tiles: the bar
+     goes and comes back; close all asked, wait about 10 s with the question up, Esc keeps,
+     alt+q asks, a click closes)
   Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
