@@ -1654,6 +1654,17 @@ def tile_box(wx, wy, r):
     return x0, y0, math.ceil(wx + r[0] + r[2]) - x0, math.ceil(wy + r[1] + r[3]) - y0
 
 
+def edge_profile(drv, box, win):
+    """The colours down one column 5 px in from the box's left edge, from 6 rows above the box's bottom to 3
+    below it (clamped to the window `win`), each as `dy:(r,g,b)` with dy 0 the box's last row: where a bar
+    sits against the box, for a FAIL's detail."""
+    x = box[0] + 5
+    bottom = box[1] + box[3] - 1
+    lo, hi = bottom - 6, min(bottom + 3, win[1] + win[3] - 1)
+    raw = pixels(drv, x, lo, 1, hi - lo + 1)
+    return " ".join(f"{y - bottom}:{tuple(raw[(y - lo) * 3:(y - lo) * 3 + 3])}" for y in range(lo, hi + 1))
+
+
 def progressbar_part(rig):
     """T-370 (D-369, DESIGN 41): one progress bar on pictures and videos, a white fill from the left over a dark
     track one pixel taller, read from the screen at the bottom edge. A grey background (`[colors]`) and grey
@@ -1761,7 +1772,8 @@ def progressbar_part(rig):
         up = wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
         own = Ipc(t1, timeout=10)
         ipcs.append(own)
-        wx, wy, _, _ = mapped_rect(drv, w.proc.pid, 10) or (0, 0, 0, 0)
+        win_rect = mapped_rect(drv, w.proc.pid, 10) or (0, 0, 0, 0)
+        wx, wy = win_rect[0], win_rect[1]
         rects = tile_rects(w)[2]
         if not (up and len(rects) == 2):
             check("progressbar: the tiles window with a video tile and a picture tile", False, rects)
@@ -1769,15 +1781,18 @@ def progressbar_part(rig):
         box = tile_box(wx, wy, rects[1])
         run, rows = fill_between(0.25, 0.8, box, 6)
         ok, detail = bar_look(run, rows, box[2], True)
-        check("progressbar: a picture tile's slideshow bar in the same look", ok, detail)
+        check("progressbar: a picture tile's slideshow bar in the same look", ok,
+              detail if ok else f"{detail}; tile {rects[1]}, window {win_rect}, edge {edge_profile(drv, box, win_rect)}")
         if has_uosc:
             wait_for(lambda: (own.get("time-pos") or -1) > 0, 15)
             own.cmd("set", "pause", "yes")
             own.cmd("seek", "50", "absolute-percent")
-            box = tile_box(wx, wy, tile_rects(w)[2][0])
+            r0 = tile_rects(w)[2][0]
+            box = tile_box(wx, wy, r0)
             run, rows = fill_between(0.4, 0.6, box, 5)
             ok, detail = bar_look(run, rows, box[2], False)
-            check("progressbar: a video tile's uosc bar in the same look, half filled at half its time", ok, detail)
+            check("progressbar: a video tile's uosc bar in the same look, half filled at half its time", ok,
+                  detail if ok else f"{detail}; tile {r0}, window {win_rect}, edge {edge_profile(drv, box, win_rect)}")
     finally:
         for i in ipcs:
             i.close()
