@@ -122,6 +122,15 @@ The owner ruled blik's side in two modal batches the same day:
   FAIL was the new hide check reading the tile's rect before sway had sized the window (before
   (2,41,1276,718), kept and after (444,2,2552,1436)); it now waits for the workspace's size
   (b333437), tilebar on the package 15 of 15. The h171 replay on the package 34 of 34.
+- The owner's H-171 on the 0.6.128 package (2026-11-25): h171-tilebuttons every CHECK ok and
+  "y" (the list showed each hidden button with its icon and name); h171-bar run 1 FAILed step 4
+  (Esc kept the tiles: 0): the question faded after the plate's 5 s and the next click closed
+  both tiles unasked (POSTMORTEM 2026-11-25); run 2 every CHECK ok and "y" (the question
+  readable above the bar). Fixed in c84fc39; 0.6.128 never tagged; the fix ships in 0.6.129.
+- Placing it on testpc showed a second, test-only race: with the bar hidden by default, a bar
+  hidden while sway sized the window kept its first size's `tiles bar NAME at` lines, and a
+  click read from them missed the bar. The tests now read the bar at the window's present size
+  (c92cb0c). `--verbose` prints `blik: status line sticky|fades: TEXT` as the plate takes a line.
 
 ## How to verify
 - The owner's H-171 scripts, each start and a minimal route replayed headless: `ROUTES=h171 python -I
