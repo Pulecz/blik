@@ -7331,7 +7331,8 @@ def tilebar_part(rig, kb, ptr):
                           len(b.out))
                 faded = wait_for(lambda: "blik: status faded" in b.out[na:], 6.5)
                 check("tilebar: close all's question stays on the plate past the plate's 5 s fade",
-                      asked and not faded, b.out[na:][-4:])
+                      asked and not faded, [x for x in b.out[max(0, na - 40):]
+                                            if x.startswith(("blik: status", "blik: tiles close", "blik: alert"))][-8:])
                 if not has_focus(drv, b):
                     raise RuntimeError("tilebar: blik is not focused - Esc not sent")
                 kb.tap("Escape")

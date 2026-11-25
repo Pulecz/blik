@@ -5215,6 +5215,17 @@ impl App {
             self.status_sticky = self.status_alert_shown
                 || self.status.as_deref().is_some_and(|s| s.contains(" ..."))
                 || self.status_question_open();
+            // which line the plate holds and whether it fades (h171: a question that faded)
+            if self.verbose {
+                if let Some(s) = self.status.as_deref() {
+                    let how = if self.status_sticky {
+                        "sticky"
+                    } else {
+                        "fades"
+                    };
+                    println!("blik: status line {how}: {s}");
+                }
+            }
         }
         if self.status.is_none() || self.status_sticky {
             return;
