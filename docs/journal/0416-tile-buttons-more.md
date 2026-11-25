@@ -131,6 +131,8 @@ The owner ruled blik's side in two modal batches the same day:
   hidden while sway sized the window kept its first size's `tiles bar NAME at` lines, and a
   click read from them missed the bar. The tests now read the bar at the window's present size
   (c92cb0c). `--verbose` prints `blik: status line sticky|fades: TEXT` as the plate takes a line.
+- The owner's H-172 on the 0.6.129 package (2026-11-25, /usr/bin/blik its binary by sha256):
+  every CHECK ok; the question stayed on the plate 16 s, Esc kept the tiles, a click closed them.
 
 ## How to verify
 - The owner's H-171 scripts, each start and a minimal route replayed headless: `ROUTES=h171 python -I

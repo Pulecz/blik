@@ -22,13 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-172** (2026-11-25, blik 0.6.129: close all's question stays until answered, T-388; H-171's
-  run 1 found it faded, POSTMORTEM 2026-11-25) One short script.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.129-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h172-bar.sh` (two video tiles: the bar
-     goes and comes back; close all asked, wait about 10 s with the question up, Esc keeps,
-     alt+q asks, a click closes)
-  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

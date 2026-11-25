@@ -492,7 +492,7 @@ tiles line naming the drawn rects (T-370, D-369, journal 0415) = 0.6.127 TAGGED 
 a media library organizer round 0369's buttons (T-368, D-371 .. D-375, journal 0416): seek and the big place in a tile's
 row, close all on alt+q asked first, `tile-video` / `tile-picture` places and 12 per place, a more
 menu, the bar hidden after 3 s = 0.6.128, never tagged: h171 found close all's question fading
-(POSTMORTEM 2026-11-25) = 0.6.129 TAGGED on the owner's word (H-172 open).
+(POSTMORTEM 2026-11-25) = 0.6.129 TAGGED (H-172: the question held 16 s).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
