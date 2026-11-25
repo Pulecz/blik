@@ -7264,6 +7264,18 @@ def tilebar_part(rig, kb, ptr):
         wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
         wait_for(lambda: "close_all" in buttons(b), 5)
         wait_for(lambda: has_focus(drv, b), 10)
+        # the window at its final size, the workspace's (a lone tiled window), and the tile laid out in it:
+        # the first frames are the window's first size (testpc, 0.6.128's package: (2,41,1276,718) read
+        # as before, (444,2,2552,1436) once sway sized the window)
+        def laid():
+            ws = next(x for x in json.loads(subprocess.run(["swaymsg", "-t", "get_workspaces"], env=drv,
+                                                           capture_output=True, text=True, check=True).stdout)
+                      if x["focused"])["rect"]
+            _, _, cw, ch = window_rect(drv, b.proc.pid)
+            rs = tile_rects(b)[2]
+            return (cw >= ws["width"] - 50 and ch >= ws["height"] - 50 and bool(rs)
+                    and any(r[2] >= cw - 8 or r[3] >= ch - 8 for r in rs))
+        wait_for(laid, 5)
         x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)
         before = tile_rects(b)[2]
         under = bool(before) and max(r[1] + r[3] for r in before) > bh0 - 36
