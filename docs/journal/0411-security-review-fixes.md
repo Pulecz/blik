@@ -107,6 +107,12 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
 - `just test` 772 + `just test-minimal` 620 passed, `just clippy`, `just fmt-check`, `just deny`,
   `just unsafe-check` (277 sites) clean. test-minimal caught the redirect test running without
   `http`, which then got the same gate as the loopback test beside it.
+- 0.6.125's package (26cc4a8 + 657a92d; check() 772 passed; /usr/bin/blik sha256 ffa9a4dc...) on
+  testpc: chrome-test 118/118, dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s
+  of its 309 s budget, url-test 39 PASS (T-374's redirects on the package), route-replay
+  `ROUTES=all` 210/210 (h168-svg.sh's two routes among them). The first replay run stopped at its
+  first picture: the fleet run had not shipped public-camera and the colour card fixture; shipped,
+  it passed.
 
 ## Commits by row
 - T-375 the waiting line's host: bc9c8ba
