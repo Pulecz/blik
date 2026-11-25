@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-170** (2026-11-25, blik 0.6.127; T-370, D-369, journal 0415) Install 0.6.127 and run one short
+  script (D-353): a picture's slideshow bar and a video's (uosc's) bar now look alike, a white fill
+  from the left over a dark line across the width. (T-386, the shown file read early, has no step:
+  it was measured, B-90.)
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.127-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h170-bar.sh`
+     (3 numbered actions, one y/n; about 1 minute, sound on).
+  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
