@@ -4294,7 +4294,7 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   A click on a button focuses the tile and reaches no mpv. A row too wide for its tile keeps
   blik's buttons first, then the controller's in the order they were added, with no rank; what
   does not fit goes into the more menu (40.9, D-374): the controller's first, then grid, info,
-  previous / next, back / forward, sound, pause; maximize, close and the more button stay.
+  big, previous / next, back / forward, sound, pause; maximize, close and the more button stay.
   Superseded 2026-11-25: "drops buttons from the left" (the dropped ones had no mouse way).
 
 40.5 The controller's buttons (T-367, D-361).

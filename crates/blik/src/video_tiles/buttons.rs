@@ -29,10 +29,16 @@ pub(crate) enum TileButton {
     Ctl(u8),
     Grid,
     Prev,
+    /// The core's `LEFT` on a video tile (mpv's 5 s back, or the user's input.conf; D-372).
+    Back,
     Pause,
+    /// The core's `RIGHT` on a video tile.
+    Forward,
     Next,
     Info,
     Sound,
+    /// The big place, alt+b (D-275, D-372).
+    Big,
     Maximize,
     Close,
 }
@@ -43,10 +49,13 @@ impl TileButton {
             TileButton::Ctl(_) => "ctl",
             TileButton::Grid => "grid",
             TileButton::Prev => "prev",
+            TileButton::Back => "back",
             TileButton::Pause => "pause",
+            TileButton::Forward => "forward",
             TileButton::Next => "next",
             TileButton::Info => "info",
             TileButton::Sound => "sound",
+            TileButton::Big => "big",
             TileButton::Maximize => "maximize",
             TileButton::Close => "close",
         }
@@ -59,6 +68,8 @@ impl TileButton {
             TileButton::Ctl(_) => ("", "?", ""),
             TileButton::Grid => ("grid-four", "grid", "the tile's list as a grid (F8)"),
             TileButton::Prev => ("caret-left", "<", "previous"),
+            TileButton::Back => ("rewind", "<<", "back (Left)"),
+            TileButton::Forward => ("fast-forward", ">>", "forward (Right)"),
             TileButton::Pause if picture && playing => ("pause", "stop", "stop the slideshow"),
             TileButton::Pause if picture => ("play", "show", "start the slideshow"),
             TileButton::Pause if playing => ("pause", "pause", "pause"),
@@ -66,37 +77,41 @@ impl TileButton {
             TileButton::Next => ("caret-right", ">", "next"),
             TileButton::Info => ("info", "i", "info (i)"),
             TileButton::Sound => ("speaker-high", "sound", "sound here (m)"),
+            TileButton::Big => ("number-square-one", "1", "the big place (alt+b)"),
             TileButton::Maximize => ("arrows-out", "max", "fill the window, and back (alt+enter)"),
             TileButton::Close => ("x", "x", "close the tile (q)"),
         }
     }
 }
 
-/// The buttons a tile shows, left to right (DESIGN 40.4): the grid only on a view tile, the sound only
-/// where a video plays, maximize only beside another tile.
+/// The buttons a tile shows, left to right (DESIGN 40.4): the grid only on a view tile, back / forward
+/// and the sound only where a video plays, the big place and maximize only beside another tile.
 pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileButton> {
     let mut out = Vec::new();
     if view {
         out.push(TileButton::Grid);
     }
-    out.extend([
-        TileButton::Prev,
-        TileButton::Pause,
-        TileButton::Next,
-        TileButton::Info,
-    ]);
+    out.push(TileButton::Prev);
+    if video {
+        out.push(TileButton::Back);
+    }
+    out.push(TileButton::Pause);
+    if video {
+        out.push(TileButton::Forward);
+    }
+    out.extend([TileButton::Next, TileButton::Info]);
     if video {
         out.push(TileButton::Sound);
     }
     if tiles > 1 {
-        out.push(TileButton::Maximize);
+        out.extend([TileButton::Big, TileButton::Maximize]);
     }
     out.push(TileButton::Close);
     out
 }
 
 /// A row too wide for its tile drops buttons from the left: the controller's first, then grid, info,
-/// previous / next; maximize and close stay (DESIGN 40.4). `fits` is how many buttons the tile has
+/// the big place, previous / next, back / forward; maximize and close stay (DESIGN 40.4). `fits` is how many buttons the tile has
 /// room for.
 pub(crate) fn fitted(mut row: Vec<TileButton>, fits: usize) -> Vec<TileButton> {
     while row.len() > fits {
@@ -110,8 +125,11 @@ pub(crate) fn fitted(mut row: Vec<TileButton>, fits: usize) -> Vec<TileButton> {
     for drop in [
         TileButton::Grid,
         TileButton::Info,
+        TileButton::Big,
         TileButton::Prev,
         TileButton::Next,
+        TileButton::Back,
+        TileButton::Forward,
         TileButton::Sound,
         TileButton::Pause,
     ] {
@@ -289,8 +307,19 @@ impl App {
                         v.key("m");
                     }
                 }
+                // the core's own arrows (D-372), so the button seeks as the key does there
+                TileButton::Back | TileButton::Forward => {
+                    if let Some(v) = view.video.as_ref().filter(|_| view.video_shown().is_some()) {
+                        v.key(if b == TileButton::Back {
+                            "LEFT"
+                        } else {
+                            "RIGHT"
+                        });
+                    }
+                }
                 TileButton::Ctl(_)
                 | TileButton::Sound
+                | TileButton::Big
                 | TileButton::Maximize
                 | TileButton::Close => {}
             }
@@ -300,6 +329,8 @@ impl App {
                 TileButton::Next => v.command_soon(&["playlist-next"]),
                 TileButton::Pause => v.cycle_pause(),
                 TileButton::Sound if sound_all => v.key("m"),
+                TileButton::Back => v.key("LEFT"),
+                TileButton::Forward => v.key("RIGHT"),
                 _ => {}
             }
         }
@@ -312,6 +343,7 @@ impl App {
             {
                 self.execute(Command::ToggleInfo, ctx);
             }
+            TileButton::Big => self.tiles_command(Command::TileBig, ctx),
             TileButton::Maximize => self.tiles_command(Command::TileFill, ctx),
             TileButton::Close => self.tiles_command(Command::TileClose, ctx),
             _ => ctx.request_repaint(),
@@ -328,15 +360,15 @@ mod tests {
     fn a_tile_shows_the_buttons_its_kind_has() {
         assert_eq!(
             tile_buttons(false, true, 3),
-            vec![Prev, Pause, Next, Info, Sound, Maximize, Close]
+            vec![Prev, Back, Pause, Forward, Next, Info, Sound, Big, Maximize, Close]
         );
         assert_eq!(
             tile_buttons(true, false, 2),
-            vec![Grid, Prev, Pause, Next, Info, Maximize, Close]
+            vec![Grid, Prev, Pause, Next, Info, Big, Maximize, Close]
         );
         assert_eq!(
             tile_buttons(false, true, 1),
-            vec![Prev, Pause, Next, Info, Sound, Close]
+            vec![Prev, Back, Pause, Forward, Next, Info, Sound, Close]
         );
     }
 
@@ -344,18 +376,22 @@ mod tests {
     fn a_narrow_tile_drops_the_controllers_buttons_first() {
         let mut all = vec![Ctl(0), Ctl(1)];
         all.extend(tile_buttons(false, true, 2));
-        assert_eq!(fitted(all.clone(), 9), all);
-        assert_eq!(fitted(all.clone(), 8)[0], Ctl(1));
-        assert_eq!(fitted(all, 7), tile_buttons(false, true, 2));
+        assert_eq!(fitted(all.clone(), 12), all);
+        assert_eq!(fitted(all.clone(), 11)[0], Ctl(1));
+        assert_eq!(fitted(all, 10), tile_buttons(false, true, 2));
     }
 
     #[test]
     fn a_narrow_tile_drops_grid_info_then_previous_and_next_keeping_maximize_and_close() {
         let all = tile_buttons(true, true, 2);
-        assert_eq!(fitted(all.clone(), 8), all);
+        assert_eq!(fitted(all.clone(), 11), all);
+        assert_eq!(
+            fitted(all.clone(), 8),
+            vec![Prev, Back, Pause, Forward, Next, Sound, Maximize, Close]
+        );
         assert_eq!(
             fitted(all.clone(), 6),
-            vec![Prev, Pause, Next, Sound, Maximize, Close]
+            vec![Back, Pause, Forward, Sound, Maximize, Close]
         );
         assert_eq!(fitted(all.clone(), 4), vec![Pause, Sound, Maximize, Close]);
         assert_eq!(fitted(all, 2), vec![Maximize, Close]);

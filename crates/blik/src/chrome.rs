@@ -25,7 +25,7 @@ static PHOSPHOR_TTF: &[u8] = include_bytes!("../assets/Phosphor.ttf");
 /// 0.14.0 (src/variants/codepoints.rs). A new toolbar icon is one row here; the test below checks each
 /// code point is in the carried font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 28] = [
+const GLYPHS: [(&str, &str); 31] = [
     ("caret-left", "\u{E138}"),
     ("caret-right", "\u{E13A}"),
     ("magnifying-glass-minus", "\u{E30E}"),
@@ -56,6 +56,10 @@ const GLYPHS: [(&str, &str); 28] = [
     ("corners-in", "\u{E1CE}"),
     // a tile's close (T-385, D-368): trash is blik's delete of a file, never a close
     ("x", "\u{E4F6}"),
+    // a video tile's back / forward and a tile's big place (T-387, D-372)
+    ("rewind", "\u{E6A8}"),
+    ("fast-forward", "\u{E6A6}"),
+    ("number-square-one", "\u{E36C}"),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).

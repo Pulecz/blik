@@ -30,6 +30,12 @@ The owner ruled blik's side in two modal batches the same day:
   row already used for its own sound button: a plain tile is a video (its core plays it), a view
   tile is a video while its view shows one, so a view tile with a mixed list changes its row as it
   moves. A place now holds 12 buttons per list.
+- **T-387** (D-372): a video tile's row gains back (rewind) and forward (fast-forward), and a
+  tile beside another gains the big place (number-square-one; arrows-out-simple was already
+  the bar's grow). Back and forward hand the tile's core its own `LEFT` / `RIGHT` key, the way
+  a key on the focused tile does, so they seek mpv's 5 s, or whatever the user's input.conf binds
+  there. a media library organizer asked for 10 s; the button follows the key instead, so the two can never differ.
+  The big place runs alt+b's command on the clicked tile.
 
 ## Concepts explained
 - **One test for "shows a video".** The row's own buttons and the controller's now ask the same
@@ -43,6 +49,9 @@ The owner ruled blik's side in two modal batches the same day:
   the controller's buttons for one tile's row.
 
 ## Assumptions + risks
+- **Assumed:** the user's `LEFT` / `RIGHT` in a tile's core still seek. **Would break if:** an
+  input.conf binds them to something else; the buttons then do that, as the keys do. **DESIGN
+  bet:** D-372.
 - **Assumed:** a plain tile always shows a video. **Would break if:** a media library organizer starts plain tiles
   on pictures through mpv (its picture tiles are view tiles today); a `tile-picture` button
   would then never show there. **DESIGN bet:** D-373.
@@ -50,4 +59,6 @@ The owner ruled blik's side in two modal batches the same day:
 ## How to verify
 - `cargo test -p blik-core --lib button_add` (the places and their rule);
 - `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
-  tile-picture one in the picture view tile's only, the thirteenth bar button refused).
+  tile-picture one in the picture view tile's only, the thirteenth bar button refused);
+- `PARTS=tilebuttons just video-test` (the rows' names, forward / back move `time-pos` by 5 s,
+  big gives `tiles order 2,1`).

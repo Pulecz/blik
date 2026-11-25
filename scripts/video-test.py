@@ -6822,12 +6822,13 @@ def tilectl_part(rig, kb, ptr):
 def tilebuttons_part(rig, kb, ptr):
     """T-366 (D-360, DESIGN 40.4): the buttons inside each tile. A plain video tile with a list of two clips and a
     view tile on three pictures of one colour each (red, green, blue), `tile_sound = "all"`. The pointer moving
-    over a tile shows its row at the top-right: on the video previous, pause, next, info, sound, maximize, close;
-    on the pictures grid first and no sound. On the video: pause pauses and plays again, next goes to the list's
-    second clip, sound mutes it. The row hides 2 s after the pointer stops, the video playing as the buttons left
-    it. On the pictures: next shows the green one, pause starts the slideshow (the
-    blue one comes by itself), grid shows the list as a grid, maximize fills the window and back, close closes
-    the tile."""
+    over a tile shows its row at the top-right: on the video previous, back, pause, forward, next, info, sound,
+    big, maximize, close (T-387, D-372); on the pictures grid first, no back / forward, no sound. On the video:
+    pause pauses and plays again, next goes to the list's second clip, sound mutes it, forward moves `time-pos`
+    on by mpv's 5 s and back takes it back (the core's own arrows). The row hides 2 s after the pointer stops,
+    the video playing as the buttons left it. On the pictures: next shows the green one, pause starts the
+    slideshow (the blue one comes by itself), grid shows the list as a grid, maximize fills the window and back,
+    big gives the picture tile the first place (`tiles order 2,1`), close closes the tile."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilebuttons"
     shutil.rmtree(folder, ignore_errors=True)
@@ -6925,8 +6926,9 @@ def tilebuttons_part(rig, kb, ptr):
         wait_for(lambda: row() is not None, 3)
         got = row()
         names = list(got[1]) if got else []
-        check("tilebuttons: the pointer over the video tile shows previous, pause, next, info, sound, maximize, close",
-              names == ["prev", "pause", "next", "info", "sound", "maximize", "close"], got)
+        check("tilebuttons: the pointer over the video tile shows previous, back, pause, forward, next, info, sound, "
+              "big, maximize, close",
+              names == ["prev", "back", "pause", "forward", "next", "info", "sound", "big", "maximize", "close"], got)
         ok1 = press("pause", 0)
         paused = wait_for(lambda: own[0].get("pause") is True, 2)
         ok2 = press("pause", 0)
@@ -6939,6 +6941,15 @@ def tilebuttons_part(rig, kb, ptr):
         ok = press("sound", 0)
         muted = wait_for(lambda: own[0].get("mute") is True, 2)
         check('tilebuttons: sound under tile_sound = "all" mutes the tile', ok and muted, own[0].get("mute"))
+        # T-387 (D-372): the core's own arrows, mpv's 5 s each way on --no-config's input.conf
+        t0 = own[0].get("time-pos") or 0.0
+        ok1 = press("forward", 0)
+        on = wait_for(lambda: (own[0].get("time-pos") or 0.0) >= t0 + 4.0, 2)
+        t1 = own[0].get("time-pos") or 0.0
+        ok2 = press("back", 0)
+        off = wait_for(lambda: (own[0].get("time-pos") or 99.0) <= t1 - 3.0, 2)
+        check("tilebuttons: forward moves the video on by mpv's 5 s and back takes it back (the core's own arrows)",
+              ok1 and on and ok2 and off, (ok1, ok2, t0, t1, own[0].get("time-pos")))
         n0 = len(w.out)
         hid = wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3.5)
         check("tilebuttons: the row hides 2 s after the pointer stops", hid and own[0].get("pause") is False,
@@ -6947,8 +6958,8 @@ def tilebuttons_part(rig, kb, ptr):
         wait_for(lambda: row() is not None and row()[0] != got[0], 3)
         got2 = row()
         names = list(got2[1]) if got2 else []
-        check("tilebuttons: the picture tile's row has the grid first and no sound",
-              names == ["grid", "prev", "pause", "next", "info", "maximize", "close"], got2)
+        check("tilebuttons: the picture tile's row has the grid first, no back / forward, no sound",
+              names == ["grid", "prev", "pause", "next", "info", "big", "maximize", "close"], got2)
         ok = press("next", 1)
         green = wait_for(lambda: colour(rects[1]) == "G", 3)
         check("tilebuttons: next on the picture tile shows the next picture", ok and green, colour(rects[1]))
@@ -6971,6 +6982,11 @@ def tilebuttons_part(rig, kb, ptr):
         unfilled = wait_for(lambda: "blik: tile fill off" in w.out[n0:], 2)
         check("tilebuttons: maximize fills the window with the tile, and back", ok and filled and ok2 and unfilled,
               w.out[n0:][-4:])
+        n0 = len(w.out)
+        ok = press("big", 1)
+        big = wait_for(lambda: "blik: tiles order 2,1" in w.out[n0:], 2)
+        check("tilebuttons: big gives the picture tile the first place, as alt+b", ok and big,
+              w.lines("blik: tiles order "))
         ok = press("close", 1)
         closed = wait_for(lambda: len(tile_rects(w)[2]) == 1, 3)
         check("tilebuttons: close closes the tile", ok and closed, tile_rects(w)[2])
