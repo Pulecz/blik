@@ -1230,17 +1230,19 @@ def route_h168_bar(rig, kb, ptr, env, order, tag):
             h.stop()
 
 
-def route_h168_reorder(rig, kb, ptr, env, steps, tag):
-    """h168-reorder.sh: four one-colour view tiles; `steps` of ("bar" | "key" | ("pick", k) | ("undo", k) |
-    "esc"), each with its outcome line (T-365)."""
-    run = SCRATCH / "rig" / "h168" / f"reo-{tag[0]}"  # short: a socket path has 108 bytes
+def route_h168_reorder(rig, kb, ptr, env, steps, tag, label="H168"):
+    """h168-reorder.sh / h169-reorder.sh: four one-colour view tiles; `steps` of ("bar" | "key" | ("pick", k) |
+    ("undo", k) | ("undo", "gap") | ("none", k) | "esc"), each with its outcome line (T-365, T-384): an undo
+    takes the last pick back, on tile k or in the gap between tiles 0 and 1; "none" is a right click with no
+    pick left. No click in the mode may reach a tile's video (mpv 0.42 opens its menu on a right click)."""
+    run = SCRATCH / "rig" / label.lower() / f"reo-{tag[0]}"  # short: a socket path has 108 bytes
     if run.exists():
         rig.scratch_rmtree(run)
     h168_clips(run, "colour", 4)
     (run / "reorder.toml").write_text(MINIMAL)
     w, helpers, up = h168_start(env, run, "reorder.toml", [[f"clips/colour-{k}.mkv"] for k in (1, 2, 3, 4)])
     try:
-        check(f"H168 reorder {tag}: the tiles window and four view tiles up", up, h168_why(w, helpers))
+        check(f"{label} reorder {tag}: the tiles window and four view tiles up", up, h168_why(w, helpers))
         wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
         mouse = Mouse(rig, ptr, w)
         for step in steps:
@@ -1257,26 +1259,52 @@ def route_h168_reorder(rig, kb, ptr, env, steps, tag):
                 ok, want = True, "blik: tiles reorder cancelled"
             else:
                 what, k = step
-                mouse.tile_click(k, "right" if what == "undo" else "left")
+                if k == "gap":
+                    # the middle of the gap between tile 0's right edge and tile 1's left edge
+                    a, b = mouse.rects()[0], mouse.rects()[1]
+                    mouse.click((a[0] + a[2] + b[0]) / 2, a[1] + a[3] * 0.5, "right")
+                else:
+                    mouse.tile_click(k, "left" if what == "pick" else "right")
                 ok = True
-                want = "blik: tiles reorder undo" if what == "undo" else "blik: tiles reorder pick"
+                want = {"undo": "blik: tiles reorder undo", "none": "blik: tiles reorder undo none"}.get(
+                    what, "blik: tiles reorder pick")
             got = ok and wait_for(lambda n0=n0, want=want: any(
-                x.startswith(want) or (want.endswith("pick") and x.startswith("blik: tiles order "))
+                (x.startswith(want) and (want.endswith(" none") or not x.endswith(" none")))
+                or (want.endswith("pick") and x.startswith("blik: tiles order "))
                 for x in w.out[n0:]), 3)
-            check(f"H168 reorder {tag}: {step} -> {want}", bool(got), w.out[n0:][-3:])
+            check(f"{label} reorder {tag}: {step} -> {want}", bool(got), w.out[n0:][-3:])
         orders = [x for x in w.out if x.startswith("blik: tiles order ")]
-        check(f"H168 reorder {tag}: the order applied once its picks were in", len(orders) >= 1, orders)
-        h168_quit(rig, kb, w, mouse, 4, f"H168 reorder {tag}")
+        net, applies = 0, False  # three picks in one mode session apply the order (the fourth tile goes last)
+        for s in steps:
+            if not isinstance(s, tuple):
+                net = 0
+            elif s[0] == "pick":
+                net += 1
+                applies = applies or net >= 3
+            elif s[0] == "undo":
+                net -= 1
+        if applies:
+            check(f"{label} reorder {tag}: the order applied once its picks were in", len(orders) >= 1, orders)
+        on, mpv = False, []
+        for x in w.out:
+            if x.startswith("blik: tiles reorder on"):
+                on = True
+            elif x.startswith(("blik: tiles reorder cancelled", "blik: tiles order ")):
+                on = False
+            elif on and x.startswith("blik: video mouse MBTN"):
+                mpv.append(x)
+        check(f"{label} reorder {tag}: no click in the mode reached a tile's mpv (T-384)", not mpv, mpv[:4])
+        h168_quit(rig, kb, w, mouse, 4, f"{label} reorder {tag}")
     finally:
         w.stop()
         for h in helpers:
             h.stop()
 
 
-def route_h168_buttons(rig, kb, ptr, env, steps, tag):
+def route_h168_buttons(rig, kb, ptr, env, steps, tag, label="H168"):
     """h168-buttons.sh: a video view tile and a picture view tile; `steps` of (tile, button) or "still" (the row
     hides), each with its outcome line (T-366)."""
-    run = SCRATCH / "rig" / "h168" / f"but-{tag[0]}"  # short: a socket path has 108 bytes
+    run = SCRATCH / "rig" / label.lower() / f"but-{tag[0]}"  # short: a socket path has 108 bytes
     if run.exists():
         rig.scratch_rmtree(run)
     (run / "media").mkdir(parents=True)
@@ -1290,7 +1318,7 @@ def route_h168_buttons(rig, kb, ptr, env, steps, tag):
     w, helpers, up = h168_start(env, run, "buttons.toml",
                                 [["media/tone.mkv"], ["media/pic-1.png", "media/pic-2.png", "media/pic-3.png"]])
     try:
-        check(f"H168 buttons {tag}: the tiles window, a video tile and a picture tile up", up, h168_why(w, helpers))
+        check(f"{label} buttons {tag}: the tiles window, a video tile and a picture tile up", up, h168_why(w, helpers))
         wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
         own = Ipc(run / "t1.sock")
         wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 20)
@@ -1304,7 +1332,7 @@ def route_h168_buttons(rig, kb, ptr, env, steps, tag):
                 shown = wait_for(lambda: mouse.row() is not None, 3)
                 n0 = len(w.out)
                 ok = shown and wait_for(lambda n0=n0: "blik: tile buttons hidden" in w.out[n0:], 4)
-                check(f"H168 buttons {tag}: the row hides while the pointer stands still", bool(ok),
+                check(f"{label} buttons {tag}: the row hides while the pointer stands still", bool(ok),
                       [x for x in w.out[max(0, n0 - 200):] if x.startswith("blik: tile")][-8:])
                 continue
             k, name = step
@@ -1312,9 +1340,9 @@ def route_h168_buttons(rig, kb, ptr, env, steps, tag):
             line = {"maximize": r"blik: tile fill (on|off)$", "close": r"blik: tile \d+ closed$"}.get(
                 name, rf"blik: tile \d+ button {name}$")
             got = ok and wait_for(lambda n0=n0, line=line: any(re.match(line, x) for x in w.out[n0:]), 3)
-            check(f"H168 buttons {tag}: tile {k + 1}'s {name} -> {line}", bool(got),
+            check(f"{label} buttons {tag}: tile {k + 1}'s {name} -> {line}", bool(got),
                   (ok, mouse.row(), mouse.rects(), [x for x in w.out[n0:] if x.startswith("blik: tile")][-6:]))
-        h168_quit(rig, kb, w, mouse, len(mouse.rects()) or 1, f"H168 buttons {tag}")
+        h168_quit(rig, kb, w, mouse, len(mouse.rects()) or 1, f"{label} buttons {tag}")
     finally:
         w.stop()
         for h in helpers:
@@ -1329,7 +1357,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's scripts (ROUTES=all|h164|h165|h167|h168) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's scripts (ROUTES=all|h164|h165|h167|h168|h169) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1376,6 +1404,18 @@ def main():
         if "svg" in h168:
             route_h168_svg(rig, kb, env, ["Right"], "script")
             route_h168_svg(rig, kb, env, ["Right", "Left"], "minimal")
+        # h169's two scripts, then a minimal route each; H169=reorder,close picks them
+        h169 = os.environ.get("H169", "reorder,close").split(",")
+        if os.environ.get("ROUTES", "all") not in ("all", "h169"):
+            h169 = []
+        if "reorder" in h169:
+            route_h168_reorder(rig, kb, ptr, env, ["key", ("pick", 2), ("undo", 2), ("pick", 0), ("undo", "gap"),
+                                                   ("none", 3), "esc"], "script", "H169")
+            route_h168_reorder(rig, kb, ptr, env, ["bar", ("none", 1), ("pick", 3), ("undo", "gap"), "esc"],
+                               "minimal", "H169")
+        if "close" in h169:
+            route_h168_buttons(rig, kb, ptr, env, [(1, "close")], "script", "H169")
+            route_h168_buttons(rig, kb, ptr, env, [(0, "close")], "minimal", "H169")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

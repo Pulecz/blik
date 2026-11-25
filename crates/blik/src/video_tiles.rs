@@ -844,7 +844,12 @@ impl Tiles {
     /// place it held, counted from 1 (T-384), or None.
     fn reorder_undo(&mut self, verbose: bool) -> Option<usize> {
         let picks = self.reorder.as_mut()?;
-        let p = picks.pop()?;
+        let Some(p) = picks.pop() else {
+            if verbose {
+                println!("blik: tiles reorder undo none");
+            }
+            return None;
+        };
         if verbose {
             println!("blik: tiles reorder undo {}", p + 1);
         }

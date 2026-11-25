@@ -6953,8 +6953,9 @@ def tilereorder_part(rig, kb, ptr):
         n0 = len(b.out)
         click(wx + r[0] + r[2] * 0.3, wy + r[1] + r[3] * 0.3, button)
         want = "blik: tiles reorder undo" if button == "right" else "blik: tiles reorder pick"
-        return wait_for(lambda: any(x.startswith(want) or x.startswith("blik: tiles order ")
-                                    for x in b.out[n0:]), 2)
+        # an undo names the tile it freed; `undo none` (nothing picked) is no undo
+        return wait_for(lambda: any((x.startswith(want) and not x.endswith(" none"))
+                                    or x.startswith("blik: tiles order ") for x in b.out[n0:]), 2)
 
     def tap(k):
         if not has_focus(drv, b):

@@ -79,6 +79,12 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
   the new checks PASS; with `hide_pointer` taken out they FAIL (the right click's
   `video mouse MBTN_RIGHT` lines). Results below.
 - The owner's h169 scripts: no context menu, the plate's line, an X on the row.
+- `ROUTES=h169 BLIK=target/release/blik python -I scripts/route-replay.py`: h169-reorder.sh's
+  route (a pick, a right click on it, a pick, a right click in the gap between two tiles, a right
+  click with nothing picked, Esc) and h169-close.sh's (the row's last button on a tile), each
+  with a minimal route. A right click with nothing left to take back now prints `blik: tiles
+  reorder undo none` under `--verbose` (the plate said so, the log did not), so a count can see
+  step 6; the suites' undo waits refuse that line as an undo.
 
 ## Results
 - testpc (headless, rig preflight ok), `PARTS=tilereorder`, target/release/blik at e1274ae's tree:
@@ -87,6 +93,9 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
   view tile reached its mpv). So the check tests the defect, not the new code's shape.
 - The first testpc run FAILed the new right-click check on the fix too: it read the grey tile's
   colour after a pick, while the mode dims every tile (e1274ae reads it before alt+o).
+- The h169 routes on the dev build (target/release/blik with `undo none`, this PC's headless rig,
+  rig preflight ok): 24 / 24 PASS; h168's reorder and buttons routes after their label
+  parameter, 42 / 42; `PARTS=tilereorder just video-test` 5 / 5.
 - The tile row's close: an X, the button still named `close` in `blik: tile N buttons ...`; the
   owner's look is H-169.
 
@@ -94,3 +103,4 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
 - T-384: c166d8d
 - T-385: c52050b
 - the check's colour read: e1274ae
+- H-169's routes and the `undo none` line: this commit
