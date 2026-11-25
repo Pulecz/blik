@@ -1132,6 +1132,44 @@ def h168_clips(run, kind, n):
         subprocess.run(["ffmpeg", "-v", "error", *src], stdin=subprocess.DEVNULL, check=True)
 
 
+# h170-bar.sh's uosc: mpvtender's plugin folder here, a fleet box's shipped copy there (D-299)
+UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
+                           / "uosc"))
+H170_TOML = '[ui]\nchrome = "minimal"\n\n[video]\nat_end = "stay"\n\n[colors]\nbackground = "#808080"\n'
+H170_LOAD = r"^blik: video load .*media/tone\.mkv "
+
+
+def route_h170_bar(rig, kb, env, keys, tag):
+    """h170-bar.sh: `blik --verbose --config bar.toml --mpv-config=mpv --mpv-profile=blik-uosc
+    --image-display-duration=4 media/grey.png media/tone.mkv` from its run folder; `keys` sent while the grey
+    picture shows (none: the slideshow moves on by itself), then q; the script's two CHECKs (T-370)"""
+    run = SCRATCH / "rig" / "h170" / f"bar-{tag[0]}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "media").mkdir(parents=True)
+    (run / "mpv").mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=0x808080:size=800x600", "-frames:v", "1",
+                    str(run / "media" / "grey.png")], stdin=subprocess.DEVNULL, check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=30", "-f",
+                    "lavfi", "-i", "sine=frequency=440:duration=30", "-c:v", "libx264", "-preset", "ultrafast", "-c:a",
+                    "aac", "-shortest", str(run / "media" / "tone.mkv")], stdin=subprocess.DEVNULL, check=True)
+    (run / "bar.toml").write_text(H170_TOML)
+    (run / "mpv" / "mpv.conf").write_text(f"[blik-uosc]\nosc=no\nscripts-append={UOSC}\n")
+    r = Script(rig, kb, env, run, "--config", "bar.toml", "--mpv-config=mpv", "--mpv-profile=blik-uosc",
+               "--image-display-duration=4", "media/grey.png", "media/tone.mkv")
+    try:
+        painted = sum(1 for x in r.b.out if x.startswith("blik: first-paint"))
+        check(f"H170 bar {tag} 1. the grey picture shown ({painted})", painted >= 1, r.b.out[-3:])
+        for k in keys:
+            r.said(k, H170_LOAD, 10)
+        played = wait_for(lambda: any(re.match(H170_LOAD, x) for x in r.b.out), 15)
+        n = sum(1 for x in r.b.out if re.match(H170_LOAD, x))
+        check(f"H170 bar {tag} 2. the video played after it ({n})", bool(played) and n >= 1, r.b.out[-3:])
+        r.settle()
+    finally:
+        check(f"H170 bar {tag} 3. q quits", bool(r.quit()), r.b.err[-3:])
+
+
 SVG_INSIDE = {"frame-png.svg": ((224, 128, 32), "PNG", "image/png"),
               "frame-jpeg.svg": ((32, 80, 208), "JPEG", "image/jpeg")}
 
@@ -1357,7 +1395,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's scripts (ROUTES=all|h164|h165|h167|h168|h169) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1416,6 +1454,10 @@ def main():
         if "close" in h169:
             route_h168_buttons(rig, kb, ptr, env, [(1, "close")], "script", "H169")
             route_h168_buttons(rig, kb, ptr, env, [(0, "close")], "minimal", "H169")
+        # h170-bar.sh, then a minimal route: Right takes the video at once
+        if os.environ.get("ROUTES", "all") in ("all", "h170"):
+            route_h170_bar(rig, kb, env, [], "script")
+            route_h170_bar(rig, kb, env, ["Right"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
