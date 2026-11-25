@@ -104,6 +104,15 @@ The owner ruled blik's side in two modal batches the same day:
   break if:** a touch screen or a pointer that never moves (keys only): the bar's keys still work
   with it hidden. **DESIGN bet:** D-371.
 
+## Results (2026-11-25, testpc, the dev build with the package's features)
+- `PARTS=tilectl,tilebuttons,tilebar,tilereorder,tiles,tilesettings,progressbar`: 89 of 90 in 66 s.
+  The one FAIL was the test's own: it waited for the reorder mode's `tiles order 2,1` after
+  the big button, which runs alt+b's swap and prints `tile 2 to place 1 (tile 1 to place 2)`
+  (6b7abd9); tilebuttons again: 15 of 15.
+- `just clippy-features` found a `video` build without `ipc` no longer compiling (T-389's import),
+  fixed in 883259d before any package.
+- The h171 replay (`ROUTES=h171`): 34 of 34, both scripts' routes and a minimal route each.
+
 ## How to verify
 - The owner's H-171 scripts, each start and a minimal route replayed headless: `ROUTES=h171 python -I
   scripts/route-replay.py` (route_h171_buttons: three view tiles, `add.py`'s 12 buttons, the window
