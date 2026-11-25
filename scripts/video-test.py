@@ -6829,7 +6829,7 @@ def tilebuttons_part(rig, kb, ptr):
     on by mpv's 5 s and back takes it back (the core's own arrows). The row hides 2 s after the pointer stops,
     the video playing as the buttons left it. On the pictures: next shows the green one, pause starts the
     slideshow (the blue one comes by itself), grid shows the list as a grid, maximize fills the window and back,
-    big gives the picture tile the first place (`tiles order 2,1`). Then 12 controller buttons on the window's
+    big gives the picture tile the first place (`tile 2 to place 1 (tile 1 to place 2)`, alt+b's swap). Then 12 controller buttons on the window's
     socket and the window floated to 1100x700 (T-390, D-374): the video tile's row keeps blik's buttons, the
     controller's first-added after them, and a more button first; its list holds the rest, and a click on a
     line sends that button's message on the tile's socket. Last, close closes the tile."""
@@ -6990,9 +6990,10 @@ def tilebuttons_part(rig, kb, ptr):
               w.out[n0:][-4:])
         n0 = len(w.out)
         ok = press("big", 1)
-        big = wait_for(lambda: "blik: tiles order 2,1" in w.out[n0:], 2)
+        # alt+b's swap (D-275): the focused tile and the big place's change places
+        big = wait_for(lambda: "blik: tile 2 to place 1 (tile 1 to place 2)" in w.out[n0:], 2)
         check("tilebuttons: big gives the picture tile the first place, as alt+b", ok and big,
-              w.lines("blik: tiles order "))
+              w.lines("blik: tile 2 to place "))
         # T-390 (D-374): a row too wide for its tile, the rest in the more list
         added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"a media library organizer c{k}").get("error")
                  for k in range(1, 13)]

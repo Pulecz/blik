@@ -109,7 +109,7 @@ The owner ruled blik's side in two modal batches the same day:
 - `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
   tile-picture one in the picture view tile's only, the thirteenth bar button refused);
 - `PARTS=tilebuttons just video-test` (the rows' names, forward / back move `time-pos` by 5 s,
-  big gives `tiles order 2,1`; at 1100x700 with 12 controller buttons the more button, the
+  big gives `tile 2 to place 1`; at 1100x700 with 12 controller buttons the more button, the
   hidden list in add order, a click on a list line sending its message on the tile's socket);
 - `PARTS=tilebar just video-test` (at 700x600 with 12 bar buttons the bar's more button, its
   list, a line's message on the window's socket; close all asked, Esc keeping both tiles, two
