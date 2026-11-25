@@ -133,6 +133,28 @@ def window_rect(drv, pid):
     raise RuntimeError(f"no window for pid {pid}")
 
 
+def bar_current(drv, ptr, w):
+    """T-391 (D-371): a tiles window's bottom bar as it is now, before a test reads a button's place from its
+    `tiles bar NAME at` lines: the window at its workspace's size (sway sizes a new window after its first
+    frames), then the pointer moved into the bar's strip, so a bar hidden by `tiles_bar_hide_secs` shows and
+    logs its buttons at the window's present size. A bar hidden while sway sized the window keeps the first
+    size's lines (0.6.128's testpc runs: a click there missed the bar, nothing was asked or closed)."""
+    def sized():
+        ws = next(x for x in json.loads(subprocess.run(["swaymsg", "-t", "get_workspaces"], env=drv,
+                                                       capture_output=True, text=True, check=True).stdout)
+                  if x["focused"])["rect"]
+        _, _, cw, ch = window_rect(drv, w.proc.pid)
+        return cw >= ws["width"] - 50 and ch >= ws["height"] - 50
+    wait_for(sized, 5)
+    x0, y0, cw, ch = window_rect(drv, w.proc.pid)
+    if not has_focus(drv, w):
+        raise RuntimeError("bar_current: blik is not focused - the pointer not moved")
+    for dx in (0, 1):  # a second motion: egui sees the pointer in the strip
+        ptr.move_to(x0 + cw // 2 + dx, y0 + ch - 12)
+        frames_after(w, len(w.out), 1, 1.0)
+    frames_after(w, len(w.out), 2, 1.0)  # the bar shown and its lines printed at this size
+
+
 def mapped_rect(drv, pid, timeout):
     """`window_rect` once sway has mapped the window (polled), None after `timeout` s."""
     got = []
@@ -7314,6 +7336,7 @@ def tilebar_part(rig, kb, ptr):
             def press_close(b=b):
                 if not has_focus(drv, b):
                     raise RuntimeError("tilebar: blik is not focused - close all not clicked")
+                bar_current(drv, ptr, b)
                 bx2, by2, bw2, bh2 = buttons(b)["close_all"]
                 x0, y0, _, _ = window_rect(drv, b.proc.pid)
                 for dx in (0, 1):
@@ -7442,6 +7465,7 @@ def tilereorder_part(rig, kb, ptr):
         check("tilereorder: four tiles in file order, red green blue grey", first, colours())
         got = {}
         wait_for(lambda: any(bar_pat.match(x) and " reorder " in x for x in b.out), 5)
+        bar_current(drv, ptr, b)
         for x in b.lines("blik: tiles bar "):
             m = bar_pat.match(x)
             if m:

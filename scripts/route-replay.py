@@ -1032,9 +1032,27 @@ class Mouse:
                 got[m.group(1)] = tuple(int(m.group(k)) for k in range(2, 6))
         return got
 
+    def bar_current(self):
+        """The bar's lines at the window's present size (video-test's bar_current): the window at its
+        workspace's size, then the pointer in the bar's strip, so a bar hidden while sway sized the window
+        shows and logs its buttons again (T-391; 0.6.128's testpc runs clicked a first-size place)."""
+        import json  # noqa: PLC0415
+
+        def sized():
+            ws = next(x for x in json.loads(subprocess.run(["swaymsg", "-t", "get_workspaces"], env=self.drv,
+                                                           capture_output=True, text=True, check=True).stdout)
+                      if x["focused"])["rect"]
+            _, _, cw, ch = sway_rect(self.drv, self.w.proc.pid)
+            return cw >= ws["width"] - 50 and ch >= ws["height"] - 50
+        wait_for(sized, 5)
+        _, _, cw, ch = sway_rect(self.drv, self.w.proc.pid)
+        self.move(cw / 2, ch - 12)
+        suite_waits.frames_after(self.w, len(self.w.out), 2, 1.0)
+
     def bar_click(self, name):
         if not wait_for(lambda: name in self.bar(), 5):
             return False
+        self.bar_current()
         bx, by, bw, bh = self.bar()[name]
         self.click(bx + bw / 2, by + bh / 2)
         return True
