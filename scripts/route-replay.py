@@ -1165,6 +1165,9 @@ def route_h170_bar(rig, kb, env, keys, tag):
         played = wait_for(lambda: any(re.match(H170_LOAD, x) for x in r.b.out), 15)
         n = sum(1 for x in r.b.out if re.match(H170_LOAD, x))
         check(f"H170 bar {tag} 2. the video played after it ({n})", bool(played) and n >= 1, r.b.out[-3:])
+        u = sum(1 for x in r.b.out if re.match(r"^blik: video profile blik-uosc script .*uosc 0$", x))
+        check(f"H170 bar {tag} 2. uosc loaded for the video's bar ({u})", u >= 1,
+              [x for x in r.b.out if x.startswith("blik: video profile")][-2:])
         r.settle()
     finally:
         check(f"H170 bar {tag} 3. q quits", bool(r.quit()), r.b.err[-3:])
