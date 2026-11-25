@@ -110,4 +110,5 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
 - T-379 the fuzz crate's book file: 18bbece
 - T-376 a RAW's preview under the ceiling: 52e899f
 - T-373 a HEIF grid's tiles: af2075a
-- T-374 the headers stay with the first host: this commit
+- T-374 the headers stay with the first host: 35ef452
+- T-378 a URL body held once (B-88): this commit

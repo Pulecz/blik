@@ -486,26 +486,31 @@ fn decode_entry(
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
     // One read: the decode and the colour profile (T-052) take the same bytes. A URL's bytes kept
-    // from its first decode are read again from memory, never fetched again (T-297).
-    let read;
-    let bytes: &[u8] = match &kept {
-        Some(b) => b,
-        None => match source.read_bytes() {
-            Ok(b) => {
-                read = b;
-                &read
-            }
-            Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
-        },
-    };
-    let keep = match (kept.as_ref(), source) {
-        (Some(b), _) => Some(Arc::clone(b)),
-        (None, Source::Url { .. }) => {
-            on_read();
-            Some(Arc::from(bytes))
+    // from its first decode are read again from memory, never fetched again (T-297). A URL's body
+    // moves into the kept copy before the decode (T-378): the read buffer is gone by then, so a body
+    // near `[http] max_mb` is held once through the decode, not twice; `read` stays empty for it.
+    let read: Vec<u8>;
+    let keep: Option<Arc<[u8]>> = match kept {
+        Some(b) => {
+            read = Vec::new();
+            Some(b)
         }
-        (None, _) => None,
+        None => {
+            let b = match source.read_bytes() {
+                Ok(b) => b,
+                Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
+            };
+            if matches!(source, Source::Url { .. }) {
+                on_read();
+                read = Vec::new();
+                Some(Arc::from(b))
+            } else {
+                read = b;
+                None
+            }
+        }
     };
+    let bytes: &[u8] = keep.as_deref().unwrap_or(&read);
     let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
     let with = |mut r: Ready| {
         r.source = keep.clone();
