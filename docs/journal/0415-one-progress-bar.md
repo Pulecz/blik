@@ -1,0 +1,68 @@
+# 0415 - One progress bar for pictures and videos: a white fill over a dark track
+
+- **Date:** 2026-11-25
+- **Commits:** one per row, under "Commits by row" below
+- **Tier:** 2
+- **Decisions:** D-369 (DESIGN 41, option A)
+- **Done when:** (T-370) a picture's bar and a video's (uosc's) look the same at rest (one
+  height, a fill from the left, white over a dark track) in a picture tile, a video tile, the
+  single view and a slideshow of both, checked by pixels at the bottom edge on the headless
+  rig; a user's uosc.conf `timeline_style=line` kept, an mpv.conf `script-opts-append` value
+  kept
+
+> Plain English for an owner who does not read Rust fluently.
+
+## What + why
+The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify it".
+A picture in a slideshow showed blik's own bar, a thin line in the accent colour growing from
+the left with nothing under it; a video showed uosc's, a 20 px white segment riding a dark
+line across the whole width. The owner picked option A of DESIGN 41's canvas: both a white
+fill from the left over a dark track (D-369).
+
+Two changes do it:
+- **Videos:** blik's libmpv cores already hand mpv a few `script-opts` of their own before the
+  user's config is read (thumbfast's names, D-254). They now add `uosc-timeline_style=bar`,
+  which turns uosc's resting line into a fill. A script-opts entry beats uosc's own config
+  file, so blik first reads its mpv folder's `script-opts/uosc.conf`: when that file names
+  `timeline_style`, blik leaves its entry out and the user's style stays. An mpv.conf
+  `script-opts-append=uosc-timeline_style=...` is read after blik's entry and replaces it.
+  A profile that rewrites the whole `script-opts` list gets blik's entries back, as before.
+- **Pictures:** the slideshow bar draws uosc's look: a black track at 90 % across the whole
+  width, one pixel taller than the fill, then the fill, white unless `slideshow_progress_color`
+  names another colour (the accent is no longer the default).
+
+## Concepts explained (Rust / Wayland / GPU / terminal)
+- **mpv's script-opts.** One list of `key=value` pairs that every script reads its options
+  from (`uosc-<option>` for uosc). A script reads its own `script-opts/<name>.conf` first and
+  then the list on top, so an entry in the list wins over the file.
+- **Reading a picture off the screen.** The checks grab the bottom rows of blik's window with
+  `grim` and look at the colours: white where the fill is, near black past it and on the row
+  above the fill (the track's extra pixel), the background right above that. A grey
+  background (`[colors] background`) and grey pictures make the edge grey wherever the
+  picture sits, so the same rule holds in a tile and in the window.
+
+## Key files walked
+- `crates/blik/src/video.rs` - `UOSC_BAR`, `uosc_conf_names`, the cores' own `script-opts`.
+- `crates/blik/src/collage.rs` - `App::draw_progress`, the track and the white fill.
+- `scripts/video-test.py` - the `progressbar` part; `scripts/collage-test.py` - `bar_look_case`.
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** uosc 5.13's bar style draws the same geometry as blik's (a 2 px fill under a
+  1 px border of the track, `timeline_border=1`, `progress_size=2`). **Would break if:** a
+  later uosc changes its defaults; the `progressbar` part reads the pixels each release.
+- **Assumed:** the user's uosc.conf sits in blik's mpv folder (`[video] mpv_config` or
+  `~/.config/blik/mpv`). **Would break if:** a uosc.conf elsewhere (mpv's own folder) were
+  read by blik's cores; blik's cores read only their own folder (D-180).
+- **Assumed:** a slideshow with no colour set is better white than blue. **Would break if:**
+  a user liked the accent bar: `slideshow_progress_color` brings any colour back.
+
+## How to verify
+- `PARTS=progressbar just video-test` and `python -I scripts/collage-test.py` on the headless
+  rig (uosc from mpvtender's plugin folder, D-299).
+- The owner's h170-bar.sh: a picture slideshow and a video, both bars alike.
+
+## Results
+To follow the testpc run.
+
+## Commits by row
+- T-370: this commit

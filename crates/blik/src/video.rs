@@ -1441,10 +1441,15 @@ impl Video {
             opts.push(("config", "yes"));
         }
         // D-254: thumbfast's names of its own for this core, before the scripts start (a config's own
-        // `script-opts-append` of either key wins over these)
-        let thumb = thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1);
-        let thumb_opts = thumb.join(",");
-        opts.push(("script-opts", thumb_opts.as_str()));
+        // `script-opts-append` of either key wins over these); D-369: uosc's resting bar a fill, as
+        // blik's picture bar, unless the folder's uosc.conf picks its own style
+        let mut own: Vec<String> =
+            thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1).into();
+        if !uosc_conf_names(dir.as_deref(), "timeline_style") {
+            own.push(UOSC_BAR.to_string());
+        }
+        let own_opts = own.join(",");
+        opts.push(("script-opts", own_opts.as_str()));
         // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
         let log_s = log.map(|p| p.to_string_lossy().into_owned());
         if let Some(l) = log_s.as_deref() {
@@ -1473,7 +1478,7 @@ impl Video {
         let handle = Arc::new(Handle(h));
         let partial = Partial(Arc::clone(&handle));
         if let Some(p) = cfg.profile.as_deref() {
-            if let Err(e) = partial.apply_profile(p, &thumb, verbose) {
+            if let Err(e) = partial.apply_profile(p, &own, verbose) {
                 partial.quit_and_destroy();
                 return Err(e);
             }
@@ -3092,16 +3097,16 @@ struct Partial(Arc<Handle>);
 
 impl Partial {
     /// `apply-profile NAME`, then load the scripts the profile appended (mpv loads scripts at start
-    /// only). A profile whose `script-opts=` dropped thumbfast's names gets this core's back first,
-    /// unless it names them itself (D-254).
-    fn apply_profile(&self, name: &str, thumb: &[String], verbose: bool) -> Result<(), String> {
+    /// only). A profile whose `script-opts=` dropped blik's own entries (thumbfast's names, D-254;
+    /// uosc's bar, D-369) gets this core's back first, unless it names them itself.
+    fn apply_profile(&self, name: &str, own: &[String], verbose: bool) -> Result<(), String> {
         let before = get(self.0 .0, "scripts").unwrap_or_default();
         let r = command(self.0 .0, &["apply-profile", name]);
         if r < 0 {
             return Err(format!("libmpv: profile {name}: {}", err(r)));
         }
         let opts = get(self.0 .0, "script-opts").unwrap_or_default();
-        for kv in missing_opts(&opts, thumb) {
+        for kv in missing_opts(&opts, own) {
             command(self.0 .0, &["change-list", "script-opts", "append", kv]);
         }
         let after = get(self.0 .0, "scripts").unwrap_or_default();
@@ -3154,6 +3159,26 @@ fn thumbfast_names(n: usize) -> [String; 2] {
         format!("thumbfast-socket=/tmp/thumbfast-blik{n}-"),
         format!("thumbfast-thumbnail=/tmp/thumbfast.out-blik{n}-"),
     ]
+}
+
+/// uosc's resting progress as a fill from the left (D-369, DESIGN 41): one bar with blik's picture
+/// slideshow bar. uosc's own default is `line` (a 20 px segment riding the track).
+const UOSC_BAR: &str = "uosc-timeline_style=bar";
+
+/// Whether the mpv folder's `script-opts/uosc.conf` sets `key` (a `key=value` line, comments and
+/// blanks skipped). A script-opts entry wins over that file in mpv, so blik's own entry would
+/// overrule the user's style; with the key there, blik leaves it out (D-369). No folder, no file or
+/// an unreadable one: not set.
+fn uosc_conf_names(dir: Option<&Path>, key: &str) -> bool {
+    let Some(text) =
+        dir.and_then(|d| std::fs::read_to_string(d.join("script-opts").join("uosc.conf")).ok())
+    else {
+        return false;
+    };
+    text.lines().any(|line| {
+        let line = line.trim();
+        !line.starts_with('#') && line.split_once('=').is_some_and(|(k, _)| k.trim() == key)
+    })
 }
 
 /// The `key=value` entries of `want` whose key mpv's `script-opts` (`have`, `key=value` between
@@ -4620,6 +4645,33 @@ mod tests {
         );
         // a key that merely starts the same is another key
         assert_eq!(missing_opts("thumbfast-socket2=x", &a).len(), 2);
+    }
+
+    /// D-369: blik's uosc bar stays out when the folder's uosc.conf picks a style itself.
+    #[test]
+    fn uosc_conf_names_reads_the_folders_uosc_conf() {
+        let d = std::env::temp_dir().join(format!("blik-uosc-conf-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&d));
+        // no folder, or a folder without the file: not set, blik's bar goes in
+        assert!(!uosc_conf_names(None, "timeline_style"));
+        assert!(!uosc_conf_names(Some(&d), "timeline_style"));
+        std::fs::create_dir_all(d.join("script-opts")).unwrap();
+        let conf = d.join("script-opts").join("uosc.conf");
+        std::fs::write(&conf, "# timeline_style=line\nprogress=always\n").unwrap();
+        assert!(
+            !uosc_conf_names(Some(&d), "timeline_style"),
+            "a comment sets nothing"
+        );
+        assert!(uosc_conf_names(Some(&d), "progress"));
+        std::fs::write(&conf, "timeline_size=40\n  timeline_style = line\n").unwrap();
+        assert!(uosc_conf_names(Some(&d), "timeline_style"));
+        // a key that merely starts the same is another key
+        assert!(!uosc_conf_names(Some(&d), "timeline"));
+        drop(std::fs::remove_dir_all(&d));
+        // the entry blik adds, kept by a profile's `script-opts=` as thumbfast's are
+        let own = vec![UOSC_BAR.to_string()];
+        assert_eq!(missing_opts("osc-layout=box", &own), vec![UOSC_BAR]);
+        assert!(missing_opts("uosc-timeline_style=line", &own).is_empty());
     }
 
     /// T-197: the keys that seek ahead, as mpv 0.41's `input-bindings` lists them; an input.conf

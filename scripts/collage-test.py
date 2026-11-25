@@ -407,6 +407,66 @@ def run(rig, kb):
         check("no panic on stderr", not errors, "; ".join(errors))
 
 
+def bar_look_case(rig):
+    """D-369 (T-370, DESIGN 41): the slideshow bar in uosc's look on a picture, with no colour set: a white fill
+    from the left over a dark track one pixel taller, the grey background right above the track. A grey
+    `[colors] background` and grey pictures, so the bottom edge is grey wherever the picture letterboxes; the
+    slideshow runs by `--image-display-duration` (no key); a grab while the fill is between a quarter and four
+    fifths of the width. Alone after `run`, so blik's window has the whole output."""
+    from PIL import Image
+    env = rig.env_for("blik-collage", fresh=True)
+    drv = rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    d = SCRATCH / "rig" / "greybar"
+    if d.exists():
+        rig.scratch_rmtree(d)
+    d.mkdir(parents=True)
+    for n in ("g1.png", "g2.png"):
+        Image.new("RGB", (800, 600), (128, 128, 128)).save(d / n)
+    cfg = SCRATCH / "greybar.toml"
+    cfg.write_text('[colors]\nbackground = "#808080"\n')
+    sock = rt / "blik-greybar.sock"
+    g = Blik(env, f"--input-ipc-server={sock}", "--config", str(cfg), "--image-display-duration=4", str(d / "g1.png"))
+    try:
+        if not check("bar look: first paint", wait_for(lambda: any(x.startswith("blik: first-paint") for x in g.out), 15)):
+            return
+        screen = Screen(drv)
+        dark = lambda p: max(p) <= 45  # black at 90 % over grey
+        white = lambda p: min(p) >= 200
+        grey = lambda p: all(abs(c - 128) <= 30 for c in p)
+
+        def read():
+            """(white run from the left, the bar's bottom row y) of the lowest row with a run of 3 px or more."""
+            screen.grab()
+            px = screen.img.getpixel
+            for y in range(screen.y + screen.h - 1, screen.y + screen.h - 40, -1):
+                n = 0
+                while n < screen.w and white(px((screen.x + n, y))):
+                    n += 1
+                if n >= 3:
+                    return n, y
+            return 0, None
+
+        got = grab_until(read, lambda r: 0.25 * screen.w <= r[0] <= 0.8 * screen.w, 6)
+        run, y = got
+        if y is None:
+            check("bar look: the bar found at the bottom edge", False, "no white run in the bottom 40 rows")
+            return
+        px = screen.img.getpixel
+        x0, w = screen.x, screen.w
+        fill = all(white(px((x0 + c, y))) and white(px((x0 + c, y - 1))) for c in range(1, run - 2, 5))
+        past = [px((x0 + c, y)) for c in range(run + 4, w - 2, 5)]
+        top = [px((x0 + c, y - 2)) for c in range(1, w - 2, 5)]
+        above = [px((x0 + c, y - 3)) for c in range(1, w - 2, 5)]
+        share = lambda xs, f: sum(f(p) for p in xs) / max(1, len(xs))
+        check("bar look: a white fill from the left over a dark track one pixel taller (no colour set, D-369)",
+              fill and share(past, dark) >= 0.95 and share(top, dark) >= 0.95 and share(above, grey) >= 0.95,
+              f"fill {run}/{w} white {fill}, past it dark {share(past, dark):.2f}, the row above the fill dark "
+              f"{share(top, dark):.2f}, the row above the track grey {share(above, grey):.2f}")
+    finally:
+        g.stop()
+
+
 def main():
     ct.launch_ledger.part("collage")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -431,6 +491,7 @@ def main():
             timed_only(rig, kb)
         else:
             run(rig, kb)
+            bar_look_case(rig)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

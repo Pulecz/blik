@@ -618,9 +618,10 @@
 ##   `slideshow_step`: the seconds `[` and `]` add or take away (0.1 .. 60).
 ##   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
 ##   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
-##   while paused. `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` its
-##   colour ("R,G,B" or "#rrggbb"; unset = the accent colour). `slideshow_hover_pause` = true waits
-##   while the pointer is over the window.
+##   while paused; it looks as uosc's bar on a video, a fill over a dark track one pixel taller.
+##   `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` the fill's colour
+##   ("R,G,B" or "#rrggbb"; unset = white). `slideshow_hover_pause` = true waits while the pointer is
+##   over the window.
 # [view]
 # sort = "natural"
 # sort_reverse = false

@@ -1591,6 +1591,194 @@ def uosc_part(rig):
     print(f"  note: T-353's four starts: {took}", flush=True)
 
 
+GREY_BG = '\n[colors]\nbackground = "#808080"\ngrid_background = "#808080"\npanel_background = "#808080"\n'
+
+
+def bar_rows(drv, x, y, w, h, scan=40):
+    """The bottom progress bar inside the window region (x, y, w, h): the region's lowest `scan` rows grabbed,
+    the bar's bottom row found as the lowest row whose white run from the left edge is 3 px or longer; then
+    (white run, rows) with rows = [the row 3 above it, 2 above, 1 above, the bottom row] as lists of RGB
+    tuples. (0, []) when no row has such a run."""
+    top = max(y, y + h - scan)
+    rows_h = y + h - top
+    raw = pixels(drv, x, top, w, rows_h)
+
+    def row(r):
+        return [tuple(raw[(r * w + c) * 3:(r * w + c) * 3 + 3]) for c in range(w)]
+
+    def white_run(px):
+        n = 0
+        while n < len(px) and min(px[n]) >= 200:
+            n += 1
+        return n
+
+    for r in range(rows_h - 1, 2, -1):
+        bottom = row(r)
+        run = white_run(bottom)
+        if run >= 3:
+            return run, [row(r - 3), row(r - 2), row(r - 1), bottom]
+    return 0, []
+
+
+def bar_look(run, rows, w, above_grey):
+    """D-369's look in four rows: the bottom two white up to the run's end and dark past it, the row above
+    them dark across (the track one pixel taller than the fill), and with `above_grey` the row above that
+    the grey background (the track no taller). Returns (ok, detail)."""
+    if not rows or w <= 0:
+        return False, "no bar found"
+    dark = lambda p: max(p) <= 45  # black at 90 % over anything
+    white = lambda p: min(p) >= 200
+    grey = lambda p: all(abs(c - 128) <= 30 for c in p)
+    cols_fill = range(1, max(1, run - 2), 5)
+    cols_past = range(min(w, run + 4), w - 2, 5)
+    cols_all = range(1, w - 2, 5)
+    fill_ok = all(white(rows[2][c]) and white(rows[3][c]) for c in cols_fill)
+    past = [rows[3][c] for c in cols_past]
+    past_ok = len(past) >= 4 and sum(dark(p) for p in past) >= 0.95 * len(past)
+    top = [rows[1][c] for c in cols_all]
+    top_ok = sum(dark(p) for p in top) >= 0.95 * len(top)
+    above = [rows[0][c] for c in cols_all]
+    above_ok = not above_grey or sum(grey(p) for p in above) >= 0.95 * len(above)
+    detail = (f"fill {run}/{w} px white {fill_ok}, past it dark {past_ok} ({sum(dark(p) for p in past)}/{len(past)}),"
+              f" the row above the fill dark {top_ok}, the row above the track grey {above_ok}"
+              f" (samples {rows[3][min(w - 1, run + 6)]}, {rows[1][w // 2]}, {rows[0][w // 2]})")
+    return fill_ok and past_ok and top_ok and above_ok, detail
+
+
+def progressbar_part(rig):
+    """T-370 (D-369, DESIGN 41): one progress bar on pictures and videos, a white fill from the left over a dark
+    track one pixel taller, read from the screen at the bottom edge. A grey background (`[colors]`) and grey
+    pictures, so the bottom edge is grey wherever the picture letterboxes. The single view in a slideshow of a
+    picture and a video (`--image-display-duration`): the picture's bar (blik's), then the video's (uosc's,
+    `timeline_style=bar` set by blik), paused at half its time. The cores' `script-opts`: blik's entry with no
+    uosc.conf, none when the mpv folder's uosc.conf names `timeline_style`, the user's value from an mpv.conf
+    `script-opts-append`. Then a tiles window: a picture view tile's bar and a plain video tile's (uosc's)."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "progressbar"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    grey = [folder / "g1.png", folder / "g2.png"]
+    for g in grey:
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "color=c=0x808080:s=800x600",
+                        "-frames:v", "1", str(g)], check=True, stdin=subprocess.DEVNULL)
+    clip = folder / "v.mkv"
+    sound_clip(clip, "1280x720", secs=20)
+    cfg = str(config("progressbar", '\n[video]\nat_end = "stay"\n' + GREY_BG))
+    has_uosc = UOSC.is_dir()
+    mpv = folder / "mpv-uosc"
+    mpv.mkdir()
+    (mpv / "mpv.conf").write_text(f"[blik-uosc]\nosc=no\nscripts-append={UOSC}\n" if has_uosc else "")
+    sock = folder / "pb.sock"
+
+    def fill_between(lo, hi, box, timeout):
+        """bar_rows of `box` once the white run is between lo and hi of its width; the last read either way."""
+        got = []
+
+        def ok():
+            got[:] = [bar_rows(drv, *box)]
+            return lo * box[2] <= got[0][0] <= hi * box[2]
+        wait_for(ok, timeout, 0.05)
+        return got[0] if got else (0, [])
+
+    # ---- the single view: a slideshow of a picture and a video ----
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}", f"--mpv-config={mpv}",
+              *(["--mpv-profile=blik-uosc"] if has_uosc else []), "--image-display-duration=4", str(grey[0]),
+              str(clip)], rig.env_for("blik-video-progressbar", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: b.line("blik: first-paint"), 15)
+        box = mapped_rect(drv, b.proc.pid, 10)
+        if box is None:
+            check("progressbar: blik's window mapped", False)
+            return
+        run, rows = fill_between(0.25, 0.8, box, 6)
+        ok, detail = bar_look(run, rows, box[2], True)
+        check("progressbar: a picture's slideshow bar is a white fill over a dark track one pixel taller", ok, detail)
+        if has_uosc:
+            on_clip = wait_for(lambda: ipc.get("playlist-pos") == 1 and (ipc.get("time-pos") or -1) > 0, 15)
+            ipc.cmd("set", "pause", "yes")
+            ipc.cmd("seek", "50", "absolute-percent")
+            run, rows = fill_between(0.4, 0.6, box, 5)
+            ok, detail = bar_look(run, rows, box[2], False)
+            check("progressbar: the slideshow's video then shows uosc's bar in the same look, half filled at half its"
+                  " time", on_clip and ok, detail)
+        else:
+            print(f"NOTE  progressbar: the video bars skipped, their checks not run: no {UOSC} (T-244)", flush=True)
+        opts = ipc.get("script-opts") or {}
+        check("progressbar: blik's cores tell uosc timeline_style=bar", opts.get("uosc-timeline_style") == "bar", opts)
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+        sock.unlink(missing_ok=True)
+
+    # ---- the user's own style wins: a uosc.conf, an mpv.conf script-opts-append ----
+    for name, files, want in (("uosc.conf", {"script-opts/uosc.conf": "timeline_style=line\n"}, None),
+                              ("mpv.conf", {"mpv.conf": "script-opts-append=uosc-timeline_style=line\n"}, "line")):
+        d = folder / f"mpv-{name}"
+        for rel, text in files.items():
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text(text)
+        b = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}", f"--mpv-config={d}",
+                  str(clip)], rig.env_for("blik-video-progressbar", fresh=True))
+        ipc = None
+        try:
+            ipc = Ipc(sock)
+            up = wait_for(lambda ip=ipc: (ip.get("time-pos") or -1) > 0, 15)
+            opts = ipc.get("script-opts") or {}
+            check(f"progressbar: with a {name} naming timeline_style the user's style stays "
+                  f"({'no blik entry' if want is None else want})", up and opts.get("uosc-timeline_style") == want, opts)
+        finally:
+            if ipc:
+                ipc.close()
+            b.stop()
+            sock.unlink(missing_ok=True)
+
+    # ---- tiles: a picture view tile and a plain video tile ----
+    win = folder / "w.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}", f"--mpv-config={mpv}",
+              *(["--mpv-profile=blik-uosc"] if has_uosc else [])], rig.env_for("blik-video-progressbar", fresh=True))
+    helpers, ipcs = [], []
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        t1 = folder / "t1.sock"
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={t1}", str(clip)],
+                            rig.env_for("blik-video-progressbar")))
+        wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                             f"--input-ipc-server={folder / 't2.sock'}", "--image-display-duration=4",
+                             *[str(g) for g in grey]], rig.env_for("blik-video-progressbar")))
+        up = wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
+        own = Ipc(t1, timeout=10)
+        ipcs.append(own)
+        wx, wy, _, _ = mapped_rect(drv, w.proc.pid, 10) or (0, 0, 0, 0)
+        rects = tile_rects(w)[2]
+        if not (up and len(rects) == 2):
+            check("progressbar: the tiles window with a video tile and a picture tile", False, rects)
+            return
+        r = rects[1]
+        box = (int(wx + r[0]), int(wy + r[1]), int(r[2]), int(r[3]))
+        run, rows = fill_between(0.25, 0.8, box, 6)
+        ok, detail = bar_look(run, rows, box[2], True)
+        check("progressbar: a picture tile's slideshow bar in the same look", ok, detail)
+        if has_uosc:
+            wait_for(lambda: (own.get("time-pos") or -1) > 0, 15)
+            own.cmd("set", "pause", "yes")
+            own.cmd("seek", "50", "absolute-percent")
+            r = tile_rects(w)[2][0]
+            box = (int(wx + r[0]), int(wy + r[1]), int(r[2]), int(r[3]))
+            run, rows = fill_between(0.4, 0.6, box, 5)
+            ok, detail = bar_look(run, rows, box[2], False)
+            check("progressbar: a video tile's uosc bar in the same look, half filled at half its time", ok, detail)
+    finally:
+        for i in ipcs:
+            i.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 def cc0_part(rig):
     """T-127 (D-189): every clip of a public-videos set plays in blik, a seek to 10 s lands, and the grid makes
     a frame of each. Only by name (PARTS=cc0; VIDEO_SET=public-videos-1 the default): the set is built on
@@ -8309,6 +8497,7 @@ PART_AREAS = {
     "slideshow": [_VIDEO, _MAIN, "crates/blik-core/src/slideshow.rs"],
     "slideshow_video": [_VIDEO, _MAIN, "crates/blik-core/src/slideshow.rs", "crates/blik/src/collage.rs"],
     "uosc": [_VIDEO],
+    "progressbar": [_VIDEO, _MAIN, "crates/blik/src/collage.rs"] + _TILES,
     "tools": _TOOLS,
     "rotated": _TOOLS,
     "containers": _TOOLS + ["crates/blik-core/src/scan.rs"],
@@ -8364,7 +8553,7 @@ PART_AREAS = {
 # the parts in the order they run; cc0, load, parity, viewmem, onetile, codecswitch and viewvideo only by
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
-              "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
+              "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
               "tileinfo", "tilebuttons", "tilectl", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
@@ -8769,7 +8958,7 @@ def part_pick():
 # journal 0332); a part missing here counts as 10 s
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
-                "slideshow_video": 13, "uosc": 6, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
+                "slideshow_video": 13, "uosc": 6, "progressbar": 15, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
@@ -8938,6 +9127,7 @@ def main():
                  "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
+                 "progressbar": lambda: progressbar_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesettings": lambda: tilesettings_part(rig, kb, ptr),

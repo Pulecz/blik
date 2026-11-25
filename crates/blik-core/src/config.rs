@@ -1878,7 +1878,7 @@ pub struct SlideshowConfig {
     /// `slideshow_step` (0.1-60 seconds, default 0.5): what `[` / `]` add or take away.
     pub step: f32,
     /// `slideshow_progress` (default windowed), `slideshow_progress_px` (1-20, default 2),
-    /// `slideshow_progress_color` ("R,G,B" or "#rrggbb"; unset = the accent colour).
+    /// `slideshow_progress_color` ("R,G,B" or "#rrggbb"; unset = white over a dark track, D-369).
     pub progress: crate::slideshow::Progress,
     pub progress_px: f32,
     pub progress_color: Option<[u8; 3]>,
@@ -1985,7 +1985,7 @@ fn slideshow_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) ->
         let rgb = v.as_str().and_then(crate::sheet::parse_rgb);
         if rgb.is_none() {
             w.push(format!(
-                "config: {label} [view] slideshow_progress_color must be a \"R,G,B\" or \"#rrggbb\" string, using the accent"
+                "config: {label} [view] slideshow_progress_color must be a \"R,G,B\" or \"#rrggbb\" string, using white"
             ));
         }
         rgb

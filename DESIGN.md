@@ -4179,7 +4179,7 @@ default, and deleting those two characters turns it on. The live keymap of the o
 what the user changed (the first start's `[ui] chrome` and `[perf] decode_max_mb` are the
 two live lines it writes). Examples that are not defaults (`[targets]` slots, `[open_with]`
 programs) are `##` prose. Three keys have no literal default and are told in prose: `[view]
-slideshow_progress_color` (unset = the accent colour) and `[sheet] background` / `ink`
+slideshow_progress_color` (unset = white, D-369; the accent before 0.6.127) and `[sheet] background` / `ink`
 (unset = the sheet theme's own). The test
 `every_setting_turned_on_gives_exactly_the_defaults` takes every `# ` off, drops the `##`
 lines, parses with no error and no warning, and compares the whole `LoadedConfig` with the

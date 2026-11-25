@@ -35,6 +35,9 @@ fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
 
+/// uosc's track under its progress, `opacity=timeline=0.9` of black (uosc 5.13's default), as 0..255.
+const UOSC_TRACK_ALPHA: u8 = 230;
+
 impl App {
     /// Whether the collage's page is on screen (open and not showing one picture full size).
     pub(crate) fn collage_on(&self) -> bool {
@@ -553,16 +556,23 @@ impl App {
             && self.slideshow_cfg.progress.shows(fullscreen)
     }
 
-    /// The thin line along the bottom edge of `rect`, filled as far as the picture's time has run.
+    /// The thin line along the bottom edge of `rect`, filled as far as the picture's time has run:
+    /// uosc's look on a video (D-369, DESIGN 41), a black track at 90 % across the width, one pixel
+    /// taller than the fill, under a white fill from the left (`slideshow_progress_color` recolours
+    /// the fill only).
     pub(crate) fn draw_progress(&self, painter: &egui::Painter, rect: egui::Rect) {
         let f = self
             .slide_timer
             .fraction(Instant::now(), self.slide_interval());
         let h = self.slideshow_cfg.progress_px;
-        let c = self
-            .slideshow_cfg
-            .progress_color
-            .unwrap_or(self.palette.accent);
+        let c = self.slideshow_cfg.progress_color.unwrap_or([255, 255, 255]);
+        let track =
+            egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.max.y - h - 1.0), rect.max);
+        painter.rect_filled(
+            track,
+            0.0,
+            egui::Color32::from_black_alpha(UOSC_TRACK_ALPHA),
+        );
         let bar = egui::Rect::from_min_size(
             egui::pos2(rect.min.x, rect.max.y - h),
             egui::vec2(rect.width() * f, h),
