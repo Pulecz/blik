@@ -1738,6 +1738,8 @@ missing here.
 | D-365 | 2026-11-25 | An SVG's embedded raster picture (`data:` PNG / JPEG / GIF / WebP) is decoded by blik, under the decode ceiling by its header size and the image crate's limits, and handed to resvg as a PNG blik wrote (`ImageKind::PNG`); a nested SVG goes to usvg as before; a picture blik cannot decode draws nothing in its place (T-377, amends D-320). Why: resvg 0.44 decodes with its own older parsers (zune-jpeg 0.4.21, png 0.17.16, gif 0.13.3, image-webp 0.1.3) while blik checked the size with the image crate's newer ones, so the size checked need not be the size decoded (T-299's class, auditer's review 2026-11-24); a PNG blik wrote has one reading. Against: each embedded picture is decoded twice (blik, then resvg's png 0.17 on blik's PNG) and encoded once, more CPU and a second buffer at the picture's size while an SVG draws; an animated GIF or WebP inside an SVG shows its first frame (resvg drew only that already). Not taken: refusing the formats whose parsers differ (every raster format resvg takes differs, so no embedded picture would draw). The owner's pick, 2026-11-25 ("blik decodes, hands a PNG"). | 34 | T-377, journal 0411 |
 | D-366 | 2026-11-25 | Each blik feature alone is linted: `just clippy-features` (scripts/clippy-features.sh) runs `cargo clippy -p blik --all-targets --no-default-features --features F -- -D warnings` for every feature in crates/blik/Cargo.toml [features], timed, in every release beside `just deny` and `just unsafe-check` (T-383; replaces its done-when's `just test-features` in the release). Measured 2026-11-25: 13 features in 38 s warm, about a minute cold. Past 5 minutes the owner's rule applies: it runs only for a release whose diff since the last tag changes a feature gate (a `cfg(... feature`, `cfg!(... feature` or `cfg_attr(... feature` line) or a [features] table. Why: the `video` build without `ipc` failed to compile from T-332 (a669807) to T-383 and `ipc` alone warned, while `just clippy` builds only the package's set and the minimal one. Against: lints, not tests, per feature (`just test-features` stays for a feature's own tests, by hand), so a feature alone that compiles clean but behaves wrong is not caught; and a feature pair (two of the 13 together, not the package's set) is never built. The owner's picks, 2026-11-25 ("Fix + clippy each feature", and "Only when cfg lines change" for a run over 5 min). | CLAUDE.md Release / Tests | T-383, journal 0411 |
 | D-367 | 2026-11-25 | 0.6.124 is never tagged or installed on its own: its owner test (H-168's three tile scripts) runs on 0.6.125 with that version's own script, and v0.6.125 is tagged once all of them pass (as D-341 R13 for 0.6.114 .. 0.6.119). Why: the owner runs the H item later and asked for one install. Against: no tagged 0.6.124 to go back to; a fault the tile scripts find is fixed in 0.6.125-2 or 0.6.126, not 0.6.124-2. The owner's pick, 2026-11-25 ("Test all in 0.6.125"). | - | H-168, journal 0411 |
+| D-370 | 2026-11-25 | The shown file read from `main()` (DESIGN 42): for a viewer start on one picture file, a thread reads its bytes right after the arguments are read; the first decode's read of that file takes them (waiting for the thread if it still reads), and the first read of any other file drops them; no new dependency, no network call. Against: a second path for the first decode's bytes; a file changed between the early read and the decode shows as read, as one changed just after a read (the folder watch reloads it, T-326); a start whose first decode is another file reads the shown one twice. | T-386, T-371, B-89 | the owner, 2026-11-25: "T-386 yes built it and verify the 46-49ms read improvement" |
+| D-369 | 2026-11-25 | One progress bar (DESIGN 41, option A): a fill from the left in uosc's colours on pictures and videos. blik's libmpv cores add `uosc-timeline_style=bar` to the `script-opts` blik sets before the config, unless the cores' mpv folder's `script-opts/uosc.conf` names `timeline_style` (an mpv.conf `script-opts-append` sets its own after blik's); a picture's slideshow bar draws a black 90 % track across the width, one pixel taller than `slideshow_progress_px`, under a white fill (`slideshow_progress_color` still recolours the fill). Against: uosc's hover timeline fills too; the accent leaves the picture bar; blik reads one more of the user's files. | T-370, D-138, D-191, D-180, D-254 | the owner, 2026-11-25: "T-370 a" |
 | D-368 | 2026-11-25 | A tile's close button (DESIGN 40.4) draws Phosphor's X (`x`, U+E4F6); the trash can stays only on blik's delete of a file (the toolbar's Delete, D-144), so no button that closes a view or a tile looks like a delete. Amends D-360's close, whose 0.6.124 build drew the trash can. Against: an X is also a window's own close, so a filled tile's X in the top-right corner may be read as closing the window. | - | T-385, D-360, D-144; the owner, 2026-11-25: "why is the last button trash icon, why not just 'x'? trash seems like the file itself will be deleted" |
 | D-362 | 2026-11-24 | A saved tile set is the controller's (DESIGN 40.6): the window's socket gains `blik-tiles-order` (the tiles' socket paths in place order; get / set / observe), beside `blik-tiles-layout`; each tile's file and time stay mpv's properties on its own socket; blik saves no set. Against: a controller needs several reads to save one set. | T-367, D-229, D-135 | the owner, 2026-11-24: "Lists, order, layout, position" |
 | D-361 | 2026-11-24 | The controller's buttons (DESIGN 40.5): `["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]` / `button_remove` on the window's socket (every tile, or the bar) or a tile's (that tile); a click sends mpv's `client-message` event with MESSAGE's words on the window's or that tile's socket, as a `script-message` binding does; ICON a Phosphor code point checked against the carried font; at most 8 per place. Against: a protocol blik must keep for a media library organizer (D-307's `blik-*` side), and buttons outlive a controller that disconnects. | T-367, D-307, D-322 | the owner, 2026-11-24: "a media library organizer adds its own buttons" |
@@ -4315,7 +4317,7 @@ chose a 2 s hide); the bar over the tiles (the owner chose a strip of its own); 
 until the pointer reaches its edge (always shown, so nothing is found by accident); blik saving
 tile sets itself (the controller holds the lists; D-135).
 
-## 41. One progress bar for videos and pictures (T-370; D-369 proposed) - DRAFT 2026-11-25, the owner's ruling
+## 41. One progress bar for videos and pictures (T-370; D-369) - ruled 2026-11-25, option A
 41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
 it. video has few white pixels on whole line, pictures have progressbar that continiously grow
 to 100%". Read at the code (2026-11-25):
@@ -4352,8 +4354,38 @@ a private page, private to the owner).
   turns blue.
 - **E. As now.** Against: the owner asked for one bar.
 
-41.3 Proposed row (D-369, on the owner's pick): option A; the build row then: a picture's bar
+41.3 Ruled (D-369, the owner 2026-11-25: "T-370 a"): option A; the build row T-370: a picture's bar
 and a video's (uosc's) look the same at rest (one height, a fill from the left, white over a dark
 track) in a picture tile, a video tile, the single view and a slideshow of both; checked by
 pixels at the bottom edge on the headless rig; a user's uosc.conf `timeline_style=line` kept.
+
+## 42. The shown file read from main() (T-386; D-370) - 2026-11-25
+42.1 Why. On the NAS (sshfs) blik's open waits for the shown file's whole read, 46-49 ms of a
+7.5 MB photo against 1.7 ms locally, and that read starts only 23-24 ms after `main()`, after the
+config, the folder scan and the window (B-89, journal 0413). The file's path is known from the
+command line at once.
+
+42.2 How. Right after the arguments, `blik_core::source::preread(path)` starts a thread that
+reads the file (`std::fs::read`, as the decode would) into a one-slot store. The first
+`Source::read_bytes` of a `Source::File` empties the slot: when its path names the same file by
+a lexical compare (both made absolute, `.` parts dropped, no stat on the mount), it takes the
+bytes, waiting for the thread if it still reads; otherwise it drops them and reads its own file.
+After that first read the slot stays empty, so later reads pay one uncontended lock.
+
+42.3 When. Only a plain viewer start on one path whose name `scan::is_image` lists: no comic
+book, video, URL, folder or image set file; not `--grid`, `--tiles`, `--tile-into`,
+`--compare-pairs`, a selftest, `init` or a subcommand (those return or exit before it, or open
+something else first).
+
+42.4 Seen. blik's `--verbose` first-paint line names it: `preread=taken` (the decode took the
+early bytes), `unused` (another file's read dropped them), `off` (not started). `read_ms` then is
+the wait left at the decode for the early read. Done when (T-386, its benchmark row): on the NAS copy of
+B-89's first photo, `read_ms` and the first paint each fall by 15 ms or more (median, 10 rounds,
+interleaved) against 0.6.126; the local first paint within 3 ms of 0.6.126; every launch
+`preread=taken`.
+
+42.5 Limits. The read still runs whole before the decode starts: the overlap hides at most the
+time blik spends before its first decode (about 23 ms here). A decoder that streams the file
+would hide more; mapping the file instead is refused (SIGBUS when the file changes on the
+mount, T-202).
 
