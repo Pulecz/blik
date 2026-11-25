@@ -81,7 +81,16 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
 - The owner's h169 scripts: no context menu, the plate's line, an X on the row.
 
 ## Results
+- testpc (headless, rig preflight ok), `PARTS=tilereorder`, target/release/blik at e1274ae's tree:
+  5 / 5 PASS in 12 s. The same part on a build with `hide_pointer` taken out (only that line):
+  4 / 5, the T-384 check FAILs with four `blik: video mouse MBTN_LEFT` lines (the picks on the
+  view tile reached its mpv). So the check tests the defect, not the new code's shape.
+- The first testpc run FAILed the new right-click check on the fix too: it read the grey tile's
+  colour after a pick, while the mode dims every tile (e1274ae reads it before alt+o).
+- The tile row's close: an X, the button still named `close` in `blik: tile N buttons ...`; the
+  owner's look is H-169.
 
 ## Commits by row
 - T-384: c166d8d
-- T-385: this commit
+- T-385: c52050b
+- the check's colour read: e1274ae
