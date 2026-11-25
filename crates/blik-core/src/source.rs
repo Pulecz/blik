@@ -253,17 +253,48 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
             .tls_config(tls)
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_global(Some(Duration::from_secs(60)))
-            .max_redirects(5)
+            // blik follows redirects itself (T-374): ureq would carry every header to any host
+            .max_redirects(0)
             .user_agent(concat!("blik/", env!("CARGO_PKG_VERSION")))
             .build()
             .into()
     });
-    let mut req = agent.get(url);
-    for (name, value) in headers {
-        req = req.header(name, value);
-    }
     let err = |e: ureq::Error| std::io::Error::other(e.to_string());
-    let mut resp = req.call().map_err(err)?;
+    // T-374: the `--http-header-fields` (a login, an API key) go only to the first URL's scheme, host
+    // and port; once a redirect leaves them they stay off, even when a later hop comes back
+    let mut current = url.to_string();
+    let mut send = true;
+    let mut hops = 0;
+    let mut resp = loop {
+        send = send && same_origin(&current, url);
+        let mut req = agent.get(&current);
+        if send {
+            for (name, value) in headers {
+                req = req.header(name, value);
+            }
+        }
+        let resp = req.call().map_err(err)?;
+        if !matches!(resp.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            break resp;
+        }
+        hops += 1;
+        if hops > MAX_REDIRECTS {
+            return Err(std::io::Error::other(format!(
+                "more than {MAX_REDIRECTS} redirects from {}",
+                Source::from_arg(url, &Arc::from(Vec::new()))
+                    .host()
+                    .unwrap_or("the URL")
+            )));
+        }
+        let location = resp
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| {
+                std::io::Error::other(format!("a redirect ({}) without a Location", resp.status()))
+            })?;
+        current = resolve(&current, location);
+    };
     let declared = resp
         .headers()
         .get("content-length")
@@ -278,6 +309,52 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
             ureq::Error::BodyExceedsLimit(_) => check_length(Some(max + 1), max).unwrap_err(),
             other => err(other),
         })
+}
+
+/// Redirects blik follows for one picture, as ureq did before T-374.
+#[cfg(feature = "http")]
+const MAX_REDIRECTS: u32 = 5;
+
+/// A URL's scheme and authority (host and port, any login dropped), lower case: the origin a
+/// header was given for.
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn origin(url: &str) -> (String, String) {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = host.split(['?', '#']).next().unwrap_or(host);
+    (scheme.to_ascii_lowercase(), host.to_ascii_lowercase())
+}
+
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn same_origin(a: &str, b: &str) -> bool {
+    origin(a) == origin(b)
+}
+
+/// A redirect's `Location` against the URL that answered it: absolute, scheme-relative
+/// (`//host/path`), absolute-path (`/path`) or relative to the answering URL's folder; a query or
+/// fragment of the base never carries over.
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn resolve(base: &str, location: &str) -> String {
+    let location = location.trim();
+    if is_url(location) {
+        return location.to_string();
+    }
+    let (scheme, rest) = base.split_once("://").unwrap_or(("http", base));
+    if let Some(net) = location.strip_prefix("//") {
+        return format!("{scheme}://{net}");
+    }
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let authority = authority.split(['?', '#']).next().unwrap_or(authority);
+    if location.starts_with('/') {
+        return format!("{scheme}://{authority}{location}");
+    }
+    // the answering URL's folder, without its leading `/`; empty at the server's root
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    match path.rsplit_once('/') {
+        Some((folder, _)) => format!("{scheme}://{authority}/{folder}/{location}"),
+        None => format!("{scheme}://{authority}/{location}"),
+    }
 }
 
 #[cfg(not(feature = "http"))]
@@ -337,6 +414,112 @@ mod tests {
         assert_eq!(s.host(), Some("example.org"));
         let s = Source::from_arg("https://example.org?q=1", &no_headers());
         assert_eq!(s.host(), Some("example.org"));
+    }
+
+    /// T-374: a redirect's Location in its four forms.
+    #[test]
+    fn a_redirect_location_resolves_against_the_answering_url() {
+        let base = "http://127.0.0.1:9997/blob/ab?fit=1#x";
+        assert_eq!(
+            resolve(base, "https://cdn.example.org/a.jpg"),
+            "https://cdn.example.org/a.jpg"
+        );
+        assert_eq!(
+            resolve(base, "//cdn.example.org/a.jpg"),
+            "http://cdn.example.org/a.jpg"
+        );
+        assert_eq!(
+            resolve(base, "/other/b.jpg"),
+            "http://127.0.0.1:9997/other/b.jpg"
+        );
+        assert_eq!(resolve(base, "c.jpg"), "http://127.0.0.1:9997/blob/c.jpg");
+        assert_eq!(resolve("http://h", "d.jpg"), "http://h/d.jpg");
+        assert_eq!(resolve("http://h?q=1", "d.jpg"), "http://h/d.jpg");
+        assert_eq!(
+            resolve("http://h/a/b/c", "../d.jpg"),
+            "http://h/a/b/../d.jpg"
+        );
+        assert!(same_origin("http://U:p@H:1/a", "http://h:1/b?c"));
+        assert!(!same_origin("https://h/a", "http://h/a"));
+        assert!(!same_origin("http://h:1/a", "http://h:2/a"));
+    }
+
+    /// T-374: the `--http-header-fields` reach the first URL's server and a redirect to the same
+    /// server, never a redirect to another host and port.
+    #[cfg(feature = "http")]
+    #[test]
+    fn the_header_fields_stay_with_the_first_urls_host() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        // One request a connection: whether the key came, then the reply `answer` gives for the path.
+        fn serve(
+            listener: TcpListener,
+            n: usize,
+            seen: mpsc::Sender<(String, bool)>,
+            answer: impl Fn(&str) -> String + Send + 'static,
+        ) -> std::thread::JoinHandle<()> {
+            std::thread::spawn(move || {
+                for conn in listener.incoming().take(n) {
+                    let mut conn = conn.unwrap();
+                    let mut reader = BufReader::new(conn.try_clone().unwrap());
+                    let (mut path, mut key) = (String::new(), false);
+                    loop {
+                        let mut line = String::new();
+                        reader.read_line(&mut line).unwrap();
+                        if path.is_empty() {
+                            path = line.split(' ').nth(1).unwrap_or("").to_string();
+                        }
+                        key |= line.to_ascii_lowercase().starts_with("x-api-key: s3cret");
+                        if line == "\r\n" || line.is_empty() {
+                            break;
+                        }
+                    }
+                    conn.write_all(answer(&path).as_bytes()).unwrap();
+                    seen.send((path, key)).unwrap();
+                }
+            })
+        }
+        let ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string();
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let other_port = other.local_addr().unwrap().port();
+        let first = TcpListener::bind("127.0.0.1:0").unwrap();
+        let first_port = first.local_addr().unwrap().port();
+        let (to_first, from_first) = mpsc::channel();
+        let (to_other, from_other) = mpsc::channel();
+        let ok2 = ok.clone();
+        // /away goes to the other server, /here to the same one, /pic is the picture
+        let a = serve(first, 3, to_first, move |path| match path {
+            "/away" => format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/pic\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n"
+            ),
+            "/here" => "HTTP/1.1 307 Temporary Redirect\r\nLocation: /pic\r\nContent-Length: 0\r\n\
+                        Connection: close\r\n\r\n"
+                .to_string(),
+            _ => ok2.clone(),
+        });
+        let b = serve(other, 1, to_other, move |_| ok.clone());
+        let key: Arc<[(String, String)]> =
+            Arc::from(parse_header_fields("X-Api-Key: s3cret").unwrap());
+        let away = Source::from_arg(&format!("http://127.0.0.1:{first_port}/away"), &key);
+        assert_eq!(away.read_bytes().unwrap(), b"ok".to_vec());
+        assert_eq!(from_first.recv().unwrap(), ("/away".into(), true));
+        assert_eq!(
+            from_other.recv().unwrap(),
+            ("/pic".into(), false),
+            "the key went to another host"
+        );
+        let here = Source::from_arg(&format!("http://127.0.0.1:{first_port}/here"), &key);
+        assert_eq!(here.read_bytes().unwrap(), b"ok".to_vec());
+        assert_eq!(from_first.recv().unwrap(), ("/here".into(), true));
+        assert_eq!(
+            from_first.recv().unwrap(),
+            ("/pic".into(), true),
+            "a redirect on the same host keeps it"
+        );
+        a.join().unwrap();
+        b.join().unwrap();
     }
 
     #[test]
