@@ -176,19 +176,7 @@ impl<'a> Opened<'a> {
             unsafe { heif_image_handle_get_image_tiling(self.handle, 0, &mut t) },
             "tiling",
         )?;
-        let covers = u64::from(t.num_columns) * u64::from(t.tile_width) >= u64::from(t.image_width)
-            && u64::from(t.num_rows) * u64::from(t.tile_height) >= u64::from(t.image_height);
-        let plain = t.number_of_extra_dimensions == 0 && t.top_offset == 0 && t.left_offset == 0;
-        // more than one tile, and few enough to count in a u32 (a grid holds at most 256 x 256);
-        // a grid whose own size is 0 wide or high is no picture to cut in bands (T-316: the bands of
-        // 0 bytes panicked), so the whole-picture path answers for it
-        let tiles = u64::from(t.num_columns) * u64::from(t.num_rows);
-        let tiled = (2..=1 << 20).contains(&tiles)
-            && t.tile_width > 0
-            && t.tile_height > 0
-            && t.image_width > 0
-            && t.image_height > 0;
-        Ok((covers && plain && tiled).then_some(t))
+        Ok(usable(&t).then_some(t))
     }
 
     /// Decode tile (x, y) of the grid into a picture of its own (released when dropped).
@@ -288,6 +276,54 @@ impl Drop for Opened<'_> {
 /// behind its own lock, held only while a decoded tile is copied in.
 type Bands<'b> = [Mutex<&'b mut [u8]>];
 
+/// Whether blik cuts this grid in bands itself, else the whole-picture path answers for it.
+/// More than one tile, and few enough to count in a u32 (a grid holds at most 256 x 256); a grid
+/// whose own size is 0 wide or high is no picture to cut in bands (T-316: the bands of 0 bytes
+/// panicked). T-373: the columns and rows are exactly the ones that cover the picture, no whole
+/// spare row or column: a spare row has no band for `work` to paste into (it panicked), and a tile
+/// far larger than its picture would be decoded whole at its coded size before `paste` clips it.
+fn usable(t: &Tiling) -> bool {
+    let plain = t.number_of_extra_dimensions == 0 && t.top_offset == 0 && t.left_offset == 0;
+    let tiles = u64::from(t.num_columns) * u64::from(t.num_rows);
+    let tiled = (2..=1 << 20).contains(&tiles)
+        && t.tile_width > 0
+        && t.tile_height > 0
+        && t.image_width > 0
+        && t.image_height > 0;
+    tiled
+        && plain
+        && t.num_columns == t.image_width.div_ceil(t.tile_width)
+        && t.num_rows == t.image_height.div_ceil(t.tile_height)
+}
+
+/// The workers for this grid: at most `WORKERS`, one a tile, one a core.
+fn workers_for(t: &Tiling) -> usize {
+    WORKERS
+        .min((t.num_columns * t.num_rows) as usize)
+        .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .max(1)
+}
+
+/// T-373: the picture's buffer plus the tiles in flight (one decoded tile per worker, RGBA at its
+/// coded size) under the decode ceiling (D-202), checked before either exists.
+fn in_flight_fits(t: &Tiling, workers: usize, max_mb: usize) -> Result<(), DecodeError> {
+    let picture = u64::from(t.image_width) * u64::from(t.image_height) * 4;
+    let tiles = u64::from(t.tile_width) * u64::from(t.tile_height) * 4 * workers as u64;
+    let need = picture + tiles;
+    if need > max_mb as u64 * 1024 * 1024 {
+        return Err(DecodeError::Format(format!(
+            "heif: {} x {} in {} x {} tiles needs {} MB with {workers} tiles in flight, over the \
+             {max_mb} MB limit ([perf] decode_max_mb)",
+            t.image_width,
+            t.image_height,
+            t.tile_width,
+            t.tile_height,
+            need.div_ceil(1024 * 1024)
+        )));
+    }
+    Ok(())
+}
+
 /// One worker's loop: take the next tile in row order, decode it, copy it into its band. Tiles,
 /// not tile rows, are handed out, so no worker idles while another finishes a row (a 12 MP phone
 /// grid has 6 rows for 4 workers). On an error the counter is pushed past the end and the others
@@ -326,6 +362,8 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         return Ok(None);
     };
     crate::decode::check_size(t.image_width, t.image_height, max_mb)?;
+    let workers = workers_for(&t);
+    in_flight_fits(&t, workers, max_mb)?;
     let (width, height) = (t.image_width as usize, t.image_height as usize);
     let mut rgba = vec![0u8; width * height * 4];
     let bands: Vec<Mutex<&mut [u8]>> = rgba
@@ -333,10 +371,6 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         .map(Mutex::new)
         .collect();
     let next = AtomicU32::new(0);
-    let workers = WORKERS
-        .min((t.num_columns * t.num_rows) as usize)
-        .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
-        .max(1);
     let results: Vec<Result<(), DecodeError>> = std::thread::scope(|s| {
         // workers 1.. on their own threads, each with its own libheif context: a shared context
         // decodes one tile at a time (S25); this thread is worker 0, on the context it already has
@@ -362,4 +396,53 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         height: t.image_height,
         rgba,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(columns: u32, rows: u32, tile: (u32, u32), image: (u32, u32)) -> Tiling {
+        Tiling {
+            version: 1,
+            num_columns: columns,
+            num_rows: rows,
+            tile_width: tile.0,
+            tile_height: tile.1,
+            image_width: image.0,
+            image_height: image.1,
+            ..Tiling::default()
+        }
+    }
+
+    /// T-373: a grid is cut in bands only when its columns and rows are exactly the picture's; a
+    /// phone's 512 px grid with a cropped last row and column is one.
+    #[test]
+    fn a_grid_is_taken_only_when_its_tiles_cover_the_picture_exactly() {
+        assert!(usable(&grid(8, 6, (512, 512), (4032, 3024))));
+        // a spare row: `work` would index a band that does not exist
+        assert!(!usable(&grid(8, 7, (512, 512), (4032, 3024))));
+        // a spare column
+        assert!(!usable(&grid(9, 6, (512, 512), (4032, 3024))));
+        // a 2 x 2 picture declaring 2 x 2 tiles of 16384 px
+        assert!(!usable(&grid(2, 2, (16384, 16384), (2, 2))));
+        // too few tiles to cover is still refused
+        assert!(!usable(&grid(7, 6, (512, 512), (4032, 3024))));
+    }
+
+    /// T-373: the tiles in flight count against the ceiling with the picture's own buffer.
+    #[test]
+    fn the_tiles_in_flight_count_against_the_ceiling() {
+        let phone = grid(8, 6, (512, 512), (4032, 3024));
+        assert!(in_flight_fits(&phone, 4, 64).is_ok());
+        // two 8192 px tiles of a 16384 x 8192 picture: 512 MB of picture, 256 MB a tile
+        let wide = grid(2, 1, (8192, 8192), (16384, 8192));
+        assert!(usable(&wide));
+        assert!(in_flight_fits(&wide, 1, 1000).is_ok(), "768 MB");
+        assert!(in_flight_fits(&wide, 2, 1000).is_err(), "1024 MB");
+        assert!(
+            crate::decode::check_size(16384, 8192, 1000).is_ok(),
+            "the picture alone fits"
+        );
+    }
 }
