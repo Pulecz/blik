@@ -489,6 +489,10 @@ so (T-384), the tile row's close an X (T-385, D-368, journal 0412), blik's loss 
 The shown file read on a thread from main(), the NAS first paint 22 ms sooner (T-386, D-370, journal
 0414, B-90); one progress bar, a white fill over a dark track for pictures and uosc's videos, and the
 tiles line naming the drawn rects (T-370, D-369, journal 0415) = 0.6.127 TAGGED (H-170).
+a media library organizer round 0369's buttons (T-368, D-371 .. D-375, journal 0416): seek and the big place in a tile's
+row, close all on alt+q asked first, `tile-video` / `tile-picture` places and 12 per place, a more
+menu, the bar hidden after 3 s = 0.6.128, never tagged: h171 found close all's question fading
+(POSTMORTEM 2026-11-25) = 0.6.129 TAGGED on the owner's word (H-172 open).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
