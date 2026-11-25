@@ -6998,10 +6998,11 @@ def tilereorder_part(rig, kb, ptr):
         check("tilereorder: alt+o, then 2, 4, a right click undoes 4, then 1, 3: the order 2,1,3,4 (red blue "
               "grey green)", on and all(steps_ok) and applied and seen,
               (on, steps_ok, colours(), [x for x in b.out[n0:] if "reorder" in x or "order" in x][-8:]))
+        # the grey view tile at place 3, read before the mode dims every tile
+        grey_view = colours()[2] == "W"
         n0 = tap("alt+o")
         on = wait_for(lambda: "blik: tiles reorder on" in b.out[n0:], 2)
         picked = place(2)
-        grey_view = colours()[2] == "W"
         undone = place(3, "right")
         n1 = tap("Escape")
         cancelled = wait_for(lambda: "blik: tiles reorder cancelled" in b.out[n1:], 2)
