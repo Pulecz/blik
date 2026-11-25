@@ -4242,8 +4242,10 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   Then a gap and the controller's bar buttons (40.5), at the strip's far end.
 - **Close every tile** (T-388, D-375): Phosphor's x-square (U+E4FA). With NEW `[video]
   tiles_close_all_confirm = true` (default) the status plate asks "close all N tiles? alt+q or a
-  click again closes them; any other key keeps them" and the bar stays shown; false closes at
-  once. The last close does what q on the last tile does: `--tiles` quits, a window opened by
+  click again closes them; any other key keeps them" and the bar stays shown; the question stays
+  on the plate until it is answered, never faded (h171 run 1, 0.6.128: it faded after the plate's
+  5 s and the next click closed every tile with nothing asking; POSTMORTEM 2026-11-25); false
+  closes at once. The last close does what q on the last tile does: `--tiles` quits, a window opened by
   shift+w goes back to the viewer.
 - **The focused tile:** grow and shrink act on it; while the pointer is over the bar its outline
   stays shown (the `tile_outline_secs` timer is held), so the button says which tile it moves.

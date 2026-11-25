@@ -1943,6 +1943,12 @@ impl App {
         self.tiles_after_close(ctx);
     }
 
+    /// The close-all question is asked and waits for its answer (T-388): its line stays on the plate
+    /// (`settle_status`), since a press after a faded question would close every tile unasked.
+    pub(crate) fn tiles_question_open(&self) -> bool {
+        self.video_tiles.as_ref().is_some_and(|t| t.close_all_asked)
+    }
+
     /// The close-all question kept (T-388): any key but its own, or a press off its button; false when
     /// nothing was asked.
     pub(crate) fn tiles_close_all_keep(&mut self) -> bool {

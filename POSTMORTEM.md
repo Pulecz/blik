@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-25 - close every tile's question faded, and a click closed every tile unasked (short)
+- What failed: in 0.6.128's tiles window the "close all 2 tiles? ..." question faded off the plate
+  after its 5 s while it still waited; the owner's next click on the button closed both tiles
+  with nothing on screen asking (h171-bar run 1: asked at 50.6 s, faded at 55.6 s, closed at
+  57.0 s, no key in between).
+- Caught by: the owner's h171-bar.sh, step 4's CHECK FAIL (Esc kept the tiles: 0); run 2 passed.
+- Cause: the question was an ordinary status line (T-388), and every such line fades after
+  STATUS_FADE; the pending state (`close_all_asked`) outlived its text. The suites and the
+  replay answered within the 5 s, so none saw the fade.
+- Fix: the commit "fix(tiles): close all's question stays until answered": the line is sticky
+  while the question is asked; tilebar checks it is still up 6.5 s after it was asked. 0.6.128
+  never tagged.
+- Lesson: a question's text lives as long as its pending state; a test of a confirm waits past
+  the plate's fade before it answers.
+
 ## 2026-11-24 - target/ filled the root filesystem to 100 % (short)
 - What failed: over six releases' builds in one day (0.6.114 .. 0.6.120, each with the test,
   minimal, clippy, fuzz and package builds) target/ grew to 38 GB and the root filesystem hit

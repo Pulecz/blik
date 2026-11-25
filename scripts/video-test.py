@@ -7067,7 +7067,8 @@ def tilebar_part(rig, kb, ptr):
     bar buttons and the window floated to 700x600 (T-390, D-374): blik's buttons stay, the controller's
     first-added next, a more button at the far end; its list holds the rest, and a click on a line sends that
     button's message on the window's socket. `tiles_bar = "top"` puts it at the top, `"off"` leaves none. Close
-    every tile (T-388, D-375): a click asks (`tiles close all asked`), Esc keeps both tiles, two clicks close them
+    every tile (T-388, D-375): a click asks (`tiles close all asked`), the question still up 6.5 s later (no
+    `status faded`), Esc keeps both tiles, two clicks close them
     and `--tiles` quits; with `tiles_close_all_confirm = false` one click does. The checks above run with
     `tiles_bar_hide_secs = 0`, the strip of its own; with the default 3 (T-391, D-371) the tiles take the whole
     window under a bar shown at the open, `tiles bar away` 2.5 .. 4.5 s after the pointer leaves its strip,
@@ -7323,6 +7324,14 @@ def tilebar_part(rig, kb, ptr):
                 n0 = len(b.out)
                 press_close()
                 asked = wait_for(lambda: "blik: tiles close all asked (2)" in b.out[n0:], 2)
+                # the question stays on the plate until it is answered (h171 run 1: it faded after the plate's
+                # 5 s, and the next click closed both tiles with nothing asking); a fade after the asked line
+                # is the question's, since its line replaced whatever the plate showed
+                na = next((k for k in range(n0, len(b.out)) if b.out[k] == "blik: tiles close all asked (2)"),
+                          len(b.out))
+                faded = wait_for(lambda: "blik: status faded" in b.out[na:], 6.5)
+                check("tilebar: close all's question stays on the plate past the plate's 5 s fade",
+                      asked and not faded, b.out[na:][-4:])
                 if not has_focus(drv, b):
                     raise RuntimeError("tilebar: blik is not focused - Esc not sent")
                 kb.tap("Escape")

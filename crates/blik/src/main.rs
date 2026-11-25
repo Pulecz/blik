@@ -5213,7 +5213,8 @@ impl App {
             self.status_since = now;
             self.status_alert_shown = std::mem::take(&mut self.status_alert);
             self.status_sticky = self.status_alert_shown
-                || self.status.as_deref().is_some_and(|s| s.contains(" ..."));
+                || self.status.as_deref().is_some_and(|s| s.contains(" ..."))
+                || self.status_question_open();
         }
         if self.status.is_none() || self.status_sticky {
             return;
@@ -5229,6 +5230,15 @@ impl App {
                 ctx.request_repaint();
             }
         }
+    }
+
+    /// A question on the plate waits for its answer (T-388's close every tile): its line stays until it
+    /// is answered, never faded (h171: a faded question's next click closed every tile unasked).
+    fn status_question_open(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.tiles_question_open();
+        #[cfg(not(feature = "video"))]
+        false
     }
 
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).

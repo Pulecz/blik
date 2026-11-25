@@ -58,6 +58,11 @@ The owner ruled blik's side in two modal batches the same day:
   module, which only a build with `ipc` has; a `video` build without `ipc` stopped compiling,
   the exact break D-366 put `just clippy-features` in the release for. The type now lives in
   blik-core's `tiles` module, and the socket code re-exports it. It never reached a package.
+- **The question that faded (found by the owner's h171, 0.6.128 never tagged):** blik's status
+  plate lets an information line fade after 5 seconds, and the close-all question was such a
+  line. The question vanished while blik still waited for its answer, so a later click closed
+  every tile with nothing asking. The question now stays on the plate until it is answered, the
+  way an alert stays until the next command (POSTMORTEM 2026-11-25).
 - **T-391** (D-371): the bar hides. With `[video] tiles_bar_hide_secs = 3`, the new default, the
   tiles take the whole window and the bar is drawn over their bottom edge. It shows at the open,
   while the pointer is in its 36 px at the edge, while its more list or the close-all question is
