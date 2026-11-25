@@ -82,3 +82,7 @@ bar's pause all would go around it (D-296).
 - 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
   dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
   route-replay `ROUTES=all` 201/201 here, h168's 56 among them.
+- H-168 on 0.6.125 (2026-11-25, h168-bar.sh, two runs): the layouts, the sound on every tile and back,
+  and grow / shrink each came (centre, best, `tile_sound_all`, share50 / share60); no click reached the
+  pause button in either run (no `tiles bar click pause_all` line), so steps 3-4 FAILed as not done;
+  the owner's word: all good, the tones heard together (y).

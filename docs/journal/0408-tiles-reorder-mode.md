@@ -62,3 +62,8 @@ goes to the layout's big place, as alt+b does (best's first cell, centre's middl
 - 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
   dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
   route-replay `ROUTES=all` 201/201 here, h168's 56 among them.
+- H-168 on 0.6.125 (2026-11-25, h168-reorder.sh, two runs): the mode, the picks, the order applied and
+  the colours as expected (y). The owner's note: the right click opened mpv 0.42's context menu on the
+  tile and seemed to cancel nothing. blik's log: every click in the mode still went to the view tiles'
+  mpv (`video mouse MBTN_RIGHT down` before `tiles reorder undo 3`), and the undo did run, in the gaps
+  too, but shows only as one number dimmed. Run 1 has no Esc inside the mode. T-384.

@@ -480,6 +480,9 @@ NAS (T-067 part 4, D-357, B-87, journal 0405: blik loses the most there, T-371) 
 auditer's floor, image_svg's hour and its review of 0.6.100 .. 0.6.104 answered (71 ids in
 ../auditer/image_viewer_organizator_request.md): rustix 1.1.6 (RUSTSEC-2026-0486), T-317 and T-295 done, the
 review's findings T-373 .. T-379 and chrono's T-380 open; T-107 waits on them and auditer's T-100.
+The security batch: T-373 .. T-379 fixed, each feature alone linted by `just clippy-features` (T-383;
+D-365 .. D-367, journal 0411, B-88) with 0.6.124's tiles by mouse = 0.6.125 TAGGED (H-168; 0.6.124 never
+installed; its notes T-384 the reorder's clicks reaching mpv, T-385 the close X).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

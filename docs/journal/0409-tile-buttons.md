@@ -74,3 +74,6 @@ The row stays out of the way:
 - 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
   dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
   route-replay `ROUTES=all` 201/201 here, h168's 56 among them.
+- H-168 on 0.6.125 (2026-11-25, h168-buttons.sh): run 1 every CHECK ok, the video's pause and the
+  pictures' slideshow seen (y, y); run 2 without the maximize. The owner's note: the close button's trash
+  can reads as deleting the file, an X wanted (T-385).

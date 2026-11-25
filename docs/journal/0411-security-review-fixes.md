@@ -113,6 +113,8 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
   `ROUTES=all` 210/210 (h168-svg.sh's two routes among them). The first replay run stopped at its
   first picture: the fleet run had not shipped public-camera and the colour card fixture; shipped,
   it passed.
+- H-168's h168-svg.sh on the installed 0.6.125 (sha256 ffa9a4dc..., the package's): both SVGs shown, none
+  refused, the orange and the blue picture seen inside the frame (y). Tagged v0.6.125.
 
 ## Commits by row
 - T-375 the waiting line's host: bc9c8ba
