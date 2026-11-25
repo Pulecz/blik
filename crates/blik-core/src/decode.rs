@@ -454,30 +454,60 @@ fn webp_is_animated(bytes: &[u8]) -> bool {
 /// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
 mod svg {
     use super::{DecodeError, DecodedImage};
-    use resvg::usvg::{ImageHrefResolver, Options};
+    use resvg::usvg::{ImageHrefResolver, ImageKind, Options};
+    use std::sync::Arc;
 
     const MAX_SIDE: f32 = 4096.0;
 
     /// usvg's options for a picture blik shows (T-300): an SVG reads no outside file, as a browser
-    /// shows an SVG in an `<img>`, and an embedded picture is held to blik's decode ceiling (D-202)
-    /// before resvg decodes it. usvg's defaults read any path an `<image>` names, whole.
+    /// shows an SVG in an `<img>`, and an embedded picture is held to blik's decode ceiling (D-202).
+    /// usvg's defaults read any path an `<image>` names, whole. An embedded raster picture is
+    /// decoded by blik itself and handed to resvg as a PNG blik wrote (T-377, D-365): resvg's own
+    /// older parsers (zune-jpeg 0.4, png 0.17, gif 0.13, image-webp 0.1 under resvg 0.44) never read
+    /// the original's header, so the size blik checked is the size resvg decodes.
     pub(super) fn options(max_mb: usize) -> Options<'static> {
         let embedded = ImageHrefResolver::default_data_resolver();
         Options {
             image_href_resolver: ImageHrefResolver {
                 resolve_data: Box::new(move |mime, data, opts| {
-                    match super::header_size(&data) {
-                        Some((w, h)) => super::check_size(w, h, max_mb).ok()?,
-                        // an SVG inside draws at its element's size and holds no images (usvg's rule)
-                        None if super::is_vector(None, &data) => {}
-                        None => return None,
+                    // an SVG inside draws at its element's size and holds no images (usvg's rule)
+                    if super::is_vector(None, &data) {
+                        return embedded(mime, data, opts);
                     }
-                    embedded(mime, data, opts)
+                    Some(ImageKind::PNG(Arc::new(as_png(&data, max_mb)?)))
                 }),
                 resolve_string: Box::new(|_, _| None),
             },
             ..Options::default()
         }
+    }
+
+    /// An SVG's embedded raster picture decoded by blik under the ceiling `max_mb` (its header size
+    /// first, then the image crate's limits) and written as a PNG for resvg (T-377, D-365); `None`
+    /// draws nothing in its place, as before for a picture over the ceiling.
+    pub(super) fn as_png(data: &[u8], max_mb: usize) -> Option<Vec<u8>> {
+        use image::ImageEncoder;
+        let (w, h) = super::header_size(data)?;
+        super::check_size(w, h, max_mb).ok()?;
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
+            .with_guessed_format()
+            .ok()?;
+        reader.limits(super::limits_for(max_mb));
+        let rgba = reader.decode().ok()?.to_rgba8();
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut png,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::NoFilter,
+        )
+        .write_image(
+            rgba.as_raw(),
+            rgba.width(),
+            rgba.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .ok()?;
+        Some(png)
     }
 
     pub fn decode_svg(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
@@ -890,6 +920,53 @@ mod tests {
         let svg = svg_with_image(&url);
         assert!(!has_red(&svg::decode_svg(&svg, 1).unwrap()));
         assert!(has_red(&svg::decode_svg(&svg, 2).unwrap()));
+    }
+
+    /// T-377 (D-365): an embedded picture reaches resvg only as a PNG blik decoded and wrote, at the
+    /// size blik read; a JPEG goes the same way; a stream blik cannot decode is drawn as nothing,
+    /// whatever resvg's own parser would make of it (T-299's VP8L stream, which the image crate reads
+    /// as 16142 x 0 and libwebp as 16142 x 16384).
+    #[test]
+    fn an_svgs_embedded_picture_reaches_resvg_as_blik_s_own_png() {
+        let (png, url) = red_png(40, 30);
+        let back = svg::as_png(&png, 64).expect("a red PNG");
+        assert_eq!(header_size(&back), Some((40, 30)));
+        assert_ne!(back, png, "blik's own PNG, not the original bytes");
+        assert!(has_red(
+            &svg::decode_svg(&svg_with_image(&url), 64).unwrap()
+        ));
+        let img = image::RgbImage::from_pixel(40, 30, image::Rgb([255, 0, 0]));
+        let mut jpeg = Vec::new();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut jpeg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+        let back = svg::as_png(&jpeg, 64).expect("a JPEG");
+        assert_eq!(&back[1..4], b"PNG");
+        // what resvg is handed for an embedded JPEG: blik's PNG, never the JPEG for its own parser
+        let opts = svg::options(64);
+        let handed = (opts.image_href_resolver.resolve_data)(
+            "image/jpeg",
+            std::sync::Arc::new(jpeg.clone()),
+            &resvg::usvg::Options::default(),
+        );
+        assert!(
+            matches!(handed, Some(resvg::usvg::ImageKind::PNG(_))),
+            "resvg got the original bytes"
+        );
+        let jpeg_url = format!("data:image/jpeg;base64,{}", base64(&jpeg));
+        assert!(has_red(
+            &svg::decode_svg(&svg_with_image(&jpeg_url), 64).unwrap()
+        ));
+        let mut webp = b"RIFF\x19\0\0\0WEBPVP8L\x0d\0\0\0".to_vec();
+        webp.extend_from_slice(&[
+            0x2f, 0x0d, 0xff, 0xff, 0x0f, 0x88, 0x88, 0x08, 0xff, 0xff, 0x0f, 0x3a, 0x19, 0x00,
+        ]);
+        assert!(svg::as_png(&webp, 64).is_none());
+        let webp_url = format!("data:image/webp;base64,{}", base64(&webp));
+        let drawn = svg::decode_svg(&svg_with_image(&webp_url), 64).unwrap();
+        assert_eq!((drawn.width, drawn.height), (32, 32));
     }
 
     /// T-299: the fuzzer's 13-byte VP8L stream in a RIFF container. The image crate's parser reads
