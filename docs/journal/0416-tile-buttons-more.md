@@ -112,6 +112,11 @@ The owner ruled blik's side in two modal batches the same day:
 - `just clippy-features` found a `video` build without `ipc` no longer compiling (T-389's import),
   fixed in 883259d before any package.
 - The h171 replay (`ROUTES=h171`): 34 of 34, both scripts' routes and a minimal route each.
+- The 0.6.128 package on testpc (installed-test's pick since v0.6.127): chrome 118, dialog 32,
+  ipc 266, compare 78, collage 60 + 1, video 506 of 507 in 301 s of its 309 s budget. The one
+  FAIL was the new hide check reading the tile's rect before sway had sized the window (before
+  (2,41,1276,718), kept and after (444,2,2552,1436)); it now waits for the workspace's size
+  (b333437), tilebar on the package 15 of 15. The h171 replay on the package 34 of 34.
 
 ## How to verify
 - The owner's H-171 scripts, each start and a minimal route replayed headless: `ROUTES=h171 python -I
