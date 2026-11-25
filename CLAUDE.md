@@ -486,6 +486,9 @@ installed; its notes T-384 the reorder's clicks reaching mpv, T-385 the close X)
 The reorder mode's clicks reach no tile's mpv, a right click takes the last pick back, the plate says
 so (T-384), the tile row's close an X (T-385, D-368, journal 0412), blik's loss on the NAS placed
 (T-371, journal 0413, B-89) = 0.6.126 TAGGED (H-169).
+The shown file read on a thread from main(), the NAS first paint 22 ms sooner (T-386, D-370, journal
+0414, B-90); one progress bar, a white fill over a dark track for pictures and uosc's videos, and the
+tiles line naming the drawn rects (T-370, D-369, journal 0415) = 0.6.127 TAGGED (H-170).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

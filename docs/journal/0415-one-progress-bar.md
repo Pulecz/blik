@@ -80,6 +80,12 @@ On testpc's headless rig, the dev build (2026-11-25):
   of the test (d145399; then 8 / 8).
 - h170-bar.sh's two routes on testpc, 8 / 8 (the picture shown, the video after it, uosc loaded
   from the script's relative mpv folder, q).
+- The 0.6.127 package on testpc: installed-test's pick since v0.6.126, video 496 / 496, collage
+  60 / 60 + 1, plugin 151 / 151 + 23, dialog 32, compare 78, chrome 118; the replay of every
+  route 244 / 244.
+- H-170 on the package (h170.log, 2026-11-25): run 1, the grey picture shown 1, the video after
+  it 1, uosc loaded 1; both bars alike (a white fill from the left over a dark line, one height):
+  y. v0.6.127 tagged.
 
 ## Commits by row
 - T-370: 6997a0b; the checks b6545da, dae67d3, c460120; the tiles line 8b9effd; codecswitch's
