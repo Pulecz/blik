@@ -1312,6 +1312,8 @@ impl App {
                 .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
             bar: loaded.video_tiles_bar,
             close_all_confirm: loaded.video_tiles_close_all_confirm,
+            bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
+                .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -7605,6 +7607,24 @@ impl App {
                 _ => self.tiles_cfg.bar,
             };
             let (area, bar) = video_tiles::bar_split(rect, edge);
+            // T-391 (D-371): under `tiles_bar_hide_secs` the tiles take the whole window and the bar
+            // is drawn over their edge while it shows (after them, so its buttons win the clicks)
+            if self.tiles_cfg.bar_hides.is_some() {
+                self.tiles_content(ui, &ctx, rect, &resp);
+                match bar.filter(|b| self.tiles_bar_shows(&ctx, *b)) {
+                    Some(b) => self.tiles_bar(ui, &ctx, b),
+                    None => {
+                        if let Some(t) = self.video_tiles.as_mut() {
+                            t.bar_rect = None;
+                        }
+                    }
+                }
+                // the plate and the socket's text keep clear of the bar's strip, shown or not, so
+                // they never jump with it
+                self.draw_ipc_text(ui.painter(), area, area.min.y + 10.0);
+                self.draw_status_line(ui.painter(), area);
+                return;
+            }
             if let Some(b) = bar {
                 self.tiles_bar(ui, &ctx, b);
             } else if let Some(t) = self.video_tiles.as_mut() {

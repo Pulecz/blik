@@ -54,6 +54,15 @@ The owner ruled blik's side in two modal batches the same day:
   more list, the more button and the list count as the button. The tiles close one by one as q
   closes them, so the last close does what q on the last tile does: `--tiles` (a media library organizer's window)
   quits, a window opened by shift+w goes back to the viewer.
+- **T-391** (D-371): the bar hides. With `[video] tiles_bar_hide_secs = 3`, the new default, the
+  tiles take the whole window and the bar is drawn over their bottom edge. It shows at the open,
+  while the pointer is in its 36 px at the edge, while its more list or the close-all question is
+  open, and goes 3 seconds after the last of those; going is one repaint asked for that moment, not
+  a frame every refresh. The tiles never change shape for it, so no video is cut or rescaled when
+  it comes and goes. Presses over the shown bar are kept from the tiles under it the same way as
+  the row's. The status plate stays where it was, above the strip, so it never jumps. 0 brings
+  back the strip of its own, always shown. The cost, accepted by the owner: while it shows, a
+  bottom bar covers the bottom row's uosc timeline; `tiles_bar = "top"` or 0 avoids it.
 
 ## Concepts explained
 - **A popup in its own layer.** The list is an `egui::Area` on the foreground layer, so it draws
@@ -87,6 +96,10 @@ The owner ruled blik's side in two modal batches the same day:
   the list moves between two frames under a press (it moves only with its row, which does not
   move while the pointer is on it). **DESIGN bet:** D-374.
 
+- **Assumed:** the pointer reaching the window's edge is the way to find a hidden bar. **Would
+  break if:** a touch screen or a pointer that never moves (keys only): the bar's keys still work
+  with it hidden. **DESIGN bet:** D-371.
+
 ## How to verify
 - `cargo test -p blik-core --lib button_add` (the places and their rule);
 - `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
@@ -96,4 +109,6 @@ The owner ruled blik's side in two modal batches the same day:
   hidden list in add order, a click on a list line sending its message on the tile's socket);
 - `PARTS=tilebar just video-test` (at 700x600 with 12 bar buttons the bar's more button, its
   list, a line's message on the window's socket; close all asked, Esc keeping both tiles, two
-  clicks closing them and the window quitting, one click with the confirm off).
+  clicks closing them and the window quitting, one click with the confirm off; at the default
+  `tiles_bar_hide_secs = 3` the tile under the bar, `tiles bar away` 2.5 .. 4.5 s after the
+  pointer leaves, `shown` at the bottom edge, the tile's rect unchanged).

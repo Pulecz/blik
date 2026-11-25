@@ -75,6 +75,9 @@ pub(crate) struct TilesCfg {
     pub(crate) bar: blik_core::config::TilesBar,
     /// `[video] tiles_close_all_confirm` (T-388, D-375): close every tile asks first.
     pub(crate) close_all_confirm: bool,
+    /// `[video] tiles_bar_hide_secs` (T-391, D-371): the bar over the tiles, hidden this long after the
+    /// pointer leaves it; None = a strip of its own, always shown.
+    pub(crate) bar_hides: Option<std::time::Duration>,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -286,6 +289,10 @@ pub(crate) struct Tiles {
     /// Where a press is the close-all question's yes, as last drawn: its button, or with it in the more
     /// list the more button and the list; any other press keeps the tiles.
     pub(crate) close_all_ok: Vec<egui::Rect>,
+    /// T-391 (D-371): the bar over the tiles is shown; when a reason to show it last held (the open,
+    /// the pointer at its edge, its list, the close-all question).
+    bar_shown: bool,
+    bar_held_at: std::time::Instant,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
@@ -536,6 +543,8 @@ impl Tiles {
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
+            bar_shown: true,
+            bar_held_at: std::time::Instant::now(),
         }
     }
 
@@ -1950,6 +1959,45 @@ impl App {
         true
     }
 
+    /// Whether the bar over the tiles shows this frame (T-391, D-371): always for a strip of its own;
+    /// over the tiles while the pointer is in `strip` (its 36 px at the window's edge), its more list or
+    /// the close-all question is open, and `tiles_bar_hide_secs` after the last of those (the window's
+    /// open counts as one). A hide is a scheduled repaint, never a frame loop.
+    pub(crate) fn tiles_bar_shows(&mut self, ctx: &egui::Context, strip: egui::Rect) -> bool {
+        let Some(hide) = self.tiles_cfg.bar_hides else {
+            return true;
+        };
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_mut() else {
+            return false;
+        };
+        let now = std::time::Instant::now();
+        let held = ctx
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| strip.contains(p))
+            || t.more.is_some_and(|m| m.at == more::MoreAt::Bar)
+            || t.close_all_asked;
+        if held {
+            t.bar_held_at = now;
+        }
+        let left = hide.saturating_sub(now.duration_since(t.bar_held_at));
+        let shown = !left.is_zero();
+        if shown && !held {
+            ctx.request_repaint_after(left);
+        }
+        if shown != t.bar_shown {
+            t.bar_shown = shown;
+            if verbose {
+                println!("blik: tiles bar {}", if shown { "shown" } else { "away" });
+            }
+        }
+        if !shown {
+            t.bar_rect = None;
+            t.close_all_ok.clear();
+        }
+        shown
+    }
+
     /// Esc with a more list open (T-390, D-374): the list closes and the key does nothing else; false
     /// when no list is open.
     pub(crate) fn tiles_more_close(&mut self) -> bool {
@@ -2142,6 +2190,7 @@ impl App {
             .row_prev
             .into_iter()
             .chain(t.more.and_then(|m| m.rect))
+            .chain(t.bar_rect)
             .collect();
         let kept = (hidden.is_none() && !over.is_empty()).then(|| take_presses_in(ctx, &over));
         for i in 0..t.tiles.len() {
@@ -2370,10 +2419,14 @@ impl App {
         let ppp = ctx.pixels_per_point();
         let events = ctx.input(|i| i.events.clone());
         let hover = ctx.input(|i| i.pointer.hover_pos());
-        // the row's presses, its list's and the bar's list's are theirs, never a tile's mpv (T-390)
+        // the row's presses, its list's, the bar's list's and the bar's over the tiles (T-391) are
+        // theirs, never a tile's mpv (T-390)
         let list = t.more.and_then(|m| m.rect);
+        let bar = t.bar_rect;
         let blocked = |p: egui::Pos2| {
-            row_rect.is_some_and(|r| r.contains(p)) || list.is_some_and(|r| r.contains(p))
+            row_rect.is_some_and(|r| r.contains(p))
+                || list.is_some_and(|r| r.contains(p))
+                || bar.is_some_and(|r| r.contains(p))
         };
         for e in events {
             if t.clip_pointer(&e, rect, hover, verbose) {
@@ -3139,6 +3192,8 @@ mod tests {
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
+            bar_shown: true,
+            bar_held_at: std::time::Instant::now(),
         }
     }
 

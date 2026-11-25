@@ -4223,7 +4223,10 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   the shown bar reach no tile. At 0 the bar is today's strip of its own, always shown, the tiles'
   area the window less the strip. A fill keeps the bar's behaviour. Limit (the owner accepted it):
   a bottom bar covers the bottom row's uosc timeline while it shows; `tiles_bar = "top"` or 0
-  avoids it.
+  avoids it. The status plate and the socket's text stay above the strip, shown or not, so they
+  never jump with the bar. `--verbose`: `blik: tiles bar shown` / `blik: tiles bar away` as it
+  changes (`away`, since `blik: tiles bar hidden NAME,...` is the more menu's line). Built
+  2026-11-25 (journal 0416).
 - **Size:** 36 px across (its icon buttons 28 px, the chrome's icon size); a left / right strip
   is 36 px wide with the buttons in a column.
 - **Buttons, in order** (Phosphor icons, D-322; each with a tooltip of its words and its key):

@@ -764,6 +764,10 @@ pub struct LoadedConfig {
     /// `[video] tiles_close_all_confirm` (default true; T-388, D-375): close every tile asks on the
     /// status plate first; false closes at once.
     pub video_tiles_close_all_confirm: bool,
+    /// `[video] tiles_bar_hide_secs` (default 3; T-391, D-371): above 0 the tiles take the whole window
+    /// and the bar is drawn over their edge, hidden that many seconds after the pointer leaves it;
+    /// 0 keeps it a strip of its own, always shown.
+    pub video_tiles_bar_hide_secs: f32,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -910,6 +914,7 @@ impl LoadedConfig {
             video_tile_outline_secs: 0.0,
             video_tiles_bar: TilesBar::Bottom,
             video_tiles_close_all_confirm: true,
+            video_tiles_bar_hide_secs: 3.0,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1248,6 +1253,7 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("tile_outline_secs", Kind::Num),
             ("tiles_bar", Kind::Str),
             ("tiles_close_all_confirm", Kind::Bool),
+            ("tiles_bar_hide_secs", Kind::Num),
             ("clip_framedrop", Kind::Str),
             ("clip_back_frames_mib", Kind::Int),
         ],
@@ -1652,6 +1658,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     .unwrap_or(TilesBar::Bottom);
     cfg.video_tiles_close_all_confirm =
         section_bool(&table, "video", "tiles_close_all_confirm", true, label, w);
+    // T-391 (D-371): 0 keeps the strip of its own; a day is a sanity cap
+    cfg.video_tiles_bar_hide_secs = section_float(
+        &table,
+        "video",
+        "tiles_bar_hide_secs",
+        0.0..=86_400.0,
+        3.0,
+        label,
+        w,
+    );
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -4887,6 +4903,7 @@ mod tests {
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
          video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
+         video.tiles_bar_hide_secs \
          video.clip_framedrop \
          video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
