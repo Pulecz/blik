@@ -1173,6 +1173,134 @@ def route_h170_bar(rig, kb, env, keys, tag):
         check(f"H170 bar {tag} 3. q quits", bool(r.quit()), r.b.err[-3:])
 
 
+# h171-tilebuttons.sh's helper, written into its run folder as add.py: 12 controller buttons on every tile's
+# row through the window's socket (T-389, T-390), the same text here and in the script
+H171_ADD = """import json
+import socket
+import sys
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(sys.argv[1])
+f = s.makefile("rb")
+ok = 0
+for k in range(1, 13):
+    line = {"command": ["blik", "button_add", f"c{k}", "tile", "U+E244", f"Button {k}", f"h171 c{k}"],
+            "request_id": k}
+    s.sendall(json.dumps(line).encode() + b"\\n")
+    while True:
+        msg = json.loads(f.readline())
+        if msg.get("request_id") == k:
+            break
+    ok += msg.get("error") == "success"
+print(f"blik: h171 buttons added {ok} of 12")
+"""
+H171_STEP = {"forward": r"^blik: tile \d+ button forward$", "back": r"^blik: tile \d+ button back$",
+             "more": r"^blik: tile \d+ more open$", "list": r"^blik: tile \d+ button ctl:c\d+ \(more\)$",
+             "big": r"^blik: tile \d+ to place 1 \(tile \d+ to place \d+\)$"}
+LIST_LINE = re.compile(r"^blik: tile (\d+) list (.*)$")
+
+
+def h171_float(rig, w, size=(1100, 700)):
+    """The scripts' `swaymsg "[pid=W] floating enable, resize set 1100 700"`, retried until sway has the window,
+    then its new size"""
+    drv = rig.driver_env()
+    cmd = ["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set {size[0]} {size[1]}"]
+    done = wait_for(lambda: subprocess.run(cmd, env=drv, capture_output=True).returncode == 0, 10)
+    return bool(done) and bool(wait_for(lambda: sway_rect(drv, w.proc.pid)[2:] == size, 5))
+
+
+def route_h171_buttons(rig, kb, ptr, env, steps, tag):
+    """h171-tilebuttons.sh: three view tiles with tones, `python -I add.py w.sock` (12 controller buttons on every
+    row), the window floated to 1100 x 700 so a row overflows; `steps` of (button, tile index), each with its
+    outcome line (T-387, T-390); "list" clicks the open list's last line."""
+    run = SCRATCH / "rig" / "h171" / f"tb-{tag[0]}"  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 3)
+    (run / "tb.toml").write_text(MINIMAL)
+    (run / "add.py").write_text(H171_ADD)
+    w, helpers, up = h168_start(env, run, "tb.toml", [[f"clips/tone-{k}.mkv"] for k in (1, 2, 3)])
+    try:
+        check(f"H171 buttons {tag}: the tiles window and three view tiles up", up, h168_why(w, helpers))
+        added = subprocess.run(["python", "-I", "add.py", "w.sock"], cwd=run, capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL).stdout.strip()
+        check(f"H171 buttons {tag}: add.py added 12 buttons", added == "blik: h171 buttons added 12 of 12", added)
+        check(f"H171 buttons {tag}: the window floated to 1100 x 700", h171_float(rig, w), sway_rect(
+            rig.driver_env(), w.proc.pid))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        wait_for(lambda: len(tile_rects(w)) == 3 and max(r[0] + r[2] for r in tile_rects(w)) <= 1100, 5)
+        mouse = Mouse(rig, ptr, w)
+        for name, k in steps:
+            n0 = len(w.out)
+            if name == "list":
+                lines = [x for x in w.out if LIST_LINE.match(x)]
+                ok = bool(lines)
+                if ok:
+                    last = LIST_LINE.match(lines[-1]).group(2).split("; ")[-1]
+                    lx, ly, lw, lh = (int(float(v)) for v in last.split(" at ")[1].split(","))
+                    mouse.click(lx + lw / 2, ly + lh / 2)
+            else:
+                ok = mouse.row_click(k, name)
+            got = ok and wait_for(lambda n0=n0, name=name: any(re.match(H171_STEP[name], x) for x in w.out[n0:]), 3)
+            check(f"H171 buttons {tag}: tile {k + 1}'s {name} -> {H171_STEP[name]}", bool(got),
+                  (ok, mouse.row(), mouse.rects(), [x for x in w.out[n0:] if x.startswith("blik: tile")][-6:]))
+        h168_quit(rig, kb, w, mouse, 3, f"H171 buttons {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+H171_BAR = {"away": r"^blik: tiles bar away$", "edge": r"^blik: tiles bar shown$",
+            "click": r"^blik: tiles close all (asked )?\(2\)$", "esc": r"^blik: tiles close all kept \(2\)$",
+            "alt+q": r"^blik: tiles close all (asked )?\(2\)$"}
+
+
+def route_h171_bar(rig, kb, ptr, env, steps, tag):
+    """h171-bar.sh: two view tiles with tones, the default config (the bar over the tiles, hidden 3 s after the
+    pointer leaves, close all asked first): `steps` of away (the pointer to the window's middle), edge (to its
+    bottom edge), click (the bar's close all), esc, alt+q, each with its outcome line (T-391, T-388); the last
+    close quits the window."""
+    run = SCRATCH / "rig" / "h171" / f"bar-{tag[0]}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 2)
+    (run / "bar.toml").write_text(MINIMAL)
+    w, helpers, up = h168_start(env, run, "bar.toml", [[f"clips/tone-{k}.mkv"] for k in (1, 2)])
+    try:
+        check(f"H171 bar {tag}: the tiles window and two view tiles up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        mouse = Mouse(rig, ptr, w)
+        _, _, ww, wh = sway_rect(rig.driver_env(), w.proc.pid)
+        for step in steps:
+            n0 = len(w.out)
+            if step == "away":
+                mouse.move(ww / 2, wh / 2)
+                timeout = 8
+            elif step == "edge":
+                mouse.move(ww / 2, wh - 10)
+                timeout = 3
+            elif step == "click":
+                mouse.bar_click("close_all")
+                timeout = 3
+            else:
+                if not cht.blik_focused(rig.driver_env()):
+                    raise RuntimeError(f"H171: blik is not focused - {step} not sent")
+                kb.tap("Escape" if step == "esc" else step)
+                timeout = 3
+            got = wait_for(lambda n0=n0, step=step: any(re.match(H171_BAR[step], x) for x in w.out[n0:]), timeout)
+            check(f"H171 bar {tag}: {step} -> {H171_BAR[step]}", bool(got),
+                  [x for x in w.out[n0:] if x.startswith("blik: tiles")][-4:])
+        closed = any(re.match(r"^blik: tiles close all \(2\)$", x) for x in w.out)
+        check(f"H171 bar {tag}: close all closed both tiles and the window quit", closed
+              and bool(wait_for(lambda: w.proc.poll() is not None, 10)), w.out[-3:])
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 SVG_INSIDE = {"frame-png.svg": ((224, 128, 32), "PNG", "image/png"),
               "frame-jpeg.svg": ((32, 80, 208), "JPEG", "image/jpeg")}
 
@@ -1398,7 +1526,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1461,6 +1589,14 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h170"):
             route_h170_bar(rig, kb, env, [], "script")
             route_h170_bar(rig, kb, env, ["Right"], "minimal")
+        # h171's two scripts, then a minimal route each: each feature once, in another order
+        if os.environ.get("ROUTES", "all") in ("all", "h171"):
+            route_h171_buttons(rig, kb, ptr, env, [("forward", 0), ("back", 0), ("more", 0), ("list", 0),
+                                                   ("big", 1)], "script")
+            route_h171_buttons(rig, kb, ptr, env, [("big", 1), ("more", 0), ("list", 0), ("back", 0),
+                                                   ("forward", 0)], "minimal")
+            route_h171_bar(rig, kb, ptr, env, ["away", "edge", "click", "esc", "alt+q", "click"], "script")
+            route_h171_bar(rig, kb, ptr, env, ["away", "edge", "alt+q", "esc", "click", "alt+q"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

@@ -105,6 +105,10 @@ The owner ruled blik's side in two modal batches the same day:
   with it hidden. **DESIGN bet:** D-371.
 
 ## How to verify
+- The owner's H-171 scripts, each start and a minimal route replayed headless: `ROUTES=h171 python -I
+  scripts/route-replay.py` (route_h171_buttons: three view tiles, `add.py`'s 12 buttons, the window
+  floated to 1100 x 700, forward / back / more / a list line / big; route_h171_bar: away, edge, the
+  close-all click, Esc, alt+q and the closing click);
 - `cargo test -p blik-core --lib button_add` (the places and their rule);
 - `PARTS=tilectl just video-test` (a tile-video button in the video tile's row only, a
   tile-picture one in the picture view tile's only, the thirteenth bar button refused);
