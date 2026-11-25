@@ -47,6 +47,13 @@ The owner ruled blik's side in two modal batches the same day:
   reached its mpv as well. Read in the code, not seen in a run (UNVERIFIED). The presses over the
   row and over an open list are now taken out of the input while the views draw, as the reorder
   mode does for every press (T-384).
+- **T-388** (D-375): close every tile, a bar button (x-square) and alt+q. With `[video]
+  tiles_close_all_confirm = true`, the default the owner asked for, the first press only asks on
+  the status plate and lights the button; alt+q or the button again closes every tile, and any
+  other key or a press anywhere else keeps them. On a narrow bar, where the button sits in the
+  more list, the more button and the list count as the button. The tiles close one by one as q
+  closes them, so the last close does what q on the last tile does: `--tiles` (a media library organizer's window)
+  quits, a window opened by shift+w goes back to the viewer.
 
 ## Concepts explained
 - **A popup in its own layer.** The list is an `egui::Area` on the foreground layer, so it draws
@@ -88,4 +95,5 @@ The owner ruled blik's side in two modal batches the same day:
   big gives `tiles order 2,1`; at 1100x700 with 12 controller buttons the more button, the
   hidden list in add order, a click on a list line sending its message on the tile's socket);
 - `PARTS=tilebar just video-test` (at 700x600 with 12 bar buttons the bar's more button, its
-  list, a line's message on the window's socket).
+  list, a line's message on the window's socket; close all asked, Esc keeping both tiles, two
+  clicks closing them and the window quitting, one click with the confirm off).

@@ -73,6 +73,8 @@ pub(crate) struct TilesCfg {
     pub(crate) outline_hides: Option<std::time::Duration>,
     /// `[video] tiles_bar` (T-364, D-358): the bar's edge, or off.
     pub(crate) bar: blik_core::config::TilesBar,
+    /// `[video] tiles_close_all_confirm` (T-388, D-375): close every tile asks first.
+    pub(crate) close_all_confirm: bool,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -279,6 +281,11 @@ pub(crate) struct Tiles {
     bar_logged: Vec<(String, [i32; 4])>,
     /// The bar's hidden buttons and its open list as last printed (T-390).
     bar_more_logged: String,
+    /// Close every tile asked on the plate and waiting for its yes (T-388, D-375).
+    pub(crate) close_all_asked: bool,
+    /// Where a press is the close-all question's yes, as last drawn: its button, or with it in the more
+    /// list the more button and the list; any other press keeps the tiles.
+    pub(crate) close_all_ok: Vec<egui::Rect>,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
@@ -527,6 +534,8 @@ impl Tiles {
             more: None,
             row_prev: None,
             bar_more_logged: String::new(),
+            close_all_asked: false,
+            close_all_ok: Vec::new(),
         }
     }
 
@@ -1711,6 +1720,9 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        if cmd == Command::TilesCloseAll && self.video_tiles.is_some() {
+            return self.tiles_close_all(ctx);
+        }
         // T-364 (D-363): the sound on every tile / the focused one, for the session
         if cmd == Command::TilesSound && self.video_tiles.is_some() {
             let to = match self.tiles_cfg.sound {
@@ -1876,6 +1888,68 @@ impl App {
             .is_some_and(|v| v.prompt_open())
     }
 
+    /// Close every tile (T-388, D-375): under `[video] tiles_close_all_confirm` the first press asks on
+    /// the plate and the second closes; each tile closes as q closes it, the last as q on the last.
+    fn tiles_close_all(&mut self, ctx: &egui::Context) {
+        let verbose = self.verbose;
+        let confirm = self.tiles_cfg.close_all_confirm;
+        let key = self
+            .tile_key_text
+            .get(Command::TilesCloseAll.name())
+            .cloned()
+            .unwrap_or_default();
+        let Some(t) = self.video_tiles.as_mut() else {
+            return;
+        };
+        let n = t.tiles.len();
+        if n == 0 {
+            return;
+        }
+        if confirm && !t.close_all_asked {
+            t.close_all_asked = true;
+            if verbose {
+                println!("blik: tiles close all asked ({n})");
+            }
+            let again = if key.is_empty() {
+                "a click again closes them".to_string()
+            } else {
+                format!("{key} or a click again closes them")
+            };
+            self.status = Some(format!(
+                "close all {n} tiles? {again}; any other key keeps them"
+            ));
+            ctx.request_repaint();
+            return;
+        }
+        t.close_all_asked = false;
+        if verbose {
+            println!("blik: tiles close all ({n})");
+        }
+        while !t.tiles.is_empty() {
+            let last = t.tiles.len() - 1;
+            t.close(last, verbose);
+        }
+        self.status = Some(format!("tiles: all {n} closed"));
+        ctx.request_repaint();
+        self.tiles_after_close(ctx);
+    }
+
+    /// The close-all question kept (T-388): any key but its own, or a press off its button; false when
+    /// nothing was asked.
+    pub(crate) fn tiles_close_all_keep(&mut self) -> bool {
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_mut().filter(|t| t.close_all_asked) else {
+            return false;
+        };
+        t.close_all_asked = false;
+        let n = t.tiles.len();
+        if verbose {
+            println!("blik: tiles close all kept ({n})");
+        }
+        self.status = Some(format!("close all: kept, {n} tiles"));
+        true
+    }
+
     /// Esc with a more list open (T-390, D-374): the list closes and the key does nothing else; false
     /// when no list is open.
     pub(crate) fn tiles_more_close(&mut self) -> bool {
@@ -1989,6 +2063,18 @@ impl App {
         rect: egui::Rect,
         resp: &egui::Response,
     ) {
+        // T-388 (D-375): a press off the close-all button keeps the tiles the question asked about
+        let pressed_at = ctx.input(|i| {
+            i.pointer
+                .any_pressed()
+                .then(|| i.pointer.interact_pos())
+                .flatten()
+        });
+        if let (Some(p), Some(t)) = (pressed_at, self.video_tiles.as_ref()) {
+            if t.close_all_asked && !t.close_all_ok.iter().any(|r| r.contains(p)) {
+                self.tiles_close_all_keep();
+            }
+        }
         let accent = color(self.palette.accent);
         let plate_fill = color(self.palette.panel_background);
         let verbose = self.verbose;
@@ -3051,6 +3137,8 @@ mod tests {
             more: None,
             row_prev: None,
             bar_more_logged: String::new(),
+            close_all_asked: false,
+            close_all_ok: Vec::new(),
         }
     }
 

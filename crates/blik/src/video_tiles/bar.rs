@@ -77,7 +77,8 @@ impl App {
         let playing = t.any_playing();
         let grown = t.share.is_some();
         let reordering = t.reorder.is_some();
-        let groups: [&[Button]; 5] = [
+        let asked = t.close_all_asked;
+        let groups: [&[Button]; 6] = [
             &[
                 Button {
                     name: "grid",
@@ -167,6 +168,15 @@ impl App {
                 },
                 words: "fullscreen",
                 lit: fullscreen,
+            }],
+            // T-388 (D-375): asks first unless `tiles_close_all_confirm = false`; lit while it asks
+            &[Button {
+                name: "close_all",
+                short: "close all",
+                cmd: Command::TilesCloseAll,
+                icon: "x-square",
+                words: "close every tile",
+                lit: asked,
             }],
         ];
         ui.painter()
@@ -394,6 +404,13 @@ impl App {
             .collect();
         if let Some(t) = self.video_tiles.as_mut() {
             t.bar_rect = Some(rect);
+            let close_all_hidden = hidden.iter().any(|b| b.name == "close_all");
+            t.close_all_ok = placed
+                .iter()
+                .filter(|(n, _)| n == "close_all" || (close_all_hidden && n == "more"))
+                .map(|(_, r)| *r)
+                .chain(list.as_ref().map(|(r, _)| *r).filter(|_| close_all_hidden))
+                .collect();
             if verbose && t.bar_logged != px {
                 for (n, [x, y, w, h]) in &px {
                     println!("blik: tiles bar {n} at {x},{y},{w},{h}");

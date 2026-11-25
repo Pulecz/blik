@@ -761,6 +761,9 @@ pub struct LoadedConfig {
     /// `[video] tiles_bar` (default bottom; T-364, D-358): the tiles window's bar, a strip of its own at
     /// that edge, or off.
     pub video_tiles_bar: TilesBar,
+    /// `[video] tiles_close_all_confirm` (default true; T-388, D-375): close every tile asks on the
+    /// status plate first; false closes at once.
+    pub video_tiles_close_all_confirm: bool,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -906,6 +909,7 @@ impl LoadedConfig {
             video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
             video_tile_outline_secs: 0.0,
             video_tiles_bar: TilesBar::Bottom,
+            video_tiles_close_all_confirm: true,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1243,6 +1247,7 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("tile_fill", Kind::Str),
             ("tile_outline_secs", Kind::Num),
             ("tiles_bar", Kind::Str),
+            ("tiles_close_all_confirm", Kind::Bool),
             ("clip_framedrop", Kind::Str),
             ("clip_back_frames_mib", Kind::Int),
         ],
@@ -1645,6 +1650,8 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     ))
     .unwrap_or(TilesBar::Bottom);
+    cfg.video_tiles_close_all_confirm =
+        section_bool(&table, "video", "tiles_close_all_confirm", true, label, w);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -4879,7 +4886,8 @@ mod tests {
          plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
          video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
-         video.tile_fill video.tile_outline_secs video.tiles_bar video.clip_framedrop \
+         video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
+         video.clip_framedrop \
          video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \

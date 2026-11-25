@@ -7064,7 +7064,9 @@ def tilebar_part(rig, kb, ptr):
     window; with `tile_outline_secs = 1` the outline stays while the pointer rests on the bar. Then 12 controller
     bar buttons and the window floated to 700x600 (T-390, D-374): blik's buttons stay, the controller's
     first-added next, a more button at the far end; its list holds the rest, and a click on a line sends that
-    button's message on the window's socket. `tiles_bar = "top"` puts it at the top, `"off"` leaves none."""
+    button's message on the window's socket. `tiles_bar = "top"` puts it at the top, `"off"` leaves none. Close
+    every tile (T-388, D-375): a click asks (`tiles close all asked`), Esc keeps both tiles, two clicks close them
+    and `--tiles` quits; with `tiles_close_all_confirm = false` one click does."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilebar"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7108,14 +7110,15 @@ def tilebar_part(rig, kb, ptr):
         ipcs.extend(own)
         wait_for(lambda: all((o.get("time-pos") or -1) > 0.5 for o in own), 20)
         wait_for(lambda: has_focus(drv, w), 10)
-        names = ["grid", "centre", "best", "reorder", "pause_all", "sound", "grow", "shrink", "fullscreen"]
+        names = ["grid", "centre", "best", "reorder", "pause_all", "sound", "grow", "shrink", "fullscreen",
+                 "close_all"]
         wait_for(lambda: set(names) <= set(buttons(w)), 5)
         wx, wy, ww, wh = window_rect(drv, w.proc.pid)
         got = buttons(w)
         rects = tile_rects(w)[2]
         inside = all(n in got and got[n][1] >= wh - 36 and got[n][1] + got[n][3] <= wh for n in names)
         clear = bool(rects) and max(r[1] + r[3] for r in rects) <= wh - 36
-        check("tilebar: the bar is a strip of its own at the bottom, its 9 buttons in it, no tile under it",
+        check("tilebar: the bar is a strip of its own at the bottom, its 10 buttons in it, no tile under it",
               inside and clear, (sorted(got.items()), rects, (ww, wh)))
 
         def click(name):
@@ -7235,12 +7238,12 @@ def tilebar_part(rig, kb, ptr):
         try:
             wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
             if want:
-                wait_for(lambda: len(buttons(b)) == 9, 5)
+                wait_for(lambda: len(buttons(b)) == 10, 5)
             else:
                 frames_after(b, len(b.out), 3, 3.0)
             got = buttons(b)
             rects = tile_rects(b)[2]
-            ok = (len(got) == 9 and all(r[1] >= 0 and r[1] + r[3] <= 36 for r in got.values())
+            ok = (len(got) == 10 and all(r[1] >= 0 and r[1] + r[3] <= 36 for r in got.values())
                   and min(r[1] for r in rects) >= 36) \
                 if want else (not got and bool(rects))
             check(f'tilebar: tiles_bar = "{edge}" puts the bar {"at the top" if want else "nowhere"}', ok,
@@ -7248,6 +7251,54 @@ def tilebar_part(rig, kb, ptr):
         finally:
             b.stop()
             h.stop()
+    # T-388 (D-375): close every tile, asked first by default, at once with the confirm off
+    for name, extra in (("closeask", ""), ("closenow", "tiles_close_all_confirm = false\n")):
+        b, win2, cfg2 = start(name, extra)
+        hs = [Proc([str(BLIK), f"--tile-into={win2}", "--config", cfg2, str(c)], env) for c in clips[:2]]
+        try:
+            wait_for(lambda: len(tile_rects(b)[2]) == 2, 20)
+            wait_for(lambda: "close_all" in buttons(b), 5)
+            wait_for(lambda: has_focus(drv, b), 10)
+
+            def press_close(b=b):
+                if not has_focus(drv, b):
+                    raise RuntimeError("tilebar: blik is not focused - close all not clicked")
+                bx2, by2, bw2, bh2 = buttons(b)["close_all"]
+                x0, y0, _, _ = window_rect(drv, b.proc.pid)
+                for dx in (0, 1):
+                    ptr.move_to(x0 + bx2 + bw2 // 2 + dx, y0 + by2 + bh2 // 2)
+                    frames_after(b, len(b.out), 1, 1.0)
+                ptr.click("left")
+            if name == "closeask":
+                n0 = len(b.out)
+                press_close()
+                asked = wait_for(lambda: "blik: tiles close all asked (2)" in b.out[n0:], 2)
+                if not has_focus(drv, b):
+                    raise RuntimeError("tilebar: blik is not focused - Esc not sent")
+                kb.tap("Escape")
+                kept = wait_for(lambda: "blik: tiles close all kept (2)" in b.out[n0:], 2)
+                frames_after(b, len(b.out), 2, 1.0)
+                check("tilebar: close all asks first, and Esc keeps both tiles", asked and kept
+                      and len(tile_rects(b)[2]) == 2, (b.out[n0:][-5:], tile_rects(b)[2]))
+                n0 = len(b.out)
+                press_close()
+                wait_for(lambda: "blik: tiles close all asked (2)" in b.out[n0:], 2)
+                hold(0.65, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+                press_close()
+            else:
+                n0 = len(b.out)
+                press_close()
+            closed = wait_for(lambda: "blik: tiles close all (2)" in b.out[n0:], 2)
+            quit_ = wait_for(lambda: b.proc.poll() is not None, 10)
+            asked_now = any(x.startswith("blik: tiles close all asked") for x in b.out[n0:])
+            what = "two clicks close both tiles" if name == "closeask" else \
+                "with tiles_close_all_confirm = false one click closes both tiles"
+            check(f"tilebar: close all: {what} and --tiles quits", closed and quit_
+                  and (name == "closeask" or not asked_now), (b.out[n0:][-5:], b.proc.poll()))
+        finally:
+            b.stop()
+            for h in hs:
+                h.stop()
 
 
 def tilereorder_part(rig, kb, ptr):

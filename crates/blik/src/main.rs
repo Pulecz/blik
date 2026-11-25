@@ -1311,6 +1311,7 @@ impl App {
             outline_hides: (loaded.video_tile_outline_secs > 0.0)
                 .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
             bar: loaded.video_tiles_bar,
+            close_all_confirm: loaded.video_tiles_close_all_confirm,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -5338,6 +5339,7 @@ impl App {
             | Command::TilesPauseAll
             | Command::TilesSound
             | Command::TilesReorder
+            | Command::TilesCloseAll
             | Command::ClipScreenNext
             | Command::ClipScreenPrev
             | Command::ClipPick
@@ -7317,6 +7319,15 @@ impl App {
                 if self.quit_confirmed {
                     return;
                 }
+                continue;
+            }
+            // T-388 (D-375): any key but close-all's own keeps the tiles the question asked about,
+            // and does nothing else
+            #[cfg(feature = "video")]
+            if key_mode == Mode::Tiles
+                && self.keymap.lookup(Mode::Tiles, &chord) != Some(Command::TilesCloseAll)
+                && self.tiles_close_all_keep()
+            {
                 continue;
             }
             // T-390 (D-374): Esc closes an open more list first, and does nothing else
