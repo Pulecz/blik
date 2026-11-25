@@ -483,6 +483,9 @@ review's findings T-373 .. T-379 and chrono's T-380 open; T-107 waits on them an
 The security batch: T-373 .. T-379 fixed, each feature alone linted by `just clippy-features` (T-383;
 D-365 .. D-367, journal 0411, B-88) with 0.6.124's tiles by mouse = 0.6.125 TAGGED (H-168; 0.6.124 never
 installed; its notes T-384 the reorder's clicks reaching mpv, T-385 the close X).
+The reorder mode's clicks reach no tile's mpv, a right click takes the last pick back, the plate says
+so (T-384), the tile row's close an X (T-385, D-368, journal 0412), blik's loss on the NAS placed
+(T-371, journal 0413, B-89) = 0.6.126 TAGGED (H-169).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

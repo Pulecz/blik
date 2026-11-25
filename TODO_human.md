@@ -22,16 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-169** (2026-11-25, blik 0.6.126; T-384 and T-385, journal 0412) Install 0.6.126 and run two
-  short scripts (D-353):
-  - the reorder mode's right click: it takes the last pick back, on a tile or in the gap between
-    tiles, mpv's menu stays shut, and the plate says what happened;
-  - a tile's close button is an X, no longer the trash can.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.126-1-x86_64.pkg.tar.zst`
-  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h169-reorder.sh`
-     (7 numbered actions; about 1 minute).
-  3. Then `sh h169-close.sh` (2 numbered actions with sound on; under a minute).
-  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

@@ -98,6 +98,10 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
   parameter, 42 / 42; `PARTS=tilereorder just video-test` 5 / 5.
 - The tile row's close: an X, the button still named `close` in `blik: tile N buttons ...`; the
   owner's look is H-169.
+- H-169 on the 0.6.126 package (h169.log, 2026-11-25): h169-reorder.sh run 1, every CHECK ok (the
+  mode on 1, picks 7, picks taken back 7, nothing left to take back 1, Esc left the mode 1, clicks
+  in the mode that reached a tile's video 0), the plate's line seen: y; h169-close.sh run 1, the
+  row's last button closed a tile 1, an X and no trash can: y. v0.6.126 tagged.
 
 ## Commits by row
 - T-384: c166d8d
