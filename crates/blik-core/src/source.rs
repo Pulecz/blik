@@ -4,9 +4,9 @@
 //! fetched into memory, never written to disk) and `Archive` (a page of a comic archive, T-086, DESIGN 26:
 //! read into memory from the book, never written to disk) are wired; bytes and stdin are the declared seam.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 
 /// The default cap on a URL picture, `[http] max_mb = 200` (D-134).
 pub const HTTP_MAX_MB_DEFAULT: u64 = 200;
@@ -26,6 +26,137 @@ static HTTP_MAX_BYTES: AtomicU64 = AtomicU64::new(HTTP_MAX_MB_DEFAULT * 1024 * 1
 pub fn configure_http(on: bool, max_mb: u64) {
     HTTP_ON.store(on, Ordering::Relaxed);
     HTTP_MAX_BYTES.store(max_mb.saturating_mul(1024 * 1024), Ordering::Relaxed);
+}
+
+/// What became of the early read of the shown file (T-386, D-370), for `--verbose`'s first-paint line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreReadState {
+    /// Not started (not a start on one picture file, or its thread did not spawn).
+    Off,
+    /// Its thread runs or has read; no file read since.
+    Started,
+    /// The first file read was this file and took its bytes.
+    Taken,
+    /// The first file read was another file (or the reading thread died): the bytes were dropped.
+    Unused,
+}
+
+impl PreReadState {
+    /// The word in the first-paint line.
+    pub fn name(self) -> &'static str {
+        match self {
+            PreReadState::Off => "off",
+            PreReadState::Started => "started",
+            PreReadState::Taken => "taken",
+            PreReadState::Unused => "unused",
+        }
+    }
+}
+
+/// The early read's slot (T-386, D-370, DESIGN 42): a file read on its own thread from `main()`, so a
+/// network mount's read overlaps blik's own start, taken by the first file read if that names the same
+/// file. Consulted once: after the first file read it is empty and costs one atomic load. An instance,
+/// not only a `static`, so tests keep their own (rust_lesson_learned: parallel tests share a static).
+pub struct PreReadSlot {
+    slot: Mutex<Option<PendingRead>>,
+    state: AtomicU8,
+}
+
+/// The file's name as compared (absolute, no `.` parts) and its reading thread's answer.
+type PendingRead = (PathBuf, mpsc::Receiver<std::io::Result<Vec<u8>>>);
+
+impl PreReadSlot {
+    pub const fn new() -> Self {
+        PreReadSlot {
+            slot: Mutex::new(None),
+            state: AtomicU8::new(PreReadState::Off as u8),
+        }
+    }
+
+    /// Read `path` on a new thread (`std::fs::read`, as the decode would). A thread that cannot spawn
+    /// leaves the slot off, and the decode reads the file itself.
+    pub fn start(&self, path: &Path) {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let p = path.to_path_buf();
+        let spawned = std::thread::Builder::new()
+            .name("blik-preread".into())
+            .spawn(move || {
+                // a slot that dropped its receiver (another file read first) wants nothing: the send
+                // fails and the bytes go with this thread (a picture file is mmapped under blik's
+                // pinned 1 MiB threshold, main.rs `pin_malloc_mmap_threshold`, so no arena keeps them)
+                if tx.send(std::fs::read(&p)).is_err() {}
+            });
+        if spawned.is_ok() {
+            if let Ok(mut s) = self.slot.lock() {
+                *s = Some((compare_name(path), rx));
+                self.state
+                    .store(PreReadState::Started as u8, Ordering::Release);
+            }
+        }
+    }
+
+    /// The early read's result when `path` names the file read early (waiting for its thread if it
+    /// still reads); None, and the slot dropped, for any other file. Only the first call looks.
+    pub fn take_for(&self, path: &Path) -> Option<std::io::Result<Vec<u8>>> {
+        if self.state() != PreReadState::Started {
+            return None;
+        }
+        // lock once, take the entry out, then compare (rust_lesson_learned: no two guards in one statement)
+        let pending = self.slot.lock().ok()?.take()?;
+        let (name, rx) = pending;
+        let got = if name == compare_name(path) {
+            rx.recv().ok()
+        } else {
+            None
+        };
+        let state = if got.is_some() {
+            PreReadState::Taken
+        } else {
+            PreReadState::Unused
+        };
+        self.state.store(state as u8, Ordering::Release);
+        got
+    }
+
+    pub fn state(&self) -> PreReadState {
+        match self.state.load(Ordering::Acquire) {
+            x if x == PreReadState::Started as u8 => PreReadState::Started,
+            x if x == PreReadState::Taken as u8 => PreReadState::Taken,
+            x if x == PreReadState::Unused as u8 => PreReadState::Unused,
+            _ => PreReadState::Off,
+        }
+    }
+}
+
+impl Default for PreReadSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A path as the slot compares it: absolute against the working folder, its `.` parts dropped, no
+/// filesystem call (a stat on a network mount costs a round trip). `x.jpg` and `./x.jpg` match;
+/// two names through a symlink do not, and the decode then reads the file itself.
+fn compare_name(path: &Path) -> PathBuf {
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .components()
+        .filter(|c| !matches!(c, Component::CurDir))
+        .collect()
+}
+
+/// The process's early read (T-386): started by `main()`, taken by the first file read.
+static PREREAD: PreReadSlot = PreReadSlot::new();
+
+/// Read the shown file on a thread from `main()`, before the config, the folder scan and the window
+/// (T-386, D-370).
+pub fn preread(path: &Path) {
+    PREREAD.start(path);
+}
+
+/// What became of [`preread`], for the first-paint line.
+pub fn preread_state() -> PreReadState {
+    PREREAD.state()
 }
 
 /// Where the encoded bytes of an image come from.
@@ -74,7 +205,8 @@ impl Source {
         match self {
             // A comic book in a folder's list (T-182): its cover, the first page.
             Source::File(p) if crate::archive::is_book_name(p) => crate::archive::cover(p),
-            Source::File(p) => std::fs::read(p),
+            // the shown file's early read when this is it (T-386, D-370)
+            Source::File(p) => PREREAD.take_for(p).unwrap_or_else(|| std::fs::read(p)),
             Source::Url { url, headers } => {
                 if !HTTP_ON.load(Ordering::Relaxed) {
                     return Err(std::io::Error::other(NOTE_HTTP_OFF));
@@ -365,6 +497,76 @@ fn http_get(_url: &str, _headers: &[(String, String)], _max: u64) -> std::io::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A scratch folder of this test's own in the temp folder (never the owner's files).
+    fn preread_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-preread-{}-{name}", std::process::id()));
+        drop(std::fs::remove_dir_all(&d));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_early_read_is_taken_by_the_same_file_under_another_spelling() {
+        let d = preread_dir("same");
+        let f = d.join("x.jpg");
+        std::fs::write(&f, b"early bytes").unwrap();
+        let slot = PreReadSlot::new();
+        assert_eq!(slot.state(), PreReadState::Off);
+        slot.start(&f);
+        assert_eq!(slot.state(), PreReadState::Started);
+        // the same file through a `.` part
+        let other_spelling = d.join(".").join("x.jpg");
+        let got = slot.take_for(&other_spelling).expect("taken");
+        assert_eq!(got.unwrap(), b"early bytes");
+        assert_eq!(slot.state(), PreReadState::Taken);
+        // consulted once: a second read of the file reads it itself
+        assert!(slot.take_for(&f).is_none());
+        drop(std::fs::remove_dir_all(&d));
+    }
+
+    #[test]
+    fn a_relative_name_matches_its_absolute_one() {
+        assert_eq!(
+            compare_name(Path::new("./a/b.jpg")),
+            compare_name(Path::new("a/b.jpg"))
+        );
+        assert_eq!(
+            compare_name(Path::new("a/b.jpg")),
+            std::env::current_dir().unwrap().join("a/b.jpg")
+        );
+        assert_ne!(
+            compare_name(Path::new("a/b.jpg")),
+            compare_name(Path::new("a/c.jpg"))
+        );
+    }
+
+    #[test]
+    fn another_file_read_first_drops_the_early_read() {
+        let d = preread_dir("other");
+        let (shown, next) = (d.join("a.jpg"), d.join("b.jpg"));
+        std::fs::write(&shown, b"a").unwrap();
+        std::fs::write(&next, b"b").unwrap();
+        let slot = PreReadSlot::new();
+        slot.start(&shown);
+        assert!(slot.take_for(&next).is_none());
+        assert_eq!(slot.state(), PreReadState::Unused);
+        // dropped: the shown file's own read later reads it itself
+        assert!(slot.take_for(&shown).is_none());
+        drop(std::fs::remove_dir_all(&d));
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_reads_own_error() {
+        let d = preread_dir("missing");
+        let gone = d.join("gone.jpg");
+        let slot = PreReadSlot::new();
+        slot.start(&gone);
+        let got = slot.take_for(&gone).expect("taken");
+        let want = std::fs::read(&gone).unwrap_err();
+        assert_eq!(got.unwrap_err().kind(), want.kind());
+        drop(std::fs::remove_dir_all(&d));
+    }
 
     fn no_headers() -> Arc<[(String, String)]> {
         Arc::from(Vec::new())

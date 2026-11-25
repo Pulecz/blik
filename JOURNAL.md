@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0414 | 2026-11-25 | The shown file read from main(): the NAS open 22 ms sooner (T-386) | (this) | D-370, DESIGN 42 |
 | 0413 | 2026-11-25 | blik's loss on the NAS placed: the shown file's whole read before its decode (T-371) | (this) | - |
 | 0412 | 2026-11-25 | H-168's notes: the reorder mode keeps the pointer from every tile's mpv, the close is an X (T-384, T-385) | (this) | D-368 |
 | 0411 | 2026-11-25 | auditer's review fixed: grids, previews, SVGs, redirects, the login, the body, the fuzz file, lone features (T-373 .. T-379, T-383) | (this) | D-365, D-366, D-367 |

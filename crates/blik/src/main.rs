@@ -2914,11 +2914,13 @@ impl App {
                 .map(|d| d.as_millis())
                 .unwrap_or(0);
             let (decode_ms, read_ms, scale_ms, upload_ms) = stamps.unwrap_or((0.0, 0.0, 0.0, 0.0));
-            // T-371: read_ms is the part of decode_ms spent reading the file
+            // T-371: read_ms is the part of decode_ms spent reading the file; with the early read
+            // taken (T-386) it is the wait left for that read
             println!(
                 "blik: first-paint unix_ms={unix_ms} mono_ms={} decode_ms={decode_ms:.1} \
-                 read_ms={read_ms:.1} scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
-                self.started.elapsed().as_millis()
+                 read_ms={read_ms:.1} scale_ms={scale_ms:.1} upload_ms={upload_ms:.1} preread={}",
+                self.started.elapsed().as_millis(),
+                blik_core::source::preread_state().name()
             );
         }
         // D-176: a bench build holds this frame X ms after its stamp, before it is presented.
@@ -10634,6 +10636,23 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    // T-386 (D-370, DESIGN 42): the shown picture's bytes read on a thread from here, so a network
+    // mount's read overlaps the config, the folder scan and the window; the first decode takes them.
+    // Only a plain viewer start on one picture file (a usage error below exits with the thread).
+    if paths.len() == 1
+        && !(init
+            || selftest
+            || selftest_cull
+            || selftest_thumbs
+            || selftest_collage
+            || selftest_decode)
+        && !(start_grid || compare_pairs || tiles.is_some() || tile_into.is_some())
+        && clip_screens_file.is_none()
+        && !paths[0].to_str().is_some_and(blik_core::source::is_url)
+        && blik_core::scan::is_image(&paths[0])
+    {
+        blik_core::source::preread(&paths[0]);
+    }
     if tile_sound.is_some() && !cfg!(feature = "video") {
         usage_error("--tile-sound: videos not compiled in (cargo feature `video`)");
     }

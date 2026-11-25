@@ -5,11 +5,16 @@ stopped by its pid; fresh scratch XDG dirs each time. Prints per place the media
 and read_ms (the read inside it), when the decode started after main(), and whether a read-ahead
 decode landed before the first paint. Aggregate numbers only; for CC0 sets.
 
-  python -I scripts/nas-open-stamps.py BLIK ROUNDS [LOCAL_DIR NAS_DIR FIRST]
+  python -I scripts/nas-open-stamps.py BLIK[,BLIK2...] ROUNDS [LOCAL_DIR NAS_DIR FIRST]
+
+Several binaries (T-386, journal 0414): each round opens every place with every binary, the
+binaries' order turned each round, and prints each binary's medians, the first-paint line's
+`preread=` words, and the later binaries' medians against the first's.
 
 Defaults: bench/scratch/img-public-camera, the NAS copy B-87 used, cc0-camera-01.jpg. The box's
 load moves the decode's CPU time, not the read; run scripts/rig-preflight.py first.
 """
+import re
 import statistics
 import sys
 import time
@@ -57,7 +62,8 @@ def one(blik, env, folder):
         fp = fields(next((x for x in p.out if x.startswith("blik: first-paint ")), ""))
         landed = [fields(x) for x in p.out if x.startswith("blik: landed ")]
         before = sum(1 for d in landed if d.get("center") == 0 and d.get("unix_ms", 1e18) < fp.get("unix_ms", 0))
-        return painted and ahead, fp, before
+        word = re.search(r" preread=(\w+)", next((x for x in p.out if x.startswith("blik: first-paint ")), ""))
+        return painted and ahead, fp, before, word.group(1) if word else "none"
     finally:
         p.stop()
 
@@ -67,7 +73,7 @@ def main():
     if len(sys.argv) not in (3, 6):
         print(__doc__, file=sys.stderr)
         return 2
-    blik, rounds = Path(sys.argv[1]).resolve(), int(sys.argv[2])
+    bliks, rounds = [Path(x).resolve() for x in sys.argv[1].split(",")], int(sys.argv[2])
     if len(sys.argv) == 6:
         PLACES["local"], PLACES["nas"], FIRST = Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5]
     for place, folder in PLACES.items():
@@ -80,25 +86,33 @@ def main():
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("blik-t371", SCRATCH)
     rig.up(gui=True)
-    res = {k: {"decode": [], "read": [], "start": [], "mono": [], "ahead_before": 0, "fails": 0} for k in PLACES}
+    res = {(b, k): {"decode": [], "read": [], "start": [], "mono": [], "ahead_before": 0, "fails": 0,
+                    "preread": {}} for b in range(len(bliks)) for k in PLACES}
     try:
-        for _ in range(rounds):
+        for n in range(rounds):
+            order = list(range(len(bliks)))
+            if n % 2:
+                order.reverse()
             for place, folder in PLACES.items():
-                env = rig.env_for("blik-t371", fresh=True)
-                ok, fp, before = one(blik, env, folder)
-                r = res[place]
-                if not ok or "read_ms" not in fp:
-                    r["fails"] += 1
-                    continue
-                r["decode"].append(fp["decode_ms"])
-                r["read"].append(fp["read_ms"])
-                r["mono"].append(fp["mono_ms"])
-                r["start"].append(fp["mono_ms"] - fp["decode_ms"] - fp["scale_ms"] - fp["upload_ms"])
-                r["ahead_before"] += before
+                for b in order:
+                    env = rig.env_for("blik-t371", fresh=True)
+                    ok, fp, before, word = one(bliks[b], env, folder)
+                    r = res[(b, place)]
+                    r["preread"][word] = r["preread"].get(word, 0) + 1
+                    if not ok or "read_ms" not in fp:
+                        r["fails"] += 1
+                        continue
+                    r["decode"].append(fp["decode_ms"])
+                    r["read"].append(fp["read_ms"])
+                    r["mono"].append(fp["mono_ms"])
+                    r["start"].append(fp["mono_ms"] - fp["decode_ms"] - fp["scale_ms"] - fp["upload_ms"])
+                    r["ahead_before"] += before
     finally:
         rig.down()
     print(f"load at the end: {Path('/proc/loadavg').read_text().split()[:3]}")
-    for place, r in res.items():
+    for (b, place), r in res.items():
+        print(f"== binary {b + 1} ({bliks[b].relative_to(REPO) if bliks[b].is_relative_to(REPO) else bliks[b].name}), "
+              f"{place}: preread {r['preread']}")
         if not r["decode"]:
             print(f"{place}: no stamps ({r['fails']} launches failed)")
             continue
@@ -109,6 +123,13 @@ def main():
               f"the first paint: {r['ahead_before']}; failed launches {r['fails']}")
         print(f"       first paint at {statistics.median(r['mono']):.0f} ms after main(), the decode (its read first) "
               f"started at {statistics.median(r['start']):.0f} ms (median)")
+    for b in range(1, len(bliks)):
+        for place in PLACES:
+            base, r = res[(0, place)], res[(b, place)]
+            if base["read"] and r["read"]:
+                print(f"binary {b + 1} against binary 1, {place}: read_ms median "
+                      f"{statistics.median(r['read']) - statistics.median(base['read']):+.1f} ms, first paint "
+                      f"{statistics.median(r['mono']) - statistics.median(base['mono']):+.1f} ms")
     return 0
 
 

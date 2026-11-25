@@ -235,9 +235,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
   where it is. A folder on sshfs or another FUSE mount, NFS or SMB is not watched, and the
   status line says so when it opens; `[files] watch = false` turns the watch off.
 - A picture on a network mount (sshfs, NFS, SMB) opens after its whole file is read: blik
-  reads the shown file, then decodes it, so the open waits for the network (a 7.5 MB photo
-  46 ms over sshfs here, 1.7 ms from the local disk; B-89). The next picture is read ahead as
-  usual. The grid's first screen waits for its cells' files like any viewer's there (B-87).
+  reads the shown file, then decodes it (a 7.5 MB photo 35-49 ms over sshfs here, 1.7 ms from
+  the local disk; B-89). The read starts with blik itself (`blik PHOTO`), so its first part
+  overlaps blik's own start: the open came 22 ms sooner over sshfs (B-90); the rest still
+  waits for the network. The next picture is read ahead as usual. The grid's first screen
+  waits for its cells' files like any viewer's there (B-87).
 - Keys (`?` or F1 lists every key of the current mode; `:` or ctrl+p opens the command
   palette, every command by name: type words of it (`so sh`, `rot`), Up / Down and Enter run
   one, a number goes to that picture, a piece of a file's name (any case) lists the files
