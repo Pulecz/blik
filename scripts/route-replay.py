@@ -1132,6 +1132,72 @@ def h168_clips(run, kind, n):
         subprocess.run(["ffmpeg", "-v", "error", *src], stdin=subprocess.DEVNULL, check=True)
 
 
+SVG_INSIDE = {"frame-png.svg": ((224, 128, 32), "PNG", "image/png"),
+              "frame-jpeg.svg": ((32, 80, 208), "JPEG", "image/jpeg")}
+
+
+def h168_svg_files(run):
+    """h168-svg.sh's two SVGs, 800 x 500: a grey frame with an orange PNG / a blue JPEG of 640 x 360
+    inside (PIL in ffmpeg's place, the same colours and the same SVG text)"""
+    import base64  # noqa: PLC0415
+    import io  # noqa: PLC0415
+
+    from PIL import Image  # noqa: PLC0415
+    for name, (rgb, fmt, mime) in SVG_INSIDE.items():
+        buf = io.BytesIO()
+        Image.new("RGB", (640, 360), rgb).save(buf, fmt)
+        data = base64.b64encode(buf.getvalue()).decode()
+        (run / name).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            'width="800" height="500"><rect width="800" height="500" fill="#808080"/>'
+            f'<image x="80" y="70" width="640" height="360" xlink:href="data:{mime};base64,{data}"/></svg>\n')
+    (run / "svg.toml").write_text(MINIMAL)
+
+
+def h168_svg_seen(r, name):
+    """the window shows `name`: its picture's colour at the drawn centre, the grey frame 20 of 800 px in
+    from the left edge (both read on screen, so the embedded picture was drawn, not only the SVG)"""
+    rgb = SVG_INSIDE[name][0]
+
+    def both():
+        got = r.drawn()
+        if not got:
+            return False
+        cx, cy, hw, _hh, _q = (int(v) for v in got)
+        scr = Screen(r.drv)
+        scr.grab()
+        inside = scr.at(scr.x + cx, scr.y + cy)
+        frame = scr.at(scr.x + cx - hw + max(2, hw * 2 * 20 // 800), scr.y + cy)
+        return ct.near(inside, rgb) and ct.near(frame, (128, 128, 128)) and (inside, frame)
+    return wait_for(both, 5)
+
+
+def route_h168_svg(rig, kb, env, keys, tag):
+    """h168-svg.sh's start, `blik --verbose --config svg.toml frame-png.svg frame-jpeg.svg` from its run
+    folder; each key in `keys` (Right / Left) and the picture inside the SVG then on screen"""
+    run = SCRATCH / "rig" / "h168" / f"svg-{tag[0]}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    run.mkdir(parents=True)
+    h168_svg_files(run)
+    r = Script(rig, kb, env, run, "--config", "svg.toml", "frame-png.svg", "frame-jpeg.svg")
+    try:
+        r.settle()
+        seen = h168_svg_seen(r, "frame-png.svg")
+        check(f"H168 svg {tag} 1. the orange PNG inside the grey frame ({seen})", bool(seen), r.b.out[-3:])
+        for k in keys:
+            name, pos = ("frame-jpeg.svg", 2) if k == "Right" else ("frame-png.svg", 1)
+            shown = r.said(k, rf"^blik: showing .*{re.escape(name)} \({pos}/2\)", 10)
+            r.settle()
+            seen = h168_svg_seen(r, name) if shown else None
+            check(f"H168 svg {tag} {k}: {name} shown, its picture inside the frame ({seen})", bool(seen),
+                  r.b.out[-3:])
+        refused = [ln for ln in r.b.out if "cannot open" in ln or ln.startswith("blik: alert")]
+        check(f"H168 svg {tag}: no picture refused ({len(refused)})", not refused, refused[-2:])
+    finally:
+        check(f"H168 svg {tag}: q quits", bool(r.quit()), r.b.err[-3:])
+
+
 def route_h168_bar(rig, kb, ptr, env, order, tag):
     """h168-bar.sh: three view tiles with tones; each bar button in `order` and its outcome line (T-364)."""
     run = SCRATCH / "rig" / "h168" / f"bar-{tag[0]}"  # short: a socket path has 108 bytes
@@ -1289,8 +1355,8 @@ def main():
             route_h167_satty(rig, kb, env)
             route_h167_fill(rig, kb, env)
         # each h168 script's route, then a minimal one: each feature once, in another order;
-        # H168=bar,reorder,buttons picks the scripts (all by default)
-        h168 = os.environ.get("H168", "bar,reorder,buttons").split(",")
+        # H168=bar,reorder,buttons,svg picks the scripts (all by default)
+        h168 = os.environ.get("H168", "bar,reorder,buttons,svg").split(",")
         if os.environ.get("ROUTES", "all") not in ("all", "h168"):
             h168 = []
         if "bar" in h168:
@@ -1307,6 +1373,9 @@ def main():
                                                    (1, "maximize"), (1, "maximize"), "still", (1, "close")], "script")
             route_h168_buttons(rig, kb, ptr, env, [(1, "maximize"), (1, "maximize"), (1, "next"), "still",
                                                    (0, "pause"), (1, "close")], "minimal")
+        if "svg" in h168:
+            route_h168_svg(rig, kb, env, ["Right"], "script")
+            route_h168_svg(rig, kb, env, ["Right", "Left"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

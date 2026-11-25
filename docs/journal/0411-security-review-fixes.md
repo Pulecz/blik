@@ -93,6 +93,9 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
 - `cargo test -p blik-core --features heif --lib heif_tiles source:: jpeg_thumb:: decode::tests`.
 - `just clippy-features`: 13 features, `ok`.
 - `python -I scripts/url-peak.py OLD_BLIK NEW_BLIK` (B-88): VmHWM per run and the medians.
+- `ROUTES=h168 H168=svg BLIK=PKG/usr/bin/blik python -I scripts/route-replay.py`: h168-svg.sh's start
+  replayed, the embedded picture's colour at the drawn centre and the grey frame beside it read
+  on screen, by the script's route (Right) and a minimal one (Right, Left).
 
 ## Results
 - Guards watched failing: T-373 (exact grid, tiles in flight), T-374 (the key at the other
