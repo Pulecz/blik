@@ -1738,14 +1738,19 @@ missing here.
 | D-365 | 2026-11-25 | An SVG's embedded raster picture (`data:` PNG / JPEG / GIF / WebP) is decoded by blik, under the decode ceiling by its header size and the image crate's limits, and handed to resvg as a PNG blik wrote (`ImageKind::PNG`); a nested SVG goes to usvg as before; a picture blik cannot decode draws nothing in its place (T-377, amends D-320). Why: resvg 0.44 decodes with its own older parsers (zune-jpeg 0.4.21, png 0.17.16, gif 0.13.3, image-webp 0.1.3) while blik checked the size with the image crate's newer ones, so the size checked need not be the size decoded (T-299's class, auditer's review 2026-11-24); a PNG blik wrote has one reading. Against: each embedded picture is decoded twice (blik, then resvg's png 0.17 on blik's PNG) and encoded once, more CPU and a second buffer at the picture's size while an SVG draws; an animated GIF or WebP inside an SVG shows its first frame (resvg drew only that already). Not taken: refusing the formats whose parsers differ (every raster format resvg takes differs, so no embedded picture would draw). The owner's pick, 2026-11-25 ("blik decodes, hands a PNG"). | 34 | T-377, journal 0411 |
 | D-366 | 2026-11-25 | Each blik feature alone is linted: `just clippy-features` (scripts/clippy-features.sh) runs `cargo clippy -p blik --all-targets --no-default-features --features F -- -D warnings` for every feature in crates/blik/Cargo.toml [features], timed, in every release beside `just deny` and `just unsafe-check` (T-383; replaces its done-when's `just test-features` in the release). Measured 2026-11-25: 13 features in 38 s warm, about a minute cold. Past 5 minutes the owner's rule applies: it runs only for a release whose diff since the last tag changes a feature gate (a `cfg(... feature`, `cfg!(... feature` or `cfg_attr(... feature` line) or a [features] table. Why: the `video` build without `ipc` failed to compile from T-332 (a669807) to T-383 and `ipc` alone warned, while `just clippy` builds only the package's set and the minimal one. Against: lints, not tests, per feature (`just test-features` stays for a feature's own tests, by hand), so a feature alone that compiles clean but behaves wrong is not caught; and a feature pair (two of the 13 together, not the package's set) is never built. The owner's picks, 2026-11-25 ("Fix + clippy each feature", and "Only when cfg lines change" for a run over 5 min). | CLAUDE.md Release / Tests | T-383, journal 0411 |
 | D-367 | 2026-11-25 | 0.6.124 is never tagged or installed on its own: its owner test (H-168's three tile scripts) runs on 0.6.125 with that version's own script, and v0.6.125 is tagged once all of them pass (as D-341 R13 for 0.6.114 .. 0.6.119). Why: the owner runs the H item later and asked for one install. Against: no tagged 0.6.124 to go back to; a fault the tile scripts find is fixed in 0.6.125-2 or 0.6.126, not 0.6.124-2. The owner's pick, 2026-11-25 ("Test all in 0.6.125"). | - | H-168, journal 0411 |
+| D-375 | 2026-11-25 | Close every tile (DESIGN 40.2): a bar button (x-square) and NEW `tiles_close_all` on alt+q; NEW `[video] tiles_close_all_confirm = true` asks on the status plate first (alt+q or a second click closes, any other key keeps), false closes at once; every tile closes as q does, the last as q on the last tile. Against: one click (or two) loses the whole set with no undo; the compositor's window close already does it. | T-388, T-368, D-358 | a media library organizer round 0369 (its 12); the owner, 2026-11-25: "close every tile with confirmation, setting can disable the confirmation" |
+| D-374 | 2026-11-25 | The more menu (DESIGN 40.9): a tile row or the bar keeps blik's buttons first and the controller's after them in add order, no rank; what does not fit goes behind a more button (dots-three), a list of icon and label per button, a click runs it. Amends D-360's and D-358's drop rule. Against: a popup over a video, two clicks for a hidden button; a media library organizer's own keeping order (marker, rating, blik's seek) is not taken. | T-390, T-368, D-360, D-358 | the owner, 2026-11-25: "blik buttons first, a media library organizer keys don't have priority, so some kind of drop down menu if the buttons won't fit" |
+| D-373 | 2026-11-25 | `button_add` (DESIGN 40.5): PLACE `tile-video` / `tile-picture`, a tile button shown only while the tile shows that kind; at most 12 per place and list (was 8). Amends D-361. Against: an older blik refuses the new place (a media library organizer gates on the version); a view tile's mixed list changes its row as it moves; 20 buttons do not fit a 640 px tile (the more menu holds the rest). | T-389, T-368, D-361 | a media library organizer round 0369 (marker and watch later on video tiles; 9 tile buttons with similar); the owner's picks, 2026-11-25 |
+| D-372 | 2026-11-25 | Three more tile buttons (DESIGN 40.4): back / forward on a video tile send the core's `LEFT` / `RIGHT` (mpv's 5 s or the user's input.conf binding, so button and key agree), and the big place (alt+b, D-275) on a tile beside another. Amends D-360. Against: a media library organizer asked 10 s, mpv's arrows are 5 s; uosc's timeline already seeks by click; in grid the big place is only the top-left cell. | T-387, T-368, D-360, D-275 | a media library organizer round 0369 (its 7, 8); the owner's picks, 2026-11-25 |
+| D-371 | 2026-11-25 | The tiles bar hides (DESIGN 40.2): NEW `[video] tiles_bar_hide_secs`, default 3; above 0 the bar is drawn over the tiles' edge while shown (the open, the pointer within its 36 px of the edge or over it, its menu or the close question open) and hidden that many seconds after the pointer leaves; the tiles never reshape for it; 0 = the strip of its own, always shown. Supersedes D-358's "always shown". Against: a hidden bar is found only by moving the pointer to the edge; a bottom bar covers the bottom row's uosc timeline while shown. | T-391, D-358 | the owner, 2026-11-25: "the buttons on bottom should hide after 3 or 5s, hover near bottom shows them again"; the modal: the tiles bar, over the tiles, 3 s with a setting |
 | D-370 | 2026-11-25 | The shown file read from `main()` (DESIGN 42): for a viewer start on one picture file, a thread reads its bytes right after the arguments are read; the first decode's read of that file takes them (waiting for the thread if it still reads), and the first read of any other file drops them; no new dependency, no network call. Against: a second path for the first decode's bytes; a file changed between the early read and the decode shows as read, as one changed just after a read (the folder watch reloads it, T-326); a start whose first decode is another file reads the shown one twice. | T-386, T-371, B-89 | the owner, 2026-11-25: "T-386 yes built it and verify the 46-49ms read improvement" |
 | D-369 | 2026-11-25 | One progress bar (DESIGN 41, option A): a fill from the left in uosc's colours on pictures and videos. blik's libmpv cores add `uosc-timeline_style=bar` to the `script-opts` blik sets before the config, unless the cores' mpv folder's `script-opts/uosc.conf` names `timeline_style` (an mpv.conf `script-opts-append` sets its own after blik's); a picture's slideshow bar draws a black 90 % track across the width, one pixel taller than `slideshow_progress_px`, under a white fill (`slideshow_progress_color` still recolours the fill). Against: uosc's hover timeline fills too; the accent leaves the picture bar; blik reads one more of the user's files. | T-370, D-138, D-191, D-180, D-254 | the owner, 2026-11-25: "T-370 a" |
 | D-368 | 2026-11-25 | A tile's close button (DESIGN 40.4) draws Phosphor's X (`x`, U+E4F6); the trash can stays only on blik's delete of a file (the toolbar's Delete, D-144), so no button that closes a view or a tile looks like a delete. Amends D-360's close, whose 0.6.124 build drew the trash can. Against: an X is also a window's own close, so a filled tile's X in the top-right corner may be read as closing the window. | - | T-385, D-360, D-144; the owner, 2026-11-25: "why is the last button trash icon, why not just 'x'? trash seems like the file itself will be deleted" |
 | D-362 | 2026-11-24 | A saved tile set is the controller's (DESIGN 40.6): the window's socket gains `blik-tiles-order` (the tiles' socket paths in place order; get / set / observe), beside `blik-tiles-layout`; each tile's file and time stay mpv's properties on its own socket; blik saves no set. Against: a controller needs several reads to save one set. | T-367, D-229, D-135 | the owner, 2026-11-24: "Lists, order, layout, position" |
-| D-361 | 2026-11-24 | The controller's buttons (DESIGN 40.5): `["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]` / `button_remove` on the window's socket (every tile, or the bar) or a tile's (that tile); a click sends mpv's `client-message` event with MESSAGE's words on the window's or that tile's socket, as a `script-message` binding does; ICON a Phosphor code point checked against the carried font; at most 8 per place. Against: a protocol blik must keep for a media library organizer (D-307's `blik-*` side), and buttons outlive a controller that disconnects. | T-367, D-307, D-322 | the owner, 2026-11-24: "a media library organizer adds its own buttons" |
+| D-361 | 2026-11-24 | The controller's buttons (DESIGN 40.5): `["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]` / `button_remove` on the window's socket (every tile, or the bar) or a tile's (that tile); a click sends mpv's `client-message` event with MESSAGE's words on the window's or that tile's socket, as a `script-message` binding does; ICON a Phosphor code point checked against the carried font; at most 8 per place (12 and PLACE tile-video / tile-picture from D-373). Against: a protocol blik must keep for a media library organizer (D-307's `blik-*` side), and buttons outlive a controller that disconnects. | T-367, D-307, D-322 | the owner, 2026-11-24: "a media library organizer adds its own buttons" |
 | D-360 | 2026-11-24 | The tile buttons (DESIGN 40.4): one row top-right inside each tile, shown while the pointer moves over it, hidden 2 s after it stops; grid, previous, pause / play (a picture's slideshow), next, info, sound, maximize, close, and the controller's; on a video with uosc the row ends left of uosc's volume column; pictures and videos alike, so a video shows uosc's and blik's controls until T-369. Against: two sets of controls on a video, and the row covers a strip of the picture while shown. | T-366, T-369, D-276 | the owner, 2026-11-24: "2 UIs for video, 1 ui for pictures" |
 | D-359 | 2026-11-24 | The reorder mode (DESIGN 40.3): alt+o or the bar's button; each tile shows its place large; clicks give places 1, 2, 3 ...; the last tile takes the last place by itself and the order applies; a right click undoes the last pick, Esc cancels; videos play on. Against: one wrong click in a long row needs right clicks back, and the mode is one more state to know. | T-365, D-275 | the owner, 2026-11-24: "Click in the new order" |
-| D-358 | 2026-11-24 | The tiles window's bar (DESIGN 40.2): a strip of its own, `[video] tiles_bar = bottom|top|left|right|off` (bottom by default), always shown; grid / centre / best (the current lit), reorder, pause / play all, sound all / focused, grow / shrink on the focused tile (its outline held while the pointer is on the bar), fullscreen, then the controller's. Against: 36 px of the window taken from the tiles at all times, a fill included. | T-364, D-229, D-276 | the owner, 2026-11-24: "Own strip, bottom" |
+| D-358 | 2026-11-24 | The tiles window's bar (DESIGN 40.2): a strip of its own, `[video] tiles_bar = bottom|top|left|right|off` (bottom by default), always shown (superseded 2026-11-25 by D-371: hidden after `tiles_bar_hide_secs`); grid / centre / best (the current lit), reorder, pause / play all, sound all / focused, grow / shrink on the focused tile (its outline held while the pointer is on the bar), fullscreen, then the controller's. Against: 36 px of the window taken from the tiles at all times, a fill included. | T-364, D-229, D-276 | the owner, 2026-11-24: "Own strip, bottom" |
 | D-357 | 2026-11-24 | T-067 part 4 (open, next and grid from the NAS): bench.py's `--nas DIR` writes the set's disposable copies under DIR on the NAS (/mnt/nas, sshfs; a sentinel and the scratch's delete guard, so the bench deletes only what it made there); the XDG dirs stay local. A file-cold run drops only this PC's page cache; the NAS's own cache stays warm (a stated limit). Against: the bench writes on the owner's NAS, outside the repo. | T-067, D-298 | the owner, 2026-11-24: "T-067 part 4 can run, right?" |
 | D-356 | 2026-11-24 | `copy = "png"` gives the edit back in the original's format (T-362): at the editor's exit after a save blik writes `<stem> (edit).<original's extension>` (JPEG at `[edit] jpeg_fallback_quality`, WebP / AVIF at `[batch]`'s quality, the PNG's EXIF and ICC carried, D-019 naming), shows it and deletes the PNG outright, no trash; without a save the PNG is deleted; a PNG original needs nothing; a format blik cannot write (HEIC, JPEG XL, ...) keeps the PNG with an alert; blik quitting first leaves the PNG. No new setting. Against: the lossless PNG of the edit is gone (the original stays, so blik can make the PNG again); thin lines and text get JPEG's softening. Refines D-354. | T-362, D-354, D-089 | the owner, 2026-11-24: "don't trash the png, just delete it straight away ... keep it simple dude" |
 | D-355 | 2026-11-24 | The grid's shift+click takes shift as held at the button's press, or at its release as before (T-360): egui reports a click at the release, and a shift let go with the button (the bench kit's keyboard and pointer are two Wayland clients, so sway may order shift-up first) read as a plain click, 2 FAILs in about 10 chrome runs on testpc. `--verbose` names both (`blik: grid click shift at press X at release Y`). Against: none found; a press, then shift, then the release still makes a range. | T-360, journal 0400 | chrome-test on testpc: 2 FAILs in about 10 runs with the kit's shift held |
@@ -4194,7 +4199,7 @@ scan finds every key the template writes); a refused file falling back to the bu
 defaults with a warning (rule 32: the start stops); refusing an unknown chord or command
 (they are values, the user's own words, and the keymap names them in a warning).
 
-## 40. The tiles by mouse (T-364 .. T-367; D-358 .. D-363) - DESIGNED 2026-11-24
+## 40. The tiles by mouse (T-364 .. T-367, T-387 .. T-391; D-358 .. D-363, D-368, D-371 .. D-375) - DESIGNED 2026-11-24
 Searches: DESIGN 1's 2026-11-24 line, SURVEY "The tiles by mouse".
 
 40.1 The ask. The owner, 2026-11-24: "viewing 2 or more tiles at once requires user to pause
@@ -4208,9 +4213,17 @@ adds, and the window's state readable for a saved set. Every button has a key (h
 (house-style.md section 3, AccessKit through egui).
 
 40.2 The window bar (T-364, D-358).
-- **Where:** a strip of its own, never over a tile: the tiles' area is the window less the strip.
-  `[video] tiles_bar = "bottom"` (default) | `"top"` | `"left"` | `"right"` | `"off"`. Always
-  shown while the tiles window is open, a fill included (a fill covers the tiles' area).
+- **Where:** `[video] tiles_bar = "bottom"` (default) | `"top"` | `"left"` | `"right"` | `"off"`.
+  Superseded 2026-11-25 (D-371, T-391): "a strip of its own, never over a tile ... always shown".
+  NEW `[video] tiles_bar_hide_secs`, default 3: the tiles take the whole window and the bar is
+  drawn over their edge while it shows; it shows at the window's open, while the pointer is within
+  its 36 px of the window's edge or over it, and while its more menu (40.9) or the close-all
+  question (40.2's close every tile) is open; it hides that many seconds after the pointer leaves
+  (a scheduled repaint, never a frame loop). The tiles never reshape for it. Pointer events over
+  the shown bar reach no tile. At 0 the bar is today's strip of its own, always shown, the tiles'
+  area the window less the strip. A fill keeps the bar's behaviour. Limit (the owner accepted it):
+  a bottom bar covers the bottom row's uosc timeline while it shows; `tiles_bar = "top"` or 0
+  avoids it.
 - **Size:** 36 px across (its icon buttons 28 px, the chrome's icon size); a left / right strip
   is 36 px wide with the buttons in a column.
 - **Buttons, in order** (Phosphor icons, D-322; each with a tooltip of its words and its key):
@@ -4222,12 +4235,18 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   | sound all / focused | toggles `tile_sound` for the session | alt+a (NEW `tiles_sound`) |
   | grow / shrink | the focused tile larger beside a column of the others, or back | alt+] / alt+[ |
   | fullscreen | the window's fullscreen | mpv's f on a tile (T-341) |
+  | close every tile | asks first (below), then closes every tile as q does | alt+q (NEW `tiles_close_all`) |
   Then a gap and the controller's bar buttons (40.5), at the strip's far end.
+- **Close every tile** (T-388, D-375): Phosphor's x-square (U+E4FA). With NEW `[video]
+  tiles_close_all_confirm = true` (default) the status plate asks "close all N tiles? alt+q or a
+  click again closes them; any other key keeps them" and the bar stays shown; false closes at
+  once. The last close does what q on the last tile does: `--tiles` quits, a window opened by
+  shift+w goes back to the viewer.
 - **The focused tile:** grow and shrink act on it; while the pointer is over the bar its outline
   stays shown (the `tile_outline_secs` timer is held), so the button says which tile it moves.
   Moving the pointer onto the bar changes no focus.
-- **Limit:** a window too narrow for every button draws those that fit, blik's first; an
-  overflow menu is T-368's. A window under 72 px across the bar's edge shows no bar.
+- **Limit:** a window too narrow for every button draws those that fit, blik's first, the rest
+  in the more menu (40.9, D-374). A window under 72 px across the bar's edge shows no bar.
 - **Clip screens** (`--clip-screens`, T-216) show no bar: they keep their own transport, and pause
   all or a layout change would bypass the clip barrier (D-296). Built 2026-11-24 (journal 0407).
 
@@ -4263,26 +4282,34 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   | (the controller's tile buttons, 40.5) | | | |
   | grid | the tile's list as a grid | the same | F8 (view tiles; a plain tile has no grid) |
   | previous | the previous picture | its list's previous | the tile's own key |
+  | back (rewind, D-372) | - | the core's `LEFT` (mpv's 5 s, or the user's input.conf) | Left |
   | pause / play | starts or stops the slideshow; its progress bar shows it runs | pauses / plays | space (video), the slideshow key (picture) |
+  | forward (fast-forward, D-372) | - | the core's `RIGHT` | Right |
   | next | the next picture | its list's next | the tile's own key |
   | info | blik's info panel (T-231) | the same | i |
   | sound | under `tile_sound = "focused"`: the sound moves to this tile; under "all": this tile muted / back | the same | m on a video |
+  | big (number-square-one, D-372; beside another tile) | the big place: best's first cell, centre's middle, grid's first (D-275) | the same | alt+b |
   | maximize | fills the window with the tile, and back (the fill, D-276) | the same | alt+enter |
   | close (an X, D-368; never the trash can, which is a file's delete) | closes the tile | the same | q |
-  A click on a button focuses the tile and reaches no mpv. A row too wide for its tile drops
-  buttons from the left: the controller's first, then grid, info, previous / next; maximize and
-  close stay.
+  A click on a button focuses the tile and reaches no mpv. A row too wide for its tile keeps
+  blik's buttons first, then the controller's in the order they were added, with no rank; what
+  does not fit goes into the more menu (40.9, D-374): the controller's first, then grid, info,
+  previous / next, back / forward, sound, pause; maximize, close and the more button stay.
+  Superseded 2026-11-25: "drops buttons from the left" (the dropped ones had no mouse way).
 
 40.5 The controller's buttons (T-367, D-361).
 - **Add / remove,** on the window's socket (every tile, or the bar) or on one tile's socket (that
   tile only):
   `["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]`, `["blik", "button_remove", ID]`.
-  - PLACE: `"bar"` or `"tile"`;
+  - PLACE: `"bar"` or `"tile"`; NEW `"tile-video"` / `"tile-picture"` (D-373, T-389): a tile
+    button shown only while the tile shows a video / a picture (a view tile's mixed list changes
+    its row as it moves);
   - ICON: a Phosphor code point as `"U+E3D4"`, checked against the carried font; an unknown one
     is an error reply;
   - LABEL: its tooltip and its screen reader label, at most 40 characters;
   - MESSAGE: words, at most 200 bytes.
-  The same ID again replaces the button. At most 8 per place, refused past that. Buttons stay
+  The same ID again replaces the button. At most 12 per place and list (8 until D-373), refused
+  past that. Buttons stay
   until removed or the window closes (a controller that reconnects adds them again).
 - **A click** sends mpv's own event for a `script-message`, `{"event": "client-message", "args":
   [MESSAGE's words]}`: a bar button's on the window's socket, a tile button's on that tile's
@@ -4307,15 +4334,30 @@ To restore, the controller starts the tiles in the saved order and seeks each; b
 saved set itself. Built 2026-11-24 (journal 0410): a set with a path missing, doubled or not a
 tile's is refused, so is any set while a tile has no socket of its own (its `""` names no tile).
 
-40.7 Keys (D-363). alt+o `tiles_reorder`, alt+p `tiles_pause_all`, alt+a `tiles_sound` join
-`[keys.tiles]`; mpv 0.42's input.conf binds none of them (its alt bindings are alt+arrows,
-alt+- / alt++, alt+BS, alt+0 .. 2, alt+v, alt+s, alt+keypad), nor does blik's tiles keymap.
+40.7 Keys (D-363). alt+o `tiles_reorder`, alt+p `tiles_pause_all`, alt+a `tiles_sound` and
+(D-375) alt+q `tiles_close_all` join `[keys.tiles]`; mpv 0.42's input.conf binds none of them
+(its alt bindings are alt+arrows, alt+- / alt++, alt+BS, alt+0 .. 2, alt+v, alt+s, alt+keypad),
+nor does blik's tiles keymap.
 
 40.8 Not taken: GridPlayer's swap by dragging a tile with a modifier held (the owner chose clicks
 in the new order); Madamiru's buttons shown for as long as the pointer is over the tile (the owner
 chose a 2 s hide); the bar over the tiles (the owner chose a strip of its own); the bar hidden
-until the pointer reaches its edge (always shown, so nothing is found by accident); blik saving
+until the pointer reaches its edge (always shown, so nothing is found by accident; superseded
+2026-11-25 by D-371, the owner: "the buttons on bottom should hide after 3 or 5s, hover near
+bottom shows them again"); blik saving
 tile sets itself (the controller holds the lists; D-135).
+
+40.9 The more menu (T-390, D-374). The owner, 2026-11-25: "blik buttons first, a media library organizer keys don't
+have priority, so some kind of drop down menu if the buttons won't fit". A tile row or the bar
+that cannot draw every button ends with a more button (Phosphor dots-three) at its start (a row's
+left end, the bar's far end), shown only when something is hidden. A click opens a list below it
+(above it on a bottom bar): one line per hidden button, its icon and its label; a click on a line
+runs what the button runs (a controller's sends its message, 40.5); Esc or a click outside closes
+the list. The row stays shown while the list is open; pointer events over the list reach no tile.
+`--verbose`: `blik: tile N more NAME,...` when the hidden set changes, `blik: tile N button NAME
+(more)` for a click through the list; the bar's alike. Against: a popup over a video, and two
+clicks for a hidden button; a media library organizer asked for its own order (marker, rating, blik's seek, the rest)
+and gets none.
 
 ## 41. One progress bar for videos and pictures (T-370; D-369) - ruled 2026-11-25, option A
 41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
