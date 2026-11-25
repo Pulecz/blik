@@ -4314,3 +4314,46 @@ in the new order); Madamiru's buttons shown for as long as the pointer is over t
 chose a 2 s hide); the bar over the tiles (the owner chose a strip of its own); the bar hidden
 until the pointer reaches its edge (always shown, so nothing is found by accident); blik saving
 tile sets itself (the controller holds the lists; D-135).
+
+## 41. One progress bar for videos and pictures (T-370; D-369 proposed) - DRAFT 2026-11-25, the owner's ruling
+41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
+it. video has few white pixels on whole line, pictures have progressbar that continiously grow
+to 100%". Read at the code (2026-11-25):
+- **A picture (blik, D-138, D-191):** `App::draw_progress` (crates/blik/src/collage.rs) fills a
+  2 px line along the bottom edge from the left, `[view] slideshow_progress_px = 2`, in the theme's
+  accent (`slideshow_progress_color` unset); only while a slideshow runs; `slideshow_progress =
+  "windowed"` by default. No track: the unfilled part is the picture.
+- **A video (uosc 5.13.0, its defaults in src/uosc/main.lua):** `progress=windowed`,
+  `progress_size=2`, `timeline_style=line`, `progress_line_width=20`: a 2 px black track at 90 %
+  across the whole width, and a 20 px white segment riding along it at the position; nothing is
+  filled. On hover the track grows into the 40 px timeline (`timeline_size=40`), still the line
+  style. blik's cores set `script-opts` before the config (crates/blik/src/video.rs, D-254), and
+  a script-opts key wins over uosc.conf. A core with mpv's OSC and no uosc shows no bar at rest.
+
+41.2 Options (each with its case against; the canvas draws each on a picture and a video tile,
+a private page, private to the owner).
+- **A. A fill on both, in uosc's colours (recommended).** Videos: blik's cores get
+  `uosc-timeline_style=bar` in the `script-opts` blik already sets, so uosc fills from the left;
+  not when the user's own uosc.conf or an mpv.conf `script-opts` names `timeline_style` (theirs
+  wins). Pictures: blik's bar draws uosc's look, a white fill over a 90 % black track across the
+  whole width, 2 px; `slideshow_progress_color` still recolours the fill. Against: uosc's hover
+  timeline becomes a bar too; the accent leaves the picture bar; blik reads one more file of the
+  user's (uosc.conf) to stay out of their way.
+- **B. uosc's line on both.** The picture bar becomes a 20 px white segment at the position over
+  the same track; videos unchanged. Against: a picture's time left reads from a segment's place,
+  not from a fill; it departs from the bar a media library organizer asked for (D-138).
+- **C. blik's own bar on both.** blik turns uosc's resting line off on its cores
+  (`uosc-progress=never`) and draws its 2 px accent fill on videos too, from `time-pos` /
+  `duration`. Against: blik's video departs from mpv's look (D-180's parity); the bar must hide
+  while uosc's hover timeline is up, which blik cannot see; a core with mpv's OSC gets a bar mpv
+  never draws.
+- **D. A fill on both in blik's accent.** As A, and blik tells uosc `color=foreground=<accent>`.
+  Against: uosc's foreground also colours its buttons, sliders and menu selection, so all of uosc
+  turns blue.
+- **E. As now.** Against: the owner asked for one bar.
+
+41.3 Proposed row (D-369, on the owner's pick): option A; the build row then: a picture's bar
+and a video's (uosc's) look the same at rest (one height, a fill from the left, white over a dark
+track) in a picture tile, a video tile, the single view and a slideshow of both; checked by
+pixels at the bottom edge on the headless rig; a user's uosc.conf `timeline_style=line` kept.
+
