@@ -19,7 +19,12 @@ pub fn with_magic<'a>(sig: &[u8], data: &'a [u8]) -> Cow<'a, [u8]> {
 /// With the `plant` feature, a panic behind a 3-byte check: a run must find it (the Rust KB's
 /// cargo-fuzz lesson). Without it, nothing.
 pub fn plant(data: &[u8]) {
-    if cfg!(feature = "plant") && data.len() >= 3 && data[0] == b'P' && data[1] == b'L' && data[2] == b'T' {
+    if cfg!(feature = "plant")
+        && data.len() >= 3
+        && data[0] == b'P'
+        && data[1] == b'L'
+        && data[2] == b'T'
+    {
         panic!("planted crash (T-295's budget check)");
     }
 }
@@ -53,9 +58,13 @@ pub fn no_headers() -> Arc<[(String, String)]> {
 }
 
 /// The input as a book file: libarchive opens a path, so the bytes go to one file per process
-/// in the run's folder (`BLIK_FUZZ_DIR`, else the system's temporary folder), named .cbz.
+/// in the run's own folder, `BLIK_FUZZ_DIR` (scripts/fuzz-run.py sets it), named .cbz. Never the
+/// system's temporary folder (T-379): `std::fs::write` follows a link another local user planted
+/// there under the predictable name.
 pub fn as_book(data: &[u8]) -> Option<std::path::PathBuf> {
-    let dir = std::env::var_os("BLIK_FUZZ_DIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let dir = std::env::var_os("BLIK_FUZZ_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| {
+        panic!("BLIK_FUZZ_DIR is not set: a book target writes its file there (run it through scripts/fuzz-run.py)")
+    });
     let path = dir.join(format!("blik-fuzz-{}.cbz", std::process::id()));
     std::fs::write(&path, data).ok()?;
     Some(path)

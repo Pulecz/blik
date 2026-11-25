@@ -106,4 +106,5 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
   `http`, which then got the same gate as the loopback test beside it.
 
 ## Commits by row
-- T-375 the waiting line's host: this commit
+- T-375 the waiting line's host: bc9c8ba
+- T-379 the fuzz crate's book file: this commit
