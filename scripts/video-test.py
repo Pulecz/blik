@@ -5032,8 +5032,13 @@ def codecswitch_part(rig, kb, ptr):
             ip = Ipc(sock, timeout=10)
             # T-270: the first file's area from the window's own layout line, not the socket (a request on
             # it waits behind the list's files)
-            wait_for(lambda: len(tile_rects(w)[2]) == 1, 5)
-            x0, y0, _, _ = window_rect(drv, w.proc.pid)
+            # the tile's line, then sway's map (the window's first frame may come before sway lists it:
+            # testpc 2026-11-25 "no window for pid" read at once after the line)
+            rect = mapped_rect(drv, w.proc.pid, 10) if wait_for(lambda: len(tile_rects(w)[2]) == 1, 5) else None
+            if rect is None:
+                print(f"NOTE  codecswitch play {k}: no tile line or no mapped window", flush=True)
+                return rows, None, hw, False, 0, [], None, first
+            x0, y0, _, _ = rect
             fx, fy, fw, fh = fitted(tile_rects(w)[2][0], sizes[names[0]], inset=0.1)
             box0 = (int(x0 + fx), int(y0 + fy), max(1, int(fw)), max(1, int(fh)))
             t_load = time.monotonic()
