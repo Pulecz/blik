@@ -94,6 +94,14 @@ says `[log] events = true` (D-380).
   owner's use (a line is about 60 bytes, so 1 MB holds about 17,000 lines).
   **Would break if:** a stall storm writes a line a frame. The cap still holds the disk at 2 MB.
 
+## The owner's run (H-174, 0.6.131)
+The owner installed 0.6.131-1 and ran h174-events.sh (2026-11-26 21:44): one start, Right five times, q.
+The real state folder's events.log held that start's lines: start 1, shown 6, quit 1, no `/` (also by the
+owner's own `grep -c /`, 0). The digest: starts 1 (25 ms to the first picture), shown png 5 (key to screen
+median 1 ms, read-ahead 1.00), the first picture 39 ms, stalls 0, quit 3 ms, panics none. The replay had
+the same route 18 of 18 headless; the suites on the package passed on testpc (tilebuttons after its read
+fix, ece7356).
+
 ## How to verify
 - `cargo test -p blik-core --lib events::` (5 tests).
 - `just ipc-test`: the `events:` checks and `[log] events = false: no line of its own`.

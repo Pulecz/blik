@@ -493,6 +493,13 @@ a media library organizer round 0369's buttons (T-368, D-371 .. D-375, journal 0
 row, close all on alt+q asked first, `tile-video` / `tile-picture` places and 12 per place, a more
 menu, the bar hidden after 3 s = 0.6.128, never tagged: h171 found close all's question fading
 (POSTMORTEM 2026-11-25) = 0.6.129 TAGGED (H-172: the question held 16 s).
+a media library organizer's stars, the bar shrinking the tiles, a kept tile button, trash 5.4 (T-392, T-393, T-395, T-380,
+D-376, D-377, D-379, journal 0417); S32 FAIL, S33 PASS (journals 0418, 0419) = 0.6.130 TAGGED (H-173).
+blik's event log of daily use, on in a 0.x build, its numbers-only digest read by the session (T-399,
+T-400, D-380, D-381, DESIGN 43, journal 0420); a media library organizer round 0374's `button_state` and `--tiles-bar-hidden`
+(T-402, T-403, D-382, D-383, journal 0423); the video suite's costs cut, 267-282 s of 309 on testpc
+(T-397, journal 0421); HDR is `vo=gpu`'s look, `tone-mapping=hable` closest to gpu-next (T-401, B-91,
+journal 0424; T-404 the owner's); S32b FAIL (T-398, journal 0425; T-405 the owner's) = 0.6.131 TAGGED (H-174).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
