@@ -7,7 +7,7 @@ members = ["crates/blik-core", "crates/blik", "crates/blik-jxl-abi", "crates/bli
 # is a throwaway standalone crate with its own workspace.
 
 [workspace.package]
-version = "0.6.130"
+version = "0.6.131"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
