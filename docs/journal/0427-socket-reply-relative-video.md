@@ -3,7 +3,7 @@
 - **Date:** 2026-11-27
 - **Commits:** `d029ce1` (the fix), the `test: one-shot socket clients ...` commit (the checks)
 - **Tier:** 2
-- **Decisions:** D-307 (mpv's protocol on every video path), D-310 (a client's turns)
+- **Decisions:** D-385 (PWD follows the cwd), D-307 (mpv's protocol on every video path), D-310 (a client's turns)
 - **Done when:** T-408: a client that writes its lines and closes its sending side gets every reply,
   both blik's own and libmpv's; an ipc-test check, a video-test check and h176's route read their
   answers that way
@@ -24,6 +24,20 @@ thread forgets the client when it reaches that end. Since the end is reported af
 earlier reply is already queued by then, including a libmpv answer: blik's turn keeping (D-310) already
 holds a client's end behind an answer libmpv has not given yet.
 
+## A relative video under an old PWD (T-407, D-385)
+blik started by a program that sets its working folder but leaves an old `PWD` behind (a launcher, a
+test harness) played nothing from a relative name such as `hlg.mkv`: libmpv turns a relative name into
+a full one with `$PWD`, the shell's idea of the current folder, before the real one. A shell keeps
+`PWD` only while it names the current folder. blik now does the same, first thing at its start, before
+any thread runs: a `PWD` that is the current folder by another name (through a symlink) stays, any
+other is replaced with the real folder.
+
+The row first said blik would hand libmpv full names instead. That would have broken another check:
+blik compares the names libmpv reports back with its own list (T-353, when uosc's own next moves to
+another file), and a relative list would no longer match a full name. Correcting `PWD` once keeps
+every name as given, and the programs blik starts (an editor, the open-with list) see a correct `PWD`
+too.
+
 ## Concepts explained
 - **Closing one side of a socket:** a Unix socket carries data both ways. A client may close only
   its sending side (`shutdown(Write)`); it can still read. The server reads "end of input" but may
@@ -33,6 +47,7 @@ holds a client's end behind an answer libmpv has not given yet.
   client list until the window thread drops it is what keeps the reply's way open.
 
 ## Key files walked
+- `crates/blik/src/main.rs` - `pwd_follows_cwd`: the `PWD` correction, first in `main`.
 - `crates/blik/src/ipc.rs` - `spawn_reader`: reads lines, reports the close, no longer touches the
   client list; `Server::forget`: drops a client's sender; `App::ipc_drain`'s `Incoming::Closed` arm
   calls it.
@@ -48,6 +63,9 @@ only for the pause and the seek, whose replies it ignored. So it passed on the p
 run read nothing. The route now reads the curve exactly as the script does, and FAILs on 0.6.132.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** nothing in blik reads `PWD` before `main`'s first line, and no thread runs yet
+  (setting the environment while another thread reads it is unsafe in glibc). **Would break if:** a
+  static constructor of a linked library starts a thread. **DESIGN bet:** D-385.
 - **Assumed:** the window thread reaches a client's close soon (it runs every frame, hidden or not,
   and a line wakes it). **Would break if:** a socket's lines are never drained, such as a tile's own
   socket whose core never starts: its closed clients then keep a writer thread and a file each
@@ -56,5 +74,6 @@ run read nothing. The route now reads the curve exactly as the script does, and 
 ## How to verify
 - `cargo test --bin blik -- ipc::tests`: `a_client_that_closed_its_sending_side_still_gets_its_reply`.
 - `echo '{"command":["get_property","path"]}' | socat - SOCK` against a running blik prints the reply.
+- `PARTS=loadlist just video-test`: the relative video under an old PWD reads its duration.
 - `just ipc-test`, `PARTS=loadlist just video-test`, `ROUTES=h176` in scripts/route-replay.py: the
   one-shot checks PASS.

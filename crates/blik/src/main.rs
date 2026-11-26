@@ -10665,6 +10665,27 @@ fn key_profile(name: &str) -> KeyProfile {
         .unwrap_or_else(|e: String| usage_error(&format!("--keys: {e}")))
 }
 
+/// T-407, D-385: `PWD` names the real cwd, or it goes. libmpv turns a relative file name into a full one
+/// with `$PWD` before the real cwd (mpv misc/path_utils.c `mp_getcwd`), so a start with a cwd and an
+/// old `PWD` (a launcher, a test harness) played nothing from a relative name. A shell keeps `PWD`
+/// only while it names the cwd (POSIX `cd`); blik does the same: a `PWD` that is the cwd by another
+/// name (a symlink) stays, any other becomes the real cwd. Runs first in `main`, before any thread.
+fn pwd_follows_cwd() {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(cwd) = std::env::current_dir() else {
+        return;
+    };
+    let Some(pwd) = std::env::var_os("PWD") else {
+        return;
+    };
+    let same =
+        |a: &std::fs::Metadata, b: &std::fs::Metadata| a.dev() == b.dev() && a.ino() == b.ino();
+    match (std::fs::metadata(&pwd), std::fs::metadata(&cwd)) {
+        (Ok(p), Ok(c)) if Path::new(&pwd).is_absolute() && same(&p, &c) => {}
+        _ => std::env::set_var("PWD", &cwd),
+    }
+}
+
 /// Pin glibc's mmap threshold at 1 MiB so every decoded frame, fit copy and texture staging copy is its
 /// own mapping that `free` returns to the kernel at once. Left dynamic, glibc raises the threshold to the
 /// size of the last freed mapping (up to 32 MiB), after which the ~11 MB fit copies come from the thread
@@ -10681,6 +10702,7 @@ fn pin_malloc_mmap_threshold() {
 }
 
 fn main() -> eframe::Result<()> {
+    pwd_follows_cwd();
     pin_malloc_mmap_threshold();
     let started = Instant::now();
     let mut init = false;

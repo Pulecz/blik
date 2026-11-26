@@ -721,7 +721,8 @@ def riffle_part(rig, kb):
 
 def loadlist_part(rig):
     """a media library organizer's way in (T-063): blik started empty on a socket, the list by `loadlist` - a /blob-like
-    picture path, a local video, a picture - and `playlist-pos` onto the video plays it."""
+    picture path, a local video, a picture - and `playlist-pos` onto the video plays it; a one-shot socket
+    client reads libmpv's answer (T-408); then a relative video from a start whose PWD is not its cwd (T-407)."""
     mix = make_mix()
     lst = SCRATCH / "a media library organizer.list"
     lst.write_text("".join(f"{mix / n}\n" for n in ("a-photo.jpg", "b-clip.mkv", "c-photo.jpg")))
@@ -748,6 +749,25 @@ def loadlist_part(rig):
         if ipc:
             ipc.close()
         b.stop()
+    # T-407 (D-385): started with a cwd and an old PWD (a launcher, a test harness), a relative video;
+    # libmpv resolved it against PWD, where it is not, until blik corrected PWD at its start
+    rel = SCRATCH / "relpwd"
+    shutil.rmtree(rel, ignore_errors=True)
+    rel.mkdir()
+    os.link(mix / "b-clip.mkv", rel / "rel.mkv")
+    env = {**rig.env_for("blik-video-relpwd", fresh=True), "PWD": str(SCRATCH)}
+    b2 = Proc([str(BLIK), "--verbose", "--config", str(config("relpwd")), "--input-ipc-server=r.sock", "rel.mkv"],
+              env, cwd=rel)
+    ipc2 = None
+    try:
+        ipc2 = Ipc(rel / "r.sock")
+        dur = wait_for(lambda: ipc2.get("duration"), 8)
+        check("a relative video plays from a start whose PWD is not its cwd (its duration reads, T-407)",
+              isinstance(dur, (int, float)) and dur > 0, (dur, b2.out[-3:]))
+    finally:
+        if ipc2:
+            ipc2.close()
+        b2.stop()
 
 
 def grid_part(rig):
@@ -9412,7 +9432,7 @@ def part_pick():
 # T-236: each part's seconds for the split of a parallel run, on the installed 0.6.96's four rigs (T-241,
 # journal 0332); a part missing here counts as 10 s
 PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
-                "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
+                "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 2, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 13, "uosc": 6, "progressbar": 15, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
