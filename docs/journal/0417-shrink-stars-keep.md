@@ -91,6 +91,12 @@ The owner's H-173 is two short scripts, h173-bar.sh and h173-stars.sh. The stars
 a media library organizer's toast and panel itself, through a small panel.py; scripts/route-replay.py holds the same
 text and replays both routes headless (`ROUTES=h173`).
 
+H-173 passed on the 0.6.130 package (2026-11-26, h173.log): the bar went and came back (3 each),
+the video changed its height with the bar (4 heights), the seekbar whole above the bar (y); the
+toast and the panel each had a glyph for every star, and the owner saw stars, not boxes (y).
+The release's suites: dialog 32 / 32, ipc 268 / 268, chrome 118 / 118, video 510 / 510 twice on
+testpc after T-396's check fix (07f7ce9; the first run's 509 / 510 was that check). Tagged v0.6.130.
+
 ## How to verify
 - `cargo test -p blik text_font_has_the_stars`.
 - `just ipc-test`: "A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)".

@@ -22,14 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-173** (2026-11-26, blik 0.6.130: the bar shrinks the tiles, T-393; a media library organizer's stars, T-392) Two short
-  scripts.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.130-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h173-bar.sh` (one video tile: the bar goes,
-     the video grows; the bar comes back, the video shrinks, uosc's seekbar whole above it)
-  3. `cd ~/playground/claude/image_viewer_organizator && sh h173-stars.sh` (one video tile, the script
-     sends a media library organizer's toast and panel: three filled stars, two empty, not boxes)
-  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
