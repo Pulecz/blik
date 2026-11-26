@@ -1738,6 +1738,9 @@ missing here.
 | D-365 | 2026-11-25 | An SVG's embedded raster picture (`data:` PNG / JPEG / GIF / WebP) is decoded by blik, under the decode ceiling by its header size and the image crate's limits, and handed to resvg as a PNG blik wrote (`ImageKind::PNG`); a nested SVG goes to usvg as before; a picture blik cannot decode draws nothing in its place (T-377, amends D-320). Why: resvg 0.44 decodes with its own older parsers (zune-jpeg 0.4.21, png 0.17.16, gif 0.13.3, image-webp 0.1.3) while blik checked the size with the image crate's newer ones, so the size checked need not be the size decoded (T-299's class, auditer's review 2026-11-24); a PNG blik wrote has one reading. Against: each embedded picture is decoded twice (blik, then resvg's png 0.17 on blik's PNG) and encoded once, more CPU and a second buffer at the picture's size while an SVG draws; an animated GIF or WebP inside an SVG shows its first frame (resvg drew only that already). Not taken: refusing the formats whose parsers differ (every raster format resvg takes differs, so no embedded picture would draw). The owner's pick, 2026-11-25 ("blik decodes, hands a PNG"). | 34 | T-377, journal 0411 |
 | D-366 | 2026-11-25 | Each blik feature alone is linted: `just clippy-features` (scripts/clippy-features.sh) runs `cargo clippy -p blik --all-targets --no-default-features --features F -- -D warnings` for every feature in crates/blik/Cargo.toml [features], timed, in every release beside `just deny` and `just unsafe-check` (T-383; replaces its done-when's `just test-features` in the release). Measured 2026-11-25: 13 features in 38 s warm, about a minute cold. Past 5 minutes the owner's rule applies: it runs only for a release whose diff since the last tag changes a feature gate (a `cfg(... feature`, `cfg!(... feature` or `cfg_attr(... feature` line) or a [features] table. Why: the `video` build without `ipc` failed to compile from T-332 (a669807) to T-383 and `ipc` alone warned, while `just clippy` builds only the package's set and the minimal one. Against: lints, not tests, per feature (`just test-features` stays for a feature's own tests, by hand), so a feature alone that compiles clean but behaves wrong is not caught; and a feature pair (two of the 13 together, not the package's set) is never built. The owner's picks, 2026-11-25 ("Fix + clippy each feature", and "Only when cfg lines change" for a run over 5 min). | CLAUDE.md Release / Tests | T-383, journal 0411 |
 | D-367 | 2026-11-25 | 0.6.124 is never tagged or installed on its own: its owner test (H-168's three tile scripts) runs on 0.6.125 with that version's own script, and v0.6.125 is tagged once all of them pass (as D-341 R13 for 0.6.114 .. 0.6.119). Why: the owner runs the H item later and asked for one install. Against: no tagged 0.6.124 to go back to; a fault the tile scripts find is fixed in 0.6.125-2 or 0.6.126, not 0.6.124-2. The owner's pick, 2026-11-25 ("Test all in 0.6.125"). | - | H-168, journal 0411 |
+| D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
+| D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
+| D-376 | 2026-11-26 | The tiles bar shrinks the tiles while it shows (DESIGN 40.2): the window less the bar's strip, on every edge; the whole window when it hides; the 36 px reveal zone and the 3 s hide unchanged. Supersedes D-371's "the tiles never reshape for it". Why: one maximized video tile under a bottom bar kept 4 px of uosc's 40 px seekbar (the owner, 2026-11-26: "simply make the tile smaller"). Against: each show and hide reshapes every tile on that edge (a reshape clears and redraws, T-179); the first reach for a bottom seekbar shows the bar and lifts the seekbar 36 px, and it drops back 3 s after the pointer leaves the bar (option A, the owner's pick over a 4 px zone). | T-393 | the owner |
 | D-375 | 2026-11-25 | Close every tile (DESIGN 40.2): a bar button (x-square) and NEW `tiles_close_all` on alt+q; NEW `[video] tiles_close_all_confirm = true` asks on the status plate first (alt+q or a second click closes, any other key keeps), false closes at once; every tile closes as q does, the last as q on the last tile. Against: one click (or two) loses the whole set with no undo; the compositor's window close already does it. | T-388, T-368, D-358 | a media library organizer round 0369 (its 12); the owner, 2026-11-25: "close every tile with confirmation, setting can disable the confirmation" |
 | D-374 | 2026-11-25 | The more menu (DESIGN 40.9): a tile row or the bar keeps blik's buttons first and the controller's after them in add order, no rank; what does not fit goes behind a more button (dots-three), a list of icon and label per button, a click runs it. Amends D-360's and D-358's drop rule. Against: a popup over a video, two clicks for a hidden button; a media library organizer's own keeping order (marker, rating, blik's seek) is not taken. | T-390, T-368, D-360, D-358 | the owner, 2026-11-25: "blik buttons first, a media library organizer keys don't have priority, so some kind of drop down menu if the buttons won't fit" |
 | D-373 | 2026-11-25 | `button_add` (DESIGN 40.5): PLACE `tile-video` / `tile-picture`, a tile button shown only while the tile shows that kind; at most 12 per place and list (was 8). Amends D-361. Against: an older blik refuses the new place (a media library organizer gates on the version); a view tile's mixed list changes its row as it moves; 20 buttons do not fit a 640 px tile (the more menu holds the rest). | T-389, T-368, D-361 | a media library organizer round 0369 (marker and watch later on video tiles; 9 tile buttons with similar); the owner's picks, 2026-11-25 |
@@ -4199,7 +4202,7 @@ scan finds every key the template writes); a refused file falling back to the bu
 defaults with a warning (rule 32: the start stops); refusing an unknown chord or command
 (they are values, the user's own words, and the keymap names them in a warning).
 
-## 40. The tiles by mouse (T-364 .. T-367, T-387 .. T-391; D-358 .. D-363, D-368, D-371 .. D-375) - DESIGNED 2026-11-24
+## 40. The tiles by mouse (T-364 .. T-367, T-387 .. T-393, T-395; D-358 .. D-363, D-368, D-371 .. D-377) - DESIGNED 2026-11-24
 Searches: DESIGN 1's 2026-11-24 line, SURVEY "The tiles by mouse".
 
 40.1 The ask. The owner, 2026-11-24: "viewing 2 or more tiles at once requires user to pause
@@ -4219,14 +4222,17 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   drawn over their edge while it shows; it shows at the window's open, while the pointer is within
   its 36 px of the window's edge or over it, and while its more menu (40.9) or the close-all
   question (40.2's close every tile) is open; it hides that many seconds after the pointer leaves
-  (a scheduled repaint, never a frame loop). The tiles never reshape for it. Pointer events over
+  (a scheduled repaint, never a frame loop). Superseded 2026-11-26 (D-376, T-393): "The tiles
+  never reshape for it". While the bar shows, the tiles take the window less the bar's strip (the
+  area they have at 0), and the whole window again when it hides: one reshape per show and per
+  hide, on every edge, so no bar covers a tile's uosc seekbar or button row. Pointer events over
   the shown bar reach no tile. At 0 the bar is today's strip of its own, always shown, the tiles'
-  area the window less the strip. A fill keeps the bar's behaviour. Limit (the owner accepted it):
-  a bottom bar covers the bottom row's uosc timeline while it shows; `tiles_bar = "top"` or 0
-  avoids it. The status plate and the socket's text stay above the strip, shown or not, so they
-  never jump with the bar. `--verbose`: `blik: tiles bar shown` / `blik: tiles bar away` as it
-  changes (`away`, since `blik: tiles bar hidden NAME,...` is the more menu's line). Built
-  2026-11-25 (journal 0416).
+  area the window less the strip. A fill keeps the bar's behaviour. Superseded 2026-11-26
+  (D-376): the limit "a bottom bar covers the bottom row's uosc timeline while it shows" (the
+  owner, with one maximized tile: the seekbar's 40 px held 4 px clear). The status plate and the
+  socket's text stay above the strip, shown or not, so they never jump with the bar.
+  `--verbose`: `blik: tiles bar shown` / `blik: tiles bar away` as it changes (`away`, since
+  `blik: tiles bar hidden NAME,...` is the more menu's line). Built 2026-11-25 (journal 0416).
 - **Size:** 36 px across (its icon buttons 28 px, the chrome's icon size); a left / right strip
   is 36 px wide with the buttons in a column.
 - **Buttons, in order** (Phosphor icons, D-322; each with a tooltip of its words and its key):
@@ -4312,7 +4318,13 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   - ICON: a Phosphor code point as `"U+E3D4"`, checked against the carried font; an unknown one
     is an error reply;
   - LABEL: its tooltip and its screen reader label, at most 40 characters;
-  - MESSAGE: words, at most 200 bytes.
+  - MESSAGE: words, at most 200 bytes;
+  - NEW an optional sixth word `keep` (D-377, T-395; a media library organizer T-837): the button stays in its row on
+    any width as maximize and close do, in add order, left of the controller's other buttons;
+    blik's own buttons (the `i` info button too) go to the more list (40.9) before a kept one; a
+    tile too narrow for more, the kept ones, maximize and close puts the kept ones in the list,
+    the last added first. At most 3 kept per list, a 4th refused; a blik before 0.6.130 refuses
+    six words.
   The same ID again replaces the button. At most 12 per place and list (8 until D-373), refused
   past that. Buttons stay
   until removed or the window closes (a controller that reconnects adds them again).
