@@ -1,11 +1,14 @@
 # RESEARCH - libmpv inside blik's window (spike S22, T-104, D-164)
 
 Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and S22's
-RESULTS. Last verified: 2026-11-13 (mpv v0.41.0 and master fe753a7 read from their clones,
+RESULTS. Last verified: 2026-11-26 (B-91: the installed mpv 0.42.0 and blik 0.6.130 measured on HDR,
+section 2; 2026-11-13: mpv v0.41.0 and master fe753a7 read from their clones,
 sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2;
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-26: B-91 (T-401): blik's HDR frame is `vo=gpu`'s (median 1-3 levels) and differs from
+  gpu-next's; `tone-mapping=hable` comes closest (section 2). blik: no line flips.
 - 2026-11-13: T-266 (D-312): write_video's order (`vo_is_ready_for_frame`, `video_pts`,
   `vo_queue_frame`, player/video.c:1223-1275): a redraw can render under the next `time-pos`.
 - 2026-11-13: T-266 (D-311): the next-frame flags in use for the frame ring; `time-pos` set from
@@ -70,6 +73,12 @@ The owner's four pains with a media library organizer's lists (journal 0152):
   - consequence: a video inside blik draws like `vo=gpu`, not like the owner's mpv.
     gpu-next-only options in mpv.conf do not apply, and HDR tone mapping comes from
     vo=gpu's code.
+  - measured (B-91, 2026-11-26, mpv 0.42.0): blik's HDR frame equals `vo=gpu`'s (per-pixel median 1-3
+    levels) and SDR equals gpu-next's (median 0). Against gpu-next, real HLG footage is brighter
+    (mean +25 and +8.6 levels, median 19 / 24, p95 59 / 36), a synthetic PQ clip darker (-53).
+    Of gl_video's settings, `tone-mapping=hable` alone closes 77-95 % of the mean gap (HLG median
+    11 / 12, p95 15 / 20) and leaves SDR as it is; the synthetic clip's saturated blue stays 56
+    levels off (gl_video has no perceptual gamut mapping).
 - **Hardware decoding still has a path into libmpv's texture:** VA-API's dmabuf interop
   list starts with OpenGL [mpv v0.41.0 video/out/hwdec/hwdec_vaapi.c:129-136], and
   `gl_video_init_hwdecs` sets up the hardware decoders for libmpv's renderer
