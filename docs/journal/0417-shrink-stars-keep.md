@@ -97,6 +97,11 @@ toast and the panel each had a glyph for every star, and the owner saw stars, no
 The release's suites: dialog 32 / 32, ipc 268 / 268, chrome 118 / 118, video 510 / 510 twice on
 testpc after T-396's check fix (07f7ce9; the first run's 509 / 510 was that check). Tagged v0.6.130.
 
+a media library organizer round 0373 / 0374 (2026-11-26): a media library organizer sends `keep` on `a media library organizer-n` / `a media library organizer-info` only, to 0.6.130 or later. The
+owner made a tile very small and saw the more button come while both kept buttons stayed, so D-377's order holds
+as a media library organizer expects. a media library organizer's longest label (43 characters) is over D-361's 40 and is refused; the reply asks a media library organizer to
+shorten its labels. Its two asks are T-402 / T-403, ruled into 0.6.131.
+
 ## How to verify
 - `cargo test -p blik text_font_has_the_stars`.
 - `just ipc-test`: "A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)".
