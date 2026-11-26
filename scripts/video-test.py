@@ -7153,15 +7153,18 @@ def tilebuttons_part(rig, kb, ptr):
             raise RuntimeError("tilebuttons: blik is not focused - Escape not sent")
         kb.tap("Escape")  # the more list closes
         was = window_rect(drv, w.proc.pid)[2:]
+        # blik prints a row line only when the row changes (row_logged): a row still shown through the resize
+        # prints its 400 px line before the hover, so the read starts before the resize (testpc, 0.6.131)
+        n0 = len(w.out)
         # 400 px: a tile row of room for 10 (64 px kept beside uosc), under more + 2 kept + blik's 10
         subprocess.run(["swaymsg", f"[pid={w.proc.pid}] resize set 400 700"], env=drv,
                        capture_output=True, check=True)
         wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
         wait_for(lambda: len(tile_rects(w)[2]) >= 2 and max(r[2] for r in tile_rects(w)[2]) <= 400, 3)
-        n0 = len(w.out)
-        hover(tile_rects(w)[2][1])
+        hover(tile_rects(w)[2][1])  # a frame after each move (hover)
         wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
-        # the row line the hover printed (the row itself may hide again before this read)
+        # the last row line since the resize: the row as the 400 px tile draws it (it may hide again before this
+        # read; a later show prints it again)
         m = next((row_pat.match(x) for x in reversed(w.out[n0:]) if row_pat.match(x)), None)
         names = [part.split(" at ")[0] for part in m.group(2).split("; ")] if m else []
         hidden_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ hidden ", x)), "")
