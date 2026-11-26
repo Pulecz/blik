@@ -22,6 +22,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
 | 0421 | 2026-11-26 | The video suite's slowest parts read for cost: clips kept per box, the sheet check cut (T-397) | (this) | D-294, D-231 |
+| 0426 | 2026-11-26 | HDR videos tone-mapped with hable by default, an mpv.conf line wins; the clip screens show the viewer's curve (T-404, B-92) | (this) | D-384, D-292, D-326 |
 | 0425 | 2026-11-26 | Spike S32b FAIL: mpv's own render parameters in libplacebo leave SDR 3 and HDR 30-58 levels off (T-398) | (this) | D-378, D-306 |
 | 0424 | 2026-11-26 | blik's HDR look against mpv: `vo=gpu`'s exactly, `tone-mapping=hable` closest to gpu-next (T-401, B-91) | (this) | D-179, D-306 |
 | 0423 | 2026-11-26 | a media library organizer round 0374's two: `button_state` greys a tile's button, `--tiles-bar-hidden` (T-402, T-403) | (this) | D-382, D-383, DESIGN 40.2, 40.5 |

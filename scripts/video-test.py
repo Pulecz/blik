@@ -1780,8 +1780,11 @@ def progressbar_part(rig):
         sock.unlink(missing_ok=True)
 
     # ---- the user's own style wins: a uosc.conf, an mpv.conf script-opts-append ----
-    for name, files, want in (("uosc.conf", {"script-opts/uosc.conf": "timeline_style=line\n"}, None),
-                              ("mpv.conf", {"mpv.conf": "script-opts-append=uosc-timeline_style=line\n"}, "line")):
+    # D-384 (T-404): the same two starts read the HDR curve, hable without an mpv.conf, the user's line with one
+    for name, files, want, curve in (
+            ("uosc.conf", {"script-opts/uosc.conf": "timeline_style=line\n"}, None, "hable"),
+            ("mpv.conf", {"mpv.conf": "script-opts-append=uosc-timeline_style=line\ntone-mapping=bt.2390\n"}, "line",
+             "bt.2390")):
         d = folder / f"mpv-{name}"
         for rel, text in files.items():
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1795,6 +1798,9 @@ def progressbar_part(rig):
             opts = ipc.get("script-opts") or {}
             check(f"progressbar: with a {name} naming timeline_style the user's style stays "
                   f"({'no blik entry' if want is None else want})", up and opts.get("uosc-timeline_style") == want, opts)
+            tm = ipc.get("tone-mapping")
+            check(f"progressbar: with a {name} the cores tone-map HDR with {curve} "
+                  f"({'blik' if curve == 'hable' else 'the mpv.conf line'}, D-384)", up and tm == curve, tm)
         finally:
             if ipc:
                 ipc.close()
@@ -1818,6 +1824,8 @@ def progressbar_part(rig):
         up = wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
         own = Ipc(t1, timeout=10)
         ipcs.append(own)
+        tm = own.get("tone-mapping")
+        check("progressbar: a plain video tile's core tone-maps HDR with hable (D-384)", tm == "hable", tm)
         win_rect = mapped_rect(drv, w.proc.pid, 10) or (0, 0, 0, 0)
         wx, wy = win_rect[0], win_rect[1]
         rects = tile_rects(w)[2]
@@ -7837,6 +7845,10 @@ def clipscreens_part(rig, kb):
         ipc = Ipc(sock, timeout=10)
         check("clipscreens: the socket reads blik-clip-screen 1", ipc.get("blik-clip-screen") == 1,
               ipc.get("blik-clip-screen"))
+        # D-384: a clip screen's core shows the viewer's curve; D-292: its peak is the clip's tag, never measured
+        tm, peak = ipc.get("tone-mapping"), ipc.get("hdr-compute-peak")
+        check("clipscreens: the focused clip screen's core tone-maps with hable and measures no peak (D-384, D-292)",
+              tm == "hable" and peak in (False, "no"), (tm, peak))
         up0, n0 = ups(), len(b.out)
         tap("Page_Down")
         two = screen_line(2, 3, 2)

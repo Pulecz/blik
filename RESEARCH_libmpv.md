@@ -8,7 +8,7 @@ sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
 - 2026-11-26: D-384 (T-404): blik's cores start with `tone-mapping=hable` before the config, so an
-  mpv.conf's own line wins (section 2; its measure follows). blik: no line flips.
+  mpv.conf's own line wins; B-92: the default now equals hable's numbers (section 2). blik: no line flips.
 - 2026-11-26: B-91 (T-401): blik's HDR frame is `vo=gpu`'s (median 1-3 levels) and differs from
   gpu-next's; `tone-mapping=hable` comes closest (section 2). blik: no line flips.
 - 2026-11-13: T-266 (D-312): write_video's order (`vo_is_ready_for_frame`, `video_pts`,
@@ -81,7 +81,8 @@ The owner's four pains with a media library organizer's lists (journal 0152):
     Of gl_video's settings, `tone-mapping=hable` alone closes 77-95 % of the mean gap (HLG median
     11 / 12, p95 15 / 20) and leaves SDR as it is; the synthetic clip's saturated blue stays 56
     levels off (gl_video has no perceptual gamut mapping). Since D-384 (T-404) blik's cores start
-    with `tone-mapping=hable`, set before the config so a user's mpv.conf line wins.
+    with `tone-mapping=hable`, set before the config so a user's mpv.conf line wins (B-92: HLG median
+    11 / 12 against gpu-next, SDR unchanged).
 - **Hardware decoding still has a path into libmpv's texture:** VA-API's dmabuf interop
   list starts with OpenGL [mpv v0.41.0 video/out/hwdec/hwdec_vaapi.c:129-136], and
   `gl_video_init_hwdecs` sets up the hardware decoders for libmpv's renderer

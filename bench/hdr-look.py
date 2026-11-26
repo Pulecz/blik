@@ -12,7 +12,8 @@ Then each gl_video setting closest to gpu-next's look, one at a time, in blik th
 profile (`--mpv-config`, `--mpv-profile`); each run reads the setting back over blik's socket, so a profile
 that did not apply cannot pass for a result.
 
-usage: python -I bench/hdr-look.py [--blik /usr/bin/blik] [--only NAME,...] [--json OUT]
+usage: python -I bench/hdr-look.py [--blik /usr/bin/blik] [--only CLIP,...] [--variants NAME,...] [--json OUT]
+(blik's default is `hable` since 0.6.132, D-384; `bt2390` is gl_video's own default, blik's before it)
 Clips: S22's synthetic PQ clip (testsrc2 tagged HDR10, its top codes near PQ's 10000 nits), the two CC0
 HLG clips of public-videos-1, and an SDR control (S22's H.264 2160p30), which all three should show alike.
 """
@@ -48,6 +49,7 @@ CLIPS = [
 VARIANTS = [
     ("default", {}),
     ("hable", {"tone-mapping": "hable"}),
+    ("bt2390", {"tone-mapping": "bt.2390"}),
     ("mobius", {"tone-mapping": "mobius"}),
     ("reinhard", {"tone-mapping": "reinhard"}),
     ("clip", {"tone-mapping": "clip"}),
@@ -195,6 +197,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--blik", default="/usr/bin/blik")
     ap.add_argument("--only", default="")
+    ap.add_argument("--variants", default="", help="blik's variants by name (default: all)")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
     only = {x for x in a.only.split(",") if x}
@@ -237,6 +240,8 @@ def main():
                 print(f"{label}: mpv {vo}: levels {results[-1]['levels']} {info.get('error', '')}", flush=True)
             # SDR: the default and hable (a curve proposed as blik's default must leave SDR as it is)
             variants = VARIANTS if label != "sdr-control" else VARIANTS[:2]
+            if a.variants:
+                variants = [v for v in variants if v[0] in a.variants.split(",")]
             for name, opts in variants:
                 argv = [a.blik, "--config", str(cfg), f"--mpv-config={mpvdir}"]
                 if opts:

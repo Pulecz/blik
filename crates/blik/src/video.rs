@@ -1442,6 +1442,10 @@ impl Video {
         } else {
             "mpv's"
         };
+        // D-384 (T-404, B-91): HDR tone-mapped with hable, the gl_video curve closest to the owner's
+        // gpu-next mpv; before the config, so an mpv.conf's own `tone-mapping` wins (a profile, applied
+        // after the start, too). SDR is untouched: gl_video maps only a source brighter than the screen
+        opts.push(("tone-mapping", "hable"));
         if let Some(d) = dir_s.as_deref() {
             opts.push(("config-dir", d));
             opts.push(("config", "yes"));
