@@ -124,6 +124,21 @@ pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileBut
 /// too narrow even for the kept ones lists them, the last added first. Returns the row as drawn, left
 /// to right, and the hidden buttons for the more list: the controller's in add order, then blik's in
 /// row order.
+/// T-406: `fitted` with as many places as fit `room` (points), each button `wide(b)` points with its
+/// gap: a square for an icon, wider for the words a build without `chrome-icons` shows.
+pub(crate) fn fitted_in(
+    all: &[TileButton],
+    kept: &[bool],
+    room: f32,
+    wide: impl Fn(&TileButton) -> f32,
+) -> (Vec<TileButton>, Vec<TileButton>) {
+    (0..=all.len())
+        .rev()
+        .map(|places| fitted(all.to_vec(), places, kept))
+        .find(|(row, _)| row.iter().map(&wide).sum::<f32>() <= room)
+        .unwrap_or_else(|| fitted(all.to_vec(), 0, kept))
+}
+
 pub(crate) fn fitted(
     row: Vec<TileButton>,
     fits: usize,
@@ -224,32 +239,11 @@ impl App {
         };
         let side = style::TILES_BAR_BUTTON;
         let inset = if video { BESIDE_UOSC } else { BESIDE_EDGE };
-        let room = ((r.width() - inset - BESIDE_EDGE) / (side + style::STEP))
-            .floor()
-            .max(0.0) as usize;
         let mut all: Vec<TileButton> = (0..ctls.len().min(usize::from(u8::MAX)))
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
         all.extend(tile_buttons(view.is_some(), video, t.tiles.len()));
         let kept: Vec<bool> = ctls.iter().map(|c| c.keep).collect();
-        let (row, hidden) = fitted(all, room, &kept);
-        let width = row.len() as f32 * (side + style::STEP);
-        let rect = egui::Rect::from_min_size(
-            egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
-            egui::vec2(width, side),
-        );
-        // laid out from the row's right end leftwards: a face wider than its square (a build
-        // without `chrome-icons` shows words) grows the row into the tile, never past its edge
-        let mut strip = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(egui::Layout::right_to_left(egui::Align::Center))
-                .id_salt(("blik-tile-row", n)),
-        );
-        strip.set_clip_rect(r);
-        strip.spacing_mut().item_spacing.x = style::STEP;
-        let mut picked = None;
-        let mut placed = Vec::new();
         let item = |b: &TileButton| -> MoreItem {
             match b {
                 TileButton::Ctl(k) => {
@@ -272,6 +266,47 @@ impl App {
                 }
             }
         };
+        // T-406: each button as wide as its face draws (a square for an icon; a build without
+        // `chrome-icons` shows words, wider), so the row fits its tile and its more button stays in it
+        let pad = 2.0 * ui.spacing().button_padding.x;
+        let widths: Vec<(TileButton, f32)> = all
+            .iter()
+            .copied()
+            .chain([TileButton::More])
+            .map(|b| {
+                let face = egui::WidgetText::from(item(&b).face).into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Button,
+                );
+                (b, (face.size().x + pad).max(side) + style::STEP)
+            })
+            .collect();
+        let wide = |b: &TileButton| {
+            widths
+                .iter()
+                .find(|(x, _)| x == b)
+                .map_or(side + style::STEP, |(_, w)| *w)
+        };
+        let room = (r.width() - inset - BESIDE_EDGE).max(0.0);
+        let (row, hidden) = fitted_in(&all, &kept, room, wide);
+        let width: f32 = row.iter().map(wide).sum();
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
+            egui::vec2(width, side),
+        );
+        // laid out from the row's right end leftwards, each button as wide as `wide` measured
+        let mut strip = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::right_to_left(egui::Align::Center))
+                .id_salt(("blik-tile-row", n)),
+        );
+        strip.set_clip_rect(r);
+        strip.spacing_mut().item_spacing.x = style::STEP;
+        let mut picked = None;
+        let mut placed = Vec::new();
         for b in row.iter().rev() {
             let MoreItem {
                 name,
@@ -515,6 +550,33 @@ mod tests {
         let mut row = vec![More];
         row.extend(blik.clone());
         assert_eq!(fitted(all, 11, &[]), (row, vec![Ctl(0), Ctl(1), Ctl(2)]));
+    }
+
+    /// T-406: squares fit as many as `fitted`'s count; wider faces (a build without `chrome-icons`) fit
+    /// fewer, the row never wider than its room, the more button in it.
+    #[test]
+    fn a_row_fits_by_the_width_its_faces_draw() {
+        let blik = tile_buttons(false, true, 2);
+        let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
+        all.extend(blik.clone());
+        let square = |_: &TileButton| 32.0;
+        // 12 squares of room: the count-based fit of 12 places
+        assert_eq!(
+            fitted_in(&all, &[], 12.0 * 32.0, square),
+            fitted(all.clone(), 12, &[])
+        );
+        // words twice as wide: half the places, all inside the room, the more button first
+        let words = |_: &TileButton| 64.0;
+        let (row, hidden) = fitted_in(&all, &[], 12.0 * 32.0, words);
+        assert_eq!(row.len(), 6);
+        assert_eq!(row.first(), Some(&More));
+        assert!(row.iter().map(words).sum::<f32>() <= 12.0 * 32.0);
+        assert_eq!(row.len() + hidden.len(), all.len() + 1);
+        // no room at all: the zero-place fit, as before
+        assert_eq!(
+            fitted_in(&all, &[], 0.0, words),
+            fitted(all.clone(), 0, &[])
+        );
     }
 
     #[test]

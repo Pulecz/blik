@@ -38,6 +38,16 @@ another file), and a relative list would no longer match a full name. Correcting
 every name as given, and the programs blik starts (an editor, the open-with list) see a correct `PWD`
 too.
 
+## A tile's row in a build without the icon font (T-406)
+video-test's `tilebuttons` failed its too-wide row and its more list's click 4 of 4 on `just
+bench-build`'s binary, and passed on the package; the two builds differ only by `chrome-icons`, the
+Phosphor icon font. blik counted a tile row's room in squares, one button side each. Without the font
+each button shows a word instead ("...", "pause", the first word of a controller's label), wider than
+its square, so the row ran past the tile's left edge: the more button, first in the row, sat outside
+the tile, clipped, and the test's click on it hit the tile beside. blik now measures each button's face
+as egui lays it out and fits as many as the tile holds (`fitted_in`); with the icon font every face is
+still one square, so the package's rows are unchanged. The bench build with the fix: 16 / 16 on testpc.
+
 ## Concepts explained
 - **Closing one side of a socket:** a Unix socket carries data both ways. A client may close only
   its sending side (`shutdown(Write)`); it can still read. The server reads "end of input" but may
@@ -47,6 +57,8 @@ too.
   client list until the window thread drops it is what keeps the reply's way open.
 
 ## Key files walked
+- `crates/blik/src/video_tiles/buttons.rs` - `fitted_in`: the row's places by the widths its faces draw;
+  `tile_row` measures each face once a frame while the row shows.
 - `crates/blik/src/main.rs` - `pwd_follows_cwd`: the `PWD` correction, first in `main`.
 - `crates/blik/src/ipc.rs` - `spawn_reader`: reads lines, reports the close, no longer touches the
   client list; `Server::forget`: drops a client's sender; `App::ipc_drain`'s `Incoming::Closed` arm
@@ -63,6 +75,9 @@ only for the pause and the seek, whose replies it ignored. So it passed on the p
 run read nothing. The route now reads the curve exactly as the script does, and FAILs on 0.6.132.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a face's width as egui lays it out is the width its button draws (padding on both
+  sides, at least a square). **Would break if:** a button style adds a frame or margin the measure
+  leaves out; the row would again reach past the tile. **DESIGN bet:** D-374.
 - **Assumed:** nothing in blik reads `PWD` before `main`'s first line, and no thread runs yet
   (setting the environment while another thread reads it is unsafe in glibc). **Would break if:** a
   static constructor of a linked library starts a thread. **DESIGN bet:** D-385.
@@ -72,6 +87,8 @@ run read nothing. The route now reads the curve exactly as the script does, and 
   until the tile closes. **DESIGN bet:** D-310.
 
 ## How to verify
+- `cargo test --bin blik -- video_tiles::buttons`: `a_row_fits_by_the_width_its_faces_draw`.
+- `just bench-build`, then `PARTS=tilebuttons just video-test`: 16 / 16 without the icon font.
 - `cargo test --bin blik -- ipc::tests`: `a_client_that_closed_its_sending_side_still_gets_its_reply`.
 - `echo '{"command":["get_property","path"]}' | socat - SOCK` against a running blik prints the reply.
 - `PARTS=loadlist just video-test`: the relative video under an old PWD reads its duration.
