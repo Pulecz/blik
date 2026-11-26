@@ -70,6 +70,16 @@ On this PC's headless rig, HEAD's build against mpv 0.42.0 gpu-next and gpu, the
 - **Risk:** the exact match needs DESIGN 32's libplacebo build after the release; T-405 places its
   remaining HDR gap first (the owner, 2026-11-26).
 
+## Your test's replay, and a path found on the way
+h176-hdr.sh's blik half runs headless first (`ROUTES=h176` in scripts/route-replay.py): the script's start
+from its run folder, the curve read over blik's socket, the pause and the seek to 10 s sent as the
+script's `socat` sends them. Its first runs never reached 10 s: libmpv looked for `./hlg.mkv` in the repo
+folder. mpv turns a relative file name into a full one with `$PWD`, the shell's idea of the current
+folder, before the real one (mpv's misc/path_utils.c). A shell's `cd` sets `$PWD`, so your script plays;
+the test harness started blik in the run folder with its own old `$PWD`. The replay now starts blik as the
+shell would. blik itself still hands mpv the name as given, so a program that starts blik the harness's
+way plays nothing from a relative name: T-407 (S), 0.6.131 too.
+
 ## How to verify
 - `PARTS=progressbar,clipscreens just video-test`: the four `tone-map` checks PASS.
 - `python -I bench/hdr-look.py --blik /usr/bin/blik --variants default,hable,bt2390`: default equals

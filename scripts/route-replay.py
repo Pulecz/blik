@@ -16,6 +16,7 @@ names them; satty is a stand-in, an sh script that saves its file when the repla
 Every wait is on a line blik prints, a socket reply or a file (D-290). Prints PASS / FAIL per check."""
 import hashlib
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -973,7 +974,6 @@ TILES_LINE = re.compile(r"blik: tiles \d+ \w+ focus \d+( filled)?: (.*)$")
 
 def sway_rect(drv, pid):
     """The window of `pid` in the rig's sway: x, y, width, height (video-test's window_rect)."""
-    import json  # noqa: PLC0415
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
                                      check=True).stdout)
     nodes = [tree]
@@ -1036,7 +1036,6 @@ class Mouse:
         """The bar's lines at the window's present size (video-test's bar_current): the window at its
         workspace's size, then the pointer in the bar's strip, so a bar hidden while sway sized the window
         shows and logs its buttons again (T-391; 0.6.128's testpc runs clicked a first-size place)."""
-        import json  # noqa: PLC0415
 
         def sized():
             ws = next(x for x in json.loads(subprocess.run(["swaymsg", "-t", "get_workspaces"], env=self.drv,
@@ -1679,6 +1678,67 @@ def route_h174_events(rig, kb, env, keys, tag):
           d.returncode == 0 and bool(d.stdout.strip()), d.stderr[-300:])
 
 
+def socat_lines(path, lines, secs=1.0):
+    """`printf LINES | socat -t 1 - UNIX-CONNECT:path`, as h176-hdr.sh sends them: one connection, every line,
+    then the replies until `secs` pass with nothing more (socat's -t)."""
+    import socket  # noqa: PLC0415
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(str(path))
+    s.sendall("".join(f"{ln}\n" for ln in lines).encode())
+    s.shutdown(socket.SHUT_WR)
+    s.settimeout(secs)
+    got = b""
+    try:
+        while chunk := s.recv(65536):
+            got += chunk
+    except TimeoutError:
+        pass
+    s.close()
+    return [ln for ln in got.decode(errors="replace").splitlines() if ln]
+
+
+def route_h176_hdr(rig, kb, env, read, tag):
+    """h176-hdr.sh's blik start: `blik --verbose --config hdr.toml --input-ipc-server=b.sock hlg.mkv` from its
+    run folder, hlg.mkv a link to the CC0 HLG clip; the script's route reads tone-mapping over the socket (hable,
+    D-384), then sends the script's pause and seek to 10 s and reads them back, then q; the minimal route q at
+    once. The mpv half of the script is the owner's own mpv, not replayed."""
+    src = next((c for c in (ROOT / "bench/scratch/hdr-look/sets/public-videos-1/v4k-crewe-train-hevc10.mkv",
+                            ROOT / "bench/images/public-videos-1/v4k-crewe-train-hevc10.mkv") if c.is_file()), None)
+    if src is None:
+        check(f"H176 hdr {tag}: the CC0 HLG clip is staged", False, "run bench/hdr-look.py --only hlg-crewe-train")
+        return
+    run = SCRATCH / "rig" / "h176" / tag
+    if run.exists():
+        rig.scratch_rmtree(run)
+    run.mkdir(parents=True)
+    (run / "hlg.mkv").symlink_to(src)
+    (run / "hdr.toml").write_text(MINIMAL)
+    # the script's shell `cd`s first, which sets PWD: libmpv resolves a relative file against $PWD before the
+    # real cwd (mpv misc/path_utils.c mp_getcwd), so the replay's start carries it too (T-407)
+    r = Script(rig, kb, {**env, "PWD": str(run)}, run, "--config", "hdr.toml", "--input-ipc-server=b.sock", "hlg.mkv",
+               ready="blik: video load ")
+    try:
+        if read:
+            ipc = Ipc(run / "b.sock")
+            curve = wait_for(lambda: ipc.get("tone-mapping"), 10)
+            # the script's two lines as its socat sends them: one connection, both lines, replies read for 1 s
+            replies = socat_lines(run / "b.sock", ['{"command":["set_property","pause",true]}',
+                                                   '{"command":["seek",10,"absolute+exact"]}'])
+            seen = [None]
+
+            def near():
+                seen[0] = ipc.get("time-pos")
+                return seen[0] is not None and abs(seen[0] - 10) < 0.5
+            at = wait_for(near, 10)
+            paused = ipc.get("pause")
+            ipc.s.close()
+            check(f"H176 hdr {tag} 1. : the video core tone-maps with hable", curve == "hable", curve)
+            check(f"H176 hdr {tag} 1. : paused near 10 s", paused is True and bool(at),
+                  (paused, seen[0], replies, [x for x in r.b.out + r.b.err if "video" in x or "libmpv" in x][-5:]))
+    finally:
+        check(f"H176 hdr {tag} 1. q: quits", bool(r.quit()), r.b.err[-3:])
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1687,7 +1747,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1775,6 +1835,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h174"):
             route_h174_events(rig, kb, env, ["Right"] * 5, "script")
             route_h174_events(rig, kb, env, ["Right"], "minimal")
+        # h176's script (0.6.132): blik paused at 10 s on the HLG clip, its curve read, q; the minimal route q at once
+        if os.environ.get("ROUTES", "all") in ("all", "h176"):
+            route_h176_hdr(rig, kb, env, True, "script")
+            route_h176_hdr(rig, kb, env, False, "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
