@@ -51,6 +51,10 @@ pause is a measured window that its check needs. The time went elsewhere:
   into one; its hard link would change the kept copy. The parts copy CLIPS / PICS to new names
   today.
 
+## Result
+Three runs of the video suite on testpc with HEAD's build (2026-11-26): 282 s (the first, filling the
+clip cache), then 267 and 272 s, against the 309 s budget; the last release took 307 s. The budget stays.
+
 ## How to verify
 On testpc, three runs of the release's video pick. The first fills the cache; the second and third
 show the budget verdict (this plan's batch). `ls bench/scratch/video-clips` lists the kept clips.

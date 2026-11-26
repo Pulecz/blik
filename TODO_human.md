@@ -22,6 +22,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-174** (2026-11-26, T-399, D-380) Test 0.6.131's event log on your machine. blik now writes a line per
+  start, picture shown, video, stall, minute and quit to `~/.local/state/blik/events.log`: numbers and fixed
+  words only, never a file name. The replay checked it headless (18 of 18); only your run shows the
+  installed package writing your real state folder.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.131-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h174-events.sh`: blik opens six test pictures;
+     press Right five times, then q. The script counts that start's lines and prints the digest.
+  3. Any time later: `grep -c / ~/.local/state/blik/events.log` prints 0 (no path ever in the log).
+  Report back: "h174 done" (the session reads h174.log).
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that
