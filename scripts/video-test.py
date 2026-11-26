@@ -91,8 +91,8 @@ def known(name, why, detail=""):
 
 
 class Proc(mpv_ipc.Proc):
-    def __init__(self, argv, env):
-        super().__init__(argv, env, cwd=SCRATCH)
+    def __init__(self, argv, env, cwd=SCRATCH):
+        super().__init__(argv, env, cwd=cwd)
         launch_ledger.started(self.proc.pid, Path(argv[0]).name)
 
 
