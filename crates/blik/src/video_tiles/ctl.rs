@@ -18,6 +18,8 @@ pub(crate) struct Ctl {
     pub(crate) icon: char,
     pub(crate) label: String,
     pub(crate) message: Vec<String>,
+    /// Stays in a tile's row on any width (`keep`, D-377).
+    pub(crate) keep: bool,
 }
 
 impl Ctl {
@@ -140,7 +142,7 @@ impl App {
 
 #[cfg(feature = "ipc")]
 mod socket {
-    use blik_core::ipc::{self as proto, ButtonPlace, CtlButton, MAX_BUTTONS};
+    use blik_core::ipc::{self as proto, ButtonPlace, CtlButton, MAX_BUTTONS, MAX_KEPT};
     use eframe::egui;
     use serde_json::{json, Value};
 
@@ -149,7 +151,7 @@ mod socket {
     use crate::{App, Host};
 
     /// `button_add` into `list`: the same ID replaces its button, a new one past `MAX_BUTTONS` of its
-    /// place is refused.
+    /// place, or a kept one past `MAX_KEPT` (D-377), is refused.
     fn put(list: &mut Vec<Ctl>, b: CtlButton) -> Result<(), String> {
         let bar = b.place == ButtonPlace::Bar;
         let ctl = Ctl {
@@ -158,7 +160,11 @@ mod socket {
             icon: b.icon,
             label: b.label,
             message: b.message,
+            keep: b.keep,
         };
+        if ctl.keep && list.iter().filter(|x| x.keep && x.id != ctl.id).count() >= MAX_KEPT {
+            return Err(format!("button_add: {MAX_KEPT} kept tile buttons already"));
+        }
         if let Some(old) = list.iter_mut().find(|x| x.id == ctl.id) {
             *old = ctl;
             return Ok(());
@@ -218,14 +224,15 @@ mod socket {
                         b.icon as u32
                     ));
                 }
-                let (id, place) = (b.id.clone(), b.place);
+                let (id, place, keep) = (b.id.clone(), b.place, b.keep);
                 put(self.ctl_list(target, place == ButtonPlace::Bar)?, b)?;
-                Ok((id, place))
+                Ok((id, place, keep))
             });
             match r {
-                Ok((id, place)) => {
+                Ok((id, place, keep)) => {
                     if self.verbose {
-                        println!("blik: button add {id} ({})", place.name());
+                        let kept = if keep { ", keep" } else { "" };
+                        println!("blik: button add {id} ({}{kept})", place.name());
                     }
                     ctx.request_repaint();
                     Ok(Value::Null)

@@ -427,6 +427,8 @@ pub use crate::tiles::ButtonPlace;
 /// At most this many controller buttons per place and list (DESIGN 40.5; 8 until D-373), the three
 /// tile places counted as one.
 pub const MAX_BUTTONS: usize = 12;
+/// At most this many kept tile buttons (`keep`, D-377) per list.
+pub const MAX_KEPT: usize = 3;
 /// A button's label (its tooltip and screen reader label), in characters.
 pub const MAX_LABEL: usize = 40;
 /// A button's message, in bytes.
@@ -444,15 +446,28 @@ pub struct CtlButton {
     pub icon: char,
     pub label: String,
     pub message: Vec<String>,
+    /// `keep` (D-377, T-395): a tile button that stays in its row on any width, after blik's own
+    /// went to the more list.
+    pub keep: bool,
 }
 
 impl CtlButton {
-    /// `ID PLACE ICON LABEL MESSAGE`: PLACE `bar` / `tile` / `tile-video` / `tile-picture`, ICON
-    /// `U+E3D4`, LABEL 1 .. 40 characters, MESSAGE 1 .. 200 bytes of words.
+    /// `ID PLACE ICON LABEL MESSAGE [keep]`: PLACE `bar` / `tile` / `tile-video` / `tile-picture`,
+    /// ICON `U+E3D4`, LABEL 1 .. 40 characters, MESSAGE 1 .. 200 bytes of words; `keep` on a tile
+    /// button only.
     pub fn parse(words: &[String]) -> Result<CtlButton, String> {
+        let (words, keep) = match words {
+            [rest @ .., last] if rest.len() == 5 => {
+                if last != "keep" {
+                    return Err(format!("button_add: a sixth word is `keep`, got '{last}'"));
+                }
+                (rest, true)
+            }
+            _ => (words, false),
+        };
         let [id, place, icon, label, message] = words else {
             return Err(format!(
-                "button_add: ID PLACE ICON LABEL MESSAGE, got {} words",
+                "button_add: ID PLACE ICON LABEL MESSAGE [keep], got {} words",
                 words.len()
             ));
         };
@@ -472,6 +487,11 @@ impl CtlButton {
                 ))
             }
         };
+        if keep && place == ButtonPlace::Bar {
+            return Err(
+                "button_add: `keep` is for a tile button; the bar keeps every button".into(),
+            );
+        }
         let icon = icon
             .strip_prefix("U+")
             .and_then(|h| u32::from_str_radix(h, 16).ok())
@@ -501,6 +521,7 @@ impl CtlButton {
             icon,
             label: label.clone(),
             message: message_words,
+            keep,
         })
     }
 }
@@ -1279,8 +1300,20 @@ mod tests {
                 icon: '\u{e3d4}',
                 label: "New tile with this actor".into(),
                 message: vec!["a media library organizer".into(), "new-tile".into()],
+                keep: false,
             })
         );
+        // D-377: `keep` as a sixth word, on a tile button only
+        let mut kept = sent.clone();
+        kept.push("keep".into());
+        assert!(CtlButton::parse(&kept).is_ok_and(|b| b.keep));
+        let mut wrong = sent.clone();
+        wrong.push("stay".into());
+        assert!(CtlButton::parse(&wrong).is_err());
+        assert!(CtlButton::parse(&words(&["b", "bar", "U+E316", "x", "a media library organizer x", "keep"])).is_err());
+        let mut seven = kept.clone();
+        seven.push("keep".into());
+        assert!(CtlButton::parse(&seven).is_err());
         assert_eq!(
             cmd(r#"{"command":["blik","button_remove","a media library organizer-n"]}"#),
             Ok(IpcCommand::ButtonRemove("a media library organizer-n".into()))

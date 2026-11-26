@@ -115,20 +115,33 @@ pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileBut
     out
 }
 
-/// The row a tile has room for (DESIGN 40.4, 40.9, D-374): `row` is the controller's buttons in add
-/// order, then blik's; `fits` how many buttons the tile has room for. When all fit, all show. Else a more
-/// button goes first and takes one place, blik's buttons take the room next (dropping grid, info, the
-/// big place, previous / next, back / forward, sound, pause in that order while short; maximize and
-/// close stay), then the controller's in add order. Returns the row as drawn, left to right, and the
-/// hidden buttons for the more list: the controller's in add order, then blik's in row order.
-pub(crate) fn fitted(row: Vec<TileButton>, fits: usize) -> (Vec<TileButton>, Vec<TileButton>) {
-    if row.len() <= fits {
-        return (row, Vec::new());
-    }
-    let room = fits.saturating_sub(1);
+/// The row a tile has room for (DESIGN 40.4, 40.9, D-374, D-377): `row` is the controller's buttons in
+/// add order, then blik's; `kept` says which controller buttons (by index) are kept; `fits` how many
+/// buttons the tile has room for. Kept buttons go first among the controller's. When all fit, all
+/// show. Else a more button goes first and takes one place; maximize, close and the kept buttons stay,
+/// blik's other buttons take the room next (dropping grid, info, the big place, previous / next, back /
+/// forward, sound, pause in that order while short), then the controller's others in add order. A tile
+/// too narrow even for the kept ones lists them, the last added first. Returns the row as drawn, left
+/// to right, and the hidden buttons for the more list: the controller's in add order, then blik's in
+/// row order.
+pub(crate) fn fitted(
+    row: Vec<TileButton>,
+    fits: usize,
+    kept: &[bool],
+) -> (Vec<TileButton>, Vec<TileButton>) {
+    let is_kept = |b: &TileButton| matches!(b, TileButton::Ctl(k) if kept.get(usize::from(*k)) == Some(&true));
     let (ctls, mut blik): (Vec<TileButton>, Vec<TileButton>) = row
         .into_iter()
         .partition(|b| matches!(b, TileButton::Ctl(_)));
+    let (mut keep, others): (Vec<TileButton>, Vec<TileButton>) =
+        ctls.iter().copied().partition(|b| is_kept(b));
+    if ctls.len() + blik.len() <= fits {
+        let mut row = keep;
+        row.extend(others);
+        row.extend(blik);
+        return (row, Vec::new());
+    }
+    let room = fits.saturating_sub(1);
     let order = blik.clone();
     let mut hidden_blik = Vec::new();
     for drop in [
@@ -142,7 +155,7 @@ pub(crate) fn fitted(row: Vec<TileButton>, fits: usize) -> (Vec<TileButton>, Vec
         TileButton::Sound,
         TileButton::Pause,
     ] {
-        if blik.len() <= room {
+        if blik.len() + keep.len() <= room {
             break;
         }
         if let Some(k) = blik.iter().position(|b| *b == drop) {
@@ -150,11 +163,16 @@ pub(crate) fn fitted(row: Vec<TileButton>, fits: usize) -> (Vec<TileButton>, Vec
         }
     }
     hidden_blik.sort_by_key(|b| order.iter().position(|x| x == b));
-    let keep = room.saturating_sub(blik.len()).min(ctls.len());
+    // too narrow even for the kept ones: the last added go to the list first
+    while blik.len() + keep.len() > room && keep.pop().is_some() {}
+    let rest = room
+        .saturating_sub(blik.len() + keep.len())
+        .min(others.len());
     let mut shown = vec![TileButton::More];
-    shown.extend_from_slice(&ctls[..keep]);
+    shown.extend_from_slice(&keep);
+    shown.extend_from_slice(&others[..rest]);
     shown.extend(blik);
-    let mut hidden = ctls[keep..].to_vec();
+    let mut hidden: Vec<TileButton> = ctls.into_iter().filter(|b| !shown.contains(b)).collect();
     hidden.extend(hidden_blik);
     (shown, hidden)
 }
@@ -213,7 +231,8 @@ impl App {
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
         all.extend(tile_buttons(view.is_some(), video, t.tiles.len()));
-        let (row, hidden) = fitted(all, room);
+        let kept: Vec<bool> = ctls.iter().map(|c| c.keep).collect();
+        let (row, hidden) = fitted(all, room, &kept);
         let width = row.len() as f32 * (side + style::STEP);
         let rect = egui::Rect::from_min_size(
             egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
@@ -470,37 +489,66 @@ mod tests {
         let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
         all.extend(blik.clone());
         // 13 buttons: all fit, no more button
-        assert_eq!(fitted(all.clone(), 13), (all.clone(), vec![]));
+        assert_eq!(fitted(all.clone(), 13, &[]), (all.clone(), vec![]));
         // one short: the more button takes a place, the first-added Ctl(0) stays, the rest listed
         let mut row = vec![More, Ctl(0)];
         row.extend(blik.clone());
-        assert_eq!(fitted(all.clone(), 12), (row, vec![Ctl(1), Ctl(2)]));
+        assert_eq!(fitted(all.clone(), 12, &[]), (row, vec![Ctl(1), Ctl(2)]));
         // room for blik's ten and the more button only: every controller's button listed
         let mut row = vec![More];
         row.extend(blik.clone());
-        assert_eq!(fitted(all, 11), (row, vec![Ctl(0), Ctl(1), Ctl(2)]));
+        assert_eq!(fitted(all, 11, &[]), (row, vec![Ctl(0), Ctl(1), Ctl(2)]));
     }
 
     #[test]
     fn a_narrow_tile_lists_grid_info_big_then_previous_and_next_keeping_maximize_and_close() {
         let all = tile_buttons(true, true, 2);
-        assert_eq!(fitted(all.clone(), 11), (all.clone(), vec![]));
+        assert_eq!(fitted(all.clone(), 11, &[]), (all.clone(), vec![]));
         // 8 places: the more button and 7 of blik's
         assert_eq!(
-            fitted(all.clone(), 8),
+            fitted(all.clone(), 8, &[]),
             (
                 vec![More, Back, Pause, Forward, Next, Sound, Maximize, Close],
                 vec![Grid, Prev, Info, Big]
             )
         );
         assert_eq!(
-            fitted(all.clone(), 5),
+            fitted(all.clone(), 5, &[]),
             (
                 vec![More, Pause, Sound, Maximize, Close],
                 vec![Grid, Prev, Back, Forward, Next, Info, Big]
             )
         );
         // maximize and close stay, whatever the room
-        assert_eq!(fitted(all, 1).0, vec![More, Maximize, Close]);
+        assert_eq!(fitted(all, 1, &[]).0, vec![More, Maximize, Close]);
+    }
+
+    #[test]
+    fn kept_buttons_stay_after_blik_s_own_go_and_leave_last_added_first() {
+        // a media library organizer's n (0) and info (1) kept, a marker (2) not; a picture view tile's row of blik's
+        let blik = tile_buttons(true, false, 2);
+        let kept = [true, true, false];
+        let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
+        all.extend(blik.clone());
+        // all fit: the kept ones first, in add order
+        let mut row = vec![Ctl(0), Ctl(1), Ctl(2)];
+        row.extend(blik.clone());
+        assert_eq!(fitted(all.clone(), 11, &kept), (row, vec![]));
+        // 6 places: more, the two kept, then blik's maximize, close and pause (dropped last)
+        assert_eq!(
+            fitted(all.clone(), 6, &kept),
+            (
+                vec![More, Ctl(0), Ctl(1), Pause, Maximize, Close],
+                vec![Ctl(2), Grid, Prev, Next, Info, Big]
+            )
+        );
+        // 4 places: more, maximize, close and the first-added kept one; the later kept one listed
+        assert_eq!(
+            fitted(all.clone(), 4, &kept),
+            (
+                vec![More, Ctl(0), Maximize, Close],
+                vec![Ctl(1), Ctl(2), Grid, Prev, Pause, Next, Info, Big]
+            )
+        );
     }
 }

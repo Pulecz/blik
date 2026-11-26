@@ -43,6 +43,15 @@ seekbar shows the bar and lifts the seekbar 36 px; it drops back 3 s after the p
 bar. `tilebar` checks the tile's bottom at the shown bar, at the window's bottom once it hides,
 and at the bar again.
 
+### T-395: a kept controller tile button (D-377)
+a media library organizer wants its "new tile with this actor" and its Tab info panel button never to go to the
+more list (a media library organizer T-837). `button_add` takes an optional sixth word, `keep`, on a tile button only
+(the bar keeps every button anyway). In a row too narrow for everything, the kept ones stay as
+maximize and close do, first among the controller's buttons and in add order; blik's own
+droppable buttons, the `i` info button among the first, go to the list before any kept one. A
+tile too narrow even for the kept ones lists them, the last added first. At most 3 kept per list;
+a 4th is refused with an error reply, and a blik before 0.6.130 refuses six words.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a reshape at each show and hide costs one clear and redraw per tile (T-179), not
   a new file load. **Would break if:** a tile's core treats a size change as a restart (T-222's

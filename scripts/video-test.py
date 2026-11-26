@@ -7068,6 +7068,31 @@ def tilebuttons_part(rig, kb, ptr):
         via = any(x.endswith(f" button {target} (more)") for x in w.out[n0:])
         check("tilebuttons: a click on a line of the more list sends that button's message on the tile's socket",
               clicked and via, (target, list_line, w.out[n0:][-6:]))
+        # T-395 (D-377): `keep` holds a controller button in the row on a narrow tile, after blik's own
+        # (the `i` info button first) went to the list; a 4th kept one is refused
+        kept_add = [ipcs[0].cmd("blik", "button_add", f"k{k}", "tile", "U+E4D0", f"Kept {k}", f"a media library organizer k{k}",
+                                "keep").get("error") for k in (1, 2, 3, 4)]
+        removed = ipcs[0].cmd("blik", "button_remove", "k3").get("error")
+        if not has_focus(drv, w):
+            raise RuntimeError("tilebuttons: blik is not focused - Escape not sent")
+        kb.tap("Escape")  # the more list closes
+        was = window_rect(drv, w.proc.pid)[2:]
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] resize set 600 700"], env=drv,
+                       capture_output=True, check=True)
+        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
+        wait_for(lambda: len(tile_rects(w)[2]) >= 2 and tile_rects(w)[2][1][2] < 400, 3)
+        n0 = len(w.out)
+        hover(tile_rects(w)[2][1])
+        wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
+        got = row()
+        names = list(got[1]) if got else []
+        hidden_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ hidden ", x)), "")
+        hidden_names = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
+        check("tilebuttons: two kept controller buttons stay first on a narrow tile while blik's info goes to the "
+              "list; a 4th kept one is refused",
+              kept_add[:3] == ["success"] * 3 and kept_add[3] not in (None, "success") and removed == "success"
+              and names[:3] == ["more", "ctl:k1", "ctl:k2"] and "info" in hidden_names,
+              (kept_add, removed, names, hidden_line))
         ok = press("close", 1)
         closed = wait_for(lambda: len(tile_rects(w)[2]) == 1, 3)
         check("tilebuttons: close closes the tile", ok and closed, tile_rects(w)[2])
