@@ -665,6 +665,9 @@ struct Mirror {
     /// The paths of the core's `START_FILE`s since blik's own last load, at most `STARTS_KEPT`
     /// (T-353): a start after blik's own file's start is the core's own load (`stray_of`).
     starts: Mutex<Vec<String>>,
+    /// T-399: when the core's last `START_FILE` came, for the event log's `video` line (the ms to
+    /// that file's first drawn frame); taken by that line.
+    started: Mutex<Option<Instant>>,
 }
 
 /// How many of the core's starts `Mirror::starts` keeps (T-353).
@@ -706,6 +709,7 @@ impl Mirror {
             nudges: Mutex::new(0),
             nudged: std::sync::Condvar::new(),
             starts: Mutex::new(Vec::new()),
+            started: Mutex::new(None),
         }
     }
 
@@ -1244,6 +1248,8 @@ pub struct Video {
     render_note: RenderNote,
     /// T-217: `frame` drew this core (a new frame, a resize, or a redraw asked) since `take_drawn`.
     drawn: bool,
+    /// T-399: the event log's word for this core (`viewer`, `tile`, `cell`).
+    event_kind: &'static str,
     /// T-217: draw the current frame again at the next `frame`, new or not.
     redraw: bool,
     /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
@@ -1614,6 +1620,9 @@ impl Video {
                             heard.eof.store(false, Ordering::Release);
                             // T-353: which file started; this thread may call into the core
                             heard.note_start(get(h.0, "path"));
+                            if let Ok(mut at) = heard.started.lock() {
+                                *at = Some(Instant::now());
+                            }
                         }
                         ffi::EVENT_FILE_LOADED => {
                             heard.loads.fetch_add(1, Ordering::AcqRel);
@@ -1847,6 +1856,10 @@ impl Video {
                 ..RenderNote::default()
             },
             drawn: false,
+            event_kind: match role {
+                Role::Viewer => "viewer",
+                Role::Tile => "tile",
+            },
             redraw: false,
             had_frame: false,
             passes: 0,
@@ -2756,11 +2769,15 @@ impl Video {
     /// every sample goes to the black watch.
     fn note_file(&mut self, fbo: glow::Framebuffer, size: (i32, i32), video_frame: bool) {
         let loads = self.mirror.loads.load(Ordering::Acquire);
-        let Some(after) = self
+        let waiting = self.render_note.file.loads != loads || self.render_note.file.since.is_none();
+        let due = self
             .render_note
             .file
-            .step(loads, video_frame, std::time::Instant::now())
-        else {
+            .step(loads, video_frame, std::time::Instant::now());
+        if waiting && self.render_note.file.since.is_some() {
+            self.note_first_frame();
+        }
+        let Some(after) = due else {
             return;
         };
         let (w, h) = (size.0.max(1), size.1.max(1));
@@ -2773,6 +2790,40 @@ impl Video {
             self.call(&["print-text", &line]);
         }
         self.watch_black(lit, (w, h));
+    }
+
+    /// T-399 (DESIGN 43.2): the event log's `video` line at a file's first drawn frame: the ms since
+    /// its `START_FILE`, the codec's word and the height class (numbers and blik's own words only).
+    fn note_first_frame(&mut self) {
+        let since = self.mirror.started.lock().ok().and_then(|mut at| at.take());
+        if !blik_core::events::on() {
+            return;
+        }
+        use blik_core::events::{codec_word, height_class, Event, Val};
+        let info = self.info();
+        let prop = |name: &str| {
+            INFO_PROPS
+                .iter()
+                .position(|p| *p == name)
+                .and_then(|i| info[i].clone())
+        };
+        let mut fields = vec![("kind", Val::Word(self.event_kind))];
+        if let Some(at) = since {
+            fields.push(("ms", Val::Int(at.elapsed().as_millis() as i64)));
+        }
+        fields.push((
+            "codec",
+            Val::Word(codec_word(prop("video-format").as_deref())),
+        ));
+        let h = prop("video-params/h").and_then(|h| h.trim().parse::<i64>().ok());
+        fields.push(("h", Val::Int(height_class(h))));
+        blik_core::events::emit(Event::Video, &fields);
+    }
+
+    /// T-399: this core's word in the event log (`cell` for a collage cell; `viewer` and `tile` come
+    /// from its role).
+    pub fn set_event_kind(&mut self, kind: &'static str) {
+        self.event_kind = kind;
     }
 
     /// T-221: the share of three rows of `fbo` (a quarter, half and three quarters down, `w` x `h`)
@@ -2931,6 +2982,15 @@ impl Video {
     /// thread (D-328): a core stuck inside libmpv holds neither the window nor the exit, which waits
     /// for the closes up to `CLOSE_WAIT` (`wait_closes`).
     pub fn close(&mut self, name: &str) {
+        // T-399: the frames this core dropped, once it drew any
+        if self.had_frame && blik_core::events::on() {
+            use blik_core::events::{Event, Val};
+            let mut fields = vec![("kind", Val::Word(self.event_kind))];
+            if let Some(d) = self.drops() {
+                fields.push(("drops", Val::Int(d)));
+            }
+            blik_core::events::emit(Event::VideoEnd, &fields);
+        }
         if !self.rc.is_null() {
             if !self.vo_first() && !self.shut_down() {
                 // D-328: the free would wait on the vo of a core that no longer runs its loop

@@ -568,6 +568,12 @@ fn colors_from_toml(
     (palette, set)
 }
 
+/// `[log] events`' default (D-380): on while blik's version major is 0 (a development version, every
+/// build before the public release), off from 1.0, where only an explicit `events = true` turns it on.
+/// default-config.toml's commented line says the same; `template_reproduces_defaults` fails at 1.0
+/// until the template's `# events = true` becomes `# events = false`.
+pub const LOG_EVENTS_DEFAULT: bool = matches!(env!("CARGO_PKG_VERSION_MAJOR").as_bytes(), [b'0']);
+
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read. Clone: the tiles window
 /// builds each view tile from the window's own (T-208, D-260).
@@ -669,6 +675,9 @@ pub struct LoadedConfig {
     /// `[files] watch` (T-326, D-349; default true): the list follows its folder (pictures that
     /// appear join, files that go away leave); a folder on an event-less mount is not watched.
     pub files_watch: bool,
+    /// `[log] events` (T-399, D-380, DESIGN 43): blik's event log of numbers and fixed words in
+    /// `state_dir()/events.log`; the default is [`LOG_EVENTS_DEFAULT`] (on in a development version).
+    pub log_events: bool,
     /// `[edit] rotate_keeps_mtime` (v0.6, default true): a rotate/flip write-back restores the file's
     /// original mtime (the photo did not really change; date-sorted folders keep their order). Applies
     /// to the lossy JPEG fallback too (owner ruling 2026-09-22: one mental model per operation). Later
@@ -880,6 +889,7 @@ impl LoadedConfig {
             session_resume: true,
             session_remember: DEFAULT_SESSION_REMEMBER,
             files_watch: true,
+            log_events: LOG_EVENTS_DEFAULT,
             edit_rotate_keeps_mtime: true,
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
@@ -1192,6 +1202,7 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
         &[("resume", Kind::Bool), ("remember", Kind::Int)],
     ),
     ("files", &[("watch", Kind::Bool)]),
+    ("log", &[("events", Kind::Bool)]),
     (
         "advanced",
         &[
@@ -1492,6 +1503,7 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     );
     cfg.session_resume = section_bool(&table, "session", "resume", true, label, w);
     cfg.files_watch = section_bool(&table, "files", "watch", true, label, w);
+    cfg.log_events = section_bool(&table, "log", "events", LOG_EVENTS_DEFAULT, label, w);
     cfg.session_remember = section_integer(
         &table,
         "session",
@@ -3373,6 +3385,10 @@ mod tests {
         assert_eq!(cfg.cull_group_gap_s, DEFAULT_GROUP_GAP_S);
         assert!(cfg.files_watch);
         assert!(!parse("[files]\nwatch = false\n", "t").files_watch);
+        // T-399 (D-380): on in a 0.x build, off from 1.0; either way a setting wins
+        assert_eq!(cfg.log_events, env!("CARGO_PKG_VERSION_MAJOR") == "0");
+        assert!(!parse("[log]\nevents = false\n", "t").log_events);
+        assert!(parse("[log]\nevents = true\n", "t").log_events);
         // T-328: 0 .. a day; past that it warns and keeps 3
         assert_eq!(
             parse("[cull]\ngroup_gap_s = 10\n", "t").cull_group_gap_s,
@@ -4894,7 +4910,7 @@ mod tests {
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields mouse.click_navigates tree.counts \
          tree.show_hidden tree.width tree.open_on_start tree.recent session.resume \
-         session.remember files.watch advanced.open_folder_limit \
+         session.remember files.watch log.events advanced.open_folder_limit \
          advanced.jpeg_scaled_first_paint edit.rotate_keeps_mtime edit.jpeg_lossy_fallback \
          edit.jpeg_fallback_quality edit.crop_aspect_ratios edit.undo edit.undo_memory_mb \
          undo.depth ui.chrome ui.picker_path_line ui.theme plugins.http plugins.ipc \

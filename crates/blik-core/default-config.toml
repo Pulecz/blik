@@ -743,6 +743,13 @@
 # [files]
 # watch = true
 
+## The event log (DESIGN 43): one line per event (a start, a picture shown, a video's first frame, a
+## stall, a minute's memory and CPU, a quit, a panic's place in blik's code), numbers and fixed words
+## only: no file names, paths or URLs. It goes to ~/.local/state/blik/events.log, 1 MB, then one old file.
+##   events: on in a development version (0.x); from 1.0 off unless set to true here.
+# [log]
+# events = true
+
 ## Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
 ## that is not a hex color warns and keeps the theme's.
 ##   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.

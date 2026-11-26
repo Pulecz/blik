@@ -1160,6 +1160,43 @@ def run(rig, kb):
             if e.poll() is None:
                 e.terminate()
                 e.wait(5)
+
+        # ---- T-399 (D-380, DESIGN 43): the event log, a riffle of 5 pictures and a quit ----
+        log = Path(env["XDG_STATE_HOME"]) / "blik" / "events.log"
+
+        def own_lines(pid):
+            text = log.read_text() if log.exists() else ""
+            return [x.split(" ") for x in text.splitlines() if f" pid={pid} " in x]
+
+        sock_ev = rt / "blik-ev.sock"
+        ev = start(sock_ev, *[str(x) for x in pics[:5]])
+        cev = Client(sock_ev)
+        check("events: the first picture is shown", wait_for(lambda: ev.showing(pics[0])))
+        for i in range(1, 5):
+            cev.ok(f"events: playlist-next {i}", "playlist-next")
+            check(f"events: picture {i + 1} is shown", wait_for(lambda: ev.showing(pics[i])))
+        cev.ok("events: quit", "quit")
+        check("events: exits", wait_for(lambda: ev.proc.poll() is not None, timeout=5))
+        kinds = [x[2] for x in own_lines(ev.proc.pid)]
+        check("events: one start, 5 shown and one quit line",
+              kinds.count("start") == 1 and kinds.count("shown") == 5 and kinds.count("quit") == 1, str(kinds))
+        shown = [dict(f.split("=", 1) for f in x[3:]) for x in own_lines(ev.proc.pid) if x[2] == "shown"]
+        check("events: each shown line has its ms, format word and megapixels",
+              len(shown) == 5 and all(int(d["ms"]) >= 0 and d["fmt"] in ("jpeg", "png") and float(d["mp"]) > 0
+                                      for d in shown), str(shown))
+        text = log.read_text() if log.exists() else ""
+        check("events: no / anywhere in the log (no path, no URL)", text and "/" not in text,
+              f"{text.count('/')} slashes")
+        ev_off = SCRATCH / "events-off.toml"
+        ev_off.write_text("[log]\nevents = false\n")
+        sock_eo = rt / "blik-eo.sock"
+        eo = start(sock_eo, "--config", str(ev_off), str(pics[0]))
+        ceo = Client(sock_eo)
+        check("events off: the picture is shown", wait_for(lambda: eo.showing(pics[0])))
+        ceo.ok("events off: quit", "quit")
+        check("events off: exits", wait_for(lambda: eo.proc.poll() is not None, timeout=5))
+        check("[log] events = false: no line of its own", not own_lines(eo.proc.pid),
+              str(own_lines(eo.proc.pid)[:2]))
     finally:
         for b in started:
             b.stop()

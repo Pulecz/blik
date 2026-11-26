@@ -25,6 +25,7 @@ pub mod edit;
 pub mod edit_undo;
 pub mod edl;
 pub mod encode;
+pub mod events;
 pub mod exif;
 pub mod fileops;
 pub mod filter;

@@ -79,6 +79,9 @@ pub use style::color;
 #[cfg(feature = "wasm")]
 type SwatchResult = Result<Vec<blik_core::plugin::Swatch>, String>;
 
+/// T-399 (DESIGN 43.2): a window pass this long or longer is a `stall` line in the event log.
+const STALL: Duration = Duration::from_millis(100);
+
 fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
     pl.window_ids(radius)
         .into_iter()
@@ -812,6 +815,13 @@ struct App {
     first_paint_done: bool,
     /// Whether the `--verbose` `t_first_frame` stamp was printed (the first `ui()` call).
     first_frame_done: bool,
+    /// T-399: the picture the event log's next `shown` line is for: its id, the start of the frame
+    /// that took its key (`frame_start`), whether it was decoded then, and whether its line is written.
+    ev_shown: Option<(ItemId, Instant, bool, bool)>,
+    /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
+    quit_at: Option<Instant>,
+    /// T-399: the process's first `shown` line was written (it counts from main()).
+    ev_first_shown: bool,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
     /// `[perf] cache_mb` in bytes: the prefetch cache cap, and what the radius is derived from (O-14).
@@ -1669,6 +1679,9 @@ impl App {
             started,
             first_paint_done: false,
             first_frame_done: false,
+            ev_shown: None,
+            quit_at: None,
+            ev_first_shown: false,
             max_tex,
             cache_bytes,
             prefetch_radius: 0,
@@ -1916,6 +1929,7 @@ impl App {
             return;
         }
         self.quit_confirmed = true;
+        self.quit_at.get_or_insert_with(Instant::now);
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
@@ -2904,6 +2918,71 @@ impl App {
         video_path(&it.source).is_none()
             && self.prefetch.get(it.id).is_none()
             && self.prefetch.error(it.id).is_none()
+    }
+
+    /// T-399 (DESIGN 43.2): the event log's `shown` line for picture `id`, once, at its first upload:
+    /// ms from the start of the frame that took its key, its format's word, its megapixels, and
+    /// whether the read-ahead had it decoded in that frame (`ahead=1`). `first=1` on the first picture
+    /// of the process, whose ms count from main().
+    fn note_shown(&mut self, id: ItemId, src: &Source, dims: Option<(u32, u32)>) {
+        let Some(ev) = self.ev_shown.as_mut().filter(|e| e.0 == id && !e.3) else {
+            return;
+        };
+        ev.3 = true;
+        let (at, ahead) = (ev.1, ev.2);
+        if !blik_core::events::on() {
+            return;
+        }
+        use blik_core::events::{format_word, Event, Val};
+        let first = !self.ev_first_shown;
+        self.ev_first_shown = true;
+        let ms = if first { self.started } else { at }.elapsed().as_millis() as i64;
+        let fmt = match src.path() {
+            Some(p) => format_word(p.extension().and_then(|e| e.to_str())),
+            None => "url",
+        };
+        let mut fields = vec![("ms", Val::Int(ms)), ("fmt", Val::Word(fmt))];
+        if let Some((w, h)) = dims {
+            fields.push(("mp", Val::Num(f64::from(w) * f64::from(h) / 1e6)));
+        }
+        fields.push(("ahead", Val::Int(i64::from(ahead))));
+        if first {
+            fields.push(("first", Val::Int(1)));
+        }
+        blik_core::events::emit(Event::Shown, &fields);
+    }
+
+    /// T-399: the event log's word for what the window shows now (a `stall` line's `screen`).
+    fn screen_word(&self) -> &'static str {
+        if self.tiles_on() {
+            "tiles"
+        } else if self.collage_on() {
+            "collage"
+        } else if self.compare.is_some() {
+            "compare"
+        } else if self.mode == Mode::Grid {
+            "grid"
+        } else if self.tiles.is_some() {
+            "strip"
+        } else {
+            "view"
+        }
+    }
+
+    /// T-399 (DESIGN 43.2): one window pass done; a pass over `STALL` is a `stall` line.
+    fn note_pass(&self, t0: Instant) {
+        blik_core::events::painted();
+        let took = t0.elapsed();
+        if took >= STALL && blik_core::events::on() {
+            use blik_core::events::{emit, Event, Val};
+            emit(
+                Event::Stall,
+                &[
+                    ("ms", Val::Int(took.as_millis() as i64)),
+                    ("screen", Val::Word(self.screen_word())),
+                ],
+            );
+        }
     }
 
     fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32, f32)>) {
@@ -6864,6 +6943,7 @@ impl App {
 impl eframe::App for App {
     /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let quit_at = *self.quit_at.get_or_insert_with(Instant::now);
         self.note_session();
         // D-328: every core's close begun before the first one waits, so stuck cores cost the exit
         // one CLOSE_WAIT in all
@@ -6886,6 +6966,14 @@ impl eframe::App for App {
         if let Some(st) = &self.ipc {
             st.server.shutdown(Duration::from_millis(500));
         }
+        // T-399 (DESIGN 43.2): ms from q (or the window's close) to here, the cores closed
+        {
+            use blik_core::events::{emit, Event, Val};
+            emit(
+                Event::Quit,
+                &[("ms", Val::Int(quit_at.elapsed().as_millis() as i64))],
+            );
+        }
     }
 
     /// Runs before `ui` each frame, and alone while the window is hidden (another workspace): the IPC
@@ -6904,7 +6992,9 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let t0 = Instant::now();
         self.frame_ui(ui, Some(frame));
+        self.note_pass(t0);
     }
 }
 
@@ -7008,6 +7098,17 @@ impl App {
             self.first_frame_done = true;
             if self.verbose && window {
                 println!("blik: t_first_frame={}", self.started.elapsed().as_millis());
+            }
+            // T-399 (DESIGN 43.2): the window's first frame, ms from main()
+            if window {
+                use blik_core::events::{emit, Event, Val};
+                emit(
+                    Event::Start,
+                    &[
+                        ("ms", Val::Int(self.started.elapsed().as_millis() as i64)),
+                        ("v", Val::Word(env!("CARGO_PKG_VERSION"))),
+                    ],
+                );
             }
         }
 
@@ -7833,6 +7934,10 @@ impl App {
             .filter(|_| !spread_wait);
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
+        // T-399: a new current picture starts its `shown` line's clock at this frame's start
+        if cur_id.is_some() && self.ev_shown.map(|e| e.0) != cur_id {
+            self.ev_shown = cur_id.map(|id| (id, self.frame_start, have_tex, false));
+        }
         if let (Some(frames), Some(id), Some(src)) = (&frames, cur_id, &cur_source) {
             let elapsed = self.elapsed_ms();
             let fidx = frames.frame_at(elapsed);
@@ -7920,6 +8025,9 @@ impl App {
                     .map(|r| (r.decode_ms, r.read_ms, r.scale_ms))
                     .unwrap_or((0.0, 0.0, 0.0));
                 self.note_first_paint(Some((decode_ms, read_ms, scale_ms, upload_ms)));
+                if new_image {
+                    self.note_shown(id, src, ready.as_ref().map(|r| r.full_dims));
+                }
                 if new_image {
                     if let Some(book) = src.path().filter(|_| src.is_book()) {
                         // T-182: the cover's line, its page count kept by the cover's read.
@@ -10974,6 +11082,8 @@ fn main() -> eframe::Result<()> {
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
     }
+    // T-399 (D-380, DESIGN 43): the event log, `[log] events`
+    blik_core::events::open(loaded.log_events, blik_core::config::state_dir());
 
     let session = if loaded.session_resume {
         blik_core::session::load()

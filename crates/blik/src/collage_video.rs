@@ -194,6 +194,7 @@ impl App {
                 verbose,
             ) {
                 Ok(mut v) => {
+                    v.set_event_kind("cell");
                     v.set("loop-file", "inf");
                     let mute = !sound_all && !(has_sound && Some(id) == cur);
                     if !sound_all {

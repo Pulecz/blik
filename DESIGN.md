@@ -4503,11 +4503,13 @@ ever reaches a line.
 - The shape: `2026-11-26T14:32:05 pid=1234 EVENT key=value ...`, local time to the second; the
   pid tells apart the several bliks a media library organizer runs at once.
 - The events:
-  - `start`: ms from `main()` to the first picture or video frame on screen, and the version;
-  - `shown`: a picture after a key, ms from the key to the screen, its format word, its
-    megapixels, and whether the read-ahead had it;
-  - `video`, `tile`: ms to the first frame, a codec word, a height class (480 / 720 / 1080 /
-    1440 / 2160), and the frames dropped at its close;
+  - `start`: ms from `main()` to the window's first frame, and the version (built: journal 0420);
+  - `shown`: a picture after a key, ms from the start of the frame that took the key to the
+    screen, its format word, its megapixels, and whether the read-ahead had it (`ahead=1`); the
+    process's first picture carries `first=1` and counts from `main()`;
+  - `video`: a video file's first drawn frame, ms from libmpv's `START_FILE`, a codec word, a
+    height class (480 / 720 / 1080 / 1440 / 2160 / 4320) and `kind` (viewer, tile, cell);
+    `video_end`: the core's close, with its dropped frames;
   - `stall`: a window-thread pass over 100 ms, its ms and the screen word (view, grid, tiles,
     collage, compare, strip);
   - `minute`: RSS MB, CPU % of one core over the minute, paints;
