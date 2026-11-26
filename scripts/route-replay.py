@@ -1328,6 +1328,105 @@ def route_h171_bar(rig, kb, ptr, env, steps, tag, label="H171"):
             h.stop()
 
 
+# h173-stars.sh's helper, written into its run folder as panel.py: a media library organizer's toast (show-text) and Tab panel
+# (osd-overlay ass-events, id 42) with its rating, U+2605 filled and U+2606 empty stars, on a tile's socket
+# (T-392); the same text here and in the script. argv: the socket, then the order (`toast,panel`)
+H173_PANEL = r"""import json
+import socket
+import sys
+
+stars = "\u2605\u2605\u2605\u2606\u2606"
+cmds = {"toast": ["show-text", "Rating test  " + stars, 30000],
+        "panel": ["osd-overlay", 42, "ass-events", "{\\b1}Rating test{\\b0}\\N" + stars + " 3.5"]}
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(sys.argv[1])
+f = s.makefile("rb")
+names = sys.argv[2].split(",")
+ok = 0
+for k, name in enumerate(names, 1):
+    s.sendall(json.dumps({"command": cmds[name], "request_id": k}).encode() + b"\n")
+    while True:
+        msg = json.loads(f.readline())
+        if msg.get("request_id") == k:
+            break
+    ok += msg.get("error") == "success"
+print(f"blik: h173 sent {ok} of {len(names)}")
+"""
+
+
+def route_h173_bar(rig, kb, ptr, env, steps, tag):
+    """h173-bar.sh: one view tile with a tone, the default config (T-393, D-376): `steps` of away (the pointer
+    to the window's middle: `tiles bar away`, the tile down to the window's bottom) and edge (to its bottom
+    edge: `tiles bar shown`, the tile stopping at the bar's 36 px), then q quits."""
+    run = SCRATCH / "rig" / "h173" / f"bar-{tag[0]}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 1)
+    (run / "bar.toml").write_text(MINIMAL)
+    w, helpers, up = h168_start(env, run, "bar.toml", [["clips/tone-1.mkv"]])
+    try:
+        check(f"H173 bar {tag}: the tiles window and one view tile up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        mouse = Mouse(rig, ptr, w)
+        _, _, ww, wh = sway_rect(rig.driver_env(), w.proc.pid)
+
+        def low():
+            rs = tile_rects(w)
+            return max((r[1] + r[3] for r in rs), default=0)
+        for step in steps:
+            n0 = len(w.out)
+            if step == "away":
+                mouse.move(ww / 2, wh / 2)
+                line, timeout = r"^blik: tiles bar away$", 8
+                shape = lambda: low() > wh - 36 + 1  # noqa: E731
+            else:
+                mouse.move(ww / 2, wh - 10)
+                line, timeout = r"^blik: tiles bar shown$", 3
+                shape = lambda: 0 < low() <= wh - 36 + 1  # noqa: E731
+            got = wait_for(lambda n0=n0, line=line: any(re.match(line, x) for x in w.out[n0:]), timeout)
+            fits = wait_for(shape, 2)
+            check(f"H173 bar {tag}: {step} -> {line[1:-1]}, the tile's bottom {round(low())} of {wh}",
+                  bool(got) and bool(fits), [x for x in w.out[n0:] if x.startswith("blik: tiles")][-3:])
+        h168_quit(rig, kb, w, mouse, 1, f"H173 bar {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def route_h173_stars(rig, kb, ptr, env, order, tag):
+    """h173-stars.sh: one view tile with a tone, then `python -I panel.py t1.sock ORDER` (a media library organizer's toast and
+    panel with stars); each draws with no glyph missing (`blik: show-text glyphs missing 0 ...`, T-392); q
+    quits."""
+    run = SCRATCH / "rig" / "h173" / f"stars-{tag[0]}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 1)
+    (run / "stars.toml").write_text(MINIMAL)
+    (run / "panel.py").write_text(H173_PANEL)
+    w, helpers, up = h168_start(env, run, "stars.toml", [["clips/tone-1.mkv"]])
+    try:
+        check(f"H173 stars {tag}: the tiles window and one view tile up", up, h168_why(w, helpers))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        sent = subprocess.run([sys.executable, "-I", "panel.py", "t1.sock", order], cwd=run, env=env,
+                              capture_output=True, text=True, timeout=30, check=False).stdout.strip()
+
+        def lines():
+            return [x for b in [w, *helpers] for x in b.out if " glyphs missing " in x]
+        wait_for(lambda: len(lines()) >= 2, 3)
+        ok = {name: any(x.startswith(f"blik: {name} glyphs missing 0 ") for x in lines())
+              for name in ("show-text", "osd-overlay")}
+        check(f"H173 stars {tag}: {sent}; the toast and the panel draw every star", sent == "blik: h173 sent 2 of 2"
+              and all(ok.values()), (sent, lines()[-2:]))
+        mouse = Mouse(rig, ptr, w)
+        h168_quit(rig, kb, w, mouse, 1, f"H173 stars {tag}")
+    finally:
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 SVG_INSIDE = {"frame-png.svg": ((224, 128, 32), "PNG", "image/png"),
               "frame-jpeg.svg": ((32, 80, 208), "JPEG", "image/jpeg")}
 
@@ -1630,6 +1729,13 @@ def main():
                            "H172")
             route_h171_bar(rig, kb, ptr, env, ["away", "edge", "alt+q", "esc", "click", "hold", "alt+q"],
                            "minimal", "H172")
+        # h173's two scripts (0.6.130): the bar's shrink, then a minimal route ending hidden; the stars in the
+        # script's order, then the other
+        if os.environ.get("ROUTES", "all") in ("all", "h173"):
+            route_h173_bar(rig, kb, ptr, env, ["away", "edge"], "script")
+            route_h173_bar(rig, kb, ptr, env, ["away", "edge", "away"], "minimal")
+            route_h173_stars(rig, kb, ptr, env, "toast,panel", "script")
+            route_h173_stars(rig, kb, ptr, env, "panel,toast", "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

@@ -87,6 +87,10 @@ The releases between (5.2.7 .. 5.4.0), read for the Linux path:
   setting; tilebar names 3 where it tests the hide. The keep check first met the 12-button
   limit, then stacked tiles at 600 px; it now runs at 400 px.
 
+The owner's H-173 is two short scripts, h173-bar.sh and h173-stars.sh. The stars script sends
+a media library organizer's toast and panel itself, through a small panel.py; scripts/route-replay.py holds the same
+text and replays both routes headless (`ROUTES=h173`).
+
 ## How to verify
 - `cargo test -p blik text_font_has_the_stars`.
 - `just ipc-test`: "A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)".
