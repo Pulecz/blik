@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0419 | 2026-11-26 | S33 PASS: six 4K clips on one clock, a ring of drawn frames; the dmabuf map on the decoder's thread (T-263) | (this) | D-378, DESIGN 32 |
 | 0418 | 2026-11-26 | S32 FAIL: libplacebo on eframe's glow context, vaapi by dmabuf; colour 3 levels from mpv (T-262) | (this) | D-378, DESIGN 32 |
 | 0417 | 2026-11-26 | a media library organizer's stars, the bar shrinks the tiles, a kept tile button, trash 5.4 (T-392, T-393, T-395, T-380) | (this) | D-376, D-377, D-379, DESIGN 40 |
 | 0416 | 2026-11-25 | a media library organizer's buttons: seek, the big place, close every tile, a more menu, a bar that hides (T-387 .. T-391) | (this) | D-371 .. D-375, DESIGN 40 |

@@ -3696,6 +3696,12 @@ release (D-309), before any build. Searches: DESIGN 1's 2026-11-13 line; the fin
     - every op lands every clip on one frame at one refresh;
     - inside the ring, the step back is within 1.25x of the step forward (S31's bar);
     - a resume drops 0 frames at 6 x 4K (S29b: 1-2 a tile).
+    - **PASS 2026-11-26** (journal 0419, spikes/clip_clock/RESULTS.md; this PC, RX 9070 XT), with each
+      decoder thread mapping its vaapi frame to the DRM PRIME dmabuf (`av_hwframe_map` waits for the
+      decode there): 60 of 60 pixel checks on the clock's frame, step back in a 40-frame ring 5.0 ms
+      against 5.0 forward, 0 drops at both resumes and the loop. Mapped on the window thread instead,
+      18 and 8 drops. A step past the ring is an exact seek, about 2 s with a 2 s GOP at six 4K
+      decoders.
 - **The switch.** The compare moves to this path only after S32 and S33 PASS and the built path
   beats the shipped compare on S29b's and S31's bars on the same rig. A feature has one path, so
   nothing falls back silently. The grid's flips and the sheets follow the compare, each its own

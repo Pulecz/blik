@@ -1,6 +1,6 @@
 # S32 - libplacebo_glow: RESULTS
 
-**Verdict: FAIL** (2026-11-26, this PC's headless rig, radeonsi). Three of the four clauses PASS. The
+**Verdict: FAIL** (2026-11-26, this PC's headless rig, RX 9070 XT, radeonsi). Three of the four clauses PASS. The
 SDR frame comes within **3** levels of mpv gpu-next's, not 2:
 - 5.8e-5 of the samples are 3 levels off;
 - G sits 0.5 of a level low on average, in dark G;
@@ -8,8 +8,8 @@ SDR frame comes within **3** levels of mpv gpu-next's, not 2:
   so the gap is a render parameter. Five candidates are ruled out; the gap is not placed.
 
 ## Environment
-- Ryzen 9 9950X3D, radeonsi (Mesa 26.3.1), libplacebo 7.387.0, ffmpeg 9.1, mpv 0.42.0, eframe 0.37.0
-  (glow, GL 4.6 core, GLSL 460).
+- Ryzen 9 9950X3D, RX 9070 XT (renderD128, vaapi's default device; radeonsi, Mesa 26.3.1),
+  libplacebo 7.387.0, ffmpeg 9.1, mpv 0.42.0, eframe 0.37.0 (glow, GL 4.6 core, GLSL 460).
 - bench_kit's private headless sway, its output copying the owner's mode (3440x1440 at 175 Hz); the
   window is 3440x1416.
 - Run on this PC, with the load announced (about 1.5 min of one core), while testpc ran the release's
