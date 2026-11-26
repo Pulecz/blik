@@ -1644,6 +1644,41 @@ def route_h168_buttons(rig, kb, ptr, env, steps, tag, label="H168"):
             h.stop()
 
 
+def route_h174_events(rig, kb, env, keys, tag):
+    """h174-events.sh: `blik --verbose --config events.toml pics` from its run folder on six ffmpeg testsrc2
+    PNGs, each key in `keys`, q; then that start's lines in the event log (T-399, D-380) and the digest
+    (T-400) on that log. The log is the rig's private state folder's (env's XDG_STATE_HOME), never the
+    owner's."""
+    run = SCRATCH / "rig" / "h174" / tag
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "pics").mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1", "-frames:v", "6",
+                    str(run / "pics" / "pic-%d.png")], check=True, stdin=subprocess.DEVNULL)
+    (run / "events.toml").write_text(MINIMAL)
+    state = Path(env["BLIK_STATE_HOME"]) if env.get("BLIK_STATE_HOME") else Path(env["XDG_STATE_HOME"]) / "blik"
+    r = Script(rig, kb, env, run, "--config", "events.toml", "pics")
+    pid = r.b.proc.pid
+    try:
+        for k, key in enumerate(keys, 2):
+            shown = r.said(key, rf"^blik: showing .*pic-{k}\.png \({k}/6\)", 10)
+            check(f"H174 events {tag} {key}: pic-{k}.png shown", bool(shown), r.b.out[-3:])
+    finally:
+        check(f"H174 events {tag}: q quits", bool(r.quit()), r.b.err[-3:])
+    log = state / "events.log"
+    text = log.read_text() if log.exists() else ""
+    mine = [ln for ln in text.splitlines() if re.match(rf"^\d{{4}}-\d\d-\d\dT[\d:]{{8}} pid={pid} ", ln)]
+    for event, what in (("start", "the start is logged"), ("shown", "the pictures shown are logged"),
+                        ("quit", "the quit is logged")):
+        n = sum(1 for ln in mine if ln.split(" ")[2] == event)
+        check(f"H174 events {tag}: {what} ({n})", n >= 1, mine[-3:])
+    check(f"H174 events {tag}: the log holds no path ({text.count('/')} slashes)", "/" not in text, None)
+    d = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "events-digest.py")], env=env,
+                       capture_output=True, text=True, timeout=30)
+    check(f"H174 events {tag}: the digest prints (rc {d.returncode}, {len(d.stdout.splitlines())} lines)",
+          d.returncode == 0 and bool(d.stdout.strip()), d.stderr[-300:])
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1652,7 +1687,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1736,6 +1771,10 @@ def main():
             route_h173_bar(rig, kb, ptr, env, ["away", "edge", "away"], "minimal")
             route_h173_stars(rig, kb, ptr, env, "toast,panel", "script")
             route_h173_stars(rig, kb, ptr, env, "panel,toast", "minimal")
+        # h174's script (0.6.131): Right five times and q, then the minimal route: Right once and q
+        if os.environ.get("ROUTES", "all") in ("all", "h174"):
+            route_h174_events(rig, kb, env, ["Right"] * 5, "script")
+            route_h174_events(rig, kb, env, ["Right"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
