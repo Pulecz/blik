@@ -3,6 +3,7 @@
 - **Date:** 2026-11-27
 - **Commits:** `d029ce1` (the fix), the `test: one-shot socket clients ...` commit (the checks)
 - **Tier:** 2
+- **Tag:** v0.6.133
 - **Decisions:** D-385 (PWD follows the cwd), D-307 (mpv's protocol on every video path), D-310 (a client's turns)
 - **Done when:** T-408: a client that writes its lines and closes its sending side gets every reply,
   both blik's own and libmpv's; an ipc-test check, a video-test check and h176's route read their
@@ -47,6 +48,16 @@ its square, so the row ran past the tile's left edge: the more button, first in 
 the tile, clipped, and the test's click on it hit the tile beside. blik now measures each button's face
 as egui lays it out and fits as many as the tile holds (`fitted_in`); with the icon font every face is
 still one square, so the package's rows are unchanged. The bench build with the fix: 16 / 16 on testpc.
+
+## Your test (H-177, 2026-11-27)
+You installed 0.6.133 (sha256 of /usr/bin/blik = the build's 5c97df5b...a20c) and ran h177-hdr.sh twice.
+Both runs: every CHECK ok, the curve read `hable` through the script's own socat question (T-408), blik
+paused at 10 s, and you answered y. Your words: blik's window "looks like" your mpv's screenshot.
+
+Two notes of yours became work. The script made you quit blik before mpv opened, so you could not see
+them side by side: from now on an owner test that compares a look opens both at once, paused on the
+same frame (D-386). And blik's own `s` screenshot of the clip came out overblown, unlike blik's window:
+T-409, placed next.
 
 ## Concepts explained
 - **Closing one side of a socket:** a Unix socket carries data both ways. A client may close only

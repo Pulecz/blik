@@ -22,14 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-177** (2026-11-27, T-408, T-404) The HDR look again in 0.6.133, like for like. In H-176 blik never got the
-  script's pause (its socket dropped the reply to the script's `socat` question, T-408, fixed now), so blik played
-  from the start while your mpv sat at 10 s. This run pauses blik at 10 s too, the same frame as your mpv.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.133-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h177-hdr.sh`: blik shows the CC0 HLG clip (a train
-     at a station) and pauses at 10 s by itself; look, then q. Your mpv then shows the same frame; look, then q.
-     One y / n.
-  Report back: "h177 done" (the session reads h177.log).
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that

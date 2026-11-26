@@ -502,6 +502,9 @@ T-400, D-380, D-381, DESIGN 43, journal 0420); a media library organizer round 0
 journal 0424; T-404 the owner's); S32b FAIL (T-398, journal 0425; T-405 the owner's) = 0.6.131 TAGGED (H-174).
 HDR videos tone-mapped with hable, the clip screens show the viewer's curve (T-404, D-384, B-92, journal
 0426) = 0.6.132 TAGGED (H-176: "looked same, healthy hdr"; its socat curve read FAILed: T-408).
+A socket client that closes its sending side gets its reply (T-408), PWD follows the cwd (T-407,
+D-385), a tile's row fits by its faces' width (T-406), journal 0427 = 0.6.133 TAGGED (H-177: y twice;
+blik's HDR screenshot overblown is T-409).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -595,6 +598,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   each script's exact blik command line (relative paths and cwd included). Reason: h164 held
   16 steps; the owner redid it twice over misreads ("let's never do this again!"), and the
   replay's absolute paths hid T-361.
+  A script that compares a look (blik against mpv or another player) opens both at once, side by
+  side, paused on the same frame, never one after the other (D-386); the replay sends every socket
+  line the way the script sends it, read with the script's own parse. Reason: h177 made the owner
+  quit blik before mpv opened (2026-11-27: "I wanted to compare blik's window next to mpv side by
+  side"); h176's replay read the curve another way and passed where the owner's run FAILed
+  (POSTMORTEM 2026-11-27).
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
   version), which the AGENT runs on the packaged binary it built, alongside the owner's test
