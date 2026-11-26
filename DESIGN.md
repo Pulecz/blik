@@ -4260,6 +4260,11 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   socket's text stay above the strip, shown or not, so they never jump with the bar.
   `--verbose`: `blik: tiles bar shown` / `blik: tiles bar away` as it changes (`away`, since
   `blik: tiles bar hidden NAME,...` is the more menu's line). Built 2026-11-25 (journal 0416).
+  NEW `--tiles-bar-hidden` (D-383, T-403; a media library organizer round 0374): the hide mode starts with the bar
+  away instead of shown for its seconds, so the tiles take the whole window from the first frame;
+  the edge and the more menu show it as above. With `tiles_bar_hide_secs = 0` the flag is a usage
+  error, checked by a `--tile-into` helper too (it passes the flag to the window it starts, whose
+  errors go nowhere). Built 2026-11-26 (journal 0423); `--version` names `tiles-bar-hidden`.
 - **Size:** 36 px across (its icon buttons 28 px, the chrome's icon size); a left / right strip
   is 36 px wide with the buttons in a column.
 - **Buttons, in order** (Phosphor icons, D-322; each with a tooltip of its words and its key):
@@ -4363,6 +4368,14 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   "a media library organizer new-tile"]` (the icon is an example).
 - **Errors** come back as mpv's do: `{"error": "invalid parameter", "request_id": N}` with
   blik's reason on stderr under `--verbose`.
+- NEW **Greyed on one tile** (D-382, T-402; a media library organizer round 0374): `["blik", "button_state", ID,
+  "off" | "on"]` on a tile's own socket. Off draws that tile's button grey and its click sends
+  nothing, in the row and the more list (40.9); the row keeps its place. The ID may be the tile's
+  own button or one of the window's tile buttons; the state holds until the controller changes
+  it, a new file included. Refused: an ID no `button_add` made, a word other than off / on, and
+  the window's socket (it has no tile to grey it on; a view tile's socket is its view's and works).
+  `--verbose`: `blik: tile N off ctl:ID,...` beside the row's line. Built 2026-11-26 (journal
+  0423); `--version` names `button-state`.
 - **Built** 2026-11-24 (journal 0410). The window's tile buttons show only in tiles with a socket
   of their own, since a click's message has nowhere else to go. A view tile's socket is its view's,
   so its buttons are kept by the view. The icon is checked against the carried font once the font

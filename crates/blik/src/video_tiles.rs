@@ -78,6 +78,9 @@ pub(crate) struct TilesCfg {
     /// `[video] tiles_bar_hide_secs` (T-391, D-371): the bar over the tiles, hidden this long after the
     /// pointer leaves it; None = a strip of its own, always shown.
     pub(crate) bar_hides: Option<std::time::Duration>,
+    /// `--tiles-bar-hidden` (T-403, D-383): the hide mode starts with the bar away, not shown for
+    /// `bar_hides` first.
+    pub(crate) bar_start_hidden: bool,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -168,6 +171,9 @@ struct Tile {
     label: Option<String>,
     /// The controller's buttons its own socket added (T-367, D-361); a view tile's are its view's.
     ctl: Vec<Ctl>,
+    /// The IDs its socket greyed (`button_state ID off`, T-402, D-382), its own or the window's
+    /// tile buttons; a view tile's are its view's.
+    ctl_off: std::collections::BTreeSet<String>,
     /// Its clip's place on the screen shown, 0 the reference (T-219): a pick names the clip, not the
     /// tile's place, which alt+b and the moves change (T-225).
     clip: Option<usize>,
@@ -210,6 +216,7 @@ impl Tile {
             held: None,
             label: None,
             ctl: Vec::new(),
+            ctl_off: Default::default(),
             clip: None,
             sync: clip_transport::CoreSync::default(),
             view_applied: None,
@@ -292,7 +299,8 @@ pub(crate) struct Tiles {
     /// T-391 (D-371): the bar over the tiles is shown; when a reason to show it last held (the open,
     /// the pointer at its edge, its list, the close-all question).
     bar_shown: bool,
-    bar_held_at: std::time::Instant,
+    /// None: no reason held yet (`--tiles-bar-hidden`, T-403), so the bar starts away.
+    bar_held_at: Option<std::time::Instant>,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
@@ -543,8 +551,9 @@ impl Tiles {
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
-            bar_shown: true,
-            bar_held_at: std::time::Instant::now(),
+            // T-403 (D-383): `--tiles-bar-hidden` starts with no reason held, so the bar is away
+            bar_shown: !cfg.bar_start_hidden,
+            bar_held_at: (!cfg.bar_start_hidden).then(std::time::Instant::now),
         }
     }
 
@@ -1984,9 +1993,11 @@ impl App {
             || t.more.is_some_and(|m| m.at == more::MoreAt::Bar)
             || t.close_all_asked;
         if held {
-            t.bar_held_at = now;
+            t.bar_held_at = Some(now);
         }
-        let left = hide.saturating_sub(now.duration_since(t.bar_held_at));
+        let left = t.bar_held_at.map_or(std::time::Duration::ZERO, |at| {
+            hide.saturating_sub(now.duration_since(at))
+        });
         let shown = !left.is_zero();
         if shown && !held {
             ctx.request_repaint_after(left);
@@ -2786,8 +2797,16 @@ mod socket {
             let Some(t) = self.video_tiles.as_mut() else {
                 return;
             };
+            // T-402: a view's socket may grey the window's tile buttons too, so it knows their IDs
+            let outer: Vec<String> = self
+                .ctl_buttons
+                .iter()
+                .filter(|b| !b.bar())
+                .map(|b| b.id.clone())
+                .collect();
             for tile in &mut t.tiles {
                 if let Some(v) = tile.view.as_mut() {
+                    v.ctl_outer.clone_from(&outer);
                     v.ipc_logic(ctx);
                 }
             }
@@ -2903,6 +2922,7 @@ mod socket {
                 // a tile's socket adds that tile's buttons (T-367, D-361)
                 IpcCommand::ButtonAdd(words) => self.button_add(target, &words, ctx),
                 IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
+                IpcCommand::ButtonState { id, on } => self.button_state(target, &id, on, ctx),
                 // the window's screens on a tile's socket too, as its layout (T-216)
                 IpcCommand::Set(SetProp::ClipScreen(k)) => {
                     let r = self.clip_screen_set(k);
@@ -3199,7 +3219,7 @@ mod tests {
             close_all_asked: false,
             close_all_ok: Vec::new(),
             bar_shown: true,
-            bar_held_at: std::time::Instant::now(),
+            bar_held_at: Some(std::time::Instant::now()),
         }
     }
 

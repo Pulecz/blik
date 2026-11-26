@@ -794,8 +794,12 @@ impl App {
             IpcCommand::ButtonAdd(words) => self.button_add(target, &words, ctx),
             #[cfg(feature = "video")]
             IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
+            #[cfg(feature = "video")]
+            IpcCommand::ButtonState { id, on } => self.button_state(target, &id, on, ctx),
             #[cfg(not(feature = "video"))]
-            IpcCommand::ButtonAdd(_) | IpcCommand::ButtonRemove(_) => {
+            IpcCommand::ButtonAdd(_)
+            | IpcCommand::ButtonRemove(_)
+            | IpcCommand::ButtonState { .. } => {
                 Err("button_add: videos not compiled in (cargo feature `video`)".to_string())
             }
             IpcCommand::Set(SetProp::ClipScreen(k)) => {
@@ -1287,6 +1291,7 @@ impl App {
                 )
                 | IpcCommand::ButtonAdd(_)
                 | IpcCommand::ButtonRemove(_)
+                | IpcCommand::ButtonState { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1334,6 +1339,7 @@ impl App {
                 )
                 | IpcCommand::ButtonAdd(_)
                 | IpcCommand::ButtonRemove(_)
+                | IpcCommand::ButtonState { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

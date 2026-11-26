@@ -316,6 +316,12 @@ pub enum IpcCommand {
     ButtonAdd(Vec<String>),
     /// `blik button_remove ID` (T-367).
     ButtonRemove(String),
+    /// `blik button_state ID off|on` (T-402, D-382): a tile's socket greys its button ID on that tile
+    /// (off: drawn grey, a click sends nothing) or lights it again.
+    ButtonState {
+        id: String,
+        on: bool,
+    },
     /// `blik-tile-open SOCK [OPTION...] [--] FILE...` (T-169, D-227; options T-178, D-232): a new video
     /// tile in this window, answering on SOCK (`""` = no socket of its own), with its own mpv flags,
     /// its list the files (none = empty until a `loadlist`).
@@ -619,6 +625,20 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
                     IpcCommand::ButtonAdd(args[2..].iter().map(word).collect::<Result<_, _>>()?)
                 }
                 "button_remove" => IpcCommand::ButtonRemove(word(arg(2)?)?),
+                "button_state" => {
+                    let id = word(arg(2)?)?;
+                    let on = match word(arg(3)?)?.as_str() {
+                        "on" => true,
+                        "off" => false,
+                        other => {
+                            return Err(format!("button_state: '{other}' is not off or on"));
+                        }
+                    };
+                    if args.len() > 4 {
+                        return Err("button_state: ID off|on, no more words".to_string());
+                    }
+                    IpcCommand::ButtonState { id, on }
+                }
                 _ => IpcCommand::Blik(Command::from_str(&cmd)?),
             }
         }
@@ -1318,6 +1338,28 @@ mod tests {
             cmd(r#"{"command":["blik","button_remove","a media library organizer-n"]}"#),
             Ok(IpcCommand::ButtonRemove("a media library organizer-n".into()))
         );
+        // T-402 (D-382): off / on, nothing else
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_state","a media library organizer-up","off"]}"#),
+            Ok(IpcCommand::ButtonState {
+                id: "a media library organizer-up".into(),
+                on: false
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_state","a media library organizer-up","on"]}"#),
+            Ok(IpcCommand::ButtonState {
+                id: "a media library organizer-up".into(),
+                on: true
+            })
+        );
+        for bad in [
+            r#"{"command":["blik","button_state","a media library organizer-up","grey"]}"#,
+            r#"{"command":["blik","button_state","a media library organizer-up"]}"#,
+            r#"{"command":["blik","button_state","a media library organizer-up","off","x"]}"#,
+        ] {
+            assert!(cmd(bad).is_err(), "{bad}");
+        }
         // D-373: the two kinds of tile, each drawn only on its kind
         for (word, place, video, picture) in [
             ("tile-video", ButtonPlace::TileVideo, true, false),

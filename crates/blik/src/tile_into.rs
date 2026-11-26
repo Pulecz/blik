@@ -57,7 +57,10 @@ pub fn window_args(args: &[String], window: &Path) -> Vec<String> {
             if let Some(v) = it.next() {
                 out.push(v.clone());
             }
-        } else if a == "--no-gpu" || (a.starts_with("--") && a.contains('=')) {
+        } else if a == "--no-gpu"
+            || a == "--tiles-bar-hidden"
+            || (a.starts_with("--") && a.contains('='))
+        {
             out.push(a.clone());
         }
         // anything else is a file (the tile's) or `--verbose` (the window's output goes nowhere)
@@ -256,6 +259,14 @@ mod tests {
                 w
             ),
             words("--tiles --input-ipc-server=/run/w.sock")
+        );
+        // T-403 (D-383): the bar hidden at the start goes along
+        assert_eq!(
+            window_args(
+                &words("--tile-into=/run/w.sock --tiles-bar-hidden a.mp4"),
+                w
+            ),
+            words("--tiles --input-ipc-server=/run/w.sock --tiles-bar-hidden")
         );
     }
 

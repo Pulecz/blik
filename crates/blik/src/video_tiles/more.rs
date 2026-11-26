@@ -32,6 +32,8 @@ pub(crate) struct MoreItem {
     pub(crate) name: String,
     pub(crate) face: egui::RichText,
     pub(crate) label: String,
+    /// Greyed by its controller (T-402, D-382): drawn grey, a click on it does nothing.
+    pub(crate) off: bool,
 }
 
 /// What a drawn list gives back.
@@ -82,15 +84,17 @@ pub(crate) fn draw(
                                 egui::FontSelection::Default,
                                 egui::Align::Center,
                             );
-                            let resp = ui.add(
+                            let resp = ui.add_enabled(
+                                !it.off,
                                 egui::Button::new(job)
                                     .frame(false)
                                     .wrap_mode(egui::TextWrapMode::Truncate)
                                     .min_size(egui::vec2(0.0, style::TILES_BAR_BUTTON)),
                             );
                             let label = it.label.clone();
+                            let enabled = !it.off;
                             resp.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::Role::Button, true, &label)
+                                egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label)
                             });
                             if resp.clicked() {
                                 picked = Some(k);

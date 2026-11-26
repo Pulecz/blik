@@ -985,6 +985,12 @@ struct App {
     /// own (its view's socket adds them).
     #[cfg(feature = "video")]
     ctl_buttons: Vec<video_tiles::Ctl>,
+    /// A view tile's view: the IDs its socket greyed (T-402, D-382), its own buttons or the window's.
+    #[cfg(feature = "video")]
+    ctl_off: std::collections::BTreeSet<String>,
+    /// A view tile's view: the window's tile button IDs, set before each socket pass (T-402).
+    #[cfg(all(feature = "video", feature = "ipc"))]
+    ctl_outer: Vec<String>,
     /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Enter, Esc).
     first_run: bool,
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
@@ -1324,6 +1330,7 @@ impl App {
             close_all_confirm: loaded.video_tiles_close_all_confirm,
             bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
                 .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
+            bar_start_hidden: false,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -1753,6 +1760,10 @@ impl App {
             tile_key_text,
             #[cfg(feature = "video")]
             ctl_buttons: Vec::new(),
+            #[cfg(feature = "video")]
+            ctl_off: Default::default(),
+            #[cfg(all(feature = "video", feature = "ipc"))]
+            ctl_outer: Vec::new(),
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             status_alert: false,
@@ -10426,6 +10437,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    refused), a line SCREEN<TAB>TILE<TAB>LABEL<TAB>PATH or SCREEN<TAB>same
   --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
                    (all: every tile; focused: the outlined one); a --tile-into helper passes it on
+  --tiles-bar-hidden  the tiles window starts with its bar away until the pointer reaches its
+                   edge (needs [video] tiles_bar_hide_secs above 0); a --tile-into helper passes it on
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
                    SOCK (started when nothing answers there), its own socket OWN; waits until the
                    tile closes (a controller starts this in place of a player)
@@ -10581,6 +10594,13 @@ fn features_line() -> String {
             "view-tile-videos",
             cfg!(all(feature = "video", feature = "ipc")),
         ),
+        // T-402 (D-382): `["blik", "button_state", ID, "off" | "on"]` on a tile's socket
+        (
+            "button-state",
+            cfg!(all(feature = "video", feature = "ipc")),
+        ),
+        // T-403 (D-383): `--tiles-bar-hidden`, the tiles window's bar away at the start
+        ("tiles-bar-hidden", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -10685,6 +10705,8 @@ fn main() -> eframe::Result<()> {
     let mut tile_view = false;
     // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
     let mut tile_sound: Option<blik_core::config::TileSound> = None;
+    // `--tiles-bar-hidden` (T-403, D-383): the tiles window starts with its bar away
+    let mut tiles_bar_hidden = false;
     // `--tile-starter=PID` (T-251): the `--tile-into` helper that started this tiles window
     let mut tile_starter: Option<u32> = None;
     let mut verbose = false;
@@ -10752,6 +10774,7 @@ fn main() -> eframe::Result<()> {
             "--grid" => start_grid = true,
             "--compare-pairs" => compare_pairs = true,
             "--tiles" => tiles = Some(None),
+            "--tiles-bar-hidden" => tiles_bar_hidden = true,
             "--tile-view" => tile_view = true,
             "--clip-screens" => match args.next() {
                 Some(p) => clip_screens_file = Some(PathBuf::from(p)),
@@ -10850,6 +10873,21 @@ fn main() -> eframe::Result<()> {
     }
     if tile_sound.is_some() && !cfg!(feature = "video") {
         usage_error("--tile-sound: videos not compiled in (cargo feature `video`)");
+    }
+    if tiles_bar_hidden && !cfg!(feature = "video") {
+        usage_error("--tiles-bar-hidden: videos not compiled in (cargo feature `video`)");
+    }
+    if tiles_bar_hidden && tiles.is_none() && tile_into.is_none() {
+        usage_error("--tiles-bar-hidden goes with --tiles or --tile-into=SOCK");
+    }
+    // D-383: the flag needs the bar's hide mode; checked by the helper too, whose window's errors
+    // go nowhere
+    if tiles_bar_hidden
+        && blik_core::config::load(config_path.as_deref()).video_tiles_bar_hide_secs <= 0.0
+    {
+        usage_error(
+            "--tiles-bar-hidden needs the bar's hide mode: [video] tiles_bar_hide_secs is 0",
+        );
     }
     if tile_view && tile_into.is_none() {
         usage_error("--tile-view goes with --tile-into=SOCK");
@@ -11450,6 +11488,7 @@ fn main() -> eframe::Result<()> {
                     app.tiles_cfg.sound = sound;
                 }
                 app.tile_starter = tile_starter;
+                app.tiles_cfg.bar_start_hidden = tiles_bar_hidden;
                 app.tiles_flags = video_tiles::OwnFlags {
                     headers: std::sync::Arc::clone(&headers),
                     duration: mpv.duration,

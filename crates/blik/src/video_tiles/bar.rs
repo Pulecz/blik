@@ -329,12 +329,14 @@ impl App {
                     name: b.name.to_string(),
                     face: chrome::face(b.icon, b.short, icons, style::BODY),
                     label: b.words.to_string(),
+                    off: false,
                 })
                 .collect();
             items.extend(ctls[ctl_n..].iter().map(|b| MoreItem {
                 name: format!("ctl:{}", b.id),
                 face: b.face(icons, style::BODY),
                 label: b.label.clone(),
+                off: false,
             }));
             let gap = egui::vec2(style::STEP, style::STEP);
             let (pos, pivot) = match edge {

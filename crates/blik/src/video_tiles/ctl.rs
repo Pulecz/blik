@@ -20,6 +20,8 @@ pub(crate) struct Ctl {
     pub(crate) message: Vec<String>,
     /// Stays in a tile's row on any width (`keep`, D-377).
     pub(crate) keep: bool,
+    /// Greyed on the tile it is drawn for (`button_state ID off`, T-402, D-382); set by `tile_ctls`.
+    pub(crate) off: bool,
 }
 
 impl Ctl {
@@ -66,11 +68,19 @@ impl App {
         } else {
             &[]
         };
+        // T-402: the IDs this tile's socket greyed (a view tile's are its view's)
+        let off = match tile.view.as_ref() {
+            Some(v) => &v.ctl_off,
+            None => &tile.ctl_off,
+        };
         window
             .iter()
             .chain(own)
             .filter(|b| b.place.in_tile(video))
-            .cloned()
+            .map(|b| Ctl {
+                off: off.contains(&b.id),
+                ..b.clone()
+            })
             .collect()
     }
 
@@ -106,6 +116,13 @@ impl App {
 
     /// A controller button's click: its message as mpv's `client-message` event on its socket.
     pub(crate) fn ctl_click(&self, to: To, b: &Ctl) {
+        // T-402 (D-382): a greyed button sends nothing (its widget takes no click either)
+        if b.off {
+            if self.verbose {
+                println!("blik: button ctl:{} is off", b.id);
+            }
+            return;
+        }
         if self.verbose {
             match to {
                 To::Window => println!("blik: tiles bar click ctl:{}", b.id),
@@ -161,6 +178,7 @@ mod socket {
             label: b.label,
             message: b.message,
             keep: b.keep,
+            off: false,
         };
         if ctl.keep && list.iter().filter(|x| x.keep && x.id != ctl.id).count() >= MAX_KEPT {
             return Err(format!("button_add: {MAX_KEPT} kept tile buttons already"));
@@ -276,6 +294,74 @@ mod socket {
             }
             ctx.request_repaint();
             Ok(Value::Null)
+        }
+
+        /// `["blik", "button_state", ID, "off" | "on"]` (T-402, D-382): on a tile's own socket, that
+        /// tile's button ID (its own or one of the window's tile buttons) greyed or lit again; the
+        /// window's socket has no tile to grey it on, and an ID no `button_add` made is refused.
+        pub(crate) fn button_state(
+            &mut self,
+            target: Target,
+            id: &str,
+            on: bool,
+            ctx: &egui::Context,
+        ) -> Result<Value, String> {
+            let verbose = self.verbose;
+            let window_ids = |list: &[Ctl]| -> Vec<String> {
+                list.iter()
+                    .filter(|b| !b.bar())
+                    .map(|b| b.id.clone())
+                    .collect()
+            };
+            let r = match (target, self.host) {
+                (Target::Tile(n), _) => {
+                    let outer = window_ids(&self.ctl_buttons);
+                    self.video_tiles
+                        .as_mut()
+                        .and_then(|t| t.tiles.iter_mut().find(|x| x.n == n))
+                        .ok_or_else(|| format!("button_state: no tile {n}"))
+                        .map(|t| {
+                            let known =
+                                outer.iter().any(|x| x == id) || t.ctl.iter().any(|b| b.id == id);
+                            (known, &mut t.ctl_off)
+                        })
+                }
+                (Target::Window, Host::Tile(_)) => {
+                    let known = self.ctl_outer.iter().any(|x| x == id)
+                        || self.ctl_buttons.iter().any(|b| b.id == id && !b.bar());
+                    Ok((known, &mut self.ctl_off))
+                }
+                (Target::Window, _) => Err(
+                    "button_state: send it to a tile's socket; the window's has no tile"
+                        .to_string(),
+                ),
+            };
+            let r = r.and_then(|(known, off)| {
+                if !known {
+                    return Err(format!("button_state: no tile button '{id}'"));
+                }
+                if on {
+                    off.remove(id);
+                } else {
+                    off.insert(id.to_string());
+                }
+                Ok(())
+            });
+            match r {
+                Ok(()) => {
+                    if verbose {
+                        println!("blik: button state {id} {}", if on { "on" } else { "off" });
+                    }
+                    ctx.request_repaint();
+                    Ok(Value::Null)
+                }
+                Err(reason) => {
+                    if verbose {
+                        eprintln!("blik: {reason}");
+                    }
+                    Err(proto::ERR_PARAM.to_string())
+                }
+            }
         }
 
         /// `blik-tiles-order` (T-367, D-362): each tile's own socket path in place order, `""` for a

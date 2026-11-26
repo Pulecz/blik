@@ -6791,6 +6791,32 @@ def tilectl_part(rig, kb, ptr):
               "view tile's only", kinds == ("success", "success") and on_video is not None and on_picture is not None
               and "ctl:tv" in on_video and "ctl:tp" not in on_video
               and "ctl:tp" in on_picture and "ctl:tv" not in on_picture, (kinds, on_video, on_picture))
+        # T-402 (D-382): button_state off greys a button on that tile only, its click sends nothing; on sends again
+        state = err(own[0], "blik", "button_state", "t1", "off")
+        before = len(messages(own[0]))
+        n0 = len(w.out)
+        pressed = press_row("ctl:t1", 0)
+        greyed = wait_for(lambda: any(x.startswith("blik: tile ") and " off ctl:t1" in x for x in w.out[n0:]), 2)
+        frames_after(w, len(w.out), 2, 1.0)
+        silent = len(messages(own[0])) == before
+        n1 = len(w.out)
+        other = row_on(1, False)
+        other_lit = other is not None and not any(" off " in x for x in w.out[n1:] if x.startswith("blik: tile "))
+        check("tilectl: button_state off greys the button on its tile only and its click sends nothing (T-402)",
+              state == "success" and pressed and greyed and silent and other_lit,
+              (state, pressed, greyed, len(messages(own[0])) - before, w.lines("blik: tile ")[-3:]))
+        state_on = err(own[0], "blik", "button_state", "t1", "on")
+        lit = press_row("ctl:t1", 0) and wait_for(lambda: messages(own[0]).count(["a media library organizer", "tile-one"]) >= 2, 2)
+        unknown = err(own[0], "blik", "button_state", "nobody", "off")
+        window_sock = err(wipc, "blik", "button_state", "all", "off")
+        view_outer = err(own[1], "blik", "button_state", "all", "off")
+        check("tilectl: button_state on sends again; an unknown ID and the window's socket are refused, a view tile's "
+              "socket greys the window's tile button (T-402)",
+              state_on == "success" and lit and unknown == "invalid parameter"
+              and window_sock == "invalid parameter" and view_outer == "success",
+              (state_on, lit, unknown, window_sock, view_outer))
+        err(own[1], "blik", "button_state", "all", "on")
+        check("tilectl: --version names button-state", "button-state" in version, version.strip()[-120:])
         # the refusals
         refused = {
             "icon U+0041": err(wipc, "blik", "button_add", "x", "bar", "U+0041", "X", "x"),
@@ -7379,6 +7405,47 @@ def tilebar_part(rig, kb, ptr):
     finally:
         b.stop()
         h.stop()
+    # T-403 (D-383): --tiles-bar-hidden: no bar in the first frames and the tile to the window's bottom; the edge
+    # shows the bar, leaving hides it 3 s later (the helper passing the flag on is tile_into.rs's unit test)
+    cfg3 = str(config("tilebar-hidden", '\n[video]\nat_end = "stay"\ntiles_bar_hide_secs = 3\n'))
+    win3 = folder / "hidden.sock"
+    ptr.move_to(x0 + bw0 // 2, y0 + bh0 // 3)  # off any bottom strip before the window maps under it
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--tiles-bar-hidden", "--config", cfg3, f"--input-ipc-server={win3}"],
+             env)
+    h = Proc([str(BLIK), f"--tile-into={win3}", "--config", cfg3, str(clips[0])], env)
+    try:
+        wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
+        wait_for(lambda: has_focus(drv, b), 10)
+        x3, y3, bw3, bh3 = window_rect(drv, b.proc.pid)
+        frames_after(b, len(b.out), 3, 1.0)
+        first = buttons(b)
+        rects3 = tile_rects(b)[2]
+        check("tilebar: --tiles-bar-hidden: no bar in the first frames, the tile to the window's bottom (T-403)",
+              not first and "blik: tiles bar shown" not in b.out and bool(rects3)
+              and max(r[1] + r[3] for r in rects3) > bh3 - 36 + 1, (sorted(first), rects3, bh3))
+        n0 = len(b.out)
+        for dy in (12, 11):  # the window's bottom edge, inside the strip
+            ptr.move_to(x3 + bw3 // 2, y3 + bh3 - dy)
+            frames_after(b, len(b.out), 1, 1.0)
+        shown3 = wait_for(lambda: "blik: tiles bar shown" in b.out[n0:], 2)
+        n0 = len(b.out)
+        ptr.move_to(x3 + bw3 // 2, y3 + bh3 // 3)
+        frames_after(b, len(b.out), 1, 1.0)
+        moved = time.monotonic()
+        away3 = wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 8)
+        secs3 = time.monotonic() - moved
+        check("tilebar: --tiles-bar-hidden: the edge shows the bar, it goes 3 s after the pointer leaves (T-403)",
+              shown3 and away3 and 2.5 <= secs3 <= 4.5, (shown3, away3, round(secs3, 2), b.out[-3:]))
+    finally:
+        h.stop()
+        b.stop()
+    zero = str(config("tilebar-zero", '\n[video]\ntiles_bar_hide_secs = 0\n'))
+    r = subprocess.run([str(BLIK), "--tiles", "--tiles-bar-hidden", "--config", zero], env=env, capture_output=True,
+                       text=True, timeout=10, stdin=subprocess.DEVNULL)
+    check("tilebar: --tiles-bar-hidden with tiles_bar_hide_secs = 0 is a usage error (exit 2, the line) (T-403)",
+          r.returncode == 2 and "--tiles-bar-hidden needs the bar's hide mode" in r.stderr, r.stderr.strip()[:160])
+    version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    check("tilebar: --version names tiles-bar-hidden", "tiles-bar-hidden" in version, version.strip()[-120:])
     # T-388 (D-375): close every tile, asked first by default, at once with the confirm off
     for name, extra in (("closeask", "tiles_bar_hide_secs = 3\n"),
                         ("closenow", "tiles_close_all_confirm = false\ntiles_bar_hide_secs = 3\n")):

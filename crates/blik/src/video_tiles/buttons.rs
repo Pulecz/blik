@@ -258,6 +258,7 @@ impl App {
                         name: format!("ctl:{}", c.id),
                         face: c.face(icons, style::BODY),
                         label: c.label.clone(),
+                        off: c.off,
                     }
                 }
                 _ => {
@@ -266,6 +267,7 @@ impl App {
                         name: b.name().to_string(),
                         face: chrome::face(icon, short, icons, style::BODY),
                         label: words.to_string(),
+                        off: false,
                     }
                 }
             }
@@ -275,11 +277,17 @@ impl App {
                 name,
                 face,
                 label: words,
+                off,
             } = item(b);
+            // T-402 (D-382): a button its controller greyed draws grey and takes no click
             let resp = strip
-                .add(egui::Button::new(face).min_size(egui::vec2(side, side)))
-                .on_hover_text(words.as_str());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &words));
+                .add_enabled(
+                    !off,
+                    egui::Button::new(face).min_size(egui::vec2(side, side)),
+                )
+                .on_hover_text(words.as_str())
+                .on_disabled_hover_text(words.as_str());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !off, &words));
             if resp.clicked() {
                 picked = Some(*b);
             }
@@ -355,6 +363,15 @@ impl App {
                 })
                 .collect();
             let mut line = format!("blik: tile {n} buttons {}", line.join("; "));
+            // T-402: the controller's buttons greyed on this tile, row and list alike
+            let off: Vec<String> = ctls
+                .iter()
+                .filter(|c| c.off)
+                .map(|c| format!("ctl:{}", c.id))
+                .collect();
+            if !off.is_empty() {
+                line.push_str(&format!("\nblik: tile {n} off {}", off.join(",")));
+            }
             if !hidden.is_empty() {
                 let names: Vec<String> = hidden.iter().map(|b| item(b).name).collect();
                 line.push_str(&format!("\nblik: tile {n} hidden {}", names.join(",")));

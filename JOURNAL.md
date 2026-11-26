@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0423 | 2026-11-26 | a media library organizer round 0374's two: `button_state` greys a tile's button, `--tiles-bar-hidden` (T-402, T-403) | (this) | D-382, D-383, DESIGN 40.2, 40.5 |
 | 0420 | 2026-11-26 | blik's event log of daily use: numbers and fixed words, on in a 0.x build (T-399) | (this) | D-380, D-381, DESIGN 43 |
 | 0419 | 2026-11-26 | S33 PASS: six 4K clips on one clock, a ring of drawn frames; the dmabuf map on the decoder's thread (T-263) | (this) | D-378, DESIGN 32 |
 | 0418 | 2026-11-26 | S32 FAIL: libplacebo on eframe's glow context, vaapi by dmabuf; colour 3 levels from mpv (T-262) | (this) | D-378, DESIGN 32 |
