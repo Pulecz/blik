@@ -240,6 +240,14 @@ def has_focus(drv, b):
 
 
 def config(name, extra="", renderer="glow"):
+    # T-393 (D-376): a tiles window's bar shows at the open and hides 3 s later by default, and each show
+    # and hide reshapes the tiles; a part that does not test that gets the bar's strip of its own (0), so its
+    # tiles keep one shape (the pre-0.6.128 layout); tilebar names the setting where it tests the hide
+    if "tiles_bar_hide_secs" not in extra:
+        if "[video]\n" in extra:
+            extra = extra.replace("[video]\n", "[video]\ntiles_bar_hide_secs = 0\n", 1)
+        else:
+            extra += "\n[video]\ntiles_bar_hide_secs = 0\n"
     c = SCRATCH / f"{name}.toml"
     c.write_text(f'[ui]\nchrome = "minimal"\n\n[perf]\nrenderer = "{renderer}"\n\n'
                  f'[targets]\n1 = "{SCRATCH / "target1"}"\n' + extra)
@@ -7069,7 +7077,9 @@ def tilebuttons_part(rig, kb, ptr):
         check("tilebuttons: a click on a line of the more list sends that button's message on the tile's socket",
               clicked and via, (target, list_line, w.out[n0:][-6:]))
         # T-395 (D-377): `keep` holds a controller button in the row on a narrow tile, after blik's own
-        # (the `i` info button first) went to the list; a 4th kept one is refused
+        # (the `i` info button first) went to the list; a 4th kept one is refused (c9 .. c12 go first, so the
+        # 12-button limit cannot be what refuses it)
+        gone = [ipcs[0].cmd("blik", "button_remove", f"c{k}").get("error") for k in range(9, 13)]
         kept_add = [ipcs[0].cmd("blik", "button_add", f"k{k}", "tile", "U+E4D0", f"Kept {k}", f"a media library organizer k{k}",
                                 "keep").get("error") for k in (1, 2, 3, 4)]
         removed = ipcs[0].cmd("blik", "button_remove", "k3").get("error")
@@ -7090,9 +7100,9 @@ def tilebuttons_part(rig, kb, ptr):
         hidden_names = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
         check("tilebuttons: two kept controller buttons stay first on a narrow tile while blik's info goes to the "
               "list; a 4th kept one is refused",
-              kept_add[:3] == ["success"] * 3 and kept_add[3] not in (None, "success") and removed == "success"
-              and names[:3] == ["more", "ctl:k1", "ctl:k2"] and "info" in hidden_names,
-              (kept_add, removed, names, hidden_line))
+              gone == ["success"] * 4 and kept_add[:3] == ["success"] * 3 and kept_add[3] not in (None, "success")
+              and removed == "success" and names[:3] == ["more", "ctl:k1", "ctl:k2"] and "info" in hidden_names,
+              (gone, kept_add, removed, names, hidden_line))
         ok = press("close", 1)
         closed = wait_for(lambda: len(tile_rects(w)[2]) == 1, 3)
         check("tilebuttons: close closes the tile", ok and closed, tile_rects(w)[2])
@@ -7306,7 +7316,7 @@ def tilebar_part(rig, kb, ptr):
             b.stop()
             h.stop()
     # T-391 (D-371): the default tiles_bar_hide_secs = 3, the bar over the tiles, hidden and shown by the pointer
-    b, win2, cfg2 = start("hide", "")
+    b, win2, cfg2 = start("hide", "tiles_bar_hide_secs = 3\n")
     h = Proc([str(BLIK), f"--tile-into={win2}", "--config", cfg2, str(clips[0])], env)
     try:
         wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
@@ -7357,7 +7367,8 @@ def tilebar_part(rig, kb, ptr):
         b.stop()
         h.stop()
     # T-388 (D-375): close every tile, asked first by default, at once with the confirm off
-    for name, extra in (("closeask", ""), ("closenow", "tiles_close_all_confirm = false\n")):
+    for name, extra in (("closeask", "tiles_bar_hide_secs = 3\n"),
+                        ("closenow", "tiles_close_all_confirm = false\ntiles_bar_hide_secs = 3\n")):
         b, win2, cfg2 = start(name, extra)
         hs = [Proc([str(BLIK), f"--tile-into={win2}", "--config", cfg2, str(c)], env) for c in clips[:2]]
         try:
