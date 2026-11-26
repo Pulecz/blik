@@ -13,6 +13,7 @@ BLIK=<a blik> picks the binary (default target/release/blik). RIGS=N runs the pa
 at once (T-236; default one rig per 8 CPU threads: 4 on desktop, 2 on testpc, D-294), RIGS=1 on one. usage: python -I scripts/video-test.py
 """
 
+import hashlib
 import json
 import math
 import os
@@ -24,12 +25,16 @@ import statistics
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "video"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
+# T-397: the clips the parts generate (lit_clip, sound_clip), made once per box and kept by their ffmpeg
+# arguments; the parts link them into their own folders (`just clean` empties it)
+CLIP_CACHE = ROOT / "bench" / "scratch" / "video-clips"
 # D-298: bench/images is the NAS through a symlink; the parts read local copies, staged by bench_sets.stage
 # (a hard link from the NAS into the scratch cannot exist). public-camera is staged once a run, in main().
 STAGE = SCRATCH / "sets"
@@ -2095,11 +2100,18 @@ def tools_part(rig, kb):
                 # blik's layout for 1920x1080 frames: 4 a row, 256 x 144 boxes, pad 16, a 26 px label
                 dur = float(probe(src, "-show_entries", "format=duration"))
                 times = [dur * (i + 0.5) / 16 for i in range(16)]
-                ref = [rgb_frame("-ss", f"{t:.3f}", "-i", str(src),
-                                 "-vf", "scale=256:144:in_color_matrix=bt709:flags=area") for t in times]
+                # T-397: ffmpeg's 16 frames 4 at a time, and the sheet decoded once and cut here (it was 16
+                # ffmpeg runs each, 32 a clip)
+                with ThreadPoolExecutor(4) as pool:
+                    ref = list(pool.map(lambda t: rgb_frame("-ss", f"{t:.3f}", "-i", str(src), "-vf",
+                                                            "scale=256:144:in_color_matrix=bt709:flags=area"),
+                                        times))
+                sw = int(probe(out, "-select_streams", "v:0", "-show_entries", "stream=width"))
+                whole = rgb_frame("-i", str(out))
                 for i in range(16):
                     x, y = 16 + (i % 4) * 272, 16 + (i // 4) * 186
-                    cell = rgb_frame("-i", str(out), "-vf", f"crop=256:144:{x}:{y}")
+                    cell = b"".join(whole[((y + row) * sw + x) * 3:((y + row) * sw + x + 256) * 3]
+                                    for row in range(144))
                     other = ref[i + 1] if i < 15 else ref[i - 1]
                     diffs.append((round(differ(cell, ref[i]), 1), round(differ(cell, other), 1)))
             near = [d for d, o in diffs if d < 12 and d < o]
@@ -4596,6 +4608,23 @@ def tilehttp_part(rig, kb):
 ARUS_SIZES = ("1440x2160", "1176x1764", "1248x1664")
 
 
+def cached_clip(path, argv):
+    """T-397: ffmpeg's `argv` (its output left out) into `path`, made once per box: kept in CLIP_CACHE under the
+    hash of the arguments and hard-linked to `path`. Written to a name of this process's and renamed, so two
+    rigs making the same clip at once never read a half-written one; a failed run leaves no kept file."""
+    path = Path(path)
+    key = hashlib.sha256("\0".join(argv).encode()).hexdigest()[:20] + path.suffix
+    keep = CLIP_CACHE / key
+    if not keep.exists():
+        CLIP_CACHE.mkdir(parents=True, exist_ok=True)
+        part = CLIP_CACHE / f".{key}.{os.getpid()}{path.suffix}"
+        subprocess.run([*argv, str(part)], check=True, stdin=subprocess.DEVNULL,
+                       env={**os.environ, "SVT_LOG": "1"})  # SVT-AV1: errors only
+        os.replace(part, keep)
+    path.unlink(missing_ok=True)
+    os.link(keep, path)
+
+
 def lit_clip(path, size, codec, secs=12, rate=30, sound=False):
     """A clip lit everywhere (any channel over 12 in every pixel): a blue field with moving noise, so
     every frame is new and a black or half-drawn tile cannot pass for the picture; `rate` frames a second.
@@ -4606,10 +4635,9 @@ def lit_clip(path, size, codec, secs=12, rate=30, sound=False):
            "av1": ["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=4"]}[codec]
     tone = (["-f", "lavfi", "-i", f"sine=f=440:d={secs}", "-c:a", "libopus", "-b:a", "48k", "-af", "volume=0.1"]
             if sound else [])
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
-                    f"color=c=0x3080c0:s={size}:r={rate}:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
-                    *tone, *enc, "-g", "30", str(path)], check=True, stdin=subprocess.DEVNULL,
-                   env={**os.environ, "SVT_LOG": "1"})  # SVT-AV1: errors only
+    cached_clip(path, ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                       f"color=c=0x3080c0:s={size}:r={rate}:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
+                       *tone, *enc, "-g", "30"])
 
 
 def fitted(cell, size, inset=0.05):
@@ -5423,9 +5451,10 @@ THUMBFAST = Path(os.environ.get("BLIK_THUMBFAST", Path.home() / ".local" / "shar
 def sound_clip(path, size, secs=40, rate=30, picture="testsrc2"):
     """A clip with a sound track (a test picture and a tone): mute has something to act on. `picture` is a lavfi
     source (`color=c=0x404040` a still grey, on which the OSC's bar is seen appearing)."""
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"{picture}{':' if '=' in picture else '='}s={size}:r={rate}:d={secs}",
-                    "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-preset", "veryfast",
-                    "-c:a", "aac", "-shortest", str(path)], check=True, stdin=subprocess.DEVNULL)
+    cached_clip(path, ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                       f"{picture}{':' if '=' in picture else '='}s={size}:r={rate}:d={secs}",
+                       "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-preset",
+                       "veryfast", "-c:a", "aac", "-shortest"])
 
 
 def mute_part(rig, kb, ptr):
@@ -7193,10 +7222,10 @@ def tilebar_part(rig, kb, ptr):
         m = re.match(r"blik: tiles \d+ (\w+) focus", lines[-1]) if lines else None
         return m.group(1) if m else None
 
-    def start(name, extra):
+    def start(name, extra, flags=()):
         cfg = str(config(f"tilebar-{name}", f'\n[video]\nat_end = "stay"\n{extra}'))
         win = folder / f"{name}.sock"
-        w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+        w = Proc([str(BLIK), "--verbose", "--tiles", *flags, "--config", cfg, f"--input-ipc-server={win}"], env)
         return w, win, cfg
 
     w, win, cfg = start("bottom", 'tile_outline_secs = 1\ntiles_bar_hide_secs = 0\n')
@@ -7354,13 +7383,22 @@ def tilebar_part(rig, kb, ptr):
         finally:
             b.stop()
             h.stop()
-    # T-391 (D-371): the default tiles_bar_hide_secs = 3, the bar over the tiles, hidden and shown by the pointer
-    b, win2, cfg2 = start("hide", "tiles_bar_hide_secs = 3\n")
+    # T-391 (D-371): the default tiles_bar_hide_secs = 3, the bar over the tiles, hidden and shown by the pointer;
+    # T-403 (D-383): started with --tiles-bar-hidden (one launch for both, T-397), so no bar in the first frames,
+    # the tile to the window's bottom, until the pointer reaches the edge (the helper passing the flag on is
+    # tile_into.rs's unit test)
+    ptr.move_to(10, 10)  # off any bottom strip before the window maps under it
+    b, win2, cfg2 = start("hide", "tiles_bar_hide_secs = 3\n", ("--tiles-bar-hidden",))
     h = Proc([str(BLIK), f"--tile-into={win2}", "--config", cfg2, str(clips[0])], env)
     try:
         wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
-        wait_for(lambda: "close_all" in buttons(b), 5)
         wait_for(lambda: has_focus(drv, b), 10)
+        frames_after(b, len(b.out), 3, 1.0)
+        _, _, _, bh_first = window_rect(drv, b.proc.pid)
+        first, rects_first = buttons(b), tile_rects(b)[2]
+        check("tilebar: --tiles-bar-hidden: no bar in the first frames, the tile to the window's bottom (T-403)",
+              not first and "blik: tiles bar shown" not in b.out and bool(rects_first)
+              and max(r[1] + r[3] for r in rects_first) > bh_first - 36 + 1, (sorted(first), rects_first, bh_first))
         # the window at its final size, the workspace's (a lone tiled window), and the tile laid out in it:
         # the first frames are the window's first size (testpc, 0.6.128's package: (2,41,1276,718) read
         # as before, (444,2,2552,1436) once sway sized the window)
@@ -7374,9 +7412,12 @@ def tilebar_part(rig, kb, ptr):
                     and any(r[2] >= cw - 8 or r[3] >= ch - 8 for r in rs))
         wait_for(laid, 5)
         x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)
-        for dy in (12, 11):  # the window's bottom edge, inside the strip: the bar shows (or stays)
+        n_edge = len(b.out)
+        for dy in (12, 11):  # the window's bottom edge, inside the strip: the bar shows
             ptr.move_to(x0 + bw0 // 2, y0 + bh0 - dy)
             frames_after(b, len(b.out), 1, 1.0)
+        edge_shows = wait_for(lambda: "blik: tiles bar shown" in b.out[n_edge:], 2)
+        wait_for(lambda: "close_all" in buttons(b), 5)
         frames_after(b, len(b.out), 2, 1.0)
         before = tile_rects(b)[2]
         low = lambda rs: max((r[1] + r[3] for r in rs), default=0)  # noqa: E731
@@ -7395,9 +7436,9 @@ def tilebar_part(rig, kb, ptr):
         shown = wait_for(lambda: "blik: tiles bar shown" in b.out[n0:], 2)
         frames_after(b, len(b.out), 2, 1.0)
         after = tile_rects(b)[2]
-        check("tilebar: tiles_bar_hide_secs = 3 (default): the bar goes 3 s after the pointer leaves and comes "
-              "back at the bottom edge",
-              away and 2.5 <= secs <= 4.5 and shown, (round(secs, 2), b.out[-4:]))
+        check("tilebar: tiles_bar_hide_secs = 3 (default): the hidden bar shows at the bottom edge, goes 3 s after "
+              "the pointer leaves and comes back at the edge",
+              edge_shows and away and 2.5 <= secs <= 4.5 and shown, (edge_shows, round(secs, 2), b.out[-4:]))
         check("tilebar: T-393: the tile stops at the shown bar's strip, reaches the window's bottom once it hides, "
               "and stops at the strip again",
               bool(before) and low(before) <= bh0 - 36 + 1 and low(kept) > bh0 - 36 + 1 and before == after,
@@ -7405,40 +7446,6 @@ def tilebar_part(rig, kb, ptr):
     finally:
         b.stop()
         h.stop()
-    # T-403 (D-383): --tiles-bar-hidden: no bar in the first frames and the tile to the window's bottom; the edge
-    # shows the bar, leaving hides it 3 s later (the helper passing the flag on is tile_into.rs's unit test)
-    cfg3 = str(config("tilebar-hidden", '\n[video]\nat_end = "stay"\ntiles_bar_hide_secs = 3\n'))
-    win3 = folder / "hidden.sock"
-    ptr.move_to(x0 + bw0 // 2, y0 + bh0 // 3)  # off any bottom strip before the window maps under it
-    b = Proc([str(BLIK), "--verbose", "--tiles", "--tiles-bar-hidden", "--config", cfg3, f"--input-ipc-server={win3}"],
-             env)
-    h = Proc([str(BLIK), f"--tile-into={win3}", "--config", cfg3, str(clips[0])], env)
-    try:
-        wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
-        wait_for(lambda: has_focus(drv, b), 10)
-        x3, y3, bw3, bh3 = window_rect(drv, b.proc.pid)
-        frames_after(b, len(b.out), 3, 1.0)
-        first = buttons(b)
-        rects3 = tile_rects(b)[2]
-        check("tilebar: --tiles-bar-hidden: no bar in the first frames, the tile to the window's bottom (T-403)",
-              not first and "blik: tiles bar shown" not in b.out and bool(rects3)
-              and max(r[1] + r[3] for r in rects3) > bh3 - 36 + 1, (sorted(first), rects3, bh3))
-        n0 = len(b.out)
-        for dy in (12, 11):  # the window's bottom edge, inside the strip
-            ptr.move_to(x3 + bw3 // 2, y3 + bh3 - dy)
-            frames_after(b, len(b.out), 1, 1.0)
-        shown3 = wait_for(lambda: "blik: tiles bar shown" in b.out[n0:], 2)
-        n0 = len(b.out)
-        ptr.move_to(x3 + bw3 // 2, y3 + bh3 // 3)
-        frames_after(b, len(b.out), 1, 1.0)
-        moved = time.monotonic()
-        away3 = wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 8)
-        secs3 = time.monotonic() - moved
-        check("tilebar: --tiles-bar-hidden: the edge shows the bar, it goes 3 s after the pointer leaves (T-403)",
-              shown3 and away3 and 2.5 <= secs3 <= 4.5, (shown3, away3, round(secs3, 2), b.out[-3:]))
-    finally:
-        h.stop()
-        b.stop()
     zero = str(config("tilebar-zero", '\n[video]\ntiles_bar_hide_secs = 0\n'))
     r = subprocess.run([str(BLIK), "--tiles", "--tiles-bar-hidden", "--config", zero], env=env, capture_output=True,
                        text=True, timeout=10, stdin=subprocess.DEVNULL)
