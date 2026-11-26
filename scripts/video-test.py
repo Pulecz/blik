@@ -853,8 +853,13 @@ def gridshow_part(rig, kb):
                   len(b.lines("blik: slideshow start ")) == 1 and threads >= 1, f"{threads} named threads")
             # the cycle draws one frame a switch (0.7 s), not a frame a refresh: <= 3 a second
             fps = [int(m.group(1)) for x in b.lines("blik: why:") if (m := re.search(r"\(frames (\d+),", x))]
+            # T-396: on a FAIL, what asked for the frames of the last seconds and when the keyframes came, in the
+            # order blik printed them (0.6.129 and 0.6.130 FAILed in the full suite only, passing alone)
+            whys = [i for i, x in enumerate(b.out) if x.startswith("blik: why:")]
+            tail = [x for x in b.out[whys[-3] if len(whys) >= 3 else 0:]
+                    if x.startswith(("blik: why:", "blik: slideshow"))]
             check("the cycle draws at most 3 frames a second once its keyframes are in", max(fps[-2:]) <= 3,
-                  fps)
+                  (fps, tail))
             tap(b, "Left")
             gone = wait_for(lambda b=b: slideshow_threads(b.proc.pid) == 0, 3)
             check("the cursor back on the picture: the slideshow stops, its worker ends",
