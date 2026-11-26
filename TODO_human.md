@@ -22,6 +22,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-176** (2026-11-26, T-404, D-384) Look at an HDR video in 0.6.132 against your mpv. blik now tone-maps
+  HDR with hable, the gl_video curve closest to your mpv's gpu-next (B-92: an HLG clip's per-pixel median
+  11-12 levels from mpv, was 19-24; SDR unchanged). Only your eye on your screen says whether it reads
+  as the same picture. A `tone-mapping=` line in `~/.config/blik/mpv/mpv.conf` would override hable (your
+  mpv's own `~/.config/mpv` is not read by blik).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.132-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h176-hdr.sh`: blik shows a CC0 HLG clip (a train
+     at a station) paused at 10 s; look, then q. Your mpv then shows the same frame; look, then q. One y / n.
+  Report back: "h176 done" (the session reads h176.log).
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that
