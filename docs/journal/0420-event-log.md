@@ -71,6 +71,16 @@ says `[log] events = true` (D-380).
   - `close`: `video_end` with `frame-drop-count`.
   - A collage cell is `kind=cell`, a tile `tile`, the viewer `viewer`.
 - `scripts/ipc-test.py` - the riffle check and the `events = false` check.
+- `scripts/events-digest.py` NEW (T-400):
+  - a summary per day (starts, `shown` ms medians and p95 by format, the first picture apart,
+    videos by kind / codec / height, drops, stalls by screen, RSS and CPU, quits, panics by place);
+  - `--at HH:MM` prints the lines within 2 minutes of that time;
+  - two guards: the parser counts a line of any other shape as `refused` and never prints it,
+    and each printed token must be a number, date, time or vocabulary word (else exit 2, nothing
+    printed);
+  - `--selftest` plants a path, a name and a URL in 11 line kinds. A probe that switched off
+    either guard made the selftest FAIL (the other still caught the plants).
+  - a media library organizer's crash logs are left out: `~/.local/state/a media library organizer` has no crash folder.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the start of the frame that took the key stands for the key's time. **Would break
@@ -87,4 +97,5 @@ says `[log] events = true` (D-380).
 ## How to verify
 - `cargo test -p blik-core --lib events::` (5 tests).
 - `just ipc-test`: the `events:` checks and `[log] events = false: no line of its own`.
+- `python -I scripts/events-digest.py --selftest` prints `selftest PASS`.
 - On the installed package: `grep -c / ~/.local/state/blik/events.log` prints 0 (h174).
