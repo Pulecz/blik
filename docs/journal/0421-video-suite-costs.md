@@ -31,6 +31,9 @@ pause is a measured window that its check needs. The time went elsewhere:
   - Each clip is written under a name of its own process and renamed when done. Two rigs making
     the same clip at once never read half a file, and a failed encode leaves nothing kept.
   - No part writes into a generated clip (checked), so a link cannot change the kept copy.
+  - On testpc each fleet run works in a fresh temp folder that is removed afterwards. So
+    `scripts/fleet-installed-test.sh` fetches the clips the box made and keeps them here, and ships
+    them with the next run instead of encoding them there again (found while planning the runs).
 - **The sheet check:**
   - The 16 reference frames run 4 at a time.
   - The sheet is decoded once and the cells cut out in Python: byte-identical to ffmpeg's crops

@@ -1,7 +1,7 @@
 #!/bin/bash
 # T-239 (D-294): installed-test's suites on a fleet box (testpc) through exarch's fleet, while this box is busy.
 # Sent: HEAD's scripts/ and bench/mpv_ipc.py (committed files only, so scripts/ must match HEAD), the blik binary,
-# its JPEG XL module (T-347), the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
+# its JPEG XL module (T-347), the generated clips (S22's and the parts' kept ones, T-397) and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
 # uosc 5.13.0 and thumbfast (public mpv scripts) go from mpvtender's plugin folder, so the uosc checks run there
 # too (T-244, D-299); never the owner's mpv config.
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
@@ -29,7 +29,8 @@ rm -rf "$dest"
 # shellcheck disable=SC2054 # --paths takes the fleet's comma list
 # one --fetch, a comma list: fleet.py keeps the last --fetch given, so a second one drops the first
 args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest"
-      --fetch "$R/bench/scratch/installed-test-*.out,$R/bench/scratch/video/*.ppm" --ship "$blik=$R/bench/bin/blik")
+      --fetch "$R/bench/scratch/installed-test-*.out,$R/bench/scratch/video/*.ppm,$R/bench/scratch/video-clips/*" \
+      --ship "$blik=$R/bench/bin/blik")
 shipped=1
 # JPEG XL's module goes beside the binary, where a binary that is not /usr/bin/blik looks first (T-347):
 # beside a dev binary, or the package's /usr/lib/blik one for /usr/bin/blik
@@ -46,6 +47,12 @@ fi
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
          bench/images/public-videos-1/* crates/blik-core/testdata/jxl-lossless.jxl \
          crates/blik-core/testdata/colour-p3.png crates/blik-core/default-config.toml; do
+    [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
+done
+# T-397: the video suite's generated clips, kept here by their ffmpeg arguments (video-test.py cached_clip):
+# the box runs in a fresh temp dir each time, so a clip it made comes back by --fetch (below) and goes out again
+# with the next run instead of being encoded there again
+for f in bench/scratch/video-clips/*; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
 done
 # uosc (LGPL-2.1) and thumbfast (MPL-2.0), public code, from mpvtender's copy (T-244, D-299)
@@ -77,6 +84,14 @@ set -e
 for f in "$dest/$R"/bench/scratch/installed-test-*.out; do
     [ -f "$f" ] && grep -E '^FAIL  .* -- ' "$f" | awk '!seen[$0]++' | sed 's/^/  /'
 done
+# T-397: the clips the box made this run join the kept ones here (a name is the hash of its ffmpeg arguments,
+# so a name already here is the same clip and stays)
+if [ -d "$dest/$R/bench/scratch/video-clips" ]; then
+    mkdir -p bench/scratch/video-clips
+    for f in "$dest/$R"/bench/scratch/video-clips/*; do
+        [ -f "$f" ] && [ ! -e "bench/scratch/video-clips/${f##*/}" ] && mv "$f" bench/scratch/video-clips/
+    done
+fi
 # a part's grabs at a FAIL (the parts' own synthetic clips), for a look here; a parallel run's rig keeps its
 # own scratch one level deeper (video/rK/PART/*.ppm, T-248), so at any depth
 if [ -d "$dest/$R/bench/scratch/video" ]; then
