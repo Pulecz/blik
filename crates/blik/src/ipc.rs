@@ -237,7 +237,7 @@ impl Server {
                         .unwrap_or_else(|p| p.into_inner())
                         .insert(id, line_tx);
                     spawn_writer(write_half, line_rx, done_tx.clone());
-                    spawn_reader(conn, id, tx.clone(), Arc::clone(&reg), Arc::clone(&wake));
+                    spawn_reader(conn, id, tx.clone(), Arc::clone(&wake));
                 }
             })
             .expect("spawn the IPC listener");
@@ -252,6 +252,12 @@ impl Server {
 
     pub fn try_recv(&self) -> Option<Incoming> {
         self.rx.try_recv().ok()
+    }
+
+    /// Forget a client whose reader ended (`Incoming::Closed`): its writer ends after the replies
+    /// already queued (T-408).
+    pub fn forget(&self, client: u64) {
+        self.lock().remove(&client);
     }
 
     /// Queue a line for one client (dropped if it has gone).
@@ -350,11 +356,14 @@ fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, done: Sender<()>) {
     }
 }
 
+/// The client's lines, then its close. The reader never drops the client's sender itself: a client
+/// that wrote its line and closed its sending side (`echo ... | socat - SOCK`, mpv's own example)
+/// still gets the reply, so the window drops the sender at `Incoming::Closed`, after the client's
+/// earlier lines are answered (T-408).
 fn spawn_reader(
     conn: UnixStream,
     id: u64,
     tx: Sender<Incoming>,
-    clients: Arc<Mutex<HashMap<u64, Sender<String>>>>,
     wake: Arc<impl Fn() + Send + Sync + 'static>,
 ) {
     let started = std::thread::Builder::new()
@@ -382,10 +391,6 @@ fn spawn_reader(
                     }
                 }
             }
-            clients
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .remove(&id);
             blik_core::besteffort::send(&tx, Incoming::Closed { client: id });
             wake();
         });
@@ -564,6 +569,9 @@ impl App {
                 Incoming::Closed { client } => {
                     if let Some(st) = self.ipc_at_mut(target) {
                         st.observers.retain(|o| o.client != client);
+                        // its earlier lines are answered (`Turns` holds the close behind a libmpv
+                        // answer), so its writer may end now (T-408)
+                        st.server.forget(client);
                     }
                     // the helper that asked for a tile went: its tile closes (T-169)
                     #[cfg(feature = "video")]
@@ -1592,6 +1600,47 @@ mod tests {
         let _other = bind(&p2).unwrap();
         s2.shutdown(Duration::from_millis(100));
         assert!(p2.exists(), "a successor's socket must not be removed");
+        remove_tree(&d);
+    }
+
+    /// T-408: `echo LINE | socat - SOCK` writes its line and closes its sending side at once; its
+    /// reply comes after blik's reader has already seen the end.
+    #[test]
+    fn a_client_that_closed_its_sending_side_still_gets_its_reply() {
+        let d = scratch("halfclose");
+        let p = d.join("s.sock");
+        let server = Server::start(bind(&p).unwrap(), p.clone(), || {});
+        let mut c = UnixStream::connect(&p).unwrap();
+        c.write_all(b"{\"command\":[\"get_property\",\"path\"]}\n")
+            .unwrap();
+        c.shutdown(std::net::Shutdown::Write).unwrap();
+        // the window runs the line only once the reader has seen the end too
+        let t = Instant::now();
+        let mut got_line = None;
+        let mut closed = false;
+        while !closed {
+            match server.try_recv() {
+                Some(Incoming::Line { client, .. }) => got_line = Some(client),
+                Some(Incoming::Closed { client }) => {
+                    assert_eq!(Some(client), got_line, "the close comes after the line");
+                    closed = true;
+                }
+                None => {
+                    assert!(
+                        t.elapsed() < Duration::from_secs(5),
+                        "no line or close arrived"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+        let client = got_line.unwrap();
+        server.send(client, "{\"request_id\":0,\"error\":\"success\"}".into());
+        server.forget(client);
+        let mut all = String::new();
+        c.read_to_string(&mut all).unwrap();
+        assert_eq!(all, "{\"request_id\":0,\"error\":\"success\"}\n");
+        server.shutdown(Duration::from_secs(2));
         remove_tree(&d);
     }
 }

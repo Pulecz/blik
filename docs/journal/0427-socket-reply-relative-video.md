@@ -1,0 +1,48 @@
+# 0427 - A socket client that closed its sending side gets its reply; 0.6.133's batch (T-408, T-407, T-406)
+
+- **Date:** 2026-11-27
+- **Commits:** the `fix(ipc): a client that closes its sending side still gets its reply` commit
+- **Tier:** 2
+- **Decisions:** D-307 (mpv's protocol on every video path), D-310 (a client's turns)
+- **Done when:** T-408: a client that writes its lines and closes its sending side gets every reply,
+  both blik's own and libmpv's; an ipc-test check, a video-test check and h176's route read their
+  answers that way
+
+> Plain English for an owner who does not read Rust fluently.
+
+## What + why
+H-176's script asked blik for its HDR curve the way mpv's manual shows:
+`echo '{ "command": ["get_property", ...] }' | socat - SOCKET`. socat sends the one line, closes its
+sending side ("I have nothing more to say") and waits a moment for the answer. mpv answers. blik did
+not: the curve read came back empty, so the script never sent its pause.
+
+blik reads each socket client on its own thread. That thread saw the client's end right after its
+line and removed the client from blik's list of clients at once. The line itself was still waiting
+for the window thread, which runs every line. When it ran and wrote the reply, the client was gone
+from the list, so the reply went nowhere. The reader thread now only reports the end. The window
+thread forgets the client when it reaches that end. Since the end is reported after the line, every
+earlier reply is already queued by then, including a libmpv answer: blik's turn keeping (D-310) already
+holds a client's end behind an answer libmpv has not given yet.
+
+## Concepts explained
+- **Closing one side of a socket:** a Unix socket carries data both ways. A client may close only
+  its sending side (`shutdown(Write)`); it can still read. The server reads "end of input" but may
+  still write.
+- **A channel's sender:** blik's writer thread sends whatever arrives on its channel. It ends once
+  every sender of that channel is dropped, after writing what was queued. Keeping the sender in the
+  client list until the window thread drops it is what keeps the reply's way open.
+
+## Key files walked
+- `crates/blik/src/ipc.rs` - `spawn_reader`: reads lines, reports the close, no longer touches the
+  client list; `Server::forget`: drops a client's sender; `App::ipc_drain`'s `Incoming::Closed` arm
+  calls it.
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** the window thread reaches a client's close soon (it runs every frame, hidden or not,
+  and a line wakes it). **Would break if:** a socket's lines are never drained, such as a tile's own
+  socket whose core never starts: its closed clients then keep a writer thread and a file each
+  until the tile closes. **DESIGN bet:** D-310.
+
+## How to verify
+- `cargo test --bin blik -- ipc::tests`: `a_client_that_closed_its_sending_side_still_gets_its_reply`.
+- `echo '{"command":["get_property","path"]}' | socat - SOCK` against a running blik prints the reply.
