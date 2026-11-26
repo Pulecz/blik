@@ -532,6 +532,20 @@ Searches in DESIGN 1. (R) = named, not read yet.
 - Implib.so (yugr/Implib.so README): (R). Generated stubs that dlopen the real library at
   the first call. Not taken: trampolines over every symbol (DESIGN 37.3).
 
+## Event logs of desktop apps (searched 2026-11-26, T-394)
+Searches in DESIGN 1. (R) = named, not read yet.
+- mpv `--dump-stats` (man mpv 0.42; common/stats.c, TOOLS/stats-conv.py): READ, the closest. Raw
+  timestamped samples of mpv's own timers, the file truncated each run, "useful for debugging
+  only". Not taken: blik keeps days of daily use, appended and capped (DESIGN 43.5).
+- mpv's stats overlay (stats.lua): (R). On-screen pages, frame timings on page 2; no file.
+- sysprof 51.0, heaptrack 1.5.0 (Arch packages): (R). Profilers for a run a developer starts.
+- Chromium about:tracing / Perfetto (chromium.org trace-event docs): (R). Startup traces to a file
+  on a flag; uploads behind privacy filters.
+- AVFoundation playback metrics (Apple WWDC 2024 session 10113): (R). Per-stall events and a
+  session summary (stall count); the shape of the digest's summary.
+- Adobe media analytics, Emby's stall guide: (R). A stall as playback progress stopping when
+  it should go on, apart from a pause.
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

@@ -158,6 +158,16 @@ MIT, Rust / iced, 6f1f269: src/gui/player.rs `overlay`, the closest: pictures an
 grid, buttons on hover), GridPlayer (6a21be4: widgets/video_overlay.py, settings.py,
 tile_editor.py) and uosc 5.13.0's elements/Volume.lua and TopBar.lua (mpvtender's copy). Rows:
 SURVEY "The tiles by mouse".
+2026-11-26, the daily-use event log (T-394, T-399, T-400, DESIGN 43): the web "desktop app local
+performance event log timings no personal data image viewer video player stall log" (stall
+definitions: Adobe media analytics, Emby; AVFoundation's per-stall events and session summary;
+Windows media assessments; Mozilla's video telemetry bug 1893470, network reporting) and "mpv
+stats.lua frame timings log file; Chromium trace event local profiling" (mpv's stats overlay,
+Chromium's about:tracing / Perfetto startup traces); `pacman -Ss 'sysprof|perfetto|tracy|
+hotspot|heaptrack'` (sysprof 51.0, heaptrack 1.5.0); `gh search repos "event log performance
+desktop app local"` (nothing); read: mpv's `--dump-stats` (man mpv 0.42: raw timestamped samples,
+truncated per run, "useful for debugging only", read by TOOLS/stats-conv.py), the closest. Rows:
+SURVEY "Event logs of desktop apps".
 
 ## 2. Scope - IS / IS NOT
 
@@ -1738,6 +1748,8 @@ missing here.
 | D-365 | 2026-11-25 | An SVG's embedded raster picture (`data:` PNG / JPEG / GIF / WebP) is decoded by blik, under the decode ceiling by its header size and the image crate's limits, and handed to resvg as a PNG blik wrote (`ImageKind::PNG`); a nested SVG goes to usvg as before; a picture blik cannot decode draws nothing in its place (T-377, amends D-320). Why: resvg 0.44 decodes with its own older parsers (zune-jpeg 0.4.21, png 0.17.16, gif 0.13.3, image-webp 0.1.3) while blik checked the size with the image crate's newer ones, so the size checked need not be the size decoded (T-299's class, auditer's review 2026-11-24); a PNG blik wrote has one reading. Against: each embedded picture is decoded twice (blik, then resvg's png 0.17 on blik's PNG) and encoded once, more CPU and a second buffer at the picture's size while an SVG draws; an animated GIF or WebP inside an SVG shows its first frame (resvg drew only that already). Not taken: refusing the formats whose parsers differ (every raster format resvg takes differs, so no embedded picture would draw). The owner's pick, 2026-11-25 ("blik decodes, hands a PNG"). | 34 | T-377, journal 0411 |
 | D-366 | 2026-11-25 | Each blik feature alone is linted: `just clippy-features` (scripts/clippy-features.sh) runs `cargo clippy -p blik --all-targets --no-default-features --features F -- -D warnings` for every feature in crates/blik/Cargo.toml [features], timed, in every release beside `just deny` and `just unsafe-check` (T-383; replaces its done-when's `just test-features` in the release). Measured 2026-11-25: 13 features in 38 s warm, about a minute cold. Past 5 minutes the owner's rule applies: it runs only for a release whose diff since the last tag changes a feature gate (a `cfg(... feature`, `cfg!(... feature` or `cfg_attr(... feature` line) or a [features] table. Why: the `video` build without `ipc` failed to compile from T-332 (a669807) to T-383 and `ipc` alone warned, while `just clippy` builds only the package's set and the minimal one. Against: lints, not tests, per feature (`just test-features` stays for a feature's own tests, by hand), so a feature alone that compiles clean but behaves wrong is not caught; and a feature pair (two of the 13 together, not the package's set) is never built. The owner's picks, 2026-11-25 ("Fix + clippy each feature", and "Only when cfg lines change" for a run over 5 min). | CLAUDE.md Release / Tests | T-383, journal 0411 |
 | D-367 | 2026-11-25 | 0.6.124 is never tagged or installed on its own: its owner test (H-168's three tile scripts) runs on 0.6.125 with that version's own script, and v0.6.125 is tagged once all of them pass (as D-341 R13 for 0.6.114 .. 0.6.119). Why: the owner runs the H item later and asked for one install. Against: no tagged 0.6.124 to go back to; a fault the tile scripts find is fixed in 0.6.125-2 or 0.6.126, not 0.6.124-2. The owner's pick, 2026-11-25 ("Test all in 0.6.125"). | - | H-168, journal 0411 |
+| D-381 | 2026-11-26 | The session reads the event log's digest itself (DESIGN 43.4, T-400): the log is numbers and fixed words by construction and the digest's guard stops on any other token, so no record-level data about the owner's files reaches the session; the owner checks with `grep -c / ~/.local/state/blik/events.log` (0). Against: the session sees when blik was used and which kinds of files | T-400, D-380 | the owner, 2026-11-26: "Session runs the digest" |
+| D-380 | 2026-11-26 | blik's event log (DESIGN 43, T-399): `state_dir()/events.log`, one line per event (start, shown, video, tile, stall, minute, quit, panic) of numbers and fixed words only, one O_APPEND write a line, 1 MB then one old file. `[log] events` defaults to true while blik's version major is 0 and to false from 1.0, where only an explicit `events = true` turns it on. A write error is said once and stops the log for that run, never blik. Against: a usage log written by default on development builds | T-394, T-399, D-381 | the owner, 2026-11-26: "Logging only for development version, possible to do in public release, but only when excplitely set" |
 | D-383 | 2026-11-26 | The tiles window starts with its bar hidden (T-403, DESIGN 40.2; a media library organizer round 0374 item 2): `--tiles-bar-hidden` starts the bar's hide mode with the bar already hidden; the pointer in the edge's 36 px shows it and it hides 3 s after leaving, as D-371 / D-376 have it. It needs the hide mode: with `[video] tiles_bar_hide_secs = 0` the flag is a usage error (fail loudly). Feature word `tiles-bar-hidden`. Against: a flag where a config key could do; a controller passes flags per start, and the owner's ask is per start | T-403, D-371, D-376 | the owner, 2026-11-26: "request for blik, option to start with the bottom bar hidden"; "Both in 0.6.131" |
 | D-382 | 2026-11-26 | A controller's button greyed on one tile (T-402, DESIGN 40.5; a media library organizer round 0374 item 1): `["blik", "button_state", ID, "off" | "on"]` on a tile's own socket changes only that tile. Off draws the button grey and its click sends nothing, in the row and the more list alike; the state holds until the controller changes it, a new file on the tile included (the controller sends at each file and rating change, so no stale-state reset is needed and nothing flickers on a file change); an ID no `button_add` made is an error reply. Feature word `button-state`. Against: a state the controller forgets to send at a file change stays wrong on that tile until it does | T-402, D-361, D-377 | the owner, 2026-11-26: "Both in 0.6.131" (a media library organizer's ask: "when a media is already 5 starts, there is no point of having rate up button right?") |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
@@ -4479,3 +4491,50 @@ time blik spends before its first decode (about 23 ms here). A decoder that stre
 would hide more; mapping the file instead is refused (SIGBUS when the file changes on the
 mount, T-202).
 
+## 43. The event log (T-394, T-399, T-400; D-380, D-381) - DESIGNED 2026-11-26
+43.1 Why. The owner's daily use, mostly through a media library organizer's tiles, is blik's real test. Without
+`--verbose` blik prints warnings and panics only; with it, a line a frame. The owner, 2026-11-26:
+"Let's gather logs from my daily usage and keep reading them a.s.a.p."; the pattern is a media library organizer's
+H-4: the owner names a time ("slow at 14:32"), the session reads the lines around it.
+
+43.2 What blik writes (T-399). `state_dir()/events.log` (`~/.local/state/blik/events.log`), one
+line per event, built from numbers and fixed words only: no path, file name, URL, title or hash
+ever reaches a line.
+- The shape: `2026-11-26T14:32:05 pid=1234 EVENT key=value ...`, local time to the second; the
+  pid tells apart the several bliks a media library organizer runs at once.
+- The events:
+  - `start`: ms from `main()` to the first picture or video frame on screen, and the version;
+  - `shown`: a picture after a key, ms from the key to the screen, its format word, its
+    megapixels, and whether the read-ahead had it;
+  - `video`, `tile`: ms to the first frame, a codec word, a height class (480 / 720 / 1080 /
+    1440 / 2160), and the frames dropped at its close;
+  - `stall`: a window-thread pass over 100 ms, its ms and the screen word (view, grid, tiles,
+    collage, compare, strip);
+  - `minute`: RSS MB, CPU % of one core over the minute, paints;
+  - `quit`: ms from q to the end of `on_exit`;
+  - `panic`: blik's own source location (file:line in blik's tree), never the message.
+- Each line is one write on a file opened with O_APPEND and is under 512 bytes, so lines of
+  several bliks never interleave. At 1 MB the file moves to `events.log.1` (one old file kept,
+  2 MB at most).
+- A write that fails says so once on stderr and stops the log for that run; blik itself goes on.
+
+43.3 When (D-380). `[log] events`: default `true` in a development version (blik's version
+major is 0, every build before the public release) and `false` from 1.0, where only an explicit
+`events = true` turns it on. `events = false` turns it off in a development version too.
+
+43.4 Who reads it (T-400, D-381). `scripts/events-digest.py`:
+- a per-day summary (starts, `shown` ms medians and p95 by format, stalls by screen and the
+  worst, RSS peak, CPU, panics by location, the count of a media library organizer's crash logs by time);
+- `--at HH:MM`, the lines within 2 minutes of that time.
+Every printed token passes a guard shaped as tile-log-digest.py's: a number, a time, or a word
+of the digest's own vocabulary; one other token and nothing is printed (exit 2). `--selftest`
+plants a path, a name and a URL and checks none reaches the output. The session runs it on the
+owner's log itself. The owner's own check: `grep -c / ~/.local/state/blik/events.log` prints 0.
+
+43.5 Not taken. mpv's `--dump-stats` (raw samples truncated each run, for debugging only); the
+profilers sysprof, heaptrack and Perfetto (a run a developer starts, not daily use); any report
+over the network (never).
+
+43.6 Against. The log holds when blik was used and which kinds of files (JPEG, 4K HEVC), never
+which files. A user of a development build writes it by default; the owner ruled that for
+development versions only.
