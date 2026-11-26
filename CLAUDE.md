@@ -500,6 +500,8 @@ T-400, D-380, D-381, DESIGN 43, journal 0420); a media library organizer round 0
 (T-402, T-403, D-382, D-383, journal 0423); the video suite's costs cut, 267-282 s of 309 on testpc
 (T-397, journal 0421); HDR is `vo=gpu`'s look, `tone-mapping=hable` closest to gpu-next (T-401, B-91,
 journal 0424; T-404 the owner's); S32b FAIL (T-398, journal 0425; T-405 the owner's) = 0.6.131 TAGGED (H-174).
+HDR videos tone-mapped with hable, the clip screens show the viewer's curve (T-404, D-384, B-92, journal
+0426) = 0.6.132 TAGGED (H-176: "looked same, healthy hdr"; its socat curve read FAILed: T-408).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

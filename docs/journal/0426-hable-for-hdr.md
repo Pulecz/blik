@@ -80,6 +80,19 @@ the test harness started blik in the run folder with its own old `$PWD`. The rep
 shell would. blik itself still hands mpv the name as given, so a program that starts blik the harness's
 way plays nothing from a relative name: T-407 (S), 0.6.131 too.
 
+## Your test (H-176, 2026-11-27)
+You installed 0.6.132 (sha256 of /usr/bin/blik checked against the build) and ran h176-hdr.sh once.
+Your eye: "image looked same to me, healthy hdr", with your monitor's HDR off. That is the case tone
+mapping is for, an HDR video on a screen that shows SDR. The look was not like-for-like, though: blik
+played from the start while your mpv sat paused at 10 s.
+
+The script's curve check FAILed (`tone-mapping=none`), and so it never sent the pause. It asks blik
+over its socket the way mpv's man page shows, `echo '{...}' | socat - b.sock`: one line, then the
+sending side closed. blik dropped the reply of a client that closed its sending side (T-408, fixed in
+0.6.133); mpv answers it. The replay had read the curve over a connection it kept open, so it passed
+where your run failed. On the package the curve was still read back: the replay got `hable` from
+0.6.132's binary, and testpc's video suite passed 520/520.
+
 ## How to verify
 - `PARTS=progressbar,clipscreens just video-test`: the four `tone-map` checks PASS.
 - `python -I bench/hdr-look.py --blik /usr/bin/blik --variants default,hable,bt2390`: default equals
