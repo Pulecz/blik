@@ -78,6 +78,15 @@ The releases between (5.2.7 .. 5.4.0), read for the Linux path:
   an eframe bump leaves it behind; Cargo then builds two copies of egui. The release's
   `cargo tree -d` shows it, and `just check` fails on the type mismatch. **DESIGN bet:** D-379.
 
+## Results (testpc, the dev build, 2026-11-26)
+- ipc-test 268 / 268, with "A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)".
+- tilebar, tilechurn, tilebuttons, tilectl green. Two test faults found on the way, none in
+  blik: the shrink reshapes every tile 3 s after a tiles window opens, so a part reading a tile's
+  place early clicked where it no longer was (tilebuttons' sound check). video-test's `config()`
+  now gives every part the bar's own strip (`tiles_bar_hide_secs = 0`) unless it names the
+  setting; tilebar names 3 where it tests the hide. The keep check first met the 12-button
+  limit, then stacked tiles at 600 px; it now runs at 400 px.
+
 ## How to verify
 - `cargo test -p blik text_font_has_the_stars`.
 - `just ipc-test`: "A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)".
