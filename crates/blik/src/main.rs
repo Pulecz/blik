@@ -3570,6 +3570,29 @@ impl App {
         None
     }
 
+    /// `--verbose`: how many of an IPC text's characters blik's text font cannot draw (a box on
+    /// screen), and the first of them as a code point, never the text itself (T-392: a media library organizer's U+2605 /
+    /// U+2606 drew as boxes from eframe 0.37 until its emoji fonts came back, D-379).
+    fn log_missing_glyphs(&self, ctx: &egui::Context, what: &str, text: &str) {
+        if !self.verbose {
+            return;
+        }
+        let font = style::prop(style::LARGE);
+        let missing: Vec<char> = ctx.fonts_mut(|f| {
+            text.chars()
+                .filter(|c| !c.is_whitespace() && !f.has_glyph(&font, *c))
+                .collect()
+        });
+        let first = missing.first().map_or_else(
+            || "none".to_string(),
+            |c| format!("U+{:04X}", u32::from(*c)),
+        );
+        println!(
+            "blik: {what} glyphs missing {} (first {first})",
+            missing.len()
+        );
+    }
+
     /// IPC text (T-063): `show-text`, then the `osd-overlay` panels, from `top` down at the left of
     /// `rect`. Over a picture and over a video alike (a media library organizer's panel stays on a video, T-116).
     fn draw_ipc_text(&mut self, painter: &egui::Painter, rect: egui::Rect, mut top: f32) {
@@ -11440,6 +11463,22 @@ fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
 
 #[cfg(test)]
 mod tests {
+
+    /// T-392 (D-379): blik's text font draws a media library organizer's rating stars, U+2605 / U+2606, and the marks
+    /// egui's emoji fonts carry (U+2714); egui 0.37 left them out of `default_fonts`.
+    #[test]
+    fn text_font_has_the_stars() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        let font = style::prop(style::LARGE);
+        for c in ['\u{2605}', '\u{2606}', '\u{2714}'] {
+            assert!(
+                ctx.fonts_mut(|f| f.has_glyph(&font, c)),
+                "U+{:04X} has no glyph in blik's text font",
+                u32::from(c)
+            );
+        }
+    }
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 

@@ -816,11 +816,15 @@ impl App {
             | IpcCommand::ScriptMessage(_)) => Ok(self.ipc_local(c, target, client)),
             IpcCommand::ShowText { text, ms } => {
                 let ms = Duration::from_millis(ms);
+                self.log_missing_glyphs(ctx, "show-text", &text);
                 self.osd_text = Some((text, Instant::now() + ms));
                 ctx.request_repaint_after(ms);
                 Ok(Value::Null)
             }
             IpcCommand::OsdOverlay { id, text } => {
+                if let Some(t) = &text {
+                    self.log_missing_glyphs(ctx, "osd-overlay", t);
+                }
                 match text {
                     Some(t) => self.osd_overlays.insert(id, t),
                     None => self.osd_overlays.remove(&id),

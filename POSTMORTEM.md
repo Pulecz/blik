@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-26 - a media library organizer's rating stars and every emoji in blik's own text drew as boxes since 0.6.103 (short)
+- What failed: in a tiles window from a media library organizer, the Tab panel's rating (U+2605 / U+2606) showed as
+  boxes (the owner, 2026-11-26, on 0.6.129); every emoji or mark blik draws with egui had been a
+  box since 0.6.103.
+- Caught by: the owner, relayed by a media library organizer's handoff (a media library organizer T-834, round 0372).
+- Cause: egui 0.37 moved its emoji fonts (NotoEmoji, emoji-icon-font) out of `default_fonts`
+  into `monochrome_emoji_fonts`; T-292's port kept `default_fonts` only, and no check asked the
+  font set for a symbol. ipc-test sent "3 stars" in words.
+- Fix: the commit "fix(text): egui's emoji fonts back" (D-379): the feature through an
+  `egui` line at eframe's exact version; a unit test for the stars; `--verbose` counts the
+  glyphs an IPC text lacks, and ipc-test sends a media library organizer's real stars.
+
 ## 2026-11-25 - close every tile's question faded, and a click closed every tile unasked (short)
 - What failed: in 0.6.128's tiles window the "close all 2 tiles? ..." question faded off the plate
   after its 5 s while it still waited; the owner's next click on the button closed both tiles

@@ -418,7 +418,16 @@ def run(rig, kb):
               wait_for(lambda: any(t == "keep 3/40: a.jpg" for t, _ in sway_title(drv))), str(sway_title(drv)))
         ca.ok("A: force-media-title cleared", "set_property", "force-media-title", "")
         ca.ok("A: show-text", "show-text", "playing 3 of someone", 4000)
-        ca.ok("A: osd-overlay ass-events", "osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
+        # T-392 (D-379): a media library organizer's rating, U+2605 filled and U+2606 empty stars, in its toast and its panel;
+        # from eframe 0.37 (0.6.103) to 0.6.129 blik's text font had no glyph for either (boxes)
+        stars = "\u2605\u2605\u2605\u2606\u2606"
+        n0 = len(a.out)
+        ca.ok("A: show-text with stars", "show-text", "Title  " + stars, 4000)
+        ca.ok("A: osd-overlay ass-events", "osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N" + stars + " 3.5")
+        glyphs = lambda: [x for x in a.out[n0:] if " glyphs missing " in x]  # noqa: E731
+        wait_for(lambda: len(glyphs()) >= 2, 3)
+        check("A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)",
+              len(glyphs()) >= 2 and all(" glyphs missing 0 " in x for x in glyphs()), glyphs())
         ca.ok("A: osd-overlay none", "osd-overlay", 42, "none", "")
         ca.ok("A: blik toggle_info", "blik", "toggle_info")
         ca.ok("A: blik toggle_info again", "blik", "toggle_info")

@@ -304,6 +304,7 @@ dependencies = [
  "arboard",
  "blik-core",
  "eframe",
+ "egui",
  "egui-file-dialog",
  "libc",
  "raw-window-handle",
