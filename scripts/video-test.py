@@ -7092,10 +7092,10 @@ def tilebar_part(rig, kb, ptr):
     every tile (T-388, D-375): a click asks (`tiles close all asked`), the question still up 6.5 s later (no
     `status faded`), Esc keeps both tiles, two clicks close them
     and `--tiles` quits; with `tiles_close_all_confirm = false` one click does. The checks above run with
-    `tiles_bar_hide_secs = 0`, the strip of its own; with the default 3 (T-391, D-371) the tiles take the whole
-    window under a bar shown at the open, `tiles bar away` 2.5 .. 4.5 s after the pointer leaves its strip,
-    `shown` with the pointer at the window's bottom edge, the tiles' rects the same throughout; the close-all
-    clicks go through that bar over the tiles."""
+    `tiles_bar_hide_secs = 0`, the strip of its own; with the default 3 (T-391, D-371) the bar shows with the
+    pointer at the window's bottom edge, `tiles bar away` 2.5 .. 4.5 s after the pointer leaves its strip, and
+    T-393 (D-376): while it shows the tile stops at its strip, once it hides the tile reaches the window's
+    bottom, and shown again it stops at the strip as before; the close-all clicks go through that bar."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilebar"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7300,8 +7300,12 @@ def tilebar_part(rig, kb, ptr):
                     and any(r[2] >= cw - 8 or r[3] >= ch - 8 for r in rs))
         wait_for(laid, 5)
         x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)
+        for dy in (12, 11):  # the window's bottom edge, inside the strip: the bar shows (or stays)
+            ptr.move_to(x0 + bw0 // 2, y0 + bh0 - dy)
+            frames_after(b, len(b.out), 1, 1.0)
+        frames_after(b, len(b.out), 2, 1.0)
         before = tile_rects(b)[2]
-        under = bool(before) and max(r[1] + r[3] for r in before) > bh0 - 36
+        low = lambda rs: max((r[1] + r[3] for r in rs), default=0)  # noqa: E731
         n0 = len(b.out)
         ptr.move_to(x0 + bw0 // 2, y0 + bh0 // 3)  # off the bar's strip, inside the window
         frames_after(b, len(b.out), 1, 1.0)
@@ -7317,10 +7321,13 @@ def tilebar_part(rig, kb, ptr):
         shown = wait_for(lambda: "blik: tiles bar shown" in b.out[n0:], 2)
         frames_after(b, len(b.out), 2, 1.0)
         after = tile_rects(b)[2]
-        check("tilebar: tiles_bar_hide_secs = 3 (default): the tile runs under the bar, the bar goes 3 s after the "
-              "pointer leaves and comes back at the bottom edge, the tile's rect unchanged",
-              under and away and 2.5 <= secs <= 4.5 and shown and before == kept == after,
-              (round(secs, 2), before, kept, after, b.out[-4:]))
+        check("tilebar: tiles_bar_hide_secs = 3 (default): the bar goes 3 s after the pointer leaves and comes "
+              "back at the bottom edge",
+              away and 2.5 <= secs <= 4.5 and shown, (round(secs, 2), b.out[-4:]))
+        check("tilebar: T-393: the tile stops at the shown bar's strip, reaches the window's bottom once it hides, "
+              "and stops at the strip again",
+              bool(before) and low(before) <= bh0 - 36 + 1 and low(kept) > bh0 - 36 + 1 and before == after,
+              (bh0, before, kept, after))
     finally:
         b.stop()
         h.stop()

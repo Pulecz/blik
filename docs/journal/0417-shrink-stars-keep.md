@@ -33,7 +33,20 @@ Checks: a unit test asks egui's font set for U+2605, U+2606 and U+2714. `--verbo
 code point, never the text. ipc-test sends a media library organizer's toast and panel shapes with the stars and wants
 0 missing.
 
+### T-393: the bar shrinks the tiles while it shows (D-376)
+With one maximized video tile, the bottom bar (36 px, drawn over the tiles since T-391) covered
+uosc's 40 px seekbar while it showed, leaving 4 px. Now, while the bar shows, the tiles get the
+area they have with `tiles_bar_hide_secs = 0` (the window less the bar's strip), and the whole
+window again once it hides. It is one reshape each way, on every edge. The reveal zone (the
+edge's 36 px) and the 3 s hide are unchanged (the owner's option A). Reaching for a bottom
+seekbar shows the bar and lifts the seekbar 36 px; it drops back 3 s after the pointer leaves the
+bar. `tilebar` checks the tile's bottom at the shown bar, at the window's bottom once it hides,
+and at the bar again.
+
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a reshape at each show and hide costs one clear and redraw per tile (T-179), not
+  a new file load. **Would break if:** a tile's core treats a size change as a restart (T-222's
+  render swings). **DESIGN bet:** D-376.
 - **Assumed:** the feature-only `egui` entry stays at eframe's exact version. **Would break if:**
   an eframe bump leaves it behind; Cargo then builds two copies of egui. The release's
   `cargo tree -d` shows it, and `just check` fails on the type mismatch. **DESIGN bet:** D-379.

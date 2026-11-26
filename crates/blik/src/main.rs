@@ -7651,11 +7651,13 @@ impl App {
                 _ => self.tiles_cfg.bar,
             };
             let (area, bar) = video_tiles::bar_split(rect, edge);
-            // T-391 (D-371): under `tiles_bar_hide_secs` the tiles take the whole window and the bar
-            // is drawn over their edge while it shows (after them, so its buttons win the clicks)
+            // T-391 (D-371): under `tiles_bar_hide_secs` the bar shows and hides; T-393 (D-376): while
+            // it shows the tiles keep the window less its strip, so it covers no tile's seekbar or row,
+            // and they take the whole window again once it hides (one reshape each way)
             if self.tiles_cfg.bar_hides.is_some() {
-                self.tiles_content(ui, &ctx, rect, &resp);
-                match bar.filter(|b| self.tiles_bar_shows(&ctx, *b)) {
+                let shown = bar.filter(|b| self.tiles_bar_shows(&ctx, *b));
+                self.tiles_content(ui, &ctx, if shown.is_some() { area } else { rect }, &resp);
+                match shown {
                     Some(b) => self.tiles_bar(ui, &ctx, b),
                     None => {
                         if let Some(t) = self.video_tiles.as_mut() {
