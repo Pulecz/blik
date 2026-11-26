@@ -1697,17 +1697,18 @@ def socat_lines(path, lines, secs=1.0):
     return [ln for ln in got.decode(errors="replace").splitlines() if ln]
 
 
-def route_h176_hdr(rig, kb, env, read, tag):
-    """h176-hdr.sh's blik start: `blik --verbose --config hdr.toml --input-ipc-server=b.sock hlg.mkv` from its
+def route_h176_hdr(rig, kb, env, read, tag, h="h176"):
+    """h176-hdr.sh's blik start (h177-hdr.sh's on 0.6.133 is the same, `h`): `blik --verbose --config hdr.toml --input-ipc-server=b.sock hlg.mkv` from its
     run folder, hlg.mkv a link to the CC0 HLG clip; the script's route reads tone-mapping over the socket (hable,
     D-384), then sends the script's pause and seek to 10 s and reads them back, then q; the minimal route q at
     once. The mpv half of the script is the owner's own mpv, not replayed."""
     src = next((c for c in (ROOT / "bench/scratch/hdr-look/sets/public-videos-1/v4k-crewe-train-hevc10.mkv",
                             ROOT / "bench/images/public-videos-1/v4k-crewe-train-hevc10.mkv") if c.is_file()), None)
     if src is None:
-        check(f"H176 hdr {tag}: the CC0 HLG clip is staged", False, "run bench/hdr-look.py --only hlg-crewe-train")
+        check(f"{H} hdr {tag}: the CC0 HLG clip is staged", False, "run bench/hdr-look.py --only hlg-crewe-train")
         return
-    run = SCRATCH / "rig" / "h176" / tag
+    run = SCRATCH / "rig" / h / tag
+    H = h.upper()
     if run.exists():
         rig.scratch_rmtree(run)
     run.mkdir(parents=True)
@@ -1737,12 +1738,12 @@ def route_h176_hdr(rig, kb, env, read, tag):
             at = wait_for(near, 10)
             paused = ipc.get("pause")
             ipc.s.close()
-            check(f"H176 hdr {tag} 1. : the video core tone-maps with hable, read as the script's socat reads it",
+            check(f"{H} hdr {tag} 1. : the video core tone-maps with hable, read as the script's socat reads it",
                   curve == "hable", shot)
-            check(f"H176 hdr {tag} 1. : paused near 10 s", paused is True and bool(at),
+            check(f"{H} hdr {tag} 1. : paused near 10 s", paused is True and bool(at),
                   (paused, seen[0], replies, [x for x in r.b.out + r.b.err if "video" in x or "libmpv" in x][-5:]))
     finally:
-        check(f"H176 hdr {tag} 1. q: quits", bool(r.quit()), r.b.err[-3:])
+        check(f"{H} hdr {tag} 1. q: quits", bool(r.quit()), r.b.err[-3:])
 
 
 def main():
@@ -1753,7 +1754,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.2.10")  # vkbd.VirtualPointer
@@ -1841,10 +1842,12 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h174"):
             route_h174_events(rig, kb, env, ["Right"] * 5, "script")
             route_h174_events(rig, kb, env, ["Right"], "minimal")
-        # h176's script (0.6.132): blik paused at 10 s on the HLG clip, its curve read, q; the minimal route q at once
-        if os.environ.get("ROUTES", "all") in ("all", "h176"):
-            route_h176_hdr(rig, kb, env, True, "script")
-            route_h176_hdr(rig, kb, env, False, "minimal")
+        # h176's script (0.6.132) and h177's (0.6.133, the same blik start): blik paused at 10 s on the HLG clip,
+        # its curve read as the script's socat reads it, q; the minimal route q at once
+        if os.environ.get("ROUTES", "all") in ("all", "h176", "h177"):
+            h = "h176" if os.environ.get("ROUTES") == "h176" else "h177"
+            route_h176_hdr(rig, kb, env, True, "script", h)
+            route_h176_hdr(rig, kb, env, False, "minimal", h)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
