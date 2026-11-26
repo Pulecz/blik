@@ -48,6 +48,9 @@ sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in
 import launch_ledger  # noqa: E402 - T-241's inventory
 import suite_waits  # noqa: E402
 from suite_waits import drawing_stopped, frames_after, hold, key_done  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "bench"))
+from mpv_ipc import one_shot  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "ipc"
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
@@ -382,6 +385,9 @@ def run(rig, kb):
         check("A: playlist-count 3", n == 3, str(n))
         _, path = ca.ok("A: get_property path", "get_property", "path")
         check("A: path is the third picture", path == str(pics[2]), str(path))
+        got, closed = one_shot(sock_a, ['{"command":["get_property","path"],"request_id":7}'])
+        check("A: a client that closes its sending side (`echo ... | socat -`) gets its reply, then the close (T-408)",
+              closed and [r.get("data") for r in got if r.get("request_id") == 7] == [str(pics[2])], (closed, got))
 
         m = ca.mark()
         ca.ok("A: loadfile append", "loadfile", str(pics[3]), "append")

@@ -45,7 +45,7 @@ PLAY_S = 12.0
 TICK = os.sysconf("SC_CLK_TCK")
 sys.path.insert(0, str(ROOT / "bench"))
 import mpv_ipc  # noqa: E402
-from mpv_ipc import Ipc, cpu_ticks, wait_for  # noqa: E402
+from mpv_ipc import Ipc, cpu_ticks, one_shot, wait_for  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import launch_ledger  # noqa: E402 - T-241's inventory
@@ -739,6 +739,11 @@ def loadlist_part(rig):
         check("playlist-pos onto the video plays it (time-pos moves)",
               wait_for(lambda: b.lines("blik: video load "), 8)
               and wait_for(lambda: (ipc.get("time-pos") or 0) > 0.5, 8), b.out[-3:])
+        # T-408: libmpv's answer, to a client that closed its sending side (`echo ... | socat -`)
+        got, closed = one_shot(sock, ['{"command":["get_property","duration"],"request_id":5}'])
+        dur = [r.get("data") for r in got if r.get("request_id") == 5]
+        check("a one-shot client (`echo ... | socat -`) gets libmpv's duration, then the close (T-408)",
+              closed and len(dur) == 1 and isinstance(dur[0], (int, float)) and dur[0] > 0, (closed, got))
     finally:
         if ipc:
             ipc.close()

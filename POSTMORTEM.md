@@ -46,6 +46,22 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-27 - h176's curve check FAILed on the owner's run after its replay passed (short)
+- What failed: h176-hdr.sh on 0.6.132 printed `CHECK FAIL: 1. blik's video core tone-maps with hable`
+  (`tone-mapping=none`) and never sent its pause, so the owner compared blik playing from 0 with mpv
+  paused at 10 s.
+- Caught by: the owner's run (h176.log run 1), 2026-11-27.
+- Cause: the script read the curve with one-shot socat (`printf ... | socat -t 1 - UNIX-CONNECT:`),
+  and blik dropped every reply to a client that closed its sending side: its reader thread removed
+  the client at end-of-input before the window thread answered (T-408, since T-063). The replay read
+  the curve over its own open connection and used socat only for lines whose replies it ignored, so
+  it passed 4/4 on the package.
+- Fix: the commit "fix(ipc): a client that closes its sending side still gets its reply" (journal
+  0427); checks in ipc-test, video-test and h176's route read their answers the script's way.
+- Lesson: a replay sends every line the way the hNN.sh sends it, the replies read with the script's
+  own parse (CLAUDE.md's "the replay runs each script's exact blik command line" covers the
+  start, not the socket lines).
+
 ## 2026-11-26 - a media library organizer's rating stars and every emoji in blik's own text drew as boxes since 0.6.103 (short)
 - What failed: in a tiles window from a media library organizer, the Tab panel's rating (U+2605 / U+2606) showed as
   boxes (the owner, 2026-11-26, on 0.6.129); every emoji or mark blik draws with egui had been a

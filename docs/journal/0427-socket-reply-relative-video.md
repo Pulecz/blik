@@ -1,7 +1,7 @@
 # 0427 - A socket client that closed its sending side gets its reply; 0.6.133's batch (T-408, T-407, T-406)
 
 - **Date:** 2026-11-27
-- **Commits:** the `fix(ipc): a client that closes its sending side still gets its reply` commit
+- **Commits:** `d029ce1` (the fix), the `test: one-shot socket clients ...` commit (the checks)
 - **Tier:** 2
 - **Decisions:** D-307 (mpv's protocol on every video path), D-310 (a client's turns)
 - **Done when:** T-408: a client that writes its lines and closes its sending side gets every reply,
@@ -37,6 +37,16 @@ holds a client's end behind an answer libmpv has not given yet.
   client list; `Server::forget`: drops a client's sender; `App::ipc_drain`'s `Incoming::Closed` arm
   calls it.
 
+- `bench/mpv_ipc.py` - `one_shot`: `echo LINES | socat - SOCK` in Python, read until blik closes.
+- `scripts/ipc-test.py` (window A: `path` one-shot), `scripts/video-test.py` (`loadlist`: libmpv's
+  `duration` one-shot), `scripts/route-replay.py` (`route_h176_hdr`: the curve as the script's socat
+  and grep read it).
+
+## Why your test FAILed and its replay did not (POSTMORTEM 2026-11-27)
+The replay of h176 read the curve over a connection it kept open, and sent the script's socat lines
+only for the pause and the seek, whose replies it ignored. So it passed on the package while your
+run read nothing. The route now reads the curve exactly as the script does, and FAILs on 0.6.132.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the window thread reaches a client's close soon (it runs every frame, hidden or not,
   and a line wakes it). **Would break if:** a socket's lines are never drained, such as a tile's own
@@ -46,3 +56,5 @@ holds a client's end behind an answer libmpv has not given yet.
 ## How to verify
 - `cargo test --bin blik -- ipc::tests`: `a_client_that_closed_its_sending_side_still_gets_its_reply`.
 - `echo '{"command":["get_property","path"]}' | socat - SOCK` against a running blik prints the reply.
+- `just ipc-test`, `PARTS=loadlist just video-test`, `ROUTES=h176` in scripts/route-replay.py: the
+  one-shot checks PASS.

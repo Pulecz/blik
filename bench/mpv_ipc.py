@@ -27,6 +27,26 @@ def wait_for(pred, timeout=10.0, period=0.02):
     return pred()
 
 
+def one_shot(path, lines, timeout=5.0):
+    """`echo LINES | socat - SOCK` (mpv's manual, T-408): one connection, every line, the sending side
+    closed, then the replies until the player closes the connection (or `timeout` passes). Returns
+    (the reply objects, closed): closed is False when `timeout` ended the read."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(str(path))
+    s.sendall("".join(f"{ln}\n" for ln in lines).encode())
+    s.shutdown(socket.SHUT_WR)
+    s.settimeout(timeout)
+    got, closed = b"", False
+    try:
+        while chunk := s.recv(65536):
+            got += chunk
+        closed = True
+    except TimeoutError:
+        pass
+    s.close()
+    return [json.loads(x) for x in got.decode(errors="replace").splitlines() if x.strip()], closed
+
+
 def cpu_ticks(pid):
     """utime + stime of `pid` (clock ticks), from /proc/<pid>/stat."""
     f = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()

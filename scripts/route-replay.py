@@ -1720,7 +1720,12 @@ def route_h176_hdr(rig, kb, env, read, tag):
     try:
         if read:
             ipc = Ipc(run / "b.sock")
-            curve = wait_for(lambda: ipc.get("tone-mapping"), 10)
+            wait_for(lambda: ipc.get("tone-mapping"), 10)  # the video core is up
+            # the curve as the script reads it: one-shot socat, its grep on the reply (T-408: blik had
+            # dropped this reply, and the replay read the curve over its own open connection instead)
+            shot = socat_lines(run / "b.sock", ['{"command":["get_property","tone-mapping"]}'])
+            m = next((re.search(r'"data":"([^"]*)"', x) for x in shot if re.search(r'"data":"([^"]*)"', x)), None)
+            curve = m.group(1) if m else None
             # the script's two lines as its socat sends them: one connection, both lines, replies read for 1 s
             replies = socat_lines(run / "b.sock", ['{"command":["set_property","pause",true]}',
                                                    '{"command":["seek",10,"absolute+exact"]}'])
@@ -1732,7 +1737,8 @@ def route_h176_hdr(rig, kb, env, read, tag):
             at = wait_for(near, 10)
             paused = ipc.get("pause")
             ipc.s.close()
-            check(f"H176 hdr {tag} 1. : the video core tone-maps with hable", curve == "hable", curve)
+            check(f"H176 hdr {tag} 1. : the video core tone-maps with hable, read as the script's socat reads it",
+                  curve == "hable", shot)
             check(f"H176 hdr {tag} 1. : paused near 10 s", paused is True and bool(at),
                   (paused, seen[0], replies, [x for x in r.b.out + r.b.err if "video" in x or "libmpv" in x][-5:]))
     finally:
