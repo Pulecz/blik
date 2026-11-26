@@ -851,15 +851,21 @@ def gridshow_part(rig, kb):
             # libmpv's and the decoder's threads inherit the worker's name, so count the starts
             check("one slideshow for the one cell, its worker running",
                   len(b.lines("blik: slideshow start ")) == 1 and threads >= 1, f"{threads} named threads")
-            # the cycle draws one frame a switch (0.7 s), not a frame a refresh: <= 3 a second
-            fps = [int(m.group(1)) for x in b.lines("blik: why:") if (m := re.search(r"\(frames (\d+),", x))]
-            # T-396: on a FAIL, what asked for the frames of the last seconds and when the keyframes came, in the
-            # order blik printed them (0.6.129 and 0.6.130 FAILed in the full suite only, passing alone)
+            # the cycle draws one frame a switch (0.7 s), not a frame a refresh: <= 3 a second, judged on the
+            # whole seconds after the worker's `done` line (T-396: under the full suite's load the 6th keyframe
+            # came at 0.81 s, inside a tally the check judged; alone every keyframe is in within the first second)
+            pat = re.compile(r"\(frames (\d+),")
+            fps = [int(m.group(1)) for x in b.lines("blik: why:") if (m := pat.search(x))]
+            done = next((i for i, x in enumerate(b.out) if x.startswith("blik: slideshow worker done")), None)
+            after = [] if done is None else [int(m.group(1)) for x in b.out[done + 1:]
+                                             if x.startswith("blik: why:") and (m := pat.search(x))]
+            # the first tally after `done` holds the second it came in: the seconds after that one are judged
+            judged = after[1:]
             whys = [i for i, x in enumerate(b.out) if x.startswith("blik: why:")]
             tail = [x for x in b.out[whys[-3] if len(whys) >= 3 else 0:]
                     if x.startswith(("blik: why:", "blik: slideshow"))]
-            check("the cycle draws at most 3 frames a second once its keyframes are in", max(fps[-2:]) <= 3,
-                  (fps, tail))
+            check("the cycle draws at most 3 frames a second once its keyframes are in",
+                  bool(judged) and max(judged) <= 3, (fps, judged, tail))
             tap(b, "Left")
             gone = wait_for(lambda b=b: slideshow_threads(b.proc.pid) == 0, 3)
             check("the cursor back on the picture: the slideshow stops, its worker ends",
