@@ -3685,6 +3685,12 @@ release (D-309), before any build. Searches: DESIGN 1's 2026-11-13 line; the fin
     - SDR pixels match standalone mpv's gpu-next within 2 levels per channel;
     - two vaapi HDR clips of one source show the same levels; the HDR tone map is written down
       against mpv's.
+    - **FAIL 2026-11-26** (journal 0418, spikes/libplacebo_glow/RESULTS.md; this PC, radeonsi): no CPU
+      copy (every plane a dmabuf), 4K60 with 0 drops at 0.72x the CPU of blik's libmpv tile, two
+      decoders of one HDR clip within 1 level, but SDR within 3 levels of mpv gpu-next's, not 2: G 0.5
+      low on average in dark G, the decode bit-exact, the render parameter not placed. HDR differs by
+      30-58 levels with libplacebo's defaults: the build copies mpv's render parameters, which S32b
+      (T-398) would check first, the owner's call.
   - S33 (T-263), N clips on one clock: 6 x 4K clips stepping both ways, seeking, looping and
     resuming. PASS when all of these hold:
     - every op lands every clip on one frame at one refresh;
