@@ -7095,8 +7095,9 @@ def tilebuttons_part(rig, kb, ptr):
         n0 = len(w.out)
         hover(tile_rects(w)[2][1])
         wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
-        got = row()
-        names = list(got[1]) if got else []
+        # the row line the hover printed (the row itself may hide again before this read)
+        m = next((row_pat.match(x) for x in reversed(w.out[n0:]) if row_pat.match(x)), None)
+        names = [part.split(" at ")[0] for part in m.group(2).split("; ")] if m else []
         hidden_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ hidden ", x)), "")
         hidden_names = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
         check("tilebuttons: two kept controller buttons stay first on a 400 px tile while blik's info goes to the "
