@@ -1,0 +1,21 @@
+[package]
+name = "blik-spike-s32b-libplacebo-mpv"
+version = "0.0.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "blik-libplacebo-mpv-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# blik's eframe (0.37.0, from the cargo cache, no new download) on its glow backend only, as blik's video
+# window runs (D-179). libav and libplacebo are linked by the C shim (build.rs, pkg-config); EGL by hand.
+eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "glow", "wayland"] }
+
+[profile.release]
+opt-level = 3

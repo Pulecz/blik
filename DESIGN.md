@@ -3705,6 +3705,11 @@ release (D-309), before any build. Searches: DESIGN 1's 2026-11-13 line; the fin
       low on average in dark G, the decode bit-exact, the render parameter not placed. HDR differs by
       30-58 levels with libplacebo's defaults: the build copies mpv's render parameters, which S32b
       (T-398) would check first, the owner's call.
+    - **S32b FAIL 2026-11-26** (T-398, journal 0425, spikes/libplacebo_mpv/RESULTS.md): mpv 0.42's own
+      render parameters copied (update_render_options, the screenshot path) leave both gaps as they were
+      (SDR max 3, HDR mean 57.8 / 39.2 / 30.4); the frame's HDR description is the same on both sides and
+      peak detection alone is not the cause. The HDR gap is not placed (T-405), so copying mpv's
+      parameters does not make the build match mpv.
   - S33 (T-263), N clips on one clock: 6 x 4K clips stepping both ways, seeking, looping and
     resuming. PASS when all of these hold:
     - every op lands every clip on one frame at one refresh;
