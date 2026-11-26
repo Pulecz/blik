@@ -17,7 +17,9 @@ hable. You ruled "go ahead, hable for HDR".
 
 blik now starts every video core (the viewer's, each tile's and each collage cell's) with
 `tone-mapping=hable`. The line is set before mpv reads its config folder, so a `tone-mapping=` line
-in your mpv.conf still decides, and so does an mpv profile passed with `--mpv-profile`. SDR videos do
+in that folder's mpv.conf still decides, and so does an mpv profile passed with `--mpv-profile`. The
+folder is blik's own, `~/.config/blik/mpv` (or the one `--mpv-config=DIR` names, as a media library organizer passes), never
+your mpv's `~/.config/mpv`: a line in your mpv's mpv.conf changes your mpv, not blik. SDR videos do
 not change: gl_video only tone-maps a video brighter than the screen.
 
 The clip compare used to set `tone-mapping=bt.2390` on each screen itself. bt.2390 was gl_video's own
@@ -59,8 +61,9 @@ On this PC's headless rig, HEAD's build against mpv 0.42.0 gpu-next and gpu, the
 - **Assumed:** two real HLG clips and one synthetic PQ clip stand for HDR in general. **Would break
   if:** real PQ (HDR10) footage, which no CC0 source offers (D-222), looks worse with hable than
   without. **DESIGN bet:** D-384.
-- **Assumed:** your mpv uses gpu-next's defaults. **Would break if:** your mpv.conf sets its own
-  curve; blik then takes that line too, so the two still agree.
+- **Assumed:** your mpv uses gpu-next's defaults. **Would break if:** your mpv's `~/.config/mpv/mpv.conf`
+  sets its own curve: blik does not read that folder, so the two differ until the same line goes into
+  `~/.config/blik/mpv/mpv.conf`.
 - **Assumed:** nobody relies on blik equalling `mpv --vo=gpu`. **Would break if:** a controller
   (a media library organizer, ffmpegger) compares blik's frames against a vo=gpu mpv; ffmpegger is told (informational
   handoff).
