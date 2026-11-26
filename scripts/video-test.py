@@ -7087,10 +7087,11 @@ def tilebuttons_part(rig, kb, ptr):
             raise RuntimeError("tilebuttons: blik is not focused - Escape not sent")
         kb.tap("Escape")  # the more list closes
         was = window_rect(drv, w.proc.pid)[2:]
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] resize set 600 700"], env=drv,
+        # 400 px: a tile row of room for 10 (64 px kept beside uosc), under more + 2 kept + blik's 10
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] resize set 400 700"], env=drv,
                        capture_output=True, check=True)
         wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
-        wait_for(lambda: len(tile_rects(w)[2]) >= 2 and tile_rects(w)[2][1][2] < 400, 3)
+        wait_for(lambda: len(tile_rects(w)[2]) >= 2 and max(r[2] for r in tile_rects(w)[2]) <= 400, 3)
         n0 = len(w.out)
         hover(tile_rects(w)[2][1])
         wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
@@ -7098,7 +7099,7 @@ def tilebuttons_part(rig, kb, ptr):
         names = list(got[1]) if got else []
         hidden_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ hidden ", x)), "")
         hidden_names = hidden_line.split(" hidden ", 1)[1].split(",") if hidden_line else []
-        check("tilebuttons: two kept controller buttons stay first on a narrow tile while blik's info goes to the "
+        check("tilebuttons: two kept controller buttons stay first on a 400 px tile while blik's info goes to the "
               "list; a 4th kept one is refused",
               gone == ["success"] * 4 and kept_add[:3] == ["success"] * 3 and kept_add[3] not in (None, "success")
               and removed == "success" and names[:3] == ["more", "ctl:k1", "ctl:k2"] and "info" in hidden_names,
