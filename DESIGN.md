@@ -4438,6 +4438,17 @@ and a video's (uosc's) look the same at rest (one height, a fill from the left, 
 track) in a picture tile, a video tile, the single view and a slideshow of both; checked by
 pixels at the bottom edge on the headless rig; a user's uosc.conf `timeline_style=line` kept.
 
+- **a Rust GUI study batch 2's bar tips (2026-11-26, base 601fd81, T-382):** for the next look at the bar, as
+  picked on the T-382 page, which the owner rules (H-175).
+  - ModernZ ships one bar for pictures and videos, with the slots both layouts share kept in place (modernz#1).
+    That goes with T-369's question, blik's own buttons against uosc's.
+  - tsukimi#1: the hide waits while a popover or a dialog is open or the pointer is on a control; a 3 px
+    motion threshold.
+  - loupe#1: motion events that did not move the pointer are ignored.
+  - kadr#2: a hit area larger than the drawn bar.
+  - viewskater#1, later: a folder slider whose hover shows that picture.
+  - uosc already does uosc#1 / #2 / #3 / #5, tsukimi#2 and video-trimmer#2 on blik's videos.
+
 ## 42. The shown file read from main() (T-386; D-370) - 2026-11-25
 42.1 Why. On the NAS (sshfs) blik's open waits for the shown file's whole read, 46-49 ms of a
 7.5 MB photo against 1.7 ms locally, and that read starts only 23-24 ms after `main()`, after the
