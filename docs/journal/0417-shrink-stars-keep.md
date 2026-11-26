@@ -52,7 +52,25 @@ droppable buttons, the `i` info button among the first, go to the list before an
 tile too narrow even for the kept ones lists them, the last added first. At most 3 kept per list;
 a 4th is refused with an error reply, and a blik before 0.6.130 refuses six words.
 
+### T-380: trash 5.4.0, chrono out of the lock
+trash 5.4.0 (2026-11-17) dates its deletions with jiff instead of chrono, which RUSTSEC-2026-0543
+flags as unmaintained (auditer's floor). chrono and iana-time-zone leave the lock, jiff 1.0.3
+(with jiff-core and jiff-static) comes in, and five old `windows` crates go.
+
+The releases between (5.2.7 .. 5.4.0), read for the Linux path:
+- 5.3.0 adds an XDG portal backend, off unless a build picks it, so blik keeps the freedesktop
+  backend.
+- One fix changes what blik's Delete does. When a mount's own trash (`$topdir/.Trash-$uid`) cannot
+  be made because the mount's root refuses (PermissionDenied), the file now goes to the home trash,
+  which the spec allows. That is a copy across devices and then a delete, where 5.2.6 returned an
+  error. So Delete on such a NAS mount now works, but it copies the whole file to the local disk
+  first: a long wait for a big video.
+
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a Delete on a mount whose root refuses a trash folder is rare and small (photos).
+  **Would break if:** someone deletes big videos there: trash 5.4.0 copies each into the home
+  trash first, off the window thread, but with no progress line. **DESIGN bet:** none yet (a row
+  if it bites).
 - **Assumed:** a reshape at each show and hide costs one clear and redraw per tile (T-179), not
   a new file load. **Would break if:** a tile's core treats a size change as a restart (T-222's
   render swings). **DESIGN bet:** D-376.
