@@ -3573,6 +3573,7 @@ impl App {
     /// `--verbose`: how many of an IPC text's characters blik's text font cannot draw (a box on
     /// screen), and the first of them as a code point, never the text itself (T-392: a media library organizer's U+2605 /
     /// U+2606 drew as boxes from eframe 0.37 until its emoji fonts came back, D-379).
+    #[cfg(feature = "ipc")]
     fn log_missing_glyphs(&self, ctx: &egui::Context, what: &str, text: &str) {
         if !self.verbose {
             return;
@@ -11471,7 +11472,10 @@ mod tests {
     #[test]
     fn text_font_has_the_stars() {
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        // one pass loads the fonts; its texture upload has no renderer here (epaint asserts it is
+        // handled before the drop)
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
         let font = style::prop(style::LARGE);
         for c in ['\u{2605}', '\u{2606}', '\u{2714}'] {
             assert!(
