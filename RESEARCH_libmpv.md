@@ -1,12 +1,15 @@
 # RESEARCH - libmpv inside blik's window (spike S22, T-104, D-164)
 
 Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and S22's
-RESULTS. Last verified: 2026-11-26 (B-91: the installed mpv 0.42.0 and blik 0.6.130 measured on HDR,
-section 2; 2026-11-13: mpv v0.41.0 and master fe753a7 read from their clones,
+RESULTS. Last verified: 2026-11-27 (T-409: mpv 0.42.0's screenshot through libmpv measured, section 2;
+2026-11-26: B-91, the installed mpv 0.42.0 and blik 0.6.130 measured on HDR, section 2;
+2026-11-13: mpv v0.41.0 and master fe753a7 read from their clones,
 sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2;
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-27: T-409: a screenshot inside blik takes mpv's software path (no HDR tone mapping); HDR
+  screenshots come out overblown (section 2). blik: no line flips.
 - 2026-11-26: D-384 (T-404): blik's cores start with `tone-mapping=hable` before the config, so an
   mpv.conf's own line wins; B-92: the default now equals hable's numbers (section 2). blik: no line flips.
 - 2026-11-26: B-91 (T-401): blik's HDR frame is `vo=gpu`'s (median 1-3 levels) and differs from
@@ -83,6 +86,12 @@ The owner's four pains with a media library organizer's lists (journal 0152):
     levels off (gl_video has no perceptual gamut mapping). Since D-384 (T-404) blik's cores start
     with `tone-mapping=hable`, set before the config so a user's mpv.conf line wins (B-92: HLG median
     11 / 12 against gpu-next, SDR unchanged).
+  - screenshots (T-409, measured 2026-11-27, mpv 0.42.0): mpv renders a screenshot through the video
+    output "only vo_gpu or vo_gpu_next" (man page, `--screenshot-sw`); under libmpv's render API it
+    takes the software converter, which "may lack some capabilities, such as HDR rendering". The same
+    `screenshot-to-file ... video` on the HLG clip's frame at 10 s: blik 0.6.133 mean RGB 194 / 186 /
+    177 with 37.5 % white pixels, equal to `mpv --vo=gpu --screenshot-sw=yes`; `--vo=gpu` rendered by
+    the output 153 / 141 / 129, 0.4 % white. blik's window is tone-mapped; its screenshot is not.
 - **Hardware decoding still has a path into libmpv's texture:** VA-API's dmabuf interop
   list starts with OpenGL [mpv v0.41.0 video/out/hwdec/hwdec_vaapi.c:129-136], and
   `gl_video_init_hwdecs` sets up the hardware decoders for libmpv's renderer
