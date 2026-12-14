@@ -1977,7 +1977,7 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
 | `http` (T-074, T-064) | http:// and https:// pictures (the command line, a controller's list) | ureq + rustls with ring (C, so dist/PKGBUILD has `!lto`, D-140), system certificates (D-134) | yes (built, journal 0128) | `http` (built, journal 0128) |
 | `video` (T-070, S17) | video first frame / preview: NOT BUILT (D-142 closed 2026-10-12) | - | - | - |
 | `chrome-icons` (T-062) | toolbar icons | NEW (the icon set's D-row) | yes (proposed) | no (the chrome mode is the switch) |
-| `wasm` (T-090, D-167) | WASM plugins: the histogram (T-098), then the plugin line | wasmtime 49, +11.3 MB; the build needs `rust-wasm` | no (PKGBUILD: yes) | `wasm`, plus one key per plugin (built, journal 0156) |
+| `wasm` (T-090, D-167) | WASM plugins: the histogram (T-098), then the plugin line | wasmtime 51 (49 until 0.6.134, T-433), +11.3 MB; the build needs `rust-wasm` | no (PKGBUILD: yes) | `wasm`, plus one key per plugin (built, journal 0156) |
 
 - **PKGBUILD presets:** `_preset=all` at the top (today's package already builds every
   feature), `minimal` = `--no-default-features`, `default` = cargo's default set;
@@ -1989,8 +1989,9 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
   (D-151): before 1.0; three proposals and a survey in RESEARCH_plugins.md, the owner picks (H-66).
 
 ### 14.1 WASM plugins (T-090; D-160, D-166, D-167, D-143, O-9)
-BUILT 2026-10-14 (journal 0156). The runtime is wasmtime 49 (S19), behind the cargo feature
-`wasm`, which only the package carries (PKGBUILD `all`, not cargo's default set; D-167).
+BUILT 2026-10-14 (journal 0156). The runtime is wasmtime 49 (S19; 51 since 0.6.134,
+T-433), behind the cargo feature `wasm`, which only the package carries (PKGBUILD `all`,
+not cargo's default set; D-167).
 blik's own plugins are compiled to wasm32-unknown-unknown when blik is built (blik-core's
 build.rs, the `rust-wasm` package) and embedded in the binary. A user plugin folder comes
 later as its own task.

@@ -71,7 +71,7 @@ ureq = { version = "3.4", default-features = false, features = ["rustls-no-provi
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 # T-090 (D-143, D-160, D-167, spike S19): the WASM plugin runtime, Cranelift-compiled, no WASI;
 # +11.3 MB stripped, so only the package carries it (`wasm` is not in the default set).
-wasmtime = { version = "=49.0.7", default-features = false, features = ["cranelift", "runtime", "std"], optional = true }
+wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "runtime", "std"], optional = true }
 [dev-dependencies]
 # T-090: the plugin tests write their small test modules in WebAssembly's text format.
 wat = "=1.261.0"
