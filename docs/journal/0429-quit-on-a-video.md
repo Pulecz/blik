@@ -26,8 +26,10 @@ The seconds are measured but not placed. The owner's event log (D-380, read thro
 D-381) holds four quits of 2002 to 2007 ms that day, each a second or two after a video ended,
 following a dozen videos loaded in ten seconds. 2000 ms is `CLOSE_WAIT`, the most a core's close
 waits for its video output before it counts as stuck (D-328), and the `quit` event's ms ends
-before the exit's last wait. So the viewer core's close waited out all of it. In the rig, all three
-ways of quitting exit in 0.01 to 0.04 s, on 0.6.133 and on this build alike. Ruled out there:
+before the exit's last wait. So the viewer core's close waited out all of it. In the rig, all four
+ways of quitting exit in 0.01 to 0.04 s, on 0.6.133 and on this build alike; the fourth is the
+owner's riffle, twelve 2160p videos each stepped to the moment the last one's load line is out,
+then q while the twelfth still starts. Ruled out there:
 hardware decoding (the rig decodes in hardware too), and blik's mpv folder (the owner has none, so
 both run on mpv's defaults). Left: the owner's real files (h264 up to 8K, by the log), the real
 audio output, and the timing. The cause stays open as T-432.
@@ -75,7 +77,7 @@ wait began.
   last frame.
 
 ## How to verify
-`PARTS=quitlist just video-test` (4 checks): each quit exits 0 within 1 s, no start text after it.
+`PARTS=quitlist just video-test` (5 checks): each quit exits 0 within 1 s, no start text after it.
 On the owner's machine: h179-quit.sh (TODO_human.md H-179) plays their own way with 0.6.134, and
 `python -I scripts/events-digest.py --day <that day>` prints the quit's `close_ms`.
 

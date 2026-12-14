@@ -6447,6 +6447,46 @@ def quitlist_part(rig, kb):
               (at_end, code, round(secs, 2), len(text), [x for x in after if "stuck" in x or "close" in x][-4:]))
     finally:
         b.stop()
+    # the owner's riffle (events.log 2026-12-04: a dozen h264 videos up to 2160p and more loaded in ten seconds,
+    # then the slow quit): twelve 2160p videos, each `>` sent the moment the previous one's load line is out,
+    # then q the moment the twelfth's is, while its core still starts
+    riffle = SCRATCH / "quitlist-riffle"
+    shutil.rmtree(riffle, ignore_errors=True)
+    riffle.mkdir(parents=True)
+    big = CLIPS / "h264-2160p30.mkv"
+    names = [f"{k:02d}-clip.mkv" for k in range(1, 13)]
+    for name in names:
+        os.link(big, riffle / name)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("quitlist")), str(riffle / names[0])],
+             rig.env_for("blik-video-quitlist-riffle", fresh=True))
+    try:
+        loaded = wait_for(lambda: [x for x in b.lines("blik: video load ") if names[0] in x], 10)
+        for name in names[1:]:
+            if not wait_for(lambda: has_focus(drv, b), 8):
+                raise RuntimeError("quitlist: blik is not focused - > not sent")
+            kb.tap("shift+period")
+            loaded = loaded and wait_for(lambda: [x for x in b.lines("blik: video load ") if name in x], 10)
+        if not has_focus(drv, b):
+            raise RuntimeError("quitlist: blik lost the focus - q not sent")
+        mark = len(b.out)
+        pidfd = os.pidfd_open(b.proc.pid)
+        try:
+            t0 = time.monotonic()
+            kb.tap("q")
+            ended = bool(select.select([pidfd], [], [], 15)[0])
+            secs = time.monotonic() - t0
+        finally:
+            os.close(pidfd)
+        code = b.proc.wait(5) if ended else None
+        after = b.out[mark:]
+        text = [x for x in after if x.startswith("blik: video text starting")]
+        check(f"quitlist: twelve 2160p videos riffled by their load lines, then q while the last one starts: "
+              f"exit 0 within {QUIT_BOUND} s, no \"starting the video\" after the key",
+              bool(loaded) and code == 0 and secs <= QUIT_BOUND and not text,
+              (bool(loaded), code, round(secs, 2), len(text),
+               [x for x in after if "stuck" in x or "close" in x or "quit" in x][-4:]))
+    finally:
+        b.stop()
 
 
 # T-415: a quit on a video ends within this many seconds of its key (a healthy close took about 55 ms, T-267)
@@ -9604,7 +9644,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 8, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
