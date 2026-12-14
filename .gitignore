@@ -41,6 +41,8 @@ dist/*
 *.swp
 *~
 .DS_Store
+# Python's bytecode caches: scripts/ and bench/ import each other's modules
+__pycache__/
 # a dashboard's generated summary, never the record (standard 2.10.0)
 /STATUS.md
 
