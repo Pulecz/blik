@@ -111,7 +111,9 @@ def _packages_txt(manifest_path):
     f = Path(str(manifest_path).removesuffix(".manifest.json") + ".packages.txt")
     if not f.exists():
         return None
-    return dict(l.split(" ", 1) for l in f.read_text().splitlines() if " " in l)
+    # bench_kit 0.2.61 opens the file with a `# pacman -Q of the measuring machine ...` line naming
+    # the box (bench_kit:D-119); its count and sum cover the plain lines below, and so does the diff
+    return dict(l.split(" ", 1) for l in f.read_text().splitlines() if " " in l and not l.startswith("#"))
 
 
 def diff(a_path, b_path):
@@ -161,7 +163,9 @@ def selftest():
                  "outputs": [], "open_windows": {"count": foot + 1, "by_app_id": {"foot": foot, "editor": i}}}}
             p = Path(tmp) / f"r{i}.manifest.json"
             p.write_text(json.dumps(m))
-            Path(tmp, f"r{i}.packages.txt").write_text(f"mesa {mesa}\naom {aom}\nfoot 1.20\n")
+            # two boxes' lists: the kit's first line differs by its host and is no package
+            head = f"# pacman -Q of the measuring machine (the one that ran the bench), host: box{i}; the manifest's"
+            Path(tmp, f"r{i}.packages.txt").write_text(f"{head}\nmesa {mesa}\naom {aom}\nfoot 1.20\n")
             docs.append(p)
         got = diff(*docs)
     want = ["open windows: 26 -> 62", "  open windows editor: 0 -> 1", "  open windows foot: 25 -> 61",
