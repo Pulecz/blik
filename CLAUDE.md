@@ -17,8 +17,8 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-14):** 0.6.133 TAGGED (H-177): a socket client that closes its sending side gets its reply, PWD
-follows the cwd, a tile's row fits by its faces' width (journal 0427). Next: TASKS' ready rows, then the Before 1.0
+**Status (2026-12-14):** 0.6.134 TAGGED (H-179): a quit on a video keeps its last frame, a tiles window takes up to
+99 tiles, auditer's eleven, wasmtime 48 LTS (journals 0429-0432). Next: TASKS' ready rows, then the Before 1.0
 group (T-107 security, T-108 community, T-069 the public release; D-127, D-170, D-171). Release by release:
 docs/HISTORY.md; milestone order: ROADMAP.md.
 

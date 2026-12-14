@@ -81,5 +81,10 @@ wait began.
 On the owner's machine: h179-quit.sh (TODO_human.md H-179) plays their own way with 0.6.134, and
 `python -I scripts/events-digest.py --day <that day>` prints the quit's `close_ms`.
 
+H-179 (the owner, 2026-12-14, 0.6.134): two riffles of 14 and 22 of their own videos, then q: the
+quit took 14 and 201 ms (the viewer close 8 and 199 ms, its vo gone in 7 and 0 ms), no stuck core,
+no start text after q ("seems fixed"). The 2 s hit 4 of 292 quits on 2026-12-04, so two runs do
+not show it gone; T-432 reads the digest of the week after.
+
 ## Open questions (optional)
 T-432: where the owner's 2 s goes.

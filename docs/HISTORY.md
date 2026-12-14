@@ -516,3 +516,8 @@ HDR videos tone-mapped with hable, the clip screens show the viewer's curve (T-4
 A socket client that closes its sending side gets its reply (T-408), PWD follows the cwd (T-407,
 D-385), a tile's row fits by its faces' width (T-406), journal 0427 = 0.6.133 TAGGED (H-177: y twice;
 blik's HDR screenshot overblown is T-409).
+A quit on a video keeps its last frame and records its waits (T-415, journal 0429), up to 99 tiles a
+window and a refused button's reason (T-416, T-419, D-389, D-390, journal 0430), auditer's eleven
+(T-420 .. T-430, journal 0431), wasmtime 48.0.11 LTS and serde_json for 17 advisories (T-433, journal
+0432) = 0.6.134 TAGGED (H-179: quits of 14 and 201 ms after riffles of 14 and 22 of the owner's videos,
+no start text; the 2 s, 4 of 292 quits, stays T-432 until a week's digest).
