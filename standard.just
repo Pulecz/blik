@@ -3,35 +3,42 @@
 # pkgbuild skill). Add `import 'standard.just'` to the project justfile; the project's own
 # default recipe (`help`) stays. `docs-check` reads docs only and finishes in under a
 # second; chain it into your own `verify`, never chain code checks into it.
-# STANDARD_SKIP: fork only, upstream-owned docs the check never reads. STANDARD_WIDTH:
-# prose width limit, default 128, 0 = off. STANDARD_TYPOGRAPHY: note (default) or fail
-# (dashes, smart quotes, ellipsis, emoji in docs fail; fenced code blocks exempt).
-# STANDARD_CODE_UNICODE: code files that must keep their non-ASCII: localized UI text, a
-# real-data test fixture, a file the repo never edits such as an applied migration (each with
-# a D-row).
-# STANDARD_COMMIT_EMAIL: public projects only, their commit address; `just hook` then refuses a
-# commit from another address or outside UTC.
-# STANDARD_TIER1_FILES / _LINES: rule 15 bound
-# for `Tier: 1` commits. STANDARD_FORK_BASE: forks only, a git ref; the code-ASCII pass
-# reads lines added since it. Override any of them in the project justfile.
-# The pre-commit hook and `fast-pass` run the audit tool's fast pass over the staged index when
-# `git config standard.auditer` names its checkout (rule 17, 2.16.0); unset, the hook skips it
-# with a note.
+# Settings live in `standard.toml` (2.22.0, README "Settings"): the width, typography, skip
+# list, code files that keep their unicode, fork base, commit address, tier 1 bound, the close
+# block, the space notes; the audit tool's checkout in the owner's global file. `just settings`
+# prints what differs from the defaults. The STANDARD_* variables before 2.22.0 still count when
+# the project justfile sets them (after standard.toml, with a note), and `just hook` passes them on;
+# empty, they count as unset.
+# The fast pass is auditer's, a separate audit tool (rule 17; its Python package is named
+# fuguhiki): the hook runs it when `[auditer] path` in the global settings file names a
+# checkout, and says it skipped it otherwise.
 
 STANDARD_SKIP := env("STANDARD_SKIP", "")
-STANDARD_WIDTH := env("STANDARD_WIDTH", "128")
-STANDARD_TYPOGRAPHY := env("STANDARD_TYPOGRAPHY", "note")
+STANDARD_WIDTH := env("STANDARD_WIDTH", "")
+STANDARD_TYPOGRAPHY := env("STANDARD_TYPOGRAPHY", "")
 STANDARD_CODE_UNICODE := env("STANDARD_CODE_UNICODE", "")
 STANDARD_COMMIT_EMAIL := env("STANDARD_COMMIT_EMAIL", "")
-STANDARD_TIER1_FILES := env("STANDARD_TIER1_FILES", "3")
-STANDARD_TIER1_LINES := env("STANDARD_TIER1_LINES", "50")
+STANDARD_TIER1_FILES := env("STANDARD_TIER1_FILES", "")
+STANDARD_TIER1_LINES := env("STANDARD_TIER1_LINES", "")
 STANDARD_FORK_BASE := env("STANDARD_FORK_BASE", "")
+_STANDARD_OLD1 := "STANDARD_SKIP='" + STANDARD_SKIP + "' STANDARD_WIDTH='" + STANDARD_WIDTH + "'"
+_STANDARD_OLD2 := " STANDARD_TYPOGRAPHY='" + STANDARD_TYPOGRAPHY + "' STANDARD_CODE_UNICODE='" + STANDARD_CODE_UNICODE + "'"
+_STANDARD_OLD3 := " STANDARD_COMMIT_EMAIL='" + STANDARD_COMMIT_EMAIL + "' STANDARD_FORK_BASE='" + STANDARD_FORK_BASE + "'"
+_STANDARD_OLD4 := " STANDARD_TIER1_FILES='" + STANDARD_TIER1_FILES + "' STANDARD_TIER1_LINES='" + STANDARD_TIER1_LINES + "'"
+_STANDARD_OLD := _STANDARD_OLD1 + _STANDARD_OLD2 + _STANDARD_OLD3 + _STANDARD_OLD4
+STANDARD_OLD := trim(replace_regex(_STANDARD_OLD, "STANDARD_[A-Z0-9_]+='' *", ""))
 
 # docs consistency per llm_vibecoding_standard; docs only, fails loudly
 docs-check:
-    STANDARD_SKIP='{{STANDARD_SKIP}}' STANDARD_WIDTH='{{STANDARD_WIDTH}}' STANDARD_TYPOGRAPHY='{{STANDARD_TYPOGRAPHY}}' \
-        STANDARD_CODE_UNICODE='{{STANDARD_CODE_UNICODE}}' STANDARD_FORK_BASE='{{STANDARD_FORK_BASE}}' \
-        sh scripts/check-standard.sh
+    {{STANDARD_OLD}} sh scripts/check-standard.sh
+
+# how far the project is: TASKS rows by heading and in total, what waits, what no row covers yet
+progress:
+    sh scripts/check-standard.sh --progress
+
+# the standard's settings that differ from the defaults, and where each came from
+settings:
+    {{STANDARD_OLD}} sh scripts/check-standard.sh --settings
 
 # install pre-commit (docs-check, fast pass) and commit-msg (tier 1 bound) hooks; refuses if one exists
 hook:
@@ -42,34 +49,30 @@ hook:
         test ! -e "$hooks/$h" || { echo "hook: $hooks/$h exists, merge by hand" >&2; exit 1; }
     done
     fix='case "${GIT_INDEX_FILE:-/}" in /*) ;; *) GIT_INDEX_FILE=$PWD/$GIT_INDEX_FILE; export GIT_INDEX_FILE ;; esac'
+    old="{{STANDARD_OLD}}"
     printf '#!/bin/sh\n# llm_vibecoding_standard docs-check (installed by just hook); git runs hooks from the repo root\n%s\n' \
         "$fix" > "$hooks/pre-commit"
-    if [ -n '{{STANDARD_COMMIT_EMAIL}}' ]; then
-        printf '[ "$(git config user.email)" = "%s" ] || { echo "pre-commit: commit as %s" >&2; exit 1; }\n' \
-            '{{STANDARD_COMMIT_EMAIL}}' '{{STANDARD_COMMIT_EMAIL}}' >> "$hooks/pre-commit"
-        printf '[ "$(date +%%z)" = "+0000" ] || { echo "pre-commit: commit with TZ=UTC" >&2; exit 1; }\n' \
-            >> "$hooks/pre-commit"
-    fi
-    printf "[ -f '%sscripts/check-standard.sh' ] || exit 0\n" "$sub" >> "$hooks/pre-commit"
-    printf "cd '%s' && STANDARD_SKIP='%s' STANDARD_WIDTH='%s' STANDARD_TYPOGRAPHY='%s' %s='%s' STANDARD_FORK_BASE='%s' %s\n" \
-        "$sub" '{{STANDARD_SKIP}}' '{{STANDARD_WIDTH}}' '{{STANDARD_TYPOGRAPHY}}' STANDARD_CODE_UNICODE \
-        '{{STANDARD_CODE_UNICODE}}' '{{STANDARD_FORK_BASE}}' 'sh scripts/check-standard.sh || exit $?' >> "$hooks/pre-commit"
-    printf '%s\n' 'a=$(git config --path standard.auditer) || a=' \
-        'if [ -z "$a" ]; then echo "pre-commit: fast pass skipped (git config standard.auditer unset)" >&2' \
+    printf "[ -f '%sscripts/check-standard.sh' ] || exit 0\ncd '%s' || exit 1\n" "$sub" "$sub" >> "$hooks/pre-commit"
+    printf '%s\n' "${old:+$old }sh scripts/check-standard.sh || exit \$?" \
+        "e=\$(${old:+$old }sh scripts/check-standard.sh --setting commits.email) || exit 1" >> "$hooks/pre-commit"
+    printf '%s\n' 'if [ -n "$e" ]; then' \
+        '    [ "$(git config user.email)" = "$e" ] || { echo "pre-commit: commit as $e" >&2; exit 1; }' \
+        '    [ "$(date +%z)" = "+0000" ] || { echo "pre-commit: commit with TZ=UTC" >&2; exit 1; }' 'fi' \
+        'a=$(sh scripts/check-standard.sh --setting auditer.path) || exit 1' \
+        'if [ -z "$a" ]; then echo "pre-commit: fast pass skipped ([auditer] path unset; README \"Settings\")" >&2' \
         'elif [ -d "$a/fuguhiki" ]; then PYTHONPATH="$a" python -P -m fuguhiki own fast --repo . || exit $?' \
-        'else echo "pre-commit: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; fi' \
+        'else echo "pre-commit: [auditer] path is $a, which holds no fuguhiki/" >&2; exit 1; fi' \
         >> "$hooks/pre-commit"
     printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by just hook)\n%s\n' "$fix" > "$hooks/commit-msg"
     printf "[ -f '%sscripts/commit-msg.sh' ] || exit 0\n" "$sub" >> "$hooks/commit-msg"
     printf 'case "$1" in /*) msg=$1 ;; *) msg=$PWD/$1 ;; esac\n' >> "$hooks/commit-msg"
-    printf "cd '%s' && STANDARD_TIER1_FILES='%s' STANDARD_TIER1_LINES='%s' exec sh scripts/commit-msg.sh \"\$msg\"\n" \
-        "$sub" '{{STANDARD_TIER1_FILES}}' '{{STANDARD_TIER1_LINES}}' >> "$hooks/commit-msg"
+    printf "cd '%s' && exec %ssh scripts/commit-msg.sh \"\$msg\"\n" "$sub" "${old:+env $old }" >> "$hooks/commit-msg"
     chmod +x "$hooks/pre-commit" "$hooks/commit-msg" && echo "hook: installed pre-commit and commit-msg in $hooks"
 
-# the audit tool's fast pass over the staged index (rule 17); needs git config standard.auditer
+# the audit tool's fast pass over the staged index (rule 17); needs [auditer] path
 fast-pass:
     #!/bin/sh
-    a=$(git config --path standard.auditer) \
-        || { echo "fast-pass: git config --global standard.auditer <checkout> first" >&2; exit 1; }
-    test -d "$a/fuguhiki" || { echo "fast-pass: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; }
+    a=$(sh scripts/check-standard.sh --setting auditer.path) || exit 1
+    test -n "$a" || { echo "fast-pass: set [auditer] path in the global file first (README \"Settings\")" >&2; exit 1; }
+    test -d "$a/fuguhiki" || { echo "fast-pass: [auditer] path is $a, which holds no fuguhiki/" >&2; exit 1; }
     PYTHONPATH="$a" python -P -m fuguhiki own fast --repo .

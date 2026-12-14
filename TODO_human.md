@@ -8,7 +8,8 @@ item once it is done. Results go to the journal or DESIGN, never back into this 
 `git log` is the history.
 
 Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn`) | one
-line of what and why | numbered steps, each with its command inline, only what the owner's
+line of what and why | numbered steps, each command in its own fenced block (a long one split
+with ` \` continuation lines; key names inline; standard 2.23.0), only what the owner's
 hands must do, never a pointer to a spike doc, literal values only (no variable set in an
 earlier step or session), never a secret (a password is restated in chat, never written
 here) | what to report back, only for what the LLM cannot read itself (standard rule 4;
@@ -22,6 +23,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-178** (2026-12-14, standard 2.30.0's step 9) Reinstall the two git hooks. The standard changed its
+  hook recipe; `just hook` writes the new ones but refuses while the old ones exist, and it is yours
+  because it chmods. The old two are git's own hook files, written by the last `just hook`, nothing else
+  in them.
+  1. Remove the old hooks:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && rm .git/hooks/pre-commit .git/hooks/commit-msg
+     ```
+  2. Install the new ones:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && just hook
+     ```
+  Report back: "done".
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that

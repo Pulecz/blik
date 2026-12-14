@@ -950,6 +950,15 @@ mattered:
   mcomix, YACReader, and the terminal viewers. The positioning in sec 2 is now written FROM
   the numbers.
 
+## Walkthroughs
+Groups of features the owner walks by hand in about an hour each, on test copies (standard rule
+38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` / `passed YYYY-MM-DD` /
+`failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs ("do X - you should see Y") and its pass
+line go below the table. None is filed yet: blik's owner checks are the per-release hNN scripts
+(D-096, D-353); the first group is written when the owner asks where the whole stands.
+| id | status | what it walks | test copies and config |
+|---|---|---|---|
+
 ## Risk register (section 8)
 
 Spike per risk: R-1 S1 (PASS); R-2 S3 (not started); R-3 S5 (superseded); R-5 S8, S9 (PASS);
@@ -1271,7 +1280,7 @@ below (D-nnn); entries here are not extended.
   flag-buckets; ratings kept SEPARATE from binary marks; DEFERRED batched writes with a
   timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back -
   export only). [shufti + Geeqie + gThumb, re-engineered]
-- O-6 Lossless vs re-encode policy for JPEG structural edits. ANSWERED 2026-09-16 by spike
+- O-6 Lossless vs re-encode policy for JPEG structural edits. RESOLVED 2026-09-16 by spike
   S8 + owner rulings: rotate/flip = turbojpeg lossless transform with `perfect=true`, EXIF
   Orientation byte-patched to 1, in-place atomic tmp+rename, no backup; PNG re-encodes
   losslessly; lossy formats refused in v0.6. Imperfect-transform policy AMENDED 2026-09-22
@@ -1286,14 +1295,18 @@ below (D-nnn); entries here are not extended.
   (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
   CLOSED 2026-11-03 (D-212, T-017, journal 0201): eframe 0.36.2 (2026-09-08) carries the fix and
   keeps `ui()`; blik is on it, the vendor is deleted, idle and hidden CPU 0.00 % (`just idle-test`).
-- O-8 Scaled decode-to-fit. v0.1.x STOPGAP added: `downscale_to_fit` shrinks a decoded image
+- O-8 Scaled decode-to-fit, RESOLVED 2026-10-13 (the end of this item). v0.1.x STOPGAP added:
+  `downscale_to_fit` shrinks a decoded image
   under the GPU max texture dimension before upload (journal 0017) - avoids the crash but
   still DECODES full res. Open: the real scaled-DECODE (turbojpeg / mozjpeg / jpeg-decoder
-  at 1/2..1/8) + full-res-on-zoom.
+  at 1/2..1/8) + full-res-on-zoom. RESOLVED 2026-10-13 (D-162, T-081, journal 0151): a JPEG at
+  least twice the window's size paints first from libjpeg-turbo's scaled decode, a zoom past it
+  asks for the full one; the neighbours are cached at fit size since O-14 (2026-09-01).
 - O-8b (was a second "O-8"; renamed 2026-08-28) Scaled decode-to-fit backend: which one
   gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)? Decide when building the
   real decode path; the `image` crate default (zune-jpeg) has no scaled decode. Pairs with
-  embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
+  embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.) RESOLVED 2026-10-13
+  with O-8: libjpeg-turbo (D-162).
 - O-9 Plugin ABI / host-function contract (POST-v1): exactly what a WASM plugin may call
   (read pixels of the current frame, return a new buffer, read metadata, request a file op
   via the command registry...) and how memory is marshalled. Design the SEAM (command
@@ -1364,7 +1377,8 @@ below (D-nnn); entries here are not extended.
   T-059 (journal 0111, D-118): run 0's ~40 ms in `egui_winit::State::new` was the X11
   clipboard starting Xwayland; with arboard Wayland-first it is gone (headless, no X client:
   App::new 73 -> 37 ms).
-- O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
+- O-14 VIEWER MEMORY BUDGET, RESOLVED 2026-09-01 (the owner's ruling below; built the same day)
+  (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
   current frame's CPU copy after the GPU upload. Ruling: `[perf] cache_mb` (default 256)
@@ -1755,6 +1769,7 @@ missing here.
 | D-385 | 2026-11-27 | blik keeps `PWD` only while it names its cwd (T-407): libmpv makes a relative file name full with `$PWD` before the real cwd (mpv misc/path_utils.c `mp_getcwd`), so a start with a cwd and an old `PWD` played nothing from a relative name. `pwd_follows_cwd` runs first in `main`, before any thread: an absolute `PWD` that is the cwd by another name (a symlink) stays, any other becomes the real cwd, as a POSIX shell's `cd` keeps it. Not taken: absolute names at each `loadfile` (the T-407 row's first wording), because blik matches the names libmpv reports back against its own (T-353's `stray_of`), which a relative list would then miss; blik's names stay as given everywhere, and programs blik starts see a `PWD` that is their cwd | T-407, T-353, D-307 | h176's replay (journal 0426); the mechanism the session's, within T-407's agreed check, 2026-11-27 |
 | D-386 | 2026-11-27 | An owner test that compares a look (blik against mpv or another player) opens both at once, side by side, each paused on the same frame, never one after the other; the owner judges them next to each other. Its replay starts both and checks both paused there | CLAUDE.md owner tests, D-096, D-353 | the owner, 2026-11-27, on h177: "I wanted to compare blik's window next to mpv side by side. but h177-hdr.sh written in a way that I have to quit blik to start mpv" |
 | D-387 | 2026-11-27 | blik's screenshot of an HDR video (T-409): mpv renders a screenshot under libmpv's render API in software, without HDR tone mapping (RESEARCH_libmpv section 2), so blik's window is tone-mapped and its screenshot overblown. Now: when a screenshot is taken on an HDR video, the status plate says it is not tone-mapped, and the limit is in blik's docs (T-409, with T-369's release). Later: blik renders its own tone-mapped HDR screenshot beside the libplacebo build after the public release (T-410, M) | T-409, T-410, T-405, D-384 | the owner, 2026-11-27: "Limit now, own later" |
+| D-388 | 2026-12-14 | The three neighbour projects public_release_standard relabels (its D-064, the owner's ruling of 2026-11-29: they go public under the owner's other account, which the Pulecz account never links to) are written only as their labels in every tracked file and commit message from now on: "a media library organizer", "a video re-encoder", "a video analysis engine". The names already in the tree are fixed before blik's first push, from release-check's `FAIL name:` list (T-413); the history keeps them until scrub-history replaces them at the push. Once those projects are public, their asks reach blik as public issues, answered by the owner's Pulecz account in the owner's words; no sibling handoff goes between the repos then. Against: a label reads longer than a name ("a media library organizer's tiles"), and an old row and a new one name the same project two ways until T-413 | T-413, D-170, D-172 | public_release_standard handoff 2026-11-29 (its D-064, base e768215) |
 | D-382 | 2026-11-26 | A controller's button greyed on one tile (T-402, DESIGN 40.5; a media library organizer round 0374 item 1): `["blik", "button_state", ID, "off" | "on"]` on a tile's own socket changes only that tile. Off draws the button grey and its click sends nothing, in the row and the more list alike; the state holds until the controller changes it, a new file on the tile included (the controller sends at each file and rating change, so no stale-state reset is needed and nothing flickers on a file change); an ID no `button_add` made is an error reply. Feature word `button-state`. Against: a state the controller forgets to send at a file change stays wrong on that tile until it does | T-402, D-361, D-377 | the owner, 2026-11-26: "Both in 0.6.131" (a media library organizer's ask: "when a media is already 5 starts, there is no point of having rate up button right?") |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |

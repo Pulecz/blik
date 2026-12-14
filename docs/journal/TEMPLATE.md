@@ -1,10 +1,11 @@
 # NNNN - <short title>
 
 - **Date:** YYYY-MM-DD
-- **Commits:** `<hash>` (one or more; the code this entry describes)
+- **Commits:** `<hash>` (one or more; the code this entry describes; `this commit` for the one it ships in)
 - **Tier:** 2 | 3 (spike Sn)
 - **Decisions:** D-nnn, D-mmm (what this implements or changes)
 - **Done when:** <the line agreed before code was written>
+- **Disk:** <before -> after, the tool> (only when this change adds a run that leaves files)
 - **Tag:** vX.Y.Z (only if this entry comes with a milestone tag)
 
 > Plain English for an owner who does not read Rust fluently. Explain the WHY and the
