@@ -11,7 +11,7 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104, 2026-11-14; 0.6.123, 2026-11-24; 0.6.125, 2026-11-25)
+## What has been checked (0.6.104 .. 0.6.134, 2026-11-14 .. 2026-12-14)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
@@ -24,11 +24,18 @@ section 34.
   crate's header, at each C decoder's own allocation (libjpeg-turbo, libwebp, libheif,
   libjxl) and across an animation's frames (journals 0347, 0349, 0351); since 0.6.125 also a
   HEIF grid's tiles in flight with its picture, and a RAW file's embedded preview (journal
-  0411).
+  0411); since 0.6.134 a JPEG's lossless rotate, flip, optimize and crop (libjpeg-turbo
+  sizes its coefficient arrays from the header), and each HEIF grid worker's own libheif
+  context holds a memory budget, its share of the ceiling, so a tile coded larger than its
+  grid says is refused by libheif before it allocates (journal 0431).
 - An SVG reads no file outside itself, and the pictures it embeds are held to the same
   ceiling (journal 0351); since 0.6.125 blik decodes each embedded picture itself and hands
-  the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365). An https
+  the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365); since
+  0.6.134 all of an SVG's embedded pictures share that one ceiling (journal 0431). An https
   picture is fetched once per open (journal 0346).
+- A comic book opens only as zip, rar, rar5, tar or 7z, with no compression filter (0.6.134,
+  journal 0431): libarchive runs no outside program (lrzip, grzip, lzop) on a book's bytes
+  and none of its other dozen readers sees them.
 - URLs (0.6.125, journal 0411): blik follows a redirect itself, and the
   `--http-header-fields` go only to the first URL's scheme, host and port, never to another
   host or from https to http; a URL's login never reaches the waiting line.
@@ -41,7 +48,9 @@ section 34.
 - An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree,
   and a model's review of 0.6.100 .. 0.6.104. The one shipped advisory, rustix's
   RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven findings are fixed in 0.6.125
-  (journal 0411), their re-review asked of auditer.
+  (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least
+  (2026-11-28): eleven findings, six fixed in 0.6.134, one read, three accepted below, and
+  the fuzz book target fixed so libarchive runs under any runner (journal 0431).
 
 ## Limits
 - The code was written by language models (the README's first block). These checks give the
@@ -58,7 +67,15 @@ section 34.
   fuzzing is what covers their internals.
 - The ceiling counts the output picture, not a decoder's working memory, so a decoder can
   use more for a while.
-- The 2026-11-24 review's fixes (0.6.125) are re-reviewed by auditer, not yet done.
+- A client of a window's tile socket can name where a new tile's socket is made and which
+  file its log goes to (`blik-tile-open`). The socket is the user's own (umask 077), and its
+  client already holds mpv's whole command set, `log-file` included (T-428, T-429).
+- A list's entries all get the socket's `--http-header-fields`, each sent only to that
+  entry's own host: the controller that sets the fields writes the list, and mpv sends them
+  for every entry too (T-430).
+- libjxl under the fuzzer grows to about 700 MB over 7.5M inputs with no leak report; its
+  reproducer alone peaks at 43 MB. Read as the sanitizer's allocator, not memory blik keeps
+  (T-425); not measured on the shipped build.
 - A redirect's `Location` with `../` is sent as written, not resolved; the server resolves it.
   Which host the headers go to is decided on the host and port alone, so this changes no
   header's way.

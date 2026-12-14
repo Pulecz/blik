@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0431 | 2026-12-14 | auditer's 11 answered: six fixes (SVG pictures share the ceiling, JPEG transforms held to it, libheif's budget per tile worker, books in five formats with no filter, the bench's cull key and argv), the fuzz book target runs on any runner, libjxl's growth read, three accepted (T-420 .. T-430) | (this) | D-202, D-171 |
 | 0430 | 2026-12-14 | A tiles window takes up to 99 tiles; a refused button says why (T-416, T-419) | (this) | D-389, D-390 |
 | 0429 | 2026-12-14 | A quit on a video keeps its last frame; the exit's 2 s measured, not placed (T-415, T-432) | (this) | D-328, D-380 |
 | 0428 | 2026-12-14 | Standard 2.18.0 -> 2.30.0: CLAUDE.md cut to 11 KB, the rules in their own docs | (this) | D-388 |

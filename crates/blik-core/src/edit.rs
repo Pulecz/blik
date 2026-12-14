@@ -652,9 +652,22 @@ mod jpeg {
         }
     }
 
+    /// T-421 (auditer cc682197842de682): libjpeg-turbo's lossless transform asks whole-picture DCT
+    /// coefficient arrays sized by the header (w x h x components x 2 bytes), with no limit of its
+    /// own; the header's size is held to blik's decode ceiling (D-202) first, as
+    /// [`reencode_bytes_within`] does, so a few-KB file claiming 65000 x 65000 is refused
+    /// (libjpeg-turbo itself stops at 65500 px a side).
+    pub(super) fn within_ceiling(bytes: &[u8], max_mb: usize) -> Result<(), String> {
+        let header = turbojpeg::read_header(bytes).map_err(|e| format!("read JPEG header: {e}"))?;
+        let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
+        crate::decode::check_size(side(header.width)?, side(header.height)?, max_mb)
+            .map_err(|e| e.to_string())
+    }
+
     /// [`super::optimize_jpeg`]: a transform with no operation, only the entropy-coding options;
     /// `copy_none` stays false, so every APPn / COM marker is copied.
     pub fn optimize_bytes(bytes: &[u8], progressive: bool) -> Result<Option<Vec<u8>>, String> {
+        within_ceiling(bytes, crate::decode::max_mb())?;
         let mut transform = turbojpeg::Transform::op(turbojpeg::TransformOp::None);
         transform.optimize = true;
         transform.progressive = progressive;
@@ -678,6 +691,7 @@ mod jpeg {
     /// whose width/height is not a multiple of the MCU size cannot be turned losslessly (spike S8 finding
     /// 2; trim would CUT up to 15 px); that is [`Turned::Impossible`], the caller's fallback ladder.
     pub(super) fn transform_bytes(bytes: &[u8], net: Orient) -> Result<Turned, String> {
+        within_ceiling(bytes, crate::decode::max_mb())?;
         let mut transform = turbojpeg::Transform::op(transform_op(net));
         transform.perfect = true;
         let transformed = turbojpeg::Transformer::new()
@@ -817,6 +831,9 @@ mod jpeg {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let header =
             turbojpeg::read_header(&bytes).map_err(|e| format!("read JPEG header: {e}"))?;
+        // T-421: the lossless crop's transform is held to the ceiling too
+        within_ceiling(&bytes, crate::decode::max_mb())
+            .map_err(|e| format!("{e} - file kept as is"))?;
         let (net, exif_orientation) = net_orient(&bytes, view_quarters);
         let (mw, mh) = (
             header.subsamp.mcu_width() as u32,
@@ -1374,6 +1391,56 @@ mod tests {
             let e = jpeg::reencode_bytes_within(&b, Orient::IDENTITY, 90, 1).unwrap_err();
             assert!(e.contains("over the 1 MB limit"), "{e}");
             assert!(jpeg::reencode_bytes_within(&b, Orient::IDENTITY, 90, 2).is_ok());
+        }
+
+        /// `b` with its baseline SOF0 header claiming `w` x `h` (the pixels stay the small ones).
+        fn claiming(mut b: Vec<u8>, w: u16, h: u16) -> Vec<u8> {
+            let at = b
+                .windows(2)
+                .position(|m| m == [0xff, 0xc0])
+                .expect("a baseline SOF0");
+            b[at + 5..at + 7].copy_from_slice(&h.to_be_bytes());
+            b[at + 7..at + 9].copy_from_slice(&w.to_be_bytes());
+            b
+        }
+
+        #[test]
+        fn the_lossless_transforms_are_held_to_the_ceiling() {
+            // T-421 (auditer cc682197842de682): the ceiling's own test, then a few-KB file whose
+            // header claims 65000 x 65000 (15.7 GiB of RGBA, over the default 2048 MB) is refused by
+            // the rotate / flip, the optimize and the crop before libjpeg-turbo sizes anything
+            let b = synth_jpeg(640, 480, turbojpeg::Subsamp::Sub2x2);
+            let e = jpeg::within_ceiling(&b, 1).unwrap_err();
+            assert!(e.contains("over the 1 MB limit"), "{e}");
+            assert!(jpeg::within_ceiling(&b, 2).is_ok());
+            let huge = claiming(synth_jpeg(64, 64, turbojpeg::Subsamp::Sub2x2), 65000, 65000);
+            assert_eq!(turbojpeg::read_header(&huge).unwrap().width, 65000);
+            let refused = |e: String| e.contains("65000 x 65000") && e.contains("limit");
+            match jpeg::transform_bytes(
+                &huge,
+                Orient {
+                    flip: false,
+                    quarters: 1,
+                },
+            ) {
+                Err(e) => assert!(refused(e.clone()), "{e}"),
+                Ok(_) => panic!("the transform ran on a 65000 x 65000 header"),
+            }
+            assert!(refused(jpeg::optimize_bytes(&huge, false).unwrap_err()));
+            let dir = scratch_dir("huge");
+            let path = dir.join("huge.jpg");
+            std::fs::write(&path, &huge).unwrap();
+            let rect = CropRect {
+                x: 0,
+                y: 0,
+                w: 16,
+                h: 16,
+            };
+            let e =
+                jpeg::crop(&path, rect, 0, &mut Sink::new(UndoPolicy::OFF, &NoTrash)).unwrap_err();
+            assert!(refused(e.clone()) && e.ends_with("file kept as is"), "{e}");
+            assert_eq!(std::fs::read(&path).unwrap(), huge);
+            crate::testutil::remove_tree(&dir);
         }
 
         /// Wrap `jpeg` with a minimal little-endian Exif APP1 whose IFD0 carries Orientation=`orient`.

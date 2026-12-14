@@ -455,6 +455,7 @@ fn webp_is_animated(bytes: &[u8]) -> bool {
 mod svg {
     use super::{DecodeError, DecodedImage};
     use resvg::usvg::{ImageHrefResolver, ImageKind, Options};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
 
     const MAX_SIDE: f32 = 4096.0;
@@ -467,6 +468,11 @@ mod svg {
     /// the original's header, so the size blik checked is the size resvg decodes.
     pub(super) fn options(max_mb: usize) -> Options<'static> {
         let embedded = ImageHrefResolver::default_data_resolver();
+        // T-420 (auditer 93fe081abbe22237): the tree holds every embedded picture as blik's PNG for
+        // the whole render, so their pixels share one ceiling, as one picture's do; a picture past
+        // what is left draws nothing, as one over the ceiling did alone
+        let used = Arc::new(AtomicU64::new(0));
+        let ceiling = max_mb as u64 * 1024 * 1024;
         Options {
             image_href_resolver: ImageHrefResolver {
                 resolve_data: Box::new(move |mime, data, opts| {
@@ -474,12 +480,24 @@ mod svg {
                     if super::is_vector(None, &data) {
                         return embedded(mime, data, opts);
                     }
+                    let (w, h) = super::header_size(&data)?;
+                    if !charge(&used, u64::from(w) * u64::from(h) * 4, ceiling) {
+                        return None;
+                    }
                     Some(ImageKind::PNG(Arc::new(as_png(&data, max_mb)?)))
                 }),
                 resolve_string: Box::new(|_, _| None),
             },
             ..Options::default()
         }
+    }
+
+    /// Adds `need` bytes to `used` when the sum stays within `ceiling` (T-420); false leaves it.
+    fn charge(used: &AtomicU64, need: u64, ceiling: u64) -> bool {
+        used.try_update(Ordering::AcqRel, Ordering::Acquire, |u| {
+            u.checked_add(need).filter(|sum| *sum <= ceiling)
+        })
+        .is_ok()
     }
 
     /// An SVG's embedded raster picture decoded by blik under the ceiling `max_mb` (its header size
@@ -967,6 +985,35 @@ mod tests {
         let webp_url = format!("data:image/webp;base64,{}", base64(&webp));
         let drawn = svg::decode_svg(&svg_with_image(&webp_url), 64).unwrap();
         assert_eq!((drawn.width, drawn.height), (32, 32));
+    }
+
+    /// T-420 (auditer 93fe081abbe22237): an SVG's embedded pictures share one ceiling. Two
+    /// 400 x 400 pictures (625 KiB of RGBA each) under a 1 MiB ceiling: the first is handed to
+    /// resvg, the second draws nothing; a fresh tree starts its own sum.
+    #[test]
+    fn an_svgs_embedded_pictures_share_one_ceiling() {
+        let (png, _) = red_png(400, 400);
+        let resolve = |opts: &resvg::usvg::Options| {
+            (opts.image_href_resolver.resolve_data)(
+                "image/png",
+                std::sync::Arc::new(png.clone()),
+                &resvg::usvg::Options::default(),
+            )
+        };
+        let opts = svg::options(1);
+        assert!(matches!(
+            resolve(&opts),
+            Some(resvg::usvg::ImageKind::PNG(_))
+        ));
+        assert!(
+            resolve(&opts).is_none(),
+            "the second picture passed the sum"
+        );
+        let fresh = svg::options(1);
+        assert!(matches!(
+            resolve(&fresh),
+            Some(resvg::usvg::ImageKind::PNG(_))
+        ));
     }
 
     /// T-299: the fuzzer's 13-byte VP8L stream in a RIFF container. The image crate's parser reads

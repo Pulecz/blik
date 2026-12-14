@@ -7,7 +7,7 @@
 //! libheif context per worker on 4 workers (a shared context decodes one tile at a time), pixels equal.
 //!
 //! libheif-rs 1.1 cannot reach libheif's tile API (libheif >= 1.19), so this is blik's own FFI to the
-//! thirteen functions it needs, as `webp.rs` does for libwebp; the S25 spike's code is not reused.
+//! fourteen functions it needs, as `webp.rs` does for libwebp; the S25 spike's code is not reused.
 //!
 //! [`decode`] answers `Ok(None)` for every picture it leaves to the whole-picture path: one tile (most
 //! HEIF / AVIF files), a transformed picture (`irot` / `imir` / `clap`: its tiles sit in another
@@ -47,6 +47,25 @@ struct Tiling {
     extra_dimension_size: [u32; 8],
 }
 
+/// `struct heif_security_limits` (libheif/heif_security.h) up to its version 2 field
+/// `max_total_memory` (libheif 1.20), the prefix blik reads and writes in the context's own struct
+/// (T-422); the later versions' fields follow it there, untouched.
+#[repr(C)]
+struct Limits {
+    version: u8,
+    max_image_size_pixels: u64,
+    max_number_of_tiles: u64,
+    max_bayer_pattern_pixels: u32,
+    max_items: u32,
+    max_color_profile_size: u32,
+    max_memory_block_size: u64,
+    max_components: u32,
+    max_iloc_extents_per_item: u32,
+    max_size_entity_group: u32,
+    max_children_per_box: u32,
+    max_total_memory: u64,
+}
+
 enum Ctx {}
 enum Handle {}
 enum Image {}
@@ -59,6 +78,7 @@ const CHANNEL_INTERLEAVED: c_int = 10; // heif_channel_interleaved
 extern "C" {
     fn heif_context_alloc() -> *mut Ctx;
     fn heif_context_free(ctx: *mut Ctx);
+    fn heif_context_get_security_limits(ctx: *const Ctx) -> *mut Limits;
     fn heif_context_read_from_memory_without_copy(
         ctx: *mut Ctx,
         mem: *const c_void,
@@ -151,6 +171,32 @@ impl<'a> Opened<'a> {
             "primary picture",
         )?;
         Ok(opened)
+    }
+
+    /// T-422 (auditer 5d0abcddd3adbefe): the context's own memory budget, `bytes` at most. A tile's
+    /// coded stream larger than the size its grid declares is decoded by libheif at the coded size,
+    /// allocated before blik sees it; libheif counts its context's allocations against
+    /// `max_total_memory` and refuses the one past it, so a lying tile costs at most this worker's
+    /// share of the ceiling. A libheif without the field (before 1.20) is refused, loudly.
+    fn budget(&self, bytes: u64) -> Result<(), DecodeError> {
+        // SAFETY: a live context; libheif hands out the context's own limits for the caller to change
+        let limits = unsafe { heif_context_get_security_limits(self.ctx) };
+        // SAFETY: a non-null pointer to the context's limits, alive with the context
+        let Some(limits) = (unsafe { limits.as_mut() }) else {
+            return Err(DecodeError::Format(
+                "heif: no security limits on the context".into(),
+            ));
+        };
+        if limits.version < 2 {
+            return Err(DecodeError::Format(format!(
+                "heif: libheif's limits are version {}, before 1.20: no memory budget for a grid",
+                limits.version
+            )));
+        }
+        // 0 is libheif's "no limit"
+        let own = limits.max_total_memory;
+        limits.max_total_memory = if own == 0 { bytes } else { own.min(bytes) };
+        Ok(())
     }
 
     /// The grid's tiling as stored, or None when blik leaves the picture to the whole-picture path.
@@ -364,6 +410,11 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
     crate::decode::check_size(t.image_width, t.image_height, max_mb)?;
     let workers = workers_for(&t);
     in_flight_fits(&t, workers, max_mb)?;
+    // T-422: what the picture's buffer leaves of the ceiling, shared by the workers' contexts
+    let share = (max_mb as u64 * 1024 * 1024
+        - u64::from(t.image_width) * u64::from(t.image_height) * 4)
+        / workers as u64;
+    first.budget(share)?;
     let (width, height) = (t.image_width as usize, t.image_height as usize);
     let mut rgba = vec![0u8; width * height * 4];
     let bands: Vec<Mutex<&mut [u8]>> = rgba
@@ -377,7 +428,11 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         let spawned: Vec<_> = (1..workers)
             .map(|_| {
                 let (bands, next, t) = (&bands[..], &next, &t);
-                s.spawn(move || work(&Opened::new(bytes)?, bands, next, t, width))
+                s.spawn(move || {
+                    let opened = Opened::new(bytes)?;
+                    opened.budget(share)?;
+                    work(&opened, bands, next, t, width)
+                })
             })
             .collect();
         let mut results = vec![work(&first, &bands, &next, &t, width)];
@@ -431,6 +486,28 @@ mod tests {
     }
 
     /// T-373: the tiles in flight count against the ceiling with the picture's own buffer.
+    /// T-422 (auditer 5d0abcddd3adbefe): the budget lands in the context's own limits, and libheif
+    /// holds a tile's decode to it: `grid-64.heic`'s 64 px tile decodes under the share a 64 MB
+    /// ceiling gives and is refused under 1000 bytes, by libheif, before blik sees a pixel.
+    #[test]
+    fn a_workers_context_holds_its_tiles_to_its_share() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/grid-64.heic");
+        let bytes = std::fs::read(path).unwrap();
+        let roomy = Opened::new(&bytes).unwrap();
+        roomy.budget(16 * 1024 * 1024).unwrap();
+        // SAFETY: the live context's own limits
+        let limits = unsafe { &*heif_context_get_security_limits(roomy.ctx) };
+        assert!(limits.version >= 2, "libheif before 1.20");
+        assert_eq!(limits.max_total_memory, 16 * 1024 * 1024);
+        assert!(roomy.decode_tile(0, 0).is_ok());
+        let tight = Opened::new(&bytes).unwrap();
+        tight.budget(1000).unwrap();
+        assert!(
+            tight.decode_tile(0, 0).is_err(),
+            "a 64 px tile under 1000 bytes"
+        );
+    }
+
     #[test]
     fn the_tiles_in_flight_count_against_the_ceiling() {
         let phone = grid(8, 6, (512, 512), (4032, 3024));

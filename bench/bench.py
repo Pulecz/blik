@@ -22,7 +22,8 @@ The probe is `grim` sampling one small off-centre region of the output in a loop
 ~10-25 ms on this rig). Detection times are the mid-point of the grim call that saw the change; the
 call duration is logged with every sample, so the resolution is a printed number, not a guess.
 
-Safety: the driver never sends a key that can quit, delete or modify anything; every run ends with
+Safety: the driver never sends a key that can quit, delete or modify anything (the cull run's own key moves one file
+inside the sandbox copy, and goes through the same key checks, T-426); every run ends with
 SIGTERM (then SIGKILL) to the viewer's process group and waits for its window to vanish; a viewer that exits
 early or never maps is recorded at once (one relaunch), never waited for; the bench workspace must be empty
 before every launch (stray contenders are killed, anything else marks the run invalid); every synthetic key is preceded by a focus assertion (focused sway node pid ==
@@ -322,6 +323,15 @@ class Rig:
         }
 
 
+PLACEHOLDER = re.compile(r"\{(blik|file|dir|index|cull_config)\}")
+
+
+def fill(tmpl, values):
+    """Each word of `tmpl` with its placeholders replaced in one pass (T-427, auditer ce202a41ec2dff15): a value
+    that holds a placeholder's text (a file named `a{dir}.jpg`) stays as it is, where chained replaces rewrote it."""
+    return [PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), a) for a in tmpl]
+
+
 class Viewer:
     def __init__(self, name, spec, blik_bin):
         self.name = name
@@ -333,7 +343,9 @@ class Viewer:
         # T-022 / D-049: the key that shows a side panel (blik's folder tree); --panel-idle samples idle
         # CPU with it open. Viewers without one get no panel rows (n/a in the tables).
         self.panel_key = spec.get("panel_key")
-        for key in (self.next_key, self.zoom_key, self.panel_key):
+        # T-426 (auditer 13b494c625ebdcce): the cull run's key goes through both checks too
+        self.cull_key = spec.get("cull_key")
+        for key in (self.next_key, self.zoom_key, self.panel_key, self.cull_key):
             if key in FORBIDDEN_KEYS:
                 raise SystemExit(f"{name}: key {key!r} is forbidden")
             # earned 2026-10-08: panel_key "t" was missing from Keys.NAMES and crashed a run mid-way
@@ -362,8 +374,8 @@ class Viewer:
         tmpl = self.spec.get(key)
         if not tmpl:
             return None
-        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_))
-                .replace("{index}", str(index)).replace("{cull_config}", str(cull_config)) for a in tmpl]
+        return fill(tmpl, {"blik": self.blik_bin, "file": file, "dir": dir_, "index": index,
+                           "cull_config": cull_config})
 
 
 class Bench:
@@ -1572,7 +1584,7 @@ class Bench:
         t_key = time.monotonic()
         self.trace_keys.append(("cull", t_key))
         try:
-            self.keys.tap(viewer.spec["cull_key"])
+            self.keys.tap(viewer.cull_key)
         except Exception as ex:  # noqa: BLE001
             add("cull_t_image", "ms", "", f"key injection failed: {ex}")
             return
@@ -2158,6 +2170,25 @@ def riffle_lines(text, unix_down_ms):
     return {"landed": landed, "showing": showing, "frames": frames}
 
 
+def selftest_viewer_spec():
+    """T-426, T-427: a cull_key outside the key checks stops the bench before a run; a file name holding a
+    placeholder's text reaches the contender as it is."""
+    base = {"bin": "x", "next_key": "space", "cmd": ["x", "{file}", "--dir={dir}"], "pkg": "self"}
+    bad = []
+    for key in ("q", "Delete", "no-such-key"):
+        try:
+            Viewer("v", dict(base, cull_key=key), Path("/b"))
+            bad.append(f"cull_key {key} passed")
+        except SystemExit:
+            pass
+    v = Viewer("v", dict(base, cull_key="1"), Path("/b"))
+    got = v.argv("cmd", Path("/s/a{dir}{index}.jpg"), Path("/s"), 3)
+    if got != ["x", "/s/a{dir}{index}.jpg", "--dir=/s"]:
+        bad.append(f"argv {got}")
+    print(f"viewer spec selftest: {'FAIL ' + '; '.join(bad) if bad else 'ok'} (3 refused keys, 1 file name)")
+    return 1 if bad else 0
+
+
 def selftest_riffle_lines():
     """T-175 on synthetic blik lines: the numbers kept, the location dropped, other lines ignored."""
     text = ("blik: landed unix_ms=1000250 id=7 center=0 ok=1 decode_ms=12.5\n"
@@ -2192,6 +2223,8 @@ if __name__ == "__main__":
         sys.exit(selftest_border())
     if sys.argv[1:] == ["--selftest-grab"]:
         sys.exit(selftest_grab())
+    if sys.argv[1:] == ["--selftest-viewer-spec"]:
+        sys.exit(selftest_viewer_spec())
     if sys.argv[1:] == ["--selftest-riffle-lines"]:
         sys.exit(selftest_riffle_lines())
     if sys.argv[1:] == ["--selftest-cull"]:

@@ -192,8 +192,11 @@ mod imp {
     /// The functions blik calls, looked up once at the first book.
     struct Lib {
         read_new: unsafe extern "C" fn() -> *mut c_void,
-        support_filter_all: unsafe extern "C" fn(*mut c_void) -> c_int,
-        support_format_all: unsafe extern "C" fn(*mut c_void) -> c_int,
+        /// T-423 (auditer cd5512f452faa831): the five containers a book is, each on its own; no
+        /// filter at all. `_filter_all` registered lrzip, grzip and lzop, which libarchive runs as
+        /// outside programs fed the book's bytes, and `_format_all` a dozen readers (cab, lha, xar,
+        /// iso9660, ...) no book needs.
+        support_formats: [unsafe extern "C" fn(*mut c_void) -> c_int; 5],
         open_filename: unsafe extern "C" fn(*mut c_void, *const c_char, usize) -> c_int,
         next_header: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> c_int,
         read_data: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) -> isize,
@@ -229,8 +232,13 @@ mod imp {
         }
         Ok(Lib {
             read_new: sym(h, c"archive_read_new")?,
-            support_filter_all: sym(h, c"archive_read_support_filter_all")?,
-            support_format_all: sym(h, c"archive_read_support_format_all")?,
+            support_formats: [
+                sym(h, c"archive_read_support_format_zip")?,
+                sym(h, c"archive_read_support_format_rar")?,
+                sym(h, c"archive_read_support_format_rar5")?,
+                sym(h, c"archive_read_support_format_tar")?,
+                sym(h, c"archive_read_support_format_7zip")?,
+            ],
             open_filename: sym(h, c"archive_read_open_filename")?,
             next_header: sym(h, c"archive_read_next_header")?,
             read_data: sym(h, c"archive_read_data")?,
@@ -341,8 +349,9 @@ mod imp {
             };
             // SAFETY: a live reader; a NUL-terminated path that outlives the call
             unsafe {
-                (lib.support_filter_all)(a);
-                (lib.support_format_all)(a);
+                for support in lib.support_formats {
+                    support(a);
+                }
                 if (lib.open_filename)(a, path.as_ptr(), BLOCK) != ARCHIVE_OK {
                     return Err(r.fail());
                 }
@@ -790,6 +799,24 @@ mod tests {
                     .unwrap_err()
                     .to_string();
                 assert!(e.contains("changed since it was opened"), "{e}");
+            }
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+
+        /// T-423 (auditer cd5512f452faa831): only zip, rar, rar5, tar and 7z open, with no filter: a
+        /// cpio archive and a gzip-compressed tar named as books are refused as libarchive's
+        /// unrecognised format (the formats and filters `_all` registered are gone).
+        #[test]
+        fn only_the_five_book_containers_open() {
+            let d = scratch("formats");
+            pictures(&d, &["p1.png"]);
+            for (book, opts) in [
+                ("cpio.cbz", &["--format", "cpio"][..]),
+                ("gzip.cbt", &["--format", "ustar", "-z"][..]),
+            ] {
+                let path = bsdtar(&d, book, opts, &["p1.png"]);
+                let e = pages(&path).unwrap_err().to_string();
+                assert!(e.contains("Unrecognized archive format"), "{book}: {e}");
             }
             std::fs::remove_dir_all(&d).unwrap();
         }

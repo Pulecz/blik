@@ -2,7 +2,7 @@
 
 use blik_core::check::Kind;
 use std::borrow::Cow;
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, OnceLock};
 
 /// The input as a file of one format (T-295's split: one target per format, so its corpus and
 /// coverage are that format's): `sig` in front unless the input already starts with it, as a seed
@@ -58,14 +58,33 @@ pub fn no_headers() -> Arc<[(String, String)]> {
 }
 
 /// The input as a book file: libarchive opens a path, so the bytes go to one file per process
-/// in the run's own folder, `BLIK_FUZZ_DIR` (scripts/fuzz-run.py sets it), named .cbz. Never the
-/// system's temporary folder (T-379): `std::fs::write` follows a link another local user planted
-/// there under the predictable name.
+/// in the run's own folder, `BLIK_FUZZ_DIR` (scripts/fuzz-run.py sets it), named .cbz. Never a
+/// predictable name in the system's temporary folder (T-379): `std::fs::write` follows a link
+/// another local user planted there. A runner that sets no `BLIK_FUZZ_DIR` (auditer's `own fuzz`
+/// stopped at its first input on T-379's panic, T-424) gets a folder of this process's own, made
+/// fresh by [`own_dir`].
 pub fn as_book(data: &[u8]) -> Option<std::path::PathBuf> {
-    let dir = std::env::var_os("BLIK_FUZZ_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| {
-        panic!("BLIK_FUZZ_DIR is not set: a book target writes its file there (run it through scripts/fuzz-run.py)")
-    });
+    static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    let dir = DIR
+        .get_or_init(|| match std::env::var_os("BLIK_FUZZ_DIR") {
+            Some(d) => Some(std::path::PathBuf::from(d)),
+            None => own_dir(&std::env::temp_dir()),
+        })
+        .as_ref()?;
     let path = dir.join(format!("blik-fuzz-{}.cbz", std::process::id()));
     std::fs::write(&path, data).ok()?;
     Some(path)
+}
+
+/// T-424: a folder made fresh under `base` (`create_dir` refuses a name that exists, a planted
+/// link included), so only this process writes into it; the name holds the pid, the clock and a
+/// try count, and a taken one is tried again. Left behind with its one file, as the run's folder is.
+pub fn own_dir(base: &std::path::Path) -> Option<std::path::PathBuf> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    (0..100).find_map(|n| {
+        let dir = base.join(format!("blik-fuzz-{}-{nanos}-{n}", std::process::id()));
+        std::fs::create_dir(&dir).ok().map(|()| dir)
+    })
 }

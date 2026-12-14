@@ -203,6 +203,7 @@ bench-test:
     python -I bench/bench.py --selftest-border
     python -I bench/bench.py --selftest-grab
     python -I bench/bench.py --selftest-riffle-lines
+    python -I bench/bench.py --selftest-viewer-spec
     python -I bench/bench.py --selftest-cull
     python -I bench/video-bench.py --selftest-frame-lines
     python -I bench/video-bench.py --selftest-seek-trace
