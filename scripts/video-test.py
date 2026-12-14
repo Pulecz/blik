@@ -6458,8 +6458,13 @@ def quitlist_part(rig, kb):
     names = [f"{k:02d}-clip.mkv" for k in range(1, 13)]
     for name in names:
         os.link(big, riffle / name)
-    b = Proc([str(BLIK), "--verbose", str(riffle / names[0])],
-             rig.env_for("blik-video-quitlist-riffle", fresh=True))
+    env = rig.env_for("blik-video-quitlist-riffle", fresh=True)
+    # a home with a config file, as the owner's is: with none, blik asks the chrome mode first (main.rs
+    # `ask_chrome`), and that question holds the keys
+    own = Path(env["XDG_CONFIG_HOME"]) / "blik" / "config.toml"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text("")
+    b = Proc([str(BLIK), "--verbose", str(riffle / names[0])], env)
     try:
         loaded = wait_for(lambda: [x for x in b.lines("blik: video load ") if names[0] in x], 10)
         for name in names[1:]:
@@ -6481,11 +6486,15 @@ def quitlist_part(rig, kb):
         code = b.proc.wait(5) if ended else None
         after = b.out[mark:]
         text = [x for x in after if x.startswith("blik: video text starting")]
+        # blik's whole output beside the riffle's folder, for a failure's reading
+        (SCRATCH / "quitlist-riffle.out").write_text("\n".join(b.out) + "\n")
         check(f"quitlist: twelve 2160p videos riffled by their load lines, then q while the last one starts: "
               f"exit 0 within {QUIT_BOUND} s, no \"starting the video\" after the key",
               bool(loaded) and code == 0 and secs <= QUIT_BOUND and not text,
-              (bool(loaded), code, round(secs, 2), len(text),
-               [x for x in after if "stuck" in x or "close" in x or "quit" in x][-4:]))
+              (bool(loaded), len(b.lines("blik: video load ")), code, round(secs, 2), len(text),
+               [x for x in after if "stuck" in x or "close" in x or "quit" in x][-4:],
+               [] if loaded and code == 0 else
+               [x for x in b.out if not x.startswith(("blik: vframe", "blik: frame", "blik: vpass", "blik: why"))][-14:]))
     finally:
         b.stop()
 
