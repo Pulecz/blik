@@ -4396,9 +4396,9 @@ mod tests {
             assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
             assert_eq!(cfg.video_tiles_layout, kind);
         }
-        // out of 1 ..= 9, a picture collage layout, a wrong sound: each warns, defaults kept
+        // out of 1 ..= 99 (T-416), a picture collage layout, a wrong sound: each warns, defaults kept
         let bad = parse(
-            "[video]\ntiles = 12\ntiles_layout = \"masonry\"\ntile_sound = \"one\"\n",
+            "[video]\ntiles = 100\ntiles_layout = \"masonry\"\ntile_sound = \"one\"\n",
             "t",
         );
         assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);

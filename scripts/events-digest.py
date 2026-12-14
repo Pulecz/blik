@@ -46,7 +46,7 @@ EVENTS = {
     "video_end": {"kind": KINDS, "drops": NUM},
     "stall": {"ms": NUM, "screen": SCREENS},
     "minute": {"paints": NUM, "rss_mb": NUM, "cpu": NUM},
-    "quit": {"ms": NUM},
+    "quit": {"ms": NUM, "close_ms": NUM, "ipc_ms": NUM},
     "panic": {"at": AT},
 }
 VOCAB = {
@@ -166,7 +166,11 @@ def day_lines(day, evs, refused):
         lines.append(f"minutes {len(mins)}, rss peak {max(rss, default=0):.0f} mb, cpu median "
                      f"{statistics.median(cpu) if cpu else 0:.1f} max {max(cpu, default=0):.1f}")
     quits = [num(d, "ms") for d in by["quit"] if "ms" in d]
-    lines.append(f"quits {len(by['quit'])}, ms median {med(quits)} max {max(quits, default=0):.0f}")
+    # T-415 (0.6.134): the viewer core's close and the socket's shutdown, where a slow quit waited
+    closes = [num(d, "close_ms") for d in by["quit"] if "close_ms" in d]
+    ipcs = [num(d, "ipc_ms") for d in by["quit"] if "ipc_ms" in d]
+    lines.append(f"quits {len(by['quit'])}, ms median {med(quits)} max {max(quits, default=0):.0f}, "
+                 f"close_ms max {max(closes, default=0):.0f}, ipc_ms max {max(ipcs, default=0):.0f}")
     panics = Counter(d["at"] for d in by["panic"])
     lines.append("panics " + (" ".join(f"{at} x {n}" for at, n in sorted(panics.items())) or "none"))
     return lines
@@ -210,7 +214,7 @@ def selftest():
         "2026-11-26T14:31:30 pid=11 stall ms=340 screen=tiles",
         "2026-11-26T14:32:00 pid=10 minute paints=900 rss_mb=1200 cpu=12.5",
         "2026-11-26T14:33:00 pid=11 video_end kind=tile drops=3",
-        "2026-11-26T14:33:01 pid=10 quit ms=55",
+        "2026-11-26T14:33:01 pid=10 quit ms=55 close_ms=40 ipc_ms=0",
         "2026-11-26T14:33:02 pid=11 panic at=video.rs:123",
     ]
     planted = ["/home/user/Pictures/holiday-rome.jpg", "holiday-rome", "https://example.org/x.jpg"]
@@ -244,6 +248,7 @@ def selftest():
         ("stalls 1, worst 340 ms, by screen tiles 1" in text, "stalls"),
         ("rss peak 1200 mb" in text, "minutes"),
         ("panics video.rs:123 x 1" in text, "panics by place"),
+        ("quits 1, ms median 55 max 55, close_ms max 40, ipc_ms max 0" in text, "quits with their close (T-415)"),
         ("events within 2 minutes of 2026-11-26 14:31: " in text, "--at"),
     ]
     fails += [f"missing: {what}" for ok, what in checks if not ok]

@@ -1770,6 +1770,8 @@ missing here.
 | D-386 | 2026-11-27 | An owner test that compares a look (blik against mpv or another player) opens both at once, side by side, each paused on the same frame, never one after the other; the owner judges them next to each other. Its replay starts both and checks both paused there | CLAUDE.md owner tests, D-096, D-353 | the owner, 2026-11-27, on h177: "I wanted to compare blik's window next to mpv side by side. but h177-hdr.sh written in a way that I have to quit blik to start mpv" |
 | D-387 | 2026-11-27 | blik's screenshot of an HDR video (T-409): mpv renders a screenshot under libmpv's render API in software, without HDR tone mapping (RESEARCH_libmpv section 2), so blik's window is tone-mapped and its screenshot overblown. Now: when a screenshot is taken on an HDR video, the status plate says it is not tone-mapped, and the limit is in blik's docs (T-409, with T-369's release). Later: blik renders its own tone-mapped HDR screenshot beside the libplacebo build after the public release (T-410, M) | T-409, T-410, T-405, D-384 | the owner, 2026-11-27: "Limit now, own later" |
 | D-388 | 2026-12-14 | The three neighbour projects public_release_standard relabels (its D-064, the owner's ruling of 2026-11-29: they go public under the owner's other account, which the Pulecz account never links to) are written only as their labels in every tracked file and commit message from now on: "a media library organizer", "a video re-encoder", "a video analysis engine". The names already in the tree are fixed before blik's first push, from release-check's `FAIL name:` list (T-413); the history keeps them until scrub-history replaces them at the push. Once those projects are public, their asks reach blik as public issues, answered by the owner's Pulecz account in the owner's words; no sibling handoff goes between the repos then. Against: a label reads longer than a name ("a media library organizer's tiles"), and an old row and a new one name the same project two ways until T-413 | T-413, D-170, D-172 | public_release_standard handoff 2026-11-29 (its D-064, base e768215) |
+| D-389 | 2026-12-14 | A tiles window takes up to 99 tiles (T-416, DESIGN 25): `tiles::MOST` 9 -> 99, so a controller's 10th and later `--tile-into` helpers join its window, where the 10th opened a second one; `[video] tiles` takes 1 .. 99; `blik-tile-open` refuses the 100th ("blik-tile-open: 99 tiles at most", `tiles::room`); the clip screens keep 9 clips a screen (`clip_screens::MOST`). Feature word `tiles-most-99`, tied to the number at build time. No resource sets 99: it is the media library organizer's own range (its count per layout, 12 on the owner's 3440x1440); each tile is its own core, socket and texture, and how many stay smooth is a measure (T-417), never a refusal. Against: dozens of cores in one window can run out the memory or the GPU long before 99, and nothing in blik warns; the controller warns past blik's measured count, which T-417 has yet to give | T-416, T-417, D-226, D-255 | the media library organizer's handoff 2026-12-09 (the owner, walking it: "same thing 9 opens and 10th opens in new blik window, I don't want that"); the plan approved 2026-12-14 |
+| D-390 | 2026-12-14 | A refused `button_add` replies `invalid parameter: <reason>` (T-419, DESIGN 40.5), the reason as `--verbose` prints it; mpv's word first, so a controller matching the prefix still matches; the socket's other errors stay bare. Feature word `button-add-reason`. With it, `load_icons` answers true only from the pass after it queued the icon font (egui binds it then; `has_glyph` answers false for an unbound family), which its doc already said. The media library organizer's refusals of 2026-12-07 are not reproduced on 0.6.133 (twelve lines in one write all taken, empty window and with a tile playing): their cause is T-431's. Against: a reply longer than mpv's, and a controller comparing the whole string breaks (blik's own suites did, and were changed) | T-419, T-431, D-361, D-377 | the media library organizer's handoff 2026-12-09 item 3 |
 | D-382 | 2026-11-26 | A controller's button greyed on one tile (T-402, DESIGN 40.5; a media library organizer round 0374 item 1): `["blik", "button_state", ID, "off" | "on"]` on a tile's own socket changes only that tile. Off draws the button grey and its click sends nothing, in the row and the more list alike; the state holds until the controller changes it, a new file on the tile included (the controller sends at each file and rating change, so no stale-state reset is needed and nothing flickers on a file change); an ID no `button_add` made is an error reply. Feature word `button-state`. Against: a state the controller forgets to send at a file change stays wrong on that tile until it does | T-402, D-361, D-377 | the owner, 2026-11-26: "Both in 0.6.131" (a media library organizer's ask: "when a media is already 5 starts, there is no point of having rate up button right?") |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
@@ -3002,8 +3004,8 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   RULED 2026-11-06) adds a media library organizer's two templates (its `internal/mpv/tile.go`), BUILT (journal 0232):
   - `centre`: tile 2 in the middle at twice a side tile's width, tile 1 left top, tile 3 right
     top, then down the sides (4 under 1, 5 under 3, ...); a side tile is a quarter of the width,
-    or less when its column holds more; 8 or 9 tiles keep going down the sides (a media library organizer stops at
-    7, its own limit); the whole centred across the window.
+    or less when its column holds more; 8 tiles or more keep going down the sides (a media library organizer
+    stops at 7, its own limit); the whole centred across the window.
   - `best`: of the grids (1 to N rows, a short last row centred) and "one big, the rest stacked
     beside it", the layout whose smallest tile is biggest, ties to the most screen covered; the
     oldest tile takes the big place; a closed tile lays the rest out again.
@@ -3114,8 +3116,13 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   - **Memory (B-67):** four view tiles on ten CC0 photos each hold 1.01-1.03x one window's RSS
     (each decodes for its own cell); each view has its own read-ahead and thumbnail pool.
   - **Feature word:** `view-tile` in `blik --version`.
-- **Tiles past 9:** `blik-tile-open` refuses the 10th (`tiles::MOST`, a media library organizer's grid template's
-  most) with "blik-tile-open: 9 tiles at most"; its helper exits 1 with that line.
+- **Tiles past 9 (D-389, T-416, 2026-12-14):** a window takes up to 99 (`tiles::MOST`, the
+  media library organizer's own range; it was 9, its grid template's most, until its count
+  went to 12 on the owner's 3440x1440). `blik-tile-open` refuses the 100th with
+  "blik-tile-open: 99 tiles at most" (`tiles::room`); its helper exits 1 with that line.
+  `[video] tiles` takes 1 .. 99; a clip screen keeps 9 clips at most (`clip_screens::MOST`).
+  Feature word `tiles-most-99`. The logfile part opens 12 in one window; how many stay
+  smooth is T-417's measure.
 - **Lines, outline and the pointer (a media library organizer round 0363, 2026-11-16; D-334 .. D-336):** a tile is
   windowed for its lines: a view tile's slideshow line follows `[view] slideshow_progress` as a
   window that is not fullscreen, and every tile's core hears `fullscreen=no`, so uosc's
@@ -4391,8 +4398,10 @@ adds, and the window's state readable for a saved set. Every button has a key (h
   handles a button as it handles its key. a media library organizer's `n` (a new tile with this actor) is a tile
   button: `["blik", "button_add", "a media library organizer-n", "tile", "U+E3D4", "New tile with this actor",
   "a media library organizer new-tile"]` (the icon is an example).
-- **Errors** come back as mpv's do: `{"error": "invalid parameter", "request_id": N}` with
-  blik's reason on stderr under `--verbose`.
+- **Errors** come back as mpv's do, `{"error": "invalid parameter", "request_id": N}`;
+  `button_add`'s with its reason after the word (D-390, T-419, 0.6.134): `"invalid parameter:
+  button_add: icon 'U+0041' is not a Phosphor code point U+E000 .. U+F8FF"`, the same text
+  `--verbose` prints. Feature word `button-add-reason`.
 - NEW **Greyed on one tile** (D-382, T-402; a media library organizer round 0374): `["blik", "button_state", ID,
   "off" | "on"]` on a tile's own socket. Off draws that tile's button grey and its click sends
   nothing, in the row and the more list (40.9); the row keeps its place. The ID may be the tile's

@@ -3084,8 +3084,8 @@ def thumbnames_part(rig):
 def logfile_part(rig):
     """T-203, D-255: `--log-file=PATH` is libmpv's own log: the viewer's core writes PATH (mpv
     truncates it), the window's own tiles PATH-tileN, a `--tile-into` helper's tile the helper's
-    path, the grid's previews nothing; `--version` names it. The 10th tile is refused: its helper
-    exits 1 with the line."""
+    path, the grid's previews nothing; `--version` names it. T-416: the 10th, 11th and 12th helpers join the
+    same window (the cap is 99)."""
     folder = SCRATCH / "logfile"
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "logs").mkdir(parents=True)
@@ -3143,14 +3143,17 @@ def logfile_part(rig):
               "no PATH itself (no viewer core)",
               all(mpv_lines(p) for p in (Path(f"{wlog}-tile1"), Path(f"{wlog}-tile2"), hlog)) and not wlog.exists(),
               sorted(x.name for x in logs.iterdir()))
-        # D-255's tile cap stays T-161's: 9 at most, the 10th helper refused with the line, exit 1
+        # T-416 (D-389): the cap is 99, so the 10th, 11th and 12th helpers join this window (the media library
+        # organizer's 12 on 3440x1440), each staying up; the refusal at 100 is tiles::room's unit test
         rs = [wipc.cmd("blik-tile-open", "", str(clips[k % 3])).get("error") for k in range(6)]
         wait_for(lambda: len(tile_lines(w, r"blik: tile \d+ up")) >= 9, 15)
-        h10 = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, str(clips[0])], env)
-        procs.append(h10)
-        rc = h10.proc.wait(10)
-        check("9 tiles open; a 10th helper is refused: exit 1, 'blik-tile-open: 9 tiles at most'",
-              rs == ["success"] * 6 and rc == 1 and any("9 tiles at most" in x for x in h10.out), (rs, rc, h10.out[-2:]))
+        late = [Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, str(clips[k % 3])], env) for k in range(3)]
+        procs += late
+        joined = wait_for(lambda: len(tile_lines(w, r"blik: tile \d+ up")) >= 12, 20)
+        check("12 tiles in one window: 9 open, then the 10th, 11th and 12th helpers join it and stay up (T-416)",
+              rs == ["success"] * 6 and joined and all(h.proc.poll() is None for h in late),
+              (rs, len(tile_lines(w, r"blik: tile \d+ up")), [(h.proc.poll(), h.out[-1:]) for h in late]))
+        check("--version names tiles-most-99 (T-416)", " tiles-most-99" in v.split("(", 1)[-1], v.strip()[-120:])
         wipc.close()
     finally:
         for p in procs:
@@ -6338,6 +6341,166 @@ def stuckcore_part(rig):
             p.stop()
 
 
+def quitlist_part(rig, kb):
+    """T-415 (bug.md, the owner 2026-12-04: "play bunch of videos in folder hit q, blik stuck at 'starting video'
+    for few seconds before quitting"): blik on a folder of four videos, no socket, `>` twice, then `q`, which is
+    mpv's quit on a video (D-180). blik exits 0 within QUIT_BOUND of the key, and it never draws its "starting the
+    video" text after the key (its `--verbose` line `blik: video text starting` names each frame that draws it)."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "quitlist"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for n in "abcd":
+        sound_clip(folder / f"{n}-clip.mkv", "1280x720", secs=20)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("quitlist")), str(folder / "a-clip.mkv")],
+             rig.env_for("blik-video-quitlist", fresh=True))
+    try:
+        def playing(name):
+            return wait_for(lambda: [x for x in b.lines("blik: video load ") if name in x], 10) and \
+                wait_for(lambda: len(b.lines("blik: vframe ")) >= 10, 4)
+
+        ok = playing("a-clip")
+        for name in ("b-clip", "c-clip"):
+            if not wait_for(lambda: has_focus(drv, b), 8):
+                raise RuntimeError("quitlist: blik is not focused - > not sent")
+            frames = len(b.lines("blik: vframe "))
+            kb.tap("shift+period")
+            ok = ok and wait_for(lambda: [x for x in b.lines("blik: video load ") if name in x], 10) and \
+                wait_for(lambda: len(b.lines("blik: vframe ")) >= frames + 10, 4)
+        if not check("quitlist: blik played a-clip, then b-clip and c-clip after > twice", ok, b.out[-3:]):
+            return
+        if not has_focus(drv, b):
+            raise RuntimeError("quitlist: blik lost the focus - q not sent")
+        mark = len(b.out)
+        pidfd = os.pidfd_open(b.proc.pid)
+        try:
+            t0 = time.monotonic()
+            kb.tap("q")
+            ended = bool(select.select([pidfd], [], [], 15)[0])
+            secs = time.monotonic() - t0
+        finally:
+            os.close(pidfd)
+        code = b.proc.wait(5) if ended else None
+        after = b.out[mark:]
+        text = [x for x in after if x.startswith("blik: video text starting")]
+        check(f"quitlist: q on the third video quits, exit 0 within {QUIT_BOUND} s, and draws no \"starting the "
+              "video\" after the key", code == 0 and secs <= QUIT_BOUND and not text,
+              (code, round(secs, 2), len(text), [x for x in after if "stuck" in x or "close" in x][-4:]))
+    finally:
+        b.stop()
+    # the owner's case (events.log 2026-12-04: four quits of 2002 .. 2007 ms, each a second or two after a
+    # `video_end`): the list's last video plays to its end and blik quits by itself (D-244)
+    last = SCRATCH / "quitlist-end"
+    shutil.rmtree(last, ignore_errors=True)
+    last.mkdir(parents=True)
+    sound_clip(last / "a-clip.mkv", "1280x720", secs=20)
+    sound_clip(last / "z-clip.mkv", "1280x720", secs=3)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("quitlist")), str(last / "z-clip.mkv")],
+             rig.env_for("blik-video-quitlist-end", fresh=True))
+    try:
+        pidfd = os.pidfd_open(b.proc.pid)
+        try:
+            said = wait_for(lambda: b.lines("blik: video end, last file, quit"), 15)
+            t0 = time.monotonic()
+            mark = len(b.out)
+            ended = bool(select.select([pidfd], [], [], 15)[0])
+            secs = time.monotonic() - t0
+        finally:
+            os.close(pidfd)
+        code = b.proc.wait(5) if ended else None
+        after = b.out[mark:]
+        text = [x for x in after if x.startswith("blik: video text starting")]
+        check(f"quitlist: the last video's end quits by itself, exit 0 within {QUIT_BOUND} s of its line, no "
+              "\"starting the video\" after it", bool(said) and code == 0 and secs <= QUIT_BOUND and not text,
+              (bool(said), code, round(secs, 2), len(text),
+               [x for x in after if "stuck" in x or "close" in x][-4:]))
+    finally:
+        b.stop()
+    # q on a video held at its last frame (at_end = "stay"): mpv's quit on a core at its end
+    sock = last / "s.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("quitlist-stay", '\n[video]\nat_end = "stay"\n')),
+              f"--input-ipc-server={sock}", str(last / "z-clip.mkv")],
+             rig.env_for("blik-video-quitlist-stay", fresh=True))
+    try:
+        ipc = Ipc(sock)
+        try:
+            at_end = wait_for(lambda: ipc.get("eof-reached") is True, 15)
+        finally:
+            ipc.close()
+        frames_after(b, len(b.out), 3, 2.0)
+        if not has_focus(drv, b):
+            raise RuntimeError("quitlist: blik is not focused - q not sent")
+        mark = len(b.out)
+        pidfd = os.pidfd_open(b.proc.pid)
+        try:
+            t0 = time.monotonic()
+            kb.tap("q")
+            ended = bool(select.select([pidfd], [], [], 15)[0])
+            secs = time.monotonic() - t0
+        finally:
+            os.close(pidfd)
+        code = b.proc.wait(5) if ended else None
+        after = b.out[mark:]
+        text = [x for x in after if x.startswith("blik: video text starting")]
+        check(f"quitlist: q on a video held at its end quits, exit 0 within {QUIT_BOUND} s, no \"starting the "
+              "video\" after the key", at_end and code == 0 and secs <= QUIT_BOUND and not text,
+              (at_end, code, round(secs, 2), len(text), [x for x in after if "stuck" in x or "close" in x][-4:]))
+    finally:
+        b.stop()
+
+
+# T-415: a quit on a video ends within this many seconds of its key (a healthy close took about 55 ms, T-267)
+QUIT_BOUND = 1.0
+
+# T-419: the media library organizer's buttons as its handoff of 2026-12-09 lists them (D-388: its own ids
+# relabelled), in its order: nine tile buttons, then three bar buttons; `keep` on the first two
+BURST = (("org-n", "tile", "U+E4D0", "keep"), ("org-info", "tile", "U+E0A8", "keep"),
+         ("org-marker", "tile-video", "U+E316", ""), ("org-rate-up", "tile", "U+E46A", ""),
+         ("org-rate-down", "tile", "U+E70A", ""), ("org-later", "tile-video", "U+E0EA", ""),
+         ("org-ocount", "tile", "U+E3D6", ""), ("org-page", "tile", "U+E5DE", ""),
+         ("org-actors", "tile", "U+E2C8", ""), ("org-random", "bar", "U+E756", ""),
+         ("org-refresh", "bar", "U+E036", ""), ("org-save", "bar", "U+E248", ""))
+
+
+def tileburst_part(rig):
+    """T-419 (the media library organizer's log of 2026-12-07: its first button taken, every later one refused as
+    "invalid parameter"): a tiles window with its bar off, so nothing has drawn an icon yet, gets the twelve
+    `button_add` lines in one write, as the controller sends them at a tile's start: once empty, once with a tile
+    playing (its frames laid out before the socket's lines). Each is taken; then one with a code point outside
+    Phosphor's range is refused with its reason after "invalid parameter: " (D-390). The burst did not fail on
+    0.6.133 either (2026-12-14): the controller's refusals are not reproduced, their cause is T-431's."""
+    folder = SCRATCH / "tileburst"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "v1.mkv"
+    sound_clip(clip, "1280x720", secs=20)
+    cfg = str(config("tileburst", '\n[video]\ntiles_bar = "off"\n'))
+    cmds = [["blik", "button_add", i, place, icon, f"Button {k} (k{k})", f"org {i}"] + ([keep] if keep else [])
+            for k, (i, place, icon, keep) in enumerate(BURST, 1)]
+    for case, files in (("empty", []), ("a tile playing", [str(clip)])):
+        win = folder / f"w-{len(files)}.sock"
+        w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"] + files,
+                 rig.env_for(f"blik-video-tileburst-{len(files)}", fresh=True))
+        try:
+            ipc = Ipc(win, timeout=10)
+            try:
+                if files:
+                    wait_for(lambda: tile_lines(w, r"blik: tile \d+ up"), 15)
+                    frames_after(w, len(w.out), 5, 3.0)
+                replies = ipc.burst(cmds)
+                taken = [r.get("error") for r in replies]
+                check(f"tileburst, {case}: twelve button_add lines in one write are all taken (the controller's burst)",
+                      taken == ["success"] * len(BURST), (taken, [x for x in w.out if "button" in x][-4:]))
+                bad = ipc.cmd("blik", "button_add", "x", "bar", "U+0041", "X", "x").get("error", "")
+                check(f'tileburst, {case}: a refusal carries its reason after "invalid parameter: "',
+                      bad.startswith("invalid parameter: button_add: ")
+                      and len(bad) > len("invalid parameter: button_add: "), bad)
+            finally:
+                ipc.close()
+        finally:
+            w.stop()
+
+
 def info_reference(clip, env, folder):
     """The lines blik's `i` shows on `clip` (T-211, D-274) but time, bitrate and hwdec, made from `mpv --no-config`'s
     own OSD strings of the same properties (`expand-text`)."""
@@ -6894,8 +7057,10 @@ def tilectl_part(rig, kb, ptr):
         else:
             print("NOTE  tilectl: this build has no chrome-icons, so the font's own check is not run", flush=True)
         check('tilectl: refused as "invalid parameter": an icon outside the range, a place not bar or tile, a bar '
-              "button from a tile's socket, an unknown ID, a thirteenth bar button (and a code point the font lacks)",
-              all(v == "invalid parameter" for v in refused.values()), refused)
+              "button from a tile's socket, an unknown ID, a thirteenth bar button (and a code point the font lacks); "
+              "button_add's with its reason after the word (T-419, D-390)",
+              refused.pop("remove unknown") == "invalid parameter"
+              and all(v.startswith("invalid parameter: button_add: ") for v in refused.values()), refused)
         # remove
         n0 = len(w.out)
         removed = [err(wipc, "blik", "button_remove", f"b{k}") for k in range(1, 13)]
@@ -8987,7 +9152,7 @@ PART_AREAS = {
     "palette": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs", "crates/blik-core/src/palette.rs",
                          "crates/blik-core/src/input.rs"],
     "thumbnames": [_VIDEO],
-    "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
+    "logfile": [_VIDEO, "crates/blik/src/cli.rs", "crates/blik-core/src/tiles.rs"],
     "firstframe": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
@@ -8997,6 +9162,7 @@ PART_AREAS = {
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
+    "quitlist": [_VIDEO, _MAIN],
     "stuckcore": _TILES + [_MAIN, "scripts/stuck-pw.c"],
     "info": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "tileorder": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs"],
@@ -9009,6 +9175,7 @@ PART_AREAS = {
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
+    "tileburst": _TILES + ["crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "bench/mpv_ipc.py"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
     "collagevideo": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -9030,8 +9197,8 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
-              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "tilectl", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
+              "tileinfo", "tilebuttons", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -9436,8 +9603,8 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "slideshow_video": 13, "uosc": 6, "progressbar": 15, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
-                "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileinfo": 5, "collagevideo": 34,
+                "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
+                "signal": 6, "stuckcore": 6, "quitlist": 8, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -9625,12 +9792,14 @@ def main():
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),
                  "stuckcore": lambda: stuckcore_part(rig),
+                 "quitlist": lambda: quitlist_part(rig, kb),
                  "info": lambda: info_part(rig, kb),
                  "tileorder": lambda: tileorder_part(rig, kb),
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
                  "tilectl": lambda: tilectl_part(rig, kb, ptr),
+                 "tileburst": lambda: tileburst_part(rig),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),
                  "tilereorder": lambda: tilereorder_part(rig, kb, ptr),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),

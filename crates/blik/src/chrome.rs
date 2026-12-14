@@ -287,11 +287,15 @@ impl App {
 
     /// D-144: the icon font joins egui's fonts once, the first time the toolbar shows. Returns whether
     /// its family can be drawn this pass (from the pass after it was added).
+    /// T-419: a second call in the pass that added it answered true while the family was not bound
+    /// yet, so `button_add`'s glyph check (egui 0.37 `has_glyph`: false for an unbound family)
+    /// refused every button after the first of a burst (a media library organizer's log, 2026-12-07).
     pub(crate) fn load_icons(&mut self, ctx: &egui::Context) -> bool {
-        if self.icons_loaded {
-            return cfg!(feature = "chrome-icons");
+        let pass = ctx.cumulative_pass_nr();
+        if let Some(added) = self.icons_pass {
+            return cfg!(feature = "chrome-icons") && pass > added;
         }
-        self.icons_loaded = true;
+        self.icons_pass = Some(pass);
         #[cfg(feature = "chrome-icons")]
         {
             use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};

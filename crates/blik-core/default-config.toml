@@ -916,7 +916,7 @@
 ## hint (T-128, D-245): "once" (default) shows mpv's keys on one line at the first video of each list;
 ##   "help" shows no line, only ? lists them (? lists them in any list that holds a video).
 ## Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
-##   most (1 .. 9; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
+##   most (1 .. 99; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
 ##   they are laid out ("grid": equal cells, each video at its own shape; "centre": tile 2 in the middle
 ##   at twice a side tile's width, the rest down the sides; "best": the layout whose smallest tile is
 ##   biggest, tile 1 in the big place; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play

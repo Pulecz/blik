@@ -21,6 +21,8 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0430 | 2026-12-14 | A tiles window takes up to 99 tiles; a refused button says why (T-416, T-419) | (this) | D-389, D-390 |
+| 0429 | 2026-12-14 | A quit on a video keeps its last frame; the exit's 2 s measured, not placed (T-415, T-432) | (this) | D-328, D-380 |
 | 0428 | 2026-12-14 | Standard 2.18.0 -> 2.30.0: CLAUDE.md cut to 11 KB, the rules in their own docs | (this) | D-388 |
 | 0421 | 2026-11-26 | The video suite's slowest parts read for cost: clips kept per box, the sheet check cut (T-397) | (this) | D-294, D-231 |
 | 0427 | 2026-11-27 | A socket client that closed its sending side gets its reply; 0.6.133's batch (T-408, T-407, T-406) | (this) | D-307, D-310 |

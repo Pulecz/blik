@@ -259,7 +259,8 @@ mod socket {
                     if self.verbose {
                         eprintln!("blik: {reason}");
                     }
-                    Err(proto::ERR_PARAM.to_string())
+                    // T-419 (D-390): the reason in the reply, after mpv's word a controller matches
+                    Err(format!("{}: {reason}", proto::ERR_PARAM))
                 }
             }
         }

@@ -729,6 +729,10 @@ struct App {
     /// The video texture this frame, and the area it was drawn for (logical points).
     #[cfg(feature = "video")]
     video_tex: Option<egui::TextureId>,
+    /// `--verbose`'s `blik: video text starting` said for the current stretch of frames without a
+    /// video texture (T-415).
+    #[cfg(feature = "video")]
+    video_text_said: bool,
     #[cfg(feature = "video")]
     video_area: Option<egui::Rect>,
     /// Since when Left has been held at a video's start (D-185: a second of it goes back).
@@ -972,8 +976,9 @@ struct App {
     chrome: blik_core::chrome::Chrome,
     /// F10: the menu bar floating over the picture where it is not shown already.
     menu_bar_shown: bool,
-    /// The toolbar's icon font joined egui's fonts (D-144: the first time the toolbar shows).
-    icons_loaded: bool,
+    /// The pass in which the toolbar's icon font joined egui's fonts (D-144: the first time the
+    /// toolbar shows); egui binds it from the next pass (T-419).
+    icons_pass: Option<u64>,
     /// What the bars showed, logged once per change under `--verbose`.
     chrome_logged: Option<chrome::Shown>,
     /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
@@ -1641,6 +1646,8 @@ impl App {
             #[cfg(feature = "video")]
             video_tex: None,
             #[cfg(feature = "video")]
+            video_text_said: false,
+            #[cfg(feature = "video")]
             video_area: None,
             #[cfg(feature = "video")]
             video_hint_shown: false,
@@ -1753,7 +1760,7 @@ impl App {
             quit_confirmed: false,
             chrome: ui_chrome,
             menu_bar_shown: false,
-            icons_loaded: false,
+            icons_pass: None,
             chrome_logged: None,
             key_text,
             #[cfg(feature = "video")]
@@ -3280,8 +3287,10 @@ impl App {
             }
         }
         if self.video.as_ref().is_some_and(|v| v.shut_down()) {
-            // mpv's own quit (a binding or a script): blik follows, as the mpv window would close
-            self.video_tex = None;
+            // mpv's own quit (a binding or a script): blik follows, as the mpv window would close.
+            // The last frame stays up until the window goes (T-415: clearing it drew "starting the
+            // video" over black for as long as the exit took; the texture is blik's own framebuffer,
+            // alive until `close`)
             self.request_quit(ctx);
             return;
         }
@@ -3535,6 +3544,7 @@ impl App {
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
         match self.video_tex {
             Some(id) => {
+                self.video_text_said = false;
                 // libmpv draws the framebuffer top row first and letterboxes inside it
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                 painter.image(id, rect, uv, egui::Color32::WHITE);
@@ -3555,6 +3565,16 @@ impl App {
                     .as_deref()
                     .or(self.video_err.as_deref())
                     .unwrap_or("starting the video");
+                // T-415: once per stretch of frames that draw the start text, for video-test's
+                // `quitlist` (none may follow a quit's key)
+                if self.verbose
+                    && !self.video_text_said
+                    && refused.is_none()
+                    && self.video_err.is_none()
+                {
+                    println!("blik: video text starting");
+                    self.video_text_said = true;
+                }
                 painter.text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
@@ -6960,11 +6980,14 @@ impl eframe::App for App {
         // one CLOSE_WAIT in all
         #[cfg(feature = "video")]
         self.begin_video_closes();
-        // the mpv core: its renderer goes while eframe's OpenGL context is still current
+        // the mpv core: its renderer goes while eframe's OpenGL context is still current; T-415 (the
+        // owner's quits of 2002 .. 2007 ms, events.log 2026-12-04): its close's ms go to the event
+        let closing = Instant::now();
         #[cfg(feature = "video")]
         if let Some(v) = self.video.as_mut() {
             v.close("viewer");
         }
+        let close_ms = closing.elapsed().as_millis() as i64;
         // T-283: the collage's cores too, on the same context; left playing, a core's decode thread
         // still copied a frame back from VA-API while the process exited (SIGSEGV in `vaGetImage` on
         // hwdec=vaapi-copy)
@@ -6973,17 +6996,28 @@ impl eframe::App for App {
         #[cfg(feature = "video")]
         self.tiles_exit();
         // IPC (T-063): `shutdown` to every controller, then the socket file goes.
+        let ipc_at = Instant::now();
         #[cfg(feature = "ipc")]
         if let Some(st) = &self.ipc {
             st.server.shutdown(Duration::from_millis(500));
         }
-        // T-399 (DESIGN 43.2): ms from q (or the window's close) to here, the cores closed
+        let ipc_ms = ipc_at.elapsed().as_millis() as i64;
+        // T-399 (DESIGN 43.2): ms from q (or the window's close) to here, the cores closed; T-415:
+        // the viewer core's close and the socket's shutdown, the two waits of their own
         {
             use blik_core::events::{emit, Event, Val};
+            let ms = quit_at.elapsed().as_millis() as i64;
             emit(
                 Event::Quit,
-                &[("ms", Val::Int(quit_at.elapsed().as_millis() as i64))],
+                &[
+                    ("ms", Val::Int(ms)),
+                    ("close_ms", Val::Int(close_ms)),
+                    ("ipc_ms", Val::Int(ipc_ms)),
+                ],
             );
+            if self.verbose {
+                println!("blik: quit {ms} ms, the viewer core's close {close_ms} ms, the socket {ipc_ms} ms");
+            }
         }
     }
 
@@ -10552,6 +10586,13 @@ fn jxl_paused() -> bool {
     }
 }
 
+/// `tiles-most-99` names the cap's number (T-416): a changed `tiles::MOST` stops the build here
+/// until the word follows it.
+const TILES_MOST_WORD: bool = {
+    assert!(blik_core::tiles::MOST == 99);
+    true
+};
+
 fn features_line() -> String {
     let all = [
         ("turbo", cfg!(feature = "turbo")),
@@ -10601,6 +10642,14 @@ fn features_line() -> String {
         ),
         // T-403 (D-383): `--tiles-bar-hidden`, the tiles window's bar away at the start
         ("tiles-bar-hidden", cfg!(feature = "video")),
+        // T-416 (D-389): a tiles window takes up to `tiles::MOST` (99) tiles, so a controller's 10th
+        // and later `--tile-into` helpers join it instead of opening a second window
+        ("tiles-most-99", cfg!(feature = "video") && TILES_MOST_WORD),
+        // T-419 (D-390): a refused `button_add` replies `invalid parameter: <reason>`
+        (
+            "button-add-reason",
+            cfg!(all(feature = "video", feature = "ipc")),
+        ),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -11415,9 +11464,10 @@ fn main() -> eframe::Result<()> {
             refuse(video_tiles::NEED_GLOW);
         }
         let text = std::fs::read_to_string(f).unwrap_or_else(|e| refuse(&e.to_string()));
-        let most = loaded
-            .video_tiles
-            .clamp(blik_core::clip_screens::LEAST, blik_core::tiles::MOST);
+        let most = loaded.video_tiles.clamp(
+            blik_core::clip_screens::LEAST,
+            blik_core::clip_screens::MOST,
+        );
         blik_core::clip_screens::parse(&text, f.parent(), most, |p| Path::new(p).is_file())
             .unwrap_or_else(|e| refuse(&e))
     });

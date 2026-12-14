@@ -13,6 +13,10 @@ use std::path::Path;
 /// The fewest clips a screen holds: a reference and one to compare.
 pub const LEAST: usize = 2;
 
+/// The most clips a screen holds: 9, the tiles' cap before T-416 raised it to 99 for a controller's
+/// helpers (D-389); a compare of more clips than that on one screen was never asked.
+pub const MOST: usize = 9;
+
 /// One clip of a screen: the file and its label (the reference's without the `REF` prefix).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clip {
@@ -66,7 +70,7 @@ pub fn pick_line(k: usize, pick: &Pick) -> String {
 }
 
 /// The screens of a list file's `text`. `base`: the list's folder, for relative paths. `most`: the
-/// clips a screen may hold (`[video] tiles`, at most `tiles::MOST`). `is_file`: whether a path names a
+/// clips a screen may hold (`[video] tiles`, at most `MOST`). `is_file`: whether a path names a
 /// file (the tests pass their own). The first fault is the error, with its 1-based line number.
 pub fn parse(
     text: &str,

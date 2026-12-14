@@ -1145,10 +1145,12 @@ impl App {
         });
     }
 
-    /// The clips a screen may hold: `[video] tiles`, at most `tiles::MOST` (T-216).
+    /// The clips a screen may hold: `[video] tiles`, at most `clip_screens::MOST` (T-216, D-389).
     #[cfg(feature = "ipc")]
     pub(crate) fn clip_screens_most(&self) -> usize {
-        self.tiles_cfg.count.clamp(clip_screens::LEAST, tiles::MOST)
+        self.tiles_cfg
+            .count
+            .clamp(clip_screens::LEAST, clip_screens::MOST)
     }
 
     /// Open clip screens (T-216, D-291): screen 1's clips as tiles in `best`, each its label on a plate,
@@ -2673,12 +2675,7 @@ mod socket {
             if t.quitting {
                 return Err("blik-tile-open: the window is closing".to_string());
             }
-            if t.tiles.len() >= blik_core::tiles::MOST {
-                return Err(format!(
-                    "blik-tile-open: {} tiles at most",
-                    blik_core::tiles::MOST
-                ));
-            }
+            blik_core::tiles::room(t.tiles.len())?;
             let n = t.next_n;
             let total = files.len();
             let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
@@ -3130,6 +3127,9 @@ mod tests {
         // the window's content and overlaps no other cell, in every tiles layout and count
         let window = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
         let area = tiles_area(window);
+        // T-416: at 99 tiles the grid's last row sums 40-odd f32 steps and ends about 1e-4 px past
+        // the area (43 tiles: 1080.0001); the same 0.01 px the overlap check below allows
+        let inside = window.expand(0.01);
         for layout in Layout::TILES {
             for n in 1..=tiles::MOST {
                 let aspects: Vec<f32> = (0..n)
@@ -3142,7 +3142,7 @@ mod tests {
                 for (i, c) in cells.iter().enumerate() {
                     let stroke = c.expand(OUTLINE);
                     assert!(
-                        window.contains_rect(stroke),
+                        inside.contains_rect(stroke),
                         "{layout:?} {n}: cell {i} {c:?} outline leaves {window:?}"
                     );
                     for (j, d) in cells.iter().enumerate() {

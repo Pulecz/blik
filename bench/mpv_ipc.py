@@ -107,6 +107,19 @@ class Ipc:
         self.s.sendall(json.dumps({"command": list(args), "request_id": rid}).encode() + b"\n")
         return wait_for(lambda: self.replies.get(rid), timeout, 0.002) or {"error": "no reply"}
 
+    def burst(self, commands, timeout=5):
+        """`commands` (each a list of words) in one write, as a controller sends a batch; their replies in
+        order, `{"error": "no reply"}` for one that did not come within `timeout`."""
+        ids = []
+        lines = b""
+        for c in commands:
+            self.rid += 1
+            ids.append(self.rid)
+            lines += json.dumps({"command": list(c), "request_id": self.rid}).encode() + b"\n"
+        self.s.sendall(lines)
+        wait_for(lambda: all(i in self.replies for i in ids), timeout, 0.002)
+        return [self.replies.get(i) or {"error": "no reply"} for i in ids]
+
     def get(self, name):
         r = self.cmd("get_property", name)
         return r.get("data") if r.get("error") == "success" else None

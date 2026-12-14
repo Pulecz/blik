@@ -2,8 +2,12 @@
 //! tile is its own mpv with its own list; the window lays them out with the collage's functions
 //! (`collage::layout`). Toolkit-agnostic and pure, for the table tests.
 
-/// The most tiles one window opens (a media library organizer's grid template's most, its `TemplateMost`).
-pub const MOST: usize = 9;
+/// The most tiles one window opens (T-416, D-389): the media library organizer's own count per layout
+/// runs 1 to 99 (its handoff of 2026-12-09; 12 on the owner's 3440x1440), so its 10th and later
+/// `--tile-into` helpers join the window, where a cap of 9 opened a second window. No resource sets
+/// it: each tile is its own core, socket and texture, and how many stay smooth is a measure
+/// (T-417), never a refusal. The clip screens keep 9 (`clip_screens::MOST`).
+pub const MOST: usize = 99;
 
 /// `[video] tiles` when the config does not say.
 pub const DEFAULT_TILES: usize = 6;
@@ -48,6 +52,15 @@ impl ButtonPlace {
 /// How many tiles open for `files` files with `[video] tiles` = `want`: the least of the three.
 pub fn count(files: usize, want: usize) -> usize {
     files.min(want).min(MOST)
+}
+
+/// Whether a window with `open` tiles takes one more (`blik-tile-open`): the refusal's line at
+/// `MOST`, which a `--tile-into` helper prints before it exits 1 (T-161, T-416).
+pub fn room(open: usize) -> Result<(), String> {
+    if open >= MOST {
+        return Err(format!("blik-tile-open: {MOST} tiles at most"));
+    }
+    Ok(())
 }
 
 /// The files dealt over `tiles` tiles in turn, as a media library organizer deals a selection over its windows (its
@@ -187,8 +200,22 @@ mod tests {
         assert_eq!(count(6, DEFAULT_TILES), 6);
         assert_eq!(count(3, 6), 3);
         assert_eq!(count(20, 9), 9);
-        assert_eq!(count(20, 50), MOST);
+        assert_eq!(count(20, 50), 20);
+        assert_eq!(count(200, 150), MOST);
         assert_eq!(count(0, 6), 0);
+    }
+
+    #[test]
+    fn a_window_takes_up_to_99_tiles_and_refuses_the_100th() {
+        // T-416 (D-389): the media library organizer's 12 join one window; the 100th is refused
+        assert_eq!(MOST, 99);
+        assert_eq!(room(9), Ok(()));
+        assert_eq!(room(11), Ok(()));
+        assert_eq!(room(98), Ok(()));
+        assert_eq!(
+            room(99),
+            Err("blik-tile-open: 99 tiles at most".to_string())
+        );
     }
 
     #[test]

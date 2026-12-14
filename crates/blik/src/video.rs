@@ -1611,6 +1611,8 @@ impl Video {
                     let ev = unsafe { &*ffi::mpv_wait_event(h.0, -1.0) };
                     if ev.event_id == ffi::EVENT_SHUTDOWN {
                         flag.store(true, Ordering::Release);
+                        // T-415: a close waiting on the vo (`vo_first`) learns the core is gone
+                        heard.nudge();
                         ctx.request_repaint();
                         return;
                     }
@@ -2508,6 +2510,15 @@ impl Video {
         let mut taken = 0u32;
         let gone = loop {
             let seen = self.mirror.nudge_count();
+            // T-415: a core that quit by itself (mpv's `q` on a video): this core's event thread
+            // ended at the shutdown event, so no `vo-configured` change is heard again and the wait
+            // sat out all of CLOSE_WAIT behind a "starting the video" text (bug.md, 2026-12-04).
+            // While it waits for its clients the core still serves its dispatch queue (mpv
+            // player/client.c `mp_shutdown_clients` -> `mp_wait_events`), so the free's own
+            // `kill_video_async` takes the vo down (vo_libmpv.c `mpv_render_context_free`)
+            if self.shut_down() {
+                break true;
+            }
             let answered = self.close_answered || self.mirror.close_ack.load(Ordering::Acquire);
             if answered && self.mirror.vo.load(Ordering::Acquire) != 2 {
                 break true;
