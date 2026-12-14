@@ -6449,7 +6449,8 @@ def quitlist_part(rig, kb):
         b.stop()
     # the owner's riffle (events.log 2026-12-04: a dozen h264 videos up to 2160p and more loaded in ten seconds,
     # then the slow quit): twelve 2160p videos, each `>` sent the moment the previous one's load line is out,
-    # then q the moment the twelfth's is, while its core still starts
+    # then q the moment the twelfth's is, while its core still starts; h179-quit.sh's command line exactly (no
+    # --config: the scratch home's defaults), so this case is that owner script's headless replay
     riffle = SCRATCH / "quitlist-riffle"
     shutil.rmtree(riffle, ignore_errors=True)
     riffle.mkdir(parents=True)
@@ -6457,7 +6458,7 @@ def quitlist_part(rig, kb):
     names = [f"{k:02d}-clip.mkv" for k in range(1, 13)]
     for name in names:
         os.link(big, riffle / name)
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("quitlist")), str(riffle / names[0])],
+    b = Proc([str(BLIK), "--verbose", str(riffle / names[0])],
              rig.env_for("blik-video-quitlist-riffle", fresh=True))
     try:
         loaded = wait_for(lambda: [x for x in b.lines("blik: video load ") if names[0] in x], 10)

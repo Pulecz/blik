@@ -23,6 +23,20 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-179** (2026-12-14, T-415 / T-432, bug.md) Install 0.6.134 and riffle your own videos, then q.
+  Your four 2 s quits of 2026-12-04 did not happen in the rig in five ways (a riffle of twelve
+  2160p videos then q mid-start included, on 0.6.133 too), so only your files and machine show
+  where the wait goes; 0.6.134 prints it. The log holds timings and counts, no file names.
+  1. Install:
+     ```
+     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.134-1-x86_64.pkg.tar.zst
+     ```
+  2. Run the script; it asks for a folder of a dozen or more of your videos, then you press `>`
+     about ten times quickly and `q`:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h179-quit.sh
+     ```
+  Report back: "done" (the session reads h179.log).
 - **H-178** (2026-12-14, standard 2.30.0's step 9) Reinstall the two git hooks. The standard changed its
   hook recipe; `just hook` writes the new ones but refuses while the old ones exist, and it is yours
   because it chmods. The old two are git's own hook files, written by the last `just hook`, nothing else
