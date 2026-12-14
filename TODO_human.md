@@ -23,19 +23,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-178** (2026-12-14, standard 2.30.0's step 9) Reinstall the two git hooks. The standard changed its
-  hook recipe; `just hook` writes the new ones but refuses while the old ones exist, and it is yours
-  because it chmods. The old two are git's own hook files, written by the last `just hook`, nothing else
-  in them.
-  1. Remove the old hooks:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && rm .git/hooks/pre-commit .git/hooks/commit-msg
-     ```
-  2. Install the new ones:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && just hook
-     ```
-  Report back: "done".
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that
