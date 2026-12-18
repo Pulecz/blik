@@ -1584,10 +1584,14 @@ def start_bench(rig, drv):
     parts = (f"spawn to main() {f(m['to_main'])}, main() to the toolkit {f(m['t_run_native'])}, the toolkit to "
              f"App::new {f(None if m['t_app_new'] is None or m['t_run_native'] is None else m['t_app_new'] - m['t_run_native'])}, "
              f"App::new to the first paint {f(None if m['first_paint'] is None or m['t_app_new'] is None else m['first_paint'] - m['t_app_new'])}")
-    print(f"start to map, medians of {runs}: blik {f(m['map'])} ms ({parts}; first paint at {f(m['first_paint'])} "
-          f"after main()); mpv {f(med(mpv_rows, 'map')) if mpv_rows else 'not installed'} ms", flush=True)
+    summary = (f"start to map, medians of {runs}: blik {f(m['map'])} ms ({parts}; first paint at {f(m['first_paint'])} "
+               f"after main()); mpv {f(med(mpv_rows, 'map')) if mpv_rows else 'not installed'} ms")
+    print(summary, flush=True)
+    # the numbers in the check's own line too: a passing suite's output stays on a fleet box (as palette_bench)
+    spread = (f"blik map min {f(min((r['map'] for r in blik_rows if r['map'] is not None), default=None))} max "
+              f"{f(max((r['map'] for r in blik_rows if r['map'] is not None), default=None))} ms")
     check(f"start bench: every one of {runs} blik runs mapped and painted"
-          + (f", every mpv run mapped" if mpv else ""),
+          + (", every mpv run mapped" if mpv else "") + f"; {summary}; {spread}",
           all(r["map"] is not None and r["painted"] for r in blik_rows) and all(r["map"] is not None for r in mpv_rows),
           [r for r in blik_rows + mpv_rows if r["map"] is None or not r["painted"]][:3])
 
