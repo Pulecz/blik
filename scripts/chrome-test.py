@@ -1571,6 +1571,50 @@ def start_bench(rig, drv):
         cmds += [["keybind", k, f"script-message organizer key {n}"] for n, k in enumerate(keys)]
         return cmds
 
+    class Sync:
+        """One client as the organizer's: a command, then its reply read (events skipped), then the next; a blocking
+        read, so each reply is timed as it comes."""
+
+        def __init__(self, path):
+            import socket  # noqa: PLC0415
+
+            def connect():
+                c = socket.socket(socket.AF_UNIX)
+                try:
+                    c.connect(str(path))
+                    return c
+                except OSError:
+                    c.close()
+                    return None
+            self.s = wait_for(connect, 10, 0.001)
+            if self.s is None:
+                raise RuntimeError(f"start bench: no connection to {path.name}")
+            self.s.settimeout(5)
+            self.buf, self.rid = b"", 0
+
+        def cmd(self, *args):
+            self.rid += 1
+            self.s.sendall(json.dumps({"command": list(args), "request_id": self.rid}).encode() + b"\n")
+            while True:
+                while b"\n" in self.buf:
+                    line, self.buf = self.buf.split(b"\n", 1)
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    if msg.get("request_id") == self.rid:
+                        return msg
+                try:
+                    chunk = self.s.recv(65536)
+                except OSError:
+                    return {"error": "no reply"}
+                if not chunk:
+                    return {"error": "closed"}
+                self.buf += chunk
+
+        def close(self):
+            self.s.close()
+
     def replay(argv, env, sock, collage):
         listing = Path(env["XDG_RUNTIME_DIR"]) / "start-list.m3u"
         listing.write_text("".join(f"{p}\n" for p in sorted(pics.iterdir())))
@@ -1586,7 +1630,7 @@ def start_bench(rig, drv):
             if not wait_for(lambda: sock.exists(), 10, 0.001):
                 return row
             row["sock"] = (time.monotonic() - t0) * 1000
-            ipc = Ipc(sock)
+            ipc = Sync(sock)
             for c in cmds:
                 r = ipc.cmd(*c)
                 row["replies"].append((time.monotonic() - t0) * 1000)
