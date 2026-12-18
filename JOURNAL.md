@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0440 | 2026-12-18 | bench.py sends each timed key once per viewer before timing it (bench_kit.reach): a key the viewer ignores is a MISSING row (T-435) | (this) | - |
 | 0439 | 2026-12-18 | The GUI polish tips picked (H-175): 23 rows T-441 .. T-463, the takes first; four takes found done in code (T-382) | (this) | - |
 | 0438 | 2026-12-18 | The media library organizer two asks: blik start to map split and measured on testpc (T-439), the socket before the map declined (D-392) | (this) | D-392 |
 | 0437 | 2026-12-18 | wasmtime 48.0.12 for RUSTSEC-2026-0691, 0692, 0693: a patch on the long-term line, no source change (T-440) | (this) | D-167 |

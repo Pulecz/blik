@@ -129,6 +129,13 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
   `cull_t_image` key -> the next picture on screen (the probe), `cull_cpu_ms`. The driver moves
   the file back at once, before the sandbox's integrity check. A run of its own: never with
   `--next` or `--riffle` (picture 1 leaves the folder).
+- The reach launch (T-435, bench_kit.reach): a batch with `--next`, `--riffle` or `--cull` first
+  starts each viewer once (condition `reach`, run 0) and sends each key it times once, with the
+  picture still: `reach_next` / `reach_cull` is the ms to the first changed capture, or an invalid
+  row `MISSING` (no change within 1 s), `not still`, `ended` or `not sent` (focus elsewhere). A timed
+  cell of a key that did not reach the viewer carries `reach: <key> <state>`. `--reach-only` stops
+  after the reach launch; `--reach-key KEY` (with `--reach-only`) sends KEY instead of the viewer's
+  own, the check of the check: a key that does nothing must read MISSING.
 
 ## Safety
 - A probe grab that times out (grim gave no frame within 2 s) is tried once more after 1 s; a second

@@ -65,6 +65,7 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", "
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
 GRAB_RETRY_PAUSE_S = 1.0  # T-174: one grim timeout waits this long, then the grab is tried once more
+REACH_OF = {"next": "next", "riffle": "next", "cull": "cull"}  # T-435: a timed metric's prefix -> its key's reach name
 # D-120: today's probe squares stay unless images 1 and 2, in every way a viewer may draw them, keep
 # this margin there (stddev above KEEP_STD, image 1 vs 2 mean difference above KEEP_DIFF).
 KEEP_STD = STDDEV_TH + 2.0
@@ -381,6 +382,7 @@ class Viewer:
 class Bench:
     def __init__(self, args):
         self.args = args
+        self.reach_found = {}  # T-435: viewer -> {key name: bench_kit.reach.Key} from the batch's reach launch
         self.scratch = Path(args.scratch).expanduser().resolve()
         # T-067 part 4 (D-357): `--nas DIR` puts the set's copies and the gallery folder on the NAS; the
         # XDG dirs, the rig and the logs stay in the scratch.
@@ -996,7 +998,7 @@ class Bench:
         finally:
             self.live = None
 
-    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False, cull=False):
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False, cull=False, reach_keys=None):
         file, dir_ = self.file1, self.img_dir
         cull = cull and not grid and bool(viewer.spec.get("cull_cmd"))
         cull_config = self.cull_setup(viewer) if cull else ""
@@ -1053,7 +1055,9 @@ class Bench:
         def add(metric, unit, value, extra=""):
             # A row without a value is never valid (B-30: an unseen next was written valid=yes, journal 0190).
             ok = valid and value != ""
-            rows.append([viewer.name, viewer.version(), cond, metric, unit, run, (f"{value:.3f}" if unit == "ratio" else f"{value:.1f}") if isinstance(value, float) else value, "yes" if ok else "no", (note + "; " + extra).strip("; ")])
+            # T-435: a timed key that did not reach the viewer in the batch's reach launch says so in its cells
+            gap = self.reach_note(viewer, REACH_OF.get(metric.split("_")[0], ""))
+            rows.append([viewer.name, viewer.version(), cond, metric, unit, run, (f"{value:.3f}" if unit == "ratio" else f"{value:.1f}") if isinstance(value, float) else value, "yes" if ok else "no", "; ".join(x for x in (note, extra, gap) if x).strip("; ")])
 
         for attempt in (1, 2):
             # D-117: no screen capture from here until the window maps - a window shows no pixels before.
@@ -1165,6 +1169,16 @@ class Bench:
                     add("open_ahead_done", "count", ahead, "read-ahead decodes landed before the open_vmhwm read (T-156)")
                 if "decode_ms" in stamps:
                     log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "read_ms", "scale_ms", "upload_ms") if k in stamps))
+        if reach_keys:
+            # T-435: this launch only sends each timed key once (bench_kit.reach); no timed part runs in it
+            self.run_reach(viewer, cond, run, proc, reach_keys, rows)
+            self.terminate(proc, viewer)
+            drift = self.check_sandbox()
+            for r in rows if drift else ():
+                r[7] = "no"
+                r[8] = (r[8] + "; sandbox drift: " + " ".join(drift)).strip("; ")
+            writer.writerows(rows)
+            return
         if run == 1 and not grid:
             time.sleep(0.3)
             self.proof_dir.mkdir(parents=True, exist_ok=True)
@@ -1294,6 +1308,28 @@ class Bench:
         if first is None:
             return None
         return next(((end, ms, center) for i, end, ms, center in rows if i == first[0] + n - 1), None)
+
+    def run_reach(self, viewer, cond, run, proc, keys, rows):
+        """T-435 (bench_kit.reach, bench_kit:D-129): each key the batch times, sent once in a launch of its own
+        before the timed runs, so a key the viewer ignores is a named MISSING row, never an empty timed cell.
+        `keys`: {name: key}. A cull key's move is undone before the sandbox check, as run_cull does."""
+        from bench_kit import reach  # noqa: PLC0415 - only a batch that times keys needs it
+        if kit_window.focused_pid() != proc.pid:
+            found = [reach.Key(viewer.name, k, "not sent", None, "focus is not on the viewer") for k in keys]
+        else:
+            found = reach.check(viewer.name, keys, self.keys.tap, self.probe, alive=lambda: proc.poll() is None)
+        if "cull" in keys:
+            restore_culled(self.file1, self.scratch / "cull" / "target" / self.file1.name)
+        for r in reach.rows(found, version=viewer.version(), condition=cond, run=run):
+            rows.append([viewer.name, r["version"], r["condition"], r["metric"], r["unit"], r["run"], r["value"], r["valid"], r["note"]])
+        self.reach_found[viewer.name] = {k.key: k for k in found}
+        for k in found:
+            log(f"{viewer.name} reach: {k.key} ({keys[k.key]}) {k.state}" + (f" in {k.ms:.0f} ms" if k.ms is not None else f": {k.note}"))
+
+    def reach_note(self, viewer, name):
+        """The note a timed cell carries when its key did not reach the viewer in the batch's reach launch."""
+        k = self.reach_found.get(viewer.name, {}).get(name)
+        return "" if k is None or k.state == "reached" else f"reach: {name} {k.state}"
 
     def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)
@@ -1817,6 +1853,22 @@ class Bench:
                         self.run_open_guarded(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
                         fh.flush()
                     return 0
+                # T-435: each key the batch times, sent once per viewer in a launch of its own first
+                for v in vs:
+                    reach_keys = {}
+                    skip = (v.spec.get("skip_next") or {}).get(self.file1.name)
+                    if (self.args.next or self.args.riffle) and not skip:
+                        reach_keys["next"] = self.args.reach_key or v.next_key
+                    cull_run = self.args.cull and bool(v.spec.get("cull_cmd"))
+                    if cull_run:
+                        reach_keys["cull"] = self.args.reach_key or v.cull_key
+                    if reach_keys:
+                        self.run_open_guarded(v, "reach", 0, w, cull=cull_run, reach_keys=reach_keys)
+                        fh.flush()
+                if self.args.reach_only:
+                    self.probe.stop.set()
+                    log(f"reach only: results appended to {self.csv_path}")
+                    return 0
                 conds = ["warm"]
                 if self.args.cold:
                     conds.append("file-cold")
@@ -1936,6 +1988,10 @@ def parse():
     ap.add_argument("--full-cold-runs", type=int, default=5)
     ap.add_argument("--full-cold-sudo", action="store_true", help="T-145, the owner's own run only: bench.py runs the drop_caches sudo line itself before each full-cold run (sudo asks in the owner's terminal)")
     ap.add_argument("--next", action="store_true", help="measure next-image latency after each open")
+    ap.add_argument("--reach-only", action="store_true", help="T-435: only the reach launch of each timed key "
+                    "(with --next, --riffle or --cull), one per viewer, then stop")
+    ap.add_argument("--reach-key", default="", help="T-435, a check of the check: send this key in the reach "
+                    "launch instead of the viewer's own; a key that does nothing must read MISSING")
     ap.add_argument("--probe-trace", action="store_true", help="T-152: write every probe sample of every run (ms after the spawn, capture ms, region mean) and the next key's time to <csv>.probe.jsonl")
     ap.add_argument("--dwell", type=int, default=1500, help="ms between the image on screen and the next key")
     ap.add_argument("--idle", action="store_true", help="measure idle CPU + RSS after each warm open")
@@ -1971,6 +2027,11 @@ def parse():
     if a.cull and (a.next or a.riffle):
         # T-067 part 3: the cull moves picture 1 away, which a next or riffle run of the same open reads
         ap.error("--cull runs alone: not with --next or --riffle (or --quick)")
+    if (a.reach_only or a.reach_key) and not (a.next or a.riffle or a.cull):
+        ap.error("--reach-only and --reach-key need a timed key: --next, --riffle or --cull")
+    if a.reach_key and not a.reach_only:
+        # the timed runs send the viewer's own key, so another key's reach must not note their cells
+        ap.error("--reach-key runs with --reach-only")
     return a
 
 
