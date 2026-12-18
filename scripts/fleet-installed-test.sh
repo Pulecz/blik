@@ -8,7 +8,8 @@
 # BUDGET, VIDEO, PARTS, BARS and PALETTE_BENCH go along (PARTS=a,b: those video parts only, a check while
 # a feature is built; BARS=name=ms: a speed bar for the run, D-295; PALETTE_BENCH=1: chrome-test runs only
 # the palette's 100000-name timing, image_viewer_organizator:B-85; START_BENCH=1: only blik's start to its
-# window's map, T-439).
+# window's map, T-439; CV_HWDEC=vaapi-copy: the collage's cores on that hwdec; REPEAT=N: the suites N times
+# from one shipment, T-283).
 # usage, from the repo root: sh scripts/fleet-installed-test.sh BLIK HOST "SUITES"
 set -e
 blik=$1; host=$2; suites=$3
@@ -65,7 +66,7 @@ if [ -d "$plugins/uosc/src/uosc" ]; then
 fi
 [ -f "$plugins/thumbfast/thumbfast.lua" ] \
     && args+=(--ship "$plugins/thumbfast/thumbfast.lua=$R/bench/plugins/thumbfast.lua") && shipped=$(( shipped + 1 ))
-for k in BUDGET VIDEO PARTS BARS PALETTE_BENCH START_BENCH START_RUNS; do
+for k in BUDGET VIDEO PARTS BARS PALETTE_BENCH START_BENCH START_RUNS CV_HWDEC REPEAT; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
 log=bench/scratch/installed-test-$host.log
@@ -75,9 +76,15 @@ set +e
 # FLEET=0 there: the box runs its own suites, never ships them on; $PWD expands on the box, where the shipped
 # uosc and thumbfast are (a missing one prints the part's NOTE line)
 # shellcheck disable=SC2016
+# REPEAT=N (a hunt, T-283): the suites N times on the box from one shipment, each run headed `== repeat i of N`
+# and its rc; the last run's rc is the result
 python -I ../bench_kit/tools/fleet.py run "$host" "${args[@]}" -- \
-    env SUITES="$suites" FLEET=0 sh -c 'BLIK_UOSC="$PWD/bench/plugins/uosc" BLIK_THUMBFAST="$PWD/bench/plugins/thumbfast.lua" \
-        sh scripts/installed-test.sh "$PWD/bench/bin/blik"' </dev/null 2>&1 | tee "$log"
+    env SUITES="$suites" FLEET=0 sh -c 'i=1; n=${REPEAT:-1}; rc=0; while [ "$i" -le "$n" ]; do
+        [ "$n" -gt 1 ] && echo "== repeat $i of $n"
+        BLIK_UOSC="$PWD/bench/plugins/uosc" BLIK_THUMBFAST="$PWD/bench/plugins/thumbfast.lua" \
+            sh scripts/installed-test.sh "$PWD/bench/bin/blik"; rc=$?
+        [ "$n" -gt 1 ] && echo "== repeat $i of $n: rc $rc"
+        i=$((i + 1)); done; exit "$rc"' </dev/null 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 set -e
 # the suites' own output comes back (CC0 sets and generated clips only): each FAIL again with its numbers (T-228),
