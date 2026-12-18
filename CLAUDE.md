@@ -1,9 +1,10 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.30.0
+Standard: llm_vibecoding_standard v2.34.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the root (`ls *_handoff.md`;
-`git status` hides one a whitelist `.gitignore` ignores), apply it first, delete it, commit.** A priority the owner
+`git status` hides one a whitelist `.gitignore` ignores), take its sha256, read it from disk, apply it, commit,
+`just handoff-done <name> <sha256>` (rule 24).** A priority the owner
 names for the session goes before it, the reason written in the plan. A pending handoff never blocks a commit and is
 never deleted unapplied: it carries data nothing else holds. Then `just soname-watch` (T-348): a FAIL means the
 installed blik lost a library or an upgrade would remove one; rebuild first (POSTMORTEM 2026-11-20). Then read
@@ -87,7 +88,7 @@ One line per rule; the text that binds is in `docs/rules.md`, read before the wo
 - **24.** Work for another repo travels as `<source>_handoff.md`, nothing else.
 - **25.** Never kill a process by name or pattern.
 - **26.** Every plan step carries an estimate in minutes, and an overrun is said, never a stop. Calibration
-  (2026-12-08, 11037 steps): a step takes a median 0.14 of its estimate, a step dominated by host commands 0.26.
+  (2026-12-15, 11972 steps): a step takes a median 0.14 of its estimate, a step dominated by host commands 0.26.
 - **27.** No first-person authorship for the owner.
 - **28.** A failure that reached a person or did damage is written down.
 - **29.** A choice offered to the owner argues against every option.
@@ -102,9 +103,10 @@ One line per rule; the text that binds is in `docs/rules.md`, read before the wo
 - **38.** The owner walks the features by hand, in groups of about an hour.
 - **39.** A command handed over deletes nothing at its destination.
 - **40.** A rewrite starts at an entry gate.
-- **41.** A call the owner refused is never sent again as it was, "stop" means no tool call, and a shell command
-  carries no heredoc.
+- **41.** A refused call is never sent again as it was, "stop" means no tool call, and a shell command carries no
+  heredoc.
 - **42.** CLAUDE.md holds what every request needs, and stays small.
+- **43.** A blocked task stops at the blocker, and a reported owner item stops the turn.
 
 ## Lessons KBs
 Before Rust, Python or GUI code, grep the matching KB's README index under ~/playground/claude
@@ -135,7 +137,8 @@ the hNN scripts at once, runs `just installed-test` on the package alongside, an
 When the conversation is compacted, keep: the plan file path (~/.claude/plans/), its checklist state and its
 Checkpoint block verbatim; the current step; the D-nnn ids and files touched this session; the open Q-n, O-n and
 H-n; the last session-close block. Drop: tool outputs, file contents, exploration and dead ends. After a compaction,
-re-read the plan file first, then only the DESIGN sections the current step names.
+re-read the plan file first, then only the DESIGN sections the current step names. File contents a compaction
+re-attaches are snapshots: re-read a file before acting on it, a `*_handoff.md` above all.
 
 ## Commands
 `just help` lists the recipes; the full list with their rules is "Commands" in docs/working-rules.md. `just

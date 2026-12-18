@@ -8,15 +8,16 @@ item once it is done. Results go to the journal or DESIGN, never back into this 
 `git log` is the history.
 
 Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn`) | one
-line of what and why | numbered steps, each command in its own fenced block (a long one split
-with ` \` continuation lines; key names inline; standard 2.23.0), only what the owner's
-hands must do, never a pointer to a spike doc, literal values only (no variable set in an
-earlier step or session), never a secret (a password is restated in chat, never written
-here) | what to report back, only for what the LLM cannot read itself (standard rule 4;
-older items get the shape when next touched). A decision item carries the proposal, each
-option and the done-when in its own text, never a pointer to DESIGN or TASKS (CLAUDE.md,
-2026-10-11). An approval another session asks the owner for itself (a bench service's plan) is not
-an item.
+line of what and why | numbered steps, each printed in chat as `Step N of M`: the action first,
+the command or text alone in its own fenced block (a long one split with ` \` continuation lines;
+key names inline; standard 2.23.0), then `you should see:` and what shows, an earlier step it
+needs named (standard 2.33.0); only what the owner's hands must do, never a pointer to a spike
+doc, literal values only (no variable set in an earlier step or session), never a secret (a
+password is restated in chat, never written here) | what to report back, only for what the
+LLM cannot read itself (standard rule 4; older items get the shape when next touched). A
+decision item carries the proposal, each option and the done-when in its own text, never a
+pointer to DESIGN or TASKS (CLAUDE.md, 2026-10-11). An approval another session asks the owner
+for itself (a bench service's plan) is not an item.
 
 A package test is a script (D-096): `sh hNN.sh` in the repo root. It says what each step does,
 waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LLM reads itself.

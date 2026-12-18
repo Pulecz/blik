@@ -76,7 +76,7 @@ STANDARD_GLOBAL=${XDG_CONFIG_HOME:-${HOME:-}/.config}/llm_slop_rules/config.toml
 STANDARD_GLOBAL_OLD=${XDG_CONFIG_HOME:-${HOME:-}/.config}/llm_vibecoding_standard/config.toml # before llm_slop_rules
 [ -f "$STANDARD_GLOBAL" ] || [ ! -f "$STANDARD_GLOBAL_OLD" ] || STANDARD_GLOBAL=$STANDARD_GLOBAL_OLD
 # The highest rule number of README (the selftest holds them equal); [rules] adopted takes 1 to it.
-RULES_MAX=42
+RULES_MAX=44
 settings() { # settings <sh|list|get> [section.key]
     r=; [ -f standard.toml ] && r=standard.toml
     g=; [ -f "$STANDARD_GLOBAL" ] && g=$STANDARD_GLOBAL
@@ -144,11 +144,15 @@ settings() { # settings <sh|list|get> [section.key]
         perr = "not a value read here: " t " (a quoted string, a whole number, true or false, or a one-line [list])"
     }
     # Does v (parsed as kind) suit key k? Reports at where and returns 0 when not.
-    function typed(k, where, kind, v, raw,    w, a) {
+    # No `?:` chain in a condition or an argument list: the one-true-awk (macOS /usr/bin/awk) refuses forms gawk
+    # takes, and docs-check stopped on a Mac (2.31.0, an adopter on macOS).
+    function typed(k, where, kind, v, raw,    w, a, bad) {
         w = TYPE[k]
-        if (w == "rules" ? !(kind == "list" || (kind == "str" && v == "all")) :
-                (w == "int" || w == "bool" || w == "list") ? kind != w : w == "titles" ? kind != "list" : kind != "str") {
-            err(where, k " wants " WANT[w] ", not " raw); return 0 }
+        if (w == "rules") bad = !(kind == "list" || (kind == "str" && v == "all"))
+        else if (w == "int" || w == "bool" || w == "list") bad = (kind != w)
+        else if (w == "titles") bad = (kind != "list")
+        else bad = (kind != "str")
+        if (bad) { err(where, k " wants " WANT[w] ", not " raw); return 0 }
         if (w == "enum" && index("," ALLOW[k] ",", "," v ",") == 0) {
             a = ALLOW[k]; gsub(/,/, ", ", a); err(where, k " takes one of " a ", not " raw); return 0 }
         if (w == "size" && v !~ /^[0-9]+[KMGT]$/) { err(where, k " wants " WANT[w] ", not " raw); return 0 }
@@ -202,7 +206,7 @@ settings() { # settings <sh|list|get> [section.key]
     function shq(s) { gsub(/'"'"'/, "'"'"'\\'"'"''"'"'", s); return "'"'"'" s "'"'"'" }
     BEGIN {
         WANT["int"] = "a whole number"; WANT["bool"] = "true or false"; WANT["str"] = "a quoted string"
-        WANT["enum"] = "a quoted string"; WANT["list"] = "a one-line list of quoted paths, [\"a\", \"b\"]"
+        WANT["enum"] = "a quoted string"; WANT["list"] = "a one-line list of quoted paths or ids, [\"a\", \"b\"]"
         WANT["size"] = "a size, \"1G\" (K, M, G or T, 1024-based)"
         WANT["titles"] = "a one-line list of quoted section titles, [\"Run now\", \"Decide\"]"
         WANT["space"] = "a percent of the drive, \"10%\", or a size, \"20G\""
@@ -211,7 +215,8 @@ settings() { # settings <sh|list|get> [section.key]
         nk = split("docs.width int 128 both ~ STANDARD_WIDTH|docs.typography enum note both note,fail STANDARD_TYPOGRAPHY|" \
             "docs.claude_bytes int 12000 both ~ ~|" \
             "code.unicode_files list ~ repo ~ STANDARD_CODE_UNICODE|code.fork_base str ~ repo ~ STANDARD_FORK_BASE|" \
-            "checks.skip list ~ repo ~ STANDARD_SKIP|commits.email str ~ both ~ STANDARD_COMMIT_EMAIL|" \
+            "checks.skip list ~ repo ~ STANDARD_SKIP|checks.not_ids list ~ repo ~ ~|" \
+            "commits.email str ~ both ~ STANDARD_COMMIT_EMAIL|" \
             "commits.tier1_files int 3 both ~ STANDARD_TIER1_FILES|commits.tier1_lines int 50 both ~ STANDARD_TIER1_LINES|" \
             "close.open_questions enum all both all,owner,count,off ~|close.tasks_delta bool true both ~ ~|" \
             "close.progress bool true both ~ ~|close.todo_human bool true both ~ ~|close.docs_touched bool true both ~ ~|" \
@@ -220,7 +225,7 @@ settings() { # settings <sh|list|get> [section.key]
             "disk_free.note_below space 10% both ~ ~|leftovers.report_over size 1G both ~ ~|" \
             "tmpfs.note_over space 80% both ~ ~|tmpfs.scratchpad_over size 1G both ~ ~|auditer.path str ~ global ~ ~|" \
             "memory.probe_cap size 2G both ~ ~|memory.suite_cap size 8G both ~ ~|todo_human.queue titles ~ both ~ ~|" \
-            "rules.adopted rules all both ~ ~", row, "|")
+            "rules.adopted rules all both ~ ~|rules.opt_in rules ~ repo ~ ~", row, "|")
         for (i = 1; i <= nk; i++) {
             split(row[i], f, " "); k = f[1]; ORDER[i] = k; TYPE[k] = f[2]; DEF[k] = f[3] == "~" ? "" : f[3]
             SCOPE[k] = f[4]; ALLOW[k] = f[5]; OLD[k] = f[6] == "~" ? "" : f[6]
@@ -260,8 +265,8 @@ settings() { # settings <sh|list|get> [section.key]
             for (i = 1; i <= nk; i++) { k = ORDER[i]; n = k; gsub(/\./, "_", n); print "S_" n "=" shq(FIN[k]) }
             print "S_old_used=" shq(oldused); print "S_old_git=" (oldgit ? 1 : 0); exit 0
         }
-        printf "settings: %s; %s\n", repo == "" ? "no standard.toml here" : "read standard.toml", \
-            global == "" ? "no global file (" gpath ")" : "read " global
+        printf "settings: %s; %s\n", (repo == "" ? "no standard.toml here" : "read standard.toml"), \
+            (global == "" ? "no global file (" gpath ")" : "read " global)
         for (i = 1; i <= nk; i++) {
             k = ORDER[i]
             if (FSRC[k] != "" && FIN[k] != DEF[k]) { print "settings: " k " = " show(k, FIN[k]) " (" FSRC[k] ")"; c++ }
@@ -273,9 +278,60 @@ settings() { # settings <sh|list|get> [section.key]
         if (oldgit) print "settings: git config standard.auditer is the old place: [auditer] path in " gpath
     }'
 }
+# --handoff-done FILE SHA (`make handoff-done`, rules 23 and 24, 2.32.0): removes an applied handoff only when
+# its sha256 is still the one taken at the read it was applied from. A compaction re-attaches file contents as
+# snapshots, and a sender rewrites its handoff without telling the receiver: an adopter's session applied a stale
+# copy of a rewritten handoff and removed the file, which held three asks nothing else held. FILE is a
+# `*_handoff.md` or `*_request.md` in this directory; a missing SHA, another name or a changed file is refused,
+# exit 1, and the file kept; a match prints the file's first line and removes it.
+handoff_done() {
+    f=${1:-}; want=${2:-}
+    [ -n "$f" ] && [ -n "$want" ] || {
+        echo "handoff-done: give the handoff's name and its sha256 taken at the read it was applied from" >&2
+        return 1; }
+    case $f in
+        */*) echo "handoff-done: $f is not a file in this directory; a handoff sits in the root" >&2; return 1 ;;
+        *_handoff.md | *_request.md) ;;
+        *) echo "handoff-done: $f is not a *_handoff.md or *_request.md" >&2; return 1 ;;
+    esac
+    [ -f "$f" ] || { echo "handoff-done: no $f here" >&2; return 1; }
+    if command -v sha256sum >/dev/null 2>&1; then now=$(sha256sum < "$f"); else now=$(shasum -a 256 < "$f"); fi
+    now=${now%% *}; how=
+    if [ "$now" != "$want" ] && [ "$f" = standard_handoff.md ]; then
+        # 2.35.0 (an adopter's report back): `make upgrade`, step 1, appends its note after the read, so the read's
+        # sha256 also matches the file without it: from the blank line before `Step 1 ran on` to the end, every
+        # line one the note writes. Any other line after it, a sender's late ask, keeps the file as before.
+        k=$(LC_ALL=C awk '
+            BEGIN {
+                s1 = "^Step 1 ran on [0-9-]+ [(]UTC[)] [(]`make upgrade`[)]: "
+                s2 = "Steps 2 onward still to do; " "the stamp no longer shows how far the docs are."
+            }
+            { l[NR] = $0 }
+            END {
+                for (i = NR; i >= 1; i--)
+                    if (l[i] != "" && l[i] !~ /^upgrade: / && l[i] !~ s1 && l[i] != s2) break
+                for (j = i + 2; j <= NR; j++)
+                    if (l[j - 1] == "" && l[j] ~ s1) { print j - 2; exit }
+                print 0
+            }' "$f")
+        if [ "$k" -ge 1 ]; then
+            if command -v sha256sum >/dev/null 2>&1; then pre=$(head -n "$k" "$f" | sha256sum)
+            else pre=$(head -n "$k" "$f" | shasum -a 256); fi
+            [ "${pre%% *}" != "$want" ] || { now=$want; how=", read before make upgrade appended its note"; }
+        fi
+    fi
+    [ "$now" = "$want" ] || {
+        printf 'handoff-done: %s changed since that read (sha256 now %s): read it again and apply what changed;' "$f" "$now" >&2
+        echo " it is kept" >&2
+        return 1; }
+    printf 'handoff-done: removed %s%s: ' "$f" "$how"
+    head -n 1 "$f"
+    rm -- "$f"
+}
 case "${1:-}" in
     --settings) settings list || exit 1; exit 0 ;;
     --setting) settings get "${2:-}" || exit 1; exit 0 ;;
+    --handoff-done) handoff_done "${2:-}" "${3:-}" || exit 1; exit 0 ;;
 esac
 settings=$(settings sh) || exit 1
 eval "$settings"
@@ -498,9 +554,10 @@ space_note() { # space_note <dir> <threshold> <free|used> <what> <setting>
             : k >= 1048576 ? sprintf("%.1fG", k / 1048576) : sprintf("%.0fM", k / 1024) }
         NR == 2 && $2 > 0 {
             v = m == "free" ? $4 : $3; lim = t ~ /%$/ ? $2 * (t + 0) / 100 : kb(t)
-            if (m == "free" ? v < lim : v > lim)
+            if ((m == "free" && v < lim) || (m != "free" && v > lim))
                 printf "check: note: %s: %s %s of %s (%d%%), %s %s \"%s\"\n", what, hs(v), m, hs($2), \
-                    100 * v / $2, m == "free" ? "below" : "over", key, t }'
+                    100 * v / $2, (m == "free" ? "below" : "over"), key, t }' \
+        || fail "the space note's awk failed on $1 (above); the note was not given"
 }
 if want 'the space and memory notes' 35; then
 space_note . "$S_disk_free_note_below" free "the drive of this repo" "[disk_free] note_below"
@@ -512,9 +569,14 @@ if [ -r /proc/mounts ] && awk '$2 == "/tmp" && $3 == "tmpfs" { f = 1 } END { exi
     if [ -n "$tn" ]; then
         printf '%s\n' "$tn"
         ct=${STANDARD_CLAUDE_TMP:-/tmp/claude-$(id -u)}
-        [ -d "$ct" ] && du -x -s -k "$ct" 2>/dev/null | awk -v d="$ct" '{ k = $1
-            printf "check: note: of it, %s (Claude Code'"'"'s sessions: scratchpads, tool output) holds %s\n", d, \
-                k >= 1048576 ? sprintf("%.1fG", k / 1048576) : sprintf("%.0fM", k / 1024) }'
+        # The `?:` in parentheses: unparenthesized, the one-true-awk reads `>` in a printf's arguments as a
+        # redirection and stops on a syntax error (2.31.0, found by the whole selftest run under it).
+        if [ -d "$ct" ]; then
+            du -x -s -k "$ct" 2>/dev/null | awk -v d="$ct" '{ k = $1
+                printf "check: note: of it, %s (Claude Code'"'"'s sessions: scratchpads, tool output) holds %s\n", \
+                    d, (k >= 1048576 ? sprintf("%.1fG", k / 1048576) : sprintf("%.0fM", k / 1024)) }' \
+                || fail "the temp root note's awk failed on $ct (above); the note was not given"
+        fi
     fi
 fi
 
@@ -606,6 +668,14 @@ skip_entry() {
 ignored() { git check-ignore -q -- "$1" 2>/dev/null; }
 in_git=0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=1
+# The file lists below hold one path a line, read with IFS set to a newline and globbing off, so a doc whose name
+# has a space is one file (2.33.0; an adopter's `my notes.md` was read as `./my` and `notes.md`).
+nl='
+'
+grepin() { # grepin <list, a path a line> <grep arguments...>: grep over the list's files
+    gl=$1; shift
+    (IFS=$nl; set -f; exec grep "$@" $gl)
+}
 docs=""
 matched=$(mktemp)
 for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
@@ -618,7 +688,7 @@ for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
         skip_entry "$f" >> "$matched"; echo >> "$matched"
         continue
     fi
-    docs="$docs $f"
+    docs="$docs$f$nl"
 done
 
 # From here on a check's evidence and its verdict share one stream, stderr (2.28.0, a stranger's run: an agent's
@@ -632,7 +702,9 @@ exec 1>&2
 # the hook to hold it); lines inside fenced code blocks are exempt, a box-drawn mockup is
 # not prose. Width: two kinds of line cannot be wrapped and are exempt: markdown table
 # rows, and lines holding one unbreakable token of 60+ characters (URLs, `[path:line]`).
+IFS=$nl; set -f
 for f in $docs; do
+    unset IFS; set +f
     # Typography is rule 11's; the width is the standard's own, off with [docs] width = 0.
     if want '1 (typography)' 11; then
     if [ "$TYPO" = fail ]; then
@@ -665,6 +737,7 @@ for f in $docs; do
         END { exit bad }' \
         "$f" || fail "lines over $WIDTH cols in $f (above)"
 done
+unset IFS; set +f
 
 # 0. A pending handoff is applied first: a note with its age, never a failure (2.16.2). A
 # failure was cleared by moving or deleting the file (2.10.0, an adopter parked one outside
@@ -747,11 +820,10 @@ if want 5 16; then
 if [ -f DESIGN.md ]; then
     cited=""
     for f in docs/journal/[0-9]*.md POSTMORTEM.md TASKS.md spikes/*/RESULTS.md; do
-        [ -f "$f" ] && cited="$cited $f"
+        [ -f "$f" ] && cited="$cited$f$nl"
     done
     if [ -n "$cited" ]; then
-        # shellcheck disable=SC2086
-        for id in $(grep -ohE '(^|[^[:alnum:]_:])D-[0-9]{2,}' $cited \
+        for id in $(grepin "$cited" -ohE '(^|[^[:alnum:]_:])D-[0-9]{2,}' \
                     | grep -oE 'D-[0-9]+' | sort -u); do
             grep -q "^| $id |" DESIGN.md \
                 || fail "$id cited but not in DESIGN decisions ledger"
@@ -760,17 +832,24 @@ if [ -f DESIGN.md ]; then
 else skip "DESIGN.md absent"; fi
 fi # check 5
 
+# A string `[checks] not_ids` lists is no id, in checks 5b and 21: a product name shaped like one, `B-52`
+# (2.33.0, D-024, from an outside contributor's patch). nids <ids...>: the ids it does not list, one a line.
+nids() {
+    for id in "$@"; do case " $S_checks_not_ids " in *" $id "*) ;; *) printf '%s\n' "$id" ;; esac; done
+}
+
 # 5b. Every B-n (a benchmark, rule 16) cited in the same files has a `| B-n |` row in a doc
 # with a "Benchmarks by id" heading. `<repo>:B-n` and another document's `<prefix>:B-n`
 # are skipped, and so is a B-n inside a longer id (`PK-B-000`) (2.15.0, from an adopter's
-# request; owner, 2026-10-20).
+# request; owner, 2026-10-20), and so is a string `[checks] not_ids` lists.
 if want 5b 16; then
 bcited=""
 for f in docs/journal/[0-9]*.md POSTMORTEM.md TASKS.md spikes/*/RESULTS.md; do
-    [ -f "$f" ] && bcited="$bcited $f"
+    [ -f "$f" ] && bcited="$bcited$f$nl"
 done
+bids=$([ -n "$bcited" ] && grepin "$bcited" -ohE '(^|[^[:alnum:]_:-])B-[0-9]+' | grep -oE 'B-[0-9]+' | sort -u)
 # shellcheck disable=SC2086
-bids=$([ -n "$bcited" ] && grep -ohE '(^|[^[:alnum:]_:-])B-[0-9]+' $bcited | grep -oE 'B-[0-9]+' | sort -u)
+bids=$(nids $bids)
 if [ -n "$bids" ]; then
     bdocs=$(if [ "$in_git" -eq 1 ]; then git ls-files '*.md'; else find . -xdev -name '*.md' ! -path './.git/*' \
         | sed 's|^\./||'; fi | while IFS= read -r f; do
@@ -779,8 +858,7 @@ if [ -n "$bids" ]; then
         fail "$(echo $bids | tr ' ' ',') cited but no doc has a \"Benchmarks by id\" table (rule 16)"
     else
         for id in $bids; do
-            # shellcheck disable=SC2086
-            grep -qE "^\| *$id *\|" $bdocs || fail "$id cited but not in the Benchmarks by id table ($bdocs)"
+            grepin "$bdocs" -qE "^\| *$id *\|" || fail "$id cited but not in the Benchmarks by id table ($bdocs)"
         done
     fi
 fi
@@ -897,8 +975,10 @@ if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
     if listed_unicode "$f"; then printf '%s\n' "$f" >> "$umatched"; continue; fi
     # Binary files are not code: a NUL byte in the first KiB skips the file (an adopter's MPEG-TS
-    # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines").
-    if [ "$(head -c 1024 "$f" | tr -d '\000' | wc -c)" -ne "$(head -c 1024 "$f" | wc -c)" ]; then continue; fi
+    # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines"). Bytes, never characters: in a
+    # UTF-8 locale BSD tr stops at a byte that is not UTF-8, and a Latin-1 text file read as binary (2.31.0).
+    if [ "$(head -c 1024 "$f" | LC_ALL=C tr -d '\000' | LC_ALL=C wc -c)" -ne "$(head -c 1024 "$f" | LC_ALL=C wc -c)" ]
+    then continue; fi
     b=${f##*/}
     if printf '%s' "$f" | sed -E 's/\.(example|sample|in|dist)$//' | grep -qE "$code_ext"; then printf '%s\n' "$f"
     elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
@@ -943,7 +1023,7 @@ rm -f "$umatched"
 # and the Claude session with them (an adopter's handoff). The standard's own checker is exempt.
 if want 11 25; then
 if [ -s "$list" ]; then
-    grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r awk '
+    grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r env LC_ALL=C awk '
         function bad() { printf "%s:%d: kill by process name or pattern\n", FILENAME, FNR }
         { line = $0 }
         FILENAME ~ /\.(rs|go|c|h|cc|cpp|hpp|cs|java|kt|zig|js|ts|gd)$/ { sub(/\/\/.*/, "", line) }
@@ -1035,7 +1115,9 @@ fi # check 12
 # authorship: an odd count of " before it, or more opening than closing curly quotes (2.25.0, an
 # adopter: the owner quoted verbatim in a journal, where rewording would falsify the record).
 if want 13 27; then
+IFS=$nl; set -f
 for f in $docs; do
+    unset IFS; set +f
     awk -v f="$f" '
         function quoted(b,    t, q, o, c) {
             t = b; q = gsub(/"/, "", t); t = b; o = gsub(/\342\200\234/, "", t); t = b; c = gsub(/\342\200\235/, "", t)
@@ -1049,6 +1131,7 @@ for f in $docs; do
                   break }
               off += RSTART + RLENGTH - 2; s = substr(s, RSTART + RLENGTH - 1) } }' "$f"
 done
+unset IFS; set +f
 fi # check 13
 
 # 14. A generated STATUS.md (a dashboard's) is never tracked: a note when git tracks it
@@ -1278,10 +1361,11 @@ fi # check 20
 if want 21 38; then
 wcited=""
 for f in DESIGN.md TASKS.md TODO_human.md POSTMORTEM.md docs/journal/[0-9]*.md; do
-    [ -f "$f" ] && wcited="$wcited $f"
+    [ -f "$f" ] && wcited="$wcited$f$nl"
 done
+wids=$([ -n "$wcited" ] && grepin "$wcited" -ohE '(^|[^[:alnum:]_:-])W-[0-9]+' | grep -oE 'W-[0-9]+' | sort -u)
 # shellcheck disable=SC2086
-wids=$([ -n "$wcited" ] && grep -ohE '(^|[^[:alnum:]_:-])W-[0-9]+' $wcited | grep -oE 'W-[0-9]+' | sort -u)
+wids=$(nids $wids)
 for id in $wids; do
     grep -qE "^\| *$id *\|" DESIGN.md 2>/dev/null \
         || fail "$id cited but DESIGN.md's Walkthroughs table has no row for it (rule 38)"
@@ -1306,7 +1390,7 @@ else grep -rlIF --exclude-dir=.git rsync . 2>/dev/null | sed 's|^\./||'; fi | wh
     # A fixture that holds the flag on purpose goes on checks.skip; the entry counts as used.
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
     printf '%s\n' "$f"
-done | tr '\n' '\0' | xargs -0 -r awk '
+done | tr '\n' '\0' | xargs -0 -r env LC_ALL=C awk '
     function flagged(s) {
         return s ~ /(^|[^A-Za-z0-9_.-])rsync([^A-Za-z0-9_.-]|$)/ \
             && s ~ /(^|[ \t"\047=,])--(delete[a-z-]*|del|remove-source-files|remove-sent-files)([^A-Za-z0-9_-]|$)/

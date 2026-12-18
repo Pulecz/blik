@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0433 | 2026-12-18 | Standard 2.30.0 -> 2.34.0: handoffs removed by their sha256, rule 43, a scratchpad over 1 GB at the close | (this) | - |
 | 0432 | 2026-12-14 | wasmtime 48.0.11, its long-term line, and serde_json 1.0.157 for seventeen advisories; yanked serde and pin-project-lite moved (T-433) | (this) | D-167 |
 | 0431 | 2026-12-14 | auditer's 11 answered: six fixes (SVG pictures share the ceiling, JPEG transforms held to it, libheif's budget per tile worker, books in five formats with no filter, the bench's cull key and argv), the fuzz book target runs on any runner, libjxl's growth read, three accepted (T-420 .. T-430) | (this) | D-202, D-171 |
 | 0430 | 2026-12-14 | A tiles window takes up to 99 tiles; a refused button says why (T-416, T-419) | (this) | D-389, D-390 |

@@ -136,13 +136,15 @@ clean:
     (cd fuzz && cargo clean)
     rm -rf bench/scratch
 
-# fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
+# fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml (another repo's untracked handoff
+# and its details file are that repo's text, not blik's)
 ascii-check:
     #!/bin/sh
     if grep -RInP '[^\x00-\x7F]' \
         --include='*.rs' --include='*.md' --include='*.toml' \
         --exclude-dir=target --exclude-dir=target-plant --exclude-dir=corpus --exclude-dir=artifacts \
-        --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git .; then
+        --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git \
+        --exclude='*_handoff.md' --exclude='*_findings.md' .; then
         echo "non-ASCII found (see above)"; exit 1
     else echo "ASCII clean"; fi
 
