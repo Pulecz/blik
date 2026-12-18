@@ -1,7 +1,8 @@
 # 0438 - The media library organizer's two asks: start to map measured (T-439), the early socket declined (D-392)
 
 - **Date:** 2026-12-18
-- **Commits:** `f721b96`, `this commit` (the events on sway's socket)
+- **Commits:** `f721b96`, `9b87386` (the events on sway's socket), `d1c8cb4`, `7758ade`, `this commit` (the
+  organizer's start replayed)
 - **Tier:** 2
 - **Decisions:** D-392 (declined: answering on the socket before the window maps); row T-439
 - **Done when:** chrome-test `START_BENCH=1` prints blik's start split into its parts with mpv beside it, and runs
@@ -24,6 +25,14 @@ blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 
   connect succeeds at once; only the answers wait, because every command acts on the app, which exists from
   App::new. Answering earlier means queueing commands and saying success before they ran, or answering only the
   ones that need no app; the picture would show no sooner either way. The wait is the start to the map, T-439's.
+
+- **The first measure (2026-12-18, testpc, headless rig, nine runs):** blik maps 52 ms after its spawn (52 to 56;
+  spawn to main() 4, the toolkit to App::new 40, App::new to the first paint 9), mpv 277. blik's own start is
+  not the 360 ms. The organizer starts a viewer otherwise (its internal/mpv): a socket and no file, its flags,
+  then 22 setup commands one at a time (observe_property x6, keybind x14, loadlist, set_property
+  playlist-pos), and answers its play request after the last reply; its window maps 1.4 ms later. blik runs
+  every command on its window thread, so a reply waits for that thread's next turn. The bench now replays
+  that start, each reply timed, blik against mpv.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A window maps on Wayland** when its first buffer is committed: the first frame blik draws is the map, so the

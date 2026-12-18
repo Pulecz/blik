@@ -1466,8 +1466,9 @@ def start_bench(rig, drv):
     stamps, split into spawn to main() (exec and the dynamic loader: first-paint's unix_ms less its mono_ms), main()
     to the toolkit's start (`t_run_native`: config, file list), the toolkit's start to App::new (`t_app_new`: the
     window, the GPU, egui), App::new to the first frame with the picture (`first-paint`). mpv on the same picture
-    the same way, when it is installed. Medians and every run printed; one check, that every run mapped and
-    painted."""
+    the same way, when it is installed. Then the organizer's own start replayed (a socket, no file, its flags, its
+    22 setup commands each awaited, as its client sends them), each reply timed. Medians and every run printed, and
+    in the checks' lines: a passing suite's output stays on a fleet box."""
     import threading  # noqa: PLC0415
 
     pics = SCRATCH / "rig" / "start-pics"
@@ -1556,6 +1557,57 @@ def start_bench(rig, drv):
             ev.shutdown(2)  # SHUT_RDWR: the pump thread's recv returns empty and the thread ends
             ev.close()
 
+    # The organizer's own start of a viewer (its internal/mpv: spawner, launch, dialWait, then its setup), replayed:
+    # a socket and no file, its flags, then every setup command sent alone and its reply awaited before the next,
+    # as its client does: observe_property x5 (blik-collage a sixth on blik), keybind x14 (its picture keys on
+    # blik), loadlist, set_property playlist-pos. Its play request answers after the last reply.
+    keys = ["1", "2", "3", "4", "5", "c", "j", "k", "Tab", "a", "n", "Alt+w", "F8", "Shift+ENTER"]
+
+    def setup_commands(collage):
+        cmds = [["observe_property", i, p] for i, p in ((1, "time-pos"), (2, "playlist-pos"), (4, "focused"),
+                                                        (5, "pause"), (7, "duration"))]
+        if collage:
+            cmds.append(["observe_property", 6, "blik-collage"])
+        cmds += [["keybind", k, f"script-message organizer key {n}"] for n, k in enumerate(keys)]
+        return cmds
+
+    def replay(argv, env, sock, collage):
+        listing = Path(env["XDG_RUNTIME_DIR"]) / "start-list.m3u"
+        listing.write_text("".join(f"{p}\n" for p in sorted(pics.iterdir())))
+        cmds = setup_commands(collage) + [["loadlist", str(listing), "replace"], ["set_property", "playlist-pos", 0]]
+        ev, maps = subscribe()
+        ipc = proc = None
+        try:
+            t0 = time.monotonic()
+            proc = subprocess.Popen(argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    start_new_session=True)
+            ct.launch_ledger.started(proc.pid, Path(argv[0]).name)
+            row = {"sock": None, "replies": [], "done": None, "map": None, "errors": 0}
+            if not wait_for(lambda: sock.exists(), 10, 0.001):
+                return row
+            row["sock"] = (time.monotonic() - t0) * 1000
+            ipc = Ipc(sock)
+            for c in cmds:
+                r = ipc.cmd(*c)
+                row["replies"].append((time.monotonic() - t0) * 1000)
+                row["errors"] += r.get("error") not in ("success", None)
+            row["done"] = row["replies"][-1]
+            if wait_for(lambda: proc.pid in maps, 10):
+                row["map"] = (maps[proc.pid] - t0) * 1000
+            return row
+        finally:
+            if ipc:
+                ipc.close()
+            if proc and proc.poll() is None:
+                proc.terminate()  # its own pid, recorded at the spawn
+                try:
+                    proc.wait(3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            ev.shutdown(2)
+            ev.close()
+
     def med(rows, k):
         v = [r[k] for r in rows if r.get(k) is not None]
         return statistics.median(v) if v else None
@@ -1594,6 +1646,39 @@ def start_bench(rig, drv):
           + (", every mpv run mapped" if mpv else "") + f"; {summary}; {spread}",
           all(r["map"] is not None and r["painted"] for r in blik_rows) and all(r["map"] is not None for r in mpv_rows),
           [r for r in blik_rows + mpv_rows if r["map"] is None or not r["painted"]][:3])
+
+    # the organizer's start replayed, blik with the flags it passes a blik of 0.6.133's features
+    rep = {"blik": [], "mpv": []}
+    for n in range(runs):
+        env = rig.env_for("blik-replay", fresh=True)
+        rt = Path(env["XDG_RUNTIME_DIR"])
+        rep["blik"].append(replay([str(BLIK), f"--input-ipc-server={rt / 'replay.sock'}", "--image-display-duration=inf",
+                                   "--keys=mpv", f"--log-file={rt / 'replay-mpv.log'}"], env, rt / "replay.sock", True))
+    if mpv:
+        for n in range(runs):
+            env = rig.env_for("mpv-replay", fresh=True)
+            rt = Path(env["XDG_RUNTIME_DIR"])
+            rep["mpv"].append(replay([mpv, "--no-config", "--terminal=no", "--idle=yes",
+                                      f"--input-ipc-server={rt / 'replay-mpv.sock'}"], env, rt / "replay-mpv.sock", False))
+    lines = []
+    for who, rows in rep.items():
+        if not rows:
+            continue
+        for n, r in enumerate(rows):
+            gaps = [b - a for a, b in zip([r["sock"] or 0] + r["replies"], r["replies"])]
+            print(f"replay {who} run {n + 1}: sock={f(r['sock'])} first reply={f(r['replies'][0] if r['replies'] else None)} "
+                  f"done={f(r['done'])} map={f(r['map'])} errors={r['errors']} per command "
+                  f"{' '.join(f'{g:.1f}' for g in gaps)}", flush=True)
+        per = [b - a for r in rows if r["replies"] for a, b in zip(r["replies"], r["replies"][1:])]
+        lines.append(f"{who}: socket at {f(med(rows, 'sock'))}, {len(rows[0]['replies'])} commands answered at "
+                     f"{f(med(rows, 'done'))}, map at {f(med(rows, 'map'))} ms, a command's reply after the last "
+                     f"median {f(statistics.median(per) if per else None)} max {f(max(per, default=None))} ms, "
+                     f"refused {sum(r['errors'] for r in rows)}")
+    replayed = "the organizer's start replayed, medians of " + str(runs) + ": " + "; ".join(lines)
+    print(replayed, flush=True)
+    check(f"start bench: every replay answered its commands and mapped; {replayed}",
+          all(r["done"] is not None and r["map"] is not None for rows in rep.values() for r in rows),
+          [r for rows in rep.values() for r in rows if r["done"] is None or r["map"] is None][:2])
 
 
 def palette_files_again(b, kb, drv, query):
