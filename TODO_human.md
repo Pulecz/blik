@@ -24,6 +24,22 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-180** (2026-12-18, T-438, D-391) Install blik 0.6.135 and play Lalka (1968) from its start: the film that
+  opens on 2.52 s of black should keep its hardware decoder and print no "decodes in software" line. Why you and
+  not the rig: the rig ran made-up clips with 4 s and 8 s of black on testpc (darkopen 2/2); this is your film,
+  from your NAS, on this PC's graphics card.
+  Step 1 of 2: install the package.
+  ```
+  sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.135-1-x86_64.pkg.tar.zst
+  ```
+  Step 2 of 2: run the script and follow its three prompts (start blik; press Enter once the picture has played
+  5 s; press q in blik's window).
+  ```
+  cd ~/playground/claude/image_viewer_organizator && sh h180-dark-open.sh
+  ```
+  You should see: the film's black opening, then the picture; in the terminal three `CHECK ok` lines, one of
+  them naming the hardware decoder (vaapi), and a `blik: video:` line saying the black was the video's own.
+  Report back: "h180 done" (the session reads h180.log), or what you saw instead.
 - **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
   (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
   has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that
