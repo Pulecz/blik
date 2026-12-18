@@ -3,7 +3,7 @@
 - **Date:** 2026-12-18
 - **Commits:** `this commit`
 - **Tier:** 2
-- **Decisions:** none new (D-389 raised the tiles to 99); row T-417
+- **Decisions:** none new (D-389 raised the tiles to 99); row T-417; B-96
 - **Done when:** a BENCHMARKS B-n with the table and a verdict per machine and output by a stated rule (no tile
   drops over 1 % of its frames), sent back by handoff
 
