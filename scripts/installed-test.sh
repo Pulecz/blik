@@ -16,7 +16,8 @@
 # with no row for this box refuses before the first run; BUDGET=N sets every budget to N s.
 # The video suite runs first; the others after it side by side, one per lane, their timing checks alone
 # after (T-276, D-314, scripts/suite-lanes.py; LANES=N sets the lanes), with their phase's own budget.
-# PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked.
+# PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked; nor with
+# PALETTE_BENCH or START_BENCH, whose chrome-test runs its bench only.
 # BARS=name=ms sets a speed bar for the run (D-295, scripts/speed-bars.txt; the watched failure).
 # usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
 #   [BUDGET=N] [PARTS=a,b] [BARS=name=ms] sh scripts/installed-test.sh [BLIK]
@@ -117,8 +118,9 @@ if [ -n "$DRY" ]; then
     esac
     exit 0
 fi
-# a run of some video parts is no release's pass: it reads no mark and writes none
-if [ -n "$PARTS" ]; then
+# a run of some video parts, or of a bench, is no release's pass: it reads no mark and writes none (a
+# START_BENCH run on 2026-12-18 marked 0.6.134's chrome as passed, and the next run was skipped)
+if [ -n "$PARTS$PALETTE_BENCH$START_BENCH" ]; then
     mark=bench/scratch/installed-test-parts.ok
     rm -f "$mark" "$mark.suites"
 fi
