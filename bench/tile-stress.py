@@ -23,6 +23,7 @@ the counts above it are not tried. Numbers only; the clips are generated here.
 screen through bench_kit's queue (D-190: the kit runs it, blik writes it)."""
 import argparse
 import atexit
+import json
 import os
 import re
 import shutil
@@ -104,6 +105,38 @@ class Screen:
         if self.rig:
             self.rig.down(quiet=True)
 
+    def sway(self, *args):
+        """swaymsg on this screen's sway: (exit status, stdout)."""
+        env = self.rig.driver_env() if self.rig else dict(os.environ)
+        r = subprocess.run(["swaymsg", *args], env=env, capture_output=True, text=True, timeout=10,
+                           stdin=subprocess.DEVNULL, check=False)
+        return r.returncode, r.stdout
+
+    def node(self, pid):
+        """The window of `pid` in sway's tree, or None."""
+        rc, out = self.sway("-t", "get_tree")
+        if rc != 0:
+            return None
+        nodes = [json.loads(out)]
+        while nodes:
+            n = nodes.pop()
+            if n.get("pid") == pid:
+                return n
+            nodes += n.get("nodes", []) + n.get("floating_nodes", [])
+        return None
+
+    def fullscreen(self, pid):
+        """The window of `pid` fullscreen on its output, as T-417 asks: (width, height) once sway's tree says it is,
+        or None. On the headless rig the window fills the output anyway; on a fleet screen it may share a
+        workspace."""
+        if not wait_for(lambda: self.node(pid), START_S, 0.05):
+            return None
+        self.sway(f"[pid={pid}]", "fullscreen", "enable")
+        if not wait_for(lambda: (self.node(pid) or {}).get("fullscreen_mode") == 1, 10, 0.05):
+            return None
+        r = (self.node(pid) or {}).get("rect", {})
+        return r.get("width"), r.get("height")
+
 
 def answers(path):
     """True when a fresh connection to the tile's socket gets get_property's reply within 2 s."""
@@ -182,6 +215,9 @@ def one_count(screen, codec, path, n, secs, cfg):
     try:
         if not wait_for(lambda: answers(win), START_S):
             return {}, f"the window did not answer on its socket within {START_S:.0f} s"
+        size = screen.fullscreen(w.proc.pid)
+        if size is None:
+            return {}, "the window did not go fullscreen in sway's tree"
         t_start = time.monotonic()
         for k in range(n):
             sock = SOCKS / f"t{k}.sock"
@@ -253,7 +289,8 @@ def one_count(screen, codec, path, n, secs, cfg):
                 "hw_tiles": (sum(d not in ("no", "") for d in hw), decoders),
                 "frame_p95_ms": (p95(g), f"{len(g)} frames"), "cpu_pct": (cpu_pct(a, b), "the window's tree"),
                 "rss_mib": (b.rss_kib / 1024, ""), "start_s": (start_s, "first helper to every tile playing"),
-                "open_files": (open_files, f"the window's, of {soft} allowed (soft RLIMIT_NOFILE)")}
+                "open_files": (open_files, f"the window's, of {soft} allowed (soft RLIMIT_NOFILE)"),
+                "window_w": (size[0], f"fullscreen {size[0]}x{size[1]}"), "window_h": (size[1], "")}
         if busy is not None:
             rows["gpu_busy_pct"] = (busy, "the device's busy share")
         return rows, ""
@@ -341,7 +378,7 @@ def main():
                     break
                 for metric, (value, note) in rows.items():
                     w.row(contender="blik", version=version, condition=cond, metric=metric,
-                          unit={"cpu_pct": "pct", "rss_mib": "MiB", "hw_tiles": "count", "start_s": "s", "open_files": "count",
+                          unit={"cpu_pct": "pct", "rss_mib": "MiB", "hw_tiles": "count", "start_s": "s", "open_files": "count", "window_w": "px", "window_h": "px",
                                 "gpu_busy_pct": "pct"}.get(metric, "pct" if "pct" in metric else "ms"),
                           run=n, value="" if value is None else round(value, 2), valid="no" if value is None else "yes",
                           note=note)
