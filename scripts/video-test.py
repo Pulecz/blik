@@ -3916,7 +3916,7 @@ def blackheal_part(rig, kb):
         x, y, _, _ = window_rect(drv, b.proc.pid)
         return (int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
 
-    heal = "blik: video: frames read black on hwdec "
+    heal = "blik: video: frames read black on hardware decoding ("
     try:
         wait_for(lambda: has_focus(drv, b), 10)
         wait_for(lambda: b.lines("blik: first-paint"), 15)
@@ -3987,6 +3987,90 @@ def blackheal_part(rig, kb):
     finally:
         b.stop()
         (SCRATCH / "blackheal-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines, beside the logs
+
+
+def dark_open_clip(path, dark, secs=12):
+    """T-438: a clip that opens on `dark` seconds of black (each row read under 0.02) and is lit after it (a blue
+    field with moving noise, as lit_clip's), H.264 at 1280x720, 30 fps."""
+    cached_clip(path, ["ffmpeg", "-v", "error", "-nostdin", "-y",
+                       "-f", "lavfi", "-i", f"color=c=black:s=1280x720:r=30:d={dark}",
+                       "-f", "lavfi", "-i", f"color=c=0x3080c0:s=1280x720:r=30:d={secs - dark},noise=alls=30:allf=t+u",
+                       "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p",
+                       "-c:v", "libx264", "-preset", "veryfast", "-g", "30"])
+
+
+def darkopen_part(rig, kb):
+    """T-438 (D-391): a video that opens on black is no broken decoder. The owner's film (2.52 s of black at its
+    start, 2026-12-18) made 0.6.134's heal (D-316) switch a working VA-API core to software for its life. Now two
+    black samples on hardware start a check: software gets one sample, and black there too is the video's own
+    black, so the core goes back to its own decoder. Two clips in one viewer: 4 s of black (the check starts at
+    the first samples and ends in software's black) and, by the socket's `playlist-next` to the folder's next, 8 s
+    of black (the file's 1 s and 5 s samples start it again on the same core). Each must: start the check, end it as the
+    video's black, decode in hardware again (`hwdec-current` over the socket), show the lit part on screen, and
+    never print the keep-software line. A rig that decodes H.264 in software from the start has nothing to
+    check: a FAIL that says so."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "darkopen"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [(folder / "a-dark4.mkv", 4), (folder / "b-dark8.mkv", 8)]
+    for clip, dark in clips:
+        dark_open_clip(clip, dark)
+    sock = folder / "d.sock"
+    env = rig.env_for("blik-video-darkopen", fresh=True)
+    # h180-dark-open.sh's command line exactly (no --config: the scratch home's defaults, the folder's list), so
+    # this part is that owner script's headless replay; a home with a config file, as the owner's is: with none,
+    # blik asks the chrome mode first (main.rs `ask_chrome`)
+    own = Path(env["XDG_CONFIG_HOME"]) / "blik" / "config.toml"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text("")
+    b = Proc([str(BLIK), "--verbose", f"--input-ipc-server={sock}", str(clips[0][0])], env)
+    start, dark_line = "blik: video: frames read black on hardware decoding (", "the video's own black"
+    keep = "drew black frames where software decoding drew the picture"
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        for n, (clip, dark) in enumerate(clips):
+            if n:
+                ipc.cmd("playlist-next")
+                wait_for(lambda: (ipc.get("filename") or "") == clip.name, 8)
+            hw0 = [None]
+
+            def first_hw():
+                hw0[0] = ipc.get("hwdec-current")
+                return hw0[0] not in (None, "")
+
+            wait_for(first_hw, 8)
+            began = wait_for(lambda: len(b.lines(start)) > n, dark + 2)
+            ended = wait_for(lambda: sum(dark_line in x for x in b.out) > n, dark + 3)
+            hw = [None]
+
+            def hardware():
+                hw[0] = ipc.get("hwdec-current")
+                return hw[0] not in (None, "", "no")
+
+            back = wait_for(hardware, 5)
+            lit = [0.0]
+
+            def shown():
+                if (ipc.get("time-pos") or 0) < dark + 0.5:
+                    return False
+                x, y, w, h = window_rect(drv, b.proc.pid)
+                lit[0] = lit_share(pixels(drv, int(x + w * 0.3), int(y + h * 0.3), int(w * 0.4), int(h * 0.4)))
+                return lit[0] >= 0.9
+
+            on_screen = wait_for(shown, dark + 6)
+            check(f"darkopen {clip.name}: {dark} s of black on hardware start the check, software reads black too, "
+                  f"the core decodes in hardware again, the lit part shows, no keep-software line (T-438, D-391)",
+                  began and ended and back and on_screen and not b.lines(keep) and hw0[0] not in (None, "", "no"),
+                  {"decoder at start": hw0[0], "check started": began, "the video's black": ended,
+                   "decoder after": hw[0], "lit": lit[0], "kept software": b.lines(keep)[:1],
+                   "lines": [x[:110] for x in b.out if x.startswith("blik: video: ")][-4:]})
+    finally:
+        if ipc is not None:
+            ipc.close()
+        b.stop()
+        (SCRATCH / "darkopen-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines
 
 
 def lit_share(px):
@@ -6653,7 +6737,7 @@ def info_part(rig, kb):
                 lines = got()
                 missing = [w for w in want + [f"hwdec {hw[0]}"] if w not in lines]
                 got = lines
-                healed = b.lines("blik: video: frames read black on hwdec ")
+                healed = b.lines("blik: video: frames read black on hardware decoding (")
                 check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
                       bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
                       (missing, got, {"switched to software (D-316)": len(healed)}))
@@ -6663,7 +6747,7 @@ def info_part(rig, kb):
                 check(f"{name}: the window's frames keep their pace while it shows (95 % of gaps under 33 ms)",
                       p95 is not None and p95 < 33 and len(gaps) > 30,
                       (len(gaps), p95, gaps[-3:],
-                       {"switched to software (D-316)": len(b.lines("blik: video: frames read black on hwdec "))}))
+                       {"switched to software (D-316)": len(b.lines("blik: video: frames read black on hardware decoding ("))}))
                 mark = len(b.out)
                 tap("i")
                 hidden = wait_for(lambda: "blik: info off" in b.out[mark:], 3)
@@ -9233,6 +9317,7 @@ PART_AREAS = {
                     "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
     "blackheal": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                   "crates/blik-core/src/collage.rs"],
+    "darkopen": [_VIDEO],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
@@ -9248,7 +9333,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -9655,7 +9740,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
                 "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
-                "collageload": 5, "blackheal": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
+                "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -9855,6 +9940,7 @@ def main():
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "collageload": lambda: collageload_part(rig, kb),
                  "blackheal": lambda: blackheal_part(rig, kb),
+                 "darkopen": lambda: darkopen_part(rig, kb),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0436 | 2026-12-18 | A video that opens on black keeps its hardware decoder: the heal checks software against hardware before it keeps software, no task id in its line (T-438) | (this) | D-391 |
 | 0435 | 2026-12-18 | auditer 27 answered: a RAW preview scan bounded in work, the fuzz folder 0700, fuzz/Cargo.lock follows the main lock (T-436, T-437) | (this) | - |
 | 0434 | 2026-12-18 | The benches on bench_kit 0.3: pins, the fit line, the contender network read back (T-434, T-435) | (this) | - |
 | 0433 | 2026-12-18 | Standard 2.30.0 -> 2.34.0: handoffs removed by their sha256, rule 43, a scratchpad over 1 GB at the close | (this) | - |

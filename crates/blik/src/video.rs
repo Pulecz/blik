@@ -1317,8 +1317,8 @@ struct RenderNote {
     last_pass: Option<std::time::Instant>,
     /// T-285: lit samples in a row that read black (`black_read`), 0 after any other.
     black_row: u8,
-    /// T-285: this core switched to software decoding (once for its life).
-    healed: bool,
+    /// T-285, T-438 (D-391): where this core's black watch stands.
+    heal: Heal,
 }
 
 /// T-285 (D-316): a sample reads black when each of its three rows is lit under this share.
@@ -1329,14 +1329,89 @@ fn black_read(lit: [f32; 3]) -> bool {
     lit.iter().all(|&v| v < BLACK_LIT)
 }
 
-/// T-285 (D-316): whether a core switches to software decoding now: `black_row` black samples in a
-/// row (two, a sample and its read again or the next one), the core decodes in hardware (`hwdec`,
-/// mpv's `hwdec-current`: a name other than `no`), and it has not switched before. libmpv's VA-API
-/// decoder gives black frames in some cores (the first started after a close on radeonsi, T-265),
-/// while software decoding in the same core draws the video.
-fn heal_due(black_row: u8, hwdec: Option<&str>, healed: bool) -> bool {
+/// T-438 (D-391, amends D-316): the black watch of one core. libmpv's VA-API decoder gave black
+/// frames in some cores (the first started after a close on radeonsi, T-265) while software
+/// decoding in the same core drew the video; but a video that opens on black (a film's first
+/// seconds) reads the same. So two black samples on hardware only start a check: software gets one
+/// sample, and when that one is lit, hardware gets one more. Only hardware black on both sides of a
+/// lit software sample keeps software decoding.
+#[derive(Debug, Default, Clone, PartialEq)]
+enum Heal {
+    /// On the core's own decoder, watching for two black samples in a row on hardware.
+    #[default]
+    Watch,
+    /// Switched to software at `at` after hardware read black; its first settled sample decides.
+    /// `want` is the `hwdec` option to go back to, `name` the hardware decoder that read black.
+    Software {
+        want: String,
+        name: String,
+        at: std::time::Instant,
+    },
+    /// Back on hardware at `at` after software read lit; its first settled sample decides.
+    Hardware {
+        want: String,
+        name: String,
+        at: std::time::Instant,
+    },
+    /// The black was the video's own: no watch until the file `loads` changes.
+    Dark { loads: u64 },
+    /// Hardware read black where software drew the picture: software for the core's life.
+    Healed,
+}
+
+/// T-438: a check's leg counts a sample this long after its switch, and only on the leg's own
+/// decoder (`hwdec-current`), so a frame the old decoder drew before the switch took hold decides
+/// nothing.
+const LEG_SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// T-438: what the black watch does after a sample.
+#[derive(Debug, PartialEq)]
+enum HealStep {
+    Nothing,
+    /// Decode in software, for a check.
+    ToSoftware,
+    /// Software read lit: hardware again, for its own check.
+    ToHardware,
+    /// The black was the video's: back to (or stay on) the core's own decoder until the next file.
+    VideoDark,
+    /// Hardware read black, software lit, hardware black: software from now on.
+    KeepSoftware,
+}
+
+/// T-438 (D-391): the black watch's next step after a sample taken at `now` (`black`: it read
+/// black, `black_row` black samples in a row with it), on decoder `hwdec` (mpv's `hwdec-current`),
+/// at file `loads`. A watch starts its check on two black samples in a row while the core decodes
+/// in hardware (a name other than `no`); a check's leg decides on its first settled sample
+/// (`LEG_SETTLE`, on the leg's own decoder). After a dark verdict a new file is watched again.
+fn heal_step(
+    heal: &Heal,
+    black: bool,
+    black_row: u8,
+    hwdec: Option<&str>,
+    loads: u64,
+    now: std::time::Instant,
+) -> HealStep {
     let hardware = hwdec.is_some_and(|h| !h.is_empty() && h != "no");
-    !healed && black_row >= 2 && hardware
+    let settled = |at: &std::time::Instant| now.saturating_duration_since(*at) >= LEG_SETTLE;
+    match heal {
+        Heal::Watch => {
+            if black_row >= 2 && hardware {
+                HealStep::ToSoftware
+            } else {
+                HealStep::Nothing
+            }
+        }
+        Heal::Software { at, .. } if !settled(at) || hwdec != Some("no") => HealStep::Nothing,
+        Heal::Software { .. } if black => HealStep::VideoDark,
+        Heal::Software { .. } => HealStep::ToHardware,
+        Heal::Hardware { at, .. } if !settled(at) || !hardware => HealStep::Nothing,
+        Heal::Hardware { .. } if black => HealStep::KeepSoftware,
+        Heal::Hardware { .. } => HealStep::VideoDark,
+        Heal::Dark { loads: at } if *at != loads => {
+            heal_step(&Heal::Watch, black, black_row, hwdec, loads, now)
+        }
+        Heal::Dark { .. } | Heal::Healed => HealStep::Nothing,
+    }
 }
 
 /// T-269: a core's passes more than this far apart while it plays are a `render gap` line: vo_libmpv
@@ -2723,39 +2798,118 @@ impl Video {
         self.watch_black(lit, noted);
     }
 
-    /// T-285 (D-316): a lit sample `lit` at `size` into the black watch; on its second black sample
-    /// in a row while the core decodes in hardware, the core switches to software decoding for its
-    /// life, says so on stderr (and in its log), and its samples start again, so a log shows the
-    /// video lit after the switch.
+    /// T-285, T-438 (D-391): a lit sample `lit` at `size` into the black watch (`Heal`). Two black
+    /// samples in a row on hardware start a check in software; a dark software sample, or a lit
+    /// hardware one after a lit software one, ends it on the core's own decoder (the black was the
+    /// video's, a film opening on black); hardware black on both sides of a lit software sample keeps
+    /// software decoding for the core's life and says so on stderr. Each step restarts the samples,
+    /// so the next one comes a second later; the steps before the verdict go to the log and, with
+    /// `--verbose`, to stderr.
     fn watch_black(&mut self, lit: [f32; 3], size: (i32, i32)) {
+        let black = black_read(lit);
         let note = &mut self.render_note;
-        note.black_row = if black_read(lit) {
+        note.black_row = if black {
             note.black_row.saturating_add(1)
         } else {
             0
         };
+        let loads = self.mirror.loads.load(Ordering::Acquire);
         let hw = self.hwdec_current();
-        if !heal_due(
+        let now = std::time::Instant::now();
+        let step = heal_step(
+            &self.render_note.heal,
+            black,
             self.render_note.black_row,
             hw.as_deref(),
-            self.render_note.healed,
-        ) {
+            loads,
+            now,
+        );
+        if step == HealStep::Nothing {
+            if matches!(self.render_note.heal, Heal::Dark { loads: at } if at != loads) {
+                self.render_note.heal = Heal::Watch;
+            }
             return;
         }
+        let was = std::mem::take(&mut self.render_note.heal);
+        let (heal, line) = match (step, was) {
+            (HealStep::ToSoftware, _) => {
+                let name = hw.unwrap_or_default();
+                let Some(want) = self.get("hwdec") else {
+                    // the option to go back to is unknown: no check, and no switch for this file
+                    eprintln!(
+                        "blik: video: frames read black on hardware decoding ({name}), and the \
+                         hwdec option could not be read, so no software check runs"
+                    );
+                    self.render_note.heal = Heal::Dark { loads };
+                    return;
+                };
+                self.set_soon("hwdec", "no");
+                let line = format!(
+                    "blik: video: frames read black on hardware decoding ({name}); checking in software"
+                );
+                (
+                    Heal::Software {
+                        want,
+                        name,
+                        at: now,
+                    },
+                    line,
+                )
+            }
+            (HealStep::ToHardware, Heal::Software { want, name, .. }) => {
+                self.set_soon("hwdec", &want);
+                let line = format!(
+                    "blik: video: software decoding reads lit; checking hardware decoding ({name}) again"
+                );
+                (
+                    Heal::Hardware {
+                        want,
+                        name,
+                        at: now,
+                    },
+                    line,
+                )
+            }
+            (HealStep::VideoDark, Heal::Software { want, .. }) => {
+                self.set_soon("hwdec", &want);
+                let line = format!(
+                    "blik: video: software decoding reads black too: the video's own black, hwdec {want} again"
+                );
+                (Heal::Dark { loads }, line)
+            }
+            (HealStep::VideoDark, Heal::Hardware { name, .. }) => {
+                let line = format!(
+                    "blik: video: hardware decoding ({name}) reads lit: the black was the video's own"
+                );
+                (Heal::Dark { loads }, line)
+            }
+            (HealStep::KeepSoftware, Heal::Hardware { name, .. }) => {
+                self.set_soon("hwdec", "no");
+                let line = format!(
+                    "blik: video: hardware decoding ({name}) drew black frames where software decoding \
+                     drew the picture; this player decodes in software from now on"
+                );
+                // the verdict reaches the user, the steps before it only a log or --verbose
+                eprintln!("{line}");
+                (Heal::Healed, line)
+            }
+            (step, was) => {
+                // heal_step gives a leg's steps only from that leg: a bug, said and left as it was
+                eprintln!("blik: video: black watch step {step:?} from {was:?} (a bug)");
+                self.render_note.heal = was;
+                return;
+            }
+        };
+        if self.verbose && heal != Heal::Healed {
+            eprintln!("{line}");
+        }
         let note = &mut self.render_note;
-        note.healed = true;
+        note.heal = heal;
         note.black_row = 0;
-        note.since = Some((std::time::Instant::now(), size));
+        note.since = Some((now, size));
         note.taken = 0;
         note.again = false;
-        let logged = note.logged;
-        self.set_soon("hwdec", "no");
-        let line = format!(
-            "blik: video: frames read black on hwdec {}, this video decodes in software (T-285)",
-            hw.unwrap_or_default()
-        );
-        eprintln!("{line}");
-        if logged {
+        if note.logged {
             self.call(&["print-text", &line]);
         }
     }
@@ -4492,23 +4646,99 @@ mod tests {
         assert!(rx.try_recv().is_err(), "answered once");
     }
 
-    /// T-285 (D-316): a core switches to software decoding on its second black sample in a row, only
-    /// while it decodes in hardware, and only once; one black sample, a lit one between, software
-    /// decoding or an unknown decoder never switch it.
+    /// T-285, T-438 (D-391): the watch starts a check on its second black sample in a row, only while
+    /// the core decodes in hardware; one black sample, software decoding or an unknown decoder never
+    /// start one.
     #[test]
-    fn heal_due_on_two_black_samples_in_hardware_once() {
-        assert!(heal_due(2, Some("vaapi"), false));
-        assert!(heal_due(3, Some("vaapi-copy"), false));
-        assert!(heal_due(2, Some("nvdec"), false));
-        assert!(
-            !heal_due(1, Some("vaapi"), false),
-            "one black sample: a dark frame"
+    fn heal_check_starts_on_two_black_samples_in_hardware() {
+        let now = std::time::Instant::now();
+        let step = |row: u8, hw: Option<&str>| heal_step(&Heal::Watch, row > 0, row, hw, 1, now);
+        assert_eq!(step(2, Some("vaapi")), HealStep::ToSoftware);
+        assert_eq!(step(3, Some("vaapi-copy")), HealStep::ToSoftware);
+        assert_eq!(step(2, Some("nvdec")), HealStep::ToSoftware);
+        assert_eq!(
+            step(1, Some("vaapi")),
+            HealStep::Nothing,
+            "one black sample"
         );
-        assert!(!heal_due(0, Some("vaapi"), false));
-        assert!(!heal_due(2, Some("no"), false), "software decoding already");
-        assert!(!heal_due(2, Some(""), false));
-        assert!(!heal_due(2, None, false), "the decoder not known yet");
-        assert!(!heal_due(2, Some("vaapi"), true), "once for a core's life");
+        assert_eq!(step(0, Some("vaapi")), HealStep::Nothing);
+        assert_eq!(step(2, Some("no")), HealStep::Nothing, "software already");
+        assert_eq!(step(2, Some("")), HealStep::Nothing);
+        assert_eq!(
+            step(2, None),
+            HealStep::Nothing,
+            "the decoder not known yet"
+        );
+        assert_eq!(
+            heal_step(&Heal::Healed, true, 2, Some("vaapi"), 1, now),
+            HealStep::Nothing
+        );
+    }
+
+    /// T-438 (D-391): a film that opens on black (the owner's, 2.52 s of it, 2026-12-18) reads
+    /// black in software too, and goes back to hardware; a video that turns lit between the legs
+    /// reads lit on hardware again and does too. Only hardware black, software lit, hardware black
+    /// keeps software. A leg decides only after `LEG_SETTLE` on its own decoder.
+    #[test]
+    fn heal_check_tells_a_dark_video_from_a_black_decoder() {
+        let at = std::time::Instant::now();
+        let later = at + LEG_SETTLE;
+        let soft = Heal::Software {
+            want: "auto-safe".into(),
+            name: "vaapi".into(),
+            at,
+        };
+        let hard = Heal::Hardware {
+            want: "auto-safe".into(),
+            name: "vaapi".into(),
+            at,
+        };
+        // the software leg
+        assert_eq!(
+            heal_step(&soft, true, 1, Some("no"), 1, later),
+            HealStep::VideoDark
+        );
+        assert_eq!(
+            heal_step(&soft, false, 0, Some("no"), 1, later),
+            HealStep::ToHardware
+        );
+        assert_eq!(
+            heal_step(&soft, false, 0, Some("vaapi"), 1, later),
+            HealStep::Nothing,
+            "the switch has not taken hold"
+        );
+        assert_eq!(
+            heal_step(&soft, true, 1, Some("no"), 1, at),
+            HealStep::Nothing,
+            "not settled"
+        );
+        // the hardware leg
+        assert_eq!(
+            heal_step(&hard, true, 1, Some("vaapi"), 1, later),
+            HealStep::KeepSoftware
+        );
+        assert_eq!(
+            heal_step(&hard, false, 0, Some("vaapi"), 1, later),
+            HealStep::VideoDark
+        );
+        assert_eq!(
+            heal_step(&hard, true, 1, Some("no"), 1, later),
+            HealStep::Nothing
+        );
+        // a dark verdict holds for its file; the next file is watched again
+        let dark = Heal::Dark { loads: 1 };
+        assert_eq!(
+            heal_step(&dark, true, 5, Some("vaapi"), 1, later),
+            HealStep::Nothing
+        );
+        assert_eq!(
+            heal_step(&dark, true, 2, Some("vaapi"), 2, later),
+            HealStep::ToSoftware
+        );
+        assert_eq!(
+            heal_step(&dark, false, 0, Some("vaapi"), 2, later),
+            HealStep::Nothing
+        );
     }
 
     /// T-285: a sample reads black when each of its three rows is lit under 0.02, never when one is.

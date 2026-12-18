@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-18 - A film opening on black switched the viewer to software decoding (short)
+- What failed: the owner opened Lalka (1968); blik printed `frames read black on hwdec vaapi, this video decodes
+  in software (T-285)` and decoded it, and every later video of that window, in software.
+- Caught by: the owner, 2026-12-18 ("what is this about, why do we mention T-285?").
+- Cause: D-316's heal took two black reads on hardware as a broken decoder; the film's first 2.52 s are black
+  (ffmpeg blackdetect), and both reads fell in them. D-316 had named the risk and taken it.
+- Fix: T-438 (D-391, journal 0436): the reads start a check that compares software and hardware on the same core;
+  the line reaches stderr only on the verdict and names no task id.
+- Lesson: a heuristic that acts on a user's media is checked against the media's own variety (black openings,
+  night scenes) before it ships, and a line a user reads never carries a task id.
+
 ## 2026-11-27 - h176's curve check FAILed on the owner's run after its replay passed (short)
 - What failed: h176-hdr.sh on 0.6.132 printed `CHECK FAIL: 1. blik's video core tone-maps with hable`
   (`tone-mapping=none`) and never sent its pause, so the owner compared blik playing from 0 with mpv
