@@ -65,14 +65,14 @@ def log(msg):
     print(f"tile-stress: {msg}", flush=True)
 
 
-def clip(codec):
+def clip(codec, size="1920x1080"):
     """The codec's 1080p clip, made once per box (kept in the scratch by its arguments' name)."""
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    path = SCRATCH / f"clip-{codec}-1080p{FPS}-{CLIP_S}s.mkv"
+    path = SCRATCH / f"clip-{codec}-{size}-{FPS}fps-{CLIP_S}s.mkv"
     if not path.exists():
         part = path.with_suffix(f".{os.getpid()}.mkv")
         subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
-                        f"testsrc2=s=1920x1080:r={FPS}:d={CLIP_S},noise=alls=12:allf=t+u,format=yuv420p",
+                        f"testsrc2=s={size}:r={FPS}:d={CLIP_S},noise=alls=12:allf=t+u,format=yuv420p",
                         *CODECS[codec], str(part)], check=True, stdin=subprocess.DEVNULL)
         os.replace(part, path)
     return path
@@ -333,6 +333,8 @@ def main():
     ap.add_argument("--counts", default=",".join(map(str, COUNTS)))
     ap.add_argument("--codecs", default="h264,hevc")
     ap.add_argument("--secs", type=float, default=20.0)
+    # D-393's check past 1024 open files: small clips hold a tile's files without saturating the decoder
+    ap.add_argument("--clip-size", default="1920x1080", help="the clips' WxH (1080p by default)")
     ap.add_argument("--tag", default="")
     # rule 35: a run has a time budget; a count is not started once it is spent (T-417's first testpc run had
     # none and ran past an hour on a 25 min guess)
@@ -350,9 +352,9 @@ def main():
     cfg = SCRATCH / "tiles.toml"
     SCRATCH.mkdir(parents=True, exist_ok=True)
     cfg.write_text('[ui]\nchrome = "minimal"\n\n[video]\ntiles = 99\ntiles_bar = "off"\ntiles_layout = "grid"\n')
-    clips = {c: clip(c) for c in codecs}
+    clips = {c: clip(c, args.clip_size) for c in codecs}
     screen = Screen(args.rig, args.mode)
-    w = results.Writer(out, {"bench": "bench/tile-stress.py (T-417)", "rig": args.rig, "mode": args.mode,
+    w = results.Writer(out, {"bench": "bench/tile-stress.py (T-417)", "rig": args.rig, "mode": args.mode, "clip": f"{args.clip_size} {FPS} fps {CLIP_S} s",
                              "secs": args.secs, "rule": f"SMOOTH: no tile drops over {DROP_RULE} % of its frames"})
     t_all = time.monotonic()
     try:
