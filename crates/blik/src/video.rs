@@ -1250,6 +1250,8 @@ pub struct Video {
     drawn: bool,
     /// T-399: the event log's word for this core (`viewer`, `tile`, `cell`).
     event_kind: &'static str,
+    /// T-418: the last file's first drawn frame: this core's `loads()` then and the unix ms.
+    first_frame: Option<(u64, u128)>,
     /// T-217: draw the current frame again at the next `frame`, new or not.
     redraw: bool,
     /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
@@ -1941,6 +1943,7 @@ impl Video {
                 Role::Viewer => "viewer",
                 Role::Tile => "tile",
             },
+            first_frame: None,
             redraw: false,
             had_frame: false,
             passes: 0,
@@ -2074,6 +2077,12 @@ impl Video {
     /// read since belong to the new file.
     pub fn loads(&self) -> u64 {
         self.mirror.loads.load(Ordering::Acquire)
+    }
+
+    /// T-418: the last file's first drawn frame, as (`loads()` then, unix ms); a count above the one
+    /// read when the file was asked for means the frame is that file's or a later one's.
+    pub fn first_frame(&self) -> Option<(u64, u128)> {
+        self.first_frame
     }
 
     /// `container-fps` (from the `i` overlay's values, T-211); None while unknown.
@@ -2965,6 +2974,8 @@ impl Video {
     /// its `START_FILE`, the codec's word and the height class (numbers and blik's own words only).
     fn note_first_frame(&mut self) {
         let since = self.mirror.started.lock().ok().and_then(|mut at| at.take());
+        // T-418: the viewer's `shown` line for a video (main.rs `note_ask`) reads it
+        self.first_frame = Some((self.loads(), crate::unix_ms_now()));
         if !blik_core::events::on() {
             return;
         }

@@ -749,6 +749,47 @@ def loadlist_part(rig):
         if ipc:
             ipc.close()
         b.stop()
+    # T-418: the media library organizer's start (B-95's replay: no file, `--image-display-duration=inf`,
+    # `--keys=mpv`), its list of a picture, an animated picture, a video and a picture by `loadlist`, then
+    # `playlist-pos` 0 and `playlist-next` to each: one `blik: shown` line per item, its index and kind, the ask
+    # before the frame, both unix ms
+    anim = SCRATCH / "shown-anim.gif"
+    cached_clip(anim, ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                       "testsrc=size=320x240:rate=5:d=1"])
+    items = [(mix / "a-photo.jpg", "picture"), (anim, "animated"), (mix / "b-clip.mkv", "video"),
+             (mix / "c-photo.jpg", "picture")]
+    lst2 = SCRATCH / "shown.list"
+    lst2.write_text("".join(f"{p}\n" for p, _ in items))
+    sock2 = SCRATCH / "shown.sock"
+    sock2.unlink(missing_ok=True)
+    b3 = Proc([str(BLIK), "--verbose", "--config", str(config("shown")), f"--input-ipc-server={sock2}",
+               "--image-display-duration=inf", "--keys=mpv"], rig.env_for("blik-video-shown", fresh=True))
+    line = re.compile(r"^blik: shown index=(\d+) kind=(\w+) asked_unix_ms=(\d+) shown_unix_ms=(\d+) ms=(\d+)$")
+
+    def shown():
+        return [m.groups() for m in (line.match(x) for x in b3.out) if m]
+
+    ipc3 = None
+    try:
+        ipc3 = Ipc(sock2)
+        r = ipc3.cmd("loadlist", str(lst2), "replace")
+        ipc3.cmd("set_property", "playlist-pos", 0)
+        steps = [r.get("error") == "success" and bool(wait_for(lambda: len(shown()) >= 1, 8))]
+        for i in range(1, len(items)):
+            ipc3.cmd("playlist-next")
+            steps.append(bool(wait_for(lambda i=i: len(shown()) > i, 8)))
+        got = shown()
+        want = [(str(i), kind) for i, (_, kind) in enumerate(items)]
+        check("each item of the controller's list prints one `blik: shown` line on its first frame: its index and "
+              "kind, asked before shown, `ms` their difference (T-418)",
+              all(steps) and [g[:2] for g in got] == want
+              and all(int(g[2]) <= int(g[3]) and int(g[4]) == int(g[3]) - int(g[2]) for g in got),
+              {"steps": steps, "want": want, "got": got})
+        print("loadlist: shown ms " + " ".join(f"{g[1]}={g[4]}" for g in got), flush=True)
+    finally:
+        if ipc3:
+            ipc3.close()
+        b3.stop()
     # T-407 (D-385): started with a cwd and an old PWD (a launcher, a test harness), a relative video;
     # libmpv resolved it against PWD, where it is not, until blik corrected PWD at its start
     rel = SCRATCH / "relpwd"

@@ -822,6 +822,8 @@ struct App {
     /// T-399: the picture the event log's next `shown` line is for: its id, the start of the frame
     /// that took its key (`frame_start`), whether it was decoded then, and whether its line is written.
     ev_shown: Option<(ItemId, Instant, bool, bool)>,
+    /// T-418: the item the `--verbose` `shown` line waits for (the window's own list only).
+    shown_ask: Option<ShownAsk>,
     /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
     quit_at: Option<Instant>,
     /// T-399: the process's first `shown` line was written (it counts from main()).
@@ -1694,6 +1696,7 @@ impl App {
             first_paint_done: false,
             first_frame_done: false,
             ev_shown: None,
+            shown_ask: None,
             quit_at: None,
             ev_first_shown: false,
             max_tex,
@@ -2942,6 +2945,59 @@ impl App {
     /// ms from the start of the frame that took its key, its format's word, its megapixels, and
     /// whether the read-ahead had it decoded in that frame (`ahead=1`). `first=1` on the first picture
     /// of the process, whose ms count from main().
+    /// T-418: a new current item starts its `shown` line's wait at this frame's start. Called before
+    /// the video's load and before the picture's upload, so a move by a socket command (taken before
+    /// the frame) and one by a key (taken in it) both count from the frame they landed in.
+    fn note_ask(&mut self) {
+        if !self.verbose || self.host != Host::Window {
+            return;
+        }
+        let Some(it) = self.playlist.current() else {
+            return;
+        };
+        if self.shown_ask.is_some_and(|a| a.id == it.id) {
+            return;
+        }
+        let video = it.source.path().is_some_and(blik_core::scan::is_video);
+        self.shown_ask = Some(ShownAsk {
+            id: it.id,
+            index: self.playlist.cursor(),
+            asked_ms: unix_ms_now().saturating_sub(self.frame_start.elapsed().as_millis()),
+            video,
+            loads: None,
+            done: false,
+        });
+    }
+
+    /// T-418: the asked picture `id` was uploaded this frame.
+    fn note_shown_picture(&mut self, id: ItemId, animated: bool) {
+        let Some(a) = self
+            .shown_ask
+            .as_mut()
+            .filter(|a| a.id == id && !a.done && !a.video)
+        else {
+            return;
+        };
+        a.done = true;
+        let kind = if animated { "animated" } else { "picture" };
+        println!("{}", shown_line(a.index, kind, a.asked_ms, unix_ms_now()));
+    }
+
+    /// T-418: the viewer core drew the asked video's first frame (a load counted after the ask's).
+    #[cfg(feature = "video")]
+    fn note_shown_video(&mut self) {
+        let first = self.video.as_ref().and_then(video::Video::first_frame);
+        let Some(a) = self.shown_ask.as_mut().filter(|a| a.video && !a.done) else {
+            return;
+        };
+        if let (Some(before), Some((loads, ms))) = (a.loads, first) {
+            if loads > before {
+                a.done = true;
+                println!("{}", shown_line(a.index, "video", a.asked_ms, ms));
+            }
+        }
+    }
+
     fn note_shown(&mut self, id: ItemId, src: &Source, dims: Option<(u32, u32)>) {
         let Some(ev) = self.ev_shown.as_mut().filter(|e| e.0 == id && !e.3) else {
             return;
@@ -3366,6 +3422,16 @@ impl App {
         let Some(v) = self.video.as_mut() else {
             return;
         };
+        // T-418: the count before this file's load, so its `shown` line takes only its own first frame
+        if fresh {
+            if let Some(a) = self
+                .shown_ask
+                .as_mut()
+                .filter(|a| a.video && !a.done && a.loads.is_none())
+            {
+                a.loads = Some(v.loads());
+            }
+        }
         if v.load(&path, prev.as_deref(), next.as_deref()) {
             if self.slideshow {
                 v.set_soon("pause", if self.paused { "yes" } else { "no" });
@@ -7053,11 +7119,13 @@ impl App {
         let window = self.host == Host::Window;
         self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
+        self.note_ask();
         // A video's frame, drawn into its texture before anything else paints (T-116); then the tiles'
         // cores, each drawing into its own texture (T-161), and the view tiles' videos (T-208).
         #[cfg(feature = "video")]
         if let Some(frame) = frame {
             self.video_frame(&ctx, frame);
+            self.note_shown_video();
             self.tiles_frame(&ctx, frame);
         }
         #[cfg(not(feature = "video"))]
@@ -7980,6 +8048,7 @@ impl App {
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
         // T-399: a new current picture starts its `shown` line's clock at this frame's start
+        self.note_ask();
         if cur_id.is_some() && self.ev_shown.map(|e| e.0) != cur_id {
             self.ev_shown = cur_id.map(|id| (id, self.frame_start, have_tex, false));
         }
@@ -8072,6 +8141,7 @@ impl App {
                 self.note_first_paint(Some((decode_ms, read_ms, scale_ms, upload_ms)));
                 if new_image {
                     self.note_shown(id, src, ready.as_ref().map(|r| r.full_dims));
+                    self.note_shown_picture(id, frames.is_animated());
                 }
                 if new_image {
                     if let Some(book) = src.path().filter(|_| src.is_book()) {
@@ -11668,6 +11738,31 @@ fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
     }
 }
 
+/// T-418 (the media library organizer's timing ask): an item of the window's list asked for, until
+/// its first frame is drawn; `--verbose` then prints its `shown` line.
+#[derive(Clone, Copy, Debug)]
+struct ShownAsk {
+    id: ItemId,
+    index: usize,
+    /// Unix ms of the start of the frame the cursor moved in (a socket command or a key).
+    asked_ms: u128,
+    video: bool,
+    /// A video: the viewer core's `loads()` read right before its load.
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    loads: Option<u64>,
+    done: bool,
+}
+
+/// T-418: the `--verbose` line of an item's first drawn frame: its index in the list, its kind
+/// (`picture`, `animated`, `video`), when it was asked for and when its frame was drawn, both unix
+/// ms; that frame is presented one refresh later, as with `first-paint`.
+fn shown_line(index: usize, kind: &str, asked_ms: u128, shown_ms: u128) -> String {
+    format!(
+        "blik: shown index={index} kind={kind} asked_unix_ms={asked_ms} shown_unix_ms={shown_ms} ms={}",
+        shown_ms.saturating_sub(asked_ms)
+    )
+}
+
 /// Milliseconds since the Unix epoch, for the `--verbose` lines a bench lines up across processes.
 fn unix_ms_now() -> u128 {
     std::time::SystemTime::now()
@@ -11687,6 +11782,17 @@ fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
 
 #[cfg(test)]
 mod tests {
+
+    /// T-418: the `shown` line names the index, the kind and both unix ms, and its `ms` never wraps.
+    #[test]
+    fn shown_line_names_index_kind_and_both_clocks() {
+        assert_eq!(
+            super::shown_line(3, "video", 1_000, 1_042),
+            "blik: shown index=3 kind=video asked_unix_ms=1000 shown_unix_ms=1042 ms=42"
+        );
+        // a frame stamped before its ask (the wall clock stepped back) reads 0
+        assert!(super::shown_line(0, "picture", 50, 40).ends_with(" ms=0"));
+    }
 
     /// T-392 (D-379): blik's text font draws a media library organizer's rating stars, U+2605 / U+2606, and the marks
     /// egui's emoji fonts carry (U+2714); egui 0.37 left them out of `default_fonts`.
