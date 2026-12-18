@@ -228,8 +228,9 @@ def one_count(screen, codec, path, n, secs, cfg):
                                  str(path)], env))
             h = helpers[-1]
             # a helper the window refused exits at once (D-393's line): no 30 s wait for its socket
+            # the first answer counts: asking again at once timed out on a window busy for seconds a frame
             if not wait_for(lambda s=sock, h=h: answers(s) or h.proc.poll() is not None, START_S) \
-                    or not answers(sock):
+                    or h.proc.poll() is not None:
                 return {}, f"tile {k + 1} of {n}: its socket did not answer" + why_stuck(w, k, h)
             t = Ipc(sock, timeout=5)
             tiles.append(t)
