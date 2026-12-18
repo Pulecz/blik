@@ -1,0 +1,8 @@
+# bench: bench/tile-stress.py (T-417)
+# rig: headless
+# mode: 1920x1080
+# clip: 320x180 30 fps 30 s
+# secs: 5.0
+# rule: SMOOTH: no tile drops over 1.0 % of its frames
+contender,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.135 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),h264-1920x1080,drop_pct_max,pct,64,,no,the window stopped answering on its socket with 64 tiles

@@ -46,6 +46,16 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-18 - The owner asked to pause the package build and it was killed (short)
+- What failed: the owner, gaming, asked "pause compiling on this pc"; the session sent SIGSTOP to the build's
+  whole tree, its `timeout` wrapper included; the background shell saw its child stopped (rc 147) and
+  exited, and makepkg died on "TERM signal caught". The 0.6.136 build was lost and rebuilt from scratch.
+- Caught by: the session, at the task's exit; reported to the owner the same turn.
+- Cause: a stopped direct child of a non-interactive shell ends that shell's wait; stopping below it holds.
+- Fix: none in code; the build reran after "game over" (2026-12-19).
+- Lesson: pause a build by stopping only the processes below the background shell's direct child (or a
+  `setsid` group recorded at the start), never the shell's own child.
+
 ## 2026-12-18 - A film opening on black switched the viewer to software decoding (short)
 - What failed: the owner opened Lalka (1968); blik printed `frames read black on hwdec vaapi, this video decodes
   in software (T-285)` and decoded it, and every later video of that window, in software.
