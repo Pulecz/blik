@@ -42,8 +42,9 @@ D-389 promised 99 tiles; 99 need about 1605 files. The fix:
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** no library in blik's process waits with `select` on a descriptor it opened. **Would break
-  if:** one does, past 1024 open files (past about 62 tiles): memory past the set is written. UNVERIFIED
-  until a T-417 run crosses 1024 files.
+  if:** one does, past 1024 open files (past about 62 tiles): memory past the set is written. Checked once:
+  64 tiles of a 320x180 clip all started and played on testpc (about 1045 files at 16 a tile, B-96), no crash;
+  the count at 64 was not read, the window missing the bench's 2 s check (fixed, 2582853).
 - **Assumed:** 16 files a tile holds for H.264 and HEVC on VA-API. **Would break if:** another hwdec or a
   network stream opens more; `files_room` reads the live count, so only the two-tile margin rests on it.
 
