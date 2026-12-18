@@ -30,6 +30,18 @@ log file, view), so the loop and the start offset go over each tile's socket onc
 Smoke on desktop's headless rig: 4 H.264 tiles SMOOTH, every tile on vaapi, 0.6 s from the first helper to
 all playing, the window's tree at 8 % of a core.
 
+## The first ladder's two faults (later the same day)
+testpc's first ladder (2 h 4 min, against a guess of 25-30 min made without timing one large count; the
+script now stops at `--budget-min`) showed two faults of the bench, beside blik's open files wall (journal
+0444):
+- **Counters that start over.** mpv starts `frame-drop-count` and `vo-delayed-frame-count` over when a
+  looping tile's file starts again, so a read before and after the window gave negative drops (a mean of
+  -14.07 % at 25 HEVC tiles on 3440x1440) and could read 0 for a tile that dropped and then looped. The
+  bench now observes both counters and adds each rise, a value below the last one counting in full
+  (`counted`, with a selftest). Polling instead was ruled out: two round trips a tile, each a window frame.
+- **Dropped plus late can pass 100 %.** A frame mpv shows late and then drops counts in both. The rule
+  stands on the sum, and `late_pct_max` gives the late frames alone.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A ladder that stops:** the counts run upwards, and the first one that cannot start stops the codec's
   run; a count that starts but drops frames is still measured, since the organizer asked what is possible,

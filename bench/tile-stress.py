@@ -131,6 +131,27 @@ def p95(xs):
     return sorted(xs)[min(len(xs) - 1, int(0.95 * len(xs)))] if xs else None
 
 
+COUNTERS = ("frame-drop-count", "vo-delayed-frame-count")
+
+
+def counted(timed, name, a, b):
+    """How much the counter `name` rose between monotonic times a and b, from a tile's property-change events
+    (`Ipc.timed`): a value below the one before is a counter that restarted at 0 (mpv's drop counts start over
+    when a looping tile's file starts again; T-417's first ladder read negative drops from two plain reads), so
+    it counts in full. None when the tile never reported the counter."""
+    seen = [(t, m.get("data")) for t, m in timed
+            if m.get("event") == "property-change" and m.get("name") == name and m.get("data") is not None]
+    if not seen:
+        return None
+    prev = next((v for t, v in reversed(seen) if t < a), 0)
+    total = 0
+    for t, v in seen:
+        if a <= t <= b:
+            total += v - prev if v >= prev else v
+            prev = v
+    return total
+
+
 def fds(pid):
     """(open files, the soft limit on them) of a process, or (None, None) once it is gone."""
     try:
@@ -167,8 +188,11 @@ def one_count(screen, codec, path, n, secs, cfg):
             offset = (k * 2.9) % (CLIP_S - 2)
             helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", str(cfg), f"--input-ipc-server={sock}",
                                  str(path)], env))
-            if not wait_for(lambda s=sock: answers(s), START_S):
-                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s" + why_stuck(w, k, helpers[-1])
+            h = helpers[-1]
+            # a helper the window refused exits at once (D-393's line): no 30 s wait for its socket
+            if not wait_for(lambda s=sock, h=h: answers(s) or h.proc.poll() is not None, START_S) \
+                    or not answers(sock):
+                return {}, f"tile {k + 1} of {n}: its socket did not answer" + why_stuck(w, k, h)
             t = Ipc(sock, timeout=5)
             tiles.append(t)
             # a tile takes no mpv flags from its helper (ipc.rs `TileFlags`): its loop and its own place in
@@ -177,6 +201,8 @@ def one_count(screen, codec, path, n, secs, cfg):
                 return {}, f"tile {k + 1} of {n}: no duration within {START_S:.0f} s" + why_stuck(w, k)
             t.cmd("set_property", "loop-file", "inf")
             t.cmd("seek", round(offset, 1), "absolute")
+            for i, name in enumerate(COUNTERS, start=1):
+                t.cmd("observe_property", i, name)
         for k, t in enumerate(tiles):
             if not wait_for(lambda t=t: (t.get("time-pos") or -1) >= 0 and t.get("pause") is False, START_S):
                 return {}, f"tile {k + 1} of {n} did not play within {START_S:.0f} s"
@@ -193,28 +219,37 @@ def one_count(screen, codec, path, n, secs, cfg):
         except Exception as e:  # noqa: BLE001 - a box without a readable GPU keeps the other numbers
             log(f"no GPU load on this box: {e}")
             gpu = None
-        before = [(t.get("frame-drop-count") or 0) + (t.get("vo-delayed-frame-count") or 0) for t in tiles]
-        a, t0 = tree.sample(), int(time.time() * 1000)
+        a, t0, m0 = tree.sample(), int(time.time() * 1000), time.monotonic()
         end = time.monotonic() + secs
         while time.monotonic() < end:
             if w.proc.poll() is not None:
                 return {}, f"the window exited with {w.proc.returncode} while {n} tiles played"
             time.sleep(0.5)
-        b, t1 = tree.sample(), int(time.time() * 1000)
+        b, t1, m1 = tree.sample(), int(time.time() * 1000), time.monotonic()
         open_files, soft = fds(w.proc.pid)
         if not answers(win):
             return {}, f"the window stopped answering on its socket with {n} tiles"
-        after = [(t.get("frame-drop-count") or 0) + (t.get("vo-delayed-frame-count") or 0) for t in tiles]
+        per = []
+        for t in tiles:
+            with t.lock:
+                timed = list(t.timed)
+            per.append([counted(timed, name, m0, m1) for name in COUNTERS])
+        if any(c is None for p in per for c in p):
+            return {}, f"{sum(c is None for p in per for c in p)} drop counters never reported over {n} tiles"
         hw = [t.get("hwdec-current") or "no" for t in tiles]
         busy = None
         if gpu is not None:
             busy = gpu.window(g0, gpu.mark()).get("gpu_busy_mean")
             gpu.stop()
-        frames = FPS * (t1 - t0) / 1000
-        drops = [100.0 * (y - x) / frames for x, y in zip(before, after)]
+        frames = FPS * (m1 - m0)
+        # dropped and late frames, each a share of the frames due: one frame can count in both (a late frame mpv
+        # then drops), so the sum may pass 100 % on a tile that shows almost nothing
+        drops = [100.0 * (d + late) / frames for d, late in per]
+        late_max = max(100.0 * late / frames for _, late in per)
         g = gaps(w.out, t0, t1)
         decoders = ", ".join(f"{d} {hw.count(d)}" for d in sorted(set(hw)))
-        rows = {"drop_pct_max": (max(drops), f"{n} tiles"), "drop_pct_mean": (statistics.mean(drops), ""),
+        rows = {"drop_pct_max": (max(drops), f"{n} tiles; dropped + late"), "drop_pct_mean": (statistics.mean(drops), ""),
+                "late_pct_max": (late_max, "vo-delayed-frame-count alone"),
                 "hw_tiles": (sum(d not in ("no", "") for d in hw), decoders),
                 "frame_p95_ms": (p95(g), f"{len(g)} frames"), "cpu_pct": (cpu_pct(a, b), "the window's tree"),
                 "rss_mib": (b.rss_kib / 1024, ""), "start_s": (start_s, "first helper to every tile playing"),
@@ -239,6 +274,15 @@ def selftest():
     assert gaps(lines, 150, 300) == [33.4, 50.0], gaps(lines, 150, 300)
     assert p95([float(x) for x in range(1, 21)]) == 20.0
     assert p95([]) is None
+    # a counter at 3 before the window, rising to 5, restarting (loop) and rising to 2: 2 + 2 counted
+    ev = [(0.5, {"event": "property-change", "name": "frame-drop-count", "data": 3}),
+          (1.5, {"event": "property-change", "name": "frame-drop-count", "data": 5}),
+          (2.0, {"event": "property-change", "name": "frame-drop-count", "data": 0}),
+          (2.5, {"event": "property-change", "name": "frame-drop-count", "data": 2}),
+          (9.0, {"event": "property-change", "name": "frame-drop-count", "data": 7})]
+    assert counted(ev, "frame-drop-count", 1.0, 3.0) == 4, counted(ev, "frame-drop-count", 1.0, 3.0)
+    assert counted(ev, "vo-delayed-frame-count", 1.0, 3.0) is None
+    assert counted(ev[:1], "frame-drop-count", 1.0, 3.0) == 0
     print("tile-stress selftest: ok")
 
 
