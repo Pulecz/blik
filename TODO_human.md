@@ -24,14 +24,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-175** (2026-11-26, T-382) Pick the GUI polish tips. a Rust GUI study read 19 more viewers and players
-  (Loupe, oculante, LightPhotos, uosc, ModernZ, Clapper and others); with batch 1's six that is 51 tips. Each
-  has its size, its case against and my pick: 18 take (a row each now, S mostly), 9 later, 12 skip, 12 that
-  blik or uosc inside blik does already.
-  1. Read the page in your browser: `~/tmp/blik_test/t382-pick.html` (nothing loads from the network).
-  2. Answer "T-382 as picked" to accept all of it, or name the ids you argue, for example "B1-4 with the
-     fade, loupe#3 take".
-  Report back: that answer. Each taken tip then becomes a row with its done-when.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
