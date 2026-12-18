@@ -106,9 +106,15 @@ fmt:
 fmt-check:
     cargo fmt --all -- --check
 
-# cargo-deny: licences, RustSec advisories (fetched by cargo-deny), sources (deny.toml, T-293, D-319)
+# cargo-deny: licences, RustSec advisories (fetched by cargo-deny), sources (deny.toml, T-293, D-319);
+# then fuzz/Cargo.lock at the main lock's versions (scripts/lock-follow.py, T-437)
 deny:
     cargo deny check
+    python -I scripts/lock-follow.py
+
+# the fuzz harness's own tests (its library, not the targets; T-437)
+fuzz-test: _target-cap
+    cd fuzz && cargo test --lib --locked
 
 # T-295: every fuzz target SECONDS long (900 = the owner's 15 minutes), JOBS at once; a crash lands in
 # fuzz/artifacts/TARGET (scripts/fuzz-run.py, D-319: cargo-fuzz with RUSTC_BOOTSTRAP=1)

@@ -79,12 +79,38 @@ pub fn as_book(data: &[u8]) -> Option<std::path::PathBuf> {
 /// T-424: a folder made fresh under `base` (`create_dir` refuses a name that exists, a planted
 /// link included), so only this process writes into it; the name holds the pid, the clock and a
 /// try count, and a taken one is tried again. Left behind with its one file, as the run's folder is.
+/// Made 0700 whatever the umask (auditer 4bda70af187f2eb2): under a umask of 000 or 002 another
+/// local user could put a link at the file's predictable name between this and the first write.
 pub fn own_dir(base: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     (0..100).find_map(|n| {
         let dir = base.join(format!("blik-fuzz-{}-{nanos}-{n}", std::process::id()));
-        std::fs::create_dir(&dir).ok().map(|()| dir)
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .ok()
+            .map(|()| dir)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    /// The folder is the user's alone, whatever the umask: DirBuilder's mode is masked by the
+    /// umask, which can only take bits away from 0700.
+    #[test]
+    fn own_dir_is_made_fresh_and_private() {
+        let base = std::env::temp_dir().join(format!("blik-fuzz-test-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let a = super::own_dir(&base).unwrap();
+        let b = super::own_dir(&base).unwrap();
+        assert_ne!(a, b, "a second call takes a new name");
+        let mode = std::fs::metadata(&a).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

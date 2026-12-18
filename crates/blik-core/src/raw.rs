@@ -89,7 +89,34 @@ fn u32_at(b: &[u8], o: usize, le: bool) -> Option<u32> {
 
 /// A baseline or progressive JPEG starting at `off`: its stored width, height and end (one past
 /// its EOI). `None` for a lossless or hierarchical JPEG (a RAW's sensor data) or a broken one.
+#[cfg(test)]
 fn jpeg_at(b: &[u8], off: usize) -> Option<(u32, u32, usize)> {
+    let mut budget = usize::MAX;
+    jpeg_walk(b, off, &mut budget)
+}
+
+/// The bytes all JPEG walks of one `find_preview` may pass over together: four times the file and
+/// 1 MiB. A real RAW walks its previews once and fails its few false starts within a few bytes,
+/// well under one file's length; a crafted file of false starts whose marker chains each run to its
+/// end (auditer 88ca0337633e6902: `FF D8 FF E0 FF FE 00 00` repeated, n/8 starts walking n bytes
+/// each, minutes for a 200 MB body) stops after about four of them.
+fn walk_budget(len: usize) -> usize {
+    len.saturating_mul(4).saturating_add(1 << 20)
+}
+
+/// `jpeg_at` charged to `budget`: the bytes it passes over from `off` are taken from it, and the
+/// walk ends (`None`) where the budget does. One `find_preview` shares one budget.
+fn jpeg_walk(b: &[u8], off: usize, budget: &mut usize) -> Option<(u32, u32, usize)> {
+    let stop = off.saturating_add(*budget).min(b.len());
+    let mut reach = off;
+    let found = jpeg_in(b.get(..stop)?, off, &mut reach);
+    *budget -= reach.clamp(off, stop) - off;
+    found
+}
+
+/// The walk of `jpeg_at` inside `b`; `reach` is set to the furthest byte it read, so the caller
+/// charges what a failed walk cost as well as a found one.
+fn jpeg_in(b: &[u8], off: usize, reach: &mut usize) -> Option<(u32, u32, usize)> {
     if b.get(off..off.checked_add(3)?)? != [0xFF, 0xD8, 0xFF] {
         return None;
     }
@@ -97,9 +124,10 @@ fn jpeg_at(b: &[u8], off: usize) -> Option<(u32, u32, usize)> {
     let mut size = None;
     loop {
         // fill bytes before a marker
-        while *b.get(i)? == 0xFF && *b.get(i + 1)? == 0xFF {
+        while b.get(i) == Some(&0xFF) && b.get(i + 1) == Some(&0xFF) {
             i += 1;
         }
+        *reach = i;
         if *b.get(i)? != 0xFF {
             return None;
         }
@@ -129,7 +157,13 @@ fn jpeg_at(b: &[u8], off: usize) -> Option<(u32, u32, usize)> {
         if marker == 0xDA {
             // the entropy-coded data runs to the next marker that is no stuffed 00 or restart
             loop {
-                let j = i + b.get(i..)?.iter().position(|&x| x == 0xFF)?;
+                *reach = i;
+                let Some(p) = b.get(i..)?.iter().position(|&x| x == 0xFF) else {
+                    *reach = b.len(); // the search read to the end
+                    return None;
+                };
+                let j = i + p;
+                *reach = j;
                 let next = *b.get(j + 1)?;
                 if next == 0x00 || next == 0xFF || (0xD0..=0xD7).contains(&next) {
                     i = j + 1;
@@ -262,35 +296,39 @@ pub fn find_preview(b: &[u8]) -> Option<Preview> {
         walk_tiff(b, 0, &mut walked);
     }
     let mut best: Option<Preview> = None;
-    let take = |best: &mut Option<Preview>, off: usize| {
-        if let Some((width, height, end)) = jpeg_at(b, off) {
-            let bigger = best.as_ref().is_none_or(|p| {
-                u64::from(width) * u64::from(height) > u64::from(p.width) * u64::from(p.height)
+    let mut budget = walk_budget(b.len());
+    // The JPEG at `off` kept when it is the largest yet; its end, or `None` for no JPEG there.
+    let take = |best: &mut Option<Preview>, off: usize, budget: &mut usize| {
+        let (width, height, end) = jpeg_walk(b, off, budget)?;
+        let bigger = best.as_ref().is_none_or(|p| {
+            u64::from(width) * u64::from(height) > u64::from(p.width) * u64::from(p.height)
+        });
+        if bigger {
+            *best = Some(Preview {
+                start: off,
+                end,
+                width,
+                height,
+                orientation: 1,
             });
-            if bigger {
-                *best = Some(Preview {
-                    start: off,
-                    end,
-                    width,
-                    height,
-                    orientation: 1,
-                });
-            }
         }
+        Some(end)
     };
     for &off in &walked.jpegs {
-        take(&mut best, off);
+        take(&mut best, off, &mut budget);
     }
     if best.as_ref().is_none_or(|p| p.width.max(p.height) < BIG) {
         let mut i = 0;
-        while let Some(p) = b
-            .get(i..)
-            .and_then(|s| s.windows(3).position(|w| w == [0xFF, 0xD8, 0xFF]))
-        {
+        while budget > 0 {
+            let Some(p) = b
+                .get(i..)
+                .and_then(|s| s.windows(3).position(|w| w == [0xFF, 0xD8, 0xFF]))
+            else {
+                break;
+            };
             let off = i + p;
-            take(&mut best, off);
             // past a JPEG found, so its own thumbnail inside is not counted again
-            i = jpeg_at(b, off).map_or(off + 3, |(_, _, end)| end);
+            i = take(&mut best, off, &mut budget).unwrap_or(off + 3);
         }
     }
     let mut preview = best?;
@@ -421,6 +459,29 @@ mod tests {
         lossless[sof + 1] = 0xC3;
         assert_eq!(jpeg_at(&lossless, 0), None);
         assert_eq!(jpeg_at(b"\xFF\xD8\xFF\xE0", 0), None, "truncated");
+    }
+
+    /// auditer 88ca0337633e6902: in a file of this 8-byte unit every start's marker chain runs to
+    /// the file's end (65538 bytes a segment, 2 more than a multiple of 8). The walks share one
+    /// budget, so the scan stops after a few of them, not one per start.
+    #[test]
+    fn a_file_of_false_starts_is_walked_a_few_times_not_once_per_start() {
+        let unit = [0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFE, 0x00, 0x00];
+        let b: Vec<u8> = unit.iter().copied().cycle().take(32 << 20).collect();
+        let mut budget = usize::MAX;
+        assert_eq!(jpeg_walk(&b, 0, &mut budget), None);
+        assert!(
+            usize::MAX - budget > b.len() / 2,
+            "a failed walk is charged what it read"
+        );
+        let mut small = 1000;
+        assert_eq!(jpeg_walk(&b, 0, &mut small), None);
+        assert_eq!(small, 0, "the walk ends where its budget does");
+        let t = std::time::Instant::now();
+        assert!(find_preview(&b).is_none());
+        // unbounded, the scan walked 4 M starts of 512 segments each, twice (minutes in a debug build)
+        let took = t.elapsed();
+        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
     }
 
     #[test]
