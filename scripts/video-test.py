@@ -4370,6 +4370,9 @@ def collagevideo_part(rig, kb, ptr):
         plays_ok = full and mute is False and Path(shown).name.startswith("v")
         detail = (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
                   f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret), vlines[-12:])
+        # T-283: a loop under CV_HWDEC shows the hwdec its cores took on every run, PASS or FAIL
+        if os.environ.get("CV_HWDEC"):
+            print(f"collagevideo: CV_HWDEC={os.environ['CV_HWDEC']}: the viewer's hwdec-current {pos[2]}", flush=True)
         # D-315: T-279's exact signature is KNOWN, not FAIL: everything else right (the cells' cores ended, the
         # clip plays unmuted, its time-pos moves, hwdec vaapi, the window painted in the last 500 ms) and
         # libmpv's own render of blik's framebuffer black at its 1 s sample (vaapi's GL interop on radeonsi, the
