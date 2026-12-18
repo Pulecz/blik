@@ -324,6 +324,7 @@ def selftest():
 
 
 def main():
+    global START_S  # noqa: PLW0603 - the waits read it; one value per run
     if sys.argv[1:] == ["--selftest"]:
         selftest()
         return
@@ -335,11 +336,14 @@ def main():
     ap.add_argument("--secs", type=float, default=20.0)
     # D-393's check past 1024 open files: small clips hold a tile's files without saturating the decoder
     ap.add_argument("--clip-size", default="1920x1080", help="the clips' WxH (1080p by default)")
+    # past about 56 tiles a tile's socket took over 30 s to answer even with 320x180 clips (testpc 2026-12-18)
+    ap.add_argument("--start-s", type=float, default=START_S, help="seconds one tile may take to start")
     ap.add_argument("--tag", default="")
     # rule 35: a run has a time budget; a count is not started once it is spent (T-417's first testpc run had
     # none and ran past an hour on a 25 min guess)
     ap.add_argument("--budget-min", type=float, default=20.0, help="stop starting counts after this many minutes")
     args = ap.parse_args()
+    START_S = args.start_s
     counts = [int(c) for c in args.counts.split(",")]
     codecs = args.codecs.split(",")
     if not BLIK.exists():
