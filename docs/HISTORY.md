@@ -526,3 +526,8 @@ the fuzz folder private (T-436, T-437, journal 0435), a video opening on black k
 decoder (T-438, D-391, journal 0436), wasmtime 48.0.12 for three advisories (T-440, journal 0437),
 blik's start to map measured at 52 ms, the organizer's 360 its setup (T-439, D-392, B-95, journal
 0438) = 0.6.135 TAGGED (H-180: Lalka's 2.52 s black opening read as its own, vaapi kept).
+H-175 picked into 23 GUI polish rows (T-441 .. T-463, journal 0439), the upstream recheck (T-464), the key
+reach in bench.py (T-435, journal 0440), one `blik: shown` line per item of a controller's list (T-418,
+journal 0441), the tile stress test: 25 H.264 or 16 HEVC tiles smooth on testpc, and the 59th tile no
+longer takes the window down at 1024 open files (T-417, D-393, B-96, journals 0442, 0444), T-283
+closed with its quit order read (journal 0445) = 0.6.136 (committed 2026-12-18).
