@@ -141,11 +141,15 @@ def fds(pid):
         return None, None
 
 
-def why_stuck(w, tiles_open):
-    """What the window says at a tile that does not come: its open files against the limit, its last error lines."""
+def why_stuck(w, tiles_open, helper=None):
+    """What the window says at a tile that does not come: its open files against the limit, its last error lines,
+    and the helper's last line (a refusal, D-393)."""
     n, soft = fds(w.proc.pid)
     errs = [x for x in w.out if re.search(r"(?i)error|fail|too many|cannot|refused", x)][-3:]
-    return f"; the window: {n} open files of {soft} allowed with {tiles_open} tiles" +         (f"; its last error lines: {' | '.join(errs)}" if errs else "; no error line")
+    said = helper.out[-1] if helper is not None and helper.out else ""
+    out = f"; the window: {n} open files of {soft} allowed with {tiles_open} tiles"
+    out += f"; its last error lines: {' | '.join(errs)}" if errs else "; no error line"
+    return out + (f"; the helper: {said}" if said else "")
 
 
 def one_count(screen, codec, path, n, secs, cfg):
@@ -164,7 +168,7 @@ def one_count(screen, codec, path, n, secs, cfg):
             helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", str(cfg), f"--input-ipc-server={sock}",
                                  str(path)], env))
             if not wait_for(lambda s=sock: answers(s), START_S):
-                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s" + why_stuck(w, k)
+                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s" + why_stuck(w, k, helpers[-1])
             t = Ipc(sock, timeout=5)
             tiles.append(t)
             # a tile takes no mpv flags from its helper (ipc.rs `TileFlags`): its loop and its own place in

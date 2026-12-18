@@ -2676,6 +2676,10 @@ mod socket {
                 return Err("blik-tile-open: the window is closing".to_string());
             }
             blik_core::tiles::room(t.tiles.len())?;
+            // T-417 (D-393): the tile past the open files limit took the whole window down
+            if let Some((in_use, limit)) = crate::open_files() {
+                blik_core::tiles::files_room(in_use, limit)?;
+            }
             let n = t.next_n;
             let total = files.len();
             let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();

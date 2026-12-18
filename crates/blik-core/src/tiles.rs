@@ -6,8 +6,27 @@
 /// runs 1 to 99 (its handoff of 2026-12-09; 12 on the owner's 3440x1440), so its 10th and later
 /// `--tile-into` helpers join the window, where a cap of 9 opened a second window. No resource sets
 /// it: each tile is its own core, socket and texture, and how many stay smooth is a measure
-/// (T-417), never a refusal. The clip screens keep 9 (`clip_screens::MOST`).
+/// (T-417), never a refusal. The clip screens keep 9 (`clip_screens::MOST`). One resource does
+/// bound it: the process's open files (`files_room`, D-393).
 pub const MOST: usize = 99;
+
+/// The files one video tile's libmpv core holds open, about (T-417, D-393: testpc 2026-12-18, the
+/// tiles window at 85, 165 and 277 open files with 4, 9 and 16 H.264 tiles on VA-API: 16 a tile, 21
+/// for the window besides).
+pub const FILES_PER_TILE: u64 = 16;
+
+/// Whether a process with `in_use` open files of `limit` (its soft RLIMIT_NOFILE) takes one more
+/// tile, two tiles' worth kept free for what a tile opens on its way in (T-417, D-393). The tile
+/// past the limit took the whole tiles window down (`XIO: fatal IO error 24 (Too many open
+/// files)`), every tile with it; refused here, the helper prints the line and the window plays on.
+pub fn files_room(in_use: u64, limit: u64) -> Result<(), String> {
+    if in_use.saturating_add(2 * FILES_PER_TILE) > limit {
+        return Err(format!(
+            "blik-tile-open: no room for another tile: {in_use} of {limit} open files in use, a tile takes about {FILES_PER_TILE}"
+        ));
+    }
+    Ok(())
+}
 
 /// `[video] tiles` when the config does not say.
 pub const DEFAULT_TILES: usize = 6;
@@ -216,6 +235,18 @@ mod tests {
             room(99),
             Err("blik-tile-open: 99 tiles at most".to_string())
         );
+    }
+
+    #[test]
+    fn a_tile_is_refused_two_tiles_short_of_the_open_files_limit() {
+        // T-417 (D-393): at 1024 the 59th tile took the window down on testpc; now it is refused
+        assert_eq!(files_room(85, 1024), Ok(()));
+        assert_eq!(files_room(992, 1024), Ok(()));
+        assert_eq!(
+            files_room(993, 1024),
+            Err("blik-tile-open: no room for another tile: 993 of 1024 open files in use, a tile takes about 16".to_string())
+        );
+        assert!(files_room(u64::MAX, 1024).is_err());
     }
 
     #[test]

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0444 | 2026-12-18 | The 59th tile took the tiles window down (open files at 1024): blik raises its soft limit to 8192, a tile short of room is refused (T-417) | (this) | D-393 |
 | 0443 | 2026-12-18 | The GUI lessons routed: a handoff to the framework survey, a Rust KB section; the Rust KB intake never read blik | (this) | - |
 | 0442 | 2026-12-18 | bench/tile-stress.py: how many video tiles one window plays smoothly, 4 .. 99 tiles, H.264 and HEVC (T-417) | (this) | D-389 |
 | 0441 | 2026-12-18 | blik prints one `shown` line per item of a list: index, kind, asked and shown unix ms (T-418) | (this) | - |

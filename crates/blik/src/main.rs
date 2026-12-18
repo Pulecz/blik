@@ -10820,9 +10820,61 @@ fn pin_malloc_mmap_threshold() {
     }
 }
 
+/// T-417 (D-393): how far the soft limit on open files is raised, the hard limit permitting. A
+/// video tile holds about 16 files (`blik_core::tiles::FILES_PER_TILE`), so the 1024 a systemd
+/// unit or a desktop launcher hands down allows about 60 tiles; 8192 holds 99 five times over,
+/// and keeps cheap a library that closes every descriptor up to the limit before a spawn.
+const OPEN_FILES_WANT: libc::rlim_t = 8192;
+
+/// T-417 (D-393): the soft RLIMIT_NOFILE raised to `OPEN_FILES_WANT`, at most the hard limit. At
+/// 1024 the 59th tile took the whole tiles window down on testpc (`XIO: fatal IO error 24 (Too
+/// many open files)`). A refusal stays loud: the line names the limit kept.
+fn raise_open_files() {
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes only the struct we own; called first thing in main, before any thread
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return;
+    }
+    let want = OPEN_FILES_WANT.min(lim.rlim_max);
+    if lim.rlim_cur >= want {
+        return;
+    }
+    let new = libc::rlimit {
+        rlim_cur: want,
+        rlim_max: lim.rlim_max,
+    };
+    // SAFETY: setrlimit reads only the struct we own; a soft limit at most the hard one
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &new) } != 0 {
+        eprintln!(
+            "blik: the open files limit stays at {} ({})",
+            lim.rlim_cur,
+            std::io::Error::last_os_error()
+        );
+    }
+}
+
+/// (this process's open files, its soft limit on them), for `blik-tile-open`'s room (T-417, D-393).
+#[cfg(feature = "video")]
+pub(crate) fn open_files() -> Option<(u64, u64)> {
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes only the struct we own
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return None;
+    }
+    let n = std::fs::read_dir("/proc/self/fd").ok()?.count() as u64;
+    Some((n, lim.rlim_cur))
+}
+
 fn main() -> eframe::Result<()> {
     pwd_follows_cwd();
     pin_malloc_mmap_threshold();
+    raise_open_files();
     let started = Instant::now();
     let mut init = false;
     let mut selftest = false;
