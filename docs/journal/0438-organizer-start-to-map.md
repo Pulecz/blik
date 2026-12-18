@@ -1,7 +1,7 @@
 # 0438 - The media library organizer's two asks: start to map measured (T-439), the early socket declined (D-392)
 
 - **Date:** 2026-12-18
-- **Commits:** `this commit`
+- **Commits:** `f721b96`, `this commit` (the events on sway's socket)
 - **Tier:** 2
 - **Decisions:** D-392 (declined: answering on the socket before the window maps); row T-439
 - **Done when:** chrome-test `START_BENCH=1` prints blik's start split into its parts with mpv beside it, and runs
@@ -28,9 +28,11 @@ blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A window maps on Wayland** when its first buffer is committed: the first frame blik draws is the map, so the
   start to the map holds everything up to that frame, fonts and the first layout included.
-- **sway's window events:** `swaymsg -m -t subscribe '["window"]'` prints a `new` event when a window maps; the
-  bench opens the subscription before the spawn and stamps each event as it arrives, so the map is an event, not
-  a poll.
+- **sway's window events:** sway sends a `new` window event when a window maps. The bench subscribes on sway's
+  own socket (`SWAYSOCK`, i3's `i3-ipc` messages: a magic, a length, a type, JSON), waits for sway's success
+  reply, then spawns, and stamps each event as it arrives, so the map is an event, not a poll. The first version
+  ran `swaymsg -m` and waited for that reply on its output; swaymsg's monitor mode prints no reply, so the first
+  run on testpc stopped at once ("did not answer within 5 s").
 
 ## Key files walked
 - `crates/blik/src/main.rs` - the socket's bind before `run_native`, `Server::start` in the App's creation, the

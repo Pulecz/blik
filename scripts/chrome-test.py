@@ -1478,27 +1478,52 @@ def start_bench(rig, drv):
     runs = int(os.environ.get("START_RUNS", "9"))
 
     def subscribe():
-        """sway's window events with the monotonic time each arrived; live once sway said success."""
-        ev = subprocess.Popen(["swaymsg", "-m", "-t", "subscribe", '["window"]'], env=drv, stdout=subprocess.PIPE,
-                              text=True)
-        maps, ready = {}, threading.Event()
+        """sway's window events on its IPC socket (i3's protocol: `i3-ipc`, a little-endian length and type, JSON),
+        each `new` window's pid with the monotonic time its event arrived. Live once sway answered the subscribe
+        (swaymsg's monitor mode prints no answer, so it cannot say when it listens)."""
+        import socket  # noqa: PLC0415
+        import struct  # noqa: PLC0415
+
+        sock = socket.socket(socket.AF_UNIX)
+        sock.settimeout(5)
+        sock.connect(drv["SWAYSOCK"])
+
+        def read_exact(n):
+            buf = b""
+            while len(buf) < n:
+                part = sock.recv(n - len(buf))
+                if not part:
+                    raise OSError("sway closed its IPC socket")
+                buf += part
+            return buf
+
+        def message():
+            head = read_exact(14)
+            if head[:6] != b"i3-ipc":
+                raise OSError(f"not an i3-ipc message: {head[:6]!r}")
+            n, kind = struct.unpack("<II", head[6:])
+            return kind, json.loads(read_exact(n))
+
+        payload = b'["window"]'
+        sock.sendall(b"i3-ipc" + struct.pack("<II", len(payload), 2) + payload)  # 2: SUBSCRIBE
+        _, reply = message()
+        if reply.get("success") is not True:
+            sock.close()
+            raise RuntimeError(f"start bench: sway refused the window subscription: {reply}")
+        sock.settimeout(None)
+        maps = {}
 
         def pump():
-            for line in ev.stdout:
-                t = time.monotonic()
+            while True:
                 try:
-                    msg = json.loads(line)
-                except ValueError:
-                    continue
-                if msg.get("success") is True:
-                    ready.set()
-                elif msg.get("change") == "new":
+                    _, msg = message()
+                except (OSError, ValueError):
+                    return
+                t = time.monotonic()
+                if msg.get("change") == "new":
                     maps.setdefault(msg.get("container", {}).get("pid"), t)
         threading.Thread(target=pump, daemon=True).start()
-        if not ready.wait(5):
-            ev.kill()
-            raise RuntimeError("start bench: sway's window subscription did not answer within 5 s")
-        return ev, maps
+        return sock, maps
 
     def one(argv, env):
         ev, maps = subscribe()
@@ -1528,8 +1553,8 @@ def start_bench(rig, drv):
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-            ev.kill()
-            ev.wait()
+            ev.shutdown(2)  # SHUT_RDWR: the pump thread's recv returns empty and the thread ends
+            ev.close()
 
     def med(rows, k):
         v = [r[k] for r in rows if r.get(k) is not None]
