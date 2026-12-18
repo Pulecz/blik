@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0443 | 2026-12-18 | The GUI lessons routed: a handoff to the framework survey, a Rust KB section; the Rust KB intake never read blik | (this) | - |
 | 0442 | 2026-12-18 | bench/tile-stress.py: how many video tiles one window plays smoothly, 4 .. 99 tiles, H.264 and HEVC (T-417) | (this) | D-389 |
 | 0441 | 2026-12-18 | blik prints one `shown` line per item of a list: index, kind, asked and shown unix ms (T-418) | (this) | - |
 | 0440 | 2026-12-18 | bench.py sends each timed key once per viewer before timing it (bench_kit.reach): a key the viewer ignores is a MISSING row (T-435) | (this) | - |
