@@ -10857,7 +10857,8 @@ fn raise_open_files() {
 }
 
 /// (this process's open files, its soft limit on them), for `blik-tile-open`'s room (T-417, D-393).
-#[cfg(feature = "video")]
+/// `blik-tile-open` is behind `ipc` as well (video_tiles.rs), so `video` alone has no caller.
+#[cfg(all(feature = "video", feature = "ipc"))]
 pub(crate) fn open_files() -> Option<(u64, u64)> {
     let mut lim = libc::rlimit {
         rlim_cur: 0,
