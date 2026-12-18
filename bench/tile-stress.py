@@ -131,6 +131,23 @@ def p95(xs):
     return sorted(xs)[min(len(xs) - 1, int(0.95 * len(xs)))] if xs else None
 
 
+def fds(pid):
+    """(open files, the soft limit on them) of a process, or (None, None) once it is gone."""
+    try:
+        soft = next(int(x.split()[3]) for x in Path(f"/proc/{pid}/limits").read_text().splitlines()
+                    if x.startswith("Max open files"))
+        return len(os.listdir(f"/proc/{pid}/fd")), soft
+    except (OSError, StopIteration, ValueError):
+        return None, None
+
+
+def why_stuck(w, tiles_open):
+    """What the window says at a tile that does not come: its open files against the limit, its last error lines."""
+    n, soft = fds(w.proc.pid)
+    errs = [x for x in w.out if re.search(r"(?i)error|fail|too many|cannot|refused", x)][-3:]
+    return f"; the window: {n} open files of {soft} allowed with {tiles_open} tiles" +         (f"; its last error lines: {' | '.join(errs)}" if errs else "; no error line")
+
+
 def one_count(screen, codec, path, n, secs, cfg):
     """n tiles of `path` in one window: (rows {metric: (value, note)}, why it ended the ladder or "")."""
     env = screen.env(f"blik-tiles-{codec}-{n}")
@@ -147,13 +164,13 @@ def one_count(screen, codec, path, n, secs, cfg):
             helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", str(cfg), f"--input-ipc-server={sock}",
                                  str(path)], env))
             if not wait_for(lambda s=sock: answers(s), START_S):
-                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s"
+                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s" + why_stuck(w, k)
             t = Ipc(sock, timeout=5)
             tiles.append(t)
             # a tile takes no mpv flags from its helper (ipc.rs `TileFlags`): its loop and its own place in
             # the clip go over its socket once the file is in
             if not wait_for(lambda t=t: (t.get("duration") or 0) > 0, START_S):
-                return {}, f"tile {k + 1} of {n}: no duration within {START_S:.0f} s"
+                return {}, f"tile {k + 1} of {n}: no duration within {START_S:.0f} s" + why_stuck(w, k)
             t.cmd("set_property", "loop-file", "inf")
             t.cmd("seek", round(offset, 1), "absolute")
         for k, t in enumerate(tiles):
@@ -180,6 +197,7 @@ def one_count(screen, codec, path, n, secs, cfg):
                 return {}, f"the window exited with {w.proc.returncode} while {n} tiles played"
             time.sleep(0.5)
         b, t1 = tree.sample(), int(time.time() * 1000)
+        open_files, soft = fds(w.proc.pid)
         if not answers(win):
             return {}, f"the window stopped answering on its socket with {n} tiles"
         after = [(t.get("frame-drop-count") or 0) + (t.get("vo-delayed-frame-count") or 0) for t in tiles]
@@ -195,7 +213,8 @@ def one_count(screen, codec, path, n, secs, cfg):
         rows = {"drop_pct_max": (max(drops), f"{n} tiles"), "drop_pct_mean": (statistics.mean(drops), ""),
                 "hw_tiles": (sum(d not in ("no", "") for d in hw), decoders),
                 "frame_p95_ms": (p95(g), f"{len(g)} frames"), "cpu_pct": (cpu_pct(a, b), "the window's tree"),
-                "rss_mib": (b.rss_kib / 1024, ""), "start_s": (start_s, "first helper to every tile playing")}
+                "rss_mib": (b.rss_kib / 1024, ""), "start_s": (start_s, "first helper to every tile playing"),
+                "open_files": (open_files, f"the window's, of {soft} allowed (soft RLIMIT_NOFILE)")}
         if busy is not None:
             rows["gpu_busy_pct"] = (busy, "the device's busy share")
         return rows, ""
@@ -274,7 +293,7 @@ def main():
                     break
                 for metric, (value, note) in rows.items():
                     w.row(contender="blik", version=version, condition=cond, metric=metric,
-                          unit={"cpu_pct": "pct", "rss_mib": "MiB", "hw_tiles": "count", "start_s": "s",
+                          unit={"cpu_pct": "pct", "rss_mib": "MiB", "hw_tiles": "count", "start_s": "s", "open_files": "count",
                                 "gpu_busy_pct": "pct"}.get(metric, "pct" if "pct" in metric else "ms"),
                           run=n, value="" if value is None else round(value, 2), valid="no" if value is None else "yes",
                           note=note)
@@ -282,7 +301,8 @@ def main():
                 log(f"{codec}: {n} tiles {'SMOOTH' if smooth else 'NOT SMOOTH'}: worst tile drops "
                     f"{rows['drop_pct_max'][0]:.2f} %, frame p95 {rows['frame_p95_ms'][0] or 0:.1f} ms, "
                     f"cpu {rows['cpu_pct'][0]:.0f} %, rss {rows['rss_mib'][0]:.0f} MiB, "
-                    f"hardware {rows['hw_tiles'][0]}/{n} ({rows['hw_tiles'][1]}), start {rows['start_s'][0]:.1f} s")
+                    f"hardware {rows['hw_tiles'][0]}/{n} ({rows['hw_tiles'][1]}), start {rows['start_s'][0]:.1f} s, "
+                    f"open files {rows['open_files'][0]} ({rows['open_files'][1]})")
     finally:
         w.close()
         screen.down()
