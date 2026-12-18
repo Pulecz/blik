@@ -1,0 +1,267 @@
+#!/usr/bin/env python
+"""T-417 (D-389; the media library organizer's stress test, its handoff 2026-11-29: "users can go wild and have 99
+tiles, blik should make a stress test of what is possible"): how many video tiles one blik window plays smoothly.
+  python -I bench/tile-stress.py [--rig headless|display] [--mode 1920x1080] [--counts 4,9,12,16,25,36,49,99]
+                                 [--codecs h264,hevc] [--secs 20] [--tag T]
+The organizer's way: one window (`blik --tiles`, the grid layout, its bar off), then one helper per tile
+(`blik --tile-into=WINDOW --input-ipc-server=TILE ... CLIP`), each started after the one before answers on its
+socket. Synthetic 1080p clips of 30 s at 30 fps (a moving test pattern with grain, so each frame costs a real
+decode), H.264 and HEVC, each tile at its own start offset and looping. Per box, output, codec and count, over
+--secs once every tile plays:
+  drop_pct_max   the worst tile's frame-drop-count + vo-delayed-frame-count, % of the frames it should have shown
+  drop_pct_mean  the same over all tiles
+  hw_tiles       tiles whose hwdec-current is a hardware decoder (the note names the decoders)
+  frame_p95_ms   the window's frame gaps (`blik: frame ... since_ms`), 95th percentile
+  cpu_pct        the window's process tree, % of one core
+  rss_mib        its resident memory at the end
+  gpu_busy_pct   the GPU's busy share (bench_kit.probes.gpuload), where the box reads one
+  start_s        from the first helper to every tile playing
+The verdict per count (the rule stated before the run, T-417): SMOOTH when no tile drops over 1 % of its frames.
+A count whose tiles do not all start within START_S, or whose window stops answering, ends the codec's ladder:
+the counts above it are not tried. Numbers only; the clips are generated here.
+--rig headless is bench_kit's private sway (its output --mode); display is the session's own sway, a fleet box's
+screen through bench_kit's queue (D-190: the kit runs it, blik writes it)."""
+import argparse
+import atexit
+import os
+import re
+import shutil
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+sys.path.insert(0, str(KIT))
+sys.path.insert(0, str(ROOT / "bench"))
+import bench_kit  # noqa: E402
+from bench_kit import results  # noqa: E402
+from bench_kit.probes.procstat import Tree, cpu_pct  # noqa: E402
+from mpv_ipc import Ipc, Proc, wait_for  # noqa: E402
+
+bench_kit.require("0.3")
+
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
+SCRATCH = ROOT / "bench" / "scratch" / "tile-stress"
+OUT = ROOT / "bench" / "results"
+COUNTS = (4, 9, 12, 16, 25, 36, 49, 99)
+CLIP_S, FPS = 30, 30
+START_S = 30.0  # one tile: its socket answers and its time-pos moves within this, or the ladder ends
+DROP_RULE = 1.0  # % of a tile's frames: SMOOTH when no tile drops more
+# sockets in a short folder: a fleet run dir's path runs past AF_UNIX's 107 bytes (video-bench, journal 0176)
+SOCKS = Path(tempfile.mkdtemp(prefix="ts-", dir=os.environ.get("XDG_RUNTIME_DIR") or "/tmp"))
+atexit.register(shutil.rmtree, SOCKS, True)
+CODECS = {"h264": ["-c:v", "libx264", "-preset", "veryfast", "-g", "60"],
+          "hevc": ["-c:v", "libx265", "-preset", "ultrafast", "-g", "60", "-x265-params", "log-level=error"]}
+
+
+def log(msg):
+    print(f"tile-stress: {msg}", flush=True)
+
+
+def clip(codec):
+    """The codec's 1080p clip, made once per box (kept in the scratch by its arguments' name)."""
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    path = SCRATCH / f"clip-{codec}-1080p{FPS}-{CLIP_S}s.mkv"
+    if not path.exists():
+        part = path.with_suffix(f".{os.getpid()}.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                        f"testsrc2=s=1920x1080:r={FPS}:d={CLIP_S},noise=alls=12:allf=t+u,format=yuv420p",
+                        *CODECS[codec], str(part)], check=True, stdin=subprocess.DEVNULL)
+        os.replace(part, path)
+    return path
+
+
+class Screen:
+    """The sway blik draws on: the session's own (display) or bench_kit's private one (headless, its --mode)."""
+
+    def __init__(self, kind, mode):
+        self.rig = None
+        if kind == "headless":
+            from bench_kit import rig as kit_rig  # noqa: PLC0415
+
+            self.rig = kit_rig.Rig("blik-tilestress", SCRATCH / "rig")
+            self.rig.up(gui=True, mode=mode)
+
+    def env(self, who):
+        if self.rig:
+            return self.rig.env_for(who, fresh=True)
+        env = dict(os.environ)
+        x = SCRATCH / "xdg" / who
+        shutil.rmtree(x, ignore_errors=True)
+        for k, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), ("XDG_DATA_HOME", "data"),
+                       ("XDG_CACHE_HOME", "cache")):
+            (x / sub).mkdir(parents=True)
+            env[k] = str(x / sub)
+        return env
+
+    def down(self):
+        if self.rig:
+            self.rig.down(quiet=True)
+
+
+def answers(path):
+    """True when a fresh connection to the tile's socket gets get_property's reply within 2 s."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(2.0)
+            s.connect(str(path))
+            s.sendall(b'{"command":["get_property","time-pos"],"request_id":1}\n')
+            return b'"request_id":1' in s.recv(65536)
+    except OSError:
+        return False
+
+
+def gaps(lines, t0_ms, t1_ms):
+    """The window's frame gaps (ms) between two unix ms, from its `blik: frame unix_ms=N since_ms=G` lines."""
+    out = []
+    for x in lines:
+        m = re.match(r"blik: frame unix_ms=(\d+) since_ms=([\d.]+)", x)
+        if m and t0_ms <= int(m.group(1)) <= t1_ms:
+            out.append(float(m.group(2)))
+    return out
+
+
+def p95(xs):
+    return sorted(xs)[min(len(xs) - 1, int(0.95 * len(xs)))] if xs else None
+
+
+def one_count(screen, codec, path, n, secs, cfg):
+    """n tiles of `path` in one window: (rows {metric: (value, note)}, why it ended the ladder or "")."""
+    env = screen.env(f"blik-tiles-{codec}-{n}")
+    win = SOCKS / "w.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(cfg), f"--input-ipc-server={win}"], env)
+    helpers, tiles = [], []
+    try:
+        if not wait_for(lambda: answers(win), START_S):
+            return {}, f"the window did not answer on its socket within {START_S:.0f} s"
+        t_start = time.monotonic()
+        for k in range(n):
+            sock = SOCKS / f"t{k}.sock"
+            offset = (k * 2.9) % (CLIP_S - 2)
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", str(cfg), f"--input-ipc-server={sock}",
+                                 str(path)], env))
+            if not wait_for(lambda s=sock: answers(s), START_S):
+                return {}, f"tile {k + 1} of {n}: its socket did not answer within {START_S:.0f} s"
+            t = Ipc(sock, timeout=5)
+            tiles.append(t)
+            # a tile takes no mpv flags from its helper (ipc.rs `TileFlags`): its loop and its own place in
+            # the clip go over its socket once the file is in
+            if not wait_for(lambda t=t: (t.get("duration") or 0) > 0, START_S):
+                return {}, f"tile {k + 1} of {n}: no duration within {START_S:.0f} s"
+            t.cmd("set_property", "loop-file", "inf")
+            t.cmd("seek", round(offset, 1), "absolute")
+        for k, t in enumerate(tiles):
+            if not wait_for(lambda t=t: (t.get("time-pos") or -1) >= 0 and t.get("pause") is False, START_S):
+                return {}, f"tile {k + 1} of {n} did not play within {START_S:.0f} s"
+        start_s = time.monotonic() - t_start
+        time.sleep(1.0)  # each tile past its first frames: a start's own drops are not the steady state
+        tree = Tree(w.proc.pid)
+        gpu = None
+        try:
+            from bench_kit.probes import gpuload  # noqa: PLC0415
+
+            gpu = gpuload.Monitor(roots=[w.proc.pid])
+            gpu.start()
+            g0 = gpu.mark()
+        except Exception as e:  # noqa: BLE001 - a box without a readable GPU keeps the other numbers
+            log(f"no GPU load on this box: {e}")
+            gpu = None
+        before = [(t.get("frame-drop-count") or 0) + (t.get("vo-delayed-frame-count") or 0) for t in tiles]
+        a, t0 = tree.sample(), int(time.time() * 1000)
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            if w.proc.poll() is not None:
+                return {}, f"the window exited with {w.proc.returncode} while {n} tiles played"
+            time.sleep(0.5)
+        b, t1 = tree.sample(), int(time.time() * 1000)
+        if not answers(win):
+            return {}, f"the window stopped answering on its socket with {n} tiles"
+        after = [(t.get("frame-drop-count") or 0) + (t.get("vo-delayed-frame-count") or 0) for t in tiles]
+        hw = [t.get("hwdec-current") or "no" for t in tiles]
+        busy = None
+        if gpu is not None:
+            busy = gpu.window(g0, gpu.mark()).get("gpu_busy_mean")
+            gpu.stop()
+        frames = FPS * (t1 - t0) / 1000
+        drops = [100.0 * (y - x) / frames for x, y in zip(before, after)]
+        g = gaps(w.out, t0, t1)
+        decoders = ", ".join(f"{d} {hw.count(d)}" for d in sorted(set(hw)))
+        rows = {"drop_pct_max": (max(drops), f"{n} tiles"), "drop_pct_mean": (statistics.mean(drops), ""),
+                "hw_tiles": (sum(d not in ("no", "") for d in hw), decoders),
+                "frame_p95_ms": (p95(g), f"{len(g)} frames"), "cpu_pct": (cpu_pct(a, b), "the window's tree"),
+                "rss_mib": (b.rss_kib / 1024, ""), "start_s": (start_s, "first helper to every tile playing")}
+        if busy is not None:
+            rows["gpu_busy_pct"] = (busy, "the device's busy share")
+        return rows, ""
+    finally:
+        for t in tiles:
+            t.close()
+        for h in helpers:
+            h.stop()
+        w.stop()
+        for f in SOCKS.iterdir():
+            f.unlink(missing_ok=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rig", choices=("headless", "display"), default="headless")
+    ap.add_argument("--mode", default="1920x1080", help="headless: the private sway's output mode")
+    ap.add_argument("--counts", default=",".join(map(str, COUNTS)))
+    ap.add_argument("--codecs", default="h264,hevc")
+    ap.add_argument("--secs", type=float, default=20.0)
+    ap.add_argument("--tag", default="")
+    args = ap.parse_args()
+    counts = [int(c) for c in args.counts.split(",")]
+    codecs = args.codecs.split(",")
+    if not BLIK.exists():
+        raise SystemExit(f"tile-stress: no blik at {BLIK} (just bench-build, or BLIK=)")
+    host = socket.gethostname()
+    out = OUT / f"{date.today()}-{host}-tile-stress-{args.rig}{'-' + args.mode if args.rig == 'headless' else ''}" \
+                f"{'-' + args.tag if args.tag else ''}.csv"
+    OUT.mkdir(parents=True, exist_ok=True)
+    version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, check=False).stdout.strip()
+    cfg = SCRATCH / "tiles.toml"
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    cfg.write_text('[ui]\nchrome = "minimal"\n\n[video]\ntiles = 99\ntiles_bar = "off"\ntiles_layout = "grid"\n')
+    clips = {c: clip(c) for c in codecs}
+    screen = Screen(args.rig, args.mode)
+    w = results.Writer(out, {"bench": "bench/tile-stress.py (T-417)", "rig": args.rig, "mode": args.mode,
+                             "secs": args.secs, "rule": f"SMOOTH: no tile drops over {DROP_RULE} % of its frames"})
+    t_all = time.monotonic()
+    try:
+        for codec in codecs:
+            for i, n in enumerate(counts):
+                log(f"{codec}: {n} tiles (count {i + 1} of {len(counts)}, {time.monotonic() - t_all:.0f} s so far)")
+                rows, why = one_count(screen, codec, clips[codec], n, args.secs, cfg)
+                cond = f"{codec}-{args.mode if args.rig == 'headless' else 'screen'}"
+                if why:
+                    w.row(contender="blik", version=version, condition=cond, metric="drop_pct_max", unit="pct",
+                          run=n, value="", valid="no", note=why)
+                    log(f"{codec}: {n} tiles: {why}; the counts above it are not tried")
+                    break
+                for metric, (value, note) in rows.items():
+                    w.row(contender="blik", version=version, condition=cond, metric=metric,
+                          unit={"cpu_pct": "pct", "rss_mib": "MiB", "hw_tiles": "count", "start_s": "s",
+                                "gpu_busy_pct": "pct"}.get(metric, "pct" if "pct" in metric else "ms"),
+                          run=n, value="" if value is None else round(value, 2), valid="no" if value is None else "yes",
+                          note=note)
+                smooth = rows["drop_pct_max"][0] <= DROP_RULE
+                log(f"{codec}: {n} tiles {'SMOOTH' if smooth else 'NOT SMOOTH'}: worst tile drops "
+                    f"{rows['drop_pct_max'][0]:.2f} %, frame p95 {rows['frame_p95_ms'][0] or 0:.1f} ms, "
+                    f"cpu {rows['cpu_pct'][0]:.0f} %, rss {rows['rss_mib'][0]:.0f} MiB, "
+                    f"hardware {rows['hw_tiles'][0]}/{n} ({rows['hw_tiles'][1]}), start {rows['start_s'][0]:.1f} s")
+    finally:
+        w.close()
+        screen.down()
+    log(f"results in {out}, {time.monotonic() - t_all:.0f} s")
+
+
+if __name__ == "__main__":
+    main()
