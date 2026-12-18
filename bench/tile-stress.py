@@ -200,10 +200,12 @@ def why_stuck(w, tiles_open, helper=None):
     and the helper's last line (a refusal, D-393)."""
     n, soft = fds(w.proc.pid)
     errs = [x for x in w.out if re.search(r"(?i)error|fail|too many|cannot|refused", x)][-3:]
-    said = helper.out[-1] if helper is not None and helper.out else ""
+    said = " | ".join(helper.out[-3:]) if helper is not None and helper.out else "no output"
+    rc = helper.proc.poll() if helper is not None else None
     out = f"; the window: {n} open files of {soft} allowed with {tiles_open} tiles"
     out += f"; its last error lines: {' | '.join(errs)}" if errs else "; no error line"
-    return out + (f"; the helper: {said}" if said else "")
+    out += f"; its last lines: {' | '.join(w.out[-3:])}"
+    return out + (f"; the helper (exit {rc}): {said}" if helper is not None else "")
 
 
 def one_count(screen, codec, path, n, secs, cfg):
