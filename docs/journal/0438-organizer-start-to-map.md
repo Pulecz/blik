@@ -32,7 +32,7 @@ blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 
   then 22 setup commands one at a time (observe_property x6, keybind x14, loadlist, set_property
   playlist-pos), and answers its play request after the last reply; its window maps 1.4 ms later. blik runs
   every command on its window thread, so a reply waits for that thread's next turn. The bench now replays
-  that start, each reply timed, blik against mpv.
+  that start, each reply timed, blik against mpv, once one command at a time and once all in one write.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A window maps on Wayland** when its first buffer is committed: the first frame blik draws is the map, so the

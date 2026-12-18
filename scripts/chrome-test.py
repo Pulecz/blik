@@ -1612,10 +1612,38 @@ def start_bench(rig, drv):
                     return {"error": "closed"}
                 self.buf += chunk
 
+        def burst(self, cmds, t0):
+            """Every command in one write, then each reply's time (ms after t0) in request order; None for one
+            that never came."""
+            first = self.rid + 1
+            self.s.sendall(b"".join(json.dumps({"command": c, "request_id": first + i}).encode() + b"\n"
+                                      for i, c in enumerate(cmds)))
+            self.rid += len(cmds)
+            got = {}
+            while len(got) < len(cmds):
+                while b"\n" in self.buf:
+                    line, self.buf = self.buf.split(b"\n", 1)
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(msg.get("request_id"), int) and first <= msg["request_id"] <= self.rid:
+                        got[msg["request_id"]] = ((time.monotonic() - t0) * 1000, msg)
+                if len(got) == len(cmds):
+                    break
+                try:
+                    chunk = self.s.recv(65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                self.buf += chunk
+            return [got.get(first + i, (None, {"error": "no reply"})) for i in range(len(cmds))]
+
         def close(self):
             self.s.close()
 
-    def replay(argv, env, sock, collage):
+    def replay(argv, env, sock, collage, burst=False):
         listing = Path(env["XDG_RUNTIME_DIR"]) / "start-list.m3u"
         listing.write_text("".join(f"{p}\n" for p in sorted(pics.iterdir())))
         cmds = setup_commands(collage) + [["loadlist", str(listing), "replace"], ["set_property", "playlist-pos", 0]]
@@ -1631,11 +1659,17 @@ def start_bench(rig, drv):
                 return row
             row["sock"] = (time.monotonic() - t0) * 1000
             ipc = Sync(sock)
-            for c in cmds:
-                r = ipc.cmd(*c)
-                row["replies"].append((time.monotonic() - t0) * 1000)
-                row["errors"] += r.get("error") not in ("success", None)
-            row["done"] = row["replies"][-1]
+            if burst:
+                got = ipc.burst(cmds, t0)
+                row["replies"] = [at for at, _ in got if at is not None]  # a missing reply leaves done unset
+                row["errors"] = sum(r.get("error") not in ("success", None) for _, r in got)
+                row["done"] = max(row["replies"]) if len(row["replies"]) == len(cmds) else None
+            else:
+                for c in cmds:
+                    r = ipc.cmd(*c)
+                    row["replies"].append((time.monotonic() - t0) * 1000)
+                    row["errors"] += r.get("error") not in ("success", None)
+                row["done"] = row["replies"][-1]
             if wait_for(lambda: proc.pid in maps, 10):
                 row["map"] = (maps[proc.pid] - t0) * 1000
             return row
@@ -1692,18 +1726,22 @@ def start_bench(rig, drv):
           [r for r in blik_rows + mpv_rows if r["map"] is None or not r["painted"]][:3])
 
     # the organizer's start replayed, blik with the flags it passes a blik of 0.6.133's features
-    rep = {"blik": [], "mpv": []}
-    for n in range(runs):
-        env = rig.env_for("blik-replay", fresh=True)
-        rt = Path(env["XDG_RUNTIME_DIR"])
-        rep["blik"].append(replay([str(BLIK), f"--input-ipc-server={rt / 'replay.sock'}", "--image-display-duration=inf",
-                                   "--keys=mpv", f"--log-file={rt / 'replay-mpv.log'}"], env, rt / "replay.sock", True))
-    if mpv:
+    # each viewer twice: the commands one at a time (the organizer's way), then all in one write (a burst)
+    rep = {"blik": [], "mpv": [], "blik burst": [], "mpv burst": []}
+    for burst in (False, True):
         for n in range(runs):
-            env = rig.env_for("mpv-replay", fresh=True)
+            env = rig.env_for("blik-replay", fresh=True)
             rt = Path(env["XDG_RUNTIME_DIR"])
-            rep["mpv"].append(replay([mpv, "--no-config", "--terminal=no", "--idle=yes",
-                                      f"--input-ipc-server={rt / 'replay-mpv.sock'}"], env, rt / "replay-mpv.sock", False))
+            rep["blik burst" if burst else "blik"].append(replay(
+                [str(BLIK), f"--input-ipc-server={rt / 'replay.sock'}", "--image-display-duration=inf", "--keys=mpv",
+                 f"--log-file={rt / 'replay-mpv.log'}"], env, rt / "replay.sock", True, burst))
+        if mpv:
+            for n in range(runs):
+                env = rig.env_for("mpv-replay", fresh=True)
+                rt = Path(env["XDG_RUNTIME_DIR"])
+                rep["mpv burst" if burst else "mpv"].append(replay(
+                    [mpv, "--no-config", "--terminal=no", "--idle=yes", f"--input-ipc-server={rt / 'replay-mpv.sock'}"],
+                    env, rt / "replay-mpv.sock", False, burst))
     lines = []
     for who, rows in rep.items():
         if not rows:
