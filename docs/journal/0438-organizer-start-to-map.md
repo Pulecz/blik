@@ -1,0 +1,46 @@
+# 0438 - The media library organizer's two asks: start to map measured (T-439), the early socket declined (D-392)
+
+- **Date:** 2026-12-18
+- **Commits:** `this commit`
+- **Tier:** 2
+- **Decisions:** D-392 (declined: answering on the socket before the window maps); row T-439
+- **Done when:** chrome-test `START_BENCH=1` prints blik's start split into its parts with mpv beside it, and runs
+  on testpc through the fleet; the organizer's reply names T-439, its measured parts and D-392
+
+> Plain English for an owner who does not read Rust fluently. Explain the WHY and the
+> idioms; do NOT restate the commit diff.
+
+## What + why
+The organizer's bench on testpc (2026-12-14, bench_kit's headless rig, blik 0.6.133) timed its play request to
+blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 15 ms, faster than mpv's 90 to
+110. It asked two things.
+- **Start to map (T-439, open).** On desktop blik's map was 30 ms headless in T-016 (B-37), so 360 ms on testpc is
+  a new picture, not a known cost. Before any cut, the parts: chrome-test gets `START_BENCH=1`, which opens one
+  picture nine times with a socket (as the organizer does), each on a fresh home, and splits the time from the
+  spawn: to main() (the kernel's exec and the dynamic loader), main() to the toolkit's start (`t_run_native`),
+  the toolkit's start to App::new (`t_app_new`: window, GPU, egui), App::new to the first frame with the picture
+  (`first-paint`), and the map from sway's `new` window event, with mpv beside it. The fleet passes it to testpc.
+- **The socket before the map (D-392, declined).** blik already binds and listens before the toolkit starts, so a
+  connect succeeds at once; only the answers wait, because every command acts on the app, which exists from
+  App::new. Answering earlier means queueing commands and saying success before they ran, or answering only the
+  ones that need no app; the picture would show no sooner either way. The wait is the start to the map, T-439's.
+
+## Concepts explained (Rust / Wayland / GPU / terminal)
+- **A window maps on Wayland** when its first buffer is committed: the first frame blik draws is the map, so the
+  start to the map holds everything up to that frame, fonts and the first layout included.
+- **sway's window events:** `swaymsg -m -t subscribe '["window"]'` prints a `new` event when a window maps; the
+  bench opens the subscription before the spawn and stamps each event as it arrives, so the map is an event, not
+  a poll.
+
+## Key files walked
+- `crates/blik/src/main.rs` - the socket's bind before `run_native`, `Server::start` in the App's creation, the
+  `t_run_native` / `t_app_new` / `first-paint` stamps.
+- `scripts/chrome-test.py` - `start_bench`; `scripts/fleet-installed-test.sh` - `START_BENCH`, `START_RUNS`.
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** the organizer's 360 ms is blik's start on testpc, not its own driver's. **Would break if:** the
+  bench's own spawn-to-map on testpc reads near desktop's; then the gap is in the organizer's launch, and T-439
+  says so in its reply.
+
+## How to verify
+`SUITES=chrome START_BENCH=1 FORCE_FLEET=1 just installed-test <blik>` prints `start to map, medians of 9: ...`.

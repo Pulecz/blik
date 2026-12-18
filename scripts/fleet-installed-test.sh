@@ -7,7 +7,8 @@
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
 # BUDGET, VIDEO, PARTS, BARS and PALETTE_BENCH go along (PARTS=a,b: those video parts only, a check while
 # a feature is built; BARS=name=ms: a speed bar for the run, D-295; PALETTE_BENCH=1: chrome-test runs only
-# the palette's 100000-name timing, image_viewer_organizator:B-85).
+# the palette's 100000-name timing, image_viewer_organizator:B-85; START_BENCH=1: only blik's start to its
+# window's map, T-439).
 # usage, from the repo root: sh scripts/fleet-installed-test.sh BLIK HOST "SUITES"
 set -e
 blik=$1; host=$2; suites=$3
@@ -64,7 +65,7 @@ if [ -d "$plugins/uosc/src/uosc" ]; then
 fi
 [ -f "$plugins/thumbfast/thumbfast.lua" ] \
     && args+=(--ship "$plugins/thumbfast/thumbfast.lua=$R/bench/plugins/thumbfast.lua") && shipped=$(( shipped + 1 ))
-for k in BUDGET VIDEO PARTS BARS PALETTE_BENCH; do
+for k in BUDGET VIDEO PARTS BARS PALETTE_BENCH START_BENCH START_RUNS; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
 log=bench/scratch/installed-test-$host.log

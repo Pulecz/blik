@@ -32,7 +32,8 @@ closes without quitting, a blocked row's Enter names its reason, digits go to a 
 its size from its first frame, a theme by name, each typed key's match time printed; file names in the
 palette (T-336) on 58 generated names: a name's piece finds it with a name that starts with it first,
 any case, Enter goes to it, a command's words still run the command, past 50 rows the rest counted,
-the box's size unchanged; `PALETTE_BENCH=1` runs only the 100000-name timing (image_viewer_organizator:
+the box's size unchanged; `START_BENCH=1` runs only blik's start to its window's map (T-439, START_RUNS
+opens, mpv beside it); `PALETTE_BENCH=1` runs only the 100000-name timing (image_viewer_organizator:
 B-85), the worker's match and the window thread's longest palette frame; the stats plate (T-339) on
 three generated JPEGs with set EXIF and a PNG: `stats report` + Enter shows `blik stats`'s exact lines
 for the list, then for two marked, the box the same size from its first frame, Esc closes it; colour
@@ -230,6 +231,9 @@ def run(rig, kb):
     drv = rig.driver_env()
     if os.environ.get("PALETTE_BENCH"):
         palette_bench(rig, kb, drv)
+        return
+    if os.environ.get("START_BENCH"):
+        start_bench(rig, drv)
         return
     pics = SCRATCH / "rig" / "pics"
     if pics.exists():
@@ -1453,6 +1457,114 @@ def palette_bench(rig, kb, drv):
     finally:
         for b in started:
             b.stop()
+
+
+def start_bench(rig, drv):
+    """T-439 (the media library organizer's bench of 2026-12-14): blik's start to its window's map, the time its run on testpc
+    put at 360 ms against mpv's 130. START_RUNS (9) opens of one picture with a socket, each on a fresh HOME, timed
+    from the spawn: sway's `new` window event (a subscription opened before the spawn) and blik's own --verbose
+    stamps, split into spawn to main() (exec and the dynamic loader: first-paint's unix_ms less its mono_ms), main()
+    to the toolkit's start (`t_run_native`: config, file list), the toolkit's start to App::new (`t_app_new`: the
+    window, the GPU, egui), App::new to the first frame with the picture (`first-paint`). mpv on the same picture
+    the same way, when it is installed. Medians and every run printed; one check, that every run mapped and
+    painted."""
+    import threading  # noqa: PLC0415
+
+    pics = SCRATCH / "rig" / "start-pics"
+    if pics.exists():
+        rig.scratch_rmtree(pics)
+    make_pictures(pics)
+    pic = sorted(pics.iterdir())[0]
+    runs = int(os.environ.get("START_RUNS", "9"))
+
+    def subscribe():
+        """sway's window events with the monotonic time each arrived; live once sway said success."""
+        ev = subprocess.Popen(["swaymsg", "-m", "-t", "subscribe", '["window"]'], env=drv, stdout=subprocess.PIPE,
+                              text=True)
+        maps, ready = {}, threading.Event()
+
+        def pump():
+            for line in ev.stdout:
+                t = time.monotonic()
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if msg.get("success") is True:
+                    ready.set()
+                elif msg.get("change") == "new":
+                    maps.setdefault(msg.get("container", {}).get("pid"), t)
+        threading.Thread(target=pump, daemon=True).start()
+        if not ready.wait(5):
+            ev.kill()
+            raise RuntimeError("start bench: sway's window subscription did not answer within 5 s")
+        return ev, maps
+
+    def one(argv, env):
+        ev, maps = subscribe()
+        try:
+            t0, u0 = time.monotonic(), time.time() * 1000
+            proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                    start_new_session=True)
+            ct.launch_ledger.started(proc.pid, Path(argv[0]).name)
+            out = []
+            threading.Thread(target=lambda: [out.append(x.rstrip("\n")) for x in proc.stdout], daemon=True).start()
+            mapped = wait_for(lambda: proc.pid in maps, 10)
+            painted = "--verbose" not in argv or wait_for(lambda: any(x.startswith("blik: first-paint ") for x in out), 10)
+            row = {"map": (maps[proc.pid] - t0) * 1000 if mapped else None, "painted": bool(painted)}
+            for x in out:
+                if m := re.match(r"blik: (t_run_native|t_app_new)=(\d+)$", x):
+                    row[m[1]] = float(m[2])
+                elif x.startswith("blik: first-paint "):
+                    kv = dict(f.split("=", 1) for f in x.split()[2:] if "=" in f)
+                    row["first_paint"] = float(kv["mono_ms"])
+                    row["to_main"] = float(kv["unix_ms"]) - float(kv["mono_ms"]) - u0
+            return row
+        finally:
+            if proc.poll() is None:
+                proc.terminate()  # its own pid, recorded at the spawn
+                try:
+                    proc.wait(3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            ev.kill()
+            ev.wait()
+
+    def med(rows, k):
+        v = [r[k] for r in rows if r.get(k) is not None]
+        return statistics.median(v) if v else None
+
+    blik_rows = []
+    for n in range(runs):
+        env = rig.env_for("blik-start", fresh=True)
+        sock = Path(env["XDG_RUNTIME_DIR"]) / "start.sock"
+        blik_rows.append(one([str(BLIK), "--verbose", f"--input-ipc-server={sock}", str(pic)], env))
+    mpv_rows = []
+    mpv = shutil.which("mpv")
+    if mpv:
+        for n in range(runs):
+            env = rig.env_for("mpv-start", fresh=True)
+            sock = Path(env["XDG_RUNTIME_DIR"]) / "start-mpv.sock"
+            mpv_rows.append(one([mpv, "--no-config", "--terminal=no", f"--input-ipc-server={sock}", str(pic)], env))
+    for who, rows in (("blik", blik_rows), ("mpv", mpv_rows)):
+        for n, r in enumerate(rows):
+            print(f"start {who} run {n + 1}: " + " ".join(f"{k}={v:.1f}" if isinstance(v, float) else f"{k}={v}"
+                                                         for k, v in r.items()), flush=True)
+    m = {k: med(blik_rows, k) for k in ("to_main", "t_run_native", "t_app_new", "first_paint", "map")}
+
+    def f(v):
+        return "?" if v is None else f"{v:.1f}"
+
+    parts = (f"spawn to main() {f(m['to_main'])}, main() to the toolkit {f(m['t_run_native'])}, the toolkit to "
+             f"App::new {f(None if m['t_app_new'] is None or m['t_run_native'] is None else m['t_app_new'] - m['t_run_native'])}, "
+             f"App::new to the first paint {f(None if m['first_paint'] is None or m['t_app_new'] is None else m['first_paint'] - m['t_app_new'])}")
+    print(f"start to map, medians of {runs}: blik {f(m['map'])} ms ({parts}; first paint at {f(m['first_paint'])} "
+          f"after main()); mpv {f(med(mpv_rows, 'map')) if mpv_rows else 'not installed'} ms", flush=True)
+    check(f"start bench: every one of {runs} blik runs mapped and painted"
+          + (f", every mpv run mapped" if mpv else ""),
+          all(r["map"] is not None and r["painted"] for r in blik_rows) and all(r["map"] is not None for r in mpv_rows),
+          [r for r in blik_rows + mpv_rows if r["map"] is None or not r["painted"]][:3])
 
 
 def palette_files_again(b, kb, drv, query):
