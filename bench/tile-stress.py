@@ -138,11 +138,11 @@ class Screen:
         return r.get("width"), r.get("height")
 
 
-def answers(path):
-    """True when a fresh connection to the tile's socket gets get_property's reply within 2 s."""
+def answers(path, timeout=2.0):
+    """True when a fresh connection to the socket gets get_property's reply within `timeout` s."""
     try:
         with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(2.0)
+            s.settimeout(timeout)
             s.connect(str(path))
             s.sendall(b'{"command":["get_property","time-pos"],"request_id":1}\n')
             return b'"request_id":1' in s.recv(65536)
@@ -266,7 +266,8 @@ def one_count(screen, codec, path, n, secs, cfg):
             time.sleep(0.5)
         b, t1, m1 = tree.sample(), int(time.time() * 1000), time.monotonic()
         open_files, soft = fds(w.proc.pid)
-        if not answers(win):
+        # a window at seconds a frame answers late, not never (64 small tiles, testpc 2026-12-18)
+        if not answers(win, START_S):
             return {}, f"the window stopped answering on its socket with {n} tiles"
         per = []
         for t in tiles:
