@@ -521,3 +521,8 @@ window and a refused button's reason (T-416, T-419, D-389, D-390, journal 0430),
 (T-420 .. T-430, journal 0431), wasmtime 48.0.11 LTS and serde_json for 17 advisories (T-433, journal
 0432) = 0.6.134 TAGGED (H-179: quits of 14 and 201 ms after riffles of 14 and 22 of the owner's videos,
 no start text; the 2 s, 4 of 292 quits, stays T-432 until a week's digest).
+Standard 2.34.0 and bench_kit 0.3 (journals 0433, 0434), auditer's 27: the RAW preview scan bounded,
+the fuzz folder private (T-436, T-437, journal 0435), a video opening on black keeps its hardware
+decoder (T-438, D-391, journal 0436), wasmtime 48.0.12 for three advisories (T-440, journal 0437),
+blik's start to map measured at 52 ms, the organizer's 360 its setup (T-439, D-392, B-95, journal
+0438) = 0.6.135 TAGGED (H-180: Lalka's 2.52 s black opening read as its own, vaapi kept).

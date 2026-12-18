@@ -58,3 +58,8 @@ VA-API, and nothing is printed unless `--verbose`.
 `just test` runs `heal_check_starts_on_two_black_samples_in_hardware` and
 `heal_check_tells_a_dark_video_from_a_black_decoder`; `PARTS=darkopen,blackheal` in the video suite on the build.
 On the package, h180-dark-open.sh plays the owner's film and reads `hwdec-current` over the socket.
+
+H-180 (the owner, 2026-12-18, 0.6.135): Lalka from its start on this PC's radeonsi. One check began
+on the black opening and ended as the video's own black, `hwdec-current` read vaapi once the picture
+had played, no keep-software line, rc 0; no stall reported at the two switches. The first of the
+two runs stopped at its first prompt, before blik started.
