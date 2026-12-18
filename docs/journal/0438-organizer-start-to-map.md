@@ -4,7 +4,7 @@
 - **Commits:** `f721b96`, `9b87386` (the events on sway's socket), `d1c8cb4`, `7758ade`, `this commit` (the
   organizer's start replayed)
 - **Tier:** 2
-- **Decisions:** D-392 (declined: answering on the socket before the window maps); row T-439
+- **Decisions:** D-392 (declined: answering on the socket before the window maps); row T-439; bench B-95
 - **Done when:** chrome-test `START_BENCH=1` prints blik's start split into its parts with mpv beside it, and runs
   on testpc through the fleet; the organizer's reply names T-439, its measured parts and D-392
 
@@ -34,6 +34,22 @@ blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 
   every command on its window thread, so a reply waits for that thread's next turn. The bench now replays
   that start, each reply timed, blik against mpv, once one command at a time and once all in one write.
 
+## Results (B-95, testpc, nine runs each)
+- **blik's start is not the gap.** A picture on argv: blik's window maps 52 ms after the spawn, mpv's 277.
+- **The organizer's setup is.** Replayed as it sends it, one command at a time, each reply awaited: blik answers
+  the 22nd at 150 ms. The first waits 41 ms for App::new; each of the others costs one frame of blik's window
+  thread, 5.0 ms here, because blik runs the socket's lines in its frame (up to 256 a frame, `ipc_logic`). mpv
+  answers on a thread of its own: 0.0 to 0.5 ms a command after its first at 67 ms. Under the kit's region probe
+  a blik frame costs more, which fits the organizer's larger total.
+- **Sent at once, the same 22 cost one frame.** One write: blik answers all of them at 45 ms after its spawn,
+  before mpv's 69.
+- **The organizer's socket poll adds its own grain:** it looks for the socket file every 100 ms; blik's is there
+  at 4.6 ms, mpv's at 0.4.
+- The cut is therefore the organizer's (standard rule 34: a gap another tool owns is closed in that tool): send
+  the setup in one write and read the replies by their request ids, and look for the socket on a finer grain.
+  blik keeps its commands on the window thread (D-132): answering them off it would read the app's state from
+  another thread, and D-392 declined answering before a command ran.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A window maps on Wayland** when its first buffer is committed: the first frame blik draws is the map, so the
   start to the map holds everything up to that frame, fonts and the first layout included.
@@ -49,9 +65,11 @@ blik's window at 360 ms, mpv's at 130; after the map blik showed the picture in 
 - `scripts/chrome-test.py` - `start_bench`; `scripts/fleet-installed-test.sh` - `START_BENCH`, `START_RUNS`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** the organizer's 360 ms is blik's start on testpc, not its own driver's. **Would break if:** the
-  bench's own spawn-to-map on testpc reads near desktop's; then the gap is in the organizer's launch, and T-439
-  says so in its reply.
+- **Assumed:** the replay is the organizer's start (its flags, its 22 commands in its order, each awaited).
+  **Would break if:** its setup changes (more commands, another order) or it already sends in one write; the
+  replay's command list (`setup_commands`) then follows its client.
+- **Assumed (and measured false):** the organizer's 360 ms was blik's start. B-95 reads 52 ms.
 
 ## How to verify
-`SUITES=chrome START_BENCH=1 FORCE_FLEET=1 just installed-test <blik>` prints `start to map, medians of 9: ...`.
+`SUITES=chrome START_BENCH=1 FORCE_FLEET=1 just installed-test <blik>` prints `start to map, medians of 9: ...`
+and `the organizer's start replayed, medians of 9: ...` in its two check lines.
