@@ -230,6 +230,9 @@ def main():
     ap.add_argument("--codecs", default="h264,hevc")
     ap.add_argument("--secs", type=float, default=20.0)
     ap.add_argument("--tag", default="")
+    # rule 35: a run has a time budget; a count is not started once it is spent (T-417's first testpc run had
+    # none and ran past an hour on a 25 min guess)
+    ap.add_argument("--budget-min", type=float, default=20.0, help="stop starting counts after this many minutes")
     args = ap.parse_args()
     counts = [int(c) for c in args.counts.split(",")]
     codecs = args.codecs.split(",")
@@ -251,8 +254,18 @@ def main():
     try:
         for codec in codecs:
             for i, n in enumerate(counts):
-                log(f"{codec}: {n} tiles (count {i + 1} of {len(counts)}, {time.monotonic() - t_all:.0f} s so far)")
+                spent = time.monotonic() - t_all
+                if spent > args.budget_min * 60:
+                    w.row(contender="blik", version=version, condition=f"{codec}-budget", metric="drop_pct_max",
+                          unit="pct", run=n, value="", valid="no",
+                          note=f"not run: the budget of {args.budget_min:.0f} min was spent ({spent:.0f} s)")
+                    log(f"{codec}: {n} tiles and up not run: the budget of {args.budget_min:.0f} min is spent "
+                        f"({spent:.0f} s)")
+                    break
+                log(f"{codec}: {n} tiles (count {i + 1} of {len(counts)}, {spent:.0f} s so far)")
+                t_count = time.monotonic()
                 rows, why = one_count(screen, codec, clips[codec], n, args.secs, cfg)
+                log(f"{codec}: {n} tiles took {time.monotonic() - t_count:.0f} s")
                 cond = f"{codec}-{args.mode if args.rig == 'headless' else 'screen'}"
                 if why:
                     w.row(contender="blik", version=version, condition=cond, metric="drop_pct_max", unit="pct",
