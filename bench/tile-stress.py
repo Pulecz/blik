@@ -209,7 +209,20 @@ def one_count(screen, codec, path, n, secs, cfg):
             f.unlink(missing_ok=True)
 
 
+def selftest():
+    """`gaps` keeps the lines inside the window only, `p95` picks the 95th of 20 (bench-test)."""
+    lines = ["blik: frame unix_ms=100 since_ms=16.7", "blik: frame unix_ms=200 since_ms=33.4",
+             "blik: tiles 4 grid focus 1: 0,0,1,1", "blik: frame unix_ms=300 since_ms=50"]
+    assert gaps(lines, 150, 300) == [33.4, 50.0], gaps(lines, 150, 300)
+    assert p95([float(x) for x in range(1, 21)]) == 20.0
+    assert p95([]) is None
+    print("tile-stress selftest: ok")
+
+
 def main():
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
+        return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rig", choices=("headless", "display"), default="headless")
     ap.add_argument("--mode", default="1920x1080", help="headless: the private sway's output mode")

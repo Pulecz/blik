@@ -217,7 +217,8 @@ bench-test:
     python -I bench/video-bench.py --selftest-seek-trace
     python -I bench/manifest.py --selftest
     python -I bench/probetime.py --selftest
-    python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py bench/probetime.py
+    python -I bench/tile-stress.py --selftest
+    python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py bench/probetime.py bench/tile-stress.py
 
 # T-063 / T-074: drive blik's IPC socket and http:// pictures in bench_kit's private headless sway (never DP-1)
 ipc-test: bench-build
