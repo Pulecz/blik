@@ -1714,10 +1714,15 @@ def start_bench(rig, drv):
                   f"done={f(r['done'])} map={f(r['map'])} errors={r['errors']} per command "
                   f"{' '.join(f'{g:.1f}' for g in gaps)}", flush=True)
         per = [b - a for r in rows if r["replies"] for a, b in zip(r["replies"], r["replies"][1:])]
+        # each command's own gap (from the reply before it; the first's from the connection), median over the runs
+        full = [r for r in rows if len(r["replies"]) == len(rows[0]["replies"]) and r["sock"] is not None]
+        each = [statistics.median(r["replies"][i] - (r["replies"][i - 1] if i else r["sock"]) for r in full)
+                for i in range(len(rows[0]["replies"]))] if full else []
         lines.append(f"{who}: socket at {f(med(rows, 'sock'))}, {len(rows[0]['replies'])} commands answered at "
                      f"{f(med(rows, 'done'))}, map at {f(med(rows, 'map'))} ms, a command's reply after the last "
                      f"median {f(statistics.median(per) if per else None)} max {f(max(per, default=None))} ms, "
-                     f"refused {sum(r['errors'] for r in rows)}")
+                     f"refused {sum(r['errors'] for r in rows)}, each command's gap "
+                     + " ".join(f"{g:.1f}" for g in each))
     replayed = "the organizer's start replayed, medians of " + str(runs) + ": " + "; ".join(lines)
     print(replayed, flush=True)
     check(f"start bench: every replay answered its commands and mapped; {replayed}",
