@@ -85,7 +85,7 @@ def main():
     url = f"http://127.0.0.1:{server.server_address[1]}/noise.png"
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
-    bench_kit.require("0.2.10")
+    bench_kit.require("0.3")
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     rig = kit_rig.Rig("blik-url-peak", SCRATCH / "rig")
     rig.up(gui=True)

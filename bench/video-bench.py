@@ -98,7 +98,7 @@ from bench_kit.probes.procstat import Tree, cpu_pct
 from bench_kit.probes.threads import thread_ticks
 from mpv_ipc import Ipc, Proc, wait_for
 
-bench_kit.require("0.2")
+bench_kit.require("0.3")
 
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 MPV = os.environ.get("MPV", "mpv")

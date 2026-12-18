@@ -36,7 +36,7 @@ try:
     from bench_kit import manifest as kit
 except ImportError as e:
     raise SystemExit(f"bench/manifest.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
-bench_kit.require("0.2")
+bench_kit.require("0.3")
 
 # The kit records mesa, vulkan-radeon, vulkan-icd-loader, libdrm, sway, wlroots0.19, xorg-xwayland and the
 # firmware; blik adds the rest of the GPU stack and the decoders and toolkits the contenders draw with (owner,

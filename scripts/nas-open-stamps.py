@@ -81,7 +81,7 @@ def main():
             print(f"{place}: no {FIRST} in that folder (the set copied? the NAS mounted?)", file=sys.stderr)
             return 2
     import bench_kit
-    bench_kit.require("0.2.10")
+    bench_kit.require("0.3")
     from bench_kit import rig as kit_rig
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("blik-t371", SCRATCH)

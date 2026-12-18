@@ -1487,7 +1487,7 @@ def main():
         return 2
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
-    bench_kit.require("0.2.10")  # vkbd.VirtualPointer
+    bench_kit.require("0.3")  # vkbd.VirtualPointer
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)

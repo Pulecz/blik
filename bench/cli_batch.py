@@ -42,7 +42,7 @@ sys.path.insert(0, str(KIT))
 import bench_kit  # noqa: E402
 from bench_kit import cmdbench  # noqa: E402
 
-bench_kit.require("0.2.9")
+bench_kit.require("0.3")
 
 BLIK = os.environ.get("BLIK", "/usr/bin/blik")
 IMAGES = ROOT / "bench" / "images"
