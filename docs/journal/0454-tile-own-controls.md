@@ -1,7 +1,8 @@
 # 0454 - A video tile's own controls: blik's timeline and volume, or uosc's line
 
 - **Date:** 2026-12-19
-- **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), this commit (the t369 part)
+- **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), `4512848` + `8db6865` (the t369
+  part), this commit (the measures' bench)
 - **Tier:** 2
 - **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
@@ -119,6 +120,24 @@ own clients, D-227), so the word never reached the core that way. The relay is t
 uosc button: a script inside the core that broadcasts. uosc prints no rects for its controls, so
 the click tries a few heights around uosc 5.13's defaults (32 px controls, an 8 px margin, a 40
 px timeline) and reads blik's `word prev` line back.
+
+## The measures' bench (bench/tile-ui.py)
+D-394 judges the two UIs by numbers before the owner's look. `bench/tile-ui.py` runs on bench_kit's
+headless sway, one window per UI and count (4 and 16 tiles of a 720p30 clip, the bar off, uosc in
+the window's profile for both: a bare blik tile loads none of it). Per run: ten pause clicks on
+tile 1, each timed from the press to the tile's `pause` change on its socket (blik: the row's
+pause button, its rect from blik's row line; uosc: its play-pause control, whose height a first
+click finds, since uosc prints no rects); then 20 s with the pointer circling the window, so
+each tile's controls show as it passes, for the window's CPU, the worst tile's dropped frames and
+the frame gaps. The rule, written before any run: the faster click p50 wins the speed half,
+provided neither UI drops over 1 % of a tile's frames.
+
+Under bench_kit 0.4.0 a run on testpc is a step of the kit's queue (journal 0455), so the run
+itself is asked of the kit with the 0.6.139 package's binary. Its shortest form (`--quick`: 4
+tiles, 3 clicks, 5 s) ran once here on the headless rig after the rig preflight passed, 16 s: both
+UIs 79 ms p50 with half a millisecond between them, CPU 6 % (blik) and 9 % (uosc), no drops. Equal
+clicks to the half millisecond say the time is the shared path (the 50 ms press, blik's frame, the
+socket), not either UI; the full run says whether 16 tiles change that.
 
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the
