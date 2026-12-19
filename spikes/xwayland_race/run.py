@@ -39,7 +39,7 @@ sys.path.insert(0, str(KIT))
 import bench_kit  # noqa: E402
 from bench_kit import rig as kit_rig  # noqa: E402
 
-bench_kit.require("0.3")
+bench_kit.require("0.4")
 
 CANARY_COMMS = ("foot", "claude")
 MAP_TIMEOUT = 20.0  # bench.py's warm-run limit

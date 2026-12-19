@@ -101,7 +101,7 @@ def main():
     print(f"T-354: a tile helper's first start on {version.split(' (')[0]}, {RUNS} cold and {RUNS} warm")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
-    bench_kit.require("0.3")
+    bench_kit.require("0.4")
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("blik-coldstart", SCRATCH / "rig")

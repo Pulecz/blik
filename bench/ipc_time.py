@@ -48,7 +48,7 @@ from bench_kit import rig as kit_rig  # noqa: E402
 from bench_kit.probes import disturb, window  # noqa: E402
 from bench_kit.probes.region import RegionProbe  # noqa: E402
 
-bench_kit.require("0.3")
+bench_kit.require("0.4")
 
 BLIK = os.environ.get("BLIK", "/usr/bin/blik")
 MPV = os.environ.get("MPV", "/usr/bin/mpv")

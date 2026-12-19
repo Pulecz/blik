@@ -1834,7 +1834,7 @@ def main():
     print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
-    bench_kit.require("0.3")  # vkbd.VirtualPointer
+    bench_kit.require("0.4")  # vkbd.VirtualPointer
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)

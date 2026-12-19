@@ -95,7 +95,7 @@ try:
     from bench_kit.probes import window as kit_window
 except ImportError as e:
     raise SystemExit(f"bench/bench.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
-bench_kit.require("0.3.2")
+bench_kit.require("0.4")
 # The owner's processes whose pids are recorded before a batch and must all be alive after it.
 CANARY_COMMS = ("foot", "claude")
 

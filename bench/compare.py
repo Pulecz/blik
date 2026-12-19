@@ -25,5 +25,5 @@ try:
 except ImportError as e:
     raise SystemExit(f"bench/compare.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
 
-bench_kit.require("0.3")
+bench_kit.require("0.4")
 sys.exit(compare.main(sys.argv[1:]))

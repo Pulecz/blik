@@ -15,7 +15,7 @@ import bench_kit  # noqa: E402
 from bench_kit import cmdbench  # noqa: E402
 
 # 0.2.9: the disturbance monitor survives processes that fail within milliseconds (trunc-nomoov).
-bench_kit.require("0.3")
+bench_kit.require("0.4")
 
 SPIKE = Path(__file__).resolve().parent
 BIN = SPIKE / "target" / "release" / "video-preview"

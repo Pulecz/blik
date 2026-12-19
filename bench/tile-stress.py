@@ -45,7 +45,7 @@ from bench_kit import results  # noqa: E402
 from bench_kit.probes.procstat import Tree, cpu_pct  # noqa: E402
 from mpv_ipc import Ipc, Proc, wait_for  # noqa: E402
 
-bench_kit.require("0.3")
+bench_kit.require("0.4")
 
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 SCRATCH = ROOT / "bench" / "scratch" / "tile-stress"
