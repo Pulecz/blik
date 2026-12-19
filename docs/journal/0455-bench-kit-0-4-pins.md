@@ -44,6 +44,9 @@ as an ask with its steps, what each needs on the box, and its shortest form.
   preflight. It passed 344 of 345 checks on the released 0.6.138 package. The one FAIL went
   unnamed: the script prints the failing check's name only at the end of a scrolled-off output
   and keeps no log of checks. 0.6.139's replay on testpc keeps its whole output, which names it.
+  Named the same day: the replay ran here (route-replay has no fleet path; the rig preflight
+  passed first), 368 of 369 on the 0.6.139 package, the FAIL `H168 buttons script: tile 2's
+  pause`; that route alone passed 18 of 18. Intermittent, its cause not pinned: T-471.
 
 ## Standard feedback (optional; the standard pulls it with `make feedback`)
 - Hurt: a "shortest form" asked of every consumer assumes each script has one; a script that
