@@ -76,6 +76,17 @@ reshape now comes only once the pointer has been still for 2 s plus the bar's 3 
 timing check measures from the row's hide accordingly. B-98's misses ran with the bar off,
 so they are another cause, T-478, and B-99 reads it.
 
+## B-99: the row's first layout (T-478)
+bench_kit ran B-99 on testpc (0.6.140, blik's controls, 4 and 16 tiles, 30 clicks): one miss
+in each window again, always the first click. This time the press lines said why. The window
+printed tile 1's row twice before the press: first with words where icons belong ("pause" 50 px
+wide, "sound" 52 px), then, one frame later, with icons, every button 29 px. tile-ui read the
+first line and aimed at its pause; by the time the press arrived the row had moved and the
+spot held back. blik draws a row with the faces it can draw now: the icon font is loaded on
+first use and becomes live only on the next frame, so the very first row of a window is laid
+out with words. The fix belongs to blik, not the harness: a person who clicks pause as soon as
+the row appears gets back too. T-478 lays the row out once, at its icon widths.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **egui's press hit test:** egui runs one pass per frame and decides which widget a press
   belongs to from the widget rects the frame before registered. A button that appears in the
