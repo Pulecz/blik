@@ -39,7 +39,7 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-183** (2026-12-19, T-369; rules D-395) Install 0.6.139 and try a video tile's controls two
+- **H-183** (2026-12-19, T-369; the pick becomes its ledger row) Install 0.6.139 and try a video tile's controls two
   ways, side by side: blik's own (a thin line to click along the tile's bottom, a volume bar,
   blik's row of buttons) on the left; uosc's timeline and button line with blik's buttons in it
   (today's default) on the right. Then pick which one video tiles keep; the other is removed in a
