@@ -485,7 +485,10 @@ fn decode_thumb(
     add(&stats.read_ns, t);
     let bytes = bytes.map_err(|e| DecodeError::Io(e.to_string()))?;
     let t = Instant::now();
-    let result = decode_bytes_thumb(source, &bytes, px, stats);
+    // Guarded whole (T-468, auditer 10cf6630c9338730): the RAW walk, the JPEG thumb paths and
+    // colour management read the file's bytes too; a panic would end this worker with its item
+    // left in flight.
+    let result = crate::decode::guarded(|| decode_bytes_thumb(source, &bytes, px, stats));
     add(&stats.decode_ns, t);
     if let (Some((path, stamp, None)), Ok(img)) = (cached, &result) {
         let t = Instant::now();
@@ -505,6 +508,8 @@ fn decode_bytes_thumb(
     px: u32,
     stats: &Stats,
 ) -> Result<DecodedImage, DecodeError> {
+    #[cfg(test)]
+    crate::decode::planted(bytes);
     let mut ext = source.ext();
     // a RAW's thumb comes from its preview JPEG, through the JPEG thumb path (T-053, D-288)
     let raw_jpeg = crate::raw::preview_jpeg(ext.as_deref(), bytes).map(|(j, _)| j);
@@ -823,6 +828,26 @@ mod tests {
         t.set_want(vec![(9u64, Source::File(missing))], 256);
         let err = poll_some(|| t.error(9));
         assert!(err.is_some(), "a missing file lands in the failed map");
+    }
+
+    /// T-468 (auditer 10cf6630c9338730): a panic in the per-item decode is that file's error, and
+    /// the pool's one worker goes on to the next file. Unguarded, the panic ended the worker and
+    /// the second file never decoded.
+    #[test]
+    fn a_decoder_panic_is_the_file_s_error_and_the_worker_goes_on() {
+        let planted = temp_png_path();
+        std::fs::write(&planted, crate::decode::PLANTED_PANIC).expect("write the planted file");
+        let t = Thumbnailer::new(|| {}, 1, false);
+        t.set_want(vec![(1u64, Source::File(planted.clone()))], 256);
+        let err = poll_some(|| t.error(1)).expect("the panic lands in the failed map");
+        assert!(err.contains("crashed"), "{err}");
+        let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
+        t.set_want(vec![(2u64, Source::File(png))], 256);
+        assert!(
+            poll_some(|| t.get(2, 256)).is_some(),
+            "the same worker decodes the next file"
+        );
+        crate::testutil::remove_file(&planted);
     }
 
     #[test]

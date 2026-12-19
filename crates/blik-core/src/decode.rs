@@ -280,9 +280,12 @@ pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErr
 /// only; a file the decoders cannot read has none.
 pub fn profile_of(ext: Option<&str>, bytes: &[u8]) -> Option<crate::colour::Profile> {
     use crate::colour::Profile;
-    // a RAW's picture is its preview JPEG (T-053): that JPEG's profile, if it has one
+    // a RAW's picture is its preview JPEG (T-053): that JPEG's profile, if it has one; the walk to it
+    // reads the file's own offsets, so it is guarded like the decoders below (T-468)
     if crate::raw::is_raw(ext, bytes) {
-        let (jpeg, _) = crate::raw::preview_jpeg(ext, bytes)?;
+        let (jpeg, _) = guarded(|| Ok(crate::raw::preview_jpeg(ext, bytes)))
+            .ok()
+            .flatten()?;
         return profile_of(Some("jpg"), &jpeg);
     }
     guarded(|| {
@@ -346,6 +349,19 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T
             "the decoder crashed on it ({why})"
         )))
     })
+}
+
+/// Test builds only: bytes starting with this panic at the start of a worker's per-item decode
+/// (`prefetch::decode_read`, `thumbs::decode_bytes_thumb`), so a test shows `guarded` around it
+/// turns the panic into that file's error and the worker goes on (T-468).
+#[cfg(test)]
+pub(crate) const PLANTED_PANIC: &[u8] = b"blik-test: a planted decoder panic";
+
+#[cfg(test)]
+pub(crate) fn planted(bytes: &[u8]) {
+    if bytes.starts_with(PLANTED_PANIC) {
+        panic!("the planted decoder panic");
+    }
 }
 
 fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Frames, DecodeError> {

@@ -520,7 +520,19 @@ fn decode_entry(
         t_decode.elapsed().as_secs_f32() * 1000.0
     };
     let bytes: &[u8] = keep.as_deref().unwrap_or(&read);
-    let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
+    // Guarded whole (T-468, auditer 10cf6630c9338730): the RAW walk, the scaled JPEG decode and
+    // colour management read the file's bytes too, and a panic in any of them would end this
+    // worker, after which no picture decodes again in the session.
+    let (entry, fit_copy) = crate::decode::guarded(|| {
+        Ok(decode_read(
+            source.ext(),
+            bytes,
+            limits,
+            full_first,
+            t_decode,
+        ))
+    })
+    .unwrap_or_else(|e| (Err(e), None));
     let with = |mut r: Ready| {
         r.source = keep.clone();
         r.read_ms = read_ms;
@@ -537,6 +549,8 @@ fn decode_read(
     full_first: bool,
     t_decode: std::time::Instant,
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
+    #[cfg(test)]
+    crate::decode::planted(bytes);
     // A RAW is its preview JPEG from here on (T-053, D-288): the scaled first paint, the turn and
     // colour management take it as any JPEG.
     let bytes: std::borrow::Cow<'_, [u8]> = match crate::raw::preview_jpeg(ext.as_deref(), bytes) {
@@ -807,6 +821,32 @@ mod tests {
             "the full non-center copy goes first"
         );
         assert!(c.ready.contains_key(&3), "the farther fit copy stays");
+    }
+
+    /// T-468 (auditer 10cf6630c9338730): a panic in the per-item decode is that file's error,
+    /// returned to the worker loop instead of unwinding through it; the next file decodes.
+    #[test]
+    fn a_decoder_panic_is_the_file_s_error() {
+        let dir = std::env::temp_dir().join(format!("blik_prefetch_panic_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let planted = dir.join("planted.jpg");
+        std::fs::write(&planted, crate::decode::PLANTED_PANIC).expect("write the planted file");
+        let (entry, fit) = decode_entry(
+            &Source::File(planted),
+            Limits::default(),
+            false,
+            None,
+            &|| {},
+        );
+        match entry {
+            Err(DecodeError::Format(m)) => assert!(m.contains("crashed"), "{m}"),
+            other => panic!("{:?}", other.map(|r| r.full_dims)),
+        }
+        assert!(fit.is_none());
+        let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
+        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None, &|| {});
+        assert!(entry.is_ok(), "the next file decodes");
+        crate::testutil::remove_tree(&dir);
     }
 
     /// The viewer's decode brings a Display P3 picture to sRGB on both of its paths: the full

@@ -292,17 +292,30 @@ impl Source {
             return None;
         };
         let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
-        let authority = rest.split('/').next().unwrap_or(rest);
-        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-        Some(host.split(['?', '#']).next().unwrap_or(host))
+        let authority = authority_of(rest);
+        // An `@` past the authority's end and before the path: a login whose password holds `?`
+        // or `#` (T-375), or a query built to look like one (T-469). The request goes to the
+        // authority, so a host named from past it is wrong, and one named from before it shows
+        // part of the login: no host then.
+        let to_path = rest.split('/').next().unwrap_or(rest);
+        if to_path
+            .strip_prefix(authority)
+            .is_some_and(|r| r.contains('@'))
+        {
+            return None;
+        }
+        Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
     }
 
     /// The viewer's line while this picture is not on screen yet (T-313): a URL whose bytes are not
     /// in (`bytes_in` false) is still being fetched, from its host; anything else is decoding.
     /// `position` is the "N of M" of the list.
     pub fn waiting_line(&self, bytes_in: bool, position: &str) -> String {
-        match self.host() {
-            Some(host) if !bytes_in => format!("fetching {position} from {host} ..."),
+        match (self, self.host()) {
+            (Source::Url { .. }, Some(host)) if !bytes_in => {
+                format!("fetching {position} from {host} ...")
+            }
+            (Source::Url { .. }, None) if !bytes_in => format!("fetching {position} ..."),
             _ => format!("decoding {position} ..."),
         }
     }
@@ -452,10 +465,17 @@ const MAX_REDIRECTS: u32 = 5;
 #[cfg_attr(not(feature = "http"), allow(dead_code))]
 fn origin(url: &str) -> (String, String) {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-    let authority = rest.split('/').next().unwrap_or(rest);
+    let authority = authority_of(rest);
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let host = host.split(['?', '#']).next().unwrap_or(host);
     (scheme.to_ascii_lowercase(), host.to_ascii_lowercase())
+}
+
+/// The authority of `rest` (a URL after its `://`), ended at the first `/`, `?` or `#` as RFC 3986
+/// and the HTTP client end it (T-469, auditer 91e4f53a5a9a1005). Ended at `/` only, a redirect to
+/// `http://evil.example?x@trusted:9997/` read as host `trusted:9997` while the request went to
+/// `evil.example`, and the header fields went with it.
+fn authority_of(rest: &str) -> &str {
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
 #[cfg_attr(not(feature = "http"), allow(dead_code))]
@@ -476,8 +496,12 @@ fn resolve(base: &str, location: &str) -> String {
     if let Some(net) = location.strip_prefix("//") {
         return format!("{scheme}://{net}");
     }
-    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let authority = authority.split(['?', '#']).next().unwrap_or(authority);
+    let authority = authority_of(rest);
+    // the path after the authority; none when a query or fragment follows it directly
+    let path = rest
+        .strip_prefix(authority)
+        .and_then(|r| r.strip_prefix('/'))
+        .unwrap_or("");
     if location.starts_with('/') {
         return format!("{scheme}://{authority}{location}");
     }
@@ -598,19 +622,17 @@ mod tests {
     /// not taken for the end of a login.
     #[test]
     fn a_password_with_query_or_fragment_marks_stays_off_the_screen() {
+        // T-469: the request's authority ends at that `?` or `#` (RFC 3986), so neither reading
+        // names the host: the line says fetching, with no host and no part of the login
         for url in [
             "https://me:p?ss@example.org/a.jpg",
             "https://me:p#ss@example.org/a.jpg",
             "https://me:p?s#s@example.org:8443/a.jpg?w=1#top",
         ] {
             let s = Source::from_arg(url, &no_headers());
-            let host = s.host().unwrap();
-            assert!(host.starts_with("example.org"), "{url}: {host}");
+            assert_eq!(s.host(), None, "{url}");
             let line = s.waiting_line(false, "1 of 1");
-            assert!(
-                !line.contains("me") && !line.contains("ss"),
-                "{url}: {line}"
-            );
+            assert_eq!(line, "fetching 1 of 1 ...", "{url}");
         }
         let s = Source::from_arg("https://example.org/u/@name/a.jpg?x=@y", &no_headers());
         assert_eq!(s.host(), Some("example.org"));
@@ -644,6 +666,27 @@ mod tests {
         assert!(same_origin("http://U:p@H:1/a", "http://h:1/b?c"));
         assert!(!same_origin("https://h/a", "http://h/a"));
         assert!(!same_origin("http://h:1/a", "http://h:2/a"));
+        // a base with a query and no path: the query is no folder
+        assert_eq!(resolve("http://h?q/a/b", "d.jpg"), "http://h/d.jpg");
+    }
+
+    /// T-469 (auditer 91e4f53a5a9a1005): the authority ends at the first `/`, `?` or `#`, where the
+    /// request blik sends ends it. Cut at `/` only, a redirect to `evil.example?x@trusted:9997/`
+    /// read as the first URL's origin, and the header fields went to `evil.example`.
+    #[test]
+    fn a_redirect_past_a_query_at_sign_is_another_origin() {
+        let first = "http://trusted:9997/a.jpg";
+        for evil in [
+            "http://evil.example?x@trusted:9997/",
+            "http://evil.example#x@trusted:9997/",
+            "http://evil.example?x@trusted:9997",
+        ] {
+            assert_eq!(origin(evil).1, "evil.example", "{evil}");
+            assert!(!same_origin(first, evil), "{evil}");
+            let s = Source::from_arg(evil, &no_headers());
+            assert_eq!(s.host(), None, "{evil}: never the trusted host");
+        }
+        assert!(same_origin(first, "http://trusted:9997?x@evil.example/"));
     }
 
     /// T-374: the `--http-header-fields` reach the first URL's server and a redirect to the same

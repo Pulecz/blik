@@ -107,6 +107,11 @@ fn walk_budget(len: usize) -> usize {
 /// `jpeg_at` charged to `budget`: the bytes it passes over from `off` are taken from it, and the
 /// walk ends (`None`) where the budget does. One `find_preview` shares one budget.
 fn jpeg_walk(b: &[u8], off: usize, budget: &mut usize) -> Option<(u32, u32, usize)> {
+    // An offset read from the file may point past its end: nothing to walk there, and the charge
+    // below needs `off <= stop` (T-467, auditer 9566a7792038250b: `clamp` panicked).
+    if off >= b.len() {
+        return None;
+    }
     let stop = off.saturating_add(*budget).min(b.len());
     let mut reach = off;
     let found = jpeg_in(b.get(..stop)?, off, &mut reach);
@@ -482,6 +487,24 @@ mod tests {
         // unbounded, the scan walked 4 M starts of 512 segments each, twice (minutes in a debug build)
         let took = t.elapsed();
         assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    }
+
+    /// auditer 9566a7792038250b: a JPEG offset read from the file past its end (here a RAF's u32
+    /// at byte 84) is no preview. Before T-467 the walk's charge clamped with its bounds crossed and
+    /// panicked, killing the prefetch or thumbnail worker that read the file.
+    #[test]
+    fn an_offset_past_the_end_is_no_preview() {
+        let mut b = b"FUJIFILMCCD-RAW".to_vec();
+        b.resize(84, 0);
+        b.extend_from_slice(&[0xFF; 4]);
+        assert_eq!(b.len(), 88);
+        assert!(find_preview(&b).is_none());
+        assert!(preview_jpeg(Some("raf"), &b).is_none());
+        for off in [b.len(), b.len() + 1, usize::MAX] {
+            let mut budget = 10;
+            assert_eq!(jpeg_walk(&b, off, &mut budget), None, "{off}");
+            assert_eq!(budget, 10, "nothing walked at {off}");
+        }
     }
 
     #[test]
