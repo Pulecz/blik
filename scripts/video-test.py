@@ -1561,8 +1561,9 @@ def stray_checks(rig):
     """T-353 (D-352): the core loading a file by itself at its first start, before blik's neighbours are in, as
     uosc's prev / next do on a one-entry playlist (`loadfile PATH`). A scratch mpv script does it at the first
     `start-file`, so the race is decided: a file blik's list holds moves the list to it, adopted without a second
-    open, and its neighbours join; a file outside the list gets blik's own file loaded again."""
-    for case in ("in", "out"):
+    open, and its neighbours join; a file outside the list gets blik's own file loaded again. T-465: `late` loads
+    the outside file only once the core's playlist holds blik's three, the race decided the other way."""
+    for case in ("in", "out", "late"):
         mix = make_mix()
         shutil.copy(CLIPS / "h264-1080p60.mkv", mix / "bb-clip.mkv")
         away = SCRATCH / "stray-away"
@@ -1574,12 +1575,21 @@ def stray_checks(rig):
         shutil.rmtree(mpv, ignore_errors=True)
         mpv.mkdir(parents=True)
         lua = mpv / "stray.lua"
-        lua.write_text('local done = false\n'
-                       'mp.register_event("start-file", function()\n'
-                       '    if done then return end\n'
-                       '    done = true\n'
-                       f'    mp.commandv("loadfile", "{target}")\n'
-                       'end)\n')
+        if case == "late":
+            # after blik's neighbours went in: the playlist reads 3 only once both are there
+            lua.write_text('local done = false\n'
+                           'mp.observe_property("playlist-count", "number", function(_, n)\n'
+                           '    if done or n ~= 3 then return end\n'
+                           '    done = true\n'
+                           f'    mp.commandv("loadfile", "{target}")\n'
+                           'end)\n')
+        else:
+            lua.write_text('local done = false\n'
+                           'mp.register_event("start-file", function()\n'
+                           '    if done then return end\n'
+                           '    done = true\n'
+                           f'    mp.commandv("loadfile", "{target}")\n'
+                           'end)\n')
         (mpv / "mpv.conf").write_text(f"[blik-stray]\nosc=no\nscripts-append={lua}\n")
         sock = SCRATCH / "stray.sock"
         sock.unlink(missing_ok=True)
@@ -1605,7 +1615,9 @@ def stray_checks(rig):
                       f"{ipc.get('playlist/count')}; {[x for x in b.out if x.startswith('blik: video ')][:8]}")
             else:
                 check("T-353: the core's own load of a file outside blik's list: blik's own file plays again, its "
-                      "neighbours in the core",
+                      "neighbours in the core" if case == "out" else
+                      "T-465: the core's own load of a file outside blik's list after its neighbours went in: "
+                      "blik's own file plays again, its neighbours in the core",
                       bool(strayed) and "not in the list" in strayed[0] and bool(settled_on) and bool(near),
                       f"{strayed}; blik's path {ipc.get('path')}, the core's {ipc.get('filename')}, playlist/count "
                       f"{ipc.get('playlist/count')}; {[x for x in b.out if x.startswith('blik: video ')][:8]}")

@@ -686,6 +686,19 @@ fn stray_of<'a>(starts: &'a [String], current: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+/// T-465: the core's own load after blik's neighbours went into its playlist (`moved`'s inserts).
+/// A start of a neighbour is uosc's prev / next on that playlist, which `moved` follows by the
+/// core's position; a start of any other file is the core's own `loadfile`, which replaced the
+/// playlist blik built.
+fn late_stray<'a>(
+    starts: &'a [String],
+    current: &str,
+    near: &(Option<String>, Option<String>),
+) -> Option<&'a str> {
+    stray_of(starts, current)
+        .filter(|s| near.0.as_deref() != Some(*s) && near.1.as_deref() != Some(*s))
+}
+
 impl Mirror {
     fn new() -> Mirror {
         Mirror {
@@ -1223,6 +1236,9 @@ pub struct Video {
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
     near: Option<(Option<String>, Option<String>)>,
+    /// T-465: the neighbours `moved` put into libmpv's playlist around `current`, until the next
+    /// load: a start after them that names another file is still the core's own load (`strayed`).
+    inserted: Option<(Option<String>, Option<String>)>,
     /// The file the core loaded by itself (T-353, `strayed`): blik's next `load` of it takes what
     /// plays instead of loading it again.
     adopt: Option<PathBuf>,
@@ -1926,6 +1942,7 @@ impl Video {
             end_taken: false,
             pos: 0,
             near: None,
+            inserted: None,
             adopt: None,
             aspect,
             seeks,
@@ -2242,6 +2259,7 @@ impl Video {
         self.current = Some(PathBuf::from(first));
         self.end_taken = false;
         self.near = None;
+        self.inserted = None;
         if self.verbose {
             println!("blik: tile list of {} loaded", files.len());
         }
@@ -2281,6 +2299,7 @@ impl Video {
             // T-353: the core plays it already (its own load); blik's list followed it, so only
             // the neighbours are blik's to add, once it plays
             self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+            self.inserted = None;
             self.pos = 0;
             self.pos_synced = false;
             self.passes = 0;
@@ -2298,6 +2317,7 @@ impl Video {
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
         self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+        self.inserted = None;
         self.pos = 0;
         if self.verbose {
             println!("blik: video load {s} {r} unix_ms={}", crate::unix_ms_now());
@@ -2322,15 +2342,26 @@ impl Video {
     /// T-353: the file the core started by itself before blik's neighbours were in (uosc's prev /
     /// next on a one-file playlist go through the folder), once. blik's list goes to it and the next
     /// `load` of it adopts what plays; a file the list does not hold is `reload`ed over.
+    /// T-465: after the neighbours went in, a start of any file but them is the core's own load
+    /// too (`late_stray`); its `loadfile` replaced the playlist blik built, so blik loads afresh
+    /// instead of adopting: the file blik's list moved to, or blik's own file again.
     pub fn strayed(&mut self) -> Option<PathBuf> {
-        self.near.as_ref()?;
+        let before = self.near.is_some();
+        if !before && self.inserted.is_none() {
+            return None;
+        }
         let current = self.current.as_ref()?.to_string_lossy().into_owned();
         let to = {
             let starts = self.mirror.starts.lock().ok()?;
-            PathBuf::from(stray_of(&starts, &current)?)
+            let to = match self.inserted.as_ref().filter(|_| !before) {
+                Some(near) => late_stray(&starts, &current, near),
+                None => stray_of(&starts, &current),
+            };
+            PathBuf::from(to?)
         };
         self.near = None;
-        self.adopt = Some(to.clone());
+        self.inserted = None;
+        self.adopt = before.then(|| to.clone());
         Some(to)
     }
 
@@ -2361,6 +2392,7 @@ impl Video {
                 // thread hears the core say it
                 self.pos = i64::from(prev.is_some());
                 self.pos_synced = false;
+                self.inserted = Some((prev, next));
             }
             return None;
         }
@@ -5039,6 +5071,41 @@ mod tests {
         assert_eq!(
             stray_of(&s(&["/v/b.mkv", "/v/c.mkv", "/v/d.mkv"]), "/v/b.mkv"),
             Some("/v/d.mkv")
+        );
+    }
+
+    #[test]
+    fn a_start_after_the_inserts_is_a_stray_unless_it_is_a_neighbour() {
+        let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        let near = (Some("/v/a.jpg".to_string()), Some("/v/bb.mkv".to_string()));
+        // T-465: the core's own load of a file outside the three, heard after the inserts
+        assert_eq!(
+            late_stray(&s(&["/v/b.mkv", "/v/x.mkv"]), "/v/b.mkv", &near),
+            Some("/v/x.mkv")
+        );
+        // uosc's next and prev on the playlist blik built: `moved` follows them, never a stray
+        assert_eq!(
+            late_stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &near),
+            None
+        );
+        assert_eq!(
+            late_stray(&s(&["/v/b.mkv", "/v/a.jpg"]), "/v/b.mkv", &near),
+            None
+        );
+        // back on blik's own file, or only it started (a loop restarts it)
+        assert_eq!(
+            late_stray(
+                &s(&["/v/b.mkv", "/v/bb.mkv", "/v/b.mkv"]),
+                "/v/b.mkv",
+                &near
+            ),
+            None
+        );
+        assert_eq!(late_stray(&s(&["/v/b.mkv"]), "/v/b.mkv", &near), None);
+        // with no neighbours (the list's only item) every other file is a stray
+        assert_eq!(
+            late_stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &(None, None)),
+            Some("/v/bb.mkv")
         );
     }
 
