@@ -7921,7 +7921,10 @@ def rowclick_part(rig, kb, ptr):
         cx, cy = r[0] + r[2] * 0.5, r[1] + r[3] * 0.6
         n0 = len(w.out)
         move(cx, cy)
-        hid = wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3.5)
+        # this tile's row first (the last tile's row hides as the pointer leaves it), then its hide
+        shown = wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
+        ns = len(w.out)
+        hid = shown and wait_for(lambda: "blik: tile buttons hidden" in w.out[ns:], 3.5)
         wx, wy, _, _ = window_rect(drv, w.proc.pid)
         if not has_focus(drv, w):
             raise RuntimeError("rowclick: blik is not focused - the small moves not sent")
