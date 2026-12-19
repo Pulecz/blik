@@ -553,4 +553,5 @@ chrome 118/118) = 0.6.139 TAGGED (H-183: the two UIs side by side, D-395). B-98 
 chose blik's own controls (D-396). The press lines (T-471), the row held under a resting
 pointer (T-447, D-397), the bar held while a tile's row shows (T-471's cause, D-398; journal
 0456) = 0.6.140 (built 2026-12-19; testpc's suites video 554/554, dialog 32/32, chrome
-118/118; two full route replays 369/369).
+118/118; two full route replays 369/369) = 0.6.140 TAGGED (installed by
+the owner, tagged unasked from then on, D-399).

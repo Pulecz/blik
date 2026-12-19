@@ -18,10 +18,10 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-19):** 0.6.140 built, waiting on the owner's install (H-184): T-471's lost row click pinned and
-fixed (the tiles bar held while a tile's row shows, D-398), T-447's row held under a resting pointer (D-397), the
-press lines (journal 0456). 0.6.139 TAGGED (T-369's two tile UIs, 0454); B-98 chose blik's own controls (D-396). B-99
-asked of bench_kit (T-478), then the first polish round (T-472, T-473) and T-476's default flip.
+**Status (2026-12-19):** 0.6.140 TAGGED (T-471's lost row click: the tiles bar held while a tile's row shows, D-398;
+T-447's row held under a resting pointer, D-397; the press lines, journal 0456). 0.6.139 TAGGED (T-369's two tile
+UIs, 0454); B-98 chose blik's own controls (D-396). B-99 with bench_kit (T-478), then the first polish round (T-472,
+T-473) and T-476's default flip.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
@@ -123,7 +123,8 @@ Commit each self-contained change unasked: Conventional Commits, a `Reasoning:` 
 (`git commit -F`); `git add` explicit paths, never `-A`; push only when asked. A release ("Release" in
 docs/working-rules.md; D-032, D-052, D-228, D-258, D-297): the agent bumps unasked with a shipped fix, runs `just
 deny`, `just unsafe-check`, `just clippy-features`, namcap and `just build`, hands over the `sudo pacman -U` line and
-the hNN scripts at once, runs `just installed-test` on the package alongside, and tags on the owner's confirm.
+the hNN scripts at once, runs `just installed-test` on the package alongside, and tags unasked once /usr/bin/blik
+is the package's binary and the suites are green (D-399).
 
 ## Tests
 - Code commits: `just test`, `just test-minimal`, `just clippy`, `just fmt-check`; a feature gate added or moved also
