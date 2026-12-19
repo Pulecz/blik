@@ -95,7 +95,7 @@ try:
     from bench_kit.probes import window as kit_window
 except ImportError as e:
     raise SystemExit(f"bench/bench.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
-bench_kit.require("0.3")
+bench_kit.require("0.3.2")
 # The owner's processes whose pids are recorded before a batch and must all be alive after it.
 CANARY_COMMS = ("foot", "claude")
 
@@ -428,10 +428,9 @@ class Bench:
         self.rig["capture"] = "probe_capture_ms: open_t_image, open_t_map, open_t_change, next_t_image, probe_delta_internal"
         # bench_kit 0.3.1 (C-6, bench_kit:D-133): a viewer whose median fit is under 0.95 showed another picture, and its
         # screen times are shown untrusted, not judged (parity run 2: geeqie's open and oculante's next FAILs were so).
-        # Not in a --gallery batch: a grid is not the reference picture (every viewer's gallery fit reads 0.35), and the
-        # kit's line has no per-condition scope, so it would silence every gallery time (T-434 asks the kit for one).
-        if not args.gallery:
-            self.rig["fit"] = "open_ncc_fit 0.95: open_t_image, next_t_image"
+        # Scoped to the single-picture conditions (bench_kit 0.3.2, D-135, T-434): a grid is not the reference picture
+        # (every viewer's gallery fit reads 0.35), so the gallery conditions are judged as before D-133.
+        self.rig["fit"] = "open_ncc_fit 0.95: open_t_image, next_t_image: first-run, warm, file-cold, full-cold"
         self.rig["set"] = args.set
         self.rig["images_on"] = f"the NAS: {self.nas} (D-357)" if self.nas else "the scratch (local disk)"
         # T-062 (D-124): the seeds under bench/seed/blik*/ set `[ui] chrome = "minimal"`.
@@ -967,13 +966,13 @@ class Bench:
         if not self.pin_checked:
             self.pin_checked = True
             log(f"pin check: contender pid {proc.pid} allowed on {len(got)} CPUs = {self.rig['contender_cpus']}")
-        if self.kit_rig and self.args.no_net and self.args.cpus == "big":
+        if self.kit_rig and self.args.no_net:
             # bench_kit 0.3.0 (C-20, bench_kit:D-125): NO_NET put before our own Popen is not checked by the kit; this
             # reads the namespace back (loopback only) and counts it in the manifest's rig_isolation. HOME is ours on
-            # purpose (the viewers' own scratch XDG dirs, xdg()). Its CPU read is the rig's "big" CCD, so it runs only
-            # under --cpus big, the default; T-434 asks the kit for the bench's own set.
+            # purpose (the viewers' own scratch XDG dirs, xdg()). The CPUs it reads are the bench's own set under every
+            # --cpus (bench_kit 0.3.2, D-136, T-434), all of them when the contenders run unpinned.
             try:
-                self.kit_rig.check_contender(proc.pid, private_home=False)
+                self.kit_rig.check_contender(proc.pid, private_home=False, cpus=want)
             except RuntimeError as e:
                 os.killpg(proc.pid, signal.SIGKILL)  # its own session: the group is ours
                 raise SystemExit(f"FAIL: {e}")

@@ -362,7 +362,7 @@ def main():
     cfg.write_text('[ui]\nchrome = "minimal"\n\n[video]\ntiles = 99\ntiles_bar = "off"\ntiles_layout = "grid"\n')
     clips = {c: clip(c, args.clip_size) for c in codecs}
     screen = Screen(args.rig, args.mode)
-    w = results.Writer(out, {"bench": "bench/tile-stress.py (T-417)", "rig": args.rig, "mode": args.mode, "clip": f"{args.clip_size} {FPS} fps {CLIP_S} s",
+    w = results.Writer(out, {"bench": "bench/tile-stress.py (T-417)", "rig": args.rig, "mode": args.mode if args.rig == "headless" else "the screen's (the window_w / window_h rows)", "clip": f"{args.clip_size} {FPS} fps {CLIP_S} s",
                              "secs": args.secs, "rule": f"SMOOTH: no tile drops over {DROP_RULE} % of its frames"})
     t_all = time.monotonic()
     try:
