@@ -931,8 +931,9 @@
 ##   `tiles_bar` is where the tiles window's bar sits (T-364, D-358): "bottom" (default), "top", "left",
 ##   "right" or "off". `tiles_bar_hide_secs` (default 3; T-391, D-371): the tiles take the whole
 ##   window and the bar is drawn over their edge, shown at the open, while the pointer is within its
-##   36 px of the edge or over it, and while its more list or the close-all question is open, hidden
-##   that many seconds after the pointer leaves; at the bottom it covers the bottom row's uosc
+##   36 px of the edge or over it, while its more list or the close-all question is open, and while a
+##   tile's button row shows (D-398), hidden that many seconds after the pointer leaves it and the
+##   last row hid; at the bottom it covers the bottom row's uosc
 ##   timeline while it shows. 0 keeps it a strip of its own beside the tiles, always shown. Its buttons: the three layouts,
 ##   pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
 ##   larger / smaller (alt+] / alt+[), the reorder mode (alt+o), the window's fullscreen (f11) and

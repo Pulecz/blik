@@ -1,10 +1,12 @@
 # 0456 - Where a press in a tiles window lands, said; the rowclick part
 
 - **Date:** 2026-12-19
-- **Commits:** 55f7943 (the press lines, rowclick), this commit (T-447)
+- **Commits:** 55f7943 (the press lines, rowclick), 10c57af + 72155b2 (T-447), this commit
+  (T-471's cause, D-398)
 - **Tier:** 2
 - **Decisions:** D-396 (blik's own tile controls chosen; its default waits on T-471's fix),
-  D-397 (T-447: the row stays under a resting pointer; amends D-360)
+  D-397 (T-447: the row stays under a resting pointer; amends D-360), D-398 (T-471: the bar
+  holds while a tile's row shows; amends D-371)
 - **Done when:** (this entry's step) every primary press and release in a tiles window prints
   under `--verbose` what it landed on; a part `rowclick` clicks 30 row buttons and names each
   miss's press line; tile-ui's CSV names each missed click and its log prints the window's
@@ -56,6 +58,23 @@ under 3 points from where the last counted move ended is no move, so a hand rest
 mouse neither wakes a hidden row nor keeps a shown one. rowclick now checks both: the rested
 click is the button's, and a hidden row sleeps through a 2 px move and wakes at a 4 px one.
 tilebuttons' hide check moves the pointer off the row first.
+
+## T-471's cause: the bar's hide moved the row
+
+0.6.140's first full route replay failed h168's pause click again (368 of 369), and this
+time the press line said where it went: `tiles press MBTN_LEFT at 3253,229: tile 2 (the row
+on tile 2; moved 20 ms ago over tile 2)`, with the row's pause button at y 233 to 261. The
+press was 4 px above the button. Just before it the window said `tiles bar away`: the bar's
+3 s hide (D-371) had fired, and since a hide reshapes every tile (D-376) the centred grid
+moved 18 px down. The route had read the row's place before the hide (pause at y 215, centre
+229) and pressed there after it. Nothing in blik was slow: the target moved between the aim
+and the press, which a person meets the same way when the hide comes mid-aim.
+
+The fix (D-398): the bar also holds while a tile's button row shows. A row shows while the
+pointer works a tile (2 s after each move, and while it rests on the row, D-397), so the
+reshape now comes only once the pointer has been still for 2 s plus the bar's 3 s. tilebar's
+timing check measures from the row's hide accordingly. B-98's misses ran with the bar off,
+so they are another cause, T-478, and B-99 reads it.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **egui's press hit test:** egui runs one pass per frame and decides which widget a press

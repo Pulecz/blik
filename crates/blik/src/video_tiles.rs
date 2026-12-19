@@ -2085,11 +2085,14 @@ impl App {
             return false;
         };
         let now = std::time::Instant::now();
+        // T-471 (D-398): a tile's row showing (the pointer working a tile) holds it too: its hide
+        // reshapes the tiles, and a row button aimed at moved from under the press
         let held = ctx
             .input(|i| i.pointer.hover_pos())
             .is_some_and(|p| strip.contains(p))
             || t.more.is_some_and(|m| m.at == more::MoreAt::Bar)
-            || t.close_all_asked;
+            || t.close_all_asked
+            || t.row_prev.is_some();
         if held {
             t.bar_held_at = Some(now);
         }

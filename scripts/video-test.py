@@ -7959,7 +7959,7 @@ def tilebar_part(rig, kb, ptr):
     `status faded`), Esc keeps both tiles, two clicks close them
     and `--tiles` quits; with `tiles_close_all_confirm = false` one click does. The checks above run with
     `tiles_bar_hide_secs = 0`, the strip of its own; with the default 3 (T-391, D-371) the bar shows with the
-    pointer at the window's bottom edge, `tiles bar away` 2.5 .. 4.5 s after the pointer leaves its strip, and
+    pointer at the window's bottom edge, `tiles bar away` 2.5 .. 4.5 s after the tile's row hides (D-398), and
     T-393 (D-376): while it shows the tile stops at its strip, once it hides the tile reaches the window's
     bottom, and shown again it stops at the strip as before; the close-all clicks go through that bar."""
     drv = rig.driver_env()
@@ -8187,8 +8187,10 @@ def tilebar_part(rig, kb, ptr):
         n0 = len(b.out)
         ptr.move_to(x0 + bw0 // 2, y0 + bh0 // 3)  # off the bar's strip, inside the window
         frames_after(b, len(b.out), 1, 1.0)
+        # T-471 (D-398): the tile's row shows there and holds the bar; the 3 s count from its hide
+        hid = wait_for(lambda: "blik: tile buttons hidden" in b.out[n0:], 3.5)
         moved = time.monotonic()
-        away = wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 8)
+        away = hid and wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 6)
         secs = time.monotonic() - moved
         frames_after(b, len(b.out), 2, 1.0)
         kept = tile_rects(b)[2]
@@ -8200,8 +8202,9 @@ def tilebar_part(rig, kb, ptr):
         frames_after(b, len(b.out), 2, 1.0)
         after = tile_rects(b)[2]
         check("tilebar: tiles_bar_hide_secs = 3 (default): the hidden bar shows at the bottom edge, goes 3 s after "
-              "the pointer leaves and comes back at the edge",
-              edge_shows and away and 2.5 <= secs <= 4.5 and shown, (edge_shows, round(secs, 2), b.out[-4:]))
+              "the pointer leaves it and the tile's row hides (D-398), and comes back at the edge",
+              edge_shows and hid and away and 2.5 <= secs <= 4.5 and shown,
+              (edge_shows, hid, round(secs, 2), b.out[-4:]))
         check("tilebar: T-393: the tile stops at the shown bar's strip, reaches the window's bottom once it hides, "
               "and stops at the strip again",
               bool(before) and low(before) <= bh0 - 36 + 1 and low(kept) > bh0 - 36 + 1 and before == after,
