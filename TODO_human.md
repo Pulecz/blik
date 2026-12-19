@@ -107,3 +107,29 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
+
+- **H-185** (2026-12-19, T-475; D-396) Pick round 1 of blik's own tile controls on the
+  Claude Design canvas "blik: a tile's own controls, round 1 (T-475)". It shows today's blik
+  and uosc tiles side by side (1280x720 and 3440x1440, 1:1) and 14 labelled variants drawn
+  over a still of the test clip, each with what it costs. Nothing is built until the picks
+  are rows.
+  1. Open the canvas in your browser:
+     ```
+     a private page
+     ```
+     you should see: six artboards: the brief and today, today at 3440x1440, the line, the
+     volume, pressed and pending, the extras.
+  2. Pick one id per element, by a comment on the canvas or in chat:
+     - the line: LINE-A (thicker, same look: 8 pt, 16 pt under the pointer), LINE-B (a 36 pt
+       band like uosc's with elapsed and remaining time) or LINE-C (a rounded bar with a knob);
+     - the volume: VOL-A (the line plus an icon and a level plate), VOL-B (a vertical slider
+       raised from an icon) or VOL-C (an icon only; the wheel sets the level, a plate shows it);
+     - the pressed look: PRESS-A (lighter with a ring) or PRESS-B (an accent flash);
+     - the pending look of a controller's slow button: WAIT-A (a spinning arc), WAIT-B (a
+       pulsing outline) or WAIT-C (dimmed, with a sweep towards the timeout);
+     - each extra yes or no: EXTRA-1 (a shade behind the controls), EXTRA-2 (times at the
+       line's ends), EXTRA-3 (one plate behind the row).
+     A mix ("LINE-B but 24 pt") or "none, because ..." is an answer too.
+  Done when: one pick per element is said. Report back: the picks; the session writes them
+  as TASKS rows (T-472, T-473 and a volume row), builds them, and round 2 shows them on
+  screen beside uosc.
