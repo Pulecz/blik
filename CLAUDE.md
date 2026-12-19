@@ -123,8 +123,8 @@ Commit each self-contained change unasked: Conventional Commits, a `Reasoning:` 
 (`git commit -F`); `git add` explicit paths, never `-A`; push only when asked. A release ("Release" in
 docs/working-rules.md; D-032, D-052, D-228, D-258, D-297): the agent bumps unasked with a shipped fix, runs `just
 deny`, `just unsafe-check`, `just clippy-features`, namcap and `just build`, hands over the `sudo pacman -U` line and
-the hNN scripts at once, runs `just installed-test` on the package alongside, and tags unasked once /usr/bin/blik
-is the package's binary and the suites are green (D-399).
+the hNN scripts at once, runs `just installed-test` on the package alongside, and tags unasked once the suites
+are green, never waiting for the install (D-399).
 
 ## Tests
 - Code commits: `just test`, `just test-minimal`, `just clippy`, `just fmt-check`; a feature gate added or moved also

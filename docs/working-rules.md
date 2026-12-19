@@ -307,10 +307,10 @@ file in the KB's root: the KB pulls it with `make intake`.
   bench/scratch/pkg-VERSION, the older ones but the newest two removed) -> at once the `sudo
   pacman -U` line, the hNN.sh and the handoffs; the OWNER runs only `sudo pacman -U` on the
   named package and tests it while the agent runs `just installed-test` on
-  bench/scratch/pkg-VERSION/usr/bin/blik and the hNN routes' replay (D-297) -> the agent
-  checks /usr/bin/blik is that binary (sha256) -> tag vX.Y.Z once it is and the suites are
-  green, without asking (D-399: no "ok for the tag" item; the owner's word that something looked
-  wrong holds it back). Never tag on `cargo run` alone
+  bench/scratch/pkg-VERSION/usr/bin/blik and the hNN routes' replay (D-297) -> tag vX.Y.Z
+  on the commit the package was built from once the suites and replays are green, without
+  asking and without waiting for the owner's install (D-399: no "ok for the tag" item; the
+  owner's word that something looked wrong holds it back). Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
   behind a 0.6.0 `make dist` (journal 0040; now `just dist`). Risky directions branch from a tag.
 
