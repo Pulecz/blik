@@ -697,7 +697,7 @@ fn draw_cell(
     #[cfg(not(feature = "video"))]
     let tex = app.grid_tex.get(&it.id).map(|(_, t)| t);
     if let Some(tex) = tex {
-        let size = tex.size();
+        let size = tex.resolution();
         let (tw, th) = (size[0] as f32, size[1] as f32);
         let scale = (inner.width() / tw).min(inner.height() / th);
         let draw = egui::Rect::from_center_size(inner.center(), egui::vec2(tw * scale, th * scale));

@@ -11936,9 +11936,13 @@ mod tests {
         assert!(Filter::Nearest.nearest_at(0.5));
         assert!(!Filter::Linear.nearest_at(8.0));
         let c = checker_image();
-        assert_eq!(c.size, [16, 16]);
-        assert_ne!(c.pixels[0], c.pixels[8], "squares of 8 px");
-        assert_eq!(c.pixels[0], c.pixels[8 * 16 + 8], "diagonal squares match");
+        assert_eq!(c.resolution(), [16, 16]);
+        assert_ne!(c.pixels()[0], c.pixels()[8], "squares of 8 px");
+        assert_eq!(
+            c.pixels()[0],
+            c.pixels()[8 * 16 + 8],
+            "diagonal squares match"
+        );
     }
 
     static COUNTER: AtomicU32 = AtomicU32::new(0);

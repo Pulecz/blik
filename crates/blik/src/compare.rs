@@ -587,7 +587,7 @@ impl App {
         };
         let scale = base_scale(view.mode, fw, fh, pane.width(), pane.height()) * view.zoom;
         let ppp = painter.ctx().pixels_per_point();
-        let [tw, th] = tex.size();
+        let [tw, th] = tex.resolution();
         if (w as f32 * scale * ppp) > tw as f32 + 0.5 || (h as f32 * scale * ppp) > th as f32 + 0.5
         {
             self.prefetch.want_full(id);

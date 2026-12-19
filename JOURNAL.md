@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0447 | 2026-12-19 | T-464: eframe and egui 0.38.1, egui-file-dialog 0.17.0; idle-test 14 of 14 | (this) | D-212 |
 | 0446 | 2026-12-19 | T-465: a core's own load that starts after blik's neighbours went in is caught, blik loads afresh | (this) | D-352 |
 | 0445 | 2026-12-18 | T-283 closed: the quit order with the collage open read, 31 runs clean under vaapi-copy on testpc | (this) | D-328 |
 | 0444 | 2026-12-18 | The 59th tile took the tiles window down (open files at 1024): blik raises its soft limit to 8192, a tile short of room is refused (T-417) | (this) | D-393 |
