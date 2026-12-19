@@ -530,4 +530,6 @@ H-175 picked into 23 GUI polish rows (T-441 .. T-463, journal 0439), the upstrea
 reach in bench.py (T-435, journal 0440), one `blik: shown` line per item of a controller's list (T-418,
 journal 0441), the tile stress test: 25 H.264 or 16 HEVC tiles smooth on testpc, and the 59th tile no
 longer takes the window down at 1024 open files (T-417, D-393, B-96, journals 0442, 0444), T-283
-closed with its quit order read (journal 0445) = 0.6.136 (committed 2026-12-18).
+closed with its quit order read (journal 0445), the open files check gated on video and ipc for a
+build without ipc = 0.6.136 (built 2026-12-19; testpc's suites 1207 of 1207 on the package, one
+earlier run FAILed T-353's stray check under load: T-465).
