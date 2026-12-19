@@ -85,6 +85,19 @@ asserts that now, so its passwords still stay off the screen.
   regression is the unit test. `fuzz/fuzz_targets/raw.rs` calls `find_preview` directly, so a `just fuzz` run
   reaches the same path.
 
+## The release and the owner test (0.6.138, H-182)
+- 0.6.138 (7026f39, the fuzz lock a55e292): check() 804 passed in makepkg, and namcap showed the same warnings
+  as 0.6.137. On testpc the chrome, dialog, ipc, compare and collage suites passed 576 of 576 on the package
+  (113 s); url-test passed 39 of 39 here.
+- h182's route replayed headless: 3 of 3 on 0.6.138. On 0.6.137 it got 1 of 3: "thread 'blik-prefetch'
+  panicked at crates/blik-core/src/raw.rs:113:22: min > max. min = 4294967295, max = 88", and c.jpg never
+  showed.
+- The owner's run (h182.log run 1, 2026-12-19 10:36, blik 0.6.138-1): every CHECK ok. b.raf said it cannot be
+  opened, c.jpg showed after it, no thread crashed, rc 0, and the owner read the line. The installed
+  /usr/bin/blik is the package's binary (sha256 00636370...). Tagged v0.6.138 on the owner's "Yes tag".
+- auditer's reply is in its root: all three `real`, fixed in b48d081, with a fix review asked on the owner's
+  go.
+
 ## Rust KB feedback
 The lesson "A scan that restarts a parser at every signature shares one work budget" (rust_lesson_learned,
 strings-and-input.md) gains its catch: the charge clamps between the start and the stop, and an offset taken

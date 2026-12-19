@@ -24,17 +24,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-182** (2026-12-19, T-467 and T-468 done; the tag v0.6.138) Install 0.6.138 and run its one
-  owner test: a broken RAW file no longer stops blik from opening the pictures after it. Up to
-  0.6.137 a crafted 88-byte .raf crashed the thread that loads pictures. The rig ran the same blik
-  start (and it failed on 0.6.137); your config.toml and keys decide the prefetch and what Right does.
-  1. Install the package (it replaces 0.6.137):
-     `cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.6.138-1-x86_64.pkg.tar.zst`
-     you should see: pacman upgrading blik 0.6.137-1 to 0.6.138-1.
-  2. Run the script (3 keys in blik, one y/n at the end; needs step 1):
-     `cd ~/playground/claude/image_viewer_organizator && sh h182-raw-crash.sh`
-     you should see: CHECK ok lines, the last "done; the session reads h182.log".
-  Report back: "done" (the session reads h182.log and tags v0.6.138).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

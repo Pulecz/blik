@@ -539,3 +539,10 @@ journal 0446), T-011 parked after the public release, eframe and egui 0.38.1 wit
 laptop's screens (T-417, T-434, journal 0448), the toolbar's icons from egui-phosphor 0.15.0 again
 (T-314, journal 0449), T-369's rulings (D-394), an HDR video's screenshot says it is not tone-mapped
 (T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package) = 0.6.137 TAGGED (H-181: the warning read on the owner's screen).
+auditer's review of 404f1cd answered: a RAW whose preview offset lies past its end no longer panics the
+picture-loading thread (T-467), a worker's whole per-item decode guarded (T-468), a URL's authority ended at
+its first / ? or # for the header fields' guard (T-469; journal 0451), T-334 parked with T-011 = 0.6.138
+(built 2026-12-19; testpc's suites 576 of 576 on the package, url-test 39 of 39; h182's replay FAILed on
+0.6.137 with the prefetch panic) = 0.6.138 TAGGED (H-182: the broken RAF said why and the next picture
+showed on the owner's screen). After it: `just pkg-extract` (T-466, journal 0452), B-97 on the owner's
+DP-1 at 175 Hz, SMOOTH to 30 tiles (journal 0453).
