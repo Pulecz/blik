@@ -90,10 +90,24 @@ def known(name, why, detail=""):
     return True
 
 
+# the current part's processes, so a part that raises names how each of them ended (0.6.141's mute part on
+# testpc: a bare "BrokenPipeError", nothing to tell a blik that quit from a socket it closed)
+PART_PROCS = []
+
+
 class Proc(mpv_ipc.Proc):
     def __init__(self, argv, env, cwd=SCRATCH):
         super().__init__(argv, env, cwd=cwd)
         launch_ledger.started(self.proc.pid, Path(argv[0]).name)
+        PART_PROCS.append(self)
+
+
+def part_procs_said():
+    """Each of the current part's processes: its exit code (None while it runs) and its last 12 lines."""
+    for p in PART_PROCS:
+        print(f"NOTE  {Path(p.proc.args[0]).name} pid {p.proc.pid}: exit {p.proc.poll()}, its last lines:", flush=True)
+        for line in p.out[-12:]:
+            print(f"NOTE    {line[:200]}", flush=True)
 
 
 # D-290: a check waits on the event it reads, never a fixed sleep standing in for it; the waits are
@@ -10455,10 +10469,12 @@ def main():
             part = parts[name]
             t0 = time.monotonic()
             launch_ledger.part(name)
+            PART_PROCS.clear()
             try:
                 part()
             except Exception as e:  # noqa: BLE001 - a FAIL row, the next part still runs
                 check("a part ran to the end", False, f"{type(e).__name__}: {e}")
+                part_procs_said()
             # T-241: the part's launches, before its time line (a parallel run's parent prints a child's
             # block at that line)
             print(launch_ledger.part_line(name), flush=True)
