@@ -116,6 +116,7 @@ mod ffi {
     pub const UPDATE_FRAME: u64 = 1;
     pub const EVENT_NONE: c_int = 0;
     pub const EVENT_SHUTDOWN: c_int = 1;
+    pub const EVENT_LOG_MESSAGE: c_int = 2;
     pub const EVENT_COMMAND_REPLY: c_int = 5;
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
@@ -139,6 +140,13 @@ mod ffi {
         pub name: *const c_char,
         pub format: c_int,
         pub data: *mut c_void,
+    }
+    #[repr(C)]
+    pub struct mpv_event_log_message {
+        pub prefix: *const c_char,
+        pub level: *const c_char,
+        pub text: *const c_char,
+        pub log_level: c_int,
     }
 
     /// libmpv's functions, loaded at the first video instead of linked (T-016, D-214): a linked libmpv put
@@ -164,6 +172,7 @@ mod ffi {
         mpv_free: unsafe extern "C" fn(*mut c_void),
         mpv_observe_property:
             unsafe extern "C" fn(*mut mpv_handle, u64, *const c_char, c_int) -> c_int,
+        mpv_request_log_messages: unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> c_int,
         mpv_wait_event: unsafe extern "C" fn(*mut mpv_handle, c_double) -> *mut mpv_event,
         mpv_error_string: unsafe extern "C" fn(c_int) -> *const c_char,
         mpv_render_context_create: unsafe extern "C" fn(
@@ -226,6 +235,7 @@ mod ffi {
             mpv_get_property_osd_string: sym(h, c"mpv_get_property_osd_string")?,
             mpv_free: sym(h, c"mpv_free")?,
             mpv_observe_property: sym(h, c"mpv_observe_property")?,
+            mpv_request_log_messages: sym(h, c"mpv_request_log_messages")?,
             mpv_wait_event: sym(h, c"mpv_wait_event")?,
             mpv_error_string: sym(h, c"mpv_error_string")?,
             mpv_render_context_create: sym(h, c"mpv_render_context_create")?,
@@ -373,6 +383,15 @@ mod ffi {
     ) -> c_int {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_observe_property)(ctx, reply_userdata, name, format) }
+    }
+
+    /// # Safety: the caller keeps libmpv's contract for `mpv_request_log_messages` (client.h).
+    pub unsafe fn mpv_request_log_messages(
+        ctx: *mut mpv_handle,
+        min_level: *const c_char,
+    ) -> c_int {
+        // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+        unsafe { (lib().mpv_request_log_messages)(ctx, min_level) }
     }
 
     /// # Safety: the caller keeps libmpv's contract for `mpv_wait_event` (client.h, render.h).
@@ -640,6 +659,9 @@ struct Mirror {
     drops: AtomicI64,
     /// Files loaded (`FILE_LOADED` events, T-217): a value read after a new count is the new file's.
     loads: AtomicU64,
+    /// Screenshots the core wrote (its "Screenshot: 'PATH'" log line, T-409): a key, uosc's menu or a
+    /// socket's command alike.
+    screenshots: AtomicU64,
     /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
     /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
     ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
@@ -686,6 +708,13 @@ fn stray_of<'a>(starts: &'a [String], current: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+/// T-409: mpv's line for a screenshot it wrote: "Screenshot: 'PATH'" under the prefix `cplayer` at
+/// level info (probed on mpv 0.42.0 with a client's info logs); a failed one is "Taking screenshot
+/// failed." at level error.
+fn is_screenshot(prefix: &str, text: &str) -> bool {
+    prefix == "cplayer" && text.starts_with("Screenshot: '")
+}
+
 /// T-465: the core's own load after blik's neighbours went into its playlist (`moved`'s inserts).
 /// A start of a neighbour is uosc's prev / next on that playlist, which `moved` follows by the
 /// core's position; a start of any other file is the core's own `loadfile`, which replaced the
@@ -712,6 +741,7 @@ impl Mirror {
             duration: AtomicU64::new(f64::NAN.to_bits()),
             drops: AtomicI64::new(POS_UNKNOWN),
             loads: AtomicU64::new(0),
+            screenshots: AtomicU64::new(0),
             ahead: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
             #[cfg(feature = "ipc")]
@@ -1241,6 +1271,8 @@ pub struct Video {
     started: Arc<AtomicBool>,
     /// The end of this load was acted on (D-184: once per load).
     end_taken: bool,
+    /// The core's screenshot count `take_screenshot` last read (T-409).
+    screenshots_seen: u64,
     /// The current file's index in libmpv's playlist (1 with a previous item before it, T-129).
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
@@ -1698,6 +1730,12 @@ impl Video {
                 ffi::FORMAT_FLAG_OBSERVE,
             )
         };
+        // T-409 (D-387): mpv's info lines, for its "Screenshot: 'PATH'" (`is_screenshot`), which a
+        // key, uosc's menu and a socket's command all write; the other lines (a score a file) leave
+        // the window asleep
+        let level = CString::new("info").expect("no NUL");
+        // SAFETY: valid handle, a NUL-terminated level name
+        unsafe { ffi::mpv_request_log_messages(handle.0, level.as_ptr()) };
         let events = {
             let h = Arc::clone(&handle);
             let flag = Arc::clone(&shutdown);
@@ -1734,6 +1772,19 @@ impl Video {
                         }
                         ffi::EVENT_FILE_LOADED => {
                             heard.loads.fetch_add(1, Ordering::AcqRel);
+                        }
+                        ffi::EVENT_LOG_MESSAGE => {
+                            // SAFETY: a LOG_MESSAGE event's data is an mpv_event_log_message whose
+                            // NUL-terminated strings stay valid until the next mpv_wait_event
+                            let (prefix, text) = unsafe {
+                                let m = &*(ev.data as *const ffi::mpv_event_log_message);
+                                (CStr::from_ptr(m.prefix), CStr::from_ptr(m.text))
+                            };
+                            if is_screenshot(&prefix.to_string_lossy(), &text.to_string_lossy()) {
+                                heard.screenshots.fetch_add(1, Ordering::AcqRel);
+                            } else {
+                                wake = Wake2::No;
+                            }
                         }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
                         ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == CLOSE_ACK_ID => {
@@ -1949,6 +2000,7 @@ impl Video {
             current: None,
             started,
             end_taken: false,
+            screenshots_seen: 0,
             pos: 0,
             near: None,
             inserted: None,
@@ -2119,6 +2171,20 @@ impl Video {
             .parse::<f64>()
             .ok()
             .filter(|f| *f > 0.0)
+    }
+
+    /// T-409 (D-387): whether the core wrote a screenshot since the last call (a key, uosc's menu or a
+    /// socket's command). Under libmpv's render API mpv renders it in software, without HDR tone
+    /// mapping, so an HDR video's file is brighter than the window (RESEARCH_libmpv section 2).
+    pub fn take_screenshot(&mut self) -> bool {
+        let n = self.mirror.screenshots.load(Ordering::Acquire);
+        std::mem::replace(&mut self.screenshots_seen, n) != n
+    }
+
+    /// `video-params/gamma` (the transfer) as mpv's OSD prints it; None while unknown.
+    pub fn transfer(&self) -> Option<String> {
+        let i = INFO_PROPS.iter().position(|p| *p == "video-params/gamma")?;
+        self.info()[i].clone()
     }
 
     /// The video's transfer is HDR (`video-params/gamma` pq or hlg; D-292); None while unknown.
@@ -5072,6 +5138,24 @@ mod tests {
         }
         assert_eq!(f.len(), 2);
         assert!(forward_seeks(&serde_json::json!(null)).is_empty());
+    }
+
+    /// T-409: only mpv's line for a screenshot it wrote counts, not a failed one or another line.
+    #[test]
+    fn a_screenshot_is_mpv_s_written_line_only() {
+        assert!(is_screenshot(
+            "cplayer",
+            "Screenshot: '/tmp/x/mpv-shot0001.jpg'\n"
+        ));
+        assert!(!is_screenshot("cplayer", "Taking screenshot failed.\n"));
+        assert!(!is_screenshot(
+            "screenshot",
+            "Screenshot: '/tmp/x/mpv-shot0001.jpg'\n"
+        ));
+        assert!(!is_screenshot(
+            "cplayer",
+            "VO: [libmpv] 3840x2160 yuv420p10\n"
+        ));
     }
 
     /// T-192: the core's `playlist-pos` is a move only once it has reported blik's own position.

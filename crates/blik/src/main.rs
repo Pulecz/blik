@@ -3481,6 +3481,22 @@ impl App {
             }
             self.execute(Command::ToggleFullscreen, ctx);
         }
+        // T-409 (D-387): the core's screenshot of an HDR video is not tone-mapped (mpv's software
+        // path under libmpv), brighter than the window; blik's own tone-mapped one is T-410
+        let shot = self.video.as_mut().and_then(|v| {
+            v.take_screenshot()
+                .then(|| (v.hdr() == Some(true), v.transfer()))
+        });
+        if let Some((hdr, transfer)) = shot {
+            if hdr {
+                self.alert("screenshot: HDR is not tone-mapped (mpv's software path)");
+            }
+            if self.verbose {
+                let transfer = transfer.as_deref().unwrap_or("unknown");
+                let toned = if hdr { ", not tone-mapped" } else { "" };
+                println!("blik: video screenshot, transfer {transfer}{toned}");
+            }
+        }
         let Some(v) = self.video.as_mut() else {
             return;
         };

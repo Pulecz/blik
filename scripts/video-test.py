@@ -6819,6 +6819,26 @@ def info_part(rig, kb):
                 check(f"{name}: i hides it; shift+i turns mpv's stats page on and off",
                       hidden and stats > 3 and gone < 1.5 and "blik: info on" not in b.out[mark:],
                       (hidden, round(stats, 2), round(gone, 2)))
+                # T-409 (D-387): a screenshot (s on blik's keys, the socket's command on mpv's) writes its
+                # file; on the HLG clip the plate says it is not tone-mapped, on an SDR clip nothing. Each
+                # screenshot's verbose line comes after the plate's alert, so it is the event waited on.
+                shots = folder / f"shots{ci}{keys[0]}"
+                shots.mkdir()
+                ipc.cmd("set_property", "screenshot-dir", str(shots))
+                mark = len(b.out)
+                if keys == "blik":
+                    tap("s")
+                else:
+                    ipc.cmd("screenshot", "video")
+                said = wait_for(lambda: [x for x in b.out[mark:] if x.startswith("blik: video screenshot, ")], 15)
+                files = sorted(x.name for x in shots.iterdir())
+                hdr = clip == hlg
+                plate = "blik: alert screenshot: HDR is not tone-mapped (mpv's software path)" in b.out[mark:]
+                check(f"{name}: a screenshot ({'s' if keys == 'blik' else 'the socket'}) writes its file and the plate "
+                      f"says {'HDR is not tone-mapped' if hdr else 'nothing of it'} (T-409)",
+                      len(files) == 1 and plate == hdr and len(said) == 1
+                      and said[0].endswith(", not tone-mapped") == hdr,
+                      (files, plate, said))
             finally:
                 if ipc:
                     ipc.close()

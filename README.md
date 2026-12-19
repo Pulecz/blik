@@ -329,6 +329,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   the pointer; in the grid click selects a cell, double-click opens it, right-click toggles
   its mark. On a video the buttons are mpv's: with mpv 0.42 a right click opens mpv's context
   menu (0.41 paused); `--keys=mpv` keeps the pause (D-337).
+- A screenshot of a video (mpv's s, uosc's menu, a socket's `screenshot`) is mpv's own: under
+  libmpv mpv renders it in software, without HDR tone mapping, so an HDR video's screenshot is
+  brighter than the window shows it, and the status line says "screenshot: HDR is not
+  tone-mapped (mpv's software path)" (D-387; blik's own tone-mapped one is T-410).
 
 Name: Czech "blik", a flash of light.
 

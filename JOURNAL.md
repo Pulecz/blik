@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0450 | 2026-12-19 | T-409: an HDR video's screenshot says on the plate that it is not tone-mapped (mpv's log line) | (this) | D-387, D-394 |
 | 0449 | 2026-12-19 | T-314: the toolbar's Phosphor icons from egui-phosphor 0.15.0 again, the carried font dropped | (this) | D-144, D-322 |
 | 0448 | 2026-12-19 | bench_kit's reply: B-96 on testpc's and laptop's screens, six testpc columns stand, 0.3.2's scoped fit and CPU check taken (T-417, T-434) | (this) | - |
 | 0447 | 2026-12-19 | T-464: eframe and egui 0.38.1, egui-file-dialog 0.17.0; idle-test 14 of 14 | (this) | D-212 |
