@@ -181,6 +181,12 @@ _check-pkgver:
 build: _target-cap dist
     cd {{DIST}} && makepkg -f -C -c
 
+# T-466: dist's package of this version unpacked into bench/scratch/pkg-VERSION (installed-test's BLIK, printed),
+# every older pkg-* there but the newest two removed; its scratch-tree selftest runs first
+pkg-extract:
+    python -I scripts/pkg-extract.py --selftest
+    python -I scripts/pkg-extract.py {{PKGVER}}
+
 # build, then PRINT the pacman install command (never runs sudo)
 install: build
     @echo; echo "built. install it with:"; \

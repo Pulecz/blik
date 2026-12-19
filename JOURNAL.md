@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0452 | 2026-12-19 | T-466: `just pkg-extract` unpacks the release's package and keeps the newest two in bench/scratch | (this) | D-188, D-297 |
 | 0451 | 2026-12-19 | T-467, T-468, T-469: a RAW's offset past its end no panic, the workers' per-item decode guarded, a URL's authority ended at `/ ? #` (auditer's review of 404f1cd) | (this) | T-107, T-374, T-375 |
 | 0450 | 2026-12-19 | T-409: an HDR video's screenshot says on the plate that it is not tone-mapped (mpv's log line) | (this) | D-387, D-394 |
 | 0449 | 2026-12-19 | T-314: the toolbar's Phosphor icons from egui-phosphor 0.15.0 again, the carried font dropped | (this) | D-144, D-322 |

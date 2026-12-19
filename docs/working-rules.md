@@ -303,9 +303,11 @@ file in the KB's root: the KB pulls it with `make intake`.
   dist/PKGBUILD`, then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no
   root; only the agent runs makepkg there, since two runs in one dist/ clobbered each other on
   2026-09-01; its check() is the package's test gate, no `just test-package` before it, D-258),
-  namcap on the built package -> at once the `sudo pacman -U` line, the hNN.sh and the
-  handoffs; the OWNER runs only `sudo pacman -U` on the named package and tests it while the
-  agent runs `just installed-test` on its binary and the hNN routes' replay (D-297) -> the agent
+  namcap on the built package -> `just pkg-extract` (T-466: the package unpacked into
+  bench/scratch/pkg-VERSION, the older ones but the newest two removed) -> at once the `sudo
+  pacman -U` line, the hNN.sh and the handoffs; the OWNER runs only `sudo pacman -U` on the
+  named package and tests it while the agent runs `just installed-test` on
+  bench/scratch/pkg-VERSION/usr/bin/blik and the hNN routes' replay (D-297) -> the agent
   checks /usr/bin/blik is that binary (sha256) -> tag vX.Y.Z on the owner's confirm and green
   suites. Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
@@ -373,6 +375,8 @@ that commit, pointing to the new place.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
+- `just pkg-extract` - dist's package of this version unpacked into bench/scratch/pkg-VERSION, every
+  older pkg-* there but the newest two removed; its scratch-tree selftest first (T-466).
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
   version; the agent's, on the packaged binary, alongside the owner's test (D-188, D-297). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
