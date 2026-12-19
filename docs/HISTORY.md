@@ -555,3 +555,9 @@ pointer (T-447, D-397), the bar held while a tile's row shows (T-471's cause, D-
 0456) = 0.6.140 (built 2026-12-19; testpc's suites video 554/554, dialog 32/32, chrome
 118/118; two full route replays 369/369) = 0.6.140 TAGGED (installed by
 the owner, tagged unasked from then on, D-399).
+The tile controls' round 1 picked and round 2 approved (D-400, D-403; journals 0457, 0458; the
+builds wait on the media library organizer's reply), B-99 applied: a tile's first row was laid
+out before the icon font was live (T-478). The row waits that one pass and is laid out once
+(journal 0459) = 0.6.141 (built 2026-12-19; testpc's suites video 555/555, dialog 32/32, chrome
+118/118; two full route replays 369/369; the video suite 318 s of its 309 s budget, rowclick cut
+to 12 clicks on H-187, T-484) = 0.6.141 TAGGED (before the owner's install, D-399 amended).

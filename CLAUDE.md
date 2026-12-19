@@ -18,10 +18,9 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-19):** 0.6.140 TAGGED (T-471's lost row click: the tiles bar held while a tile's row shows, D-398;
-T-447's row held under a resting pointer, D-397; the press lines, journal 0456). 0.6.139 TAGGED (T-369's two tile
-UIs, 0454); B-98 chose blik's own controls (D-396). B-99 with bench_kit (T-478), then the first polish round (T-472,
-T-473) and T-476's default flip.
+**Status (2026-12-19):** 0.6.141 TAGGED (T-478: a tile's first row laid out once, journal 0459; B-100 asked of
+bench_kit). 0.6.140 TAGGED (T-471, T-447; journal 0456). The tile controls' round 2 approved (D-403): its builds
+(T-472, T-473, T-479, T-480, T-481) wait on the media library organizer's reply, then T-476's default flip.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
