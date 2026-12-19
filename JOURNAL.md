@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0456 | 2026-12-19 | Where a press in a tiles window lands, said; the rowclick part (T-471) | (this) | D-396 |
 | 0455 | 2026-12-19 | bench_kit 0.4.0: the 16 pins raised to "0.4", benches on testpc asked of the kit | (this) | bench_kit:D-014, D-036, D-082 |
 | 0454 | 2026-12-19 | A video tile's own controls: blik's timeline and volume (`tile_ui = "blik"`), or uosc's line | (this) | D-394, DESIGN 40.10 |
 | 0453 | 2026-12-19 | B-97: the tile stress test on the owner's DP-1 at 175 Hz, SMOOTH to 30 tiles; f1vrooom's 8 tiles at 30 and 50 fps | (this) | D-389 |

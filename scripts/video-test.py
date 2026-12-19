@@ -7776,6 +7776,151 @@ def t369_part(rig, kb, ptr):
         h.stop()
 
 
+def rowclick_part(rig, kb, ptr):
+    """T-471: a tile's row takes every click. One tiles window with blik's own tile controls (`tile_ui = "blik"`,
+    D-396) and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
+    on three pictures (h168's view tiles and B-98's core tile in one window). 30 row clicks rotate pause and next
+    over the three tiles; after each click the pointer rests on that button 0.65 s or 1.6 s in turn (the row
+    shows 2 s after the last move), then moves over the next tile, waits for that tile's row line and clicks its
+    button, as the route replay and B-98's bench click. Each click must print its `blik: tile N button NAME`
+    line; a miss prints the window's press line (where the press landed, T-471) and the row lines around it.
+    Last, a click on the button the pointer rested on after the row hid (T-447's case): reported, not checked."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "rowclick"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [folder / f"v{i + 1}.mkv" for i in range(2)]
+    for c in clips:
+        sound_clip(c, "1280x720")
+    pics = []
+    for name, hexv in (("p1", "0xc02020"), ("p2", "0x20c020"), ("p3", "0x2020c0")):
+        pic = folder / f"{name}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"color=c={hexv}:s=800x450",
+                        "-frames:v", "1", str(pic)], check=True, stdin=subprocess.DEVNULL)
+        pics.append(pic)
+    env = rig.env_for("blik-video-rowclick", fresh=True)
+    cfg = str(config("rowclick", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\ntile_ui = "blik"\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in (1, 2, 3)]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+    row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+    story_pat = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus)|tile buttons hidden|"
+                           r"tiles \d+ \w+ focus )")
+    last_click = [0.0]
+
+    def row():
+        """The last row line: (tile number, {name: (x, y, w, h)}), or None after a hide."""
+        for x in reversed(w.out):
+            if x == "blik: tile buttons hidden":
+                return None
+            m = row_pat.match(x)
+            if m:
+                got = {}
+                for part in m.group(2).split("; "):
+                    label, _, at = part.partition(" at ")
+                    got[label] = tuple(int(float(v)) for v in at.split(","))
+                return int(m.group(1)), got
+        return None
+
+    def move(x, y):
+        """The pointer to window point (x, y), twice a pixel apart (egui wakes on motion), a frame after each."""
+        if not has_focus(drv, w):
+            raise RuntimeError("rowclick: blik is not focused - move not sent")
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        for dx in (0, 1):
+            n0 = len(w.out)
+            ptr.move_to(int(wx + x) + dx, int(wy + y))
+            frames_after(w, n0, 1, 1.0)
+
+    def story(n0):
+        return [x[:160] for x in w.out[n0:] if story_pat.match(x)][-10:]
+
+    def row_click(k, name):
+        """Tile k's (0-based place) row button `name`: (True, []) when blik named the click, else (False, the
+        window's press, row and focus lines from the move on)."""
+        r = tile_rects(w)[2][k]
+        n0 = len(w.out)
+        move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.6)
+
+        def mine():
+            """tile k's row with the button across tile k (the last row line may be another tile's)"""
+            got = row()
+            if not got or name not in got[1]:
+                return None
+            bx, by, _, _ = got[1][name]
+            return got if r[0] <= bx < r[0] + r[2] and by < r[1] + r[3] else None
+
+        if not wait_for(lambda: mine() is not None, 3):
+            return False, ["no row on that tile within 3 s", *story(n0)]
+        n, buttons = mine()
+        bx, by, bw, bh = buttons[name]
+        move(bx + bw / 2, by + bh / 2)
+        if not has_focus(drv, w):
+            raise RuntimeError(f"rowclick: blik is not focused - {name} not clicked")
+        n1 = len(w.out)
+        ptr.click("left")
+        last_click[0] = time.monotonic()
+        said = f"blik: tile {n} button {name}"
+        if wait_for(lambda: said in w.out[n1:], 2):
+            return True, []
+        return False, story(n0)
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[0]}",
+                             *[str(c) for c in clips]], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                             f"--input-ipc-server={socks[1]}", *[str(c) for c in clips]], env))
+        wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                             f"--input-ipc-server={socks[2]}", *[str(x) for x in pics]], env))
+        up = wait_for(lambda: len(tile_rects(w)[2]) == 3, 20)
+        own = Ipc(socks[0], timeout=10)
+        ipcs.append(own)
+        playing = wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        if not (up and playing):
+            check("rowclick: the tiles window with a core video tile, a video view tile and a picture view tile",
+                  False, (tile_rects(w)[2], own.get("time-pos"), [x for x in w.out if x.startswith("blik: tile")][-4:]))
+            return
+        misses = []
+        for c in range(30):
+            k, name = c % 3, ("pause", "next")[(c // 3) % 2]
+            rest = 0.65 if c % 2 == 0 else 1.6
+            wait = rest - (time.monotonic() - last_click[0])
+            if wait > 0:
+                hold(wait, "measured: the rest under test, 0.65 s (past egui's 0.3 s double click) or 1.6 s "
+                           "(the row's 2 s nearly spent), the pointer on the last button")
+            ok, said = row_click(k, name)
+            if not ok:
+                misses.append((c + 1, f"place {k + 1}", name, said))
+        check("rowclick: 30 row clicks over a core video tile, a video view tile and a picture view tile, each "
+              "named by its button line (T-471)", not misses, misses[:3])
+        if misses:
+            print(f"NOTE  rowclick: missed clicks {[m[0] for m in misses]} of 30", flush=True)
+        # T-447's case: the pointer rests on the button, the row hides 2 s after the last move, then a click
+        n0 = len(w.out)
+        if wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3):
+            n1 = len(w.out)
+            if not has_focus(drv, w):
+                raise RuntimeError("rowclick: blik is not focused - the rested click not sent")
+            ptr.click("left")
+            wait_for(lambda: any(x.startswith(("blik: tiles release", "blik: tile ")) for x in w.out[n1:]), 2)
+            print(f"NOTE  rowclick: a click after the row hid under the resting pointer (T-447): "
+                  f"{story(n1)[:4]}", flush=True)
+        else:
+            print("NOTE  rowclick: the row did not hide under the resting pointer within 3 s (T-447's case not "
+                  "reached)", flush=True)
+    finally:
+        for i in ipcs:
+            i.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 def tilebar_part(rig, kb, ptr):
     """T-364 (D-358, DESIGN 40.2): the tiles window's bar. Three tiles from helpers, the third a view tile as a media library organizer
     starts them: the bar is a strip of its own at the bottom (`[video] tiles_bar` default), its eight buttons
@@ -9568,6 +9713,7 @@ PART_AREAS = {
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
     "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
+    "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs"],
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tileburst": _TILES + ["crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "bench/mpv_ipc.py"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
@@ -9593,7 +9739,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "t369", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "t369", "rowclick", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -9999,7 +10145,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 60, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -10194,6 +10340,7 @@ def main():
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
                  "t369": lambda: t369_part(rig, kb, ptr),
+                 "rowclick": lambda: rowclick_part(rig, kb, ptr),
                  "tilectl": lambda: tilectl_part(rig, kb, ptr),
                  "tileburst": lambda: tileburst_part(rig),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),

@@ -103,6 +103,56 @@ fn pointer_focus(
     (by_pointer && moved && !held && i != focus).then_some(i)
 }
 
+/// T-471: the rects a press is told against: this frame's row with its tile's number, the row's
+/// rect in the frame before (egui hit-tests a press against the widgets of the frame before, so a
+/// row new this frame takes no press), the timeline, the open more list and the bar.
+#[derive(Clone, Copy)]
+struct PressRects {
+    row: Option<(usize, egui::Rect)>,
+    row_last: Option<egui::Rect>,
+    line: Option<egui::Rect>,
+    list: Option<egui::Rect>,
+    bar: Option<egui::Rect>,
+}
+
+/// T-471: what a press or release at `p` lands on, said under `--verbose` so a lost row click names
+/// where it went: `under` the tile under it, `moved` the tile the pointer last moved over and how
+/// many ms ago (the row shows `SHOWN_FOR` after a move).
+fn press_target(
+    p: egui::Pos2,
+    at: PressRects,
+    under: Option<usize>,
+    moved: Option<(usize, u128)>,
+) -> String {
+    if at.list.is_some_and(|r| r.contains(p)) {
+        return "list".to_string();
+    }
+    if let Some((n, _)) = at.row.filter(|(_, r)| r.contains(p)) {
+        return if at.row_last.is_some_and(|q| q.contains(p)) {
+            format!("row {n}")
+        } else {
+            format!("row {n}, not drawn there the frame before")
+        };
+    }
+    if let Some((n, _)) = at.row.filter(|_| at.line.is_some_and(|r| r.contains(p))) {
+        return format!("timeline {n}");
+    }
+    if at.bar.is_some_and(|r| r.contains(p)) {
+        return "bar".to_string();
+    }
+    let Some(n) = under else {
+        return "no tile".to_string();
+    };
+    let row = match at.row {
+        Some((m, _)) => format!("the row on tile {m}"),
+        None => "no row".to_string(),
+    };
+    match moved {
+        Some((m, ms)) => format!("tile {n} ({row}; moved {ms} ms ago over tile {m})"),
+        None => format!("tile {n} ({row}; no move yet)"),
+    }
+}
+
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
 /// `blik-tile-open` options for the tile it asked for; never another tile's.
 #[derive(Debug, Clone, Default)]
@@ -2411,6 +2461,9 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        // T-471: the row as the frame before drew it, the one egui hit-tests this frame's presses on
+        let row_last = t.row_prev;
+        let row_n = row_for.and_then(|(i, _, _)| t.tiles.get(i)).map(|x| x.n);
         t.row_prev = row_rect;
         if row_rect.is_none()
             && t.more
@@ -2475,7 +2528,39 @@ impl App {
                 || list.is_some_and(|r| r.contains(p))
                 || bar.is_some_and(|r| r.contains(p))
         };
+        let press_rects = PressRects {
+            row: row_n.zip(row_rect),
+            row_last,
+            line: line_rect,
+            list,
+            bar,
+        };
         for e in events {
+            // T-471: every press and release says what it landed on (a frame whose row click fired
+            // returned above: its button's line says it)
+            if let (
+                true,
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    ..
+                },
+            ) = (verbose, &e)
+            {
+                let under = t.hit(*pos, rect).and_then(|i| t.tiles.get(i)).map(|x| x.n);
+                let moved = t
+                    .hover_moved
+                    .and_then(|(i, at)| Some((t.tiles.get(i)?.n, at.elapsed().as_millis())));
+                println!(
+                    "blik: tiles {} {} at {:.0},{:.0}: {}",
+                    if *pressed { "press" } else { "release" },
+                    video::button_name(*button),
+                    pos.x,
+                    pos.y,
+                    press_target(*pos, press_rects, under, moved)
+                );
+            }
             if t.clip_pointer(&e, rect, hover, verbose) {
                 continue;
             }
@@ -3113,6 +3198,58 @@ mod tests {
 
     // T-384: the reorder mode's views draw with no pointer at all, and the reorder's own sense after
     // them gets every pointer event back
+    // T-471: a press names what it landed on; a row new this frame says so (egui hit-tests the frame
+    // before), a press beside the row names its tile, the row's state and the last move
+    #[test]
+    fn a_press_names_what_it_landed_on() {
+        let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
+        };
+        let row = rect(100.0, 0.0, 200.0, 30.0);
+        let at = PressRects {
+            row: Some((2, row)),
+            row_last: Some(row),
+            line: Some(rect(0.0, 280.0, 300.0, 300.0)),
+            list: None,
+            bar: Some(rect(0.0, 300.0, 600.0, 340.0)),
+        };
+        let p = egui::pos2(150.0, 10.0);
+        assert_eq!(press_target(p, at, Some(2), Some((2, 300))), "row 2");
+        let fresh = PressRects {
+            row_last: None,
+            ..at
+        };
+        assert_eq!(
+            press_target(p, fresh, Some(2), Some((2, 300))),
+            "row 2, not drawn there the frame before"
+        );
+        assert_eq!(
+            press_target(egui::pos2(10.0, 290.0), at, Some(2), None),
+            "timeline 2"
+        );
+        assert_eq!(
+            press_target(egui::pos2(400.0, 320.0), at, None, None),
+            "bar"
+        );
+        let hidden = PressRects {
+            row: None,
+            line: None,
+            ..at
+        };
+        assert_eq!(
+            press_target(p, hidden, Some(2), Some((2, 2140))),
+            "tile 2 (no row; moved 2140 ms ago over tile 2)"
+        );
+        assert_eq!(
+            press_target(egui::pos2(50.0, 100.0), at, Some(1), None),
+            "tile 1 (the row on tile 2; no move yet)"
+        );
+        assert_eq!(
+            press_target(egui::pos2(900.0, 900.0), hidden, None, None),
+            "no tile"
+        );
+    }
+
     #[test]
     fn the_reorder_mode_hides_the_pointer_from_the_views_and_gives_it_back() {
         let ctx = egui::Context::default();

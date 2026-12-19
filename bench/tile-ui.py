@@ -10,7 +10,8 @@ each at its own offset (tile-stress.py's clips, sockets and drop counters). Per 
                                press (held 50 ms, bench_kit's click): blik's row pause button (its rect from blik's --verbose row line); uosc's
                                play-pause control (uosc prints no rects: its height is found by a first click
                                around uosc 5.13's defaults); --clicks clicks 0.65 s apart
-  click_misses                 clicks with no change within 2 s
+  click_misses                 clicks with no change within 2 s; the note names each missed click (1-based),
+                               and the log prints the window's press, row and focus lines around it (T-471)
   cpu_pct                      the window's process tree over --secs while the pointer circles the window, each
                                tile's controls showing as it passes, % of one core
   drop_pct_max                 the worst tile's dropped + late frames over that time, % of its frames
@@ -223,16 +224,28 @@ class Run:
                     break
             if up is None:
                 return [], count, None
-        ms, misses = [], 0
-        for _ in range(count):
+        ms, missed = [], []
+        for k in range(count):
+            n0 = len(self.w.out)
             x, y = self.target(up)
             self.move(x, y)
             got = self.click()
             if got is None:
-                misses += 1
+                missed.append(k + 1)
+                self.said_around(k + 1, n0, (x, y))
             else:
                 ms.append(got)
-        return ms, misses, up
+        return ms, missed, up
+
+    def said_around(self, k, n0, at):
+        """T-471: a missed click's story, the window's press, row, timeline and focus lines from its move on."""
+        keep = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|timeline)|tile buttons "
+                          r"hidden|tiles \d+ \w+ focus )")
+        lines = [x for x in self.w.out[n0:] if keep.match(x)]
+        log(f"{self.ui} {self.n} tiles: click {k} missed, aimed at {at[0]},{at[1]}; the window said "
+            f"({len(lines)} lines):")
+        for x in lines[-24:]:
+            print(f"    {x[:200]}", flush=True)
 
     def circling(self, secs):
         """CPU, drops and frame gaps over `secs` while the pointer circles the window."""
@@ -359,10 +372,12 @@ def main():
                     w.row(contender=ui, version=version, condition=f"{ui}-{n}", metric="click_ms_p50", unit="ms",
                           run=n, value="", valid="no", note=why)
                     continue
-                ms, misses, up = run.clicks(args.clicks)
+                ms, missed, up = run.clicks(args.clicks)
+                misses = len(missed)
                 rows = {"click_ms_p50": (p50(ms), f"{len(ms)} clicks" + (f"; uosc {up} px up" if up else "")),
                         "click_ms_max": (max(ms) if ms else None, ""),
-                        "click_misses": (misses, f"of {args.clicks}, no change within {CHANGE_S:.0f} s")}
+                        "click_misses": (misses, f"of {args.clicks}, no change within {CHANGE_S:.0f} s"
+                                         + (f"; missed: {' '.join(map(str, missed))}" if missed else ""))}
                 rows.update(run.circling(args.secs))
             finally:
                 run.stop()
