@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), `4512848` + `8db6865` (the t369
-  part), this commit (the measures' bench)
+  part), `9bbeb9b` (the measures' bench), this commit (h183's route)
 - **Tier:** 2
 - **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
@@ -138,6 +138,21 @@ tiles, 3 clicks, 5 s) ran once here on the headless rig after the rig preflight 
 UIs 79 ms p50 with half a millisecond between them, CPU 6 % (blik) and 9 % (uosc), no drops. Equal
 clicks to the half millisecond say the time is the shared path (the 50 ms press, blik's frame, the
 socket), not either UI; the full run says whether 16 tiles change that.
+
+## The owner's side by side (h183, its route)
+D-386 says a look compare opens both at once, so `h183-t369-buttons.sh` starts two tiles
+windows (the same four CC0 clips, looping) and floats them side by side over the owner's
+terminal, a strip of it left visible below for the Enter that ends the test. That is two blik
+starts where D-353 asks for one; a compare of two settings cannot be one window. Six clicks:
+three on the left (blik's line, its volume wheel, the row's pause) and three on the right
+(uosc's timeline, its play/pause, its i). The script counts what blik logs: the seek, the
+volume and the button lines, uosc's `word info`, and each top-left tile's pause over its socket
+before it closes the windows by the pids it recorded. uosc's own timeline seeks inside mpv and
+blik logs nothing for it, so that step is a y/n; the replay reads it instead (time-pos within
+3 s of half the clip after the click). `route_h183` runs the script's command lines from its run
+folder, floats the windows with the script's swaymsg, and finds uosc's controls' height with a
+first click, as the bench does: uosc prints no rects. Both routes (the script's order and the
+reverse) passed on the 0.6.139 package, 24 of 24.
 
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the

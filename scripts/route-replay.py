@@ -1823,6 +1823,170 @@ def route_h182_raw(rig, kb, env, tag):
         check(f"H182 raw {tag} q: quits", bool(r.quit()), r.b.err[-3:])
 
 
+H183_CLIPS = ("vhd-granvia-snow-h264.mp4", "vhd-leningradskaya-aerial-h264.mp4", "vhd-supertree-night-h264.mp4",
+              "v4k-drachenberg-morning-h264.mp4")
+H183_STEP = {"line": r"^blik: tile [0-9]+ seek ", "volume": r"^blik: tile [0-9]+ volume ",
+             "pause": r"^blik: tile [0-9]+ button pause$", "uosc-info": r"^blik: tile [0-9]+ word info$"}
+H183_TIMELINE = re.compile(r"blik: tile (\d+) timeline at ([\d.,]+); volume at ([\d.,]+)$")
+# uosc 5.13's defaults, as bench/tile-ui.py reads them: controls 32 px, 2 px apart, 8 px from the tile's left,
+# their middle about 64 px above the tile's bottom (over its 40 px timeline), found by a first click
+H183_UOSC_UP = (64, 56, 72, 48, 80)
+
+
+def h183_strip(w):
+    """blik's last strip line: (line rect, volume rect), or None after a hide."""
+    for x in reversed(w.out):
+        if x == "blik: tile timeline hidden":
+            return None
+        m = H183_TIMELINE.match(x)
+        if m:
+            return tuple(tuple(int(float(v)) for v in m.group(k).split(",")) for k in (2, 3))
+    return None
+
+
+def h183_paused(run, side):
+    """The script's read: `printf '{"command":["get_property","pause"]}\n' | socat -t 1 - UNIX-CONNECT:L1.sock`
+    and grep -c '"data":true' on what came back."""
+    got = socat_lines(run / f"{side}1.sock", ['{"command":["get_property","pause"]}'])
+    return any('"data":true' in ln for ln in got)
+
+
+def h183_prop(run, side, name):
+    """Property `name` of the side's top-left tile, read over its socket as the script reads `pause`."""
+    for ln in socat_lines(run / f"{side}1.sock", [f'{{"command":["get_property","{name}"]}}']):
+        try:
+            msg = json.loads(ln)
+        except ValueError:
+            continue
+        if "data" in msg:
+            return msg["data"]
+    return None
+
+
+def route_h183(rig, kb, ptr, env, order, tag):
+    """h183-t369-buttons.sh: two tiles windows side by side (D-386), each with the four CC0 clips looping;
+    L has `tile_ui = "blik"`, R `"uosc"` with uosc in the h183 profile. The script's steps: L's line half way
+    (seek), two wheel notches up on L's volume, L's row pause, R's uosc timeline half way, R's play/pause (uosc's
+    third control), R's i (blik's info, as a uosc word). `order` names them; the checks are the script's."""
+    vids = ROOT / "bench" / "images" / "public-videos-1"
+    if not all((vids / c).is_file() for c in H183_CLIPS) or not (UOSC / "main.lua").is_file():
+        check(f"H183 {tag}: the CC0 clips and uosc are there", False, "python -I bench/make-sets.py; mpvtender's uosc")
+        return
+    run = SCRATCH / "rig" / "h183" / tag[0]  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "clips").mkdir(parents=True)
+    (run / "mpv").mkdir()
+    for k, c in enumerate(H183_CLIPS, 1):
+        (run / "clips" / f"{k}.mp4").symlink_to(vids / c)
+    (run / "mpv" / "mpv.conf").write_text(f"[h183]\nosc=no\nscripts-append={UOSC}\n")
+    for side, ui in (("L", "blik"), ("R", "uosc")):
+        (run / f"{side}.toml").write_text(f'[ui]\nchrome = "minimal"\n\n[video]\ntile_ui = "{ui}"\n')
+    drv = rig.driver_env()
+    wins, helpers = {}, []
+    try:
+        for side in "LR":
+            w = Blik(env, "--config", f"{side}.toml", "--tiles", "--mpv-config=mpv", "--mpv-profile=h183",
+                     f"--input-ipc-server={side}.sock", cwd=run)
+            wins[side] = w
+            up = wait_for(lambda side=side: (run / f"{side}.sock").is_socket(), 15)
+            for k in range(1, 5):
+                helpers.append(Blik(env, f"--tile-into={side}.sock", "--config", f"{side}.toml",
+                                    f"--input-ipc-server={side}{k}.sock", f"clips/{k}.mp4", cwd=run))
+                up = up and wait_for(lambda side=side, k=k: (run / f"{side}{k}.sock").is_socket(), 20)
+                if up:
+                    socat_lines(run / f"{side}{k}.sock", ['{"command":["set_property","loop-file","inf"]}'])
+            up = up and wait_for(lambda w=w: len(tile_rects(w)) == 4, 20)
+            check(f"H183 {tag}: the {side} window and its four tiles up", bool(up), h168_why(w, helpers))
+            if not up:
+                return
+        ws = next(x for x in json.loads(subprocess.run(["swaymsg", "-t", "get_workspaces"], env=drv,
+                                                       capture_output=True, text=True, check=True).stdout)
+                  if x["focused"])["rect"]
+        ww, hh = ws["width"] // 2 - 15, ws["height"] - 240
+        for side, x in (("L", 10), ("R", ww + 20)):
+            cmd = ["swaymsg", (f"[pid={wins[side].proc.pid}] floating enable, resize set {ww} {hh}, "
+                               f"move position {x} 10")]
+            done = wait_for(lambda cmd=cmd: subprocess.run(cmd, env=drv, capture_output=True,
+                                                           check=False).returncode == 0, 10)
+            sized = done and wait_for(lambda side=side: sway_rect(drv, wins[side].proc.pid)[2:] == (ww, hh), 5)
+            check(f"H183 {tag}: the {side} window floated to {ww} x {hh}", bool(sized),
+                  sway_rect(drv, wins[side].proc.pid))
+        mice = {side: Mouse(rig, ptr, wins[side]) for side in "LR"}
+        for side in "LR":
+            wait_for(lambda side=side: len(tile_rects(wins[side])) == 4
+                     and max(r[0] + r[2] for r in tile_rects(wins[side])) <= ww, 5)
+        uosc_up = []
+        for step in order:
+            side = "R" if step.startswith("uosc") else "L"
+            w, mouse = wins[side], mice[side]
+            r = tile_rects(w)[0]
+            n0 = len(w.out)
+            mouse.hover(0)
+            if step in ("line", "volume"):
+                wait_for(lambda w=w: h183_strip(w) is not None, 3)
+                got = h183_strip(w)
+                if got is None:
+                    check(f"H183 {tag}: {step}: blik's strip shows on the left top-left tile", False, w.out[-4:])
+                    continue
+                line, vol = got
+                if step == "line":
+                    mouse.click(line[0] + line[2] / 2, line[1] + line[3] / 2)
+                else:
+                    mouse.move(vol[0] + vol[2] / 2, vol[1] + vol[3] / 2)
+                    for _ in range(2):  # two notches up (vkbd: negative is up), a frame after each
+                        f0 = len(w.out)
+                        ptr.scroll(-1)
+                        suite_waits.frames_after(w, f0, 1, 1.0)
+            elif step == "pause":
+                mouse.row_click(0, "pause")
+            else:
+                # uosc's timeline sits at the tile's bottom, its controls above it: a hover shows both
+                mouse.move(r[0] + r[2] / 2, r[1] + r[3] - 20)
+                if step == "uosc-line":
+                    t0 = time.monotonic()
+                    mouse.click(r[0] + r[2] / 2, r[1] + r[3] - 20)
+                    dur = h183_prop(run, "R", "duration") or 0
+                    near = wait_for(lambda dur=dur: abs((h183_prop(run, "R", "time-pos") or -99) - dur / 2) < 3, 3)
+                    check(f"H183 {tag} uosc-line: uosc's timeline half way put the clip near {dur / 2:.0f} s "
+                          "(the script asks the owner; this replay reads it)", bool(near),
+                          (time.monotonic() - t0, dur, h183_prop(run, "R", "time-pos")))
+                    continue
+                place = 2 if step == "uosc-pause" else 5  # play-pause, info in blik's line (video.rs)
+                x = r[0] + 8 + place * 34 + 16
+                ups = uosc_up or list(H183_UOSC_UP)
+                found = None
+                for up in ups:
+                    before = h183_paused(run, "R")
+                    mouse.click(x, r[1] + r[3] - up)
+                    if step == "uosc-pause":
+                        hit = wait_for(lambda before=before: h183_paused(run, "R") != before, 2)
+                    else:
+                        hit = wait_for(lambda w=w, n0=n0: any(re.match(H183_STEP["uosc-info"], ln)
+                                                              for ln in w.out[n0:]), 2)
+                    if hit:
+                        found = up
+                        break
+                if found is not None:
+                    uosc_up[:] = [found]
+                if step == "uosc-pause":
+                    check(f"H183 {tag} uosc-pause: uosc's third control toggled the right top-left tile's pause",
+                          found is not None, ups)
+            if step in H183_STEP:
+                got = wait_for(lambda w=w, n0=n0, step=step: any(re.match(H183_STEP[step], x) for x in w.out[n0:]), 3)
+                check(f"H183 {tag} {step}: {H183_STEP[step]}", bool(got),
+                      [x for x in w.out[n0:] if x.startswith("blik: tile")][-6:])
+        # the script's reads after Enter, then its checks
+        lp, rp = h183_paused(run, "L"), h183_paused(run, "R")
+        check(f"H183 {tag}: 3. left: the top-left tile is paused (the script's socat read)", lp, lp)
+        check(f"H183 {tag}: 5. right: uosc's play/pause paused the top-left tile (the script's socat read)", rp, rp)
+    finally:
+        for h in helpers:
+            h.stop()
+        for w in wins.values():
+            w.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1831,7 +1995,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -1932,6 +2096,12 @@ def main():
         # h182's script (0.6.138): Right onto the crafted RAF, Right onto the picture after it, q
         if os.environ.get("ROUTES", "all") in ("all", "h182"):
             route_h182_raw(rig, kb, env, "script")
+        # h183's script (0.6.139): the two tile UIs side by side, then a minimal route, the right window first
+        if os.environ.get("ROUTES", "all") in ("all", "h183"):
+            route_h183(rig, kb, ptr, env, ["line", "volume", "pause", "uosc-line", "uosc-pause", "uosc-info"],
+                       "script")
+            route_h183(rig, kb, ptr, env, ["uosc-info", "uosc-pause", "uosc-line", "pause", "volume", "line"],
+                       "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
