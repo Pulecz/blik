@@ -1791,6 +1791,38 @@ def route_h181_shot(rig, kb, env, keys, tag):
     check(f"H181 shot {tag}: one file per s in the run folder ({len(shots)})", len(shots) == keys.count("s"), shots)
 
 
+# T-467: a RAF whose JPEG offset (the u32 at byte 84) lies past its 88 bytes
+H182_RAF = b"FUJIFILMCCD-RAW" + bytes(84 - 15) + b"\xff\xff\xff\xff"
+
+
+def route_h182_raw(rig, kb, env, tag):
+    """h182-raw-crash.sh: `blik --verbose --config plain.toml a.jpg b.raf c.jpg` from its run folder, two CC0
+    pictures around the 88-byte RAF of T-467. Up to 0.6.137 the RAF's preview walk panicked in the
+    picture-loading thread (it prefetches b.raf while a.jpg shows), so b.raf never said why and c.jpg never
+    showed; from 0.6.138 b.raf's line says it cannot be opened, and c.jpg shows (T-467, T-468)."""
+    riffle = ROOT / "bench" / "images" / "public-riffle"
+    if not (riffle / "riffle-000.jpg").is_file():
+        check(f"H182 raw {tag}: the CC0 pictures are there", False, "python -I bench/make-sets.py")
+        return
+    run = SCRATCH / "rig" / "h182" / tag
+    if run.exists():
+        rig.scratch_rmtree(run)
+    run.mkdir(parents=True)
+    (run / "a.jpg").symlink_to(riffle / "riffle-000.jpg")
+    (run / "c.jpg").symlink_to(riffle / "riffle-001.jpg")
+    (run / "b.raf").write_bytes(H182_RAF)
+    (run / "plain.toml").write_text(MINIMAL)
+    r = Script(rig, kb, {**env, "PWD": str(run)}, run, "--config", "plain.toml", "a.jpg", "b.raf", "c.jpg",
+               ready="blik: shown index=0 kind=picture")
+    try:
+        ok = r.said("Right", r"^blik: alert cannot open: b\.raf - decode error: a RAW file without an embedded JPEG preview", 20)
+        check(f"H182 raw {tag} 1. Right: b.raf says it cannot be opened", bool(ok), (r.b.out[-3:], r.b.err[-3:]))
+        ok = r.said("Right", r"^blik: shown index=2 kind=picture", 20)
+        check(f"H182 raw {tag} 2. Right: c.jpg shows", bool(ok), (r.b.out[-3:], r.b.err[-3:]))
+    finally:
+        check(f"H182 raw {tag} q: quits", bool(r.quit()), r.b.err[-3:])
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1799,7 +1831,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.3")  # vkbd.VirtualPointer
@@ -1897,6 +1929,9 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h181"):
             route_h181_shot(rig, kb, env, ["s", "shift+period", "s"], "script")
             route_h181_shot(rig, kb, env, ["shift+period", "s"], "minimal")
+        # h182's script (0.6.138): Right onto the crafted RAF, Right onto the picture after it, q
+        if os.environ.get("ROUTES", "all") in ("all", "h182"):
+            route_h182_raw(rig, kb, env, "script")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
