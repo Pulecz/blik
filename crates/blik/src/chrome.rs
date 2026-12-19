@@ -1,6 +1,6 @@
 //! The menu bar, the toolbar and the first-run question (T-062, D-124..D-126, D-144), drawn from
 //! blik-core's registry (`blik_core::chrome`): every entry runs the same command as its key and shows
-//! that key. The toolbar's icons are the Phosphor font (feature `chrome-icons`, carried in blik, D-322),
+//! that key. The toolbar's icons are the Phosphor font (feature `chrome-icons`, egui-phosphor, T-314),
 //! added to egui's fonts the first time a bar shows, so `minimal` and the bench never load it.
 
 use blik_core::chrome::{self, Chrome, Item, Menu};
@@ -15,55 +15,69 @@ use crate::App;
 /// Phosphor's letter glyphs reach ordinary text.
 pub(crate) const ICON_FAMILY: &str = "phosphor";
 
-/// Phosphor's regular font, carried in blik (D-322): the bytes egui-phosphor 0.14.0 shipped as
-/// res/Phosphor.ttf, MIT (assets/LICENSE-Phosphor). egui-phosphor 0.14 asks for egui 0.36, so blik
-/// keeps the font and its code points itself and builds one egui (T-292); back to the crate is T-314.
+/// Phosphor's regular font from egui-phosphor (D-144; back from D-322's carried copy, T-314), MIT
+/// (assets/LICENSE-Phosphor ships with the package). Added in blik's own family, without the crate's
+/// downward nudge for icons set inside text: blik draws an icon alone on a button.
 #[cfg(feature = "chrome-icons")]
-static PHOSPHOR_TTF: &[u8] = include_bytes!("../assets/Phosphor.ttf");
+static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 
-/// The registry's icon names and their code points in Phosphor's font, copied from egui-phosphor
-/// 0.14.0 (src/variants/codepoints.rs). A new toolbar icon is one row here; the test below checks each
-/// code point is in the carried font.
+/// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
+/// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
 const GLYPHS: [(&str, &str); 33] = [
-    ("caret-left", "\u{E138}"),
-    ("caret-right", "\u{E13A}"),
-    ("magnifying-glass-minus", "\u{E30E}"),
-    ("magnifying-glass-plus", "\u{E310}"),
-    ("arrows-in", "\u{E09A}"),
-    ("arrows-out", "\u{E0A2}"),
-    ("arrow-counter-clockwise", "\u{E038}"),
-    ("arrow-clockwise", "\u{E036}"),
-    ("grid-four", "\u{E296}"),
-    ("tree-structure", "\u{E67C}"),
-    ("columns", "\u{E546}"),
-    ("squares-four", "\u{E464}"),
-    ("play", "\u{E3D0}"),
-    ("arrow-u-up-left", "\u{E08A}"),
-    ("trash", "\u{E4A6}"),
-    ("info", "\u{E2CE}"),
-    ("question", "\u{E3E8}"),
-    ("book", "\u{E0E2}"),
-    ("star", "\u{E46A}"),
+    ("caret-left", egui_phosphor::regular::CARET_LEFT),
+    ("caret-right", egui_phosphor::regular::CARET_RIGHT),
+    (
+        "magnifying-glass-minus",
+        egui_phosphor::regular::MAGNIFYING_GLASS_MINUS,
+    ),
+    (
+        "magnifying-glass-plus",
+        egui_phosphor::regular::MAGNIFYING_GLASS_PLUS,
+    ),
+    ("arrows-in", egui_phosphor::regular::ARROWS_IN),
+    ("arrows-out", egui_phosphor::regular::ARROWS_OUT),
+    (
+        "arrow-counter-clockwise",
+        egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
+    ),
+    ("arrow-clockwise", egui_phosphor::regular::ARROW_CLOCKWISE),
+    ("grid-four", egui_phosphor::regular::GRID_FOUR),
+    ("tree-structure", egui_phosphor::regular::TREE_STRUCTURE),
+    ("columns", egui_phosphor::regular::COLUMNS),
+    ("squares-four", egui_phosphor::regular::SQUARES_FOUR),
+    ("play", egui_phosphor::regular::PLAY),
+    ("arrow-u-up-left", egui_phosphor::regular::ARROW_U_UP_LEFT),
+    ("trash", egui_phosphor::regular::TRASH),
+    ("info", egui_phosphor::regular::INFO),
+    ("question", egui_phosphor::regular::QUESTION),
+    ("book", egui_phosphor::regular::BOOK),
+    ("star", egui_phosphor::regular::STAR),
     // the tiles window's bar (T-364, D-358)
-    ("layout", "\u{E6D6}"),
-    ("pause", "\u{E39E}"),
-    ("list-numbers", "\u{E2F6}"),
-    ("speaker-high", "\u{E44A}"),
-    ("arrows-out-simple", "\u{E0A6}"),
-    ("arrows-in-simple", "\u{E09E}"),
-    ("corners-out", "\u{E1D0}"),
-    ("corners-in", "\u{E1CE}"),
+    ("layout", egui_phosphor::regular::LAYOUT),
+    ("pause", egui_phosphor::regular::PAUSE),
+    ("list-numbers", egui_phosphor::regular::LIST_NUMBERS),
+    ("speaker-high", egui_phosphor::regular::SPEAKER_HIGH),
+    (
+        "arrows-out-simple",
+        egui_phosphor::regular::ARROWS_OUT_SIMPLE,
+    ),
+    ("arrows-in-simple", egui_phosphor::regular::ARROWS_IN_SIMPLE),
+    ("corners-out", egui_phosphor::regular::CORNERS_OUT),
+    ("corners-in", egui_phosphor::regular::CORNERS_IN),
     // a tile's close (T-385, D-368): trash is blik's delete of a file, never a close
-    ("x", "\u{E4F6}"),
+    ("x", egui_phosphor::regular::X),
     // a video tile's back / forward and a tile's big place (T-387, D-372)
-    ("rewind", "\u{E6A8}"),
-    ("fast-forward", "\u{E6A6}"),
-    ("number-square-one", "\u{E36C}"),
+    ("rewind", egui_phosphor::regular::REWIND),
+    ("fast-forward", egui_phosphor::regular::FAST_FORWARD),
+    (
+        "number-square-one",
+        egui_phosphor::regular::NUMBER_SQUARE_ONE,
+    ),
     // the more button of a tile row or the bar (T-390, D-374)
-    ("dots-three", "\u{E1FE}"),
+    ("dots-three", egui_phosphor::regular::DOTS_THREE),
     // close every tile on the tiles bar (T-388, D-375)
-    ("x-square", "\u{E4FA}"),
+    ("x-square", egui_phosphor::regular::X_SQUARE),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -681,11 +695,11 @@ mod tests {
     use super::*;
     use skrifa::{FontRef, MetadataProvider};
 
-    /// D-322: every toolbar icon's code point is in the carried font (a wrong code point copied from
-    /// egui-phosphor shows the replacement box instead), and the registry names no icon the table lacks.
+    /// D-322, T-314: every toolbar icon's code point is in the font (a code point the font lacks shows
+    /// the replacement box instead), and the registry names no icon the table lacks.
     #[test]
-    fn every_icon_is_in_the_carried_font() {
-        let font = FontRef::new(PHOSPHOR_TTF).expect("the carried Phosphor font parses");
+    fn every_icon_is_in_the_font() {
+        let font = FontRef::new(PHOSPHOR_TTF).expect("Phosphor's font parses");
         let cmap = font.charmap();
         for (name, g) in GLYPHS {
             let mut cs = g.chars();

@@ -123,7 +123,7 @@ package() {
 	install -Dm644 crates/blik-core/default-config.toml \
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
-	# the toolbar's Phosphor icon font, MIT, carried in blik (D-322)
+	# the toolbar's Phosphor icon font, MIT, built in from egui-phosphor (T-314)
 	install -Dm644 crates/blik/assets/LICENSE-Phosphor \
 		"$pkgdir/usr/share/licenses/$pkgname/LICENSE-Phosphor"
 }

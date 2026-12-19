@@ -1,6 +1,6 @@
-Phosphor.ttf is the regular weight of the Phosphor icon font
-(https://github.com/phosphor-icons/web), as egui-phosphor 0.14.0 shipped it (res/Phosphor.ttf).
-blik carries it for its toolbar (D-322).
+blik's toolbar draws the regular weight of the Phosphor icon font
+(https://github.com/phosphor-icons/web), built into the binary from the egui-phosphor crate's
+res/Phosphor.ttf (D-144, T-314).
 
 MIT License
 
