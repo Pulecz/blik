@@ -19,8 +19,9 @@ of kindred users: it views, riffles and culls (numbered-target moves, trash, und
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2026-12-19):** 0.6.141 TAGGED (T-478: a tile's first row laid out once, journal 0459; B-100 asked of
-bench_kit). 0.6.140 TAGGED (T-471, T-447; journal 0456). The tile controls' round 2 approved (D-403): its builds
-(T-472, T-473, T-479, T-480, T-481) wait on the media library organizer's reply, then T-476's default flip.
+bench_kit). 0.6.140 TAGGED (T-471, T-447; journal 0456). The tile controls' round 2 approved (D-403); the
+organizer answered (D-404 the button protocol, D-405 a tile's `shown` line): the strip (T-479, T-473, T-480,
+T-472) next, then T-481 with T-486, then T-476's default flip.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 

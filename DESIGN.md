@@ -1787,6 +1787,8 @@ missing here.
 | D-401 | 2026-12-19 | A big UI change is drawn on a canvas and built only after the owner approves the drawing; the picks become TASKS rows that wait on that approval (T-475's "never code straight from the canvas", made a gate) | 40.11 | the owner: "these are big asks so always canvas first, only after approve build" |
 | D-402 | 2026-12-19 | The single view gets blik's own controls after the tiles, behind a switch like `tile_ui` (`single_ui = "uosc" or "blik"`), uosc the default until blik's are polished; designed on a canvas first (D-401) | 40.11 | the owner on H-185: "fix tiles now, but we have to fix single too" |
 | D-403 | 2026-12-19 | Round 2 of the tile's own controls approved as drawn (R2-1 .. R2-6: 24 pt strip buttons, one dark bar, back and forward first into the more menu under 480 pt, the slider shortened below the row, PRESS-B's amber, a 3 s "no answer" plate); its builds (T-472, T-473, T-479, T-480) wait on the organizer's reply to blik's handoff of 2026-12-19; only T-478's bug fix ships before it | 40.11 | the owner on H-186 |
+| D-404 | 2026-12-19 | A controller's answers to its buttons (T-481, DESIGN 40.12), the media library organizer's reply of 2026-12-19 to blik's sketch: `button_add`'s flags after MESSAGE in any order, each once (`keep`, `slow`, `slow=N` with N 1 .. 120 s, a bare `slow` 15 s); a click on a slow button rings until `button_done` or the wait, and a second click meanwhile sends nothing; `["blik", "button_done", ID, TEXT]` (`fail` last for the warning look, 3 s) on the socket the click went to ends the ring and shows TEXT 1.5 s, for instant buttons too, and one past the wait replaces the "no answer" plate; TEXT 1 .. 60 characters, refused past with its reason; `button_state ID lit | unlit` beside `on | off`, independent, held through file changes as on / off (D-382), grey over lit. One feature word, `button-answer`. Against: one word keeps the controller from `lit` until the ring and plate ship; a controller that never answers leaves its button dead for the wait; 60 characters cut the organizer's longer notes (it cuts them, as labels at 40) | T-481, D-400, D-403, D-382, D-390 | the organizer's handoff of 2026-12-19 with the owner's picks there ("Warning look", "a media library organizer, per button", "Box for clicks"); the plan approved by the owner, 2026-12-19 |
+| D-405 | 2026-12-19 | A tile's `shown` line (T-486, DESIGN 25), the media library organizer's ask of 2026-12-19: under `--verbose`, one line per item a tile makes current, at its first drawn frame, in the window's form (journal 0441), `index` the tile's `playlist-pos`, `asked` the window's receipt of `blik-tile-open` for the first item and the core's `start-file` for the next. A helper's tile sends it as a `blik-shown` event on the helper's window connection, whatever the window's `--verbose`, and the helper prints it on its stdout (a helper's window has none); a tile the window opened prints `blik: tile N shown ...` on the window's. Feature word `tile-shown`. Against: one more line per item on that connection; `asked` from `start-file` leaves out the controller's wait before it (its own send time gives that); a helper started without `--verbose` prints nothing | T-486, T-418, D-227 | the organizer's handoff of 2026-12-19 (its "New ask"; the owner, quoted there: "we need maximum debug logs to polish before public release"); the plan approved by the owner, 2026-12-19 |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
@@ -3138,6 +3140,19 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   `[video] tiles` takes 1 .. 99; a clip screen keeps 9 clips at most (`clip_screens::MOST`).
   Feature word `tiles-most-99`. The logfile part opens 12 in one window; how many stay
   smooth is T-417's measure.
+- NEW **A tile's `shown` line (D-405, T-486; the media library organizer's ask of 2026-12-19):**
+  one line per item a tile makes current, at its first drawn frame (the core's `first_frame`,
+  as the window's video line), in the window's form (journal 0441): `blik: shown index=I
+  kind=K asked_unix_ms=A shown_unix_ms=S ms=D`. `index` is the tile's `playlist-pos`, `kind`
+  `video` or `picture` by the file; `asked` is the window's receipt of `blik-tile-open` for the
+  tile's first item and the core's `start-file` for each next one. A tile a `--tile-into`
+  helper asked for sends it as an event, `{"event": "blik-shown", ...}` with the same fields,
+  on the helper's own window connection, whatever the window's `--verbose` (a window a helper
+  starts has no stdout); the helper prints the line under its own `--verbose`. A tile the
+  window opened itself (`--tiles FILES`, shift+w) prints `blik: tile N shown ...` on the
+  window's stdout under `--verbose`. A view tile's own lines (T-418's, from its `App`) go to
+  its helper the same way. An older helper ignores the event (it reads only its request's
+  reply and `shutdown`). Feature word `tile-shown`. Not built yet (T-486).
 - **Lines, outline and the pointer (a media library organizer round 0363, 2026-11-16; D-334 .. D-336):** a tile is
   windowed for its lines: a view tile's slideshow line follows `[view] slideshow_progress` as a
   window that is not fullscreen, and every tile's core hears `fullscreen=no`, so uosc's
@@ -4540,7 +4555,44 @@ approves it (D-401).
 Approved 2026-12-19 (H-186, D-403): R2-1 .. R2-6 as drawn. The strip's buttons stay 24 pt;
 their size is one `style.rs` token, so 28 later is a one-line change. The builds wait on the
 organizer's answer to blik's handoff of 2026-12-19 (the owner: "before building more things,
-let's finalize handoff to a media library organizer and wait for its reply").
+let's finalize handoff to a media library organizer and wait for its reply"). The answer came the same day (40.12);
+the waits are lifted.
+
+40.12 The controller's answers (T-481, D-404). The media library organizer's reply of 2026-12-19
+takes blik's sketch with the owner's three picks ("Warning look", "a media library organizer, per button", "Box for
+clicks"). Its buttons by kind: slow (a new tile with this actor, a random actor, every
+tile's search again), toggle (info panel, watch later), instant with a plate (marker, rate up /
+down, O +1, save the set), plain (the file's and the actors' pages in the browser).
+- **Slow:** `["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE, FLAG ...]`, the flags after
+  MESSAGE in any order, each at most once: `keep` (40.5), `slow` or `slow=N` (N whole seconds,
+  1 .. 120; a bare `slow` waits 15 s, the organizer's own note's length today). A click on a
+  slow button sends its message and starts the ring (40.11: a quarter a second, again every
+  4 s) until its answer or its wait runs out, then the "no answer" plate for 3 s (R2-6). A
+  click while its ring runs sends nothing: one wait per button and tile.
+- **The answer:** `["blik", "button_done", ID, TEXT]` or `[..., TEXT, "fail"]`, a command on the
+  socket the click's message went to: a tile's socket for a tile button (the tile's own or one
+  of the window's tile buttons, as `button_state`), the window's for a bar button. It ends a
+  running ring and shows TEXT in a plate under the button, 1.5 s; with `fail` in the warning
+  look, 3 s. An
+  instant button gets it the same way (no ring before). One that comes after the wait ran out
+  replaces the "no answer" plate (the work did finish). TEXT is 1 .. 60 characters on one line,
+  refused past with its reason (D-390); an ID no `button_add` made is refused. A plain button
+  gets no answer and shows none.
+- **Lit:** `["blik", "button_state", ID, "lit" | "unlit"]` beside `on | off` (40.5, D-382), on
+  the same socket rule, independent of it: a lit button draws in PRESS-B's amber with a dark
+  icon until unlit; it holds through file changes as on / off does (the controller sends the
+  state at each file change anyway); a greyed button draws grey whatever its lit state, and lit
+  again when it is on.
+- **A click against a key** is the controller's to tell (a last word only the button's MESSAGE
+  carries); blik asks nothing of it.
+- **Feature word:** `button-answer` names all of it (`slow`, `slow=N`, `button_done`, `fail`,
+  `lit`): one row ships it (T-481). An older blik refuses each word with its reason.
+- **`--verbose`:** `blik: tile N ring ID start|done|timeout`, `blik: tile N plate ID TEXT
+  [fail]`, `blik: tile N lit ID,...` beside the row's line; the bar's as `blik: tiles bar ...`.
+Against: one word for three commands keeps a controller from using `lit` before the ring and
+plate ship; a controller that never answers leaves a ring until the wait ends, and its button
+dead for that long; the 60-character cap cuts the organizer's longer notes (it cuts, as it does
+labels at 40).
 
 ## 41. One progress bar for videos and pictures (T-370; D-369) - ruled 2026-11-25, option A
 41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
