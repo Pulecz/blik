@@ -59,3 +59,16 @@ and its floor run found 25 advisories in lockfiles beside the main one.
 ## Experience KB feedback
 - rust_lesson_learned candidate: a scan that restarts a parser at every signature match must share one work budget
   across the restarts; a per-call bound alone still leaves n starts times n work.
+
+## Follow-up 2026-12-19: auditer's reply (its handoff, base auditer 04da4d5)
+- Recorded there: the 5 real (fix 404f1cd; the 3 `fuzz/Cargo.lock` ones closed by its floor at b87dbbb,
+  `88ca0337633e6902` and `4bda70af187f2eb2` open until auditer's review of 404f1cd, auditer T-133, on the
+  owner's go) and the 22 spike-lock ids accepted.
+- Two of the 22 gained CVE aliases and were stored again as `1154590a5f84cb22` and `72c77eee3ca9ae68`
+  (an auditer bug, its T-134); blik's answer holds for them: the reason is the spike, not the advisory.
+- 3 new, in the same spike lock: `60352a63f14818dd`, `14040cc7ebd80164`, `f8e1df4bf3431e9d`, the three
+  advisories the main lock left in 750b28d (wasmtime 48.0.12). Accepted risk, the 22's reason: nothing builds
+  or ships the spike, and moving a frozen spike's lock changes a record, not a risk.
+- The ask to leave `spikes/` out of the dependency scan is auditer T-132 (open); until then each new advisory
+  against the spike lock arrives as a finding. Finding details now travel inside `auditer_handoff.md` only
+  (auditer D-222); blik keeps its `*_findings.md` skips, harmless.
