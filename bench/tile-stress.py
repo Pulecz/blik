@@ -328,7 +328,7 @@ def selftest():
 
 
 def main():
-    global START_S  # noqa: PLW0603 - the waits read it; one value per run
+    global START_S, FPS  # noqa: PLW0603 - the waits and the clips read them; one value per run
     if sys.argv[1:] == ["--selftest"]:
         selftest()
         return
@@ -340,6 +340,8 @@ def main():
     ap.add_argument("--secs", type=float, default=20.0)
     # D-393's check past 1024 open files: small clips hold a tile's files without saturating the decoder
     ap.add_argument("--clip-size", default="1920x1080", help="the clips' WxH (1080p by default)")
+    # a Rust GUI study' ask for f1vrooom (2026-12-19): race feeds are likely 50 fps (UNVERIFIED there)
+    ap.add_argument("--fps", type=int, default=FPS, help="the clips' frame rate (30 by default)")
     # past about 56 tiles a tile's socket took over 30 s to answer even with 320x180 clips (testpc 2026-12-18)
     ap.add_argument("--start-s", type=float, default=START_S, help="seconds one tile may take to start")
     ap.add_argument("--tag", default="")
@@ -348,13 +350,14 @@ def main():
     ap.add_argument("--budget-min", type=float, default=20.0, help="stop starting counts after this many minutes")
     args = ap.parse_args()
     START_S = args.start_s
+    FPS = args.fps
     counts = [int(c) for c in args.counts.split(",")]
     codecs = args.codecs.split(",")
     if not BLIK.exists():
         raise SystemExit(f"tile-stress: no blik at {BLIK} (just bench-build, or BLIK=)")
     host = socket.gethostname()
     out = OUT / f"{date.today()}-{host}-tile-stress-{args.rig}{'-' + args.mode if args.rig == 'headless' else ''}" \
-                f"{'-' + args.tag if args.tag else ''}.csv"
+                f"{'-' + str(FPS) + 'fps' if FPS != 30 else ''}{'-' + args.tag if args.tag else ''}.csv"
     OUT.mkdir(parents=True, exist_ok=True)
     version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, check=False).stdout.strip()
     cfg = SCRATCH / "tiles.toml"
