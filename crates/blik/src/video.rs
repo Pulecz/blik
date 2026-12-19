@@ -960,6 +960,15 @@ fn moved_dir(seen: i64, pos: &mut i64, synced: &mut bool) -> Option<i64> {
     Some(dir)
 }
 
+/// T-465: after blik's neighbours went in, a new position is a move only once the core started a
+/// file other than blik's own. The core's own `loadfile` drops its playlist to that one file
+/// (position 0) and the position can be heard before the file's start: read as uosc's prev, blik
+/// would go to its previous item while the core plays the stray. Waiting a frame lets `strayed`
+/// see the start first; uosc's prev / next start a neighbour, and `moved` follows them then.
+fn move_waits(seen: i64, pos: i64, synced: bool, own_last: bool) -> bool {
+    synced && seen >= 0 && seen != pos && own_last
+}
+
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
 /// may wait on the core, so the window thread never does.
 enum Call {
@@ -2397,6 +2406,18 @@ impl Video {
             return None;
         }
         let seen = self.mirror.playlist_pos.load(Ordering::Acquire);
+        if self.inserted.is_some() {
+            let current = self.current.as_ref()?.to_string_lossy();
+            let own_last = self
+                .mirror
+                .starts
+                .lock()
+                .ok()
+                .is_some_and(|s| s.last().is_some_and(|l| l.as_str() == current.as_ref()));
+            if move_waits(seen, self.pos, self.pos_synced, own_last) {
+                return None;
+            }
+        }
         moved_dir(seen, &mut self.pos, &mut self.pos_synced)
     }
 
@@ -5107,6 +5128,18 @@ mod tests {
             late_stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &(None, None)),
             Some("/v/bb.mkv")
         );
+    }
+
+    #[test]
+    fn a_new_position_waits_for_its_start_after_the_inserts() {
+        // the core's own loadfile: position 0 heard while its last start is still blik's file
+        assert!(move_waits(0, 1, true, true));
+        // uosc's prev once the neighbour started: a move
+        assert!(!move_waits(0, 1, true, false));
+        // no new position, the core not caught up with the inserts, or no position known
+        assert!(!move_waits(1, 1, true, true));
+        assert!(!move_waits(0, 1, false, true));
+        assert!(!move_waits(-1, 1, true, true));
     }
 
     #[test]

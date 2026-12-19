@@ -1,7 +1,7 @@
 # 0446 - A stray start after blik's neighbours went in is caught too (T-465)
 
 - **Date:** 2026-12-19
-- **Commits:** this commit
+- **Commits:** `d9b035e`, this commit
 - **Tier:** 2
 - **Decisions:** D-352 (T-353's stray adoption), extended
 - **Done when:** a start after the inserts whose path is not blik's current file or a neighbour is taken as a
@@ -31,6 +31,13 @@ follows by the core's playlist position). A start of any other file is the core'
 the inserts: it loads afresh, the file its list moved to, or its own file again, and the neighbours go in
 once more.
 
+The first testpc run of the new check failed on the fix too, a second order: the core's own `loadfile`
+drops its playlist to the one stray file, at position 0, and blik heard that position before the stray's
+start. `moved` read 1 -> 0 as uosc's prev and blik went to a-photo ("core moved -1"). After the inserts a
+new position now counts as a move only once the core has started a file other than blik's own
+(`move_waits`): until then `moved` waits a frame and `strayed` sees the start first. uosc's prev and next
+start a neighbour, so blik follows them a frame later than before.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - `Option::filter` keeps a value only when a test holds: `stray_of(...).filter(|s| not a neighbour)` is
   the old answer with uosc's own moves taken out.
@@ -41,6 +48,8 @@ once more.
 - `crates/blik/src/video.rs` - `late_stray` (the rule, a pure function), the `inserted` field (set by
   `moved` with the inserts, cleared by every load), `strayed` (both orders), and the unit test
   `a_start_after_the_inserts_is_a_stray_unless_it_is_a_neighbour`.
+- `crates/blik/src/video.rs` - `move_waits` (a new position waits for its start after the inserts) and
+  its test `a_new_position_waits_for_its_start_after_the_inserts`.
 - `scripts/video-test.py` - `stray_checks`' third case `late`: its scratch mpv script loads x-clip only
   once `playlist-count` reads 3, so the stray comes after the inserts every time.
 
@@ -49,11 +58,15 @@ once more.
   next, its own end of file). **Would break if:** the core `loadfile`s a neighbour's path by itself after
   the inserts: that start reads as a move, and blik's list can end one item off from what plays. Not seen;
   uosc walks the folder only on a one-entry playlist.
+- **Assumed:** a move by uosc always starts its neighbour, so its start is heard. **Would break if:** the
+  neighbour fails to open and the core never starts it: blik's list then stays put while the core sits on
+  the failed entry (before, blik followed the position alone).
 - **Assumed:** the core's `START_FILE` paths reach `starts` in the order the core started them (the event
   thread, as in journal 0396). **Would break if:** events were delivered out of order.
 
 ## How to verify
-- `cargo test -p blik --bin blik stray`: the new test passes; `just test` 798, `just test-minimal` 635, both
-  clippy runs and `just fmt-check` clean; the unsafe inventory unchanged at 285 sites.
-- On testpc, `PARTS=uosc sh scripts/fleet-installed-test.sh BLIK testpc video`: the `late` check FAILs on
-  0.6.136's package with T-353's signature and PASSes on the dev build, 11 of 11.
+- `cargo test -p blik --bin blik -- stray position moved_dir`: the three tests pass; `just test` 799,
+  `just test-minimal` 635, both clippy runs and `just fmt-check` clean; the unsafe inventory unchanged.
+- On testpc, `PARTS=uosc sh scripts/fleet-installed-test.sh BLIK testpc video` (2026-12-19): the `late`
+  check FAILs on 0.6.136's package (10 of 11) and on d9b035e's build ("core moved -1", blik on a-photo),
+  and PASSes with `move_waits`, 11 of 11; `PARTS=uosc,riffle,keys,mpvkeys,slideshow_video,end` 78 of 78.
