@@ -108,28 +108,23 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-185** (2026-12-19, T-475; D-396) Pick round 1 of blik's own tile controls on the
-  Claude Design canvas "blik: a tile's own controls, round 1 (T-475)". It shows today's blik
-  and uosc tiles side by side (1280x720 and 3440x1440, 1:1) and 14 labelled variants drawn
-  over a still of the test clip, each with what it costs. Nothing is built until the picks
-  are rows.
-  1. Open the canvas in your browser:
+- **H-186** (2026-12-19, T-475; D-400, D-401) Approve round 2 of blik's own tile controls, or
+  comment on it. Round 2 draws your round 1 picks together on the same canvas, page "Round 2":
+  each tile's bottom strip (previous, back, pause, forward, next, a 24 pt band with the times,
+  the sound icon and its rising slider) at 320 x 180, 636 x 358 and 1716 x 966, and the orange
+  presses, info lit, rate up's plate and the new playlist's stepped ring. Nothing is built
+  until you approve.
+  1. Open the canvas in your browser (it opens on the Round 2 page):
      ```
      a private page
      ```
-     you should see: six artboards: the brief and today, today at 3440x1440, the line, the
-     volume, pressed and pending, the extras.
-  2. Pick one id per element, by a comment on the canvas or in chat:
-     - the line: LINE-A (thicker, same look: 8 pt, 16 pt under the pointer), LINE-B (a 36 pt
-       band like uosc's with elapsed and remaining time) or LINE-C (a rounded bar with a knob);
-     - the volume: VOL-A (the line plus an icon and a level plate), VOL-B (a vertical slider
-       raised from an icon) or VOL-C (an icon only; the wheel sets the level, a plate shows it);
-     - the pressed look: PRESS-A (lighter with a ring) or PRESS-B (an accent flash);
-     - the pending look of a controller's slow button: WAIT-A (a spinning arc), WAIT-B (a
-       pulsing outline) or WAIT-C (dimmed, with a sweep towards the timeout);
-     - each extra yes or no: EXTRA-1 (a shade behind the controls), EXTRA-2 (times at the
-       line's ends), EXTRA-3 (one plate behind the row).
-     A mix ("LINE-B but 24 pt") or "none, because ..." is an answer too.
-  Done when: one pick per element is said. Report back: the picks; the session writes them
-  as TASKS rows (T-472, T-473 and a volume row), builds them, and round 2 shows them on
-  screen beside uosc.
+     you should see: four boards (the picks, the feedback, each tile's strip, the big tile).
+  2. Answer the six points on the picks board, by a comment on the canvas or in chat:
+     - R2-1: the strip's buttons are 24 pt, the band's height; say if 28;
+     - R2-2: the strip is one dark bar across the tile, buttons and band on it;
+     - R2-3: on a tile under 480 pt, back and forward go to the more menu first;
+     - R2-4: on a short tile the volume slider shortens to stay below the top row;
+     - R2-5: the orange is PRESS-B's amber; say if a deeper orange;
+     - R2-6: no answer by the timeout: the ring stops and a plate says "no answer" for 3 s.
+  Done when: you say "approved" (with any changes) or what to redraw. Report back: that word;
+  the build rows T-472, T-473, T-479 and T-480 start on it.

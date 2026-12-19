@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0458 | 2026-12-19 | The tile's own controls: round 1 picked, round 2 drawn, the organizer asked (T-475) | (this) | D-400 |
 | 0457 | 2026-12-19 | ui-shots: both UIs' tile controls under the pointer, for the /design round (T-475) | (this) | D-396 |
 | 0456 | 2026-12-19 | Where a press in a tiles window lands, said; the rowclick part (T-471) | (this) | D-396 |
 | 0455 | 2026-12-19 | bench_kit 0.4.0: the 16 pins raised to "0.4", benches on testpc asked of the kit | (this) | bench_kit:D-014, D-036, D-082 |

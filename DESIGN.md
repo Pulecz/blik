@@ -1783,6 +1783,9 @@ missing here.
 | D-397 | 2026-12-19 | T-447 (the owner's H-175 take), amending D-360's "hidden 2 s after it stops": a tile's row and its timeline strip stay while the pointer rests on either (their 2 s count again from each frame the pointer is on them), and a move under 3 pt from where the last counted move ended is no move, so a hand resting on the mouse neither wakes a hidden row nor keeps a shown one. A click on a button the pointer rested on past 2 s was lost to the tile under the row (rowclick on desktop and testpc: the press 2013 and 2020 ms after the last move, `tile 3 (no row ...)`) | DESIGN 40.4, D-360, D-396 | T-447's done-when; journal 0456 |
 | D-398 | 2026-12-19 | T-471, amending D-371's hide ("that many seconds after the pointer leaves"): the tiles bar also holds while a tile's button row shows, so its hide (a reshape of every tile, D-376) never comes while the pointer works a tile; it hides `tiles_bar_hide_secs` after the pointer left it and the last row hid (2 s after the pointer stopped, D-360, D-397). The h168 route's lost pause click (0.6.138, 0.6.139, 0.6.140's first replay): `tiles bar away` reshaped the grid 18 px down between the route's read of the row and its press, which landed 4 px above the moved button (`tiles press MBTN_LEFT at 3253,229: tile 2 (the row on tile 2 ...)`, pause at y 233); a person aiming at a row meets the same jump | DESIGN 40.2, D-371, D-376, D-397 | journal 0456 |
 | D-399 | 2026-12-19 | A release is tagged without asking the owner: once /usr/bin/blik is the package's binary (sha256, the owner's `sudo pacman -U` done) and the package's suites and replays are green, the agent tags vX.Y.Z on the commit the package was built from. No owner item asks for an "ok" for the tag; the owner's word that something looked wrong still holds the tag back. Rule 9's confirm is this standing one | docs/working-rules.md Release, D-297 | the owner, 2026-12-19: "0.6.140 installed, tag it, don't ask next time" |
+| D-400 | 2026-12-19 | Round 1 of blik's own tile controls: each tile's bottom strip holds previous, back, pause, forward, next, a 24 pt band with the elapsed and remaining time, and a sound icon whose rising slider sets the volume; the top-right row keeps the controller's buttons, grid, info, big, maximize, close; every press orange (PRESS-B), info orange while its panel is open; a controller's instant button shows its answer words in a plate, a slow one a ring stepping a quarter a second until the answer or a timeout. Rejected: the shade (EXTRA-1), one plate behind the row (EXTRA-3), the pulsing outline (WAIT-B) | 40.11 | the owner on H-185, the canvas's Round 1 page |
+| D-401 | 2026-12-19 | A big UI change is drawn on a canvas and built only after the owner approves the drawing; the picks become TASKS rows that wait on that approval (T-475's "never code straight from the canvas", made a gate) | 40.11 | the owner: "these are big asks so always canvas first, only after approve build" |
+| D-402 | 2026-12-19 | The single view gets blik's own controls after the tiles, behind a switch like `tile_ui` (`single_ui = "uosc" or "blik"`), uosc the default until blik's are polished; designed on a canvas first (D-401) | 40.11 | the owner on H-185: "fix tiles now, but we have to fix single too" |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
@@ -4506,6 +4509,33 @@ in uosc mode, T-475 /design rounds); if blik's UI wins, its default comes with t
 polish. B-98 (D-396): blik's controls chosen, equal clicks, less CPU; the default flips with
 T-471's fix and the first polish (T-476), uosc's tile mode goes after the owner's look
 (T-477).
+
+40.11 Round 1 of the tile's own controls (T-475; D-400, D-401). The owner picked on the canvas
+(2026-12-19, a private page, private to the owner; its Round 1
+page keeps every option, its Round 2 page draws the picks together):
+- **Each tile's own strip, one row along its bottom:** previous, back, pause, forward, next,
+  then a 24 pt band (uosc's band look, LINE-B at 24) with the elapsed and the remaining time
+  inside it, then a sound icon. Fixed 24 pt on every tile size. These six leave the top row.
+- **The top-right row keeps** the controller's buttons (place "tile", no protocol change),
+  grid, info, big, maximize, close.
+- **Volume:** no line at the bottom; a vertical slider rises from the sound icon (VOL-B).
+- **Presses:** every button turns orange with a dark icon while held (PRESS-B; PRESS-A, a
+  lighter fill with a ring, if it proves too much). info stays orange while its panel is
+  open; other toggles wait for days of use.
+- **A controller's buttons:** an instant one (rate up / down) shows the controller's answer
+  words in a plate under it for 1.5 s; a slow one (a new playlist) shows a ring that fills a
+  quarter a second and starts again every 4 s until the answer (one redraw a second), ended
+  by a timeout set from the organizer's measured times. The protocol is T-481's DESIGN, after
+  the organizer answers blik's handoff of 2026-12-19.
+- **Rejected:** a shade behind the controls (EXTRA-1), one plate behind the row (EXTRA-3, it
+  merges the controller's icons), a pulsing outline (WAIT-B).
+- **Not here:** the window bar stays one bar (`tiles_bar = "top"` already moves it); picture
+  tiles get a strip of their own design (T-483); the single view later, behind a switch
+  (D-402, T-482).
+Round 2 (H-186) draws these together at 320 x 180, 636 x 358 and 1716 x 966, with six points
+for the owner (R2-1 .. R2-6: 24 pt strip buttons, one dark bar, the overflow order, the
+slider's height, the orange's shade, the timeout's end). Nothing is built before the owner
+approves it (D-401).
 
 ## 41. One progress bar for videos and pictures (T-370; D-369) - ruled 2026-11-25, option A
 41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
