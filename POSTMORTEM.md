@@ -46,6 +46,22 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-19 - h183 printed FAILs for controls that worked (short)
+- What failed: the owner ran h183-t369-buttons.sh (0.6.139, two tile UIs side by side) three times and saw
+  every control act, yet each run printed CHECK FAILs: "6. right: uosc's i button reached blik (0)" in all
+  three, a pause check in two. The owner had to judge the test by eye ("FAIL anyway no matter").
+- Caught by: the owner, in the script's output; the session read the run folders the same day.
+- Cause: the checks counted one route to an outcome, not the outcome. The right window shows blik's row
+  as well as uosc's line, both with an i; the script counted only uosc's `word info`, and the owner used
+  the row's i (`blik: tile 1 button info` in every run). The pause checks read the end state over the
+  socket, which a second press flips back. The headless replay clicked exactly the intended control, so
+  it passed 24 of 24 and could not see either fault.
+- Fix: none in code (the controls work); journal 0454 records the owner's look, T-474 the doubled
+  controls in uosc mode.
+- Lesson: a check counts the outcome by every control on screen that reaches it, and a toggle as
+  "changed at least once", never its end state; when two controls look alike, the step names which one
+  (gui_lessons_learned, testing.md, the replay lesson).
+
 ## 2026-12-18 - The owner asked to pause the package build and it was killed (short)
 - What failed: the owner, gaming, asked "pause compiling on this pc"; the session sent SIGSTOP to the build's
   whole tree, its `timeout` wrapper included; the background shell saw its child stopped (rc 147) and
