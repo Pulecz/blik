@@ -107,4 +107,26 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
+- **H-187** (2026-12-19, T-484; D-231, T-238) The video suite is 3 % past its budget: pick one
+  way back under. 0.6.141's suites on testpc passed every check (video 555/555, dialog 32/32,
+  chrome 118/118), but the video suite took 318 s against its 309 s budget on testpc, and D-231
+  (your line) says past 5 minutes the session trims it or asks you first. The suite has grown
+  since 0.6.131 (282 s): rowclick alone takes 42 s (30 row clicks, journal 0456); this release
+  added 0.7 s (firstrow). testpc has no git, so it runs every part of the suite, not only the
+  changed areas' parts (D-263). The tag of 0.6.141 waits on this answer and on your install.
+  Options:
+  - **A. rowclick from 30 clicks to 12** (two full turns of its 6-click rotation: each tile,
+    button and rest pairing still twice); about 24 s off, the suite about 294 s. Against: fewer
+    tries to catch a rare miss; B-98's misses were 1 in 30 a window (T-478 explained them, and
+    firstrow now checks that cause directly, but an unknown rare miss would show half as often).
+  - **B. D-263's per-area pick on testpc too**: blik picks the changed areas' parts here and
+    sends the list, so a release runs those parts only (this release: the tile parts). Against:
+    a release runs fewer parts than today, so a break in an unpicked part waits for the next full
+    run; the full suite stays over its budget whenever it runs whole.
+  - **C. Raise the line**: testpc's video budget to 340 s and D-231's 5 minutes to 340 s.
+    Against: it hides the next growth, every release costs about 30 s more on testpc, and the
+    300 s line was yours.
+  Done when: the choice is in D-231's row and testpc's next release run of the video suite is
+  under its budget.
+  Report back: A, B or C (or another way).
 
