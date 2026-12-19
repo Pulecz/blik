@@ -4482,9 +4482,12 @@ better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the
   `blik: tile N seek S`, `blik: tile N volume V`, `blik: tile timeline hidden`.
 - "uosc" (the default until the pick): the core's scripts as on a single video, and blik's tile
   buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
-  folder's uosc.conf names `controls`, each button `command:ICON:script-message-to CLIENT
-  blik-tile ACTION`; the core's client message runs the action as the row's button does (grid,
-  info, close, maximize, sound here, previous, pause, next).
+  folder's uosc.conf names `controls`, pause uosc's own `play-pause`, each other button
+  `command:ICON:script-message blik-tile WORD` (to every client of the core: client.h names no
+  client of `mpv_create`'s handle, and a script ignores a message it has no handler for); the
+  core's client message runs the word as the row's button does (previous, back, forward, next,
+  info, sound here, the big place, maximize, close). Under `--verbose`: `blik: tile N word WORD`;
+  a word naming no button is said on stderr.
 Against: two UIs to keep until the pick; the blik side has no thumbnail preview, chapters or
 uosc's menus, so the comparison is not feature for feature; a `controls` line in the organizer's
 own uosc.conf and blik's override one another.

@@ -1,7 +1,7 @@
 # 0454 - A video tile's own controls: blik's timeline and volume, or uosc's line
 
 - **Date:** 2026-12-19
-- **Commits:** this commit (the blik side)
+- **Commits:** `029c731` (the blik side), this commit (uosc's line)
 - **Tier:** 2
 - **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
@@ -71,9 +71,40 @@ picks.
   **Would break if:** the owner wants the line always shown; then it is one condition in
   `tile_timeline`.
 
+## The uosc side (uosc's controls line)
+With `tile_ui = "uosc"` a tile's core still loads the folder's scripts, and blik now hands uosc
+its own `controls` line through the core's `script-opts`: the tile row's buttons, in the row's
+order (previous, back, pause, forward, next, info, sound here, the big place, maximize, close),
+each with a Material icon and the row's words as its tooltip. Pause is uosc's own `play-pause`,
+so its icon follows the core. Every other button runs `script-message blik-tile WORD`; libmpv
+hands that to blik's handle as a client message, the core's event thread queues the word, and
+the next frame runs it through the same `tile_button` a click on the row runs. A folder whose
+uosc.conf names `controls` keeps its own line, as with `timeline_style` (D-369).
+
+Two mpv facts this leans on, probed with a headless mpv (no config, no window) before the code
+went in:
+- `script-opts` splits its value at commas, and uosc's line is a comma list. mpv's fixed-length
+  quoting `%N%` (N the value's length in bytes) keeps it whole: the probe's
+  `uosc-controls=%N%a,play-pause,b` came back as one entry.
+- A profile's `script-opts=` that drops blik's entries gets them back with `change-list
+  script-opts append` (D-254), which takes the rest of its argument as the value unquoted: the
+  same probe through it came back whole too.
+
+Why a broadcast (`script-message`) and not `script-message-to CLIENT` as D-394 worded it:
+client.h does not name the handle `mpv_create` returns (it is "main" in mpv's code, nowhere in
+its promises), and a script ignores a message it has no handler for, so a broadcast reaches
+blik whatever the name is and costs nothing else.
+
+Limits: the line is set at the core's start, so it shows the big place and maximize on a lone
+tile too (they do nothing there); the controller's own buttons (T-367) stay in blik's row only;
+blik's row still shows on a uosc tile, so the uosc side has both until the owner picks.
+
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the
   volume's points and wheel steps, the strip's layout); `just test-minimal` 639.
+- uosc's line: `video::tests::a_tile_s_uosc_line_sends_blik_s_words_and_reaches_mpv_whole` (one
+  item per button, each tooltip free of uosc's separators, the word read back, the `%N%` quoting),
+  `buttons::tests::a_word_names_the_button_whose_name_it_is`; `just test` 810.
 - The run is T-369's next part: `PARTS=t369` on testpc (a press on the line moves the tile's
   position, the volume follows a press, no osc on a bare core).
 

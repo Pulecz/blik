@@ -2404,6 +2404,10 @@ impl App {
             self.tile_button(i, b, ctx);
             return;
         }
+        // T-369 (D-394): a tile's uosc buttons, sent as `blik-tile WORD`, run as the row's do
+        if self.tile_uosc_words(ctx) {
+            return;
+        }
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };

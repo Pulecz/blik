@@ -117,6 +117,7 @@ mod ffi {
     pub const EVENT_NONE: c_int = 0;
     pub const EVENT_SHUTDOWN: c_int = 1;
     pub const EVENT_LOG_MESSAGE: c_int = 2;
+    pub const EVENT_CLIENT_MESSAGE: c_int = 16;
     pub const EVENT_COMMAND_REPLY: c_int = 5;
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
@@ -147,6 +148,12 @@ mod ffi {
         pub level: *const c_char,
         pub text: *const c_char,
         pub log_level: c_int,
+    }
+
+    #[repr(C)]
+    pub struct mpv_event_client_message {
+        pub num_args: c_int,
+        pub args: *const *const c_char,
     }
 
     /// libmpv's functions, loaded at the first video instead of linked (T-016, D-214): a linked libmpv put
@@ -670,6 +677,9 @@ struct Mirror {
     /// Screenshots the core wrote (its "Screenshot: 'PATH'" log line, T-409): a key, uosc's menu or a
     /// socket's command alike.
     screenshots: AtomicU64,
+    /// The words of `script-message blik-tile WORD` the core heard (T-369, D-394): uosc's
+    /// controls line on a tile sends blik's buttons so; the window takes them each frame.
+    tile_words: Mutex<Vec<String>>,
     /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
     /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
     ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
@@ -751,6 +761,7 @@ impl Mirror {
             drops: AtomicI64::new(POS_UNKNOWN),
             loads: AtomicU64::new(0),
             screenshots: AtomicU64::new(0),
+            tile_words: Mutex::new(Vec::new()),
             ahead: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
             #[cfg(feature = "ipc")]
@@ -1607,7 +1618,12 @@ impl Video {
         if !uosc_conf_names(dir.as_deref(), "timeline_style") {
             own.push(UOSC_BAR.to_string());
         }
-        let own_opts = own.join(",");
+        // T-369 (D-394): a tile's uosc shows blik's tile buttons in its controls line, unless the
+        // folder's uosc.conf picks its own line
+        if role == Role::Tile && !uosc_conf_names(dir.as_deref(), "controls") {
+            own.push(format!("uosc-controls={}", uosc_tile_controls()));
+        }
+        let own_opts = script_opts_line(&own);
         opts.push(("script-opts", own_opts.as_str()));
         // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
         let log_s = log.map(|p| p.to_string_lossy().into_owned());
@@ -1805,6 +1821,29 @@ impl Video {
                                 heard.screenshots.fetch_add(1, Ordering::AcqRel);
                             } else {
                                 wake = Wake2::No;
+                            }
+                        }
+                        ffi::EVENT_CLIENT_MESSAGE => {
+                            // SAFETY: a CLIENT_MESSAGE event's data is an mpv_event_client_message
+                            // whose `num_args` NUL-terminated strings stay valid until the next
+                            // mpv_wait_event
+                            let args: Vec<String> = unsafe {
+                                let m = &*(ev.data as *const ffi::mpv_event_client_message);
+                                (0..usize::try_from(m.num_args).unwrap_or(0))
+                                    .map(|k| {
+                                        CStr::from_ptr(*m.args.add(k))
+                                            .to_string_lossy()
+                                            .into_owned()
+                                    })
+                                    .collect()
+                            };
+                            match tile_word(&args) {
+                                Some(word) => {
+                                    if let Ok(mut q) = heard.tile_words.lock() {
+                                        q.push(word.to_owned());
+                                    }
+                                }
+                                None => wake = Wake2::No,
                             }
                         }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
@@ -2138,6 +2177,15 @@ impl Video {
     pub fn duration(&self) -> Option<f64> {
         let t = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));
         t.is_finite().then_some(t)
+    }
+
+    /// The `blik-tile` words the core heard since the last call, oldest first (T-369, D-394).
+    pub fn take_tile_words(&self) -> Vec<String> {
+        self.mirror
+            .tile_words
+            .lock()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default()
     }
 
     /// `volume` as the event thread last heard it (T-369); None while unknown.
@@ -3564,6 +3612,68 @@ fn thumbfast_names(n: usize) -> [String; 2] {
 /// uosc's resting progress as a fill from the left (D-369, DESIGN 41): one bar with blik's picture
 /// slideshow bar. uosc's own default is `line` (a 20 px segment riding the track).
 const UOSC_BAR: &str = "uosc-timeline_style=bar";
+
+/// A tile's buttons in uosc's `controls` line (T-369, D-394; DESIGN 40.10), as the row has them
+/// (`buttons.rs`'s `tile_buttons` on a video tile): (uosc's Material icon, blik's word, the tooltip).
+/// Pause is uosc's own `play-pause` (its icon follows the core's pause); every other one sends its
+/// word to every client of the core (`script-message`), blik's handle among them, which runs it as
+/// the row's button: client.h names no client of `mpv_create`'s handle, so a `script-message-to`
+/// would guess it, and a script ignores a message it registered no handler for. A tooltip holds no
+/// `,` `?` `#`: uosc's line splits on them.
+const UOSC_TILE_BUTTONS: [(&str, &str, &str); 10] = [
+    ("skip_previous", "prev", "previous"),
+    ("fast_rewind", "back", "back (Left)"),
+    ("", "pause", ""),
+    ("fast_forward", "forward", "forward (Right)"),
+    ("skip_next", "next", "next"),
+    ("info", "info", "info (i)"),
+    ("volume_up", "sound", "sound here (m)"),
+    ("looks_one", "big", "the big place (alt+b)"),
+    (
+        "open_in_full",
+        "maximize",
+        "fill the window and back (alt+enter)",
+    ),
+    ("close", "close", "close the tile (q)"),
+];
+
+/// The message a tile's uosc button sends: `script-message blik-tile WORD` (T-369).
+const TILE_MESSAGE: &str = "blik-tile";
+
+/// uosc's `controls` value for a tile's core (T-369): `UOSC_TILE_BUTTONS` between commas.
+fn uosc_tile_controls() -> String {
+    UOSC_TILE_BUTTONS
+        .iter()
+        .map(|(icon, word, tip)| {
+            if *word == "pause" {
+                "play-pause".to_string()
+            } else {
+                format!("command:{icon}:script-message {TILE_MESSAGE} {word}?{tip}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The word of a client message `blik-tile WORD` (T-369); None for any other message.
+fn tile_word(args: &[String]) -> Option<&str> {
+    match args {
+        [m, word] if m == TILE_MESSAGE => Some(word.as_str()),
+        _ => None,
+    }
+}
+
+/// mpv's `script-opts` value from blik's `key=value` entries: a value holding a comma (uosc's
+/// controls line) goes in mpv's `%N%` quoting (N its length in bytes), or mpv would split it.
+fn script_opts_line(own: &[String]) -> String {
+    own.iter()
+        .map(|kv| match kv.split_once('=') {
+            Some((k, v)) if v.contains(',') => format!("{k}=%{}%{v}", v.len()),
+            _ => kv.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
 
 /// Whether the mpv folder's `script-opts/uosc.conf` sets `key` (a `key=value` line, comments and
 /// blanks skipped). A script-opts entry wins over that file in mpv, so blik's own entry would
@@ -5124,6 +5234,46 @@ mod tests {
     }
 
     /// D-369: blik's uosc bar stays out when the folder's uosc.conf picks a style itself.
+    #[test]
+    fn a_tile_s_uosc_line_sends_blik_s_words_and_reaches_mpv_whole() {
+        let line = uosc_tile_controls();
+        let items: Vec<&str> = line.split(',').collect();
+        // one item per button, pause uosc's own; the rest a message each to blik's client
+        assert_eq!(items.len(), UOSC_TILE_BUTTONS.len());
+        assert_eq!(items[2], "play-pause");
+        assert_eq!(
+            items[0],
+            "command:skip_previous:script-message blik-tile prev?previous"
+        );
+        for item in items.iter().filter(|i| **i != "play-pause") {
+            // uosc splits an item's tooltip at its first ? and the line at each comma
+            let (cmd, tip) = item.split_once('?').expect(item);
+            assert!(!tip.contains(['?', '#']), "{item}");
+            let word = cmd.rsplit(' ').next().unwrap();
+            let args = vec!["blik-tile".to_string(), word.to_string()];
+            assert_eq!(tile_word(&args), Some(word), "{item}");
+        }
+        // the script-opts value: the line quoted by its length, the plain entries as they are
+        let own = vec![UOSC_BAR.to_string(), format!("uosc-controls={line}")];
+        let opts = script_opts_line(&own);
+        assert_eq!(
+            opts,
+            format!("{UOSC_BAR},uosc-controls=%{}%{line}", line.len())
+        );
+        // any other message is not blik's
+        for other in [
+            vec!["blik-tile".to_string()],
+            vec!["uosc-version".to_string(), "5.13".to_string()],
+            vec![
+                "blik-tile".to_string(),
+                "pause".to_string(),
+                "x".to_string(),
+            ],
+        ] {
+            assert_eq!(tile_word(&other), None, "{other:?}");
+        }
+    }
+
     #[test]
     fn uosc_conf_names_reads_the_folders_uosc_conf() {
         let d = std::env::temp_dir().join(format!("blik-uosc-conf-{}", std::process::id()));

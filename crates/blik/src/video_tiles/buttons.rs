@@ -65,6 +65,26 @@ impl TileButton {
         }
     }
 
+    /// The button a word names, as `name` writes it (T-369: uosc's controls line on a tile sends
+    /// it); None for a controller's, the more button and any other word.
+    pub(crate) fn from_name(word: &str) -> Option<TileButton> {
+        [
+            TileButton::Grid,
+            TileButton::Prev,
+            TileButton::Back,
+            TileButton::Pause,
+            TileButton::Forward,
+            TileButton::Next,
+            TileButton::Info,
+            TileButton::Sound,
+            TileButton::Big,
+            TileButton::Maximize,
+            TileButton::Close,
+        ]
+        .into_iter()
+        .find(|b| b.name() == word)
+    }
+
     /// The icon, the face without the icon font, the words (tooltip and screen reader).
     fn faces(self, playing: bool, picture: bool) -> (&'static str, &'static str, &'static str) {
         match self {
@@ -433,6 +453,45 @@ impl App {
         (Some(rect), picked)
     }
 
+    /// The tiles' `blik-tile` words (T-369, D-394): each a button of a tile's uosc controls line, run
+    /// as the row's button. True when the cores sent any (the frame ends there, as after a row
+    /// click). A word naming no button is said on stderr; a word whose tile closed meanwhile is
+    /// dropped.
+    pub(crate) fn tile_uosc_words(&mut self, ctx: &egui::Context) -> bool {
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_ref() else {
+            return false;
+        };
+        let heard: Vec<(usize, String)> = t
+            .tiles
+            .iter()
+            .filter_map(|tile| tile.video.as_ref().map(|v| (tile.n, v.take_tile_words())))
+            .flat_map(|(n, words)| words.into_iter().map(move |w| (n, w)))
+            .collect();
+        if heard.is_empty() {
+            return false;
+        }
+        for (n, word) in heard {
+            let Some(b) = TileButton::from_name(&word) else {
+                eprintln!("blik: tile {n}: no tile button is named {word:?} (blik-tile)");
+                continue;
+            };
+            let Some(i) = self
+                .video_tiles
+                .as_ref()
+                .and_then(|t| t.tiles.iter().position(|x| x.n == n))
+            else {
+                continue;
+            };
+            if verbose {
+                println!("blik: tile {n} word {word}");
+            }
+            self.tile_button(i, b, ctx);
+        }
+        ctx.request_repaint();
+        true
+    }
+
     /// A tile button's click (T-366): the tile takes the focus, then the button does what its key does
     /// there. A view tile's previous / next / pause / info / grid are its own view's (D-278).
     pub(crate) fn tile_button(&mut self, i: usize, b: TileButton, ctx: &egui::Context) {
@@ -525,6 +584,16 @@ impl App {
 mod tests {
     use super::*;
     use TileButton::*;
+
+    #[test]
+    fn a_word_names_the_button_whose_name_it_is() {
+        for b in tile_buttons(true, true, 2) {
+            assert_eq!(TileButton::from_name(b.name()), Some(b));
+        }
+        for other in ["ctl", "more", "", "Pause", "fill"] {
+            assert_eq!(TileButton::from_name(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn a_tile_shows_the_buttons_its_kind_has() {
