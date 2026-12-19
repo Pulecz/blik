@@ -546,3 +546,11 @@ its first / ? or # for the header fields' guard (T-469; journal 0451), T-334 par
 0.6.137 with the prefetch panic) = 0.6.138 TAGGED (H-182: the broken RAF said why and the next picture
 showed on the owner's screen). After it: `just pkg-extract` (T-466, journal 0452), B-97 on the owner's
 DP-1 at 175 Hz, SMOOTH to 30 tiles (journal 0453).
+T-369's two tile UIs: `tile_ui = "blik"` (a bare core, blik's timeline and volume) or "uosc"
+(blik's buttons in uosc's line; journal 0454, D-394), bench_kit 0.4.0's pins (journal 0455)
+= 0.6.139 (built 2026-12-19; testpc's suites video 551/551, collage 60 + 1, dialog 32/32,
+chrome 118/118) = 0.6.139 TAGGED (H-183: the two UIs side by side, D-395). B-98 on testpc
+chose blik's own controls (D-396). The press lines (T-471), the row held under a resting
+pointer (T-447, D-397), the bar held while a tile's row shows (T-471's cause, D-398; journal
+0456) = 0.6.140 (built 2026-12-19; testpc's suites video 554/554, dialog 32/32, chrome
+118/118; two full route replays 369/369).

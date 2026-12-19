@@ -24,6 +24,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-184** (2026-12-19, T-471 done, T-447 done; D-397, D-398) Install blik 0.6.140 and say
+"ok" for its tag. What changes under your hands: a tile's button row stays while the pointer
+rests on it (a click there is the button's), a 2 px nudge no longer wakes a hidden row, and
+the tiles bar now waits until the tile rows hid before it hides (about 5 s after the pointer
+stops over the tiles instead of 3 s after it leaves the bar), so the tiles no longer jump
+under a pointer aiming at a row. No test script: the route replays (369 of 369, twice) and
+rowclick check it; B-99 on testpc reads the rest.
+  1. Install it:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.6.140-1-x86_64.pkg.tar.zst
+     ```
+     you should see: pacman upgrading blik 0.6.139-1 to 0.6.140-1.
+  2. Report back "ok" (the tag is made then), or anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
