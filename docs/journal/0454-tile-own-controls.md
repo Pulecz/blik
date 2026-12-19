@@ -5,7 +5,8 @@
   (the t369 part), `9bbeb9b` (the measures' bench), `47b3c3a` (h183's route), this commit
   (H-183's look)
 - **Tier:** 2
-- **Decisions:** D-394 (T-369's rulings), D-395 (the pick after H-183), DESIGN 40.10
+- **Decisions:** D-394 (T-369's rulings), D-395 (the pick after H-183),
+  D-396 (blik's controls chosen on B-98), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
   dropped frames at 4 and 16 tiles) and shown side by side to the owner; the owner picks one, the
   other UI leaves video tiles. This entry's first part: `[video] tile_ui = "blik"` starts bare
@@ -178,6 +179,20 @@ The pick is not final: the owner asked first whether blik's UI is faster or slow
 (bench_kit's run on testpc) has not reported. D-395 holds the rulings: the result is judged
 when it comes, a tie included; if blik's UI wins, the default flips with the first polish
 round. Both UIs get polish meanwhile (T-472 to T-475).
+
+## B-98 and the owner's call
+bench_kit ran B-98 on testpc's headless rig (its journal 0202), the shortest form and then
+the run, once each, the box idle at both starts. No window dropped a frame. The clicks tie:
+uosc's p50 is 0.37 to 0.74 ms lower, every click between 78.6 and 80.0 ms, of which the
+bench's press holds 50. The CPU does not: blik's window used 6.09 against 8.99 % at 4 tiles
+and 18.43 against 30.26 % at 16, uosc's Lua and its overlay drawn in every core. The owner
+judged it: "blik wins, the cpu usage speaks for itself" (D-396).
+
+One number goes against blik: its row lost exactly one click in every window (1 of 3, 1 of
+10, 1 of 10); uosc lost none of 23. That is T-471's class, the h168 replay's lost pause
+click, where the press reached the tile under the row (the tile took the focus) instead of
+the row's button. The default flips only with that fixed and the first polish in (T-476);
+uosc's tile mode goes after the owner's look (T-477).
 
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the
