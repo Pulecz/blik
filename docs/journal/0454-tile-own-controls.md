@@ -1,10 +1,11 @@
 # 0454 - A video tile's own controls: blik's timeline and volume, or uosc's line
 
 - **Date:** 2026-12-19
-- **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), `4512848` + `8db6865` (the t369
-  part), `9bbeb9b` (the measures' bench), this commit (h183's route)
+- **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), `4512848` + `8db6865`
+  (the t369 part), `9bbeb9b` (the measures' bench), `47b3c3a` (h183's route), this commit
+  (H-183's look)
 - **Tier:** 2
-- **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
+- **Decisions:** D-394 (T-369's rulings), D-395 (the pick after H-183), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
   dropped frames at 4 and 16 tiles) and shown side by side to the owner; the owner picks one, the
   other UI leaves video tiles. This entry's first part: `[video] tile_ui = "blik"` starts bare
@@ -153,6 +154,30 @@ blik logs nothing for it, so that step is a y/n; the replay reads it instead (ti
 folder, floats the windows with the script's swaymsg, and finds uosc's controls' height with a
 first click, as the bench does: uosc prints no rects. Both routes (the script's order and the
 reverse) passed on the 0.6.139 package, 24 of 24.
+
+## H-183, the owner's look
+The owner ran h183 three times on 0.6.139 and saw every control act (the seek line in both
+windows, the row's pause, the i, the volume up and down), yet the script printed FAILs. They
+were the script's, not blik's. Check 6 counted only uosc's `word info`; the right window
+also shows blik's row with its own i, and the owner used that one in all three runs (R.out
+holds `blik: tile 1 button info` and no `word` line). The pause checks read the end state
+over the socket, so a second press in run 3 read as not paused; run 2 paused the left tile
+another way than the row's button. The replay could not find this: it clicks exactly where
+the script means. POSTMORTEM 2026-12-19 holds it.
+
+The owner's pick was `u`, uosc's line, "slightly better at this point", for these reasons:
+- blik's line is a few pixels high (4 px, 8 px on hover), not acceptable; uosc's is thicker;
+- uosc shows feedback on a press. For the media library organizer's own buttons (rate up and
+  down, opening a playlist that takes seconds) feedback is critical, and those buttons live
+  in blik's row in both modes;
+- the volume at the right is nice, not needed: the wheel over a tile already changes the
+  volume (mpv 0.42's default `WHEEL_UP add volume 2`), and blik's smaller bar is acceptable;
+- uosc is more polished overall; blik's UI is a new start, to be polished over several
+  /design rounds.
+The pick is not final: the owner asked first whether blik's UI is faster or slower, and B-98
+(bench_kit's run on testpc) has not reported. D-395 holds the rulings: the result is judged
+when it comes, a tie included; if blik's UI wins, the default flips with the first polish
+round. Both UIs get polish meanwhile (T-472 to T-475).
 
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the

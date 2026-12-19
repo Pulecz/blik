@@ -39,19 +39,6 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-183** (2026-12-19, T-369; the pick becomes its ledger row) Install 0.6.139 and try a video tile's controls two
-  ways, side by side: blik's own (a thin line to click along the tile's bottom, a volume bar,
-  blik's row of buttons) on the left; uosc's timeline and button line with blik's buttons in it
-  (today's default) on the right. Then pick which one video tiles keep; the other is removed in a
-  later release. The bench numbers (B-98, from bench_kit) come with the pick's write-up.
-  1. Install the package (it replaces 0.6.138):
-     `cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.6.139-1-x86_64.pkg.tar.zst`
-     you should see: pacman upgrading blik 0.6.138-1 to 0.6.139-1.
-  2. Run the script (6 clicks over two windows, then one y/n and the pick; needs step 1):
-     `cd ~/playground/claude/image_viewer_organizator && sh h183-t369-buttons.sh`
-     you should see: CHECK ok lines, then "ANSWER pick:", the last line "done; the session reads
-     h183.log".
-  Report back: "done" (the session reads h183.log, tags v0.6.139 and writes the pick).
 ## Parked
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
   facing, so your accounts post them. (a) PipeWire already fixed its part on master (issue 5581, commit
