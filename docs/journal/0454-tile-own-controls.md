@@ -1,7 +1,7 @@
 # 0454 - A video tile's own controls: blik's timeline and volume, or uosc's line
 
 - **Date:** 2026-12-19
-- **Commits:** `029c731` (the blik side), this commit (uosc's line)
+- **Commits:** `029c731` (the blik side), `d5313e1` (uosc's line), this commit (the t369 part)
 - **Tier:** 2
 - **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
 - **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
@@ -98,6 +98,27 @@ blik whatever the name is and costs nothing else.
 Limits: the line is set at the core's start, so it shows the big place and maximize on a lone
 tile too (they do nothing there); the controller's own buttons (T-367) stay in blik's row only;
 blik's row still shows on a uosc tile, so the uosc side has both until the owner picks.
+
+## The t369 part (video-test)
+`PARTS=t369` runs both UIs on a real core in the headless rig. Two tiles windows in turn, one
+helper tile on two clips each:
+- `tile_ui = "blik"`, its folder's mpv.conf saying `osc=yes` and its profile appending two
+  scripts (uosc and a small relay): the core ends with `osc` off and neither script loaded (a
+  `script-message-to` either one fails); the strip's line sits on the tile's bottom with the
+  volume at its right; a press at 3/4 of the line takes the clip to 3/4; a press at 3/10 of the
+  volume sets 30 and a wheel notch adds 5; the row's last button ends 8 px from the tile's edge;
+  the strip hides with the row.
+- `tile_ui = "uosc"`, uosc and the relay in the profile: the core loads uosc and its
+  `script-opts` hold blik's line (uosc's `play-pause` and nine `blik-tile` words); the relay,
+  asked through the tile's socket, broadcasts `script-message blik-tile next` inside the core,
+  and the tile's list moves; `bogus` is said on stderr; a pointer click on uosc's first control
+  (previous) moves the list back through blik.
+
+Why a relay: a tile's socket answers `script-message` itself (a client-message to the socket's
+own clients, D-227), so the word never reached the core that way. The relay is the shape of a
+uosc button: a script inside the core that broadcasts. uosc prints no rects for its controls, so
+the click tries a few heights around uosc 5.13's defaults (32 px controls, an 8 px margin, a 40
+px timeline) and reads blik's `word prev` line back.
 
 ## How to verify
 - `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the

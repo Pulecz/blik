@@ -7593,6 +7593,189 @@ def tilebuttons_part(rig, kb, ptr):
             h.stop()
 
 
+def t369_part(rig, kb, ptr):
+    """T-369 (D-394, DESIGN 40.10): a tile's own controls, both UIs. `tile_ui = "blik"`: the tile's core is bare (osc
+    off though the folder's mpv.conf says `osc=yes`, no uosc though the window's profile appends it), and the
+    pointer over the tile shows blik's strip along its bottom: a press at 3/4 of the line seeks there, a press at
+    3/10 of the volume sets 30, a wheel notch up makes it 35; the row sits 8 px from the tile's edge (no uosc
+    column); the strip hides with the row once the pointer leaves it. `tile_ui = "uosc"` with uosc in the
+    profile: the core's script-opts carry uosc's controls line, blik's words in it; `script-message blik-tile
+    next` sent inside the core (a relay script in the profile, as a uosc button sends it; a tile's socket answers
+    `script-message` itself) moves the tile's list as the row's next does, an unknown word is said on stderr, and
+    a pointer click on uosc's first control (previous) moves it back. Without uosc in the plugin folder the uosc
+    half prints its NOTE and runs no checks (T-244)."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "t369"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [folder / f"v{i + 1}.mkv" for i in range(2)]
+    for c in clips:
+        sound_clip(c, "1280x720")
+    last_click = [0.0]
+    # a script in the core that sends what a uosc button sends: `script-message-to t369 send WORD` on a tile's
+    # socket reaches the core (blik answers only its own commands there), and the script broadcasts
+    # `script-message blik-tile WORD` from inside it
+    relay = folder / "t369.lua"
+    relay.write_text('mp.register_script_message("send", function(word) '
+                     'mp.commandv("script-message", "blik-tile", word) end)\n')
+
+    def gap():
+        wait = 0.65 - (time.monotonic() - last_click[0])
+        if wait > 0:
+            hold(wait, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+
+    def start(name, ui, mpv_conf):
+        """A tiles window (`tile_ui = ui`, the folder's mpv.conf `mpv_conf`, profile t369) and one helper tile on
+        the two clips: (window, the tile's socket, the helpers)."""
+        mpv = folder / f"mpv-{name}"
+        mpv.mkdir()
+        (mpv / "mpv.conf").write_text(mpv_conf)
+        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\n'))
+        win, sock = folder / f"{name}-w.sock", folder / f"{name}-t.sock"
+        env = rig.env_for(f"blik-video-t369-{name}", fresh=True)
+        w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=t369",
+                  f"--input-ipc-server={win}"], env)
+        Ipc(win, timeout=10).close()
+        h = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={sock}",
+                  *[str(c) for c in clips]], env)
+        wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        own = Ipc(sock, timeout=10)
+        wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        return w, own, h
+
+    def move(w, x, y):
+        """The pointer to window point (x, y), twice a pixel apart (egui and uosc wake on motion), a frame after
+        each."""
+        if not has_focus(drv, w):
+            raise RuntimeError("t369: blik is not focused - move not sent")
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        for dx in (0, 1):
+            n0 = len(w.out)
+            ptr.move_to(int(wx + x) + dx, int(wy + y))
+            frames_after(w, n0, 1, 1.0)
+
+    def click(w):
+        if not has_focus(drv, w):
+            raise RuntimeError("t369: blik is not focused - click not sent")
+        gap()
+        ptr.click("left")
+        last_click[0] = time.monotonic()
+
+    strip_pat = re.compile(r"blik: tile (\d+) timeline at ([\d.,]+); volume at ([\d.,]+)$")
+
+    def strip(w):
+        """The last strip line: (line rect, volume rect) in pixels, or None after a hide."""
+        for x in reversed(w.out):
+            if x == "blik: tile timeline hidden":
+                return None
+            m = strip_pat.match(x)
+            if m:
+                return tuple(tuple(int(float(v)) for v in m.group(k).split(",")) for k in (2, 3))
+        return None
+
+    # the blik side: a bare core, blik's strip
+    conf = f"osc=yes\n[t369]\nscripts-append={relay}\n"
+    if UOSC.is_dir():
+        conf += f"scripts-append={UOSC}\n"
+    w, own, h = start("blik", "blik", conf)
+    try:
+        osc = own.get("osc")
+        to_relay = own.cmd("script-message-to", "t369", "send", "info").get("error")
+        to_uosc = own.cmd("script-message-to", "uosc", "t369-probe").get("error")
+        check('t369: tile_ui = "blik" starts a bare core: osc off though mpv.conf says osc=yes, none of the '
+              "scripts the profile appends (the relay, uosc)",
+              osc is False and to_relay != "success" and (to_uosc != "success" or not UOSC.is_dir()),
+              (osc, to_relay, to_uosc))
+        r = tile_rects(w)[2][0]
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+        wait_for(lambda: strip(w) is not None, 3)
+        got = strip(w)
+        line, vol = got if got else ((0, 0, 0, 0), (0, 0, 0, 0))
+        bottom = r[1] + r[3]
+        check("t369: the pointer over the tile shows the strip along its bottom, the volume at its right",
+              got is not None and abs(line[1] + line[3] - bottom) <= 1 and abs(vol[1] + vol[3] - bottom) <= 1
+              and line[0] <= r[0] + 1 and vol[0] > line[0] + line[2] and vol[0] + vol[2] <= r[0] + r[2],
+              (got, r))
+        # a press at 3/4 of the line: the core goes there (a keyframe away at most, the clip's 2 s GOP)
+        dur = own.get("duration") or 0.0
+        n0 = len(w.out)
+        move(w, line[0] + line[2] * 0.75, line[1] + line[3] * 0.5)
+        click(w)
+        sought = wait_for(lambda: any(re.match(r"blik: tile \d+ seek ", x) for x in w.out[n0:]), 2)
+        there = wait_for(lambda: abs((own.get("time-pos") or 0.0) - dur * 0.75) < 2.5, 3)
+        check("t369: a press at 3/4 of the line seeks the tile to 3/4 of its clip", dur > 0 and sought and there,
+              (dur, own.get("time-pos"), w.out[n0:][-3:]))
+        # a press at 3/10 of the volume sets 30; a wheel notch up there makes it 35
+        move(w, vol[0] + vol[2] * 0.3, vol[1] + vol[3] * 0.5)
+        click(w)
+        thirty = wait_for(lambda: abs((own.get("volume") or -1) - 30) <= 1, 2)
+        v30 = own.get("volume")
+        ptr.scroll(-1)
+        five_more = wait_for(lambda: v30 is not None and abs((own.get("volume") or -1) - (v30 + 5)) <= 0.5, 2)
+        check("t369: a press at 3/10 of the volume sets 30, a wheel notch up adds 5", thirty and five_more,
+              (v30, own.get("volume")))
+        # the row: 8 px from the tile's right edge, no uosc column to keep clear (64 px on a uosc tile)
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
+        rows = [x for x in w.out if re.match(r"blik: tile \d+ buttons ", x)]
+        close = re.search(r"close at ([\d.]+),[\d.]+,([\d.]+),", rows[-1]) if rows else None
+        right = float(close.group(1)) + float(close.group(2)) if close else 0.0
+        check("t369: the row's last button ends 8 px from the tile's edge on a bare tile",
+              close is not None and abs((r[0] + r[2]) - right - 8) <= 2, (rows[-1:], r))
+        n0 = len(w.out)
+        hid = wait_for(lambda: "blik: tile timeline hidden" in w.out[n0:], 3.5)
+        check("t369: the strip hides with the row once the pointer stays off it", hid, w.out[n0:][-4:])
+    finally:
+        own.close()
+        w.stop()
+        h.stop()
+
+    # the uosc side: blik's buttons in uosc's controls line
+    if not UOSC.is_dir():
+        print(f"NOTE  t369's uosc half skipped, its checks not run: no {UOSC} (T-244)", flush=True)
+        return
+    w, own, h = start("uosc", "uosc", f"[t369]\nosc=no\nscripts-append={UOSC}\nscripts-append={relay}\n")
+    try:
+        opts = own.get("script-opts") or {}
+        line = opts.get("uosc-controls", "") if isinstance(opts, dict) else ""
+        items = line.split(",")
+        to_uosc = own.cmd("script-message-to", "uosc", "t369-probe").get("error")
+        check("t369: a uosc tile's core loads uosc and carries blik's controls line: play-pause and 9 blik-tile words",
+              to_uosc == "success" and "play-pause" in items
+              and sum(" blik-tile " in x for x in items) == 9, (to_uosc, line))
+        n0 = len(w.out)
+        sent = own.cmd("script-message-to", "t369", "send", "next").get("error")
+        word = wait_for(lambda: any(re.match(r"blik: tile \d+ word next$", x) for x in w.out[n0:]), 2)
+        moved = wait_for(lambda: own.get("playlist-pos") == 1, 3)
+        check("t369: `script-message blik-tile next` inside the core moves the tile's list, as the row's next",
+              sent == "success" and word and moved, (sent, own.get("playlist-pos"), w.out[n0:][-3:]))
+        n0 = len(w.out)
+        own.cmd("script-message-to", "t369", "send", "bogus")
+        said = wait_for(lambda: any('no tile button is named "bogus"' in x for x in w.out[n0:]), 2)
+        check("t369: a word naming no button is said on stderr", said, w.out[n0:][-3:])
+        # one pointer click on uosc's first control, previous. uosc 5.13's defaults: controls 32 px with an 8 px
+        # margin, above its 40 px timeline; the first item's centre 24 px in. The y is tried around that, the
+        # click read back from blik's word line
+        wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 10)
+        r = tile_rects(w)[2][0]
+        bottom = r[1] + r[3]
+        hit = False
+        for up in (64, 56, 72, 48, 80):
+            n0 = len(w.out)
+            move(w, r[0] + 24, bottom - up)
+            click(w)
+            if wait_for(lambda: any(re.match(r"blik: tile \d+ word prev$", x) for x in w.out[n0:]), 1.5):
+                hit = up
+                break
+        back = wait_for(lambda: own.get("playlist-pos") == 0, 3)
+        check("t369: a pointer click on uosc's previous control moves the tile's list back through blik",
+              bool(hit) and back, (hit, own.get("playlist-pos")))
+    finally:
+        own.close()
+        w.stop()
+        h.stop()
+
+
 def tilebar_part(rig, kb, ptr):
     """T-364 (D-358, DESIGN 40.2): the tiles window's bar. Three tiles from helpers, the third a view tile as a media library organizer
     starts them: the bar is a strip of its own at the bottom (`[video] tiles_bar` default), its eight buttons
@@ -9384,6 +9567,7 @@ PART_AREAS = {
                          "crates/blik-core/src/config.rs"],
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
+    "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tileburst": _TILES + ["crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "bench/mpv_ipc.py"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
@@ -9815,7 +9999,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -10009,6 +10193,7 @@ def main():
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
+                 "t369": lambda: t369_part(rig, kb, ptr),
                  "tilectl": lambda: tilectl_part(rig, kb, ptr),
                  "tileburst": lambda: tileburst_part(rig),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),
