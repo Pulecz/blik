@@ -538,4 +538,4 @@ journal 0446), T-011 parked after the public release, eframe and egui 0.38.1 wit
 0.17.0 (T-464, journal 0447), bench_kit 0.3.2's scoped fit and CPU check and B-96 on testpc's and
 laptop's screens (T-417, T-434, journal 0448), the toolbar's icons from egui-phosphor 0.15.0 again
 (T-314, journal 0449), T-369's rulings (D-394), an HDR video's screenshot says it is not tone-mapped
-(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; H-181 the owner's test).
+(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package; H-181 the owner's test).
