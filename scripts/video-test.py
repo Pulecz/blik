@@ -7330,7 +7330,7 @@ def tilebuttons_part(rig, kb, ptr):
     over a tile shows its row at the top-right: on the video previous, back, pause, forward, next, info, sound,
     big, maximize, close (T-387, D-372); on the pictures grid first, no back / forward, no sound. On the video:
     pause pauses and plays again, next goes to the list's second clip, sound mutes it, forward moves `time-pos`
-    on by mpv's 5 s and back takes it back (the core's own arrows). The row hides 2 s after the pointer stops,
+    on by mpv's 5 s and back takes it back (the core's own arrows). The row hides 2 s after the pointer stops off it,
     the video playing as the buttons left it. On the pictures: next shows the green one, pause starts the
     slideshow (the blue one comes by itself), grid shows the list as a grid, maximize fills the window and back,
     big gives the picture tile the first place (`tile 2 to place 1 (tile 1 to place 2)`, alt+b's swap). Then 12 controller buttons on the window's
@@ -7460,9 +7460,11 @@ def tilebuttons_part(rig, kb, ptr):
         off = wait_for(lambda: (own[0].get("time-pos") or 99.0) <= t1 - 3.0, 2)
         check("tilebuttons: forward moves the video on by mpv's 5 s and back takes it back (the core's own arrows)",
               ok1 and on and ok2 and off, (ok1, ok2, t0, t1, own[0].get("time-pos")))
+        # off the row (a row under a resting pointer stays, T-447, D-397), the pointer then still
         n0 = len(w.out)
+        hover(rects[0])
         hid = wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3.5)
-        check("tilebuttons: the row hides 2 s after the pointer stops", hid and own[0].get("pause") is False,
+        check("tilebuttons: the row hides 2 s after the pointer stops off it", hid and own[0].get("pause") is False,
               (hid, own[0].get("pause")))
         hover(rects[1])
         wait_for(lambda: row() is not None and row()[0] != got[0], 3)
@@ -7784,7 +7786,9 @@ def rowclick_part(rig, kb, ptr):
     shows 2 s after the last move), then moves over the next tile, waits for that tile's row line and clicks its
     button, as the route replay and B-98's bench click. Each click must print its `blik: tile N button NAME`
     line; a miss prints the window's press line (where the press landed, T-471) and the row lines around it.
-    Last, a click on the button the pointer rested on after the row hid (T-447's case): reported, not checked."""
+    Last, T-447 (D-397): the pointer rests 2.3 s on the last button, past the row's 2 s; the row stays and the
+    click is the button's; then over the tile body the row hides, a 2 px move leaves it hidden, a 4 px move
+    wakes it."""
     drv = rig.driver_env()
     folder = SCRATCH / "rowclick"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7900,19 +7904,36 @@ def rowclick_part(rig, kb, ptr):
               "named by its button line (T-471)", not misses, misses[:3])
         if misses:
             print(f"NOTE  rowclick: missed clicks {[m[0] for m in misses]} of 30", flush=True)
-        # T-447's case: the pointer rests on the button, the row hides 2 s after the last move, then a click
+        # T-447 (D-397): the pointer rests on the last button past the row's 2 s; the row stays, the click
+        # is the button's
+        got = row()
         n0 = len(w.out)
-        if wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3):
-            n1 = len(w.out)
-            if not has_focus(drv, w):
-                raise RuntimeError("rowclick: blik is not focused - the rested click not sent")
-            ptr.click("left")
-            wait_for(lambda: any(x.startswith(("blik: tiles release", "blik: tile ")) for x in w.out[n1:]), 2)
-            print(f"NOTE  rowclick: a click after the row hid under the resting pointer (T-447): "
-                  f"{story(n1)[:4]}", flush=True)
-        else:
-            print("NOTE  rowclick: the row did not hide under the resting pointer within 3 s (T-447's case not "
-                  "reached)", flush=True)
+        hold(2.3, "measured: 2.3 s, past the row's 2 s, the pointer resting on the button")
+        stayed = got is not None and "blik: tile buttons hidden" not in w.out[n0:]
+        if not has_focus(drv, w):
+            raise RuntimeError("rowclick: blik is not focused - the rested click not sent")
+        ptr.click("left")
+        said = got is not None and wait_for(lambda: f"blik: tile {got[0]} button next" in w.out[n0:], 2)
+        check("rowclick: the row stays under a pointer resting 2.3 s on its button, and the click is the "
+              "button's (T-447)", stayed and said, (stayed, said, story(n0)))
+        # a hand resting on the mouse: a 2 px move does not wake a hidden row, a 4 px one does
+        r = tile_rects(w)[2][0]
+        cx, cy = r[0] + r[2] * 0.5, r[1] + r[3] * 0.6
+        n0 = len(w.out)
+        move(cx, cy)
+        hid = wait_for(lambda: "blik: tile buttons hidden" in w.out[n0:], 3.5)
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        if not has_focus(drv, w):
+            raise RuntimeError("rowclick: blik is not focused - the small moves not sent")
+        n1 = len(w.out)
+        ptr.move_to(int(wx + cx) + 2, int(wy + cy))
+        frames_after(w, n1, 3, 1.0)
+        slept = not any(row_pat.match(x) for x in w.out[n1:])
+        n2 = len(w.out)
+        ptr.move_to(int(wx + cx) + 4, int(wy + cy))
+        woke = wait_for(lambda: any(row_pat.match(x) for x in w.out[n2:]), 1.5)
+        check("rowclick: a hidden row stays hidden after a 2 px move and wakes at a 4 px one (T-447)",
+              hid and slept and woke, (hid, slept, woke, story(n0)))
     finally:
         for i in ipcs:
             i.close()
@@ -10145,7 +10166,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 60, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 66, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)

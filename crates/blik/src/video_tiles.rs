@@ -103,6 +103,31 @@ fn pointer_focus(
     (by_pointer && moved && !held && i != focus).then_some(i)
 }
 
+/// T-447 (D-397): how far the pointer moves, in points, from where the last counted move ended
+/// before a move counts: a hand resting on the mouse neither wakes a hidden row nor holds one.
+const WAKE_MOVE: f32 = 3.0;
+
+/// T-447 (D-397): whether a move to `p` over tile `i` counts as one for the row: a move into another
+/// tile always; inside the tile, `WAKE_MOVE` or more from `from`, where the last counted move ended.
+fn row_wakes(last: Option<usize>, from: Option<egui::Pos2>, i: usize, p: egui::Pos2) -> bool {
+    last != Some(i) || from.is_none_or(|q| q.distance(p) >= WAKE_MOVE)
+}
+
+/// T-447 (D-397): when the row's 2 s count from: the last move `at`, or `now` while the pointer `p`
+/// rests on the row or the strip as last drawn, so a row under a resting pointer stays.
+fn row_since(
+    at: std::time::Instant,
+    p: egui::Pos2,
+    held_on: [Option<egui::Rect>; 2],
+    now: std::time::Instant,
+) -> std::time::Instant {
+    if held_on.iter().flatten().any(|r| r.contains(p)) {
+        now
+    } else {
+        at
+    }
+}
+
 /// T-471: the rects a press is told against: this frame's row with its tile's number, the row's
 /// rect in the frame before (egui hit-tests a press against the widgets of the frame before, so a
 /// row new this frame takes no press), the timeline, the open more list and the bar.
@@ -359,6 +384,12 @@ pub(crate) struct Tiles {
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
     hover_moved: Option<(usize, std::time::Instant)>,
+    /// Where the last move that counted ended (T-447, D-397): a move under `WAKE_MOVE` from it does
+    /// not count.
+    woke_at: Option<egui::Pos2>,
+    /// The timeline strip's rect as last drawn (T-447, D-397): the row holds while the pointer rests
+    /// on it, as on the row.
+    line_prev: Option<egui::Rect>,
     /// The tile button row's line as last printed under `--verbose`.
     row_logged: Option<String>,
     /// The open more list (T-390, D-374): a tile row's or the bar's; None = closed.
@@ -606,6 +637,8 @@ impl Tiles {
             bar_logged: Vec::new(),
             reorder: None,
             hover_moved: None,
+            woke_at: None,
+            line_prev: None,
             row_logged: None,
             more: None,
             row_prev: None,
@@ -2429,11 +2462,12 @@ impl App {
         }
         let row_for = match listed {
             Some(i) => t.shown(i, rect).map(|r| (i, r, std::time::Instant::now())),
+            // T-447 (D-397): a row and its strip under a resting pointer stay
             None => t.hover_moved.and_then(|(i, at)| {
                 let r = t.shown(i, rect)?;
-                hover_now
-                    .is_some_and(|p| r.contains(p))
-                    .then_some((i, r, at))
+                let p = hover_now.filter(|p| r.contains(*p))?;
+                let held_on = [t.row_prev, t.line_prev];
+                Some((i, r, row_since(at, p, held_on, std::time::Instant::now())))
             }),
         };
         let (row_rect, row_click) = match row_for {
@@ -2465,6 +2499,7 @@ impl App {
         let row_last = t.row_prev;
         let row_n = row_for.and_then(|(i, _, _)| t.tiles.get(i)).map(|x| x.n);
         t.row_prev = row_rect;
+        t.line_prev = line_rect;
         if row_rect.is_none()
             && t.more
                 .is_some_and(|m| matches!(m.at, more::MoreAt::Tile(_)))
@@ -2575,9 +2610,13 @@ impl App {
                     }
                 }
                 egui::Event::PointerMoved(p) => {
-                    // T-366: the row shows for 2 s after a move over a tile
+                    // T-366: the row shows for 2 s after a move over a tile; T-447 (D-397): a
+                    // move under WAKE_MOVE from the last one that counted is a resting hand's
                     if let Some(i) = t.hit(p, rect) {
-                        t.hover_moved = Some((i, std::time::Instant::now()));
+                        if row_wakes(t.hover_moved.map(|(k, _)| k), t.woke_at, i, p) {
+                            t.hover_moved = Some((i, std::time::Instant::now()));
+                            t.woke_at = Some(p);
+                        }
                     }
                     // T-271 (D-313): the pointer moving into a tile focuses it
                     let held = t.pressed.is_some() || ctx.input(|i| i.pointer.any_down());
@@ -3250,6 +3289,44 @@ mod tests {
         );
     }
 
+    // T-447 (D-397): a move under 3 points inside the tile is a resting hand's; into another tile or
+    // 3 points and more, it counts
+    #[test]
+    fn a_small_move_inside_a_tile_does_not_wake_its_row() {
+        let from = Some(egui::pos2(100.0, 100.0));
+        assert!(!row_wakes(Some(1), from, 1, egui::pos2(102.0, 100.0)));
+        assert!(!row_wakes(Some(1), from, 1, egui::pos2(101.5, 101.5)));
+        assert!(row_wakes(Some(1), from, 1, egui::pos2(103.0, 100.0)));
+        assert!(row_wakes(Some(1), from, 1, egui::pos2(104.0, 100.0)));
+        assert!(row_wakes(Some(0), from, 1, egui::pos2(101.0, 100.0)));
+        assert!(row_wakes(None, None, 1, egui::pos2(101.0, 100.0)));
+    }
+
+    // T-447 (D-397): the row's 2 s start again while the pointer rests on the row or the strip
+    #[test]
+    fn a_row_under_a_resting_pointer_counts_from_now() {
+        let now = std::time::Instant::now();
+        let at = now - std::time::Duration::from_secs(5);
+        let row = egui::Rect::from_min_max(egui::pos2(100.0, 0.0), egui::pos2(200.0, 30.0));
+        let strip = egui::Rect::from_min_max(egui::pos2(0.0, 270.0), egui::pos2(300.0, 300.0));
+        assert_eq!(
+            row_since(at, egui::pos2(150.0, 10.0), [Some(row), None], now),
+            now
+        );
+        assert_eq!(
+            row_since(at, egui::pos2(50.0, 280.0), [Some(row), Some(strip)], now),
+            now
+        );
+        assert_eq!(
+            row_since(at, egui::pos2(50.0, 100.0), [Some(row), Some(strip)], now),
+            at
+        );
+        assert_eq!(
+            row_since(at, egui::pos2(150.0, 10.0), [None, None], now),
+            at
+        );
+    }
+
     #[test]
     fn the_reorder_mode_hides_the_pointer_from_the_views_and_gives_it_back() {
         let ctx = egui::Context::default();
@@ -3381,6 +3458,8 @@ mod tests {
             bar_logged: Vec::new(),
             reorder: None,
             hover_moved: None,
+            woke_at: None,
+            line_prev: None,
             row_logged: None,
             more: None,
             row_prev: None,

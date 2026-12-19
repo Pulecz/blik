@@ -1,9 +1,10 @@
 # 0456 - Where a press in a tiles window lands, said; the rowclick part
 
 - **Date:** 2026-12-19
-- **Commits:** this commit
+- **Commits:** 55f7943 (the press lines, rowclick), this commit (T-447)
 - **Tier:** 2
-- **Decisions:** D-396 (blik's own tile controls chosen; its default waits on T-471's fix)
+- **Decisions:** D-396 (blik's own tile controls chosen; its default waits on T-471's fix),
+  D-397 (T-447: the row stays under a resting pointer; amends D-360)
 - **Done when:** (this entry's step) every primary press and release in a tiles window prints
   under `--verbose` what it landed on; a part `rowclick` clicks 30 row buttons and names each
   miss's press line; tile-ui's CSV names each missed click and its log prints the window's
@@ -20,9 +21,9 @@ under the row, to a row that had just hidden, or to a row drawn one frame too la
 changing anything, blik now says it. Each press and release in a tiles window prints one
 line under `--verbose`:
 
-    blik: tiles press left at 3236,233: row 2
-    blik: tiles press left at 3236,233: row 2, not drawn there the frame before
-    blik: tiles press left at 3236,233: tile 2 (no row; moved 2140 ms ago over tile 2)
+    blik: tiles press MBTN_LEFT at 3236,233: row 2
+    blik: tiles press MBTN_LEFT at 3236,233: row 2, not drawn there the frame before
+    blik: tiles press MBTN_LEFT at 3236,233: tile 2 (no row; moved 2140 ms ago over tile 2)
 
 `row N` means the press fell on tile N's row; "not drawn there the frame before" flags the
 case where egui cannot give the press to the row's button, since it hit-tests a press against
@@ -39,6 +40,23 @@ and the row lines around it. Last, one click after the row hid under a resting p
 (T-447's case) is reported, not checked. tile-ui.py names each missed click in its CSV note
 and prints the same lines in its log, so the next bench_kit run carries the cause with it.
 
+## What the runs said, and T-447
+
+The press lines and rowclick ran on 0.6.139's code plus them, on desktop and on testpc:
+rowclick 30 of 30 on both, tile-ui 60 of 60 on desktop. B-98's misses did not come back, so
+their cause stays unpinned (T-471's row lists what the runs ruled out); B-99 runs tile-ui on
+testpc again on 0.6.140, whose log now names each miss's press line.
+
+One lost click did reproduce, on both boxes: the pointer resting on a row button past the
+row's 2 s, then a click. The press line said `tile 3 (no row; moved 2013 ms ago over tile
+3)`: the row had hidden under the pointer and the click went to the tile under it. That is
+T-447, a take of the owner's H-175, and it is fixed here (D-397): while the pointer rests on
+the row or the tile's strip, their 2 s start again every frame, so they stay; and a move
+under 3 points from where the last counted move ended is no move, so a hand resting on the
+mouse neither wakes a hidden row nor keeps a shown one. rowclick now checks both: the rested
+click is the button's, and a hidden row sleeps through a 2 px move and wakes at a 4 px one.
+tilebuttons' hide check moves the pointer off the row first.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **egui's press hit test:** egui runs one pass per frame and decides which widget a press
   belongs to from the widget rects the frame before registered. A button that appears in the
@@ -53,6 +71,8 @@ and prints the same lines in its log, so the next bench_kit run carries the caus
   press they take is still said).
 - `scripts/video-test.py` - `rowclick_part`.
 - `bench/tile-ui.py` - `Run.clicks` and `Run.said_around`.
+- `crates/blik/src/video_tiles.rs` - `WAKE_MOVE`, `row_wakes`, `row_since` (T-447): the move
+  rule and the hold, pure functions with their unit tests; `row_for` and the move arm call them.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the event loop sees every press of the frame, the row's included. **Would
