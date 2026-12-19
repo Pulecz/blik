@@ -7963,8 +7963,9 @@ def rowclick_part(rig, kb, ptr):
 def firstrow_part(rig, kb, ptr):
     """T-478 (B-99): a tile's first row is laid out once, at its icon widths. A tiles window with the bar off
     (nothing else loads the icon font first, as in B-99) and one core video tile; the pointer moves onto the
-    tile; every `blik: tile N buttons` line the window prints until ten frames after the first one lays its
-    buttons out at one width, and they are all the same line. 0.6.140 printed word faces first (pause 50 px,
+    tile; every `blik: tile N buttons` line the window prints from its start until ten frames after the first
+    (a window under a resting pointer shows its row before any move) lays its buttons out at one width, and all
+    at the same widths (a later reshape may move them). 0.6.140 printed word faces first (pause 50 px,
     sound 52 px), then a frame later icons (29 px each), so a click aimed at the first layout's pause hit back."""
     drv = rig.driver_env()
     folder = SCRATCH / "firstrow"
@@ -8000,17 +8001,22 @@ def firstrow_part(rig, kb, ptr):
                 raise RuntimeError("firstrow: blik is not focused - move not sent")
             ptr.move_to(int(wx + r[0] + r[2] * 0.5) + dx, int(wy + r[1] + r[3] * 0.6))
             frames_after(w, len(w.out), 1, 1.0)
-        shown = wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 3)
-        first = next((k for k in range(n0, len(w.out)) if row_pat.match(w.out[k])), len(w.out))
+        # every row line since the window opened: a window that opens under a resting pointer shows its row at
+        # once, before the moves (testpc 2026-12-19: no line after them, the pointer where the part before left
+        # it); a tile that reshapes later moves its buttons but keeps their widths
+        shown = wait_for(lambda: any(row_pat.match(x) for x in w.out), 3)
+        first = next((k for k in range(len(w.out)) if row_pat.match(w.out[k])), len(w.out))
         frames_after(w, first, 10, 2.0)  # a second layout comes the pass after the first
-        lines = [row_pat.match(x).group(2) for x in w.out[n0:] if row_pat.match(x)]
+        lines = [row_pat.match(x).group(2) for x in w.out if row_pat.match(x)]
+        faces = {tuple((p.partition(" at ")[0], widths(p)[0]) for p in x.split("; ") if " at " in p) for x in lines}
         spread = [max(widths(x)) - min(widths(x)) for x in lines if widths(x)]
         # a build without chrome-icons (`just bench-build`) draws words only: once is all it can show
         icons = "chrome-icons" in re.findall(r"[a-z0-9-]+", subprocess.run(
             [str(BLIK), "--version"], capture_output=True, text=True, env=env).stdout)
         check(f"firstrow: a tile's first row is laid out once{', at its icon widths' if icons else ''} "
-              "(T-478, B-99)", shown and len(set(lines)) == 1 and bool(spread) and (not icons or max(spread) <= 1),
-              (len(lines), spread, [x[:110] for x in lines[:2]]))
+              "(T-478, B-99)", shown and len(faces) == 1 and bool(spread) and (not icons or max(spread) <= 1),
+              (len(lines), spread, [x[:110] for x in lines[:2]],
+               [x[:120] for x in w.out[n0:] if x.startswith(("blik: tile", "blik: tiles "))][-6:]))
     finally:
         for i in ipcs:
             i.close()
