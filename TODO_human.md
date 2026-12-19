@@ -108,23 +108,3 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-186** (2026-12-19, T-475; D-400, D-401) Approve round 2 of blik's own tile controls, or
-  comment on it. Round 2 draws your round 1 picks together on the same canvas, page "Round 2":
-  each tile's bottom strip (previous, back, pause, forward, next, a 24 pt band with the times,
-  the sound icon and its rising slider) at 320 x 180, 636 x 358 and 1716 x 966, and the orange
-  presses, info lit, rate up's plate and the new playlist's stepped ring. Nothing is built
-  until you approve.
-  1. Open the canvas in your browser (it opens on the Round 2 page):
-     ```
-     a private page
-     ```
-     you should see: four boards (the picks, the feedback, each tile's strip, the big tile).
-  2. Answer the six points on the picks board, by a comment on the canvas or in chat:
-     - R2-1: the strip's buttons are 24 pt, the band's height; say if 28;
-     - R2-2: the strip is one dark bar across the tile, buttons and band on it;
-     - R2-3: on a tile under 480 pt, back and forward go to the more menu first;
-     - R2-4: on a short tile the volume slider shortens to stay below the top row;
-     - R2-5: the orange is PRESS-B's amber; say if a deeper orange;
-     - R2-6: no answer by the timeout: the ring stops and a plate says "no answer" for 3 s.
-  Done when: you say "approved" (with any changes) or what to redraw. Report back: that word;
-  the build rows T-472, T-473, T-479 and T-480 start on it.
