@@ -10,6 +10,11 @@ pictures and a book made here, the S22 test clips (sh spikes/libmpv_embed/make-c
 config; keys come from the kit's virtual keyboard after a focus check (the focused window is this
 blik's pid); a shot waits on blik's own `--verbose` frame lines (the key's frame ran to its end, then
 no frame for a while, or a count of frames for a playing video), never on a fixed sleep.
+T-475: the tile-controls shots put the kit's virtual pointer (after the same focus check) on tile 1's
+line, 10 px above its bottom, in a two-tile window: `tile-controls-blik` (blik's own row, timeline,
+volume and time plate, `tile_ui = "blik"`) and `tile-controls-uosc` (blik's row and uosc's controls,
+uosc appended by the window's mpv profile, as bench/tile-ui.py does; skipped without uosc). Each is
+taken once the row line (and blik's timeline line) printed and 30 window frames ran (the fade-ins).
 
   python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR THEME=NAME)
 
@@ -22,6 +27,7 @@ import json
 import os
 import shutil
 import signal
+import re
 import subprocess
 import sys
 import threading
@@ -42,6 +48,8 @@ THEME = os.environ.get("THEME")
 DATA = ROOT / "crates" / "blik-core" / "testdata"
 CAMERA = ROOT / "bench" / "images" / "public-camera"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
+UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
+                           / "uosc"))  # the suites' uosc (video-test.py's UOSC)
 QUIET_S = 0.6  # no frame for this long = the window drew what it had (thumbs, plates, the picture)
 WAIT = 15.0
 
@@ -85,6 +93,62 @@ def focused_pid(drv):
     return None
 
 
+def window_rect(drv, pid):
+    """The window of `pid` in the rig's sway: x, y, width, height; None when it has none."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid:
+            r = n["rect"]
+            return r["x"], r["y"], r["width"], r["height"]
+        stack.extend(n.get("nodes", []) + n.get("floating_nodes", []))
+    return None
+
+
+def tile_rects(b):
+    """The tiles' rects (window px) from blik's last `blik: tiles N LAYOUT focus K: x,y,w,h ...` line."""
+    for x in reversed(b.out):
+        m = re.match(r"blik: tiles \d+ \w+ focus \d+( filled)?: (.*)$", x)
+        if m:
+            return [tuple(float(v) for v in r.split(",")) for r in m.group(2).split()]
+    return []
+
+
+def hover(b, drv, ptr, need):
+    """T-475: the pointer on tile 1's line, 10 px above its bottom (two moves 3 px apart, each after a focus
+    check and followed by a window frame), then each control in `need` shown, (its line pattern, its hide
+    line): its latest line of the two is its own (a row already shown when the window opened under a resting
+    pointer prints no new line), and 30 window frames (the strip's and uosc's fade-ins); None when done, else
+    why not."""
+    rects = tile_rects(b)
+    win = window_rect(drv, b.proc.pid)
+    if not rects or win is None:
+        return f"no tile rects ({len(rects)}) or no window"
+    tx, ty, tw, th = rects[0]
+    px, py = win[0] + tx + tw * 0.4, win[1] + ty + th - 10
+    for dx in (0, 3):
+        if focused_pid(drv) != b.proc.pid:
+            return "focus is not on this blik - the pointer not moved"
+        ptr.move_to(int(px) + dx, int(py))
+        frames_after(b, len(b.out), 1, WAIT)
+    def shown(pat, gone):
+        for x in reversed(b.out):
+            if x == gone:
+                return False
+            if re.match(pat, x):
+                return True
+        return False
+
+    for pat, gone in need:
+        if not wait_for(lambda pat=pat, gone=gone: shown(pat, gone), WAIT):
+            return f"{pat!r} not shown after the hover"
+    if not frames_after(b, len(b.out), 30, WAIT):
+        return "fewer than 30 frames after the hover"
+    return None
+
+
 def make_media(d):
     """The shots' pictures, all public or made here: ten CC0 photos, a strip, a damaged JPEG, a book."""
     from PIL import Image, ImageDraw
@@ -120,8 +184,11 @@ def make_media(d):
     screens = d / "screens.txt"
     have = [c for c in ("h264-1080p60.mkv", "hevc-1080p60.mkv", "av1-1080p60.mkv") if (CLIPS / c).exists()]
     screens.write_text("".join(f"{CLIPS / c}\t{c.split('-')[0]}\n" for c in have))
+    mpv = d / "mpv"  # T-475: the window's profile appends uosc; a `tile_ui = "blik"` tile loads none of it
+    mpv.mkdir()
+    (mpv / "mpv.conf").write_text(f"[shots-uosc]\nosc=no\nscripts-append={UOSC}\n")
     return {"photos": photos, "strip": strip, "alert": alert, "book": books / "book.cbz",
-            "cull": cull, "screens": screens, "clips": [CLIPS / c for c in have]}
+            "cull": cull, "screens": screens, "clips": [CLIPS / c for c in have], "mpv": mpv}
 
 
 MIN = '[ui]\nchrome = "minimal"\n'
@@ -184,6 +251,16 @@ def shots(m):
             ("video-info", MIN, [str(m["clips"][0])], ["i"], 30),
             ("tiles", MIN, ["--tiles", *map(str, m["clips"])], [], ("drawn", len(m["clips"]))),
         ]
+        # T-475: both UIs' tile controls under the pointer, the same window and profile but tile_ui
+        row = (r"blik: tile \d+ buttons ", "blik: tile buttons hidden")
+        line = (r"blik: tile \d+ timeline at ", "blik: tile timeline hidden")
+        two = ["--tiles", f"--mpv-config={m['mpv']}", "--mpv-profile=shots-uosc", *map(str, m["clips"][:2])]
+        ui = MIN + '[video]\ntiles_bar = "off"\ntile_ui = '
+        out.append(("tile-controls-blik", ui + '"blik"\n', two, [], ("hover", len(m["clips"][:2]), [row, line])))
+        if (UOSC / "main.lua").is_file():
+            out.append(("tile-controls-uosc", ui + '"uosc"\n', two, [], ("hover", len(m["clips"][:2]), [row])))
+        else:
+            print(f"note: no uosc at {UOSC}: tile-controls-uosc not shot")
         if len(m["clips"]) >= 2:
             out.append(("clip-screens", MIN, ["--clip-screens", str(m["screens"])], [],
                         ("drawn", len(m["clips"]))))
@@ -201,7 +278,7 @@ def first_frames(b):
     return at
 
 
-def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
+def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait):
     """One shot; returns None when taken, else the reason."""
     env = rig.env_for(f"blik-shot-{name}", fresh=True)
     drv = rig.driver_env()
@@ -243,6 +320,10 @@ def take(rig, kb, size_dir, name, cfg, argv, keys, wait):
                 return "no window frame after the tiles' first video frames"
             print(f"  {name}: each tile's first video frame came at window frame "
                   f"{', '.join(map(str, first_frames(b)))}", flush=True)
+            if wait[0] == "hover":
+                why = hover(b, drv, ptr, wait[2])
+                if why:
+                    return why
         elif not frames_after(b, len(b.out), wait, WAIT):
             return f"fewer than {wait} frames in {WAIT:.0f} s"
         if b.proc.poll() is not None:
@@ -264,13 +345,13 @@ def main():
         return 2
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig
-    from bench_kit.vkbd import VirtualKeyboard
+    from bench_kit.vkbd import VirtualKeyboard, VirtualPointer
     only = set(sys.argv[1:])
     missed = []
     for size in SIZES:
         rig = kit_rig.Rig("blik-ui-shots", SCRATCH / "rig")
         rig.up(gui=True, mode=size)
-        kb = None
+        kb = ptr = None
         try:
             media = SCRATCH / "rig" / "media"  # inside the rig's marked scratch, so it may remove it
             if media.exists():
@@ -279,9 +360,10 @@ def main():
             size_dir = SHOTS / size
             size_dir.mkdir(parents=True, exist_ok=True)
             kb = VirtualKeyboard(rig.driver_env())
+            ptr = VirtualPointer(rig.driver_env())
             todo = [s for s in shots(m) if not only or s[0] in only]
             for name, cfg, argv, keys, wait in todo:
-                why = take(rig, kb, size_dir, name, cfg, argv, keys, wait)
+                why = take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait)
                 print(f"{size} {name}: {'ok' if why is None else 'NOT TAKEN: ' + why}", flush=True)
                 if why is not None:
                     missed.append(f"{size} {name}")
@@ -292,6 +374,8 @@ def main():
         finally:
             if kb:
                 kb.close()
+            if ptr:
+                ptr.close()
             rig.down(quiet=True)
     print(f"ui-shots: {SHOTS}; " + (f"NOT TAKEN: {len(missed)}" if missed else "every shot taken"))
     return 1 if missed else 0
