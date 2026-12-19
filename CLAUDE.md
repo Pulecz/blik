@@ -18,8 +18,8 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-19):** 0.6.137 built and handed over (H-181), the tags v0.6.136 and v0.6.137 on the owner's
-confirm: eframe 0.38.1, egui-phosphor back, the stray race fixed, an HDR screenshot's warning (journals 0446-0450).
+**Status (2026-12-19):** 0.6.137 TAGGED (H-181: an HDR screenshot's warning read on the owner's screen), 0.6.136
+too: eframe 0.38.1, egui-phosphor back, the stray race fixed (journals 0446-0450). T-369 next (D-394).
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 

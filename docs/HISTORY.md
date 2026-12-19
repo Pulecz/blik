@@ -532,10 +532,10 @@ journal 0441), the tile stress test: 25 H.264 or 16 HEVC tiles smooth on testpc,
 longer takes the window down at 1024 open files (T-417, D-393, B-96, journals 0442, 0444), T-283
 closed with its quit order read (journal 0445), the open files check gated on video and ipc for a
 build without ipc = 0.6.136 (built 2026-12-19; testpc's suites 1207 of 1207 on the package, one
-earlier run FAILed T-353's stray check under load: T-465).
+earlier run FAILed T-353's stray check under load: T-465) = 0.6.136 TAGGED with 0.6.137.
 The core's own load after blik's neighbours went in no longer leaves blik on the wrong file (T-465,
 journal 0446), T-011 parked after the public release, eframe and egui 0.38.1 with egui-file-dialog
 0.17.0 (T-464, journal 0447), bench_kit 0.3.2's scoped fit and CPU check and B-96 on testpc's and
 laptop's screens (T-417, T-434, journal 0448), the toolbar's icons from egui-phosphor 0.15.0 again
 (T-314, journal 0449), T-369's rulings (D-394), an HDR video's screenshot says it is not tone-mapped
-(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package; H-181 the owner's test).
+(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package) = 0.6.137 TAGGED (H-181: the warning read on the owner's screen).

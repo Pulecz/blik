@@ -65,3 +65,6 @@ clip is HLG too). Four keys: s, >, s, q, then one y/n on whether the line could 
 `scripts/route-replay.py` (`route_h181_shot`, ROUTES=h181), replayed on 0.6.137's package: 9 of 9, the
 script's order and > first. What the owner adds to the rig: their own `~/.config/blik/mpv/` deciding what s
 does, and the line on their screen.
+- The owner's run (H-181, 2026-12-19, run 1, blik 0.6.137-1): every CHECK ok; the screenshot of the train
+  said `transfer hlg, not tone-mapped`, the morning video's `transfer bt.1886` (mpv's name for the SDR
+  curve) said nothing; two files in the run folder; the words were there to read. 0.6.137 tagged.
