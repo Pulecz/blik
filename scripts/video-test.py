@@ -7945,6 +7945,65 @@ def rowclick_part(rig, kb, ptr):
             h.stop()
 
 
+def firstrow_part(rig, kb, ptr):
+    """T-478 (B-99): a tile's first row is laid out once, at its icon widths. A tiles window with the bar off
+    (nothing else loads the icon font first, as in B-99) and one core video tile; the pointer moves onto the
+    tile; every `blik: tile N buttons` line the window prints until ten frames after the first one lays its
+    buttons out at one width, and they are all the same line. 0.6.140 printed word faces first (pause 50 px,
+    sound 52 px), then a frame later icons (29 px each), so a click aimed at the first layout's pause hit back."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "firstrow"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "v1.mkv"
+    sound_clip(clip, "1280x720")
+    env = rig.env_for("blik-video-firstrow", fresh=True)
+    cfg = str(config("firstrow", '\n[video]\ntile_ui = "blik"\ntiles_bar = "off"\n'))
+    win = folder / "w.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+    row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+
+    def widths(line):
+        """the buttons' widths in a row line's `NAME at x,y,w,h; ...` list"""
+        return [int(float(part.partition(" at ")[2].split(",")[2])) for part in line.split("; ") if " at " in part]
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                             f"--input-ipc-server={folder / 't1.sock'}", str(clip)], env))
+        up = wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        if not up:
+            check("firstrow: a tiles window with one core video tile", False, tile_rects(w)[2])
+            return
+        r = tile_rects(w)[2][0]
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        n0 = len(w.out)
+        for dx in (0, 1):
+            if not has_focus(drv, w):
+                raise RuntimeError("firstrow: blik is not focused - move not sent")
+            ptr.move_to(int(wx + r[0] + r[2] * 0.5) + dx, int(wy + r[1] + r[3] * 0.6))
+            frames_after(w, len(w.out), 1, 1.0)
+        shown = wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 3)
+        first = next((k for k in range(n0, len(w.out)) if row_pat.match(w.out[k])), len(w.out))
+        frames_after(w, first, 10, 2.0)  # a second layout comes the pass after the first
+        lines = [row_pat.match(x).group(2) for x in w.out[n0:] if row_pat.match(x)]
+        spread = [max(widths(x)) - min(widths(x)) for x in lines if widths(x)]
+        # a build without chrome-icons (`just bench-build`) draws words only: once is all it can show
+        icons = "chrome-icons" in re.findall(r"[a-z0-9-]+", subprocess.run(
+            [str(BLIK), "--version"], capture_output=True, text=True, env=env).stdout)
+        check(f"firstrow: a tile's first row is laid out once{', at its icon widths' if icons else ''} "
+              "(T-478, B-99)", shown and len(set(lines)) == 1 and bool(spread) and (not icons or max(spread) <= 1),
+              (len(lines), spread, [x[:110] for x in lines[:2]]))
+    finally:
+        for i in ipcs:
+            i.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 def tilebar_part(rig, kb, ptr):
     """T-364 (D-358, DESIGN 40.2): the tiles window's bar. Three tiles from helpers, the third a view tile as a media library organizer
     starts them: the bar is a strip of its own at the bottom (`[video] tiles_bar` default), its eight buttons
@@ -9741,6 +9800,7 @@ PART_AREAS = {
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
     "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
     "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs"],
+    "firstrow": _TILES,
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tileburst": _TILES + ["crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "bench/mpv_ipc.py"],
     # _MAIN: the window's frame around the collage (D-317's upload skip, 0.6.99) is main.rs's
@@ -9766,7 +9826,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "t369", "rowclick", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "t369", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -10172,7 +10232,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 66, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 66, "firstrow": 8, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -10368,6 +10428,7 @@ def main():
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
                  "t369": lambda: t369_part(rig, kb, ptr),
                  "rowclick": lambda: rowclick_part(rig, kb, ptr),
+                 "firstrow": lambda: firstrow_part(rig, kb, ptr),
                  "tilectl": lambda: tilectl_part(rig, kb, ptr),
                  "tileburst": lambda: tileburst_part(rig),
                  "tilebar": lambda: tilebar_part(rig, kb, ptr),

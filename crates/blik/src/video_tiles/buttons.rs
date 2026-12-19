@@ -244,6 +244,13 @@ impl App {
         {
             return (None, None);
         }
+        // T-478 (B-99): until the icon font is live (the pass after `load_icons` added it, which
+        // asked for that pass), a row is laid out with word faces (pause 50 px) and again a pass
+        // later with icons (29 px), so a click aimed at the first layout lands on a neighbour; the
+        // row waits that one pass and is laid out once
+        if cfg!(feature = "chrome-icons") && !icons {
+            return (None, None);
+        }
         if !listed {
             ctx.request_repaint_after(left);
         }
