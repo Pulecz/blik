@@ -35,8 +35,26 @@ fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
 
-/// uosc's track under its progress, `opacity=timeline=0.9` of black (uosc 5.13's default), as 0..255.
-const UOSC_TRACK_ALPHA: u8 = 230;
+/// A progress line along the bottom edge of `rect` (D-369): `style::PROGRESS_TRACK` across the width,
+/// one pixel taller than the fill, under a fill of height `h` from the left over fraction `f` of it.
+/// The picture slideshow's line and a video tile's timeline and volume (T-369) draw with it.
+pub(crate) fn progress_line(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    h: f32,
+    f: f32,
+    fill: egui::Color32,
+) {
+    let track = egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.max.y - h - 1.0), rect.max);
+    painter.rect_filled(track, 0.0, crate::style::PROGRESS_TRACK);
+    let bar = egui::Rect::from_min_size(
+        egui::pos2(rect.min.x, rect.max.y - h),
+        egui::vec2(rect.width() * f.clamp(0.0, 1.0), h),
+    );
+    if bar.width() >= 0.5 {
+        painter.rect_filled(bar, 0.0, fill);
+    }
+}
 
 impl App {
     /// Whether the collage's page is on screen (open and not showing one picture full size).
@@ -565,21 +583,11 @@ impl App {
             .slide_timer
             .fraction(Instant::now(), self.slide_interval());
         let h = self.slideshow_cfg.progress_px;
-        let c = self.slideshow_cfg.progress_color.unwrap_or([255, 255, 255]);
-        let track =
-            egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.max.y - h - 1.0), rect.max);
-        painter.rect_filled(
-            track,
-            0.0,
-            egui::Color32::from_black_alpha(UOSC_TRACK_ALPHA),
-        );
-        let bar = egui::Rect::from_min_size(
-            egui::pos2(rect.min.x, rect.max.y - h),
-            egui::vec2(rect.width() * f, h),
-        );
-        if bar.width() >= 0.5 {
-            painter.rect_filled(bar, 0.0, color(c));
-        }
+        let c = self
+            .slideshow_cfg
+            .progress_color
+            .unwrap_or(crate::style::PROGRESS_FILL);
+        progress_line(painter, rect, h, f, color(c));
     }
 
     /// The old picture(s) fading out over the new ones, while a fade runs.

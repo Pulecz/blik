@@ -1338,6 +1338,7 @@ impl App {
             bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
                 .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
             bar_start_hidden: false,
+            ui: loaded.video_tile_ui,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();

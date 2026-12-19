@@ -582,6 +582,10 @@ pub enum Role {
     /// last file's last frame. Its sound (`[video] tile_sound`) is set after the start, so a config
     /// file read at `mpv_initialize` cannot undo it.
     Tile,
+    /// A video tile under `[video] tile_ui = "blik"` (T-369, D-394): as `Tile`, with no osc and no
+    /// scripts (no uosc, no thumbfast; `load-scripts=no`, a profile's scripts not loaded): blik draws
+    /// its timeline and volume.
+    BareTile,
 }
 
 /// The observe id of `video-params/aspect` (the layout's shape of a tile).
@@ -606,6 +610,8 @@ const VO_ID: u64 = 11;
 /// A close's `set vid no`, its reply the proof the core still runs its loop (D-328): the reply id of
 /// a `mpv_command_async`, apart from the property ids above.
 const CLOSE_ACK_ID: u64 = 12;
+/// `volume` (T-369, D-394): a bare tile's volume control shows it.
+const VOLUME_ID: u64 = 13;
 /// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
 /// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
 /// observed as plain strings (an event only when the value changes) and the event thread reads each
@@ -655,6 +661,8 @@ struct Mirror {
     mute: AtomicU8,
     /// `duration` as f64 bits, NaN while unknown (T-197).
     duration: AtomicU64,
+    /// `volume` as f64 bits, NaN while unknown (T-369).
+    volume: AtomicU64,
     /// `frame-drop-count`, `POS_UNKNOWN` while unknown (T-217).
     drops: AtomicI64,
     /// Files loaded (`FILE_LOADED` events, T-217): a value read after a new count is the new file's.
@@ -739,6 +747,7 @@ impl Mirror {
             fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
             mute: AtomicU8::new(PAUSE_UNKNOWN),
             duration: AtomicU64::new(f64::NAN.to_bits()),
+            volume: AtomicU64::new(f64::NAN.to_bits()),
             drops: AtomicI64::new(POS_UNKNOWN),
             loads: AtomicU64::new(0),
             screenshots: AtomicU64::new(0),
@@ -856,17 +865,17 @@ impl Mirror {
                     self.nudge();
                 }
             }
-            TIME_POS_ID | DURATION_ID => {
+            TIME_POS_ID | DURATION_ID | VOLUME_ID => {
                 let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
                     // SAFETY: a DOUBLE's data points at a double
                     unsafe { *(prop.data as *const f64) }
                 } else {
                     f64::NAN
                 };
-                let to = if id == TIME_POS_ID {
-                    &self.time_pos
-                } else {
-                    &self.duration
+                let to = match id {
+                    TIME_POS_ID => &self.time_pos,
+                    DURATION_ID => &self.duration,
+                    _ => &self.volume,
                 };
                 to.store(t.to_bits(), Ordering::Release);
             }
@@ -1555,8 +1564,9 @@ impl Video {
         // the last file holds (T-161, D-226).
         let keep_open = match role {
             Role::Viewer => "always",
-            Role::Tile => "yes",
+            Role::Tile | Role::BareTile => "yes",
         };
+        let bare = role == Role::BareTile;
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
@@ -1565,10 +1575,15 @@ impl Video {
             ("keep-open", keep_open),
             ("idle", "yes"),
             ("terminal", "no"),
-            // libmpv's embedding profile switches these off; mpv's own controls back on (D-180)
-            ("osc", "yes"),
+            // libmpv's embedding profile switches these off; mpv's own controls back on (D-180), the
+            // osc off on a bare tile (T-369, D-394)
+            ("osc", if bare { "no" } else { "yes" }),
             ("input-default-bindings", "yes"),
         ];
+        // T-369 (D-394): a bare tile's core auto-loads no script from the folder (uosc, thumbfast)
+        if bare {
+            opts.push(("load-scripts", "no"));
+        }
         // T-318 (D-326): before the config, so an mpv.conf's own `ao` wins
         let ao = if pipewire_down() {
             opts.push(("ao", AO_WITHOUT_PIPEWIRE));
@@ -1622,10 +1637,15 @@ impl Video {
         let handle = Arc::new(Handle(h));
         let partial = Partial(Arc::clone(&handle));
         if let Some(p) = cfg.profile.as_deref() {
-            if let Err(e) = partial.apply_profile(p, &own, verbose) {
+            if let Err(e) = partial.apply_profile(p, &own, !bare, verbose) {
                 partial.quit_and_destroy();
                 return Err(e);
             }
+        }
+        // T-369 (D-394): no osc on a bare tile whatever its mpv.conf or profile set (mpv loads and
+        // unloads its own osc as the option changes)
+        if bare {
+            command(handle.0, &["set", "osc", "no"]);
         }
         // The renderer, on eframe's OpenGL context.
         let gpa: ProcFn<'_> = &*setup.get_proc_address;
@@ -1687,6 +1707,7 @@ impl Video {
             (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
             (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
             (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
+            (VOLUME_ID, "volume", ffi::FORMAT_DOUBLE_OBSERVE),
             (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
             (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
             (VO_ID, "vo-configured", ffi::FORMAT_FLAG_OBSERVE),
@@ -1800,6 +1821,7 @@ impl Video {
                                     | TIME_POS_ID
                                     | FULLSCREEN_ID
                                     | DURATION_ID
+                                    | VOLUME_ID
                                     | MUTE_ID
                                     | DROPS_ID
                                     | VO_ID
@@ -2019,7 +2041,7 @@ impl Video {
             drawn: false,
             event_kind: match role {
                 Role::Viewer => "viewer",
-                Role::Tile => "tile",
+                Role::Tile | Role::BareTile => "tile",
             },
             first_frame: None,
             redraw: false,
@@ -2116,6 +2138,12 @@ impl Video {
     pub fn duration(&self) -> Option<f64> {
         let t = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));
         t.is_finite().then_some(t)
+    }
+
+    /// `volume` as the event thread last heard it (T-369); None while unknown.
+    pub fn volume(&self) -> Option<f64> {
+        let v = f64::from_bits(self.mirror.volume.load(Ordering::Acquire));
+        v.is_finite().then_some(v)
     }
 
     /// `time-pos` as the event thread last heard it (T-192); None while unknown.
@@ -3456,9 +3484,16 @@ struct Partial(Arc<Handle>);
 
 impl Partial {
     /// `apply-profile NAME`, then load the scripts the profile appended (mpv loads scripts at start
-    /// only). A profile whose `script-opts=` dropped blik's own entries (thumbfast's names, D-254;
-    /// uosc's bar, D-369) gets this core's back first, unless it names them itself.
-    fn apply_profile(&self, name: &str, own: &[String], verbose: bool) -> Result<(), String> {
+    /// only), unless `scripts` is false (a bare tile, T-369). A profile whose `script-opts=` dropped
+    /// blik's own entries (thumbfast's names, D-254; uosc's bar, D-369) gets this core's back first,
+    /// unless it names them itself.
+    fn apply_profile(
+        &self,
+        name: &str,
+        own: &[String],
+        scripts: bool,
+        verbose: bool,
+    ) -> Result<(), String> {
         let before = get(self.0 .0, "scripts").unwrap_or_default();
         let r = command(self.0 .0, &["apply-profile", name]);
         if r < 0 {
@@ -3469,7 +3504,13 @@ impl Partial {
             command(self.0 .0, &["change-list", "script-opts", "append", kv]);
         }
         let after = get(self.0 .0, "scripts").unwrap_or_default();
-        for path in new_scripts(&before, &after) {
+        // a bare tile (T-369, D-394) loads none of them
+        let load = if scripts {
+            new_scripts(&before, &after)
+        } else {
+            Vec::new()
+        };
+        for path in load {
             let r = command(self.0 .0, &["load-script", path]);
             if verbose {
                 println!("blik: video profile {name} script {path} {r}");

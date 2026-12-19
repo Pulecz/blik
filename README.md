@@ -55,7 +55,10 @@ pointer moves over it (previous / pause / next, info, sound, maximize, close, th
 view tile; `PARTS=tilebuttons`); a controller adds its own buttons to the bar and the rows
 (`["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]`, a click comes back as mpv's
 `client-message`) and reads or sets the tiles' order as `blik-tiles-order`
-(`PARTS=tilectl`); clip screens keep their own transport and show none. A controller adds
+(`PARTS=tilectl`); clip screens keep their own transport and show none. `[video] tile_ui =
+"blik"` starts the tiles' cores with no osc and no scripts and draws blik's own timeline (click or
+drag to seek, the time under the pointer) and volume along a tile's bottom with its buttons;
+"uosc", the default, keeps the cores' scripts. A controller adds
 tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its

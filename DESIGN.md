@@ -4461,6 +4461,34 @@ run; T-390). Against: a popup over a video, and two
 clicks for a hidden button; a media library organizer asked for its own order (marker, rating, blik's seek, the rest)
 and gets none.
 
+40.10 The tile's own controls (T-369, D-394). The owner, 2026-11-24: "make video with 'empty'
+libmpv UI and do all blik view AND model the same buttons in uosc and compare what is
+better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the owner picks one
+(measures on testpc's rig, then a side by side on DP-1); the other then leaves video tiles.
+- "blik" (built 2026-12-19, journal 0454): a tile's core starts with `osc=no` and
+  `load-scripts=no` (no uosc, no thumbfast from the folder), a `--mpv-profile`'s scripts are not
+  loaded, and `osc` is set off again after its mpv.conf and profile. Limit: a `scripts=` line in
+  the folder's mpv.conf still loads. blik draws a 24 pt strip along the tile's bottom while the
+  tile's row shows (2 s after a move over it) and while the pointer is on the strip or holds a
+  press there: the timeline, its fill in the picture slideshow line's look
+  (`collage::progress_line`, 4 pt, 8 pt under the pointer), and at its right, on a tile at least
+  240 pt wide, an 80 pt volume line (mpv's 0 .. 100, grey when muted). A press or a drag on the
+  timeline seeks there (`seek S absolute`, once per pointer place), on the volume sets it; the
+  wheel on the volume steps 5 (up stops at 100 unless the core is louder already), on the
+  timeline it is the core's own wheel as anywhere on the tile. A plate above the pointer says
+  `MM:SS / MM:SS` or `volume N` (`, muted`). The strip's presses and wheel reach no mpv; a press
+  there focuses the tile. The row sits 8 pt from the tile's edge, no uosc column to clear. Under
+  `--verbose`: `blik: tile N timeline at x,y,w,h; volume at x,y,w,h` (pixels, once per change),
+  `blik: tile N seek S`, `blik: tile N volume V`, `blik: tile timeline hidden`.
+- "uosc" (the default until the pick): the core's scripts as on a single video, and blik's tile
+  buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
+  folder's uosc.conf names `controls`, each button `command:ICON:script-message-to CLIENT
+  blik-tile ACTION`; the core's client message runs the action as the row's button does (grid,
+  info, close, maximize, sound here, previous, pause, next).
+Against: two UIs to keep until the pick; the blik side has no thumbnail preview, chapters or
+uosc's menus, so the comparison is not feature for feature; a `controls` line in the organizer's
+own uosc.conf and blik's override one another.
+
 ## 41. One progress bar for videos and pictures (T-370; D-369) - ruled 2026-11-25, option A
 41.1 Why. The owner, 2026-11-24: "the progrssbar is different in video and pictures, let's unify
 it. video has few white pixels on whole line, pictures have progressbar that continiously grow

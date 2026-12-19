@@ -94,6 +94,15 @@ pub const DRAG_PLATE: Color32 = Color32::from_rgba_unmultiplied_const(30, 90, 16
 
 // --- shades over a picture ---
 
+/// The track under a progress line, the picture slideshow's and a video tile's timeline and volume:
+/// uosc's `opacity=timeline=0.9` of black (uosc 5.13's default, D-369).
+pub const PROGRESS_TRACK: Color32 = Color32::from_black_alpha(230);
+/// A progress line's fill unless `[view] slideshow_progress_color` picks one.
+pub const PROGRESS_FILL: [u8; 3] = [255, 255, 255];
+/// A muted tile's volume fill (T-369).
+#[cfg(feature = "video")]
+pub const PROGRESS_MUTED: Color32 = Color32::from_gray(120);
+
 /// The 1 px shadow under a badge's text, readable over any picture.
 pub const SHADOW: Color32 = Color32::from_black_alpha(200);
 /// The crop's outside, dimmed.

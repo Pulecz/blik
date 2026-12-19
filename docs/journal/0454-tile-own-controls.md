@@ -1,0 +1,82 @@
+# 0454 - A video tile's own controls: blik's timeline and volume, or uosc's line
+
+- **Date:** 2026-12-19
+- **Commits:** this commit (the blik side)
+- **Tier:** 2
+- **Decisions:** D-394 (T-369's rulings), DESIGN 40.10
+- **Done when:** T-369's: both UIs on the same clips, measured (a click to its effect, CPU,
+  dropped frames at 4 and 16 tiles) and shown side by side to the owner; the owner picks one, the
+  other UI leaves video tiles. This entry's first part: `[video] tile_ui = "blik"` starts bare
+  cores and draws the strip; unit tests for the time and volume under the pointer.
+
+> Plain English for an owner who does not read Rust fluently. Explain the WHY and the
+> idioms; do NOT restate the commit diff.
+
+## What + why
+The owner asked on 2026-11-24 for a video tile with an empty libmpv, every control blik's, set
+against the same buttons modelled in uosc, to see which is better and faster. D-394 ruled the
+shape on 2026-12-19: blik's side is its button row (T-366), a timeline along the bottom in the
+picture slideshow line's look and a volume, no thumbnail preview; uosc's side gets blik's buttons
+in its own `controls` line.
+
+This commit builds the blik side behind a new key, `[video] tile_ui`. With "blik" a tile's mpv
+core starts with no on-screen controller and no scripts, so uosc and thumbfast never load in it,
+and blik draws a strip along the tile's bottom while the tile's buttons show: a line filled as
+far as the video has played, and a volume line at its right. A press or a drag on the line seeks,
+on the volume sets it; the wheel steps the volume. "uosc" stays the default until the owner
+picks.
+
+## Concepts explained (Rust / Wayland / GPU / terminal)
+- **An immediate-mode widget made by hand.** egui redraws the whole window each frame and asks
+  each widget again whether the pointer is on it. `ui.interact(rect, id, Sense::click_and_drag())`
+  claims a rectangle for one frame and returns what the pointer did there; the strip makes two of
+  these (the line, the volume) only in frames where it shows. egui gives a press to the last
+  widget made under the pointer, so the strip, made after the tile's own click sense, takes the
+  press before the tile's double click (fill) sees it.
+- **Disjoint field borrows.** `tile_timeline` holds a shared borrow of one tile's mpv core while it
+  writes other fields of the same tiles state (`focus`, `line_sent`). Rust allows that when the
+  code names the fields directly (`t.focus = i`): the borrow checker tracks each field apart.
+- **One press, one seek per place.** A held press reports its place every frame; sending a seek
+  every frame while the pointer stands still would queue identical seeks. The strip keeps the tile
+  and the x it last sent (`line_sent`) and sends again only when the x changes.
+
+## Key files walked
+- `crates/blik-core/src/config.rs` - `TileUi`, `video_tile_ui`: the key, strict (a stray word
+  warns and keeps "uosc"), its template lines in `default-config.toml`.
+- `crates/blik/src/video.rs` - `Role::BareTile`: `osc=no` and `load-scripts=no` before the start,
+  `osc` off again after the mpv.conf and the profile, the profile's scripts not loaded
+  (`apply_profile`'s `scripts`); a `volume` observe (`Video::volume`) beside `time-pos` and
+  `duration`.
+- `crates/blik/src/video_tiles/timeline.rs` - `layout`, `time_at`, `volume_at`,
+  `volume_stepped`, the labels (pure, tested), and `App::tile_timeline`: when the strip shows, the
+  presses, the wheel, the drawing and the `--verbose` lines.
+- `crates/blik/src/video_tiles.rs` - the strip drawn after the row; its rect joins the rects
+  whose presses and wheel never reach a tile's mpv.
+- `crates/blik/src/collage.rs` - `progress_line`: the slideshow line's track and fill, now one
+  function both draw with; the track's colour moved to `style::PROGRESS_TRACK` (T-470's
+  collage.rs item: a colour built from a named alpha outside style.rs, which the look scan missed).
+- `crates/blik/src/video_tiles/buttons.rs` - the row sits 8 pt from the edge on a bare tile: no
+  uosc volume column to clear (a view tile's video keeps it: its view's core loads the folder's
+  scripts).
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** mpv unloads its own osc when `osc` is set off after the start, so a folder's
+  mpv.conf with `osc=yes` leaves a bare tile bare. **Would break if:** mpv loaded the osc once at
+  the start only; the video-test part `t369` checks the bare core shows no osc.
+  **DESIGN bet:** D-394.
+- **Assumed:** `load-scripts=no` keeps every script from the folder's scripts/ out. **Would break
+  if:** the folder's mpv.conf names scripts with `scripts=`; that is the stated limit (DESIGN
+  40.10).
+- **Assumed:** the strip hides with the row, 2 s after the last move, as uosc's bar hides.
+  **Would break if:** the owner wants the line always shown; then it is one condition in
+  `tile_timeline`.
+
+## How to verify
+- `just test`: 808 pass, among them `video_tiles::timeline::tests` (x to time, the labels, the
+  volume's points and wheel steps, the strip's layout); `just test-minimal` 639.
+- The run is T-369's next part: `PARTS=t369` on testpc (a press on the line moves the tile's
+  position, the volume follows a press, no osc on a bare core).
+
+## Rust KB feedback
+- egui 0.38 deprecates `Id::new`; for a widget id per tile `Id::unique(name).with(n)` is what
+  blik already uses (main.rs's view tiles). Clippy denies the deprecated call at once.

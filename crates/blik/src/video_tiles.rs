@@ -8,7 +8,7 @@ use eframe::egui;
 
 use blik_core::collage::{self, Dir, Layout};
 use blik_core::compare::Pane;
-use blik_core::config::TileSound;
+use blik_core::config::{TileSound, TileUi};
 use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 
 use crate::{color, video, video_path, App};
@@ -20,6 +20,7 @@ mod ctl;
 pub(crate) use ctl::{Ctl, To};
 mod clip_view;
 mod more;
+mod timeline;
 
 pub(crate) use bar::split as bar_split;
 
@@ -81,6 +82,9 @@ pub(crate) struct TilesCfg {
     /// `--tiles-bar-hidden` (T-403, D-383): the hide mode starts with the bar away, not shown for
     /// `bar_hides` first.
     pub(crate) bar_start_hidden: bool,
+    /// `[video] tile_ui` (T-369, D-394): the tiles' controls, the cores' scripts (uosc) or blik's
+    /// timeline and volume on bare cores.
+    pub(crate) ui: blik_core::config::TileUi,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -312,6 +316,13 @@ pub(crate) struct Tiles {
     /// The row's rect (its list's included) as last drawn: a view tile, drawn before the row, sees no
     /// press there (its video would pass it to its mpv).
     row_prev: Option<egui::Rect>,
+    /// T-369 (D-394): the timeline's line as last printed under `--verbose`.
+    line_logged: Option<String>,
+    /// T-369: the tile (its `n`) and the pointer's x a held press on its timeline last seeked to;
+    /// None when no press is held there.
+    line_sent: Option<(usize, f32)>,
+    /// T-369: as `line_sent`, for its volume.
+    volume_sent: Option<(usize, f32)>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -548,6 +559,9 @@ impl Tiles {
             row_logged: None,
             more: None,
             row_prev: None,
+            line_logged: None,
+            line_sent: None,
+            volume_sent: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
@@ -1520,14 +1534,12 @@ impl App {
                         .as_deref()
                         .map(|p| video::tile_log(p, tile.n))
                 });
-                match video::Video::new(
-                    setup,
-                    ctx,
-                    &self.mpv_cfg,
-                    video::Role::Tile,
-                    log.as_deref(),
-                    verbose,
-                ) {
+                // T-369 (D-394): blik's controls on a core with no osc and no scripts
+                let role = match cfg.ui {
+                    TileUi::Uosc => video::Role::Tile,
+                    TileUi::Blik => video::Role::BareTile,
+                };
+                match video::Video::new(setup, ctx, &self.mpv_cfg, role, log.as_deref(), verbose) {
                     Ok(mut v) => {
                         tile.view_applied = None;
                         // a clip screen's core (T-217, D-296): loads paused for the transport's first
@@ -2381,6 +2393,13 @@ impl App {
             }
             None => (None, None),
         };
+        // T-369 (D-394): blik's timeline and volume along the hovered tile's bottom, with its row
+        let line_rect = match row_for {
+            Some((i, r, at)) if self.tiles_cfg.ui == TileUi::Blik => {
+                self.tile_timeline(ui, ctx, i, r, at)
+            }
+            _ => None,
+        };
         if let Some((i, b)) = row_click {
             self.tile_button(i, b, ctx);
             return;
@@ -2397,6 +2416,9 @@ impl App {
         }
         if row_rect.is_none() && t.row_logged.take().is_some() && verbose {
             println!("blik: tile buttons hidden");
+        }
+        if line_rect.is_none() && t.line_logged.take().is_some() && verbose {
+            println!("blik: tile timeline hidden");
         }
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         let reordering = t.reorder.is_some();
@@ -2445,6 +2467,7 @@ impl App {
         let bar = t.bar_rect;
         let blocked = |p: egui::Pos2| {
             row_rect.is_some_and(|r| r.contains(p))
+                || line_rect.is_some_and(|r| r.contains(p))
                 || list.is_some_and(|r| r.contains(p))
                 || bar.is_some_and(|r| r.contains(p))
         };
@@ -3220,6 +3243,9 @@ mod tests {
             row_logged: None,
             more: None,
             row_prev: None,
+            line_logged: None,
+            line_sent: None,
+            volume_sent: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),

@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use blik_core::config::TileSound;
+use blik_core::config::{TileSound, TileUi};
 use blik_core::Command;
 use eframe::egui;
 
@@ -16,7 +16,7 @@ use crate::{chrome, style, App};
 pub(crate) const SHOWN_FOR: Duration = Duration::from_secs(2);
 
 /// A tile under this height shows no row.
-const MIN_TILE: f32 = 15.0 * style::STEP;
+pub(crate) const MIN_TILE: f32 = 15.0 * style::STEP;
 
 /// The row's distance from the tile's right edge: past uosc's volume column on every video tile (40 px
 /// wide, 20 px in; SURVEY), since blik cannot tell which cores loaded uosc; else a plate's margin.
@@ -238,7 +238,14 @@ impl App {
                 .is_some_and(|v| v.paused() == Some(false)),
         };
         let side = style::TILES_BAR_BUTTON;
-        let inset = if video { BESIDE_UOSC } else { BESIDE_EDGE };
+        // T-369 (D-394): a bare tile's core has no uosc column to keep clear; a view tile's video
+        // plays in its view's own core, uosc's where the folder has it
+        let uosc = view.is_some() || self.tiles_cfg.ui == TileUi::Uosc;
+        let inset = if video && uosc {
+            BESIDE_UOSC
+        } else {
+            BESIDE_EDGE
+        };
         let mut all: Vec<TileButton> = (0..ctls.len().min(usize::from(u8::MAX)))
             .map(|k| TileButton::Ctl(k as u8))
             .collect();

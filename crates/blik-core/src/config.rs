@@ -777,6 +777,9 @@ pub struct LoadedConfig {
     /// and the bar is drawn over their edge, hidden that many seconds after the pointer leaves it;
     /// 0 keeps it a strip of its own, always shown.
     pub video_tiles_bar_hide_secs: f32,
+    /// `[video] tile_ui` (default uosc; T-369, D-394): a video tile's controls, mpv's scripts in its
+    /// core (uosc's bar where the folder has it) or blik's own timeline and volume, no scripts.
+    pub video_tile_ui: TileUi,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -925,6 +928,7 @@ impl LoadedConfig {
             video_tiles_bar: TilesBar::Bottom,
             video_tiles_close_all_confirm: true,
             video_tiles_bar_hide_secs: 3.0,
+            video_tile_ui: TileUi::Uosc,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1265,6 +1269,7 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("tiles_bar", Kind::Str),
             ("tiles_close_all_confirm", Kind::Bool),
             ("tiles_bar_hide_secs", Kind::Num),
+            ("tile_ui", Kind::Str),
             ("clip_framedrop", Kind::Str),
             ("clip_back_frames_mib", Kind::Int),
         ],
@@ -1680,6 +1685,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         label,
         w,
     );
+    cfg.video_tile_ui = TileUi::from_name(section_choice(
+        &table,
+        "video",
+        "tile_ui",
+        &TileUi::NAMES,
+        "uosc",
+        label,
+        w,
+    ))
+    .unwrap_or(TileUi::Uosc);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -2738,6 +2753,31 @@ impl TilesBar {
             "left" => Some(TilesBar::Left),
             "right" => Some(TilesBar::Right),
             "off" => Some(TilesBar::Off),
+            _ => None,
+        }
+    }
+}
+
+/// `[video] tile_ui` (T-369, D-394): what a video tile's controls are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileUi {
+    /// The core's own scripts, as on a single video: uosc's bar where blik's mpv folder has uosc
+    /// (the default until the owner's pick).
+    Uosc,
+    /// blik's own: a timeline and a volume along the tile's bottom with its button row, no osc and
+    /// no scripts in the core.
+    Blik,
+}
+
+impl TileUi {
+    /// The names `[video] tile_ui` takes.
+    pub const NAMES: [&'static str; 2] = ["uosc", "blik"];
+
+    /// The setting a name stands for; None for any other word.
+    pub fn from_name(name: &str) -> Option<TileUi> {
+        match name {
+            "uosc" => Some(TileUi::Uosc),
+            "blik" => Some(TileUi::Blik),
             _ => None,
         }
     }
@@ -4357,6 +4397,14 @@ mod tests {
         }
         let odd = parse("[video]\ntiles_bar = \"middle\"\n", "t");
         assert!(odd.video_tiles_bar == TilesBar::Bottom && odd.warnings.len() == 1);
+        // T-369 (D-394): uosc's controls by default, blik's by name; a stray word warns
+        assert_eq!(cfg.video_tile_ui, TileUi::Uosc);
+        for (name, want) in TileUi::NAMES.iter().zip([TileUi::Uosc, TileUi::Blik]) {
+            let c = parse(&format!("[video]\ntile_ui = \"{name}\"\n"), "t");
+            assert!(c.video_tile_ui == want && c.warnings.is_empty(), "{name}");
+        }
+        let odd = parse("[video]\ntile_ui = \"osc\"\n", "t");
+        assert!(odd.video_tile_ui == TileUi::Uosc && odd.warnings.len() == 1);
         for odd in ["-1", "\"soon\""] {
             let bad = parse(&format!("[video]\ntile_outline_secs = {odd}\n"), "t");
             assert!(
@@ -4919,7 +4967,7 @@ mod tests {
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
          video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
-         video.tiles_bar_hide_secs \
+         video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \
          video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
