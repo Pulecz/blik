@@ -1746,6 +1746,51 @@ def route_h176_hdr(rig, kb, env, read, tag, h="h176"):
         check(f"{H} hdr {tag} 1. q: quits", bool(r.quit()), r.b.err[-3:])
 
 
+H181_ALERT = "blik: alert screenshot: HDR is not tone-mapped (mpv's software path)"
+
+
+def route_h181_shot(rig, kb, env, keys, tag):
+    """h181-hdr-shot.sh: `blik --verbose --config shot.toml hlg.mkv sdr.mkv` from its run folder, the two
+    links to the CC0 HLG clip and the CC0 bt.709 clip of the same codec and size; each key in `keys` (s a
+    screenshot, shift+period the next file) once the file shows, then q. A screenshot on hlg.mkv puts the
+    plate's alert and `, not tone-mapped` in its verbose line, on sdr.mkv neither (T-409, D-387); each s
+    writes one file in the run folder (mpv's screenshot folder is the cwd)."""
+    imgs = ROOT / "bench" / "images" / "public-videos-1"
+    hlg, sdr = imgs / "v4k-crewe-train-hevc10.mkv", imgs / "v4k-drachenberg-morning-hevc10.mkv"
+    if not (hlg.is_file() and sdr.is_file()):
+        check(f"H181 shot {tag}: the CC0 clips are there", False, "python -I bench/make-sets.py")
+        return
+    run = SCRATCH / "rig" / "h181" / tag
+    if run.exists():
+        rig.scratch_rmtree(run)
+    run.mkdir(parents=True)
+    (run / "hlg.mkv").symlink_to(hlg)
+    (run / "sdr.mkv").symlink_to(sdr)
+    (run / "shot.toml").write_text(MINIMAL)
+    # the script's shell cds first, which sets PWD (T-407): the replay's start carries it too
+    r = Script(rig, kb, {**env, "PWD": str(run)}, run, "--config", "shot.toml", "hlg.mkv", "sdr.mkv",
+               ready="blik: shown index=0 kind=video")
+    on = "hlg"
+    try:
+        for k, key in enumerate(keys, 1):
+            if key == "shift+period":
+                got = r.said(key, r"^blik: shown index=1 kind=video", 20)
+                check(f"H181 shot {tag} {k}. >: sdr.mkv shows", bool(got), r.b.out[-3:])
+                on = "sdr"
+                continue
+            n0 = len(r.b.out)
+            line = r.said(key, r"^blik: video screenshot, ", 20)
+            alert = H181_ALERT in r.b.out[n0:]
+            hdr = on == "hlg"
+            check(f"H181 shot {tag} {k}. s on {on}.mkv: the plate says "
+                  f"{'HDR is not tone-mapped' if hdr else 'nothing of it'}",
+                  bool(line) and alert == hdr and line.endswith(", not tone-mapped") == hdr, (line, alert))
+    finally:
+        check(f"H181 shot {tag} q: quits", bool(r.quit()), r.b.err[-3:])
+    shots = sorted(p.name for p in run.iterdir() if p.name.startswith("mpv-shot"))
+    check(f"H181 shot {tag}: one file per s in the run folder ({len(shots)})", len(shots) == keys.count("s"), shots)
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1754,7 +1799,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.3")  # vkbd.VirtualPointer
@@ -1848,6 +1893,10 @@ def main():
             h = "h176" if os.environ.get("ROUTES") == "h176" else "h177"
             route_h176_hdr(rig, kb, env, True, "script", h)
             route_h176_hdr(rig, kb, env, False, "minimal", h)
+        # h181's script (0.6.137): s on the HLG clip, > to the bt.709 clip, s, q; the minimal route > first
+        if os.environ.get("ROUTES", "all") in ("all", "h181"):
+            route_h181_shot(rig, kb, env, ["s", "shift+period", "s"], "script")
+            route_h181_shot(rig, kb, env, ["shift+period", "s"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

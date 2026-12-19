@@ -24,6 +24,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-181** (2026-12-19, T-409 done; the tags v0.6.136 and v0.6.137) Install 0.6.137 and run its one
+  owner test: a screenshot of an HDR video now says on the status line that it is not tone-mapped.
+  The rig ran the same blik start (9 of 9) without an mpv config; your ~/.config/blik/mpv/ decides
+  what s does, and your screen shows whether the line can be read.
+  1. Install the package (it replaces 0.6.136):
+     `cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.6.137-1-x86_64.pkg.tar.zst`
+     you should see: pacman upgrading blik 0.6.136-1 to 0.6.137-1.
+  2. Run the script (4 keys in blik, one y/n at the end; needs step 1):
+     `cd ~/playground/claude/image_viewer_organizator && sh h181-hdr-shot.sh`
+     you should see: CHECK ok lines, the last "done; the session reads h181.log".
+  Report back: "done" (the session reads h181.log and tags v0.6.136 and v0.6.137).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

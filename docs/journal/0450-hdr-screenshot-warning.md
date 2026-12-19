@@ -57,3 +57,11 @@ event a test can wait on.
   clippy-features`, `just unsafe-check`.
 - `PARTS=info` of the video suite on testpc: on the HLG clip the plate's alert and `, not tone-mapped`; on the
   SDR clips neither; one file written each time.
+
+## The owner test (H-181)
+`h181-hdr-shot.sh` starts `blik --verbose --config shot.toml hlg.mkv sdr.mkv` in its run folder, the two
+links to the CC0 crewe-train HEVC clip (HLG) and the drachenberg-morning HEVC clip (bt709; the H.264 crewe
+clip is HLG too). Four keys: s, >, s, q, then one y/n on whether the line could be read. Its route is in
+`scripts/route-replay.py` (`route_h181_shot`, ROUTES=h181), replayed on 0.6.137's package: 9 of 9, the
+script's order and > first. What the owner adds to the rig: their own `~/.config/blik/mpv/` deciding what s
+does, and the line on their screen.
