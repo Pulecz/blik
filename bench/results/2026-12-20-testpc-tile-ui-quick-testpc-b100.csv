@@ -1,0 +1,14 @@
+# bench: bench/tile-ui.py (T-369, B-98)
+# rig: headless
+# mode: 1920x1080
+# clip: 1280x720 h264 30 fps 30 s, looping
+# clicks: 3
+# secs: 5.0
+# rule: the faster click p50, neither UI dropping over 1.0 % of a tile's frames
+contender,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,click_ms_p50,ms,4,78.43,yes,3 clicks
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,click_ms_max,ms,4,78.56,yes,
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,click_misses,count,4,0,yes,"of 3, no change within 2 s"
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,cpu_pct,pct,4,5.97,yes,"the window's tree, the pointer circling"
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,drop_pct_max,pct,4,0.0,yes,4 tiles; dropped + late
+blik,blik 0.6.141 (features: turbo avif-out heif libwebp png-squeeze jxl jxl-paused ipc http chrome-icons wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos button-state tiles-bar-hidden tiles-most-99 button-add-reason),blik-4,frame_p95_ms,ms,4,16.0,yes,314 frames

@@ -49,3 +49,11 @@ On a `just bench-build` binary it checks only "laid out once".
 - An icon font loaded on first use made the first draw of a button row use word faces and
   the next pass icons; a click aimed at the first layout hit the neighbour. A row whose faces
   depend on a font that binds next pass should skip that pass rather than lay out twice.
+
+## B-100: the rerun on 0.6.141 (2026-12-20)
+bench_kit ran B-99's command unchanged on the 0.6.141 package (testpc's headless rig, its
+journal 0204). The rule stated before the run, 0 missed clicks in every window, is met: 0 of
+3 in the quick window, 0 of 30 at 4 tiles and at 16. Click p50 79.06 and 79.04 ms (78.9 and
+79.18 on 0.6.140), no dropped frames. CPU read 7.09% and 19.23% against 5.94% and 18.43% on
+0.6.140; one run each, so the spread is unknown (B-98 read 6.09% at 4 tiles), and the fix
+adds no work after the first pass. T-478 is done.
