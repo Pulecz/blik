@@ -24,13 +24,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-188** (2026-12-21, T-476; D-403, D-404) Look at 0.6.142's new video tile controls and say
-  whether they become the default: each tile's own strip along its bottom (playing buttons, a
+- **H-188** (2026-12-21, T-476; D-403, D-404) Look at the new video tile controls (built in
+  0.6.142, installed as 0.6.143) and say whether they become the default: each tile's own strip
+  along its bottom (playing buttons, a
   band with the times, a volume slider over the speaker), amber presses, and a stand-in
   controller's two buttons answering (an instant "rating 4", a 3 s "214 videos" with a ring).
   One window, two tone clips, 8 steps; the checks print at the end, then two questions.
   1. Install the package:
-     `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.142-1-x86_64.pkg.tar.zst`
+     `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.143-1-x86_64.pkg.tar.zst`
   2. Run the test: `cd ~/playground/claude/image_viewer_organizator && sh h184-tile-strip.sh`
      you should see: the 8 steps listed, then blik's window with two tiles; after step 8, CHECK
      lines and the two questions (amber on a press; blik's strip the default or not yet).
