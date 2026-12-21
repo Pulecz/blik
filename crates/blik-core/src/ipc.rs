@@ -316,11 +316,20 @@ pub enum IpcCommand {
     ButtonAdd(Vec<String>),
     /// `blik button_remove ID` (T-367).
     ButtonRemove(String),
-    /// `blik button_state ID off|on` (T-402, D-382): a tile's socket greys its button ID on that tile
-    /// (off: drawn grey, a click sends nothing) or lights it again.
+    /// `blik button_state ID off|on|lit|unlit` (T-402, D-382; T-481, D-404): a tile's socket greys
+    /// its button ID on that tile (off: drawn grey, a click sends nothing) or lights it again; lit /
+    /// unlit, independent of off / on, draws it amber until unlit (a bar button's on the window's
+    /// socket).
     ButtonState {
         id: String,
-        on: bool,
+        state: ButtonSet,
+    },
+    /// `blik button_done ID TEXT [fail]` (T-481, D-404): a controller's answer to a click of its
+    /// button ID, on the socket the click's message went to: ends its ring, shows TEXT on a plate.
+    ButtonDone {
+        id: String,
+        text: String,
+        fail: bool,
     },
     /// `blik-tile-open SOCK [OPTION...] [--] FILE...` (T-169, D-227; options T-178, D-232): a new video
     /// tile in this window, answering on SOCK (`""` = no socket of its own), with its own mpv flags,
@@ -441,6 +450,33 @@ pub const MAX_LABEL: usize = 40;
 pub const MAX_MESSAGE: usize = 200;
 /// An ID, in bytes.
 pub const MAX_ID: usize = 64;
+/// A slow button's wait for its answer (D-404): a bare `slow`, and the most `slow=N` takes, in
+/// seconds.
+pub const SLOW_DEFAULT: u32 = 15;
+pub const SLOW_MOST: u32 = 120;
+/// A `button_done` text, in characters (D-404).
+pub const MAX_DONE: usize = 60;
+
+/// `button_state`'s last word (D-382, D-404): off / on grey a tile button or give it back, lit /
+/// unlit light it, each pair independent of the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonSet {
+    Off,
+    On,
+    Lit,
+    Unlit,
+}
+
+impl ButtonSet {
+    pub fn name(self) -> &'static str {
+        match self {
+            ButtonSet::Off => "off",
+            ButtonSet::On => "on",
+            ButtonSet::Lit => "lit",
+            ButtonSet::Unlit => "unlit",
+        }
+    }
+}
 
 /// A controller's button (T-367, D-361): a click sends `MESSAGE`'s words back as mpv's
 /// `client-message` event, on the window's socket for a bar button, on the tile's own for a tile's.
@@ -455,27 +491,54 @@ pub struct CtlButton {
     /// `keep` (D-377, T-395): a tile button that stays in its row on any width, after blik's own
     /// went to the more list.
     pub keep: bool,
+    /// `slow` / `slow=N` (D-404, T-481): a click rings until `button_done` or this many seconds.
+    pub slow: Option<u32>,
 }
 
 impl CtlButton {
-    /// `ID PLACE ICON LABEL MESSAGE [keep]`: PLACE `bar` / `tile` / `tile-video` / `tile-picture`,
-    /// ICON `U+E3D4`, LABEL 1 .. 40 characters, MESSAGE 1 .. 200 bytes of words; `keep` on a tile
-    /// button only.
+    /// `ID PLACE ICON LABEL MESSAGE [FLAG ...]`: PLACE `bar` / `tile` / `tile-video` /
+    /// `tile-picture`, ICON `U+E3D4`, LABEL 1 .. 40 characters, MESSAGE 1 .. 200 bytes of words; the
+    /// flags in any order, each once (D-404): `keep` on a tile button only, `slow` or `slow=N` (N 1 ..
+    /// 120 seconds).
     pub fn parse(words: &[String]) -> Result<CtlButton, String> {
-        let (words, keep) = match words {
-            [rest @ .., last] if rest.len() == 5 => {
-                if last != "keep" {
-                    return Err(format!("button_add: a sixth word is `keep`, got '{last}'"));
-                }
-                (rest, true)
-            }
-            _ => (words, false),
-        };
-        let [id, place, icon, label, message] = words else {
+        if words.len() < 5 {
             return Err(format!(
-                "button_add: ID PLACE ICON LABEL MESSAGE [keep], got {} words",
+                "button_add: ID PLACE ICON LABEL MESSAGE [keep] [slow|slow=N], got {} words",
                 words.len()
             ));
+        }
+        let (words, flags) = words.split_at(5);
+        let (mut keep, mut slow) = (false, None);
+        for flag in flags {
+            match flag.as_str() {
+                "keep" if keep => return Err("button_add: `keep` twice".into()),
+                "keep" => keep = true,
+                w if w == "slow" || w.starts_with("slow=") => {
+                    if slow.is_some() {
+                        return Err("button_add: `slow` twice".into());
+                    }
+                    slow = Some(match w.strip_prefix("slow=") {
+                        None => SLOW_DEFAULT,
+                        Some(n) => n
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|n| (1..=SLOW_MOST).contains(n))
+                            .ok_or_else(|| {
+                                format!(
+                                    "button_add: slow=N takes 1 .. {SLOW_MOST} seconds, got '{w}'"
+                                )
+                            })?,
+                    });
+                }
+                other => {
+                    return Err(format!(
+                        "button_add: a word after MESSAGE is keep, slow or slow=N, got '{other}'"
+                    ))
+                }
+            }
+        }
+        let [id, place, icon, label, message] = words else {
+            return Err("button_add: ID PLACE ICON LABEL MESSAGE, five words".into());
         };
         if id.is_empty() || id.len() > MAX_ID || id.chars().any(char::is_whitespace) {
             return Err(format!(
@@ -528,6 +591,7 @@ impl CtlButton {
             label: label.clone(),
             message: message_words,
             keep,
+            slow,
         })
     }
 }
@@ -627,17 +691,49 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
                 "button_remove" => IpcCommand::ButtonRemove(word(arg(2)?)?),
                 "button_state" => {
                     let id = word(arg(2)?)?;
-                    let on = match word(arg(3)?)?.as_str() {
-                        "on" => true,
-                        "off" => false,
+                    let state = match word(arg(3)?)?.as_str() {
+                        "on" => ButtonSet::On,
+                        "off" => ButtonSet::Off,
+                        "lit" => ButtonSet::Lit,
+                        "unlit" => ButtonSet::Unlit,
                         other => {
-                            return Err(format!("button_state: '{other}' is not off or on"));
+                            return Err(format!(
+                                "{ERR_PARAM}: button_state: '{other}' is not off, on, lit or unlit"
+                            ));
                         }
                     };
                     if args.len() > 4 {
-                        return Err("button_state: ID off|on, no more words".to_string());
+                        return Err(format!(
+                            "{ERR_PARAM}: button_state: ID off|on|lit|unlit, no more words"
+                        ));
                     }
-                    IpcCommand::ButtonState { id, on }
+                    IpcCommand::ButtonState { id, state }
+                }
+                // T-481 (D-404): the reasons after mpv's word, as `button_add`'s (D-390)
+                "button_done" => {
+                    let id = word(arg(2)?)?;
+                    let text = word(arg(3)?)?;
+                    let fail = match args.get(4).map(word).transpose()?.as_deref() {
+                        None => false,
+                        Some("fail") => true,
+                        Some(other) => {
+                            return Err(format!(
+                                "{ERR_PARAM}: button_done: a word after TEXT is `fail`, got '{other}'"
+                            ));
+                        }
+                    };
+                    if args.len() > 5 {
+                        return Err(format!(
+                            "{ERR_PARAM}: button_done: ID TEXT [fail], no more words"
+                        ));
+                    }
+                    let chars = text.chars().count();
+                    if chars == 0 || chars > MAX_DONE || text.chars().any(char::is_control) {
+                        return Err(format!(
+                            "{ERR_PARAM}: button_done: a text is 1 .. {MAX_DONE} characters on one line"
+                        ));
+                    }
+                    IpcCommand::ButtonDone { id, text, fail }
                 }
                 _ => IpcCommand::Blik(Command::from_str(&cmd)?),
             }
@@ -682,6 +778,34 @@ pub fn event_client_message(args: &[String]) -> String {
 /// The `shutdown` event line, sent to every client before blik exits.
 pub fn event_shutdown() -> String {
     json!({"event": "shutdown"}).to_string()
+}
+
+/// A tile's `blik-shown` event (T-486, D-405), to the `--tile-into` helper that opened it: an item
+/// the tile made current drew its first frame; its place in the tile's list, `video` or `picture`,
+/// when it was asked for and when drawn, unix ms.
+pub fn event_shown(index: usize, kind: &str, asked_ms: u64, shown_ms: u64) -> String {
+    json!({
+        "event": "blik-shown",
+        "index": index,
+        "kind": kind,
+        "asked_unix_ms": asked_ms,
+        "shown_unix_ms": shown_ms,
+    })
+    .to_string()
+}
+
+/// A `blik-shown` event's fields (index, kind, asked, shown); None for any other line or one short
+/// of a field.
+pub fn shown_of(v: &Value) -> Option<(usize, String, u64, u64)> {
+    if v.get("event")?.as_str()? != "blik-shown" {
+        return None;
+    }
+    Some((
+        usize::try_from(v.get("index")?.as_u64()?).ok()?,
+        v.get("kind")?.as_str()?.to_string(),
+        v.get("asked_unix_ms")?.as_u64()?,
+        v.get("shown_unix_ms")?.as_u64()?,
+    ))
 }
 
 /// mpv's key names onto blik's chords: `Tab`, `ENTER`, `BS`, `PGUP`, `Ctrl+x`, `1`; a single uppercase
@@ -1321,6 +1445,7 @@ mod tests {
                 label: "New tile with this actor".into(),
                 message: vec!["a media library organizer".into(), "new-tile".into()],
                 keep: false,
+                slow: None,
             })
         );
         // D-377: `keep` as a sixth word, on a tile button only
@@ -1343,14 +1468,14 @@ mod tests {
             cmd(r#"{"command":["blik","button_state","a media library organizer-up","off"]}"#),
             Ok(IpcCommand::ButtonState {
                 id: "a media library organizer-up".into(),
-                on: false
+                state: ButtonSet::Off
             })
         );
         assert_eq!(
             cmd(r#"{"command":["blik","button_state","a media library organizer-up","on"]}"#),
             Ok(IpcCommand::ButtonState {
                 id: "a media library organizer-up".into(),
-                on: true
+                state: ButtonSet::On
             })
         );
         for bad in [
@@ -1360,6 +1485,127 @@ mod tests {
         ] {
             assert!(cmd(bad).is_err(), "{bad}");
         }
+        // T-481 (D-404): lit / unlit beside off / on, each refusal with its reason after mpv's word
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_state","a media library organizer-up","lit"]}"#),
+            Ok(IpcCommand::ButtonState {
+                id: "a media library organizer-up".into(),
+                state: ButtonSet::Lit
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_state","a media library organizer-up","unlit"]}"#),
+            Ok(IpcCommand::ButtonState {
+                id: "a media library organizer-up".into(),
+                state: ButtonSet::Unlit
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_state","a media library organizer-up","grey"]}"#),
+            Err("invalid parameter: button_state: 'grey' is not off, on, lit or unlit".into())
+        );
+    }
+
+    #[test]
+    fn button_add_takes_its_flags_in_any_order_each_once() {
+        let words = |s: &[&str]| s.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        let base = ["a media library organizer-n", "tile", "U+E3D4", "New tile", "a media library organizer new-tile"];
+        let with = |flags: &[&str]| {
+            let mut w = words(&base);
+            w.extend(words(flags));
+            CtlButton::parse(&w)
+        };
+        let got = |flags: &[&str]| with(flags).map(|b| (b.keep, b.slow));
+        assert_eq!(got(&[]), Ok((false, None)));
+        assert_eq!(got(&["slow"]), Ok((false, Some(SLOW_DEFAULT))));
+        assert_eq!(got(&["slow=3"]), Ok((false, Some(3))));
+        assert_eq!(got(&["slow=120", "keep"]), Ok((true, Some(120))));
+        assert_eq!(got(&["keep", "slow"]), Ok((true, Some(15))));
+        assert_eq!(
+            got(&["keep", "keep"]),
+            Err("button_add: `keep` twice".into())
+        );
+        assert_eq!(
+            got(&["slow", "slow=4"]),
+            Err("button_add: `slow` twice".into())
+        );
+        for n in ["slow=0", "slow=121", "slow=x", "slow=", "slow=-1"] {
+            assert_eq!(
+                got(&[n]),
+                Err(format!(
+                    "button_add: slow=N takes 1 .. 120 seconds, got '{n}'"
+                )),
+            );
+        }
+        assert_eq!(
+            got(&["stay"]),
+            Err("button_add: a word after MESSAGE is keep, slow or slow=N, got 'stay'".into())
+        );
+        // a bar button rings too; it keeps every button without `keep`
+        let bar = ["b", "bar", "U+E316", "x", "a media library organizer x", "slow=5"];
+        assert_eq!(CtlButton::parse(&words(&bar)).map(|b| b.slow), Ok(Some(5)));
+        assert!(CtlButton::parse(&words(&["b", "bar", "U+E316", "x"])).is_err());
+    }
+
+    #[test]
+    fn a_shown_event_carries_its_fields_and_reads_back() {
+        let line = event_shown(2, "video", 1_000, 1_042);
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["event"], "blik-shown");
+        assert_eq!(shown_of(&v), Some((2, "video".to_string(), 1_000, 1_042)));
+        // other events and a short one are not it
+        let other: Value = serde_json::from_str(&event_shutdown()).unwrap();
+        assert_eq!(shown_of(&other), None);
+        let short = json!({"event": "blik-shown", "index": 1, "kind": "video"});
+        assert_eq!(shown_of(&short), None);
+    }
+
+    #[test]
+    fn button_done_takes_an_id_a_text_and_fail_last() {
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a media library organizer-up","rating 4"]}"#),
+            Ok(IpcCommand::ButtonDone {
+                id: "a media library organizer-up".into(),
+                text: "rating 4".into(),
+                fail: false
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a media library organizer-n","no actor","fail"]}"#),
+            Ok(IpcCommand::ButtonDone {
+                id: "a media library organizer-n".into(),
+                text: "no actor".into(),
+                fail: true
+            })
+        );
+        let sixty = "x".repeat(60);
+        let line = format!(r#"{{"command":["blik","button_done","a","{sixty}"]}}"#);
+        assert!(cmd(&line).is_ok());
+        let long = format!(r#"{{"command":["blik","button_done","a","{sixty}y"]}}"#);
+        let cut = "invalid parameter: button_done: a text is 1 .. 60 characters on one line";
+        assert_eq!(cmd(&long), Err(cut.into()));
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a",""]}"#),
+            Err(cut.into())
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a","two\nlines"]}"#),
+            Err(cut.into())
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a","t","warn"]}"#),
+            Err("invalid parameter: button_done: a word after TEXT is `fail`, got 'warn'".into())
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","button_done","a","t","fail","x"]}"#),
+            Err("invalid parameter: button_done: ID TEXT [fail], no more words".into())
+        );
+        assert!(cmd(r#"{"command":["blik","button_done","a"]}"#).is_err());
+    }
+
+    #[test]
+    fn button_places_name_their_kind() {
+        let words = |s: &[&str]| s.iter().map(|w| w.to_string()).collect::<Vec<_>>();
         // D-373: the two kinds of tile, each drawn only on its kind
         for (word, place, video, picture) in [
             ("tile-video", ButtonPlace::TileVideo, true, false),

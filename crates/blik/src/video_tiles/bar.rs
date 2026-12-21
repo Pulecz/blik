@@ -293,18 +293,31 @@ impl App {
                 more_rect = Some(resp.rect);
                 placed.push(("more".to_string(), resp.rect));
             }
+            // T-481 (D-404): lit in the bar's own lit look, as its layouts' buttons
+            let now = std::time::Instant::now();
+            let answers = &self.ctl_answers;
+            let room = ui.clip_rect();
+            let above = rect.center().y > room.center().y;
+            let painter = ui.painter().clone();
             for b in ctls[..ctl_n].iter().rev() {
+                let lit = answers.lit.contains(&b.id);
                 let resp = end
                     .add(
                         egui::Button::new(b.face(icons, style::LARGE))
+                            .selected(lit)
                             .min_size(egui::vec2(BUTTON, BUTTON)),
                     )
                     .on_hover_text(b.label.as_str());
                 let label = b.label.clone();
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, lit, &label)
+                });
                 if resp.clicked() {
                     ctl_picked = Some(b.clone());
                 }
+                // its ring while it waits, its answer's plate toward the tiles
+                let (ring, plate) = (answers.ring(&b.id, now), answers.plate(&b.id, now));
+                crate::video_tiles::draw_answer(&painter, resp.rect, ring, plate, room, above);
                 placed.push((format!("ctl:{}", b.id), resp.rect));
             }
         }

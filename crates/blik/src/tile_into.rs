@@ -146,6 +146,12 @@ pub fn run(
             }
         } else if v.get("event").and_then(Value::as_str) == Some("shutdown") {
             break;
+        } else if let Some((index, kind, asked, shown)) = blik_core::ipc::shown_of(&v) {
+            // T-486 (D-405): its tile's item drew its first frame; the window has no stdout here
+            if verbose {
+                let (asked, shown) = (u128::from(asked), u128::from(shown));
+                println!("{}", crate::shown_line(index, &kind, asked, shown));
+            }
         }
     }
     if !opened {

@@ -803,11 +803,16 @@ impl App {
             #[cfg(feature = "video")]
             IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
             #[cfg(feature = "video")]
-            IpcCommand::ButtonState { id, on } => self.button_state(target, &id, on, ctx),
+            IpcCommand::ButtonState { id, state } => self.button_state(target, &id, state, ctx),
+            #[cfg(feature = "video")]
+            IpcCommand::ButtonDone { id, text, fail } => {
+                self.button_done(target, &id, &text, fail, ctx)
+            }
             #[cfg(not(feature = "video"))]
             IpcCommand::ButtonAdd(_)
             | IpcCommand::ButtonRemove(_)
-            | IpcCommand::ButtonState { .. } => {
+            | IpcCommand::ButtonState { .. }
+            | IpcCommand::ButtonDone { .. } => {
                 Err("button_add: videos not compiled in (cargo feature `video`)".to_string())
             }
             IpcCommand::Set(SetProp::ClipScreen(k)) => {
@@ -1289,6 +1294,11 @@ impl App {
         // except what blik answers for the tile (`tile_run`): `focused`, observing, key bindings,
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
         let own = matches!(parsed, Ok(IpcCommand::Get(p)) if p.is_window_own());
+        // T-481 (D-404): a refusal that carries blik's reason after mpv's word is blik's own
+        // answer; a core would say only its bare word
+        if matches!(parsed, Err(e) if e.starts_with(&format!("{}: ", proto::ERR_PARAM))) {
+            return None;
+        }
         if let Target::Tile(n) = target {
             if own {
                 return None;
@@ -1300,6 +1310,7 @@ impl App {
                 | IpcCommand::ButtonAdd(_)
                 | IpcCommand::ButtonRemove(_)
                 | IpcCommand::ButtonState { .. }
+                | IpcCommand::ButtonDone { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1348,6 +1359,7 @@ impl App {
                 | IpcCommand::ButtonAdd(_)
                 | IpcCommand::ButtonRemove(_)
                 | IpcCommand::ButtonState { .. }
+                | IpcCommand::ButtonDone { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

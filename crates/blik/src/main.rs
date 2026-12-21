@@ -824,6 +824,8 @@ struct App {
     ev_shown: Option<(ItemId, Instant, bool, bool)>,
     /// T-418: the item the `--verbose` `shown` line waits for (the window's own list only).
     shown_ask: Option<ShownAsk>,
+    /// T-486 (D-405): a view tile's `shown` lines for the window to send to its helper.
+    shown_queue: Vec<Shown>,
     /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
     quit_at: Option<Instant>,
     /// T-399: the process's first `shown` line was written (it counts from main()).
@@ -995,6 +997,10 @@ struct App {
     /// A view tile's view: the IDs its socket greyed (T-402, D-382), its own buttons or the window's.
     #[cfg(feature = "video")]
     ctl_off: std::collections::BTreeSet<String>,
+    /// The controller's answers (T-481, D-404): the bar's in a tiles window, a view tile's view's
+    /// own.
+    #[cfg(feature = "video")]
+    ctl_answers: video_tiles::Answers,
     /// A view tile's view: the window's tile button IDs, set before each socket pass (T-402).
     #[cfg(all(feature = "video", feature = "ipc"))]
     ctl_outer: Vec<String>,
@@ -1698,6 +1704,7 @@ impl App {
             first_frame_done: false,
             ev_shown: None,
             shown_ask: None,
+            shown_queue: Vec::new(),
             quit_at: None,
             ev_first_shown: false,
             max_tex,
@@ -1773,6 +1780,8 @@ impl App {
             ctl_buttons: Vec::new(),
             #[cfg(feature = "video")]
             ctl_off: Default::default(),
+            #[cfg(feature = "video")]
+            ctl_answers: video_tiles::Answers::default(),
             #[cfg(all(feature = "video", feature = "ipc"))]
             ctl_outer: Vec::new(),
             first_run: false,
@@ -2949,8 +2958,9 @@ impl App {
     /// T-418: a new current item starts its `shown` line's wait at this frame's start. Called before
     /// the video's load and before the picture's upload, so a move by a socket command (taken before
     /// the frame) and one by a key (taken in it) both count from the frame they landed in.
+    /// T-486 (D-405): a view tile notes its items whatever `--verbose`, its lines going to its helper.
     fn note_ask(&mut self) {
-        if !self.verbose || self.host != Host::Window {
+        if !self.verbose && self.host == Host::Window {
             return;
         }
         let Some(it) = self.playlist.current() else {
@@ -2981,7 +2991,22 @@ impl App {
         };
         a.done = true;
         let kind = if animated { "animated" } else { "picture" };
-        println!("{}", shown_line(a.index, kind, a.asked_ms, unix_ms_now()));
+        let (index, asked_ms) = (a.index, a.asked_ms);
+        self.shown_out(index, kind, asked_ms, unix_ms_now());
+    }
+
+    /// T-418: the window's `shown` line on its stdout; T-486: a view tile's queued for its helper.
+    fn shown_out(&mut self, index: usize, kind: &'static str, asked_ms: u128, shown_ms: u128) {
+        if self.host == Host::Window {
+            println!("{}", shown_line(index, kind, asked_ms, shown_ms));
+        } else {
+            self.shown_queue.push(Shown {
+                index,
+                kind,
+                asked_ms,
+                shown_ms,
+            });
+        }
     }
 
     /// T-418: the viewer core drew the asked video's first frame (a load counted after the ask's).
@@ -2994,7 +3019,8 @@ impl App {
         if let (Some(before), Some((loads, ms))) = (a.loads, first) {
             if loads > before {
                 a.done = true;
-                println!("{}", shown_line(a.index, "video", a.asked_ms, ms));
+                let (index, asked_ms) = (a.index, a.asked_ms);
+                self.shown_out(index, "video", asked_ms, ms);
             }
         }
     }
@@ -7144,6 +7170,7 @@ impl App {
             self.video_frame(&ctx, frame);
             self.note_shown_video();
             self.tiles_frame(&ctx, frame);
+            self.tiles_shown();
         }
         #[cfg(not(feature = "video"))]
         let _ = frame;
@@ -10737,6 +10764,15 @@ fn features_line() -> String {
             "button-add-reason",
             cfg!(all(feature = "video", feature = "ipc")),
         ),
+        // T-481 (D-404): `button_add`'s `slow` / `slow=N`, `button_done ID TEXT [fail]`,
+        // `button_state ID lit | unlit`; the ring and the answer's plate
+        (
+            "button-answer",
+            cfg!(all(feature = "video", feature = "ipc")),
+        ),
+        // T-486 (D-405): a helper's tile sends `blik-shown` at each item's first frame, the helper
+        // prints `blik: shown ...` under `--verbose`; a window's own tile `blik: tile N shown ...`
+        ("tile-shown", cfg!(all(feature = "video", feature = "ipc"))),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -11828,9 +11864,27 @@ struct ShownAsk {
 /// ms; that frame is presented one refresh later, as with `first-paint`.
 fn shown_line(index: usize, kind: &str, asked_ms: u128, shown_ms: u128) -> String {
     format!(
-        "blik: shown index={index} kind={kind} asked_unix_ms={asked_ms} shown_unix_ms={shown_ms} ms={}",
+        "blik: shown {}",
+        shown_fields(index, kind, asked_ms, shown_ms)
+    )
+}
+
+/// The `shown` line's fields, the window's line and a tile's (T-486, `blik: tile N shown ...`).
+fn shown_fields(index: usize, kind: &str, asked_ms: u128, shown_ms: u128) -> String {
+    format!(
+        "index={index} kind={kind} asked_unix_ms={asked_ms} shown_unix_ms={shown_ms} ms={}",
         shown_ms.saturating_sub(asked_ms)
     )
+}
+
+/// T-486 (D-405): a view tile's `shown` line, queued by its view for the window to send to the
+/// tile's helper (a view has no stdout of its own to print it on).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Shown {
+    index: usize,
+    kind: &'static str,
+    asked_ms: u128,
+    shown_ms: u128,
 }
 
 /// Milliseconds since the Unix epoch, for the `--verbose` lines a bench lines up across processes.

@@ -708,6 +708,9 @@ struct Mirror {
     /// T-399: when the core's last `START_FILE` came, for the event log's `video` line (the ms to
     /// that file's first drawn frame); taken by that line.
     started: Mutex<Option<Instant>>,
+    /// T-486 (D-405): the core's last `START_FILE` in unix ms (0: none since the last first frame),
+    /// a tile's `shown` line's `asked` for its list's next items.
+    started_unix: AtomicU64,
 }
 
 /// How many of the core's starts `Mirror::starts` keeps (T-353).
@@ -773,6 +776,7 @@ impl Mirror {
             nudged: std::sync::Condvar::new(),
             starts: Mutex::new(Vec::new()),
             started: Mutex::new(None),
+            started_unix: AtomicU64::new(0),
         }
     }
 
@@ -1329,6 +1333,8 @@ pub struct Video {
     event_kind: &'static str,
     /// T-418: the last file's first drawn frame: this core's `loads()` then and the unix ms.
     first_frame: Option<(u64, u128)>,
+    /// T-486: the unix ms of the `START_FILE` before that frame, when the core said one.
+    first_asked: Option<u128>,
     /// T-217: draw the current frame again at the next `frame`, new or not.
     redraw: bool,
     /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
@@ -1801,6 +1807,9 @@ impl Video {
                         ffi::EVENT_START_FILE => {
                             playing.store(false, Ordering::Release);
                             heard.eof.store(false, Ordering::Release);
+                            // T-486: when, before the path's read below calls into the core
+                            let now = crate::unix_ms_now();
+                            heard.started_unix.store(now as u64, Ordering::Release);
                             // T-353: which file started; this thread may call into the core
                             heard.note_start(get(h.0, "path"));
                             if let Ok(mut at) = heard.started.lock() {
@@ -2083,6 +2092,7 @@ impl Video {
                 Role::Tile | Role::BareTile => "tile",
             },
             first_frame: None,
+            first_asked: None,
             redraw: false,
             had_frame: false,
             passes: 0,
@@ -2237,6 +2247,12 @@ impl Video {
     /// read when the file was asked for means the frame is that file's or a later one's.
     pub fn first_frame(&self) -> Option<(u64, u128)> {
         self.first_frame
+    }
+
+    /// T-486 (D-405): the unix ms of the core's `START_FILE` before `first_frame`'s frame, None when
+    /// the core said none since the frame before (a seek's frame, a reload blik made).
+    pub fn first_frame_asked(&self) -> Option<u128> {
+        self.first_asked
     }
 
     /// `container-fps` (from the `i` overlay's values, T-211); None while unknown.
@@ -3171,6 +3187,8 @@ impl Video {
         let since = self.mirror.started.lock().ok().and_then(|mut at| at.take());
         // T-418: the viewer's `shown` line for a video (main.rs `note_ask`) reads it
         self.first_frame = Some((self.loads(), crate::unix_ms_now()));
+        let asked = self.mirror.started_unix.swap(0, Ordering::AcqRel);
+        self.first_asked = (asked > 0).then_some(u128::from(asked));
         if !blik_core::events::on() {
             return;
         }

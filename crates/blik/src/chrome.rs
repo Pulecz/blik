@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 33] = [
+const GLYPHS: [(&str, &str); 34] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -58,6 +58,8 @@ const GLYPHS: [(&str, &str); 33] = [
     ("pause", egui_phosphor::regular::PAUSE),
     ("list-numbers", egui_phosphor::regular::LIST_NUMBERS),
     ("speaker-high", egui_phosphor::regular::SPEAKER_HIGH),
+    // a video tile strip's muted sound (T-480)
+    ("speaker-x", egui_phosphor::regular::SPEAKER_X),
     (
         "arrows-out-simple",
         egui_phosphor::regular::ARROWS_OUT_SIMPLE,

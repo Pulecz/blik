@@ -5691,6 +5691,14 @@ def mute_part(rig, kb, ptr):
                     rects = tile_rects(b_)[2]
                 else:
                     rects = [(0.0, 0.0, float(ww), float(wh))]
+                if shape == "tiles" and prof == profiles[0]:
+                    # T-486 (D-405): a tile the window opened (`--tiles FILES`, no helper) says its first frame on
+                    # the window's stdout under --verbose (a playing tile drew it already)
+                    said = re.compile(r"blik: tile (\d+) shown index=0 kind=video asked_unix_ms=\d+ "
+                                      r"shown_unix_ms=\d+ ms=\d+$")
+                    tiles_said = wait_for(lambda: {m.group(1) for m in map(said.match, b_.out) if m} == {"1", "2"}, 2)
+                    check("mute: each tile the window opened prints its `blik: tile N shown` line (T-486)",
+                          tiles_said, [x for x in b_.out if " shown " in x][:4])
 
                 def mute_now(want, focus=None):
                     # the focused tile first (its focus line), then its mute (the window socket answers the
@@ -7094,7 +7102,11 @@ def tilectl_part(rig, kb, ptr):
     parameter": an icon outside Phosphor's range, a place not bar or tile, a bar button from a tile's socket, a
     thirteenth bar button (12 per place since D-373), an unknown ID to remove. `blik-tiles-order` reads the tiles' socket paths in place order, a set with them
     reversed swaps the tiles (observed as a property-change), a wrong path is refused, and after alt+o and one
-    click the order reads as at first again."""
+    click the order reads as at first again. T-481 (D-404): a `slow=2` button rings at its click, a second click
+    meanwhile sends nothing, the wait ends in "no answer", a late `button_done` replaces it, one in time ends the
+    ring; an instant button's answer and a `fail` one show; `lit` lights a tile button (held through a file
+    change, grey while off) and a bar button; each
+    refusal carries its reason."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilectl"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7259,13 +7271,90 @@ def tilectl_part(rig, kb, ptr):
         unknown = err(own[0], "blik", "button_state", "nobody", "off")
         window_sock = err(wipc, "blik", "button_state", "all", "off")
         view_outer = err(own[1], "blik", "button_state", "all", "off")
+        # T-481 (D-404): the refusals carry their reason after mpv's word, as button_add's (D-390)
         check("tilectl: button_state on sends again; an unknown ID and the window's socket are refused, a view tile's "
               "socket greys the window's tile button (T-402)",
-              state_on == "success" and lit and unknown == "invalid parameter"
-              and window_sock == "invalid parameter" and view_outer == "success",
+              state_on == "success" and lit and str(unknown).startswith("invalid parameter: button_state: ")
+              and str(window_sock).startswith("invalid parameter: button_state: ") and view_outer == "success",
               (state_on, lit, unknown, window_sock, view_outer))
         err(own[1], "blik", "button_state", "all", "on")
         check("tilectl: --version names button-state", "button-state" in version, version.strip()[-120:])
+        # T-481 (D-404): a slow button rings until its answer or its wait (2 s here: the second click lands
+        # about 0.8 s after the first), a click meanwhile sends
+        # nothing, the wait ends in "no answer", a late answer replaces it; an instant one's answer, `fail`
+        n0 = len(w.out)
+        added = err(own[0], "blik", "button_add", "s1", "tile", "U+E3D4", "Slow one", "a media library organizer slow-one", "slow=2")
+        before = messages(own[0]).count(["a media library organizer", "slow-one"])
+        rang = press_row("ctl:s1", 0) and wait_for(
+            lambda: any(re.match(r"blik: tile \d+ ring s1 start$", x) for x in w.out[n0:]), 2)
+        sent_one = wait_for(lambda: messages(own[0]).count(["a media library organizer", "slow-one"]) == before + 1, 2)
+        again = press_row("ctl:s1", 0) and wait_for(
+            lambda: any(re.match(r"blik: tile \d+ ring s1 still waits$", x) for x in w.out[n0:]), 2)
+        timed_out = wait_for(lambda: any(re.match(r"blik: tile \d+ ring s1 timeout$", x) for x in w.out[n0:]), 3)
+        no_answer = any(re.match(r"blik: tile \d+ plate s1 no answer fail$", x) for x in w.out[n0:])
+        late = err(own[0], "blik", "button_done", "s1", "found after all")
+        late_plate = wait_for(lambda: any(re.match(r"blik: tile \d+ plate s1 found after all$", x)
+                                          for x in w.out[n0:]), 2)
+        check("tilectl: a slow button rings, a click meanwhile sends nothing, its wait ends in \"no answer\" and a late "
+              "button_done replaces it (T-481)", added == "success" and rang and sent_one and again and timed_out
+              and no_answer and late == "success" and late_plate
+              and messages(own[0]).count(["a media library organizer", "slow-one"]) == before + 1,
+              (added, rang, sent_one, again, timed_out, no_answer, late, [x for x in w.out[n0:] if " s1" in x][-6:]))
+        n0 = len(w.out)
+        rang = press_row("ctl:s1", 0) and wait_for(
+            lambda: any(re.match(r"blik: tile \d+ ring s1 start$", x) for x in w.out[n0:]), 2)
+        done = err(own[0], "blik", "button_done", "s1", "214 videos")
+        ended = wait_for(lambda: any(re.match(r"blik: tile \d+ ring s1 done$", x) for x in w.out[n0:]), 2)
+        instant = (err(own[0], "blik", "button_done", "t1", "rating 4"),
+                   err(own[0], "blik", "button_done", "t1", "no rating", "fail"))
+        plates = wait_for(lambda: all(any(re.match(rf"blik: tile \d+ plate {p}$", x) for x in w.out[n0:])
+                                      for p in ("s1 214 videos", "t1 rating 4", "t1 no rating fail")), 2)
+        check("tilectl: button_done ends a running ring with its plate; an instant button's answer shows, `fail` too",
+              rang and done == "success" and ended and instant == ("success", "success") and plates,
+              (rang, done, ended, instant, [x for x in w.out[n0:] if " plate " in x or " ring " in x][-6:]))
+        # lit: the row says it drawn lit; the bar's on the window's socket; the bar's answer too
+        n0 = len(w.out)
+        lit_on = err(own[0], "blik", "button_state", "t1", "lit")
+        lit_row = press_row("ctl:t1", 0) and wait_for(
+            lambda: any(re.match(r"blik: tile \d+ lit (\S+,)?ctl:t1(,\S+)?$", x) for x in w.out[n0:]), 2)
+        # lit holds through a file change (the clip loaded again) and draws grey while off, lit again when on
+        lit_pat = re.compile(r"blik: tile \d+ lit (\S+,)?ctl:t1(,\S+)?$")
+        reloaded = err(own[0], "loadfile", str(clip), "replace") == "success" and wait_for(
+            lambda: (own[0].get("time-pos") or 9.0) < 1.0, 3)
+        n1 = len(w.out)
+        grey = err(own[0], "blik", "button_state", "t1", "off")
+        grey_drawn = wait_for(lambda: any(x.startswith("blik: tile ") and " off ctl:t1" in x for x in w.out[n1:]), 2)
+        grey_unlit = not any(lit_pat.match(x) for x in w.out[n1:])
+        n2 = len(w.out)
+        back_on = err(own[0], "blik", "button_state", "t1", "on")
+        lit_again = wait_for(lambda: any(lit_pat.match(x) for x in w.out[n2:]), 2)
+        check("tilectl: lit holds through a file change, draws grey while off and lit again when on (T-481)",
+              reloaded and grey == "success" and grey_drawn and grey_unlit and back_on == "success" and lit_again,
+              (reloaded, grey, grey_drawn, grey_unlit, back_on, lit_again, [x for x in w.out[n1:] if " lit " in x
+                                                                            or " off " in x][-4:]))
+        bar_lit = err(wipc, "blik", "button_state", "b1", "lit")
+        bar_done = err(wipc, "blik", "button_done", "b1", "set saved")
+        bar_said = wait_for(lambda: "blik: tiles bar lit ctl:b1" in w.out[n0:]
+                            and "blik: tiles bar plate b1 set saved" in w.out[n0:], 2)
+        unlit = (err(own[0], "blik", "button_state", "t1", "unlit"), err(wipc, "blik", "button_state", "b1", "unlit"))
+        check("tilectl: button_state lit lights a tile button (the row says it) and a bar button on the window's "
+              "socket; a bar button's answer shows on the bar (T-481)",
+              lit_on == "success" and lit_row and bar_lit == "success" and bar_done == "success" and bar_said
+              and unlit == ("success", "success"),
+              (lit_on, lit_row, bar_lit, bar_done, unlit, [x for x in w.out[n0:] if " lit " in x][-4:]))
+        answer_refused = {
+            "done for no button": err(own[0], "blik", "button_done", "nobody", "x"),
+            "a text of 61": err(own[0], "blik", "button_done", "t1", "x" * 61),
+            "a word not fail": err(own[0], "blik", "button_done", "t1", "x", "warn"),
+            "slow=0": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "a media library organizer s2", "slow=0"),
+            "keep twice": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "a media library organizer s2", "keep", "keep"),
+            "a state not a word": err(own[0], "blik", "button_state", "t1", "grey"),
+        }
+        check("tilectl: the answers' refusals say their reason after \"invalid parameter\" (T-481, D-404); --version "
+              "names button-answer and tile-shown (T-486)",
+              all(str(v).startswith("invalid parameter: button_") for v in answer_refused.values())
+              and "button-answer" in version and "tile-shown" in version, (answer_refused, version.strip()[-120:]))
+        err(own[0], "blik", "button_remove", "s1")
         # the refusals
         refused = {
             "icon U+0041": err(wipc, "blik", "button_add", "x", "bar", "U+0041", "X", "x"),
@@ -7612,9 +7701,11 @@ def tilebuttons_part(rig, kb, ptr):
 def t369_part(rig, kb, ptr):
     """T-369 (D-394, DESIGN 40.10): a tile's own controls, both UIs. `tile_ui = "blik"`: the tile's core is bare (osc
     off though the folder's mpv.conf says `osc=yes`, no uosc though the window's profile appends it), and the
-    pointer over the tile shows blik's strip along its bottom: a press at 3/4 of the line seeks there, a press at
-    3/10 of the volume sets 30, a wheel notch up makes it 35; the row sits 8 px from the tile's edge (no uosc
-    column); the strip hides with the row once the pointer leaves it. `tile_ui = "uosc"` with uosc in the
+    pointer over the tile shows blik's strip along its bottom (T-479: previous, back, pause, forward, next, the
+    band, the sound): a press at 3/4 of the band seeks there; the pointer on the sound raises its slider (T-480),
+    a press at 3/10 of its track sets 30, a wheel notch up makes it 35; a click on the sound mutes; the row sits
+    8 px from the tile's edge (no uosc column) without the strip's buttons; the strip hides with the row once the
+    pointer leaves it; a 440 px window's tile sends back and forward to the more list. `tile_ui = "uosc"` with uosc in the
     profile: the core's script-opts carry uosc's controls line, blik's words in it; `script-message blik-tile
     next` sent inside the core (a relay script in the profile, as a uosc button sends it; a tile's socket answers
     `script-message` itself) moves the tile's list as the row's next does, an unknown word is said on stderr, and
@@ -7646,7 +7737,7 @@ def t369_part(rig, kb, ptr):
         mpv = folder / f"mpv-{name}"
         mpv.mkdir()
         (mpv / "mpv.conf").write_text(mpv_conf)
-        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\n'))
+        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\ntile_sound = "all"\n'))
         win, sock = folder / f"{name}-w.sock", folder / f"{name}-t.sock"
         env = rig.env_for(f"blik-video-t369-{name}", fresh=True)
         w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=t369",
@@ -7678,16 +7769,32 @@ def t369_part(rig, kb, ptr):
         ptr.click("left")
         last_click[0] = time.monotonic()
 
-    strip_pat = re.compile(r"blik: tile (\d+) timeline at ([\d.,]+); volume at ([\d.,]+)$")
+    strip_pat = re.compile(r"blik: tile (\d+) strip (.*)$")
+    slider_pat = re.compile(r"blik: tile \d+ slider at ([\d.,]+)$")
 
     def strip(w):
-        """The last strip line: (line rect, volume rect) in pixels, or None after a hide."""
+        """The last strip line: {name: (x, y, w, h)} in pixels (its buttons, `band`, `sound`), or None after a
+        hide."""
         for x in reversed(w.out):
-            if x == "blik: tile timeline hidden":
+            if x == "blik: tile strip hidden":
                 return None
             m = strip_pat.match(x)
             if m:
-                return tuple(tuple(int(float(v)) for v in m.group(k).split(",")) for k in (2, 3))
+                got = {}
+                for part in m.group(2).split("; "):
+                    name, _, at = part.partition(" at ")
+                    got[name] = tuple(int(float(v)) for v in at.split(","))
+                return got
+        return None
+
+    def slider(w):
+        """The raised slider's column (x, y, w, h), or None while it is down."""
+        for x in reversed(w.out):
+            if x == "blik: tile slider hidden":
+                return None
+            m = slider_pat.match(x)
+            if m:
+                return tuple(int(float(v)) for v in m.group(1).split(","))
         return None
 
     # the blik side: a bare core, blik's strip
@@ -7706,41 +7813,77 @@ def t369_part(rig, kb, ptr):
         r = tile_rects(w)[2][0]
         move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
         wait_for(lambda: strip(w) is not None, 3)
-        got = strip(w)
-        line, vol = got if got else ((0, 0, 0, 0), (0, 0, 0, 0))
-        bottom = r[1] + r[3]
-        check("t369: the pointer over the tile shows the strip along its bottom, the volume at its right",
-              got is not None and abs(line[1] + line[3] - bottom) <= 1 and abs(vol[1] + vol[3] - bottom) <= 1
-              and line[0] <= r[0] + 1 and vol[0] > line[0] + line[2] and vol[0] + vol[2] <= r[0] + r[2],
-              (got, r))
-        # a press at 3/4 of the line: the core goes there (a keyframe away at most, the clip's 2 s GOP)
+        got = strip(w) or {}
+        bottom, right = r[1] + r[3], r[0] + r[2]
+        none = (0, 0, 0, 0)
+        band, sound, nxt = got.get("band", none), got.get("sound", none), got.get("next", none)
+        check("t369: the pointer over the tile shows the strip along its bottom: previous, back, pause, forward, next, "
+              "the band, the sound at its right end (T-479)",
+              list(got) == ["prev", "back", "pause", "forward", "next", "band", "sound"]
+              and all(abs(v[1] + v[3] - bottom) <= 1 for v in got.values())
+              and abs(got["prev"][0] - r[0]) <= 1 and abs(sound[0] + sound[2] - right) <= 1
+              and abs(band[0] - (nxt[0] + nxt[2])) <= 1 and abs(band[0] + band[2] - sound[0]) <= 1, (got, r))
+        # a press at 3/4 of the band: the core goes there (a keyframe away at most, the clip's 2 s GOP)
         dur = own.get("duration") or 0.0
         n0 = len(w.out)
-        move(w, line[0] + line[2] * 0.75, line[1] + line[3] * 0.5)
+        move(w, band[0] + band[2] * 0.75, band[1] + band[3] * 0.5)
         click(w)
         sought = wait_for(lambda: any(re.match(r"blik: tile \d+ seek ", x) for x in w.out[n0:]), 2)
         there = wait_for(lambda: abs((own.get("time-pos") or 0.0) - dur * 0.75) < 2.5, 3)
-        check("t369: a press at 3/4 of the line seeks the tile to 3/4 of its clip", dur > 0 and sought and there,
+        check("t369: a press at 3/4 of the band seeks the tile to 3/4 of its clip", dur > 0 and sought and there,
               (dur, own.get("time-pos"), w.out[n0:][-3:]))
-        # a press at 3/10 of the volume sets 30; a wheel notch up there makes it 35
-        move(w, vol[0] + vol[2] * 0.3, vol[1] + vol[3] * 0.5)
+        # T-480: the pointer on the sound raises the slider over it, under the row's place; a press at 3/10 of its
+        # track (20 px under the column's top to 8 px over its bottom, timeline.rs) sets 30, a wheel notch up 35
+        move(w, sound[0] + sound[2] * 0.5, sound[1] + sound[3] * 0.5)
+        up = wait_for(lambda: slider(w) is not None, 2)
+        col = slider(w) or none
+        top, low = col[1] + 20, col[1] + col[3] - 8
+        move(w, col[0] + col[2] * 0.5, low - (low - top) * 0.3)
         click(w)
         thirty = wait_for(lambda: abs((own.get("volume") or -1) - 30) <= 1, 2)
         v30 = own.get("volume")
         ptr.scroll(-1)
         five_more = wait_for(lambda: v30 is not None and abs((own.get("volume") or -1) - (v30 + 5)) <= 0.5, 2)
-        check("t369: a press at 3/10 of the volume sets 30, a wheel notch up adds 5", thirty and five_more,
-              (v30, own.get("volume")))
-        # the row: 8 px from the tile's right edge, no uosc column to keep clear (64 px on a uosc tile)
+        check("t369: the pointer on the sound raises its slider over it, under the row; a press at 3/10 of its track "
+              "sets 30, a wheel notch up adds 5 (T-480)",
+              up and abs(col[1] + col[3] - sound[1]) <= 1 and abs(col[0] - sound[0]) <= 1 and col[1] >= r[1] + 43
+              and thirty and five_more, (col, sound, r, v30, own.get("volume")))
+        # a click on the sound mutes the tile (`tile_sound = "all"`: the row's sound, mpv's m)
+        move(w, sound[0] + sound[2] * 0.5, sound[1] + sound[3] * 0.5)
+        click(w)
+        muted = wait_for(lambda: own.get("mute") is True, 2)
+        check("t369: a click on the strip's sound mutes the tile", muted, (own.get("mute"), w.out[-3:]))
+        # the row: 8 px from the tile's right edge, no uosc column to keep clear (64 px on a uosc tile), and
+        # none of the strip's buttons
         move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
         rows = [x for x in w.out if re.match(r"blik: tile \d+ buttons ", x)]
         close = re.search(r"close at ([\d.]+),[\d.]+,([\d.]+),", rows[-1]) if rows else None
-        right = float(close.group(1)) + float(close.group(2)) if close else 0.0
-        check("t369: the row's last button ends 8 px from the tile's edge on a bare tile",
-              close is not None and abs((r[0] + r[2]) - right - 8) <= 2, (rows[-1:], r))
+        right_end = float(close.group(1)) + float(close.group(2)) if close else 0.0
+        row_names = [p.partition(" at ")[0] for p in rows[-1].split(" buttons ", 1)[1].split("; ")] if rows else []
+        check("t369: the row's last button ends 8 px from the tile's edge on a bare tile, the strip's buttons not in "
+              "it (T-479)", close is not None and abs(right - right_end - 8) <= 2
+              and not {"prev", "back", "pause", "forward", "next", "sound"} & set(row_names), (rows[-1:], r))
         n0 = len(w.out)
-        hid = wait_for(lambda: "blik: tile timeline hidden" in w.out[n0:], 3.5)
+        hid = wait_for(lambda: "blik: tile strip hidden" in w.out[n0:], 3.5)
         check("t369: the strip hides with the row once the pointer stays off it", hid, w.out[n0:][-4:])
+        # R2-3: a tile under 480 px keeps previous, pause and next on its strip; back and forward wait in the
+        # row's more list
+        was = window_rect(drv, w.proc.pid)[2:]
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 440 400"], env=drv,
+                       capture_output=True, check=True)
+        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
+        wait_for(lambda: tile_rects(w)[2] and tile_rects(w)[2][0][2] < 480, 3)
+        r = tile_rects(w)[2][0]
+        n0 = len(w.out)
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+        wait_for(lambda: any(strip_pat.match(x) for x in w.out[n0:])
+                 and any(re.match(r"blik: tile \d+ hidden ", x) for x in w.out[n0:]), 3)
+        got = strip(w) or {}
+        hidden = next((x.split(" hidden ", 1)[1] for x in reversed(w.out[n0:])
+                       if re.match(r"blik: tile \d+ hidden ", x)), "")
+        check("t369: a tile under 480 px keeps previous, pause and next on its strip, back and forward in the row's "
+              "more list (R2-3)", r[2] < 480 and list(got)[:3] == ["prev", "pause", "next"]
+              and hidden.split(",") == ["back", "forward"], (r, list(got), hidden))
     finally:
         own.close()
         w.stop()
@@ -7795,7 +7938,8 @@ def t369_part(rig, kb, ptr):
 def rowclick_part(rig, kb, ptr):
     """T-471: a tile's row takes every click. One tiles window with blik's own tile controls (`tile_ui = "blik"`,
     D-396) and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
-    on three pictures (h168's view tiles and B-98's core tile in one window). 12 row clicks (H-187: two turns of the
+    on three pictures (h168's view tiles and B-98's core tile in one window; the core tile's pause and next on its
+    own strip since T-479, the view tiles' in their rows). 12 row clicks (H-187: two turns of the
     6-click rotation, each of its six tile, button and rest pairings twice; 30 took 42 s) rotate pause and next
     over the three tiles; after each click the pointer rests on that button 0.65 s or 1.6 s in turn (the row
     shows 2 s after the last move), then moves over the next tile, waits for that tile's row line and clicks its
@@ -7824,16 +7968,17 @@ def rowclick_part(rig, kb, ptr):
     w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
     helpers, ipcs = [], []
     row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
-    story_pat = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus)|tile buttons hidden|"
-                           r"tiles \d+ \w+ focus )")
+    strip_pat = re.compile(r"blik: tile (\d+) strip (.*)$")
+    story_pat = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|strip )|"
+                           r"tile (buttons|strip) hidden|tiles \d+ \w+ focus )")
     last_click = [0.0]
 
-    def row():
-        """The last row line: (tile number, {name: (x, y, w, h)}), or None after a hide."""
+    def last(pat, hidden):
+        """The last line of `pat`: (tile number, {name: (x, y, w, h)}), or None after its `hidden` line."""
         for x in reversed(w.out):
-            if x == "blik: tile buttons hidden":
+            if x == hidden:
                 return None
-            m = row_pat.match(x)
+            m = pat.match(x)
             if m:
                 got = {}
                 for part in m.group(2).split("; "):
@@ -7841,6 +7986,13 @@ def rowclick_part(rig, kb, ptr):
                     got[label] = tuple(int(float(v)) for v in at.split(","))
                 return int(m.group(1)), got
         return None
+
+    def row():
+        return last(row_pat, "blik: tile buttons hidden")
+
+    def strip():
+        """T-479: the core tile's own strip holds its pause and next."""
+        return last(strip_pat, "blik: tile strip hidden")
 
     def move(x, y):
         """The pointer to window point (x, y), twice a pixel apart (egui wakes on motion), a frame after each."""
@@ -7863,12 +8015,14 @@ def rowclick_part(rig, kb, ptr):
         move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.6)
 
         def mine():
-            """tile k's row with the button across tile k (the last row line may be another tile's)"""
-            got = row()
-            if not got or name not in got[1]:
-                return None
-            bx, by, _, _ = got[1][name]
-            return got if r[0] <= bx < r[0] + r[2] and by < r[1] + r[3] else None
+            """tile k's row (or its strip, a core tile's) with the button across tile k (the last line may be
+            another tile's)"""
+            for got in (row(), strip()):
+                if got and name in got[1]:
+                    bx, by, _, _ = got[1][name]
+                    if r[0] <= bx < r[0] + r[2] and by < r[1] + r[3]:
+                        return got
+            return None
 
         if not wait_for(lambda: mine() is not None, 3):
             return False, ["no row on that tile within 3 s", *story(n0)]
@@ -7887,13 +8041,14 @@ def rowclick_part(rig, kb, ptr):
 
     try:
         ipcs.append(Ipc(win, timeout=10))
-        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[0]}",
-                             *[str(c) for c in clips]], env))
+        # --verbose: each helper prints its tile's `blik: shown` lines (T-486)
+        helpers.append(Proc([str(BLIK), "--verbose", f"--tile-into={win}", "--config", cfg,
+                             f"--input-ipc-server={socks[0]}", *[str(c) for c in clips]], env))
         wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
-        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+        helpers.append(Proc([str(BLIK), "--verbose", f"--tile-into={win}", "--tile-view", "--config", cfg,
                              f"--input-ipc-server={socks[1]}", *[str(c) for c in clips]], env))
         wait_for(lambda: len(tile_rects(w)[2]) == 2, 20)
-        helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+        helpers.append(Proc([str(BLIK), "--verbose", f"--tile-into={win}", "--tile-view", "--config", cfg,
                              f"--input-ipc-server={socks[2]}", *[str(x) for x in pics]], env))
         up = wait_for(lambda: len(tile_rects(w)[2]) == 3, 20)
         own = Ipc(socks[0], timeout=10)
@@ -7904,6 +8059,10 @@ def rowclick_part(rig, kb, ptr):
             check("rowclick: the tiles window with a core video tile, a video view tile and a picture view tile",
                   False, (tile_rects(w)[2], own.get("time-pos"), [x for x in w.out if x.startswith("blik: tile")][-4:]))
             return
+        shown_pat = re.compile(r"blik: shown index=(\d+) kind=(\w+) asked_unix_ms=\d+ shown_unix_ms=\d+ ms=\d+$")
+
+        def shown(h):
+            return [(int(m.group(1)), m.group(2)) for m in map(shown_pat.match, h.out) if m]
         misses = []
         for c in range(12):
             k, name = c % 3, ("pause", "next")[(c // 3) % 2]
@@ -7919,6 +8078,14 @@ def rowclick_part(rig, kb, ptr):
               "named by its button line (T-471)", not misses, misses[:3])
         if misses:
             print(f"NOTE  rowclick: missed clicks {[m[0] for m in misses]} of 12", flush=True)
+        # T-486 (D-405): the window sends each tile's first frames to its helper, which prints them: the core
+        # tile's first clip and, after its next, the second; the video view tile's first; the picture view
+        # tile's first and a later one (its next, its slideshow)
+        got = [shown(h) for h in helpers]
+        check("rowclick: each helper prints its tile's `blik: shown` lines, the core tile's first and next clip, the "
+              "view tiles' items (T-486)", got[0][:2] == [(0, "video"), (1, "video")]
+              and got[1][:1] == [(0, "video")] and got[2][:1] == [(0, "picture")]
+              and any(i > 0 for i, _ in got[2]), got)
         # T-447 (D-397): the pointer rests on the last button past the row's 2 s; the row stays, the click
         # is the button's
         got = row()
@@ -7979,6 +8146,7 @@ def firstrow_part(rig, kb, ptr):
     w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
     helpers, ipcs = [], []
     row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+    strip_pat = re.compile(r"blik: tile \d+ strip (.*)$")
 
     def widths(line):
         """the buttons' widths in a row line's `NAME at x,y,w,h; ...` list"""
@@ -8017,6 +8185,15 @@ def firstrow_part(rig, kb, ptr):
               "(T-478, B-99)", shown and len(faces) == 1 and bool(spread) and (not icons or max(spread) <= 1),
               (len(lines), spread, [x[:110] for x in lines[:2]],
                [x[:120] for x in w.out[n0:] if x.startswith(("blik: tile", "blik: tiles "))][-6:]))
+        # T-479: the strip too, every line since the window opened at one set of buttons, each a square
+        strips = [m.group(1) for m in (strip_pat.match(x) for x in w.out) if m]
+        names = {tuple(p.partition(" at ")[0] for p in x.split("; ")) for x in strips}
+        sides = {(int(float(at.split(",")[2])), int(float(at.split(",")[3])))
+                 for x in strips for p in x.split("; ") for name, _, at in [p.partition(" at ")]
+                 if name not in ("band",)}
+        check("firstrow: the tile's strip is laid out once, its buttons and sound one square size (T-479)",
+              bool(strips) and len(names) == 1 and len(sides) == 1 and all(a == b for a, b in sides),
+              (len(strips), names, sides))
     finally:
         for i in ipcs:
             i.close()
@@ -9820,7 +9997,7 @@ PART_AREAS = {
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
     "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
-    "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs"],
+    "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/ipc.rs"],
     "firstrow": _TILES,
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tileburst": _TILES + ["crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "bench/mpv_ipc.py"],

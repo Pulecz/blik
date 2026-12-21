@@ -17,7 +17,7 @@ mod bar;
 mod buttons;
 mod clip_transport;
 mod ctl;
-pub(crate) use ctl::{Ctl, To};
+pub(crate) use ctl::{draw_answer, Answers, Ctl, To};
 mod clip_view;
 mod more;
 mod timeline;
@@ -118,7 +118,7 @@ fn row_wakes(last: Option<usize>, from: Option<egui::Pos2>, i: usize, p: egui::P
 fn row_since(
     at: std::time::Instant,
     p: egui::Pos2,
-    held_on: [Option<egui::Rect>; 2],
+    held_on: [Option<egui::Rect>; 3],
     now: std::time::Instant,
 ) -> std::time::Instant {
     if held_on.iter().flatten().any(|r| r.contains(p)) {
@@ -136,6 +136,8 @@ struct PressRects {
     row: Option<(usize, egui::Rect)>,
     row_last: Option<egui::Rect>,
     line: Option<egui::Rect>,
+    /// T-480: the strip's raised volume slider.
+    column: Option<egui::Rect>,
     list: Option<egui::Rect>,
     bar: Option<egui::Rect>,
 }
@@ -160,7 +162,10 @@ fn press_target(
         };
     }
     if let Some((n, _)) = at.row.filter(|_| at.line.is_some_and(|r| r.contains(p))) {
-        return format!("timeline {n}");
+        return format!("strip {n}");
+    }
+    if let Some((n, _)) = at.row.filter(|_| at.column.is_some_and(|r| r.contains(p))) {
+        return format!("slider {n}");
     }
     if at.bar.is_some_and(|r| r.contains(p)) {
         return "bar".to_string();
@@ -237,6 +242,10 @@ struct Tile {
     ipc: Option<crate::ipc::IpcState>,
     /// The window socket's client that asked for it (a `--tile-into` helper): told when it closes.
     owner: Option<u64>,
+    /// T-486 (D-405): when the window took its `blik-tile-open` (unix ms), its first item's `shown`
+    /// `asked`; and its core's `loads()` at the last `shown` line sent.
+    opened_ms: Option<u128>,
+    shown_loads: u64,
     /// Its own header fields and duration (T-178), set on its core before the list.
     flags: OwnFlags,
     /// A view tile (T-208, D-260): a whole blik view (viewer, grid, collage, slideshow, its videos in
@@ -253,6 +262,9 @@ struct Tile {
     /// The IDs its socket greyed (`button_state ID off`, T-402, D-382), its own or the window's
     /// tile buttons; a view tile's are its view's.
     ctl_off: std::collections::BTreeSet<String>,
+    /// The controller's answers on its buttons (T-481, D-404): rings, plates, lit IDs; a view
+    /// tile's are its view's.
+    pub(crate) answers: ctl::Answers,
     /// Its clip's place on the screen shown, 0 the reference (T-219): a pick names the clip, not the
     /// tile's place, which alt+b and the moves change (T-225).
     clip: Option<usize>,
@@ -289,6 +301,8 @@ impl Tile {
             #[cfg(feature = "ipc")]
             ipc: None,
             owner: None,
+            opened_ms: None,
+            shown_loads: 0,
             flags: OwnFlags::default(),
             view: None,
             own_mute: video::OwnMute::default(),
@@ -296,6 +310,7 @@ impl Tile {
             label: None,
             ctl: Vec::new(),
             ctl_off: Default::default(),
+            answers: ctl::Answers::default(),
             clip: None,
             sync: clip_transport::CoreSync::default(),
             view_applied: None,
@@ -397,13 +412,18 @@ pub(crate) struct Tiles {
     /// The row's rect (its list's included) as last drawn: a view tile, drawn before the row, sees no
     /// press there (its video would pass it to its mpv).
     row_prev: Option<egui::Rect>,
-    /// T-369 (D-394): the timeline's line as last printed under `--verbose`.
+    /// T-369 (D-394), T-479: the strip's line as last printed under `--verbose`.
     line_logged: Option<String>,
-    /// T-369: the tile (its `n`) and the pointer's x a held press on its timeline last seeked to;
+    /// T-369: the tile (its `n`) and the pointer's x a held press on its band last seeked to;
     /// None when no press is held there.
     line_sent: Option<(usize, f32)>,
-    /// T-369: as `line_sent`, for its volume.
+    /// T-480: as `line_sent`, for its slider (the pointer's y).
     volume_sent: Option<(usize, f32)>,
+    /// T-480: the tile (its `n`) whose strip raised its volume slider; the slider's rect as last
+    /// drawn (the row holds while the pointer rests on it) and its line as last printed.
+    slider_for: Option<usize>,
+    column_prev: Option<egui::Rect>,
+    slider_logged: Option<String>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -645,6 +665,9 @@ impl Tiles {
             line_logged: None,
             line_sent: None,
             volume_sent: None,
+            slider_for: None,
+            column_prev: None,
+            slider_logged: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
@@ -1057,6 +1080,67 @@ impl Tiles {
 }
 
 impl App {
+    /// T-486 (D-405): each tile's `shown` line at its item's first drawn frame. `asked` is the
+    /// window's receipt of the tile's `blik-tile-open` for its first item, the core's `start-file`
+    /// for each next one; a view tile's lines its view queued (T-418's). A helper's tile sends it to
+    /// that helper as a `blik-shown` event whatever `--verbose`; a tile the window opened prints
+    /// `blik: tile N shown ...` under `--verbose`. Run once a frame, after the tiles' frames.
+    pub(crate) fn tiles_shown(&mut self) {
+        let verbose = self.verbose;
+        let Some(t) = self.video_tiles.as_mut() else {
+            return;
+        };
+        let mut out: Vec<(Option<u64>, usize, crate::Shown)> = Vec::new();
+        for tile in &mut t.tiles {
+            if let Some(view) = tile.view.as_mut() {
+                out.extend(view.shown_queue.drain(..).map(|s| (tile.owner, tile.n, s)));
+                continue;
+            }
+            let Some(v) = tile.video.as_ref() else {
+                continue;
+            };
+            let Some((loads, shown_ms)) = v.first_frame().filter(|(l, _)| *l > tile.shown_loads)
+            else {
+                continue;
+            };
+            let first = tile.shown_loads == 0;
+            tile.shown_loads = loads;
+            let started = v.first_frame_asked();
+            let asked_ms = if first {
+                tile.opened_ms.or(started)
+            } else {
+                started
+            };
+            let index = v.playlist_index().unwrap_or(0);
+            let video = tile
+                .files
+                .get(index)
+                .is_none_or(|f| blik_core::scan::is_video(std::path::Path::new(f)));
+            out.push((
+                tile.owner,
+                tile.n,
+                crate::Shown {
+                    index,
+                    kind: if video { "video" } else { "picture" },
+                    // a frame with no start said (none since the frame before) reads 0 ms
+                    asked_ms: asked_ms.unwrap_or(shown_ms),
+                    shown_ms,
+                },
+            ));
+        }
+        for (owner, n, s) in out {
+            match owner {
+                #[cfg(feature = "ipc")]
+                Some(client) => self.send_shown(client, &s),
+                _ if verbose => println!(
+                    "blik: tile {n} shown {}",
+                    crate::shown_fields(s.index, s.kind, s.asked_ms, s.shown_ms)
+                ),
+                _ => {}
+            }
+        }
+    }
+
     /// The focused tile's core, once it started: the window socket answers for it (D-226).
     pub(crate) fn tiles_focused_video(&self) -> Option<&video::Video> {
         self.video_tiles.as_ref()?.focused()?.video.as_ref()
@@ -1699,7 +1783,12 @@ impl App {
                 if cfg.sound == TileSound::Focused {
                     v.tile_mute(i != focus);
                 }
+                // T-486: the ask before its video loads (its `frame_ui` runs later), as the
+                // window's own frame takes it, so the load's count is the ask's
+                v.note_ask();
                 v.video_frame(ctx, frame);
+                // its video's first frame, for its `shown` line to the tile's helper
+                v.note_shown_video();
             }
         }
         // the sound follows the focus (`tile_sound = "focused"`); "all" leaves each tile's own mute.
@@ -2469,10 +2558,12 @@ impl App {
             None => t.hover_moved.and_then(|(i, at)| {
                 let r = t.shown(i, rect)?;
                 let p = hover_now.filter(|p| r.contains(*p))?;
-                let held_on = [t.row_prev, t.line_prev];
+                let held_on = [t.row_prev, t.line_prev, t.column_prev];
                 Some((i, r, row_since(at, p, held_on, std::time::Instant::now())))
             }),
         };
+        // T-481 (D-404): rings past their wait end in "no answer", plates past their time go
+        self.tick_answers(ctx);
         let (row_rect, row_click) = match row_for {
             Some((i, r, at)) => {
                 let (rr, click) = self.tile_row(ui, ctx, i, r, at);
@@ -2480,14 +2571,17 @@ impl App {
             }
             None => (None, None),
         };
-        // T-369 (D-394): blik's timeline and volume along the hovered tile's bottom, with its row
-        let line_rect = match row_for {
+        // T-369 (D-394), T-479 (D-403): blik's strip along the hovered tile's bottom, with its row
+        let strip = match row_for {
             Some((i, r, at)) if self.tiles_cfg.ui == TileUi::Blik => {
-                self.tile_timeline(ui, ctx, i, r, at)
+                self.tile_strip(ui, ctx, i, r, at).map(|s| (i, s))
             }
             _ => None,
         };
-        if let Some((i, b)) = row_click {
+        let line_rect = strip.as_ref().map(|(_, s)| s.rect);
+        let column_rect = strip.as_ref().and_then(|(_, s)| s.column);
+        let strip_click = strip.and_then(|(i, s)| s.click.map(|b| (i, b)));
+        if let Some((i, b)) = row_click.or(strip_click) {
             self.tile_button(i, b, ctx);
             return;
         }
@@ -2503,6 +2597,7 @@ impl App {
         let row_n = row_for.and_then(|(i, _, _)| t.tiles.get(i)).map(|x| x.n);
         t.row_prev = row_rect;
         t.line_prev = line_rect;
+        t.column_prev = column_rect;
         if row_rect.is_none()
             && t.more
                 .is_some_and(|m| matches!(m.at, more::MoreAt::Tile(_)))
@@ -2512,8 +2607,14 @@ impl App {
         if row_rect.is_none() && t.row_logged.take().is_some() && verbose {
             println!("blik: tile buttons hidden");
         }
+        if line_rect.is_none() {
+            t.slider_for = None;
+            if t.slider_logged.take().is_some() && verbose {
+                println!("blik: tile slider hidden");
+            }
+        }
         if line_rect.is_none() && t.line_logged.take().is_some() && verbose {
-            println!("blik: tile timeline hidden");
+            println!("blik: tile strip hidden");
         }
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         let reordering = t.reorder.is_some();
@@ -2563,6 +2664,7 @@ impl App {
         let blocked = |p: egui::Pos2| {
             row_rect.is_some_and(|r| r.contains(p))
                 || line_rect.is_some_and(|r| r.contains(p))
+                || column_rect.is_some_and(|r| r.contains(p))
                 || list.is_some_and(|r| r.contains(p))
                 || bar.is_some_and(|r| r.contains(p))
         };
@@ -2570,6 +2672,7 @@ impl App {
             row: row_n.zip(row_rect),
             row_last,
             line: line_rect,
+            column: column_rect,
             list,
             bar,
         };
@@ -2890,6 +2993,7 @@ mod socket {
             tile.view = view;
             tile.ipc = ipc;
             tile.owner = owner;
+            tile.opened_ms = Some(crate::unix_ms_now());
             tile.flags = own;
             t.tiles.push(tile);
             ctx.request_repaint();
@@ -3001,6 +3105,19 @@ mod socket {
             }
         }
 
+        /// T-486 (D-405): a tile's `shown` line as a `blik-shown` event to its helper `client`.
+        pub(crate) fn send_shown(&self, client: u64, s: &crate::Shown) {
+            if let Some(st) = &self.ipc {
+                let line = blik_core::ipc::event_shown(
+                    s.index,
+                    s.kind,
+                    u64::try_from(s.asked_ms).unwrap_or(u64::MAX),
+                    u64::try_from(s.shown_ms).unwrap_or(u64::MAX),
+                );
+                st.server.send(client, line);
+            }
+        }
+
         /// What blik answers on tile `n`'s socket (a socket line, or a binding's words): its list,
         /// `quit`, its properties; the rest of mpv's commands its core runs.
         pub(crate) fn tile_run(
@@ -3078,7 +3195,11 @@ mod socket {
                 // a tile's socket adds that tile's buttons (T-367, D-361)
                 IpcCommand::ButtonAdd(words) => self.button_add(target, &words, ctx),
                 IpcCommand::ButtonRemove(id) => self.button_remove(target, &id, ctx),
-                IpcCommand::ButtonState { id, on } => self.button_state(target, &id, on, ctx),
+                IpcCommand::ButtonState { id, state } => self.button_state(target, &id, state, ctx),
+                // T-481 (D-404): the answer to a click of a button on this tile
+                IpcCommand::ButtonDone { id, text, fail } => {
+                    self.button_done(target, &id, &text, fail, ctx)
+                }
                 // the window's screens on a tile's socket too, as its layout (T-216)
                 IpcCommand::Set(SetProp::ClipScreen(k)) => {
                     let r = self.clip_screen_set(k);
@@ -3252,6 +3373,7 @@ mod tests {
             row: Some((2, row)),
             row_last: Some(row),
             line: Some(rect(0.0, 280.0, 300.0, 300.0)),
+            column: Some(rect(280.0, 150.0, 300.0, 280.0)),
             list: None,
             bar: Some(rect(0.0, 300.0, 600.0, 340.0)),
         };
@@ -3267,7 +3389,11 @@ mod tests {
         );
         assert_eq!(
             press_target(egui::pos2(10.0, 290.0), at, Some(2), None),
-            "timeline 2"
+            "strip 2"
+        );
+        assert_eq!(
+            press_target(egui::pos2(290.0, 200.0), at, Some(2), None),
+            "slider 2"
         );
         assert_eq!(
             press_target(egui::pos2(400.0, 320.0), at, None, None),
@@ -3276,6 +3402,7 @@ mod tests {
         let hidden = PressRects {
             row: None,
             line: None,
+            column: None,
             ..at
         };
         assert_eq!(
@@ -3313,19 +3440,29 @@ mod tests {
         let row = egui::Rect::from_min_max(egui::pos2(100.0, 0.0), egui::pos2(200.0, 30.0));
         let strip = egui::Rect::from_min_max(egui::pos2(0.0, 270.0), egui::pos2(300.0, 300.0));
         assert_eq!(
-            row_since(at, egui::pos2(150.0, 10.0), [Some(row), None], now),
+            row_since(at, egui::pos2(150.0, 10.0), [Some(row), None, None], now),
             now
         );
         assert_eq!(
-            row_since(at, egui::pos2(50.0, 280.0), [Some(row), Some(strip)], now),
+            row_since(
+                at,
+                egui::pos2(50.0, 280.0),
+                [Some(row), Some(strip), None],
+                now
+            ),
             now
         );
         assert_eq!(
-            row_since(at, egui::pos2(50.0, 100.0), [Some(row), Some(strip)], now),
+            row_since(
+                at,
+                egui::pos2(50.0, 100.0),
+                [Some(row), Some(strip), None],
+                now
+            ),
             at
         );
         assert_eq!(
-            row_since(at, egui::pos2(150.0, 10.0), [None, None], now),
+            row_since(at, egui::pos2(150.0, 10.0), [None, None, None], now),
             at
         );
     }
@@ -3469,6 +3606,9 @@ mod tests {
             line_logged: None,
             line_sent: None,
             volume_sent: None,
+            slider_for: None,
+            column_prev: None,
+            slider_logged: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),

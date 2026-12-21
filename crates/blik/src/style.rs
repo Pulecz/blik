@@ -103,6 +103,34 @@ pub const PROGRESS_FILL: [u8; 3] = [255, 255, 255];
 #[cfg(feature = "video")]
 pub const PROGRESS_MUTED: Color32 = Color32::from_gray(120);
 
+// --- a video tile's own controls (T-479, T-473, T-480, T-472; DESIGN 40.11, D-403) ---
+
+/// The strip along a tile's bottom: its bar, 60 % black (R2-2), under its buttons and its band.
+#[cfg(feature = "video")]
+pub const TILE_STRIP_FILL: Color32 = Color32::from_black_alpha(153);
+/// The band's played part, 25 % white (premultiplied: `from_white_alpha` is no const fn), its head,
+/// the pointer's line on it (80 % white).
+#[cfg(feature = "video")]
+pub const BAND_PLAYED: Color32 = Color32::from_rgba_premultiplied(64, 64, 64, 64);
+#[cfg(feature = "video")]
+pub const BAND_HEAD: Color32 = Color32::from_gray(255);
+#[cfg(feature = "video")]
+pub const BAND_POINTER: Color32 = Color32::from_rgba_premultiplied(204, 204, 204, 204);
+/// A held button's fill and its icon (PRESS-B, R2-5), a lit button's fill.
+#[cfg(feature = "video")]
+pub const PRESS: Color32 = Color32::from_rgb(0xf0, 0xb4, 0x4c);
+#[cfg(feature = "video")]
+pub const PRESS_INK: Color32 = Color32::from_rgb(0x14, 0x14, 0x16);
+/// The volume slider's track, 90 % black.
+#[cfg(feature = "video")]
+pub const SLIDER_TRACK: Color32 = Color32::from_black_alpha(230);
+/// A controller's waiting ring: its track, 25 % white (the arc is `PRESS`).
+#[cfg(feature = "video")]
+pub const RING_TRACK: Color32 = Color32::from_rgba_premultiplied(64, 64, 64, 64);
+/// A controller's answer plate (92 % black).
+#[cfg(feature = "video")]
+pub const ANSWER_PLATE: Color32 = Color32::from_black_alpha(235);
+
 /// The 1 px shadow under a badge's text, readable over any picture.
 pub const SHADOW: Color32 = Color32::from_black_alpha(200);
 /// The crop's outside, dimmed.
@@ -200,6 +228,42 @@ pub const PAD: f32 = 2.0 * STEP;
 pub const TILES_BAR: f32 = 9.0 * STEP;
 #[cfg(feature = "video")]
 pub const TILES_BAR_BUTTON: f32 = 7.0 * STEP;
+/// A video tile's strip (T-479, R2-1): its height, each of its buttons' side and the band's height;
+/// 28 later is this one line (D-403).
+#[cfg(feature = "video")]
+pub const TILE_STRIP: f32 = 6.0 * STEP;
+/// The band's head, the line at the played point (T-473).
+#[cfg(feature = "video")]
+pub const BAND_HEAD_W: f32 = 2.0;
+/// The strip's icons (the canvas's 14 px in a 24 px button) and the slider's level (11 pt).
+#[cfg(feature = "video")]
+pub const STRIP_ICON: f32 = 14.0;
+#[cfg(feature = "video")]
+pub const SLIDER_TEXT: f32 = SMALL;
+/// The band's times: 13 pt, 12 on a tile under `TILE_NARROW` (the canvas's 480).
+#[cfg(feature = "video")]
+pub const BAND_TIME: f32 = BODY;
+#[cfg(feature = "video")]
+pub const BAND_TIME_NARROW: f32 = 12.0;
+/// Under this width a tile's strip sends back and forward to the more menu (R2-3).
+#[cfg(feature = "video")]
+pub const TILE_NARROW: f32 = 120.0 * STEP;
+/// The volume slider (T-480, VOL-B): its track's width, its column's most height, and the room it
+/// leaves for the tile's top row (the row's 28 pt and its 8 pt margins).
+#[cfg(feature = "video")]
+pub const SLIDER_W: f32 = 3.0 * STEP;
+#[cfg(feature = "video")]
+pub const SLIDER_MOST: f32 = 130.0;
+#[cfg(feature = "video")]
+pub const SLIDER_ROOM: f32 = 11.0 * STEP;
+/// A controller's ring (T-481): its line's width and its gap outside the button.
+#[cfg(feature = "video")]
+pub const RING_W: f32 = 1.5;
+#[cfg(feature = "video")]
+pub const RING_GAP: f32 = 2.0;
+/// A controller's answer plate's text (the canvas's 12 px).
+#[cfg(feature = "video")]
+pub const ANSWER_TEXT: f32 = 12.0;
 /// A plate's distance from the window's edge.
 pub const MARGIN: f32 = 10.0;
 

@@ -54,11 +54,16 @@ Esc cancels; `PARTS=tilereorder`); each tile shows its own buttons top-right whi
 pointer moves over it (previous / pause / next, info, sound, maximize, close, the grid on a
 view tile; `PARTS=tilebuttons`); a controller adds its own buttons to the bar and the rows
 (`["blik", "button_add", ID, PLACE, ICON, LABEL, MESSAGE]`, a click comes back as mpv's
-`client-message`) and reads or sets the tiles' order as `blik-tiles-order`
-(`PARTS=tilectl`); clip screens keep their own transport and show none. `[video] tile_ui =
-"blik"` starts the tiles' cores with no osc and no scripts and draws blik's own timeline (click or
-drag to seek, the time under the pointer) and volume along a tile's bottom with its buttons;
-"uosc", the default, keeps the cores' scripts. A controller adds
+`client-message`; `slow` makes a button ring until the controller's `button_done ID TEXT`
+answer shows on a plate, `button_state ID lit` lights it) and reads or sets the tiles' order
+as `blik-tiles-order` (`PARTS=tilectl`); a held tile button turns amber; clip screens keep
+their own transport and show none. `[video] tile_ui = "blik"` starts the tiles' cores with no
+osc and no scripts and draws blik's own strip along a tile's bottom with its row: previous,
+back, pause, forward, next, a band (click or drag to seek, the elapsed and remaining time,
+the time under the pointer) and the sound, whose slider rises under the pointer; the top row
+keeps info, maximize, close and the controller's buttons (`PARTS=t369`); "uosc", the
+default, keeps the cores' scripts. A `--tile-into` helper run with `--verbose` prints its
+tile's `blik: shown` line at each item's first frame. A controller adds
 tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its

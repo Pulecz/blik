@@ -9,7 +9,7 @@ use blik_core::Command;
 use eframe::egui;
 
 use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
-use crate::video_tiles::To;
+use crate::video_tiles::{draw_answer, To};
 use crate::{chrome, style, App};
 
 /// The row hides this long after the pointer stops.
@@ -47,7 +47,7 @@ pub(crate) enum TileButton {
 }
 
 impl TileButton {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             TileButton::Ctl(_) => "ctl",
             TileButton::Grid => "grid",
@@ -86,7 +86,11 @@ impl TileButton {
     }
 
     /// The icon, the face without the icon font, the words (tooltip and screen reader).
-    fn faces(self, playing: bool, picture: bool) -> (&'static str, &'static str, &'static str) {
+    pub(crate) fn faces(
+        self,
+        playing: bool,
+        picture: bool,
+    ) -> (&'static str, &'static str, &'static str) {
         match self {
             // drawn from the controller's own face and label (`tile_row`)
             TileButton::Ctl(_) => ("", "?", ""),
@@ -109,23 +113,28 @@ impl TileButton {
     }
 }
 
-/// The buttons a tile shows, left to right (DESIGN 40.4): the grid only on a view tile, back / forward
-/// and the sound only where a video plays, the big place and maximize only beside another tile.
-pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileButton> {
+/// The buttons a tile's top row shows, left to right (DESIGN 40.4): the grid only on a view tile, back /
+/// forward and the sound only where a video plays, the big place and maximize only beside another
+/// tile. A tile with its own strip (`strip`, T-479: a bare tile under `tile_ui = "blik"`) keeps
+/// previous, back, pause, forward, next and the sound there, not here.
+pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize, strip: bool) -> Vec<TileButton> {
     let mut out = Vec::new();
     if view {
         out.push(TileButton::Grid);
     }
-    out.push(TileButton::Prev);
-    if video {
-        out.push(TileButton::Back);
+    if !strip {
+        out.push(TileButton::Prev);
+        if video {
+            out.push(TileButton::Back);
+        }
+        out.push(TileButton::Pause);
+        if video {
+            out.push(TileButton::Forward);
+        }
+        out.push(TileButton::Next);
     }
-    out.push(TileButton::Pause);
-    if video {
-        out.push(TileButton::Forward);
-    }
-    out.extend([TileButton::Next, TileButton::Info]);
-    if video {
+    out.push(TileButton::Info);
+    if video && !strip {
         out.push(TileButton::Sound);
     }
     if tiles > 1 {
@@ -133,6 +142,103 @@ pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileBut
     }
     out.push(TileButton::Close);
     out
+}
+
+/// The strip's buttons left of its band on a tile `width` points wide (T-479, R2-3), and the ones it
+/// sends to the top row's more list: back and forward under `style::TILE_NARROW`, previous and next too
+/// when the band would be under `timeline::BAND_LEAST`; pause stays. Back and forward only where a
+/// video plays (D-372); the sound icon sits right of the band (`timeline::layout`).
+pub(crate) fn strip_buttons(video: bool, width: f32) -> (Vec<TileButton>, Vec<TileButton>) {
+    use TileButton::{Back, Forward, Next, Pause, Prev};
+    let mut shown = if video {
+        vec![Prev, Back, Pause, Forward, Next]
+    } else {
+        vec![Prev, Pause, Next]
+    };
+    let mut gone = Vec::new();
+    let band = |shown: &[TileButton]| {
+        let icons = shown.len() + usize::from(video);
+        width - style::TILE_STRIP * icons as f32
+    };
+    if video && width < style::TILE_NARROW {
+        shown.retain(|b| !matches!(b, Back | Forward));
+        gone.extend([Back, Forward]);
+    }
+    if band(&shown) < super::timeline::BAND_LEAST {
+        shown.retain(|b| !matches!(b, Prev | Next));
+        gone.splice(0..0, [Prev]);
+        gone.push(Next);
+    }
+    (shown, gone)
+}
+
+/// How a tile button draws (T-472, PRESS-B): its resting fill (the row's plate; none on the strip's
+/// bar), on the strip's dark bar (`bar`: a light icon, a 25 % white hover, whatever the theme), lit
+/// (amber while its toggle is on: info's panel, a controller's `lit`), greyed (its controller turned
+/// it off: grey, no click).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Look {
+    pub(crate) rest: Option<egui::Color32>,
+    pub(crate) bar: bool,
+    pub(crate) lit: bool,
+    pub(crate) off: bool,
+}
+
+/// A tile button at `rect` (T-472): amber with a dark icon and 1 pt smaller while held, amber while
+/// lit, the resting fill otherwise (egui's hovered fill under the pointer); its words as the tooltip and
+/// the screen reader's label. A greyed one senses the hover only.
+pub(crate) fn glyph_button(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    id: egui::Id,
+    face: egui::RichText,
+    words: &str,
+    look: Look,
+) -> egui::Response {
+    let sense = if look.off {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::click()
+    };
+    let resp = ui.interact(rect, id, sense);
+    let held = !look.off && resp.is_pointer_button_down_on();
+    let v = ui.visuals();
+    let (fill, ink) = if look.off && look.bar {
+        (look.rest, style::PROGRESS_MUTED)
+    } else if look.off {
+        (look.rest, v.weak_text_color())
+    } else if held || look.lit {
+        (Some(style::PRESS), style::PRESS_INK)
+    } else if look.bar && resp.hovered() {
+        (Some(style::BAND_PLAYED), style::OSD_TEXT)
+    } else if look.bar {
+        (look.rest, style::OSD_TEXT)
+    } else if resp.hovered() {
+        (
+            Some(v.widgets.hovered.weak_bg_fill),
+            v.widgets.hovered.fg_stroke.color,
+        )
+    } else {
+        (look.rest, v.widgets.inactive.fg_stroke.color)
+    };
+    let radius = v.widgets.inactive.corner_radius;
+    // held: a point smaller (the canvas's 0.93 of 28)
+    let shape = if held { rect.shrink(1.0) } else { rect };
+    if ui.is_rect_visible(rect) {
+        if let Some(f) = fill {
+            ui.painter().rect_filled(shape, radius, f);
+        }
+        let galley = egui::WidgetText::from(face).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        );
+        let at = shape.center() - galley.size() / 2.0;
+        ui.painter().galley(at, galley, ink);
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !look.off, look.lit, words));
+    resp.on_hover_text(words)
 }
 
 /// The row a tile has room for (DESIGN 40.4, 40.9, D-374, D-377): `row` is the controller's buttons in
@@ -146,23 +252,37 @@ pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize) -> Vec<TileBut
 /// row order.
 /// T-406: `fitted` with as many places as fit `room` (points), each button `wide(b)` points with its
 /// gap: a square for an icon, wider for the words a build without `chrome-icons` shows.
+/// `more`: the row shows its more button whatever fits (T-479: the strip sent buttons to its list).
 pub(crate) fn fitted_in(
     all: &[TileButton],
     kept: &[bool],
     room: f32,
     wide: impl Fn(&TileButton) -> f32,
+    more: bool,
 ) -> (Vec<TileButton>, Vec<TileButton>) {
-    (0..=all.len())
+    (0..=all.len() + usize::from(more))
         .rev()
-        .map(|places| fitted(all.to_vec(), places, kept))
+        .map(|places| fitted_more(all.to_vec(), places, kept, more))
         .find(|(row, _)| row.iter().map(&wide).sum::<f32>() <= room)
-        .unwrap_or_else(|| fitted(all.to_vec(), 0, kept))
+        .unwrap_or_else(|| fitted_more(all.to_vec(), 0, kept, more))
 }
 
+/// `fitted_more` with no more button forced (the tests' form).
+#[cfg(test)]
 pub(crate) fn fitted(
     row: Vec<TileButton>,
     fits: usize,
     kept: &[bool],
+) -> (Vec<TileButton>, Vec<TileButton>) {
+    fitted_more(row, fits, kept, false)
+}
+
+/// `fitted`, with the more button shown even when every button fits (`more`).
+pub(crate) fn fitted_more(
+    row: Vec<TileButton>,
+    fits: usize,
+    kept: &[bool],
+    more: bool,
 ) -> (Vec<TileButton>, Vec<TileButton>) {
     let is_kept = |b: &TileButton| matches!(b, TileButton::Ctl(k) if kept.get(usize::from(*k)) == Some(&true));
     let (ctls, mut blik): (Vec<TileButton>, Vec<TileButton>) = row
@@ -170,7 +290,7 @@ pub(crate) fn fitted(
         .partition(|b| matches!(b, TileButton::Ctl(_)));
     let (mut keep, others): (Vec<TileButton>, Vec<TileButton>) =
         ctls.iter().copied().partition(|b| is_kept(b));
-    if ctls.len() + blik.len() <= fits {
+    if !more && ctls.len() + blik.len() <= fits {
         let mut row = keep;
         row.extend(others);
         row.extend(blik);
@@ -276,7 +396,20 @@ impl App {
         let mut all: Vec<TileButton> = (0..ctls.len().min(usize::from(u8::MAX)))
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
-        all.extend(tile_buttons(view.is_some(), video, t.tiles.len()));
+        // T-479 (D-403): a bare tile under `tile_ui = "blik"` has its own strip; the strip's buttons it
+        // has no room for wait in this row's more list
+        let strip = view.is_none() && self.tiles_cfg.ui == TileUi::Blik && video;
+        let strip_gone = if strip {
+            strip_buttons(video, r.width()).1
+        } else {
+            Vec::new()
+        };
+        all.extend(tile_buttons(view.is_some(), video, t.tiles.len(), strip));
+        // T-472: info lit while its panel shows (a bare tile's is the window's, on the focused tile)
+        let info_lit = match view {
+            Some(v) => v.show_info,
+            None => self.show_info && t.focus == i,
+        };
         let kept: Vec<bool> = ctls.iter().map(|c| c.keep).collect();
         let item = |b: &TileButton| -> MoreItem {
             match b {
@@ -324,45 +457,66 @@ impl App {
                 .map_or(side + style::STEP, |(_, w)| *w)
         };
         let room = (r.width() - inset - BESIDE_EDGE).max(0.0);
-        let (row, hidden) = fitted_in(&all, &kept, room, wide);
+        let (row, mut hidden) = fitted_in(&all, &kept, room, wide, !strip_gone.is_empty());
+        hidden.extend(strip_gone);
         let width: f32 = row.iter().map(wide).sum();
         let rect = egui::Rect::from_min_size(
             egui::pos2(r.max.x - inset - width, r.min.y + BESIDE_EDGE),
             egui::vec2(width, side),
         );
-        // laid out from the row's right end leftwards, each button as wide as `wide` measured
-        let mut strip = ui.new_child(
+        // laid out from the row's left end, each button as wide as `wide` measured less its gap, the
+        // places egui's right-to-left row gave them before T-472
+        let mut row_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rect)
-                .layout(egui::Layout::right_to_left(egui::Align::Center))
                 .id_salt(("blik-tile-row", n)),
         );
-        strip.set_clip_rect(r);
-        strip.spacing_mut().item_spacing.x = style::STEP;
+        row_ui.set_clip_rect(r);
+        let rest = Some(row_ui.visuals().widgets.inactive.weak_bg_fill);
         let mut picked = None;
         let mut placed = Vec::new();
-        for b in row.iter().rev() {
+        let mut x = rect.min.x + style::STEP;
+        for b in &row {
             let MoreItem {
                 name,
                 face,
                 label: words,
                 off,
             } = item(b);
+            let w = wide(b) - style::STEP;
+            let at = egui::Rect::from_min_size(egui::pos2(x, rect.min.y), egui::vec2(w, side));
+            x += w + style::STEP;
             // T-402 (D-382): a button its controller greyed draws grey and takes no click
-            let resp = strip
-                .add_enabled(
-                    !off,
-                    egui::Button::new(face).min_size(egui::vec2(side, side)),
-                )
-                .on_hover_text(words.as_str())
-                .on_disabled_hover_text(words.as_str());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !off, &words));
+            let lit = match b {
+                TileButton::Info => info_lit,
+                TileButton::Ctl(k) => ctls[usize::from(*k)].lit,
+                _ => false,
+            };
+            let id = egui::Id::unique("blik-tile-row").with((n, name.as_str()));
+            let look = Look {
+                rest,
+                bar: false,
+                lit,
+                off,
+            };
+            let resp = glyph_button(&mut row_ui, at, id, face, &words, look);
             if resp.clicked() {
                 picked = Some(*b);
             }
             placed.push((name, resp.rect));
         }
-        placed.reverse();
+        // T-481 (D-404): a controller button's ring while it waits, its answer's plate under it
+        if let Some(answers) = self.tile_answers(i).filter(|a| !a.idle()) {
+            let now = Instant::now();
+            let painter = ui.painter().with_clip_rect(r);
+            for (b, (_, at)) in row.iter().zip(&placed) {
+                if let TileButton::Ctl(k) = b {
+                    let id = &ctls[usize::from(*k)].id;
+                    let plate = answers.plate(id, now);
+                    draw_answer(&painter, *at, answers.ring(id, now), plate, r, false);
+                }
+            }
+        }
         // the presses the row keeps from the tile: where its buttons are, inside the tile
         let rect = placed
             .iter()
@@ -440,6 +594,20 @@ impl App {
                 .collect();
             if !off.is_empty() {
                 line.push_str(&format!("\nblik: tile {n} off {}", off.join(",")));
+            }
+            // T-472, T-481: the buttons drawn lit, row and list alike (info's panel, `lit`)
+            let lit: Vec<String> = (info_lit && all.contains(&TileButton::Info))
+                .then(|| "info".to_string())
+                .into_iter()
+                // D-404: grey over lit
+                .chain(
+                    ctls.iter()
+                        .filter(|c| c.lit && !c.off)
+                        .map(|c| format!("ctl:{}", c.id)),
+                )
+                .collect();
+            if !lit.is_empty() {
+                line.push_str(&format!("\nblik: tile {n} lit {}", lit.join(",")));
             }
             if !hidden.is_empty() {
                 let names: Vec<String> = hidden.iter().map(|b| item(b).name).collect();
@@ -592,9 +760,77 @@ mod tests {
     use super::*;
     use TileButton::*;
 
+    fn rect_fills(shape: &egui::Shape, out: &mut Vec<egui::Color32>) {
+        match shape {
+            egui::Shape::Rect(r) => out.push(r.fill),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| rect_fills(s, out)),
+            _ => {}
+        }
+    }
+
+    // T-472 (PRESS-B, D-403): a held button draws amber, a lit one amber at rest, the rest not
+    #[test]
+    fn a_held_button_turns_amber_and_a_lit_one_stays_amber() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(28.0, 28.0));
+        let id = egui::Id::unique("blik-press-test");
+        let grey = egui::Color32::from_gray(43);
+        let pass = |events: Vec<egui::Event>, look: Look| -> Vec<egui::Color32> {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                glyph_button(ui, rect, id, egui::RichText::new("x"), "x", look);
+            });
+            out.textures_delta.clear();
+            let mut fills = Vec::new();
+            for s in &out.shapes {
+                rect_fills(&s.shape, &mut fills);
+            }
+            fills
+        };
+        let rest = Look {
+            rest: Some(grey),
+            bar: false,
+            lit: false,
+            off: false,
+        };
+        let away = vec![egui::Event::PointerMoved(egui::pos2(300.0, 300.0))];
+        let at = rect.center();
+        let fills = pass(away.clone(), rest);
+        assert!(fills.contains(&grey) && !fills.contains(&style::PRESS));
+        // the pointer on it, then the press held (egui hit-tests a press against the pass before)
+        pass(vec![egui::Event::PointerMoved(at)], rest);
+        let press = egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::default(),
+        };
+        let pressed = pass(vec![press], rest);
+        let held = pass(vec![], rest);
+        assert!(pressed.contains(&style::PRESS) || held.contains(&style::PRESS));
+        assert!(held.contains(&style::PRESS), "{held:?}");
+        let release = egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::default(),
+        };
+        pass(vec![release], rest);
+        let fills = pass(away.clone(), rest);
+        assert!(!fills.contains(&style::PRESS));
+        // lit: amber with the pointer away; greyed: never, lit or not (D-404: grey over lit)
+        let lit = Look { lit: true, ..rest };
+        assert!(pass(away.clone(), lit).contains(&style::PRESS));
+        let off = Look { off: true, ..lit };
+        assert!(!pass(away, off).contains(&style::PRESS));
+    }
+
     #[test]
     fn a_word_names_the_button_whose_name_it_is() {
-        for b in tile_buttons(true, true, 2) {
+        for b in tile_buttons(true, true, 2, false) {
             assert_eq!(TileButton::from_name(b.name()), Some(b));
         }
         for other in ["ctl", "more", "", "Pause", "fill"] {
@@ -605,22 +841,42 @@ mod tests {
     #[test]
     fn a_tile_shows_the_buttons_its_kind_has() {
         assert_eq!(
-            tile_buttons(false, true, 3),
+            tile_buttons(false, true, 3, false),
             vec![Prev, Back, Pause, Forward, Next, Info, Sound, Big, Maximize, Close]
         );
         assert_eq!(
-            tile_buttons(true, false, 2),
+            tile_buttons(true, false, 2, false),
             vec![Grid, Prev, Pause, Next, Info, Big, Maximize, Close]
         );
         assert_eq!(
-            tile_buttons(false, true, 1),
+            tile_buttons(false, true, 1, false),
             vec![Prev, Back, Pause, Forward, Next, Info, Sound, Close]
+        );
+        // T-479 (D-403): a tile with its own strip keeps the playing buttons and the sound there
+        assert_eq!(
+            tile_buttons(false, true, 3, true),
+            vec![Info, Big, Maximize, Close]
+        );
+    }
+
+    // T-479: the buttons the strip sent away show the more button even when the row has room
+    #[test]
+    fn a_row_with_buttons_from_the_strip_shows_its_more_button() {
+        let all = tile_buttons(false, true, 2, true);
+        let square = |_: &TileButton| 32.0;
+        assert_eq!(
+            fitted_in(&all, &[], 12.0 * 32.0, square, true),
+            (vec![More, Info, Big, Maximize, Close], vec![])
+        );
+        assert_eq!(
+            fitted_in(&all, &[], 12.0 * 32.0, square, false),
+            (all.clone(), vec![])
         );
     }
 
     #[test]
     fn a_narrow_tile_keeps_blik_first_then_the_controllers_in_add_order_and_lists_the_rest() {
-        let blik = tile_buttons(false, true, 2);
+        let blik = tile_buttons(false, true, 2, false);
         let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
         all.extend(blik.clone());
         // 13 buttons: all fit, no more button
@@ -639,32 +895,32 @@ mod tests {
     /// fewer, the row never wider than its room, the more button in it.
     #[test]
     fn a_row_fits_by_the_width_its_faces_draw() {
-        let blik = tile_buttons(false, true, 2);
+        let blik = tile_buttons(false, true, 2, false);
         let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
         all.extend(blik.clone());
         let square = |_: &TileButton| 32.0;
         // 12 squares of room: the count-based fit of 12 places
         assert_eq!(
-            fitted_in(&all, &[], 12.0 * 32.0, square),
+            fitted_in(&all, &[], 12.0 * 32.0, square, false),
             fitted(all.clone(), 12, &[])
         );
         // words twice as wide: half the places, all inside the room, the more button first
         let words = |_: &TileButton| 64.0;
-        let (row, hidden) = fitted_in(&all, &[], 12.0 * 32.0, words);
+        let (row, hidden) = fitted_in(&all, &[], 12.0 * 32.0, words, false);
         assert_eq!(row.len(), 6);
         assert_eq!(row.first(), Some(&More));
         assert!(row.iter().map(words).sum::<f32>() <= 12.0 * 32.0);
         assert_eq!(row.len() + hidden.len(), all.len() + 1);
         // no room at all: the zero-place fit, as before
         assert_eq!(
-            fitted_in(&all, &[], 0.0, words),
+            fitted_in(&all, &[], 0.0, words, false),
             fitted(all.clone(), 0, &[])
         );
     }
 
     #[test]
     fn a_narrow_tile_lists_grid_info_big_then_previous_and_next_keeping_maximize_and_close() {
-        let all = tile_buttons(true, true, 2);
+        let all = tile_buttons(true, true, 2, false);
         assert_eq!(fitted(all.clone(), 11, &[]), (all.clone(), vec![]));
         // 8 places: the more button and 7 of blik's
         assert_eq!(
@@ -688,7 +944,7 @@ mod tests {
     #[test]
     fn kept_buttons_stay_after_blik_s_own_go_and_leave_last_added_first() {
         // a media library organizer's n (0) and info (1) kept, a marker (2) not; a picture view tile's row of blik's
-        let blik = tile_buttons(true, false, 2);
+        let blik = tile_buttons(true, false, 2, false);
         let kept = [true, true, false];
         let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];
         all.extend(blik.clone());

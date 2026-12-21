@@ -21,6 +21,9 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0462 | 2026-12-21 | A tile's `shown` line reaches the helper that opened it (T-486) | (this) | D-405 |
+| 0461 | 2026-12-21 | Tile buttons press amber; a controller's buttons ring and answer (T-472, T-481) | (this) | D-403, D-404 |
+| 0460 | 2026-12-21 | Each video tile's own strip: buttons, band, sound and its slider (T-479, T-473, T-480) | (this) | D-403 |
 | 0459 | 2026-12-19 | A tile's row waits for the icon font, so it is laid out once (T-478) | (this) | - |
 | 0458 | 2026-12-19 | The tile's own controls: round 1 picked, round 2 drawn, the organizer asked (T-475) | (this) | D-400 |
 | 0457 | 2026-12-19 | ui-shots: both UIs' tile controls under the pointer, for the /design round (T-475) | (this) | D-396 |

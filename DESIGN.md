@@ -3140,7 +3140,7 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   `[video] tiles` takes 1 .. 99; a clip screen keeps 9 clips at most (`clip_screens::MOST`).
   Feature word `tiles-most-99`. The logfile part opens 12 in one window; how many stay
   smooth is T-417's measure.
-- NEW **A tile's `shown` line (D-405, T-486; the media library organizer's ask of 2026-12-19):**
+- **A tile's `shown` line (D-405, T-486; the media library organizer's ask of 2026-12-19):**
   one line per item a tile makes current, at its first drawn frame (the core's `first_frame`,
   as the window's video line), in the window's form (journal 0441): `blik: shown index=I
   kind=K asked_unix_ms=A shown_unix_ms=S ms=D`. `index` is the tile's `playlist-pos`, `kind`
@@ -3152,7 +3152,10 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   window opened itself (`--tiles FILES`, shift+w) prints `blik: tile N shown ...` on the
   window's stdout under `--verbose`. A view tile's own lines (T-418's, from its `App`) go to
   its helper the same way. An older helper ignores the event (it reads only its request's
-  reply and `shutdown`). Feature word `tile-shown`. Not built yet (T-486).
+  reply and `shutdown`). Feature word `tile-shown`. Built 2026-12-21 (0.6.142, journal 0462):
+  the core's `START_FILE` time is taken first on its event thread; a first frame with no start
+  said since the frame before reads 0 ms; the window reads each tile's first frame once a frame,
+  after the tiles' frames.
 - **Lines, outline and the pointer (a media library organizer round 0363, 2026-11-16; D-334 .. D-336):** a tile is
   windowed for its lines: a view tile's slideshow line follows `[view] slideshow_progress` as a
   window that is not fullscreen, and every tile's core hears `fullscreen=no`, so uosc's
@@ -4498,16 +4501,30 @@ better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the
   loaded, and `osc` is set off again after its mpv.conf and profile. Limit: a `scripts=` line in
   the folder's mpv.conf still loads. blik draws a 24 pt strip along the tile's bottom while the
   tile's row shows (2 s after a move over it) and while the pointer is on the strip or holds a
-  press there: the timeline, its fill in the picture slideshow line's look
-  (`collage::progress_line`, 4 pt, 8 pt under the pointer), and at its right, on a tile at least
-  240 pt wide, an 80 pt volume line (mpv's 0 .. 100, grey when muted). A press or a drag on the
-  timeline seeks there (`seek S absolute`, once per pointer place), on the volume sets it; the
-  wheel on the volume steps 5 (up stops at 100 unless the core is louder already), on the
-  timeline it is the core's own wheel as anywhere on the tile. A plate above the pointer says
-  `MM:SS / MM:SS` or `volume N` (`, muted`). The strip's presses and wheel reach no mpv; a press
-  there focuses the tile. The row sits 8 pt from the tile's edge, no uosc column to clear. Under
-  `--verbose`: `blik: tile N timeline at x,y,w,h; volume at x,y,w,h` (pixels, once per change),
-  `blik: tile N seek S`, `blik: tile N volume V`, `blik: tile timeline hidden`.
+  press there. Built 2026-12-21 as 40.11's round 2 (T-479, T-473, T-480; journal 0460), in place
+  of the first build's 4 pt timeline and 80 pt volume line: one bar at 60 % black, the tile's
+  whole width; at its left previous, back, pause, forward and next, each a 24 pt square with a
+  14 pt icon; then the band (the played part 25 % white, a 2 pt white head at the played point,
+  the elapsed time at its left, the remaining `-MM:SS` at its right, 13 pt, 12 under 480 pt,
+  both left out on a band too short for them); then the sound icon (speaker, crossed when
+  muted). A press or a drag on the band seeks there (`seek S absolute`, once per pointer
+  place); the wheel there is the core's own as anywhere on the tile; the pointer on the band
+  draws a line there and a plate above it with its time, `MM:SS`. A click on the sound is the
+  row's sound button (the sound here; mute under `tile_sound = "all"`). The pointer on the
+  sound raises its slider: a 24 pt column over the sound icon, 60 % black with a rounded top,
+  min(130, tile height - 24 - 44) pt high so it stays under the top row's place, none under
+  48 pt; the level on top (11 pt, "muted" when muted), a 12 pt track at 90 % black filled white
+  from its bottom (mpv's 0 .. 100). It stays while the pointer is on it; a press or a drag on
+  it sets the volume (`volume`, once per pointer place), the wheel on it or on the sound icon
+  steps 5 (up stops at 100 unless the core is louder already). Under 480 pt wide back and
+  forward go to the top row's more list, then previous and next once the band would be under
+  80 pt; pause stays. The strip's and the slider's presses and wheel reach no mpv; a press
+  there focuses the tile. The row sits 8 pt from the tile's edge, no uosc column to clear, and
+  shows none of the strip's buttons. The strip waits, as the row (T-478), for the icon font.
+  Under `--verbose`: `blik: tile N strip prev at x,y,w,h; ...; band at ...; sound at ...`
+  (pixels, once per change), `blik: tile N slider at x,y,w,h` while raised, `blik: tile N seek
+  S`, `blik: tile N volume V`, `blik: tile slider hidden`, `blik: tile strip hidden`; a press's
+  line (T-471) names `strip N` or `slider N`.
 - "uosc" (the default until the pick): the core's scripts as on a single video, and blik's tile
   buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
   folder's uosc.conf names `controls`, pause uosc's own `play-pause`, each other button
@@ -4557,6 +4574,14 @@ their size is one `style.rs` token, so 28 later is a one-line change. The builds
 organizer's answer to blik's handoff of 2026-12-19 (the owner: "before building more things,
 let's finalize handoff to a media library organizer and wait for its reply"). The answer came the same day (40.12);
 the waits are lifted.
+Built 2026-12-21 (0.6.142): the strip and the slider (40.10's "blik" bullet, journal 0460);
+the presses (T-472, journal 0461): every tile button, the row's and the strip's, is one painted
+button (`buttons::glyph_button`): held, amber #f0b44c with the #141416 icon, a point smaller
+each side; lit, amber at rest (info while its panel shows: a bare tile's the window's panel on
+the focused tile, a view tile's its view's); greyed, grey whatever its lit state; at rest the
+row's on its plate, the strip's bare on its bar. The tooltip and the screen reader's label stay;
+the bar's own buttons keep egui's look. Under `--verbose` the row's line adds `blik: tile N lit
+info,ctl:ID,...` for what it draws lit.
 
 40.12 The controller's answers (T-481, D-404). The media library organizer's reply of 2026-12-19
 takes blik's sketch with the owner's three picks ("Warning look", "a media library organizer, per button", "Box for
@@ -4587,8 +4612,19 @@ down, O +1, save the set), plain (the file's and the actors' pages in the browse
   carries); blik asks nothing of it.
 - **Feature word:** `button-answer` names all of it (`slow`, `slow=N`, `button_done`, `fail`,
   `lit`): one row ships it (T-481). An older blik refuses each word with its reason.
-- **`--verbose`:** `blik: tile N ring ID start|done|timeout`, `blik: tile N plate ID TEXT
-  [fail]`, `blik: tile N lit ID,...` beside the row's line; the bar's as `blik: tiles bar ...`.
+- **`--verbose`:** `blik: tile N ring ID start|done|timeout`, `blik: tile N ring ID still
+  waits` (a click while it rings), `blik: tile N plate ID TEXT [fail]` ("no answer fail" at a
+  timeout), `blik: tile N lit info,ctl:ID,...` with the row's line (what it draws lit); the
+  bar's as `blik: tiles bar ...`, its lit list `blik: tiles bar lit ctl:ID,...` (`none`) at each
+  change.
+Built 2026-12-21 (0.6.142, journal 0461). The ring: a 1.5 pt circle 2 pt outside the button at
+25 % white, the amber arc from the top clockwise, a quarter more each second, one repaint a
+second. The plate: 92 % black, 12 pt text (`fail`: the note amber), under the button inside its
+tile; on the bar toward the tiles. Rings and plates show while their row shows; a running ring
+holds no row. A bar button lit draws in the bar's own lit look, as its layouts' buttons. Every
+refusal of `button_state` and `button_done` replies `invalid parameter: <reason>` (D-390's form,
+`button_state`'s plain word before); `off | on` on the window's socket is refused (the bar greys
+nothing), `lit | unlit` there takes a bar button.
 Against: one word for three commands keeps a controller from using `lit` before the ring and
 plate ship; a controller that never answers leaves a ring until the wait ends, and its button
 dead for that long; the 60-character cap cuts the organizer's longer notes (it cuts, as it does
