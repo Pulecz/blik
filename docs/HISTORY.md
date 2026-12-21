@@ -561,3 +561,11 @@ out before the icon font was live (T-478). The row waits that one pass and is la
 (journal 0459) = 0.6.141 (built 2026-12-19; testpc's suites video 555/555, dialog 32/32, chrome
 118/118; two full route replays 369/369; the video suite 318 s of its 309 s budget, rowclick cut
 to 12 clicks on H-187, T-484) = 0.6.141 TAGGED (before the owner's install, D-399 amended).
+B-100 met (0 missed row clicks). Round 2 built for `tile_ui = "blik"`: each video tile's own
+24 pt strip (playing buttons, the band with its times, the sound and its slider; T-479, T-473,
+T-480; journal 0460), every tile button amber while held and info lit (T-472), a controller's
+slow buttons ringing until `button_done` and its answer plates, `lit` (T-481, D-404; journal
+0461), a tile's `shown` line on its helper (T-486, D-405; journal 0462); feature words
+`button-answer`, `tile-shown` = 0.6.142 (built 2026-12-21; testpc's suites video 565/565 in
+288 s of its 309 s budget, ipc 287/287, chrome 118/118, dialog 32/32; h184's route replays
+26/26; no mute broken pipe, T-485 open) = 0.6.142 TAGGED (before the owner's install, D-399).
