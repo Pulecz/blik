@@ -1287,6 +1287,9 @@ pub struct Video {
     shutdown: Arc<AtomicBool>,
     /// The pointer was last handed to this core inside its area and no leave followed (T-343).
     mouse_in: AtomicBool,
+    /// T-448: the pixel last handed to the core (`mouse_place`), so a motion that moved no pixel
+    /// sends nothing.
+    mouse_at: AtomicU64,
     events: Option<std::thread::JoinHandle<()>>,
     /// The file loaded now, if any.
     current: Option<PathBuf>,
@@ -2066,6 +2069,7 @@ impl Video {
             target: None,
             shutdown,
             mouse_in: AtomicBool::new(false),
+            mouse_at: AtomicU64::new(0),
             events: Some(events),
             current: None,
             started,
@@ -2691,9 +2695,16 @@ impl Video {
         }
     }
 
-    /// The pointer moved to (x, y) in the video area's pixels (mpv's OSD coordinates).
+    /// The pointer moved to (x, y) in the video area's pixels (mpv's OSD coordinates). T-448: a
+    /// motion that moved no pixel (a sub-pixel step) sends nothing while the core has the pointer,
+    /// so uosc's bar under a still pointer stays asleep; after a leave the same pixel enters again.
     pub fn mouse_move(&self, x: i32, y: i32) {
-        self.mouse_in.store(true, Ordering::Relaxed);
+        let at = mouse_place(x, y);
+        let was_in = self.mouse_in.swap(true, Ordering::Relaxed);
+        let last = self.mouse_at.swap(at, Ordering::Relaxed);
+        if !mouse_sends(was_in, last, at) {
+            return;
+        }
         self.call(&["mouse", &x.to_string(), &y.to_string()]);
     }
 
@@ -3959,6 +3970,19 @@ unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
     }
 }
 
+/// T-448: a pixel (x, y) packed into one word, for `Video::mouse_at`.
+fn mouse_place(x: i32, y: i32) -> u64 {
+    (u64::from(x as u32) << 32) | u64::from(y as u32)
+}
+
+/// T-448 (loupe#1): whether a pointer place goes to the core as `mouse`: always when the core did
+/// not have the pointer (`was_in` false, the first move or one after a leave), else only when the
+/// pixel changed. A motion event at the last pixel (a sub-pixel step, a compositor's repeat) wakes
+/// no script.
+fn mouse_sends(was_in: bool, last: u64, at: u64) -> bool {
+    !was_in || last != at
+}
+
 /// mpv's name for an egui pointer button.
 pub fn button_name(b: egui::PointerButton) -> &'static str {
     match b {
@@ -4730,6 +4754,23 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_motion_at_the_last_pixel_sends_no_mouse_until_a_leave() {
+        let (a, b) = (mouse_place(1223, 706), mouse_place(1224, 706));
+        assert!(mouse_sends(false, 0, a), "the first move enters");
+        assert!(!mouse_sends(true, a, a), "the same pixel again: nothing");
+        assert!(mouse_sends(true, a, b), "a pixel on: sent");
+        assert!(
+            mouse_sends(false, a, a),
+            "after a leave the same pixel enters again"
+        );
+        assert_ne!(
+            mouse_place(-1, 0),
+            mouse_place(0, -1),
+            "negative places stay apart"
+        );
+    }
 
     /// A PipeWire environment from a list of (name, value); every other name is unset.
     fn pw_env(

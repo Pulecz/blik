@@ -3163,6 +3163,11 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   back (T-341). The focus outline sits outside the cell, in the gap, with a 2 px margin at the
   window's edges (T-342). The tile the pointer leaves hears the leave, so uosc and mpv's OSC hide
   their bars there (T-343). `[video] tile_outline_secs` hides the outline after a while (T-344).
+  A motion that moved no device pixel (a sub-pixel step; sway drops a repeat at the same pixel)
+  is no pointer at work (T-448, loupe#1, 2026-12-21): it keeps no outline, and a core that has the
+  pointer gets no `mouse` at the pixel it was last sent, so uosc's bar under a still pointer stays
+  asleep (on a tile and on the single video); a tile's row needs 3 points already (T-447), and the
+  tiles bar follows the row.
 - **Limits:** a closed tile's texture stays eframe's (eframe 0.36.2 has no call to free a
   registered texture): blik shrinks it to 1 x 1 pixel; each core keeps a few bytes of wake
   state for the process. Not measured: 4K tiles, more than six, a slower GPU (S27 ran on

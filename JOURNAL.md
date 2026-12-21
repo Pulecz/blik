@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0463 | 2026-12-21 | A motion that moved no pixel wakes nothing (T-448) | (this) | - |
 | 0462 | 2026-12-21 | A tile's `shown` line reaches the helper that opened it (T-486) | (this) | D-405 |
 | 0461 | 2026-12-21 | Tile buttons press amber; a controller's buttons ring and answer (T-472, T-481) | (this) | D-403, D-404 |
 | 0460 | 2026-12-21 | Each video tile's own strip: buttons, band, sound and its slider (T-479, T-473, T-480) | (this) | D-403 |

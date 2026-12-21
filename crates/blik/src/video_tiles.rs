@@ -113,6 +113,30 @@ fn row_wakes(last: Option<usize>, from: Option<egui::Pos2>, i: usize, p: egui::P
     last != Some(i) || from.is_none_or(|q| q.distance(p) >= WAKE_MOVE)
 }
 
+/// T-344, T-448 (loupe#1): whether this frame's events hold input that keeps the outline: a key
+/// press, a button, the wheel, or a motion onto another device pixel than the one before it (the
+/// first against `last`, the pointer's place before this frame). A sub-pixel step or a repeat at
+/// the same pixel is no pointer at work.
+fn input_active(events: &[egui::Event], last: Option<egui::Pos2>, ppp: f32) -> bool {
+    let px = |p: egui::Pos2| ((p.x * ppp).round(), (p.y * ppp).round());
+    let mut last = last;
+    for e in events {
+        match e {
+            egui::Event::Key { pressed: true, .. }
+            | egui::Event::PointerButton { .. }
+            | egui::Event::MouseWheel { .. } => return true,
+            egui::Event::PointerMoved(p) => {
+                if last.is_none_or(|q| px(q) != px(*p)) {
+                    return true;
+                }
+                last = Some(*p);
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// T-447 (D-397): when the row's 2 s count from: the last move `at`, or `now` while the pointer `p`
 /// rests on the row or the strip as last drawn, so a row under a resting pointer stays.
 fn row_since(
@@ -2453,18 +2477,9 @@ impl App {
                 crate::style::TILE_INK,
             );
         }
-        // T-344 (D-336): a key or the pointer this frame keeps the outline; it hides after its seconds
-        let active = ctx.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key { pressed: true, .. }
-                        | egui::Event::PointerMoved(_)
-                        | egui::Event::PointerButton { .. }
-                        | egui::Event::MouseWheel { .. }
-                )
-            })
-        });
+        // T-344 (D-336): a key or the pointer this frame keeps the outline; it hides after its seconds.
+        // T-448: a motion that moved no pixel is no pointer at work
+        let active = ctx.input(|i| input_active(&i.events, t.last_pointer, i.pixels_per_point));
         // T-364 (DESIGN 40.2): the pointer over the bar holds the outline, so grow / shrink show which
         let over_bar = t
             .bar_rect
@@ -3430,6 +3445,39 @@ mod tests {
         assert!(row_wakes(Some(1), from, 1, egui::pos2(104.0, 100.0)));
         assert!(row_wakes(Some(0), from, 1, egui::pos2(101.0, 100.0)));
         assert!(row_wakes(None, None, 1, egui::pos2(101.0, 100.0)));
+    }
+
+    // T-448 (loupe#1): a motion that moved no device pixel keeps no outline; a pixel step, a key,
+    // a button or the wheel does; each motion is told against the one before it in the frame
+    #[test]
+    fn a_motion_that_moved_no_pixel_keeps_no_outline() {
+        let at = |x: f32| egui::Event::PointerMoved(egui::pos2(x, 100.0));
+        let last = Some(egui::pos2(100.0, 100.0));
+        assert!(!input_active(&[], last, 1.0));
+        assert!(!input_active(&[at(100.0)], last, 1.0), "the same place");
+        assert!(!input_active(&[at(100.25)], last, 1.0), "a quarter pixel");
+        assert!(input_active(&[at(101.0)], last, 1.0), "a pixel on");
+        assert!(
+            input_active(&[at(100.25)], last, 2.0),
+            "half a device pixel at scale 2"
+        );
+        assert!(
+            !input_active(&[at(100.25), at(100.4)], last, 1.0),
+            "steps inside one pixel"
+        );
+        assert!(
+            input_active(&[at(100.25), at(100.75)], last, 1.0),
+            "steps onto the next"
+        );
+        assert!(input_active(&[at(100.0)], None, 1.0), "the first motion");
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        assert!(input_active(&[at(100.0), wheel], last, 1.0), "the wheel");
     }
 
     // T-447 (D-397): the row's 2 s start again while the pointer rests on the row or the strip
