@@ -18,10 +18,10 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-21):** 0.6.142 TAGGED: round 2 built for `tile_ui = "blik"`, each video tile's own
-strip (T-479, T-473, T-480, journal 0460), amber presses and a controller's answers (T-472, T-481, D-404,
-journal 0461), a tile's `shown` line (T-486, D-405, journal 0462). 0.6.141 TAGGED (T-478, journal 0459).
-T-476's default flip waits on the owner's look (H-188, h184); the organizer has 0.6.142's handoff.
+**Status (2026-12-21):** 0.6.143 TAGGED (T-448: a motion that moved no pixel wakes nothing, journal
+0463; its suite check T-487 waits on bench_kit). 0.6.142 TAGGED: round 2 built for `tile_ui = "blik"`
+(T-479, T-473, T-480, T-472, T-481, T-486; journals 0460 .. 0462). T-476's default flip waits on the
+owner's look (H-188, h184 on 0.6.143); the organizer has 0.6.142's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 

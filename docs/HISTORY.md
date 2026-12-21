@@ -569,3 +569,8 @@ slow buttons ringing until `button_done` and its answer plates, `lit` (T-481, D-
 `button-answer`, `tile-shown` = 0.6.142 (built 2026-12-21; testpc's suites video 565/565 in
 288 s of its 309 s budget, ipc 287/287, chrome 118/118, dialog 32/32; h184's route replays
 26/26; no mute broken pipe, T-485 open) = 0.6.142 TAGGED (before the owner's install, D-399).
+A pointer motion that moved no device pixel keeps no tile outline and sends mpv no repeated
+`mouse`, so uosc's bar under a still pointer stays asleep (T-448, journal 0463; the suite's
+check waits on bench_kit's sub-pixel pointer, T-487) = 0.6.143 (built 2026-12-21; testpc's
+suites video 565/565 in 288 s of its 309 s budget, chrome 118/118, dialog 32/32; h184's route
+replays 26/26, H-188 moved to this package; no mute broken pipe) = 0.6.143 TAGGED (D-399).
