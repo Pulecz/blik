@@ -1987,6 +1987,175 @@ def route_h183(rig, kb, ptr, env, order, tag):
             w.stop()
 
 
+# h184-tile-strip.sh's controller, written into its run folder as ctl.py: rate up answers at once, the new
+# playlist (`slow=5`) after 3 s, as the media library organizer's would (T-481, D-404); the script's text
+H184_CTL = """import json
+import socket
+import sys
+import threading
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(sys.argv[1])
+f = s.makefile("rb")
+lock = threading.Lock()
+
+
+def send(words, rid=0):
+    with lock:
+        s.sendall(json.dumps({"command": words, "request_id": rid}).encode() + b"\\n")
+
+
+ok = 0
+for k, words in enumerate((["blik", "button_add", "rate", "tile", "U+E48E", "Rate up", "h184 rate"],
+                           ["blik", "button_add", "list", "tile", "U+E6AA", "New playlist", "h184 list",
+                            "slow=5"]), 1):
+    send(words, k)
+    while True:
+        msg = json.loads(f.readline())
+        if msg.get("request_id") == k:
+            break
+    ok += msg.get("error") == "success"
+print(f"blik: h184 added {ok} of 2", flush=True)
+s.settimeout(None)
+
+
+def answer(button, text):
+    send(["blik", "button_done", button, text])
+    print(f"blik: h184 answered {button}", flush=True)
+
+
+for raw in f:
+    msg = json.loads(raw)
+    if msg.get("event") != "client-message":
+        continue
+    if msg.get("args") == ["h184", "rate"]:
+        answer("rate", "rating 4")
+    elif msg.get("args") == ["h184", "list"]:
+        # the organizer's new playlist takes seconds
+        threading.Timer(3.0, answer, ("list", "214 videos")).start()
+"""
+H184_STEP = {"pause": r"^blik: tile \d+ button pause$", "band": r"^blik: tile \d+ seek ",
+             "slider": r"^blik: tile \d+ volume ", "info": r"^blik: tile \d+ lit info",
+             "rate": r"^blik: tile \d+ plate rate rating 4$", "list": r"^blik: tile \d+ plate list 214 videos$",
+             "narrow": r"^blik: tile \d+ more open$"}
+STRIP_LINE = re.compile(r"blik: tile (\d+) strip (.*)$")
+SLIDER_LINE = re.compile(r"blik: tile (\d+) slider at ([\d.,]+)$")
+
+
+def h184_strip(w, r):
+    """The last strip line of the tile whose rect is `r`: {name: (x, y, w, h)}, or None after a hide."""
+    for x in reversed(w.out):
+        if x == "blik: tile strip hidden":
+            return None
+        m = STRIP_LINE.match(x)
+        if m:
+            got = {}
+            for part in m.group(2).split("; "):
+                name, at = part.split(" at ")
+                got[name] = tuple(int(float(v)) for v in at.split(","))
+            band = got.get("band")
+            return got if band and r[0] <= band[0] < r[0] + r[2] else None
+    return None
+
+
+def route_h184(rig, kb, ptr, env, order, tag):
+    """h184-tile-strip.sh: two plain tiles with tones (`tile_ui = "blik"`), `python -I ctl.py t1.sock` (rate up and
+    a slow new playlist on the left tile), the window floated to 1400 x 800. `order` names the script's steps
+    (pause held half a second, band, slider dragged, info, rate, list), then "narrow": the window at 900 x 500,
+    the strip without back and forward, the row's more opened. Each step's check is the script's line."""
+    run = SCRATCH / "rig" / "h184" / tag[0]  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 2)
+    (run / "ts.toml").write_text('[ui]\nchrome = "minimal"\n\n[video]\ntile_ui = "blik"\n')
+    (run / "ctl.py").write_text(H184_CTL)
+    drv = rig.driver_env()
+    w = Blik(env, "--config", "ts.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)
+    helpers, ctl = [], None
+    try:
+        up = wait_for(lambda: (run / "w.sock").is_socket(), 15)
+        for k in (1, 2):
+            helpers.append(Blik(env, "--tile-into=w.sock", "--config", "ts.toml", f"--input-ipc-server=t{k}.sock",
+                                f"clips/tone-{k}.mkv", cwd=run))
+            up = up and wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+        up = up and wait_for(lambda: len(tile_rects(w)) == 2, 20)
+        check(f"H184 {tag}: the tiles window and two tiles up", bool(up), h168_why(w, helpers))
+        if not up:
+            return
+        with (run / "ctl.out").open("w") as out:
+            ctl = subprocess.Popen(["python", "-I", "ctl.py", "t1.sock"], cwd=run, stdout=out,
+                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        added = wait_for(lambda: "blik: h184 added" in (run / "ctl.out").read_text(), 10)
+        check(f"H184 {tag}: ctl.py added its two buttons", bool(added)
+              and "blik: h184 added 2 of 2" in (run / "ctl.out").read_text(), (run / "ctl.out").read_text())
+        check(f"H184 {tag}: the window floated to 1400 x 800", h171_float(rig, w, (1400, 800)),
+              sway_rect(drv, w.proc.pid))
+        wait_for(lambda: cht.blik_focused(drv), 10)
+        wait_for(lambda: len(tile_rects(w)) == 2 and max(r[0] + r[2] for r in tile_rects(w)) <= 1400, 5)
+        mouse = Mouse(rig, ptr, w)
+        for step in order:
+            r = tile_rects(w)[0]
+            if step == "narrow":
+                check(f"H184 {tag}: the window shrunk to 900 x 500", h171_float(rig, w, (900, 500)),
+                      sway_rect(drv, w.proc.pid))
+                wait_for(lambda: len(tile_rects(w)) == 2 and max(x[0] + x[2] for x in tile_rects(w)) <= 900, 5)
+                r = tile_rects(w)[0]
+            n0 = len(w.out)
+            mouse.hover(0)
+            strip = wait_for(lambda r=r: h184_strip(w, r), 3)
+            if not strip:
+                check(f"H184 {tag} {step}: the left tile's strip shows", False, w.out[-4:])
+                continue
+            if step == "narrow":
+                check(f"H184 {tag} narrow: the strip has no back and forward",
+                      "back" not in strip and "forward" not in strip and {"prev", "pause", "next"} <= set(strip),
+                      sorted(strip))
+                mouse.row_click(0, "more")
+            elif step == "pause":
+                bx, by, bw, bh = strip["pause"]
+                mouse.move(bx + bw / 2, by + bh / 2)
+                if not cht.blik_focused(drv):
+                    raise RuntimeError("H184: blik is not focused - click not sent")
+                ptr.click("left", hold=0.5)  # the script's slow click, the button down half a second
+            elif step == "band":
+                bx, by, bw, bh = strip["band"]
+                mouse.click(bx + bw * 0.6, by + bh / 2)
+            elif step == "slider":
+                sx, sy, sw, sh = strip["sound"]
+                mouse.move(sx + sw / 2, sy + sh / 2)
+                col = wait_for(lambda: next((m.group(2) for m in map(SLIDER_LINE.match, reversed(w.out)) if m), None), 3)
+                if not col:
+                    check(f"H184 {tag} slider: the slider rose over the sound", False, w.out[-4:])
+                    continue
+                cx, cy, cw, ch = (float(v) for v in col.split(","))
+                ox, oy = mouse.origin()
+                mouse.move(cx + cw / 2, cy + ch / 2)
+                if not cht.blik_focused(drv):
+                    raise RuntimeError("H184: blik is not focused - drag not sent")
+                with ptr.held("left"):  # the script's drag, up then down
+                    for y in (cy + ch * 0.3, cy + ch * 0.7):
+                        f0 = len(w.out)
+                        ptr.move_to(int(ox + cx + cw / 2), int(oy + y))
+                        suite_waits.frames_after(w, f0, 1, 1.0)
+            else:
+                mouse.row_click(0, {"info": "info", "rate": "ctl:rate", "list": "ctl:list"}[step])
+            wait = 5 if step == "list" else 3  # the controller answers the list after 3 s
+            got = wait_for(lambda n0=n0, step=step: any(re.match(H184_STEP[step], x) for x in w.out[n0:]), wait)
+            check(f"H184 {tag} {step}: {H184_STEP[step]}", bool(got),
+                  [x for x in w.out[n0:] if x.startswith("blik: tile") and " at " not in x][-6:])
+            if step == "list":
+                rang = [x for x in w.out[n0:] if re.match(r"blik: tile \d+ ring list (start|done)$", x)]
+                check(f"H184 {tag} list: the ring started and ended at the answer", len(rang) == 2, rang)
+    finally:
+        if ctl:
+            ctl.kill()
+            ctl.wait(5)
+        for h in helpers:
+            h.stop()
+        w.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1995,7 +2164,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183|h184) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2096,12 +2265,17 @@ def main():
         # h182's script (0.6.138): Right onto the crafted RAF, Right onto the picture after it, q
         if os.environ.get("ROUTES", "all") in ("all", "h182"):
             route_h182_raw(rig, kb, env, "script")
-        # h183's script (0.6.139): the two tile UIs side by side, then a minimal route, the right window first
-        if os.environ.get("ROUTES", "all") in ("all", "h183"):
+        # h183's script (0.6.139): the two tile UIs side by side, then a minimal route, the right window first;
+        # by name only, 0.6.142's strip lines are no longer the 4 pt line's
+        if os.environ.get("ROUTES", "all") == "h183":
             route_h183(rig, kb, ptr, env, ["line", "volume", "pause", "uosc-line", "uosc-pause", "uosc-info"],
                        "script")
             route_h183(rig, kb, ptr, env, ["uosc-info", "uosc-pause", "uosc-line", "pause", "volume", "line"],
                        "minimal")
+        # h184's script (0.6.142): the strip, the presses and the controller's answers, then a minimal route
+        if os.environ.get("ROUTES", "all") in ("all", "h184"):
+            route_h184(rig, kb, ptr, env, ["pause", "band", "slider", "info", "rate", "list", "narrow"], "script")
+            route_h184(rig, kb, ptr, env, ["list", "info", "slider", "rate", "band", "pause", "narrow"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

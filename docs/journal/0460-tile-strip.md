@@ -63,6 +63,18 @@ sound's click mutes, a 440 px window lists back and forward; the core tile's pau
 clicked on the strip in rowclick; the strip's first lines all one layout. h184 shows it on
 DP-1.
 
+## The owner's look: h184 and its replay (H-188)
+`h184-tile-strip.sh` (untracked, as every hNN.sh) starts one tiles window with two tone
+clips under `tile_ui = "blik"` and a stand-in controller, `ctl.py`, written into its run
+folder: rate up answers "rating 4" at once, new playlist (`slow=5`) "214 videos" after 3 s.
+Eight steps: the strip, a slow click on pause (egui takes no click held past 0.8 s, so the
+script says half a second), the band, the slider dragged, info, rate up, new playlist, then
+the window at 900 x 500 for the narrow strip and the row's more list. Its last question is
+T-476's: blik's strip the default from the next release, or not yet.
+`scripts/route-replay.py` `route_h184` runs the script's command lines and its `ctl.py` text
+(the same bytes), the script's route and a minimal one in another order (`ROUTES=h184`);
+h183's route now runs only by name, its `timeline at` lines are gone.
+
 ## GUI KB feedback
 - A slider raised by hovering an icon needs its own "keep" state (the tile it was raised
   for), or a pointer crossing the column's area from elsewhere raises it; hover on the icon
