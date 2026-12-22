@@ -5232,11 +5232,8 @@ mod tests {
         assert_ne!(format!("{h:016x}"), template_id());
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("blik-cfgtest-{name}"));
-        crate::testutil::remove_tree(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> crate::testutil::Scratch {
+        crate::testutil::Scratch::new("cfgtest", name)
     }
 
     #[test]

@@ -233,12 +233,8 @@ fn forget_in(root: &Path, path: &Path) {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("blik-thumb-cache-t-{name}-{}", std::process::id()));
-        crate::testutil::remove_tree(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn scratch(name: &str) -> crate::testutil::Scratch {
+        crate::testutil::Scratch::new("thumb-cache-t", name)
     }
 
     fn picture() -> DecodedImage {

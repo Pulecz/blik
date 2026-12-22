@@ -1,6 +1,8 @@
 //! Helpers for the unit tests (T-112).
 
-use std::path::Path;
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 /// Remove a test's scratch tree. A tree that is not there is fine; any other failure is printed, not
 /// failed: a worker thread of the test may still be writing into it, and a leftover scratch folder
@@ -13,11 +15,101 @@ pub fn remove_tree(dir: &Path) {
     }
 }
 
+/// A test's own empty folder in the temp folder, removed when the test ends (T-489). A test that
+/// fails keeps its folder and names it: what it wrote is the evidence.
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    /// `<temp>/blik-<area>-<pid>-<name>`, emptied first: a killed run may have left one.
+    pub fn new(area: &str, name: &str) -> Scratch {
+        let d = std::env::temp_dir().join(format!("blik-{area}-{}-{name}", std::process::id()));
+        remove_tree(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        Scratch(d)
+    }
+}
+
+impl Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("test: its folder is kept: {}", self.0.display());
+        } else {
+            remove_tree(&self.0);
+        }
+    }
+}
+
+/// How many tests write into the test binary's thumbnail cache now.
+static CACHE_USERS: Mutex<usize> = Mutex::new(0);
+
+/// Held by a test that stores a thumbnail in the cache of the test binary (`thumb_cache::root`, one
+/// folder for all of them): the last one to end removes it.
+pub struct CacheUser(());
+
+impl CacheUser {
+    pub fn new() -> CacheUser {
+        *CACHE_USERS.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        CacheUser(())
+    }
+}
+
+impl Drop for CacheUser {
+    fn drop(&mut self) {
+        let mut n = CACHE_USERS.lock().unwrap_or_else(PoisonError::into_inner);
+        *n -= 1;
+        if *n == 0 {
+            // under the lock: a test that starts now waits until the folder is gone
+            if let Some(root) = crate::thumb_cache::root() {
+                remove_tree(&root);
+            }
+        }
+    }
+}
+
 /// Remove one scratch file, by the same rule as [`remove_tree`].
 pub fn remove_file(path: &Path) {
     match std::fs::remove_file(path) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => eprintln!("test: cannot remove {}: {e}", path.display()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_test_s_folder_goes_with_the_test_and_stays_when_it_fails() {
+        let kept = {
+            let d = Scratch::new("testutil", "goes");
+            std::fs::create_dir(d.join("sub")).unwrap();
+            std::fs::write(d.join("sub/file"), b"x").unwrap();
+            d.to_path_buf()
+        };
+        assert!(!kept.exists(), "{} is still there", kept.display());
+
+        let failed = std::thread::spawn(|| {
+            let _d = Scratch::new("testutil", "stays");
+            panic!("a failing test, on purpose");
+        });
+        assert!(failed.join().is_err());
+        let kept = std::env::temp_dir().join(format!("blik-testutil-{}-stays", std::process::id()));
+        assert!(kept.is_dir());
+        remove_tree(&kept);
     }
 }

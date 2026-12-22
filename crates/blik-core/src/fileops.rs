@@ -670,6 +670,7 @@ mod tests {
     #[test]
     fn a_move_and_a_delete_forget_the_cached_thumbnail() {
         use crate::thumb_cache::{load, store, Stamp};
+        let _cache = crate::testutil::CacheUser::new();
         let d = scratch();
         let img = crate::DecodedImage {
             width: 1,

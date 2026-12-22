@@ -1004,11 +1004,8 @@ pub fn undo_export(made: &[(PathBuf, crate::edit_undo::Stamp)]) -> (String, Vec<
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-batch-{}-{name}", std::process::id()));
-        crate::testutil::remove_tree(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn scratch(name: &str) -> crate::testutil::Scratch {
+        crate::testutil::Scratch::new("batch", name)
     }
 
     fn photo(w: u32, h: u32) -> DecodedImage {
@@ -1240,7 +1237,7 @@ mod tests {
         let d = scratch("missing");
         let j = job(shrink(10), vec![d.join("nope.jpg")], &d.join("o"));
         assert!(plan(&j).unwrap_err().contains("not found"));
-        let j = job(shrink(10), vec![d.clone()], &d.join("o"));
+        let j = job(shrink(10), vec![d.to_path_buf()], &d.join("o"));
         assert!(plan(&j).unwrap_err().contains("no images"));
     }
 

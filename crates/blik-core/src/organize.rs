@@ -1063,11 +1063,8 @@ mod tests {
     }
     use crate::encode::{self, Format, Meta, Settings};
 
-    fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-organize-{}-{name}", std::process::id()));
-        crate::testutil::remove_tree(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn scratch(name: &str) -> crate::testutil::Scratch {
+        crate::testutil::Scratch::new("organize", name)
     }
 
     /// TIFF: IFD0 -> Exif IFD holding one ASCII date `tag` (0x9003 original / 0x9004 digitized).

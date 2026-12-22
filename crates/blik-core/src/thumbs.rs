@@ -705,6 +705,7 @@ mod tests {
     /// With the disk cache on, a second pool finds the first pool's thumbnail on disk (T-015).
     #[test]
     fn a_second_pool_reads_the_thumbnail_from_the_disk_cache() {
+        let _cache = crate::testutil::CacheUser::new();
         let path = temp_png_path();
         image::RgbaImage::from_fn(512, 300, |x, y| image::Rgba([x as u8, y as u8, 7, 255]))
             .save(&path)
