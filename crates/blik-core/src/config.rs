@@ -342,7 +342,56 @@ pub const COLOR_KEYS: [&str; 15] = [
     "tree_cursor_idle",
 ];
 
+/// How a control looks on one ground, every colour made from the palette's roles by one rule
+/// (T-441, D-407): the ground moved toward the text, or toward the accent, by a fixed share. A
+/// theme that names its roles gets its states with them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct States {
+    /// A button's resting fill.
+    pub rest: [u8; 3],
+    /// Under the pointer: a button's fill, a row's.
+    pub hover: [u8; 3],
+    /// The 1 px line around a button under the pointer.
+    pub hover_edge: [u8; 3],
+    /// A pressed button's fill (its line is the text role).
+    pub pressed: [u8; 3],
+    /// A button that is on, the selected row, the tree's loaded folder.
+    pub selected: [u8; 3],
+    /// A line between groups, a menu's or a dialog's edge.
+    pub divider: [u8; 3],
+}
+
+/// The shares of `States`. Rest, hover and divider come within three steps (of 255) of the greys
+/// egui's dark look had on the dark theme's panel (50, 64, 60).
+const REST_SHARE: f32 = 0.11;
+const HOVER_SHARE: f32 = 0.17;
+const HOVER_EDGE_SHARE: f32 = 0.6;
+const PRESSED_SHARE: f32 = 0.24;
+const SELECTED_SHARE: f32 = 0.3;
+const DIVIDER_SHARE: f32 = 0.17;
+
+/// `ground` moved toward `ink` by `share` (0 .. 1), channel by channel.
+pub fn blend(ground: [u8; 3], ink: [u8; 3], share: f32) -> [u8; 3] {
+    let mut out = ground;
+    for (o, i) in out.iter_mut().zip(ink) {
+        *o = (f32::from(*o) + (f32::from(i) - f32::from(*o)) * share).round() as u8;
+    }
+    out
+}
+
 impl Palette {
+    /// The states of a control that sits on `ground` (T-441).
+    pub fn states(&self, ground: [u8; 3]) -> States {
+        States {
+            rest: blend(ground, self.text, REST_SHARE),
+            hover: blend(ground, self.text, HOVER_SHARE),
+            hover_edge: blend(ground, self.text, HOVER_EDGE_SHARE),
+            pressed: blend(ground, self.text, PRESSED_SHARE),
+            selected: blend(ground, self.accent, SELECTED_SHARE),
+            divider: blend(ground, self.text, DIVIDER_SHARE),
+        }
+    }
+
     /// The role a `[colors]` key names, or None for a key that is not a role.
     pub fn role_mut(&mut self, key: &str) -> Option<&mut [u8; 3]> {
         Some(match key {
@@ -3946,6 +3995,59 @@ mod tests {
             let r = contrast(ink, p.panel_background);
             assert!(r >= bar, "{role} on the panel: {r:.2}:1 (bar {bar}:1)");
         }
+    }
+
+    /// T-441: on every ground a control sits on, in every shipped theme, the words and a destructive
+    /// control's alert colour (T-445) read on every state, and the states tell themselves apart.
+    #[test]
+    fn every_theme_s_states_read_and_differ() {
+        for (name, text) in THEMES {
+            let p = parse_theme(text, name).unwrap();
+            // words: the high-contrast theme's own promise is 7:1
+            let words = if name == "high-contrast" { 7.0 } else { 4.5 };
+            for (on, ground) in [
+                ("the panel", p.panel_background),
+                ("the grid", p.grid_background),
+            ] {
+                let s = p.states(ground);
+                for (state, fill) in [
+                    ("rest", s.rest),
+                    ("hover", s.hover),
+                    ("pressed", s.pressed),
+                    ("selected", s.selected),
+                ] {
+                    let r = contrast(p.text, fill);
+                    assert!(r >= words, "{name}: text on {state} on {on}: {r:.2}:1");
+                    let r = contrast(p.alert, fill);
+                    assert!(r >= 4.5, "{name}: alert on {state} on {on}: {r:.2}:1");
+                }
+                // each fill a visible step from the one before it, the selected one from the ground
+                for (step, a, b, least) in [
+                    ("rest from the ground", ground, s.rest, 1.2),
+                    ("hover from rest", s.rest, s.hover, 1.15),
+                    ("pressed from hover", s.hover, s.pressed, 1.25),
+                    ("selected from the ground", ground, s.selected, 1.4),
+                    ("the divider from the ground", ground, s.divider, 1.4),
+                    // the line around a hovered button carries the state where a fill is faint
+                    ("the hover line from the ground", ground, s.hover_edge, 3.0),
+                ] {
+                    let r = contrast(a, b);
+                    assert!(
+                        r >= least,
+                        "{name}: {step} on {on}: {r:.2}:1 (least {least})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_blend_ends_at_its_two_colours() {
+        let (a, b) = ([0x1c, 0x1c, 0x20], [0xeb, 0xeb, 0xeb]);
+        assert_eq!(blend(a, b, 0.0), a);
+        assert_eq!(blend(a, b, 1.0), b);
+        assert_eq!(blend(b, a, 1.0), a);
+        assert_eq!(blend([0; 3], [100, 200, 0], 0.5), [50, 100, 0]);
     }
 
     #[test]

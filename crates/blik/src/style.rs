@@ -36,17 +36,44 @@ pub fn faint_text(p: &Palette) -> Color32 {
     color(p.faint_text)
 }
 
+/// A failure's and a refusal's amber, and a control that takes a file away (T-445).
+pub fn alert(p: &Palette) -> Color32 {
+    color(p.alert)
+}
+
 /// egui's own widgets from the palette (T-310): menus, dialogs, the help and the panels take the
-/// panel colour, plain labels the faint text. Applied to every egui theme, so a desktop that asks
-/// for light changes nothing. The rest of egui's dark visuals stays (button text, hover, selection).
+/// panel colour, plain labels the faint text; a button's, a row's and a line's states come from
+/// `Palette::states` on that panel (T-441, D-407), their words are the text role. Applied to every
+/// egui theme, so a desktop that asks for light changes nothing.
 pub fn apply_visuals(style: &mut egui::Style, p: &Palette) {
     let v = &mut style.visuals;
     let panel = color(p.panel_background);
+    let s = p.states(p.panel_background);
+    let (hover, pressed, divider) = (color(s.hover), color(s.pressed), color(s.divider));
     v.panel_fill = panel;
     v.window_fill = panel;
-    v.widgets.noninteractive.bg_fill = panel;
-    v.widgets.noninteractive.weak_bg_fill = panel;
-    v.widgets.noninteractive.fg_stroke.color = faint_text(p);
+    v.window_stroke.color = divider;
+    v.hyperlink_color = color(p.accent);
+    v.warn_fg_color = alert(p);
+    v.selection.bg_fill = color(s.selected);
+    v.selection.stroke.color = text(p);
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = panel;
+    w.noninteractive.weak_bg_fill = panel;
+    w.noninteractive.bg_stroke.color = divider;
+    w.noninteractive.fg_stroke.color = faint_text(p);
+    // `weak_bg_fill` is a button's fill, `bg_fill` a checkbox's: one step stronger, it is small
+    for (state, button, check, edge) in [
+        (&mut w.inactive, color(s.rest), hover, divider),
+        (&mut w.hovered, hover, pressed, color(s.hover_edge)),
+        (&mut w.active, pressed, pressed, text(p)),
+        (&mut w.open, hover, hover, divider),
+    ] {
+        state.weak_bg_fill = button;
+        state.bg_fill = check;
+        state.bg_stroke.color = edge;
+        state.fg_stroke.color = text(p);
+    }
 }
 
 // --- the type scale (points at scale 1.0) ---
@@ -180,8 +207,6 @@ pub const TILE_INK: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);
 pub const TREE_ROW: Color32 = Color32::from_gray(220);
 /// A folder's caret.
 pub const TREE_CARET: Color32 = Color32::from_gray(150);
-/// The row under the pointer.
-pub const TREE_HOVER: Color32 = Color32::from_gray(45);
 /// The row a drag would drop on.
 pub const TREE_DROP: Color32 = Color32::from_rgb(0x28, 0x5a, 0x32);
 
@@ -275,6 +300,40 @@ pub const MARGIN: f32 = 10.0;
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+
+    use super::*;
+
+    /// T-441: egui's widgets show the palette's states, and egui's own strokes keep their widths.
+    #[test]
+    fn egui_s_widgets_take_the_palette_s_states() {
+        for (name, text_of) in blik_core::config::THEMES {
+            let p = blik_core::config::parse_theme(text_of, name).unwrap();
+            let s = p.states(p.panel_background);
+            let mut style = egui::Style::default();
+            let was = egui::Visuals::dark();
+            style.visuals = was.clone();
+            apply_visuals(&mut style, &p);
+            let v = &style.visuals;
+            assert_eq!(v.widgets.inactive.weak_bg_fill, color(s.rest), "{name}");
+            assert_eq!(v.widgets.hovered.weak_bg_fill, color(s.hover), "{name}");
+            assert_eq!(v.widgets.active.weak_bg_fill, color(s.pressed), "{name}");
+            assert_eq!(v.selection.bg_fill, color(s.selected), "{name}");
+            assert_eq!(
+                v.widgets.noninteractive.bg_stroke.color,
+                color(s.divider),
+                "{name}"
+            );
+            for (a, b) in [
+                (&v.widgets.inactive, &was.widgets.inactive),
+                (&v.widgets.hovered, &was.widgets.hovered),
+                (&v.widgets.active, &was.widgets.active),
+            ] {
+                assert_eq!(a.fg_stroke.color, text(&p), "{name}");
+                assert_eq!(a.bg_stroke.width, b.bg_stroke.width, "{name}");
+                assert_eq!(a.corner_radius, b.corner_radius, "{name}");
+            }
+        }
+    }
 
     /// A call that types a colour or a font size: its opening up to its name's end; the scan then
     /// skips to the call's `(` (every `Color32`, `Rgba` and `Hsva` constructor, each `FontId` one).

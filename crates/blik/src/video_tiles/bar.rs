@@ -262,6 +262,7 @@ impl App {
                 placed.push((b.name.to_string(), resp.rect));
             }
         }
+        let alert = style::alert(&self.palette);
         let mut ctl_picked = None;
         let mut more_rect = None;
         let mut more_clicked = false;
@@ -301,9 +302,13 @@ impl App {
             let painter = ui.painter().clone();
             for b in ctls[..ctl_n].iter().rev() {
                 let lit = answers.lit.contains(&b.id);
+                let mut face = b.face(icons, style::LARGE);
+                if let Some(ink) = b.ink(alert) {
+                    face = face.color(ink);
+                }
                 let resp = end
                     .add(
-                        egui::Button::new(b.face(icons, style::LARGE))
+                        egui::Button::new(face)
                             .selected(lit)
                             .min_size(egui::vec2(BUTTON, BUTTON)),
                     )
@@ -342,6 +347,7 @@ impl App {
                     name: b.name.to_string(),
                     face: chrome::face(b.icon, b.short, icons, style::BODY),
                     label: b.words.to_string(),
+                    ink: None,
                     off: false,
                 })
                 .collect();
@@ -349,6 +355,7 @@ impl App {
                 name: format!("ctl:{}", b.id),
                 face: b.face(icons, style::BODY),
                 label: b.label.clone(),
+                ink: b.ink(alert),
                 off: false,
             }));
             let gap = egui::vec2(style::STEP, style::STEP);

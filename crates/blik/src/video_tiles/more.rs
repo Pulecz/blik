@@ -32,6 +32,8 @@ pub(crate) struct MoreItem {
     pub(crate) name: String,
     pub(crate) face: egui::RichText,
     pub(crate) label: String,
+    /// A colour of its own for the icon and the words (T-445: a controller's trash).
+    pub(crate) ink: Option<egui::Color32>,
     /// Greyed by its controller (T-402, D-382): drawn grey, a click on it does nothing.
     pub(crate) off: bool,
 }
@@ -72,13 +74,17 @@ pub(crate) fn draw(
                         let mut lines = Vec::with_capacity(items.len());
                         for (k, it) in items.iter().enumerate() {
                             let mut job = egui::text::LayoutJob::default();
-                            it.face.clone().append_to(
+                            let inked = |t: egui::RichText| match it.ink {
+                                Some(c) => t.color(c),
+                                None => t,
+                            };
+                            inked(it.face.clone()).append_to(
                                 &mut job,
                                 ui.style(),
                                 egui::FontSelection::Default,
                                 egui::Align::Center,
                             );
-                            egui::RichText::new(format!("  {}", it.label)).append_to(
+                            inked(egui::RichText::new(format!("  {}", it.label))).append_to(
                                 &mut job,
                                 ui.style(),
                                 egui::FontSelection::Default,

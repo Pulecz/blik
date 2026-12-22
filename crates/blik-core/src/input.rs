@@ -1147,6 +1147,12 @@ impl Command {
         "app",
     ];
 
+    /// It takes a file away: the trash or for good. Its button, menu row and palette line draw in the
+    /// palette's `alert` (T-445).
+    pub fn destroys(self) -> bool {
+        matches!(self, Command::Trash | Command::DeletePermanent)
+    }
+
     /// Whether a HELD key may auto-repeat this command. Only movement-like commands repeat (riffle, grid
     /// rows/pages, zoom, pan, frame-step); everything else - cull, marks, toggles, quit - fires once per
     /// press, so a held `1` can never empty a folder.

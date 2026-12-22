@@ -206,13 +206,15 @@ pub(crate) fn strip_buttons(video: bool, width: f32) -> (Vec<TileButton>, Vec<Ti
 /// How a tile button draws (T-472, PRESS-B): its resting fill (the row's plate; none on the strip's
 /// bar), on the strip's dark bar (`bar`: a light icon, a 25 % white hover, whatever the theme), lit
 /// (amber while its toggle is on: info's panel, a controller's `lit`), greyed (its controller turned
-/// it off: grey, no click).
+/// it off: grey, no click), its icon's own colour while it is none of these (T-445: a controller's
+/// trash).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Look {
     pub(crate) rest: Option<egui::Color32>,
     pub(crate) bar: bool,
     pub(crate) lit: bool,
     pub(crate) off: bool,
+    pub(crate) ink: Option<egui::Color32>,
 }
 
 /// A tile button at `rect` (T-472): amber with a dark icon and 1 pt smaller while held, amber while
@@ -247,10 +249,13 @@ pub(crate) fn glyph_button(
     } else if resp.hovered() {
         (
             Some(v.widgets.hovered.weak_bg_fill),
-            v.widgets.hovered.fg_stroke.color,
+            look.ink.unwrap_or(v.widgets.hovered.fg_stroke.color),
         )
     } else {
-        (look.rest, v.widgets.inactive.fg_stroke.color)
+        (
+            look.rest,
+            look.ink.unwrap_or(v.widgets.inactive.fg_stroke.color),
+        )
     };
     let radius = v.widgets.inactive.corner_radius;
     // held: a point smaller (the canvas's 0.93 of 28)
@@ -455,6 +460,7 @@ impl App {
             None => self.show_info && t.focus == i,
         };
         let kept: Vec<bool> = ctls.iter().map(|c| c.keep).collect();
+        let alert = style::alert(&self.palette);
         let item = |b: &TileButton| -> MoreItem {
             match b {
                 TileButton::Ctl(k) => {
@@ -463,6 +469,7 @@ impl App {
                         name: format!("ctl:{}", c.id),
                         face: c.face(icons, style::BODY),
                         label: c.label.clone(),
+                        ink: c.ink(alert),
                         off: c.off,
                     }
                 }
@@ -475,6 +482,7 @@ impl App {
                         name: b.name().to_string(),
                         face: chrome::face(icon, short, icons, style::BODY),
                         label: words.to_string(),
+                        ink: None,
                         off: false,
                     }
                 }
@@ -528,6 +536,7 @@ impl App {
                 name,
                 face,
                 label: words,
+                ink,
                 off,
             } = item(b);
             let w = wide(b) - style::STEP;
@@ -545,6 +554,7 @@ impl App {
                 bar: false,
                 lit,
                 off,
+                ink,
             };
             let resp = glyph_button(&mut row_ui, at, id, face, &words, look);
             if resp.clicked() {
@@ -899,6 +909,7 @@ mod tests {
             bar: false,
             lit: false,
             off: false,
+            ink: None,
         };
         let away = vec![egui::Event::PointerMoved(egui::pos2(300.0, 300.0))];
         let at = rect.center();

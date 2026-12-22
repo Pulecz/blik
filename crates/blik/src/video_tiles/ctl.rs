@@ -31,7 +31,15 @@ pub(crate) struct Ctl {
     pub(crate) slow: Option<Duration>,
 }
 
+/// Phosphor's trash and trash-simple: a controller's button that shows one takes something away.
+const TRASH_ICONS: [char; 2] = ['\u{e4a6}', '\u{e4a8}'];
+
 impl Ctl {
+    /// Its ink when it shows the trash icon: the alert colour (T-445), as blik's own trash.
+    pub(crate) fn ink(&self, alert: egui::Color32) -> Option<egui::Color32> {
+        TRASH_ICONS.contains(&self.icon).then_some(alert)
+    }
+
     /// On the bar; else in the tiles' rows.
     pub(crate) fn bar(&self) -> bool {
         self.place == ButtonPlace::Bar
@@ -826,5 +834,17 @@ mod tests {
         // a click restarts a ring and takes its old plate away
         a.start("up", s(5), t0 + s(1));
         assert_eq!(a.plate("up", t0 + s(1)), None);
+    }
+
+    /// T-445: the two trash icons a controller can name are the carried font's.
+    #[cfg(feature = "chrome-icons")]
+    #[test]
+    fn the_trash_icons_are_the_fonts() {
+        let of = |s: &str| s.chars().next();
+        assert_eq!(of(egui_phosphor::regular::TRASH), Some(TRASH_ICONS[0]));
+        assert_eq!(
+            of(egui_phosphor::regular::TRASH_SIMPLE),
+            Some(TRASH_ICONS[1])
+        );
     }
 }

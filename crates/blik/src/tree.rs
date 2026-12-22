@@ -796,16 +796,13 @@ fn draw_row(
     hover_drop: bool,
     hovered: bool,
 ) -> Option<(String, egui::Pos2)> {
+    let states = app.palette.states(app.palette.panel_background);
     if hover_drop {
         painter.rect_filled(rect, 0.0, style::TREE_DROP);
     } else if is_loaded {
-        // the loaded folder's row: the accent at a third of its strength over the panel
-        let a = app.palette.accent;
-        let bg = app.palette.panel_background;
-        let blend = |i: usize| ((a[i] as u16 + 2 * bg[i] as u16) / 3) as u8;
-        painter.rect_filled(rect, 0.0, color([blend(0), blend(1), blend(2)]));
+        painter.rect_filled(rect, 0.0, color(states.selected));
     } else if hovered {
-        painter.rect_filled(rect, 0.0, style::TREE_HOVER);
+        painter.rect_filled(rect, 0.0, color(states.hover));
     }
     if is_cursor {
         let stroke = if tree_focused {

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0470 | 2026-12-22 | States by one rule; what deletes is drawn in the alert colour (T-441, T-445) | (this) | D-407 |
 | 0469 | 2026-12-22 | A colour made from numbers is refused outside style.rs (T-470) | (this) | - |
 | 0468 | 2026-12-22 | Canvas round 3: pictures, the single view, tools (H-190) | (this) | - |
 | 0467 | 2026-12-22 | The click bench reads the strip; the suite sends a motion that moves no pixel (T-487) | (this) | - |

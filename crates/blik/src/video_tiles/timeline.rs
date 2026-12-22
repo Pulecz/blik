@@ -243,6 +243,7 @@ impl App {
             bar: true,
             lit: false,
             off: false,
+            ink: None,
         };
         // T-488 (D-406): the speaker mutes the tile that has the sound, and gives it to another
         let (sound_icon, sound_words) = sound_face(sound_click(sound_all, has_sound), muted);

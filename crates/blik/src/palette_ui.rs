@@ -408,10 +408,14 @@ impl App {
                                     visuals.widgets.hovered.weak_bg_fill,
                                 );
                             }
-                            let colour = match (dim, selected) {
-                                (true, _) => visuals.weak_text_color(),
-                                (false, true) => visuals.selection.stroke.color,
-                                (false, false) => visuals.text_color(),
+                            // T-445: a command that takes a file away, in the alert colour
+                            let destroys = matches!(b.line_kind(line),
+                                Some(Line::Row(i)) if b.rows[i].cmd.destroys());
+                            let colour = match (dim, destroys, selected) {
+                                (true, ..) => visuals.weak_text_color(),
+                                (false, true, _) => style::alert(&self.palette),
+                                (false, false, true) => visuals.selection.stroke.color,
+                                (false, false, false) => visuals.text_color(),
                             };
                             let left = rect.left_center() + egui::vec2(6.0, 0.0);
                             let galley = painter.layout_no_wrap(text, body.clone(), colour);

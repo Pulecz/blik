@@ -383,12 +383,21 @@ impl App {
         picked: &mut Option<Command>,
     ) {
         let (label, enabled) = self.entry_label(cmd);
-        let button = egui::Button::new(label)
+        let button = egui::Button::new(self.inked(cmd, egui::RichText::new(label)))
             .shortcut_text(self.key_of(cmd))
             .selected(self.command_on(cmd, fullscreen));
         if ui.add_enabled(enabled, button).clicked() {
             *picked = Some(cmd);
             ui.close();
+        }
+    }
+
+    /// A button's or a row's words, in the alert colour when `cmd` takes a file away (T-445).
+    fn inked(&self, cmd: Command, text: egui::RichText) -> egui::RichText {
+        if cmd.destroys() {
+            text.color(style::alert(&self.palette))
+        } else {
+            text
         }
     }
 
@@ -412,6 +421,7 @@ impl App {
                         .family(egui::FontFamily::Name(ICON_FAMILY.into())),
                     None => egui::RichText::new(cmd.label()),
                 };
+                let text = self.inked(cmd, text);
                 let key = self.key_of(cmd);
                 let tip = if key.is_empty() {
                     cmd.label()
