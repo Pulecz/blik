@@ -2063,6 +2063,50 @@ def route_h185(rig, ptr, env, order, tag):
         w.stop()
 
 
+def route_h192(rig, kb, ptr, env, order, tag):
+    """h192-volume-bar.sh: two tiles with tones under the defaults, the window floated to 1400 x 700 (at 800 the tiles
+    stack once their bar hides, T-525), the pointer at rest on the left picture. `order`: "wheel" (three notches down)
+    and "key" (9 twice), each with the strip away: the slider at the speaker rises and goes again (T-524)."""
+    run = SCRATCH / "rig" / "h192" / tag[0]  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 2)
+    (run / "vb.toml").write_text('[ui]\nchrome = "minimal"\n')
+    w = Blik(env, "--config", "vb.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)
+    helpers = []
+    try:
+        wait_for(lambda: (run / "w.sock").is_socket(), 15)
+        for k in (1, 2):
+            helpers.append(Blik(env, "--tile-into=w.sock", "--config", "vb.toml", f"--input-ipc-server=t{k}.sock",
+                                f"clips/tone-{k}.mkv", cwd=run))
+            wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+        up = wait_for(lambda: len(tile_rects(w)) == 2, 20)
+        check(f"H192 {tag}: the tiles window and two tiles up", bool(up), h168_why(w, helpers))
+        if not up:
+            return
+        own = Ipc(run / "t1.sock")
+        check(f"H192 {tag}: the window floated to 1400 x 700", h171_float(rig, w, (1400, 700)),
+              sway_rect(rig.driver_env(), w.proc.pid))
+        wait_for(lambda: cht.blik_focused(rig.driver_env()) and max(r[0] + r[2] for r in tile_rects(w)) <= 1400, 10)
+        Mouse(rig, ptr, w).hover(0)
+        for step in order:
+            away = wait_for(lambda: next((x for x in reversed(w.out) if re.match(r"blik: tile (1 )?strip ", x)), "")
+                            == "blik: tile strip hidden", 5)
+            n0, was = len(w.out), own.get("volume")
+            for turn in [lambda: ptr.scroll(1)] * 3 if step == "wheel" else [lambda: kb.tap("9")] * 2:
+                turn()
+            rose = wait_for(lambda n0=n0: any(x.startswith("blik: tile 1 slider at ") for x in w.out[n0:]), 2)
+            lower = wait_for(lambda was=was: own.get("volume") < was, 2)
+            gone = wait_for(lambda: next((x for x in reversed(w.out) if re.match(r"blik: tile (1 )?strip ", x)), "")
+                            == "blik: tile strip hidden", 5)
+            check(f"H192 {tag} {step}: the strip was away, the bar rose at the speaker, the volume fell, both went again",
+                  bool(away and rose and lower and gone), (away, bool(rose), was, own.get("volume"), gone, w.out[-4:]))
+        script_counts(f"H192 {tag}", "h192-volume-bar.sh", {"step": w.out})
+    finally:
+        for b in [*helpers, w]:
+            b.stop()
+
+
 def route_h186(rig, kb, ptr, env, order, tag):
     """h186-look.sh: ten public pictures in the grey theme from the grid, `order` naming the script's steps:
     "hover" (the pointer over the first cells), "open" (Enter: a picture alone), "steps" (+ four times), "hold"
@@ -2722,7 +2766,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191|h192) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2848,6 +2892,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h191"):
             route_h191(rig, kb, ptr, env, ["stars", "word", "all", "plate", "keys", "cull", "undo", "quit"], "script")
             route_h191(rig, kb, ptr, env, ["keys", "plate", "keys", "cull", "undo", "stars", "word", "all", "quit"], "other")
+        # h192's script (0.6.150): the volume's bar at the speaker, by the wheel and by 9; then 9 first
+        if os.environ.get("ROUTES", "all") in ("all", "h192"):
+            route_h192(rig, kb, ptr, env, ["wheel", "key"], "script")
+            route_h192(rig, kb, ptr, env, ["key", "wheel"], "other")
         # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
         if os.environ.get("ROUTES", "all") in ("all", "h189"):
             route_h189(rig, kb, ptr, env, ["info", "menu", "crop", "formats", "names", "open", "compare", "quit"], "script")
