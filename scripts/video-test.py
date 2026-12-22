@@ -50,7 +50,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import launch_ledger  # noqa: E402 - T-241's inventory
 import suite_waits  # noqa: E402
-from suite_waits import FRAME, frames_after, hold, key_done, key_taken, wait_for  # noqa: E402,F401
+from suite_waits import FRAME, frames_after, hold, key_done, key_taken, never, wait_for  # noqa: E402,F401
 import bench_sets  # noqa: E402
 
 
@@ -718,7 +718,7 @@ def riffle_part(rig, kb):
         # paused at 0: "the start" holds through the presses (a playing clip leaves 0.5 s in a moment)
         ipc.cmd("set_property", "pause", True)
         ipc.cmd("seek", 0, "absolute+exact")
-        wait_for(lambda: (ipc.get("time-pos") or 1) < 0.1, 5)
+        wait_for(lambda: (at := ipc.get("time-pos")) is not None and at < 0.1, 5)
         shown = len(b.lines("blik: showing "))
         press("Left", 0.3)
         hold(0.5, "measured: 0.5 s after a short Left in which blik must stay on the video")
@@ -2106,11 +2106,14 @@ def tools_part(rig, kb):
                 kb.tap(k)
                 key_taken(b, n0, settle * 3)
 
-            def tool(key, wait=90):
-                """alt+x then `key`: the file the tool made, or the line that says why not."""
+            def tool(key, wait=90, during=None):
+                """alt+x then `key`: the file the tool made, or the line that says why not; `during(n)` runs
+                once the key is taken, `n` the lines said before it."""
                 n = len(b.lines("blik: video tool "))
                 tap("alt+x")
                 tap(key)
+                if during:
+                    during(n)
                 ok = wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
                                           for x in b.lines("blik: video tool ")[n:]), wait)
                 done = [x for x in b.lines("blik: video tool ")[n:]
@@ -2229,9 +2232,31 @@ def tools_part(rig, kb):
                 ipc.cmd("set_property", "ab-loop-a", 2.0)
                 ipc.cmd("set_property", "ab-loop-b", 20.0)
                 wait_for(lambda: (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")) == (2, 20), 0.9)
+                # the bar on the status plate (D-200): accent-blue pixels along the bottom left while
+                # w runs, none once its line says "made" (the video stays paused: the same frame)
+                wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+                region = (wx, wy + wh - 48, min(ww, 1000), 48)
+                running = []
+
+                def accent_px():
+                    px = pixels(drv, *region)
+                    return sum(1 for i in range(0, len(px) - 2, 3)
+                               if abs(px[i] - 0x54) <= 16 and abs(px[i + 1] - 0xa0) <= 16
+                               and abs(px[i + 2] - 0xf0) <= 16)
+
+                def bar(n):
+                    wait_for(lambda: any(" webp at " in x and 10 <= int(x.rsplit(" at ", 1)[1].split()[0]) <= 80
+                                         for x in b.lines("blik: video tool ")[n:]), 30)
+                    running.append(wait_for(lambda: (c := accent_px()) >= 60 and c, 0.3) or accent_px())
+
                 for key, name in (("w", "webp"), ("g", "gif")):
                     n = len(b.lines("blik: video tool "))
-                    made, line = tool(key, wait=180)
+                    made, line = tool(key, wait=180, during=bar if key == "w" else None)
+                    if key == "w":
+                        wait_for(lambda: accent_px() <= running[0] // 10, 0.9)
+                        after = accent_px()
+                        check(f"{clip}: the bar shows on the status plate while w runs, gone after",
+                              running[0] >= 60 and after <= running[0] // 10, (running[0], after))
                     said = b.lines("blik: video tool ")[n:]
                     pct = [int(x.rsplit(" at ", 1)[1].split()[0]) for x in said if f" {name} at " in x]
                     at_made = next((i for i, x in enumerate(said) if " made " in x), -1)
@@ -2242,31 +2267,6 @@ def tools_part(rig, kb):
                           (line, len(pct), pct[:3], pct[-3:]))
                     if made:
                         made.unlink()
-                # the bar on the status plate (D-200): accent-blue pixels along the bottom left while
-                # w runs, none once its line says "made" (the video stays paused: the same frame)
-                wx, wy, ww, wh = window_rect(drv, b.proc.pid)
-                region = (wx, wy + wh - 48, min(ww, 1000), 48)
-
-                def accent_px():
-                    px = pixels(drv, *region)
-                    return sum(1 for i in range(0, len(px) - 2, 3)
-                               if abs(px[i] - 0x54) <= 16 and abs(px[i + 1] - 0xa0) <= 16
-                               and abs(px[i + 2] - 0xf0) <= 16)
-
-                n = len(b.lines("blik: video tool "))
-                tap("alt+x")
-                tap("w", settle=0)
-                wait_for(lambda: any(" webp at " in x and 10 <= int(x.rsplit(" at ", 1)[1].split()[0]) <= 80
-                                     for x in b.lines("blik: video tool ")[n:]), 30)
-                running = wait_for(lambda: (c := accent_px()) >= 60 and c, 0.3) or accent_px()
-                wait_for(lambda: any(" made " in x for x in b.lines("blik: video tool ")[n:]), 60)
-                wait_for(lambda: accent_px() <= running // 10, 0.9)
-                after = accent_px()
-                check(f"{clip}: the bar shows on the status plate while w runs, gone after",
-                      running >= 60 and after <= running // 10, (running, after))
-                for x in b.lines("blik: video tool ")[n:]:
-                    if " made " in x:
-                        Path(x.split(" made ", 1)[1]).unlink(missing_ok=True)
         finally:
             b.stop()
             sock.unlink(missing_ok=True)
@@ -8141,7 +8141,7 @@ def single_part(rig, kb, ptr):
         n0 = len(w.out)
         pick(w, ls, 2)
         ready = wait_for(lambda: "blik: dialog path line ready" in w.out[n0:], 3)
-        frames_after(w, len(w.out), 2, 1.2)
+        suite_waits.drawing_stopped(w, 0.2, 2)
         # the path line is the video's folder; only the subtitle file is listed there
         kb.tap("Return")
         kb.tap("Down")
@@ -8433,7 +8433,7 @@ def rowclick_part(rig, kb, ptr):
     """T-471: a tile's row takes every click. One tiles window
     and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
     on three pictures (h168's view tiles and B-98's core tile in one window; the core tile's pause and next on its
-    own strip since T-479, the pictures' on theirs since T-483, the video view tile's in its row). 12 row clicks (H-187: two turns of the
+    own strip since T-479, the pictures' on theirs since T-483, the video view tile's on its own since T-504). 12 row clicks (H-187: two turns of the
     6-click rotation, each of its six tile, button and rest pairings twice; 30 took 42 s) rotate pause and next
     over the three tiles; after each click the pointer rests on that button 0.65 s or 1.6 s in turn (the row
     shows 2 s after the last move), then moves over the next tile, waits for that tile's row line and clicks its
@@ -8464,7 +8464,7 @@ def rowclick_part(rig, kb, ptr):
     row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
     strip_pat = re.compile(r"blik: tile (\d+) strip (.*)$")
     story_pat = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|strip )|"
-                           r"tile (buttons|strip) hidden|tiles \d+ \w+ focus )")
+                           r"(tile (buttons|strip)|video strip) hidden|video strip runs |tiles \d+ \w+ focus )")
     last_click = [0.0]
 
     def last(pat, hidden):
@@ -8476,8 +8476,9 @@ def rowclick_part(rig, kb, ptr):
             if m:
                 got = {}
                 for part in m.group(2).split("; "):
-                    label, _, at = part.partition(" at ")
-                    got[label] = tuple(int(float(v)) for v in at.split(","))
+                    label, sep, at = part.partition(" at ")
+                    if sep:  # a video strip's line ends in "marks 0"
+                        got[label] = tuple(int(float(v)) for v in at.split(","))
                 return int(m.group(1) or 3), got
         return None
 
@@ -8492,10 +8493,17 @@ def rowclick_part(rig, kb, ptr):
         """T-483: so does the picture view tile's, tile 3 here."""
         return last(re.compile(r"blik: (?=picture )()picture strip at [\d,]+; (.*)$"), "blik: picture strip hidden")
 
+    def view_strip():
+        """T-504: and the video view tile's, tile 2 here, a single video's strip."""
+        got = last(re.compile(r"blik: (?=video )()video strip at [\d,]+; (.*)$"), "blik: video strip hidden")
+        return got and (2, got[1])
+
     def says(n, name):
         """What blik prints for a click on tile number n's `name`."""
         if n == 3:
             return f"blik: picture strip runs {'toggle_slideshow' if name == 'pause' else name}"
+        if n == 2:
+            return f"blik: video strip runs {name}"
         return f"blik: tile {n} button {name}"
 
     def move(x, y):
@@ -8519,9 +8527,9 @@ def rowclick_part(rig, kb, ptr):
         move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.6)
 
         def mine():
-            """tile k's row (or its strip, a core tile's or a picture's) with the button across tile k (the last
+            """tile k's row (or its strip, whichever kind of tile it is) with the button across tile k (the last
             line may be another tile's)"""
-            for got in (row(), strip(), picture_strip()):
+            for got in (row(), strip(), view_strip(), picture_strip()):
                 if got and name in got[1]:
                     bx, by, _, _ = got[1][name]
                     if r[0] <= bx < r[0] + r[2] and by < r[1] + r[3]:
@@ -8835,9 +8843,10 @@ def tilebar_part(rig, kb, ptr):
         bx, by, bw, bh = buttons(w)["shrink"]
         ptr.move_to(wx + bx + bw + 40, wy + by + bh // 2)  # on the bar, between buttons
         n0 = len(w.out)
-        hid = wait_for(lambda: "blik: tile outline hidden" in w.out[n0:], 2.5)
+        stays = never(lambda: "blik: tile outline hidden" in w.out[n0:], 2.5,
+                      "measured: 2.5 s, past tile_outline_secs = 1, the pointer resting on the bar")
         check("tilebar: the focus outline stays while the pointer rests on the bar (tile_outline_secs = 1)",
-              not hid, w.out[n0:][-3:])
+              stays, w.out[n0:][-3:])
         # T-390 (D-374): a bar too narrow for every button: blik's first, the controller's next, the rest listed
         added = [ipcs[0].cmd("blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}").get("error")
                  for k in range(1, 13)]
@@ -9008,7 +9017,8 @@ def tilebar_part(rig, kb, ptr):
                 # is the question's, since its line replaced whatever the plate showed
                 na = next((k for k in range(n0, len(b.out)) if b.out[k] == "blik: tiles close all asked (2)"),
                           len(b.out))
-                faded = wait_for(lambda: "blik: status faded" in b.out[na:], 6.5)
+                faded = not never(lambda: "blik: status faded" in b.out[na:], 6.5,
+                                  "measured: 6.5 s, past the 5 s a plate stays")
                 sticky = any(x.startswith("blik: status line sticky: close all 2 tiles?") for x in b.out[na:])
                 check("tilebar: close all's question stays on the plate past the plate's 5 s fade",
                       asked and sticky and not faded, [x for x in b.out[max(0, na - 40):]
@@ -9521,7 +9531,7 @@ def clippick_part(rig, kb):
         # the clip, not the place: CRF 34's tile moved to place 1, y still names clip 2
         focus_to(2)
         n0 = tap("alt+b")
-        wait_for(lambda: "blik: tile 2 to place 1" in b.out[n0:], 3)
+        wait_for(lambda: any(x.startswith("blik: tile 2 to place 1 ") for x in b.out[n0:]), 3)
         n0 = tap("y")
         said = pick_line(n0, "blik: clip pick 2: tile 2 CRF 34")
         check("clippick: y after alt+b moved the tile to place 1 still names its clip, tile 2 CRF 34",
@@ -9869,7 +9879,7 @@ def clipsync_part(rig, kb):
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
         ok, seen = shows(b, 48, 4)
         # still paused: the reference's band does not move off 48 within a second
-        left = wait_for(lambda: (bands(b)[0] or 48) != 48, 1.0)
+        left = not never(lambda: (bands(b)[0] or 48) != 48, 1.0, "measured: 1 s in which a paused band stays")
         check("clipsync: a paused screen shown again is back at its frame, still paused (h128)",
               two is not None and two[1] == 0 and back is not None and back[1] == 48 and ok and not left,
               (two, back, seen, left))
@@ -10930,15 +10940,15 @@ def part_pick():
 
 # T-236: each part's seconds for the split of a parallel run, as testpc's two rigs took them on 0.6.147's package
 # (journal 0498; the numbers before were 0.6.96's on desktop's four); a part missing here counts as 10 s
-PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 2,
+PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 2,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
-                "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 46, "rotated": 8, "containers": 15,
+                "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
                 "edl": 4, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
                 "tileleave": 2, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
-                "arustiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 10,
-                "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 18,
+                "arustiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
+                "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
-                "collagevideo": 38, "collageload": 6, "blackheal": 15, "darkopen": 13, "clipscreens": 2,
+                "collagevideo": 23, "collageload": 6, "blackheal": 15, "darkopen": 13, "clipscreens": 2,
                 "clippick": 4, "clipsync": 12, "clipback": 9, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)

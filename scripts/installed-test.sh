@@ -198,6 +198,8 @@ for t in $suites; do
     fi
     # D-263: each part's seconds (the video suite prints them), the slowest first
     grep -E '^part [a-z_]+: [0-9]+ s$' "$out" | sort -t: -k2 -n -r | sed 's/^/  /' || true
+    # T-503: when each rig ended its share (its last line), and the parts alone after them (rig 1 again)
+    awk '/^part /{p=$2} /^  rig [0-9]+, [0-9]+ s since the start$/{l[$2]=p " " $0} END{for (r in l) print "  last: " l[r]}' "$out" | sort
     # T-238: the suite against its budget, and the running total against the budgets' sum
     secs=$(( $(date +%s) - t0 ))
     total=$(( total + secs ))

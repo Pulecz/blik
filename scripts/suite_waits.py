@@ -6,6 +6,8 @@ sleep standing in for it.
   frame starts; a frame with keys >= 1 took a key, the frame line after it means that frame ran to its end;
 - `drawing_stopped`: no frame line for a while (an idle or hidden window);
 - `grab_until` a screen grab that meets the check's own threshold, `settled` two grabs alike;
+- `never(pred, secs, "measured: ...")`: `pred` stayed false for `secs` s, for a check that something does not
+  happen (a `wait_for` that runs out says so, T-503);
 - `hold(secs, "measured: ...")`, the one plain sleep, for a duration the check itself measures.
 
 `sleep_guard(src)` names every sleep in a suite's source and every hold without a 'measured: ' literal
@@ -139,13 +141,25 @@ def hold(secs, why):
     time.sleep(secs)
 
 
+def never(pred, secs, why):
+    """True when `pred()` stayed false for `secs` s: the check is that nothing happens; `why` as for `hold`."""
+    if not why.startswith("measured: "):
+        raise ValueError(f"never needs 'measured: <what>', got {why!r}")
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if pred():
+            return False
+        time.sleep(0.02)  # poll: the whole duration is the check
+    return not pred()
+
+
 def sleep_guard(src):
-    """Every sleep in a suite's source `src` and every `hold` whose reason is not a 'measured: ...'
+    """Every sleep in a suite's source `src` and every `hold` or `never` whose reason is not a 'measured: ...'
     literal, as 'line N: what'. A suite has no sleep of its own: its waits are this module's."""
     bad = []
 
     def reason(call):
-        why = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "why"), None)
+        why = call.args[-1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "why"), None)
         if isinstance(why, ast.JoinedStr) and why.values:
             why = why.values[0]
         return why.value if isinstance(why, ast.Constant) and isinstance(why.value, str) else ""
@@ -157,8 +171,8 @@ def sleep_guard(src):
                 f = ch.func
                 if (isinstance(f, ast.Attribute) and f.attr == "sleep") or (isinstance(f, ast.Name) and f.id == "sleep"):
                     bad.append(f"line {ch.lineno}: a bare sleep in {'.'.join(path) or 'the module'}")
-                if isinstance(f, ast.Name) and f.id == "hold" and not reason(ch).startswith("measured: "):
-                    bad.append(f"line {ch.lineno}: a hold without a 'measured: ...' reason")
+                if isinstance(f, ast.Name) and f.id in ("hold", "never") and not reason(ch).startswith("measured: "):
+                    bad.append(f"line {ch.lineno}: a {f.id} without a 'measured: ...' reason")
             walk(ch, sub)
 
     walk(ast.parse(src), ())
@@ -178,7 +192,8 @@ def guard_selftest(path):
     src = open(path).read()
     cases = [("this file", src, 0),
              ("a planted bare sleep", src + "\n\ndef planted():\n    time.sleep(0.4)\n", 1),
-             ("a hold without its reason", src + "\n\ndef planted2():\n    hold(0.5, 'settle')\n", 1)]
+             ("a hold without its reason", src + "\n\ndef planted2():\n    hold(0.5, 'settle')\n", 1),
+             ("a never without its reason", src + "\n\ndef planted3():\n    never(bool, 0.5, 'quiet')\n", 1)]
     failed = 0
     for name, text, want in cases:
         got = sleep_guard(text)

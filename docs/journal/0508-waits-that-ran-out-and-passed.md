@@ -25,9 +25,22 @@ for.
 `keys` also tests mpv's own controls (its right-click menu, its wheel). blik's strip is a single video's default since
 T-504 and takes those, so the part names `single_ui = "uosc"`.
 
+**The first whole run on testpc with those notes** (305 s, 590 of 591) named eleven waits. Three check that something does
+NOT happen, so they have to run out: they are `never(...)` now, with the reason beside it, and print nothing. Three more hid
+the same kind of fault: the `0.0` again, a log line that was looked for whole but goes on after the words, and two frames
+awaited from a window that had nothing left to draw. The other four were the failing check itself.
+
+**That check was right to fail.** In the tiles, a video in a view tile had its pause and next in the row at the tile's top.
+With blik's strip as the default it has the strip of a single video at its bottom instead (DESIGN 44.4), so `rowclick` looks
+for the buttons there.
+
+`tools` encoded an 18 s clip three times, the third only to look at the bar on the status plate. The bar is read during the
+first of them now: 32 to 25 s here. The parts' seconds that divide them over two rigs were the old ones, and the runner
+prints when each rig ended, so a lopsided split shows.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a wait that runs out is a fault of the suite. **Would break if:** a check waits to see that something does
-  NOT happen; that is what `hold` with its reason is for.
+  NOT happen; that is what `never` with its reason is for.
 
 ## How to verify
 `PARTS=keys,collagevideo python -I scripts/video-test.py`: no FAIL, no `NOTE  a wait ran out`.
