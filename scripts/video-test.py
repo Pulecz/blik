@@ -7749,8 +7749,9 @@ def t369_part(rig, kb, ptr):
     band, the sound): a press at 3/4 of the band seeks there; the pointer on the sound raises its slider (T-480),
     a press at 3/10 of its track sets 30, a wheel notch up makes it 35; a click on the sound mutes the tile you
     hear and a second unmutes it (T-488, under the default `tile_sound`); the row sits 8 px from the tile's edge
-    (no uosc column) without the strip's buttons; the strip hides with the row once the pointer leaves it; a
-    440 px window's tile sends back and forward to the more list. `tile_ui = "uosc"` with uosc in the
+    (no uosc column) without the strip's buttons; the strip hides with the row once the pointer leaves it; then a
+    quarter-pixel motion wakes nothing (T-448, T-487: no outline, no strip or row, no `mouse` to mpv), a 5 px move
+    all of them; a 440 px window's tile sends back and forward to the more list. `tile_ui = "uosc"` with uosc in the
     profile: the core's script-opts carry uosc's controls line, blik's words in it; `script-message blik-tile
     next` sent inside the core (a relay script in the profile, as a uosc button sends it; a tile's socket answers
     `script-message` itself) moves the tile's list as the row's next does, an unknown word is said on stderr, the
@@ -7776,21 +7777,22 @@ def t369_part(rig, kb, ptr):
         if wait > 0:
             hold(wait, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
 
-    def start(name, ui, mpv_conf):
-        """A tiles window (`tile_ui = ui`, the folder's mpv.conf `mpv_conf`, profile t369) and one helper tile on
-        the two clips: (window, the tile's socket, the helpers)."""
+    def start(name, ui, mpv_conf, video="", log=None):
+        """A tiles window (`tile_ui = ui`, more `[video]` lines in `video`, the folder's mpv.conf `mpv_conf`, profile
+        t369) and one helper tile on the two clips, its core's log in `log`: (window, the tile's socket, the
+        helpers)."""
         mpv = folder / f"mpv-{name}"
         mpv.mkdir()
         (mpv / "mpv.conf").write_text(mpv_conf)
         # T-488: the default `tile_sound` ("focused"), where the sound button once did nothing
-        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\n'))
+        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\n{video}'))
         win, sock = folder / f"{name}-w.sock", folder / f"{name}-t.sock"
         env = rig.env_for(f"blik-video-t369-{name}", fresh=True)
         w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=t369",
                   f"--input-ipc-server={win}"], env)
         Ipc(win, timeout=10).close()
         h = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={sock}",
-                  *[str(c) for c in clips]], env)
+                  *([f"--log-file={log}"] if log else []), *[str(c) for c in clips]], env)
         wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
         own = Ipc(sock, timeout=10)
         wait_for(lambda: (own.get("time-pos") or -1) > 0.5, 20)
@@ -7847,7 +7849,8 @@ def t369_part(rig, kb, ptr):
     conf = f"osc=yes\n[t369]\nscripts-append={relay}\n"
     if UOSC.is_dir():
         conf += f"scripts-append={UOSC}\n"
-    w, own, h = start("blik", "blik", conf)
+    core_log = folder / "core.log"
+    w, own, h = start("blik", "blik", conf, "tile_outline_secs = 1\n", core_log)
     try:
         osc = own.get("osc")
         to_relay = own.cmd("script-message-to", "t369", "send", "info").get("error")
@@ -7917,6 +7920,31 @@ def t369_part(rig, kb, ptr):
         n0 = len(w.out)
         hid = wait_for(lambda: "blik: tile strip hidden" in w.out[n0:], 3.5)
         check("t369: the strip hides with the row once the pointer stays off it", hid, w.out[n0:][-4:])
+
+        # T-487 (T-448): a motion inside the pixel the pointer is on wakes nothing; sway drops a motion that goes
+        # nowhere, so only a sub-pixel step (bench_kit 0.4.1's nudge) reaches blik. The 5 px move after it is the
+        # proof that each of the three would have been seen
+        def woke(out):
+            return [x for x in out if x == "blik: tile outline shown" or re.match(r"blik: tile \d+ (strip|buttons) ", x)]
+
+        def mouse_said():
+            return [x for x in core_log.read_text(errors="replace").splitlines() if "Run command: mouse," in x]
+
+        dark = wait_for(lambda: next((x for x in reversed(w.out) if x.startswith("blik: tile outline ")), "")
+                        == "blik: tile outline hidden", 3)
+        n0, m0 = len(w.out), len(mouse_said())
+        ptr.nudge(0.25, 0)
+        drew = frames_after(w, n0, 5, 2.0)
+        slept, quiet = woke(w.out[n0:]), len(mouse_said()) - m0
+        n1 = len(w.out)
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        ptr.move_to(int(wx + r[0] + r[2] * 0.5) + 6, int(wy + r[1] + r[3] * 0.4))
+        up = wait_for(lambda: "blik: tile outline shown" in w.out[n1:]
+                      and any(re.match(r"blik: tile \d+ strip ", x) for x in w.out[n1:])
+                      and len(mouse_said()) > m0, 3)
+        check("t369: a quarter-pixel motion wakes no outline, no strip, no row and sends mpv no mouse; a 5 px move does "
+              "all of it (T-487)", dark and drew and not slept and quiet == 0 and up,
+              (dark, drew, slept, quiet, len(mouse_said()) - m0, w.out[n1:][-4:]))
         # R2-3: a tile under 480 px keeps previous, pause and next on its strip; back and forward wait in the
         # row's more list
         was = window_rect(drv, w.proc.pid)[2:]
@@ -10639,8 +10667,10 @@ def main():
               "public-camera)", file=sys.stderr)
         return 2
     sys.path.insert(0, str(KIT))
+    import bench_kit  # noqa: PLC0415
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
+    bench_kit.require("0.4.1")  # t369's `VirtualPointer.nudge` (T-487)
     global SCRATCH
     slot = os.environ.get("RIG_SLOT")
     rigs = 1 if slot or os.environ.get("AS_GIVEN") else max(1, min(int(os.environ.get("RIGS") or default_rigs()), len(run)))

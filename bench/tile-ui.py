@@ -7,11 +7,12 @@ One window per UI and count on bench_kit's headless sway (1920x1080 by default),
 mpv profile (a bare blik tile loads none of it, D-394); n helper tiles on a synthetic 720p30 H.264 clip, looping,
 each at its own offset (tile-stress.py's clips, sockets and drop counters). Per UI and count:
   click_ms_p50 / click_ms_max  a pause click on tile 1 to the tile's `pause` change on its socket, ms from the
-                               press (held 50 ms, bench_kit's click): blik's row pause button (its rect from blik's --verbose row line); uosc's
-                               play-pause control (uosc prints no rects: its height is found by a first click
-                               around uosc 5.13's defaults); --clicks clicks 0.65 s apart
+                               press (held 50 ms, bench_kit's click): the pause button on blik's strip (its rect
+                               from blik's --verbose strip line); uosc's play-pause control (uosc prints no
+                               rects: its height is found by a first click around uosc 5.13's defaults);
+                               --clicks clicks 0.65 s apart
   click_misses                 clicks with no change within 2 s; the note names each missed click (1-based),
-                               and the log prints the window's press, row and focus lines around it (T-471)
+                               and the log prints the window's press, row, strip and focus lines around it (T-471)
   cpu_pct                      the window's process tree over --secs while the pointer circles the window, each
                                tile's controls showing as it passes, % of one core
   drop_pct_max                 the worst tile's dropped + late frames over that time, % of its frames
@@ -74,19 +75,20 @@ def uosc_x(tile, place):
     return tile[0] + UOSC_MARGIN + place * (UOSC_SIZE + UOSC_SPACING) + UOSC_SIZE // 2
 
 
-def row_button(lines, n, name):
-    """Tile n's row button `name` as blik's last row line for it gives it: (x, y, w, h) window px, or None when
-    the row hid after it or never showed."""
-    for x in reversed(lines):
-        if x == "blik: tile buttons hidden":
-            return None
-        m = re.match(rf"blik: tile {n} buttons (.*)$", x)
-        if m:
-            for part in m.group(1).split("; "):
-                label, _, at = part.partition(" at ")
-                if label == name:
-                    return tuple(int(float(v)) for v in at.split(","))
-            return None
+def tile_button(lines, n, name):
+    """Tile n's button `name` as blik's last line for its strip (0.6.142: pause and the other playing buttons) or
+    its row gives it: (x, y, w, h) window px, or None when that one hid after its line or never showed."""
+    for kind in ("strip", "buttons"):
+        for x in reversed(lines):
+            if x == f"blik: tile {kind} hidden":
+                break
+            m = re.match(rf"blik: tile {n} {kind} (.*)$", x)
+            if m:
+                for part in m.group(1).split("; "):
+                    label, _, at = part.partition(" at ")
+                    if label == name:
+                        return tuple(int(float(v)) for v in at.split(","))
+                break
     return None
 
 
@@ -200,15 +202,16 @@ class Run:
         return (got - t0) * 1000.0 if got else None
 
     def target(self, uosc_up):
-        """Where tile 1's pause control is now (window px), the row shown first for blik's UI."""
+        """Where tile 1's pause control is now (window px), its strip shown first for blik's UI."""
         tile = tile_rects(self.w.out)[0]
         if self.ui == "uosc":
             return uosc_x(tile, PLAY_PAUSE), tile[1] + tile[3] - uosc_up
         self.move(tile[0] + tile[2] * 0.5, tile[1] + tile[3] * 0.5)
-        wait_for(lambda: row_button(self.w.out, 1, "pause"), 2)
-        b = row_button(self.w.out, 1, "pause")
+        wait_for(lambda: tile_button(self.w.out, 1, "pause"), 2)
+        b = tile_button(self.w.out, 1, "pause")
         if b is None:
-            raise RuntimeError("tile-ui: blik's row showed no pause button on tile 1")
+            said = [x for x in self.w.out if x.startswith("blik: tile ")][-6:]
+            raise RuntimeError(f"tile-ui: blik showed no pause button on tile 1; its last tile lines: {said}")
         return b[0] + b[2] // 2, b[1] + b[3] // 2
 
     def clicks(self, count):
@@ -238,8 +241,8 @@ class Run:
         return ms, missed, up
 
     def said_around(self, k, n0, at):
-        """T-471: a missed click's story, the window's press, row, timeline and focus lines from its move on."""
-        keep = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|timeline)|tile buttons "
+        """T-471: a missed click's story, the window's press, row, strip and focus lines from its move on."""
+        keep = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|strip)|tile (buttons|strip) "
                           r"hidden|tiles \d+ \w+ focus )")
         lines = [x for x in self.w.out[n0:] if keep.match(x)]
         log(f"{self.ui} {self.n} tiles: click {k} missed, aimed at {at[0]},{at[1]}; the window said "
@@ -289,11 +292,15 @@ def selftest():
     """The parsers and the geometry, on lines blik prints (bench-test)."""
     assert uosc_x((100.0, 0.0, 640.0, 360.0), 0) == 124
     assert uosc_x((100.0, 0.0, 640.0, 360.0), 2) == 192
-    lines = ["blik: tile 1 buttons prev at 10,8,28,28; pause at 50,8,28,28; close at 90,8,28,28",
+    lines = ["blik: tile 1 buttons info at 50,8,28,28; close at 90,8,28,28",
+             "blik: tile 1 strip prev at 2,516,24,24; pause at 50,516,24,24; band at 122,516,814,24; sound at "
+             "936,516,24,24",
              "blik: tiles 4 grid focus 1: 2,2,958,538 962,2,958,538 2,542,958,538 962,542,958,538"]
-    assert row_button(lines, 1, "pause") == (50, 8, 28, 28)
-    assert row_button(lines, 2, "pause") is None
-    assert row_button([*lines, "blik: tile buttons hidden"], 1, "pause") is None
+    assert tile_button(lines, 1, "pause") == (50, 516, 24, 24)
+    assert tile_button(lines, 1, "close") == (90, 8, 28, 28)
+    assert tile_button(lines, 2, "pause") is None
+    assert tile_button([*lines, "blik: tile strip hidden"], 1, "pause") is None
+    assert tile_button([*lines, "blik: tile strip hidden"], 1, "close") == (90, 8, 28, 28)
     assert tile_rects(lines)[3] == (962.0, 542.0, 958.0, 538.0)
     ev = [(1.0, {"event": "property-change", "name": "pause", "data": False}),
           (2.0, {"event": "property-change", "name": "time-pos", "data": 3.0}),
