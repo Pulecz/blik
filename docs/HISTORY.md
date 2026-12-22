@@ -622,3 +622,10 @@ journal 0510) = 0.6.148 (built 2026-12-22; testpc's suites on the package look 1
 61, ipc 287, chrome 119, dialog 36, compare 80, video 568/570 in 277 s: blik died once as six tiles
 started, a fault of libXau that is older than this release, fixed for 0.6.149 (T-522, journal 0512); that
 part again on the package 6 of 6; h189's routes 47/47; the owner's h189 all yes) = 0.6.148 TAGGED (D-399).
+The grid and the tree (DESIGN 46, D-420 to D-424): cells in the folder's shape (T-512, journal 0513), filled rows
+(T-513, 0514), names, the line below and the grid's own toolbar (T-514, 0515), the tree from the owner's places
+(T-515, 0516), the filter's words (T-516, 0517) and its bar (T-462, D-432, 0518), bursts (T-463, D-433, 0519; a plain
+copy is none, D-434, 0520); icons at the Open dialog's side (T-521, 0511); libXau's shared buffer left alone (T-522,
+D-431, 0512) = 0.6.149 (built 2026-12-22; testpc's suites on the package look 223/224, ipc 287, plugin 174, chrome 119,
+dialog 36, the video part tiles; the one fail read blik's own plate as a picture's edge, corrected in b0100eb and
+passed on the package; h190's routes 32/32, h191's 31/31) = 0.6.149 TAGGED (D-399).
