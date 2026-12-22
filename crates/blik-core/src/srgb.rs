@@ -27,6 +27,16 @@ pub fn to_srgb(img: &mut DecodedImage, icc: &[u8]) -> Result<(), String> {
     convert(img, &profile, 1)
 }
 
+/// Why `profile` is not converted at all: HDR (PQ / HLG).
+pub(crate) fn refused(profile: &ColorProfile) -> Option<String> {
+    use moxcms::TransferCharacteristics as T;
+    let cicp = profile.cicp.as_ref()?;
+    // moxcms would convert it, but HDR into sRGB without tone mapping clips the highlights and darkens
+    // the rest
+    matches!(cicp.transfer_characteristics, T::Smpte2084 | T::Hlg)
+        .then(|| "an HDR (PQ / HLG) profile needs tone mapping, which blik does not do".to_string())
+}
+
 /// [`to_srgb`] from a parsed profile, its rows split over `threads` (1 or more): the viewer's
 /// colour management (T-052, D-285) takes the picture's worker plus a few more, as glycin does.
 pub fn convert(
@@ -34,15 +44,8 @@ pub fn convert(
     profile: &ColorProfile,
     threads: usize,
 ) -> Result<(), String> {
-    if let Some(cicp) = &profile.cicp {
-        use moxcms::TransferCharacteristics as T;
-        if matches!(cicp.transfer_characteristics, T::Smpte2084 | T::Hlg) {
-            // moxcms would convert it, but HDR into sRGB without tone mapping clips the
-            // highlights and darkens the rest
-            return Err(
-                "an HDR (PQ / HLG) profile needs tone mapping, which blik does not do".into(),
-            );
-        }
+    if let Some(why) = refused(profile) {
+        return Err(why);
     }
     let srgb = ColorProfile::new_srgb();
     let fail = |e: moxcms::CmsError| format!("profile cannot convert to sRGB ({e:?})");
@@ -84,7 +87,7 @@ pub fn convert(
 
 /// Run `work` over `rgba` in up to `threads` bands of whole rows (`row` bytes each), on scoped
 /// threads when more than one; the first error wins.
-fn in_bands(
+pub(crate) fn in_bands(
     rgba: &mut [u8],
     row: usize,
     threads: usize,

@@ -69,6 +69,20 @@ pub(crate) struct Seen<'a> {
     pub(crate) img: Option<&'a DecodedImage>,
     /// The picture's own size.
     pub(crate) dims: (u32, u32),
+    /// The decode is in BT.2020 (T-460): the numbers and the squares are its sRGB ones, as elsewhere.
+    pub(crate) wide: bool,
+}
+
+impl Seen<'_> {
+    fn pixel(&self, at: (u32, u32)) -> Option<[u8; 4]> {
+        let [r, g, b, a] = pixel(self.img?, at)?;
+        let [r, g, b] = if self.wide {
+            blik_core::wide::to_srgb([r, g, b])
+        } else {
+            [r, g, b]
+        };
+        Some([r, g, b, a])
+    }
 }
 
 impl App {
@@ -139,7 +153,7 @@ impl App {
         let squares = side * ACROSS as f32;
         let font = style::mono(style::BODY);
         let ink = style::text(&self.palette);
-        let colour = seen.img.and_then(|i| pixel(i, here));
+        let colour = seen.pixel(here);
         let lines = colour.map_or_else(
             || {
                 [
@@ -193,9 +207,8 @@ impl App {
         for row in 0..ACROSS {
             for col in 0..ACROSS {
                 let spot = (at.0 + col - mid, at.1 + row - mid);
-                let c = seen
-                    .img
-                    .and_then(|i| pixel(i, source_at(spot, seen.dims, quarters)?))
+                let c = source_at(spot, seen.dims, quarters)
+                    .and_then(|p| seen.pixel(p))
                     .map_or(canvas, |[r, g, b, a]| {
                         blik_core::config::blend(canvas, [r, g, b], f32::from(a) / 255.0)
                     });
@@ -264,6 +277,29 @@ mod tests {
             width: 3,
             height: 2,
             rgba,
+        }
+    }
+
+    #[test]
+    fn a_wide_pictures_pixel_says_its_srgb_numbers() {
+        // blik's own accent as a window in BT.2020 holds it comes back as it is written in the config
+        let accent = [0x54, 0xa0, 0xf0];
+        let [r, g, b] = blik_core::wide::own_colour(accent);
+        let img = DecodedImage {
+            width: 1,
+            height: 1,
+            rgba: vec![r, g, b, 200],
+        };
+        let seen = |wide| Seen {
+            img: Some(&img),
+            dims: (1, 1),
+            wide,
+        };
+        assert_eq!(seen(false).pixel((0, 0)), Some([r, g, b, 200]));
+        let [r, g, b, a] = seen(true).pixel((0, 0)).unwrap();
+        assert_eq!(a, 200);
+        for (got, want) in [r, g, b].into_iter().zip(accent) {
+            assert!(got.abs_diff(want) <= 1, "{r} {g} {b}");
         }
     }
 

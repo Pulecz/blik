@@ -85,6 +85,7 @@ pub mod videotools;
 pub mod view;
 pub mod watch;
 pub mod webp;
+pub mod wide;
 pub mod xmp;
 
 pub use config::{

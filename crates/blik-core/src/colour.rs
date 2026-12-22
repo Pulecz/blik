@@ -44,8 +44,12 @@ pub enum Colour {
     NoProfile,
     /// The profile is sRGB in effect (its conversion changes no colour by more than 1 step).
     Srgb(String),
-    /// Converted from the named profile to sRGB.
+    /// Converted from the named profile to sRGB, which holds every colour of it.
     Converted(String),
+    /// Converted to sRGB from a wider profile, its strongest colours cut; [`Colour::Wide`] on a wide screen.
+    Clipped(String),
+    /// In BT.2020 with gamma 2.2 (`crate::wide`), for a window that tells the compositor so (T-460).
+    Wide(String),
     /// Shown as decoded: the profile's name and why it was not converted.
     Refused(String, String),
     /// `[view] colour_management = false`.
@@ -58,7 +62,8 @@ impl Colour {
         match self {
             Colour::NoProfile => "colour: no profile".into(),
             Colour::Srgb(name) => format!("colour: {name}"),
-            Colour::Converted(name) => format!("colour: {name} -> sRGB"),
+            Colour::Converted(name) | Colour::Clipped(name) => format!("colour: {name} -> sRGB"),
+            Colour::Wide(name) => format!("colour: {name}, wide"),
             Colour::Refused(name, _) => format!("colour: {name}, shown as decoded"),
             Colour::Off => "colour: not managed ([view] colour_management = false)".into(),
         }
@@ -206,10 +211,12 @@ fn threads_for(img: &DecodedImage) -> usize {
         .clamp(1, 4)
 }
 
-/// Bring `images` to sRGB from `profile` (one profile for every frame of the file).
+/// Bring `images` to sRGB from `profile` (one profile for every frame of the file), or with `wide` to
+/// BT.2020 when the profile holds colours sRGB does not.
 fn manage_images<'a>(
     images: impl IntoIterator<Item = &'a mut DecodedImage>,
     profile: Option<&Profile>,
+    wide: bool,
 ) -> Colour {
     if !enabled() {
         return Colour::Off;
@@ -224,18 +231,29 @@ fn manage_images<'a>(
     if is_srgb(&p) {
         return Colour::Srgb(name);
     }
+    // an HDR profile (PQ, HLG) is refused by the sRGB conversion, on every screen
+    let past = crate::srgb::refused(&p).is_none() && crate::wide::exceeds_srgb(&p);
+    let convert = if past && wide {
+        crate::wide::convert
+    } else {
+        crate::srgb::convert
+    };
     for img in images {
         let threads = threads_for(img);
-        if let Err(why) = crate::srgb::convert(img, &p, threads) {
+        if let Err(why) = convert(img, &p, threads) {
             return Colour::Refused(name, why);
         }
     }
-    Colour::Converted(name)
+    match (past, wide) {
+        (true, true) => Colour::Wide(name),
+        (true, false) => Colour::Clipped(name),
+        (false, _) => Colour::Converted(name),
+    }
 }
 
 /// The viewer's colour management of a decoded file: every frame brought to sRGB from the file's
-/// profile (read from `bytes`), and what was done recorded on the frames.
-pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8]) -> Colour {
+/// profile (read from `bytes`), or to BT.2020 for a wide window, and what was done recorded on the frames.
+pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8], wide: bool) -> Colour {
     let profile = if enabled() {
         crate::decode::profile_of(ext, bytes)
     } else {
@@ -244,19 +262,21 @@ pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8]) -> Colour {
     let colour = manage_images(
         frames.frames.iter_mut().map(|f| &mut f.image),
         profile.as_ref(),
+        wide,
     );
     frames.colour = Some(colour.clone());
     colour
 }
 
-/// The grid's: one picture (a thumb) brought to sRGB from the profile in `bytes`.
-pub fn manage_image(img: &mut DecodedImage, ext: Option<&str>, bytes: &[u8]) -> Colour {
+/// One picture (a thumb, a fit copy) brought to sRGB from the profile in `bytes`, or to BT.2020 for a wide
+/// window (never a thumb).
+pub fn manage_image(img: &mut DecodedImage, ext: Option<&str>, bytes: &[u8], wide: bool) -> Colour {
     let profile = if enabled() {
         crate::decode::profile_of(ext, bytes)
     } else {
         None
     };
-    manage_images([img], profile.as_ref())
+    manage_images([img], profile.as_ref(), wide)
 }
 
 #[cfg(test)]
@@ -275,11 +295,43 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_window_gets_bt2020_only_where_srgb_is_too_small() {
+        let icc = |p: ColorProfile| Profile::Icc(p.encode().unwrap());
+        let mut img = picture(&[[255, 0, 0]]);
+        let c = manage_images([&mut img], Some(&icc(ColorProfile::new_display_p3())), true);
+        assert!(matches!(c, Colour::Wide(_)), "{c:?}");
+        assert!(c.line().ends_with(", wide"), "{}", c.line());
+        let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(near(&img.rgba[..3], [224, 65, 18]), "{:?}", img.rgba);
+        // sRGB, a grey profile and no profile: the same answer and pixels on every screen
+        for p in [
+            Some(icc(ColorProfile::new_srgb())),
+            Some(icc(ColorProfile::new_gray_with_gamma(1.8))),
+            None,
+        ] {
+            let (mut a, mut b) = (picture(&[[90, 90, 90]]), picture(&[[90, 90, 90]]));
+            let wide = manage_images([&mut a], p.as_ref(), true);
+            assert_eq!(wide, manage_images([&mut b], p.as_ref(), false));
+            assert!(
+                !matches!(wide, Colour::Wide(_) | Colour::Clipped(_)),
+                "{wide:?}"
+            );
+            assert_eq!(a.rgba, b.rgba);
+        }
+        // HDR stays refused: brightness is not colour (T-526)
+        let mut pq = ColorProfile::new_display_p3_pq();
+        pq.description = None;
+        let mut img = picture(&[[200, 100, 0]]);
+        let c = manage_images([&mut img], Some(&icc(pq)), true);
+        assert!(matches!(c, Colour::Refused(..)), "{c:?}");
+    }
+
+    #[test]
     fn a_display_p3_profile_converts_and_says_so() {
         let mut img = picture(&[[200, 100, 0], [128, 128, 128]]);
         let icc = Profile::Icc(ColorProfile::new_display_p3().encode().unwrap());
-        let c = manage_images([&mut img], Some(&icc));
-        assert!(matches!(c, Colour::Converted(_)), "{c:?}");
+        let c = manage_images([&mut img], Some(&icc), false);
+        assert!(matches!(c, Colour::Clipped(_)), "{c:?}");
         assert!(c.line().ends_with("-> sRGB"), "{}", c.line());
         // S13's lcms2 reference for P3 (200, 100, 0): (215, 93, 0)
         assert!(
@@ -294,10 +346,10 @@ mod tests {
     fn srgb_and_no_profile_leave_the_pixels() {
         let mut img = picture(&[[200, 100, 0]]);
         let srgb = Profile::Icc(ColorProfile::new_srgb().encode().unwrap());
-        let c = manage_images([&mut img], Some(&srgb));
+        let c = manage_images([&mut img], Some(&srgb), false);
         assert_eq!(c, Colour::Srgb("sRGB IEC61966-2.1".into()));
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
-        assert_eq!(manage_images([&mut img], None), Colour::NoProfile);
+        assert_eq!(manage_images([&mut img], None, false), Colour::NoProfile);
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
     }
 
@@ -305,7 +357,7 @@ mod tests {
     fn hdr_and_unreadable_profiles_are_shown_as_decoded_with_a_note() {
         let mut img = picture(&[[200, 100, 0]]);
         let pq = Profile::Icc(ColorProfile::new_bt2020_pq().encode().unwrap());
-        let c = manage_images([&mut img], Some(&pq));
+        let c = manage_images([&mut img], Some(&pq), false);
         assert!(
             matches!(&c, Colour::Refused(_, why) if why.contains("HDR")),
             "{c:?}"
@@ -313,7 +365,7 @@ mod tests {
         assert!(c.note().is_some_and(|n| n.contains("shown as decoded")));
         let bad = Profile::Icc(b"not a profile".to_vec());
         assert!(matches!(
-            manage_images([&mut img], Some(&bad)),
+            manage_images([&mut img], Some(&bad), false),
             Colour::Refused(..)
         ));
         assert_eq!(
@@ -330,8 +382,8 @@ mod tests {
             primaries: 12,
             transfer: 13,
         };
-        let c = manage_images([&mut img], Some(&p3));
-        assert_eq!(c, Colour::Converted("Display P3 (colour tag)".into()));
+        let c = manage_images([&mut img], Some(&p3), false);
+        assert_eq!(c, Colour::Clipped("Display P3 (colour tag)".into()));
         assert!(img.rgba[0].abs_diff(215) <= 1, "{:?}", img.rgba);
         let mut img = picture(&[[200, 100, 0]]);
         let bt709 = Profile::Cicp {
@@ -339,7 +391,7 @@ mod tests {
             transfer: 1,
         };
         assert!(matches!(
-            manage_images([&mut img], Some(&bt709)),
+            manage_images([&mut img], Some(&bt709), false),
             Colour::Srgb(_)
         ));
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
@@ -348,7 +400,7 @@ mod tests {
             transfer: 18,
         };
         assert!(matches!(
-            manage_images([&mut img], Some(&hlg)),
+            manage_images([&mut img], Some(&hlg), false),
             Colour::Refused(..)
         ));
     }
@@ -395,9 +447,9 @@ mod tests {
             "{ext}: profile found"
         );
         let mut frames = crate::decode::decode_bytes(Some(ext), bytes).unwrap();
-        let c = manage(&mut frames, Some(ext), bytes);
+        let c = manage(&mut frames, Some(ext), bytes, false);
         assert!(
-            matches!(&c, Colour::Converted(n) if n.contains("P3")),
+            matches!(&c, Colour::Clipped(n) if n.contains("P3")),
             "{ext}: {c:?}"
         );
         assert_eq!(

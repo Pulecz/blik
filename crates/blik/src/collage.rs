@@ -501,7 +501,7 @@ impl App {
                 }
                 continue;
             }
-            match self.prefetch.get(*id) {
+            match self.ready_srgb(*id) {
                 Some(ready) => {
                     let key = ready.is_full;
                     let stale = self.cell_tex.get(id).is_none_or(|(_, k)| *k != key);

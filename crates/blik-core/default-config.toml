@@ -659,6 +659,11 @@
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
 ##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
 ##                             # and CMYK show as decoded with a note; false = every picture as decoded
+# wide_colour = "auto"        # T-460: a photo's colours past sRGB (Display P3, Adobe RGB) on a screen that can show
+##                             # them, in the picture view: auto = while the screen is in HDR | on = always, for a
+##                             # wide screen without HDR (sway: color_profile --device-primaries), which the
+##                             # compositor does not tell | off. Wayland, [perf] renderer = "glow", the Vulkan
+##                             # renderer of sway 1.12 or newer
 # picture_strip = true        # T-483: a strip along a picture's bottom while the pointer moves near it (in a
 ##                             # view tile: over the tile), gone 2 s after it stops: previous, the slideshow,
 ##                             # next, the place in the folder (press or drag to go there; a plate shows the

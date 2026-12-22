@@ -89,6 +89,7 @@ mod video;
 #[cfg(feature = "video")]
 mod video_tiles;
 mod waits;
+mod wide_colour;
 
 use list_box::{Line, ListBox};
 use tree::Focus;
@@ -411,6 +412,9 @@ struct App {
     filter: Filter,
     want_nearest: bool,
     tex_nearest: bool,
+    /// T-460: the uploaded texture holds BT.2020 pixels, and the window that draws it is tagged so.
+    tex_wide: bool,
+    wide: wide_colour::WideColour,
     /// F11 (T-009): `[view] fullscreen_fit`, and the mode to restore while fullscreen is on.
     fullscreen_fit: ScaleMode,
     pre_fullscreen_mode: Option<ScaleMode>,
@@ -1310,10 +1314,10 @@ impl App {
             #[cfg(feature = "video")]
             video_setup: video_setup(cc),
         };
+        let wide_setting = loaded.view_wide_colour;
         // the tiles window builds each view tile from the window's config (T-208, D-260)
         #[cfg(feature = "video")]
         let view_cfg = Box::new(loaded.clone());
-        #[cfg_attr(not(feature = "video"), allow(unused_mut))]
         let mut app = Self::build(
             seed.clone(),
             Host::Window,
@@ -1328,6 +1332,7 @@ impl App {
         {
             app.view_seed = Some((seed, view_cfg));
         }
+        app.wide = wide_colour::WideColour::new(cc, wide_setting, verbose);
         app
     }
 
@@ -1548,6 +1553,8 @@ impl App {
             filter: Filter::Auto,
             want_nearest: false,
             tex_nearest: false,
+            tex_wide: false,
+            wide: wide_colour::WideColour::off(),
             fullscreen_fit,
             pre_fullscreen_mode: None,
             view_recursive,
@@ -7331,12 +7338,36 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let t0 = Instant::now();
+        self.wide.begin(ui.ctx());
         self.frame_ui(ui, Some(frame));
+        self.wide.end();
         self.note_pass(t0);
     }
 }
 
 impl App {
+    /// T-460: one picture and nothing beside it, the only view that shows colours past sRGB: a comparison,
+    /// a collage, a spread or a fade puts several pictures into the window's one colour space (T-527),
+    /// and a LUT or the peaking marks are made for sRGB.
+    fn picture_alone(&self) -> bool {
+        #[cfg(feature = "wasm")]
+        let preview = self.lut_on.is_some() || self.peaking_on;
+        #[cfg(not(feature = "wasm"))]
+        let preview = false;
+        self.host == Host::Window
+            && self.compare.is_none()
+            && self.collage.is_none()
+            && self.spreads.is_none()
+            && !preview
+            && !self.tiles_on()
+            && !(self.slideshow && self.slideshow_cfg.fade_ms.is_some())
+    }
+
+    /// The decoded picture `id` when its pixels are sRGB; None as long as only its wide copy is there.
+    fn ready_srgb(&self, id: ItemId) -> Option<blik_core::prefetch::Ready> {
+        self.prefetch.get(id).filter(|r| !r.is_wide())
+    }
+
     /// One frame of a blik view, drawn into `ui`: the whole window, or a view tile's rectangle inside
     /// the tiles window (T-208, D-260), which reads no keyboard of its own (the window feeds it) and
     /// leaves the window's title, close button, dropped files, tree and bars to the window.
@@ -7378,6 +7409,7 @@ impl App {
                 max_dim: self.max_tex,
                 scaled_jpeg: self.jpeg_scaled_first_paint,
                 strips: self.strip_detect,
+                wide: self.picture_alone() && self.wide.wanted(),
             };
             self.prefetch.set_limits(self.limits);
             self.refocus();
@@ -8111,6 +8143,14 @@ impl App {
                 .fold((1.0f32, 1.0f32), |(w, h), p| (w.max(p.w), h.max(p.h))),
             None => (rect.width(), rect.height()),
         };
+        let alone = self.picture_alone();
+        if self.tex_wide && !alone {
+            // a wide picture cannot stay in a window that shows others: decoded again for sRGB
+            self.tex = None;
+            self.tiles = None;
+            self.tex_key = None;
+            self.tex_wide = false;
+        }
         self.limits = Limits {
             fit: (
                 (fit_w * ppp).round().max(1.0) as u32,
@@ -8123,6 +8163,7 @@ impl App {
             scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
             // T-085: a tall strip is kept at the window's width, not as a fit sliver.
             strips: self.strip_detect && collage_rects.is_none(),
+            wide: alone && self.wide.wanted(),
         };
         // T-166: a grown region re-fits now; before, nothing asked until a key or the draw path's full
         // request below, whose full frame then stayed the entry (70 MB, radius 1, a LUT on 17.7 MP).
@@ -8368,6 +8409,7 @@ impl App {
         let spread_wait = self.spread_pending();
         let ready = cur_id
             .and_then(|id| self.prefetch.get(id))
+            .filter(|r| alone || !r.is_wide())
             .filter(|_| !spread_wait);
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
@@ -8381,6 +8423,20 @@ impl App {
             let fidx = frames.frame_at(elapsed);
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
+            let wide = ready
+                .as_ref()
+                .is_some_and(blik_core::prefetch::Ready::is_wide);
+            if alone
+                && matches!(
+                    frames.colour,
+                    Some(
+                        blik_core::colour::Colour::Clipped(_) | blik_core::colour::Colour::Wide(_)
+                    )
+                )
+            {
+                // the first picture past sRGB: say, and look for, what the compositor told of the screen
+                self.wide.met(&ctx);
+            }
             let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
             #[cfg(feature = "wasm")]
             let lut_changed = self.lut_on != self.tex_lut || self.peaking_on != self.tex_peaking;
@@ -8402,6 +8458,7 @@ impl App {
                         || f != fidx
                         || (is_full && !tex_full)
                         || self.want_nearest != self.tex_nearest
+                        || wide != self.tex_wide
                         || tile_rows.is_some() != self.tiles.is_some()
                         || lut_changed
                         || refit
@@ -8451,6 +8508,7 @@ impl App {
                     self.tex_peaking = self.peaking_on;
                 }
                 self.tex_nearest = self.want_nearest;
+                self.tex_wide = wide;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));
                 self.tex_dims = ready
@@ -8642,6 +8700,9 @@ impl App {
             if want != self.want_nearest {
                 self.want_nearest = want;
                 ctx.request_repaint();
+            }
+            if self.tex_wide {
+                self.wide.drew();
             }
             if let Some(checker) = self.checker_tex.as_ref().filter(|_| self.checker) {
                 // tiles of 16 points: the uv runs past 1.0 and the texture repeats
@@ -9019,6 +9080,10 @@ impl App {
             let seen = loupe::Seen {
                 img: kept.as_ref().map(|k| &k.frames[at].image),
                 dims: r.full_dims,
+                wide: matches!(
+                    kept.as_ref().and_then(|k| k.colour.as_ref()),
+                    Some(blik_core::colour::Colour::Wide(_))
+                ),
             };
             self.draw_loupe(painter, rect, p, &mut info, &seen);
         }
@@ -9065,9 +9130,11 @@ impl App {
 
         // --- colour management (T-052): `--verbose` names what it did for each shown picture ---
         if let (Some(id), Some(c)) = (cur_id, frames.as_ref().and_then(|f| f.colour.as_ref())) {
-            if self.verbose && self.colour_said.as_ref().map(|(i, _)| *i) != Some(id) {
-                println!("blik: {}", c.line());
-                self.colour_said = Some((id, c.line()));
+            // said again when a wide window decoded the picture again (T-460)
+            let said = (id, c.line());
+            if self.verbose && self.colour_said.as_ref() != Some(&said) {
+                println!("blik: {}", said.1);
+                self.colour_said = Some(said);
             }
         }
         // --- a damaged file that still decoded (T-045): say so above the status line - the view
@@ -9564,6 +9631,7 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         max_dim: 8192,
         scaled_jpeg: false,
         strips: false,
+        wide: false,
     };
     pf.set_limits(limits);
     println!(
@@ -9676,6 +9744,7 @@ fn run_selftest_collage(dir: &Path, count: usize, config_path: Option<&Path>) ->
             max_dim: 8192,
             scaled_jpeg: true,
             strips: false,
+            wide: false,
         });
         let t = Instant::now();
         pf.set_want(

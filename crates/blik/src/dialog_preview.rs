@@ -154,7 +154,12 @@ impl Preview {
         match pool.thumbs.get(self.id, tier) {
             Some(img) => {
                 let size = [img.width as usize, img.height as usize];
-                let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &img.rgba);
+                let mut rgba = std::borrow::Cow::Borrowed(&img.rgba);
+                if crate::wide_colour::tagged() {
+                    // the picture behind the dialog has the window in BT.2020 (T-460)
+                    blik_core::wide::from_srgb(rgba.to_mut());
+                }
+                let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
                 let how = egui::TextureOptions::LINEAR;
                 self.tex = Some(ui.ctx().load_texture("dialog-preview", pixels, how));
                 String::new()

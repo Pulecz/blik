@@ -239,7 +239,7 @@ impl App {
         first: ItemId,
         second: ItemId,
     ) -> Option<Partner> {
-        let r = self.prefetch.get(second)?;
+        let r = self.ready_srgb(second)?;
         let key = (second, 0usize, r.is_full);
         if self.spread_tex_key != Some(key) || self.spread_tex.is_none() {
             let (tex, _) = texture_of(

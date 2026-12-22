@@ -109,6 +109,21 @@ impl Ready {
         self.frames.bytes() + self.source.as_ref().map_or(0, |b| b.len())
     }
 
+    /// Its pixels are BT.2020, for a window tagged so.
+    pub fn is_wide(&self) -> bool {
+        matches!(self.frames.colour, Some(crate::colour::Colour::Wide(_)))
+    }
+
+    /// Whether a decode for `wide` would give other pixels.
+    fn other_colours(&self, wide: bool) -> bool {
+        use crate::colour::Colour;
+        match self.frames.colour {
+            Some(Colour::Wide(_)) => !wide,
+            Some(Colour::Clipped(_)) => wide,
+            _ => false,
+        }
+    }
+
     /// Pixel size of the cached frame 0 (what is uploaded).
     pub fn cached_dims(&self) -> (u32, u32) {
         self.frames
@@ -133,6 +148,10 @@ pub struct Limits {
     /// at its full height (T-115: taller than `max_dim` it is drawn in tiles, D-178), instead of the fit
     /// copy (a sliver). Off in the collage.
     pub strips: bool,
+    /// The window can show colours past sRGB now (T-460): a picture that holds some is decoded to BT.2020
+    /// ([`crate::colour::Colour::Wide`]). An entry decoded for the other answer is decoded again; it stays
+    /// until then, so the caller asks [`Ready::is_wide`] before it draws one.
+    pub wide: bool,
 }
 
 impl Limits {
@@ -155,6 +174,9 @@ impl Limits {
     }
     /// Whether `entry` already serves these limits: full, or at least as large as the fit copy would be.
     fn satisfied_by(&self, entry: &Ready) -> bool {
+        if entry.other_colours(self.wide) {
+            return false;
+        }
         if entry.is_full {
             return true;
         }
@@ -260,7 +282,8 @@ impl Prefetcher {
     /// [`set_want`](Self::set_want) re-decodes the entries that are now too small) or a fit bound APPEARED
     /// where there was none (the entries decoded before it - the app's first window goes out before its
     /// first frame sizes the draw region - are full-size, and the worker's next pass shrinks them to their
-    /// fit copies from the cached frame, no re-decode). A bound shrinking never wakes anything.
+    /// fit copies from the cached frame, no re-decode). A bound shrinking never wakes anything. `wide`
+    /// changing decodes the pictures again that hold colours past sRGB, and only those.
     ///
     /// Returns `true` when the window was marked dirty: the caller then calls `set_want` so the worker
     /// re-fits now (T-166: a grown window waited for a key or a zoom's full decode, and the full frame then
@@ -277,7 +300,7 @@ impl Prefetcher {
         // A max_dim appearing or growing can only matter when no fit is set (then full = clamped).
         let clamp_grew = old.fit == (0, 0) && limits.fit == (0, 0) && limits.max_dim > old.max_dim;
         w.limits = limits;
-        let dirty = fit_grew || fit_appeared || clamp_grew;
+        let dirty = fit_grew || fit_appeared || clamp_grew || limits.wide != old.wide;
         if dirty {
             w.dirty = true;
         }
@@ -399,7 +422,9 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             if let Some((_, source)) = items.iter().find(|(id, _)| *id == fid) {
                 let already_full = {
                     let c = shared.cache.lock().unwrap();
-                    c.ready.get(&fid).map(|r| r.is_full).unwrap_or(false)
+                    c.ready
+                        .get(&fid)
+                        .is_some_and(|r| r.is_full && !r.other_colours(limits.wide))
                 };
                 if !already_full {
                     let kept = kept_source(&shared, fid);
@@ -408,6 +433,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         max_dim: limits.max_dim,
                         scaled_jpeg: false,
                         strips: limits.strips,
+                        wide: limits.wide,
                     };
                     let read = || mark_fetched(&shared, fid, &wake);
                     let (entry, _) = decode_entry(source, full_only, false, kept, &read);
@@ -434,6 +460,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     let c = shared.cache.lock().unwrap();
                     c.ready.get(id).cloned()
                 };
+                let full = full.filter(|r| !r.other_colours(limits.wide));
                 if let Some(fit) = full.as_ref().and_then(|r| shrink_to_fit(r, limits)) {
                     publish(&shared, *id, Ok(fit), &want_ids, center);
                     // T-165: the app re-derives the read-ahead radius from the centre's size on a frame
@@ -568,7 +595,7 @@ fn decode_read(
             let mut img = scale_to(&img, wanted.0, wanted.1);
             let scale_ms = t_scale.elapsed().as_secs_f32() * 1000.0;
             // the fit copy's pixels, not the file's: a conversion of a few MP
-            let colour = crate::colour::manage_image(&mut img, ext.as_deref(), &bytes);
+            let colour = crate::colour::manage_image(&mut img, ext.as_deref(), &bytes, limits.wide);
             let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0 - scale_ms;
             let entry = Ready {
                 frames: Arc::new(Frames {
@@ -591,7 +618,7 @@ fn decode_read(
         Err(e) => return (Err(e), None),
     };
     // the full picture: every copy sized from it (the fit copy, a zoom's) is in sRGB already
-    crate::colour::manage(&mut frames, ext.as_deref(), &bytes);
+    crate::colour::manage(&mut frames, ext.as_deref(), &bytes, limits.wide);
     sized_entry(frames, limits, full_first, t_decode)
 }
 
@@ -852,6 +879,47 @@ mod tests {
     /// The viewer's decode brings a Display P3 picture to sRGB on both of its paths: the full
     /// decode (a PNG fixture) and the scaled JPEG fit copy (T-052, D-285).
     #[test]
+    fn a_wide_window_decodes_only_the_wide_pictures_again() {
+        use crate::colour::Colour;
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let limits = |wide| Limits {
+            wide,
+            ..Limits::default()
+        };
+        let p3 = Source::File(dir.join("colour-p3.png"));
+        let (srgb, _) = decode_entry(&p3, limits(false), false, None, &|| {});
+        let srgb = srgb.unwrap();
+        assert!(!srgb.is_wide() && limits(false).satisfied_by(&srgb));
+        assert!(
+            !limits(true).satisfied_by(&srgb),
+            "decoded again for a wide window"
+        );
+        let (wide, _) = decode_entry(&p3, limits(true), false, None, &|| {});
+        let wide = wide.unwrap();
+        assert!(wide.is_wide() && limits(true).satisfied_by(&wide));
+        assert!(
+            !limits(false).satisfied_by(&wide),
+            "and again for a plain one"
+        );
+        let mut plain = srgb.clone();
+        for c in [
+            Colour::NoProfile,
+            Colour::Srgb("sRGB".into()),
+            Colour::Converted("grey".into()),
+        ] {
+            plain.frames = Arc::new(Frames {
+                colour: Some(c),
+                ..Frames::still(srgb.frames.frames[0].image.clone())
+            });
+            assert!(limits(true).satisfied_by(&plain) && limits(false).satisfied_by(&plain));
+        }
+        // the switch wakes the worker's next window, once
+        let pf = Prefetcher::new(|| {}, usize::MAX);
+        assert!(pf.set_limits(limits(true)));
+        assert!(!pf.set_limits(limits(true)));
+    }
+
+    #[test]
     fn the_viewer_shows_a_p3_picture_in_srgb() {
         use crate::colour::Colour;
         // S13's lcms2 reference for P3 (200, 100, 0)
@@ -864,7 +932,7 @@ mod tests {
         let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None, &|| {});
         let entry = entry.unwrap();
         assert!(
-            matches!(entry.frames.colour, Some(Colour::Converted(_))),
+            matches!(entry.frames.colour, Some(Colour::Clipped(_))),
             "{:?}",
             entry.frames.colour
         );
@@ -894,13 +962,14 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: true,
             strips: false,
+            wide: false,
         };
         let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false, None, &|| {});
         std::fs::remove_file(&jpg).ok();
         let entry = entry.unwrap();
         assert!(!entry.is_full, "the scaled fit copy");
         assert!(
-            matches!(entry.frames.colour, Some(Colour::Converted(_))),
+            matches!(entry.frames.colour, Some(Colour::Clipped(_))),
             "{:?}",
             entry.frames.colour
         );
@@ -915,6 +984,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         };
         assert_eq!(fit.wanted(4592, 3448), (1886, 1416));
         assert_eq!(fit.wanted(1000, 800), (1000, 800), "never enlarged");
@@ -923,6 +993,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         };
         assert_eq!(clamp.wanted(1342, 11035), (996, 8192));
         assert_eq!(Limits::default().wanted(1342, 11035), (1342, 11035));
@@ -941,6 +1012,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }
         .satisfied_by(&entry));
         assert!(!Limits {
@@ -948,6 +1020,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }
         .satisfied_by(&entry));
         entry.is_full = true;
@@ -956,6 +1029,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }
         .satisfied_by(&entry));
     }
@@ -993,6 +1067,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }));
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -1005,6 +1080,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }));
         pf.set_want(vec![src(1)]);
         assert_eq!(pf.generation(), g + 1, "shrinking never wakes");
@@ -1013,6 +1089,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         }));
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -1031,6 +1108,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         };
         let mut full = frames_of(4);
         full.frames = Arc::new(Frames::still(DecodedImage {
@@ -1151,6 +1229,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
+            wide: false,
         });
         let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/jxl-deep.png");
         pf.set_want(vec![(1, Source::File(png))]);
@@ -1214,6 +1293,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: true,
             strips: false,
+            wide: false,
         };
         pf.set_limits(limits((8, 6)));
         pf.set_want(vec![(1, src.clone())]);
@@ -1289,6 +1369,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: true,
             strips: false,
+            wide: false,
         };
         let url = format!("http://127.0.0.1:{port}/cc0-camera-01.jpg");
         let src = Source::from_arg(&url, &Arc::from(Vec::new()));
@@ -1386,6 +1467,7 @@ mod tests {
             max_dim: 8192,
             scaled_jpeg: false,
             strips: true,
+            wide: false,
         };
         assert_eq!(
             on.wanted(1600, 6160),
@@ -1424,6 +1506,7 @@ mod tests {
         );
         let off = Limits {
             strips: false,
+            wide: false,
             ..on
         };
         assert_eq!(

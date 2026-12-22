@@ -374,7 +374,7 @@ impl App {
     pub(crate) fn compare_cells(&mut self, rect: egui::Rect) -> Option<Vec<compare::Cell>> {
         let c = self.compare.as_ref()?;
         let dims = |id: Option<ItemId>| {
-            id.and_then(|id| self.prefetch.get(id))
+            id.and_then(|id| self.ready_srgb(id))
                 .map(|r| r.full_dims)
                 .unwrap_or((3, 2))
         };
@@ -422,7 +422,7 @@ impl App {
             .collect();
         let (act_cell, ref_cell) = (rects[0], rects[1]);
         // --- the reference's texture ---
-        let ready = self.prefetch.get(reference);
+        let ready = self.ready_srgb(reference);
         let ref_dims = ready.as_ref().map(|r| r.full_dims);
         if let Some(r) = &ready {
             let fidx = r.frames.frame_at(self.elapsed_ms());
@@ -524,7 +524,7 @@ impl App {
             let Some(cell) = rects.get(2 + i).copied() else {
                 continue;
             };
-            let ready = self.prefetch.get(id);
+            let ready = self.ready_srgb(id);
             let dims = ready.as_ref().map(|r| r.full_dims);
             if let Some(r) = &ready {
                 let fidx = r.frames.frame_at(self.elapsed_ms());

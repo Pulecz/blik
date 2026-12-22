@@ -75,7 +75,8 @@ pub(crate) struct PictureStrip {
     /// A press that began on the strip is still down.
     held: bool,
     /// The plate's thumbnail as uploaded, with its tier.
-    thumb: Option<(ItemId, u32, egui::TextureHandle)>,
+    /// The plate's thumbnail: whose, its size step, whether its pixels are for a wide window (T-460).
+    thumb: Option<(ItemId, u32, bool, egui::TextureHandle)>,
     /// `--verbose`: the lines said last.
     said: Option<String>,
     said_plate: Option<String>,
@@ -417,22 +418,32 @@ impl App {
             shown = "no thumbnail yet".to_string();
             let ppp = ctx.pixels_per_point();
             let tier = blik_core::thumbs::tier_for(THUMB.x * ppp);
-            if self.pic_strip.thumb.as_ref().map(|(i, t, _)| (*i, *t)) != Some((id, tier)) {
+            let wide = self.wide.in_this_frame();
+            let have = self.pic_strip.thumb.as_ref();
+            if have.map(|(i, t, w, _)| (*i, *t, *w)) != Some((id, tier, wide)) {
                 match self.thumbs.get(id, tier) {
                     Some(img) => {
+                        let mut rgba = std::borrow::Cow::Borrowed(&img.rgba);
+                        if wide {
+                            blik_core::wide::from_srgb(rgba.to_mut());
+                        }
                         let color = egui::ColorImage::from_rgba_unmultiplied(
                             [img.width as usize, img.height as usize],
-                            &img.rgba,
+                            &rgba,
                         );
                         let tex =
                             ctx.load_texture("strip-thumb", color, egui::TextureOptions::LINEAR);
-                        self.pic_strip.thumb = Some((id, tier, tex));
+                        self.pic_strip.thumb = Some((id, tier, wide, tex));
                     }
                     None => self.thumbs.set_want(vec![(id, source)], tier),
                 }
             }
-            let have = self.pic_strip.thumb.as_ref().filter(|(i, _, _)| *i == id);
-            if let Some((_, _, tex)) = have {
+            let have = self
+                .pic_strip
+                .thumb
+                .as_ref()
+                .filter(|(i, _, _, _)| *i == id);
+            if let Some((_, _, _, tex)) = have {
                 let r = draw_fitted(painter, slot, tex, ppp);
                 shown = format!("thumbnail at {}", px(r, ppp));
             } else if self.thumbs.error(id).is_some() {

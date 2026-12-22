@@ -311,6 +311,9 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "skrifa",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

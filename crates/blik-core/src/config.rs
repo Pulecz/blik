@@ -743,6 +743,8 @@ pub struct LoadedConfig {
     /// `[view] colour_management` (T-052, D-285, default true): a picture whose embedded profile is not
     /// sRGB is shown converted to sRGB, in the viewer and the grid; false shows every picture as decoded.
     pub view_colour_management: bool,
+    /// `[view] wide_colour` (T-460, D-436, default "auto"): a photo's colours past sRGB on a wide screen.
+    pub view_wide_colour: WideColour,
     /// `[view] picture_strip` (T-483, D-412, default true): a picture's strip, as the pointer moves near
     /// the bottom of the view or over a view tile.
     pub view_picture_strip: bool,
@@ -1013,6 +1015,7 @@ impl LoadedConfig {
             view_strip_detect: true,
             view_remember: false,
             view_colour_management: true,
+            view_wide_colour: WideColour::Auto,
             view_picture_strip: true,
             view_strip_height: DEFAULT_STRIP_HEIGHT,
             view_strip_neighbour_preview: false,
@@ -1318,6 +1321,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("fullscreen_fit", Kind::Str),
             ("strip_detect", Kind::Bool),
             ("colour_management", Kind::Bool),
+            ("wide_colour", Kind::Str),
             ("picture_strip", Kind::Bool),
             ("strip_height", Kind::Int),
             ("strip_neighbour_preview", Kind::Bool),
@@ -1634,6 +1638,13 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     ) == "session";
     cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
+    let wides = &["auto", "on", "off"];
+    cfg.view_wide_colour =
+        match section_choice(&table, "view", "wide_colour", wides, "auto", label, w) {
+            "on" => WideColour::On,
+            "off" => WideColour::Off,
+            _ => WideColour::Auto,
+        };
     cfg.view_picture_strip = section_bool(&table, "view", "picture_strip", true, label, w);
     cfg.view_strip_height = section_integer(
         &table,
@@ -2989,6 +3000,16 @@ impl TileFocus {
             _ => None,
         }
     }
+}
+
+/// `[view] wide_colour` (T-460, D-436): when a photo's colours past sRGB go to the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WideColour {
+    /// While the screen is in HDR, which the compositor tells (the default).
+    Auto,
+    /// Always: a wide screen that is not in HDR, which it does not tell.
+    On,
+    Off,
 }
 
 /// `[view] list_end` (T-458, D-413): where a second next leads at the end of a list.
@@ -5438,7 +5459,7 @@ mod tests {
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
          view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
-         view.colour_management view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
+         view.colour_management view.wide_colour view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields info.shows mouse.click_navigates tree.counts \

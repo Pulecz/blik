@@ -82,6 +82,14 @@ config file).
 **Colour.** A picture with a colour profile (Adobe RGB, Display P3) is converted for the screen.
 `[view] colour_management = false`, or `colour_management_toggle` in `:`, shows it as stored.
 
+Colours past sRGB are cut to it, unless the screen can show them. While the screen is in HDR
+(`swaymsg output DP-1 hdr on`), the picture view shows them whole; i then says `Display P3, wide`.
+`[view] wide_colour = "on"` does the same on a wide screen without HDR, which sway does not tell to
+programs; `"off"` never does. It needs Wayland, sway 1.12 or newer with its Vulkan renderer
+(`WLR_RENDERER=vulkan`) and `[perf] renderer = "glow"`. A comparison, a collage, a spread, tiles,
+the grid, a slideshow with a fade and a LUT preview stay in sRGB, and no picture gets brighter than
+before.
+
 A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
 the file (i). c copies the error.
 
@@ -462,6 +470,7 @@ written. On a video a freed key goes to mpv.
 | `fullscreen_fit` | `"fit"` | the scale F11 changes to: `"fit"`, `"actual"`, `"width"`, `"height"`, `"fill"` |
 | `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
 | `colour_management` | `true` | a picture's colour profile is converted for the screen |
+| `wide_colour` | `"auto"` | colours past sRGB in the picture view: `"auto"` while the screen is in HDR, `"on"` always, `"off"` |
 | `picture_strip` | `true` | the strip at a picture's bottom (chapter 3) |
 | `strip_height` | `32` | the strip's height in the window, 24 to 64; its buttons, icons, words and lists grow with it (a tile's stays 24) |
 | `strip_neighbour_preview` | `false` | a plate over the strip's `<` and `>` with the picture each goes to |
