@@ -574,3 +574,10 @@ A pointer motion that moved no device pixel keeps no tile outline and sends mpv 
 check waits on bench_kit's sub-pixel pointer, T-487) = 0.6.143 (built 2026-12-21; testpc's
 suites video 565/565 in 288 s of its 309 s budget, chrome 118/118, dialog 32/32; h184's route
 replays 26/26, H-188 moved to this package; no mute broken pipe) = 0.6.143 TAGGED (D-399).
+H-188 answered yes (h184 on 0.6.143: 13 checks ok, amber presses, the strip the default). Video
+tiles default to blik's own strip, `tile_ui = "uosc"` keeps uosc's mode until T-477 (T-476,
+journal 0465); a tile's sound button mutes the tile you hear and gives the sound to another,
+the row's icon crossed while muted (T-488, D-406, journal 0464); four suite parts about uosc's
+tile mode name it = 0.6.144 (built 2026-12-22; testpc's suites video 567/567 in 292 s of its
+309 s budget, chrome 118/118, dialog 32/32; h185's routes 19/19 on the package; B-101, B-98's
+click bench on it, asked of bench_kit) = 0.6.144 TAGGED (D-399).
