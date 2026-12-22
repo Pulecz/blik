@@ -96,6 +96,33 @@ pub fn layout(kind: Layout, area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> 
     }
 }
 
+/// [`layout`] in `area`, its arrangement (how many columns or rows, one big or not) chosen for `room`
+/// (T-525): the tiles pass the area their bar leaves, so they keep their places when it hides.
+/// Only the tile layouts that choose ([`Layout::Grid`], [`Layout::Best`]) read `room`.
+pub fn layout_chosen_in(
+    kind: Layout,
+    room: Pane,
+    area: Pane,
+    aspects: &[f32],
+    gap: f32,
+) -> Vec<Pane> {
+    let clean: Vec<f32> = aspects.iter().map(|a| clean_aspect(*a)).collect();
+    let empty = |p: Pane| p.w <= 0.0 || p.h <= 0.0;
+    if !clean.is_empty() && room != area && !empty(room) && !empty(area) {
+        let kept = match kind {
+            Layout::Grid => Some(grid_cols(area, &clean, gap, grid_choice(room, &clean, gap))),
+            Layout::Best => best_choice(room, &clean, gap)
+                .and_then(|c| best_cells(area, clean.len(), c, gap))
+                .map(|cells| fit_cells(&cells, &clean)),
+            _ => None,
+        };
+        if let Some(rects) = kept {
+            return rects;
+        }
+    }
+    layout(kind, area, aspects, gap)
+}
+
 fn clean_aspect(a: f32) -> f32 {
     if a.is_finite() && a > 0.0 {
         a.clamp(0.05, 20.0)
@@ -191,26 +218,35 @@ fn justified_rows(area: Pane, aspects: &[f32], gap: f32, rows: usize) -> Vec<Pan
 }
 
 fn grid(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
-    let n = aspects.len();
-    best((1..=n).map(|cols| {
-        let rows = n.div_ceil(cols);
-        let cw = (area.w - gap * (cols as f32 - 1.0)).max(0.0) / cols as f32;
-        let ch = (area.h - gap * (rows as f32 - 1.0)).max(0.0) / rows as f32;
-        aspects
-            .iter()
-            .enumerate()
-            .map(|(i, a)| {
-                let (c, r) = (i % cols, i / cols);
-                let cell = Pane::new(
-                    area.x + c as f32 * (cw + gap),
-                    area.y + r as f32 * (ch + gap),
-                    cw,
-                    ch,
-                );
-                fit_in(cell, *a)
-            })
-            .collect()
-    }))
+    grid_cols(area, aspects, gap, grid_choice(area, aspects, gap))
+}
+
+/// The number of columns that covers the most of `area`.
+fn grid_choice(area: Pane, aspects: &[f32], gap: f32) -> usize {
+    (1..=aspects.len())
+        .map(|cols| (cols, covered(&grid_cols(area, aspects, gap, cols))))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(1, |(cols, _)| cols)
+}
+
+fn grid_cols(area: Pane, aspects: &[f32], gap: f32, cols: usize) -> Vec<Pane> {
+    let rows = aspects.len().div_ceil(cols);
+    let cw = (area.w - gap * (cols as f32 - 1.0)).max(0.0) / cols as f32;
+    let ch = (area.h - gap * (rows as f32 - 1.0)).max(0.0) / rows as f32;
+    aspects
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let (c, r) = (i % cols, i / cols);
+            let cell = Pane::new(
+                area.x + c as f32 * (cw + gap),
+                area.y + r as f32 * (ch + gap),
+                cw,
+                ch,
+            );
+            fit_in(cell, *a)
+        })
+        .collect()
 }
 
 fn masonry(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
@@ -403,13 +439,34 @@ fn tile_big(area: Pane, n: usize, gap: f32) -> Option<Vec<Pane>> {
 /// the one big with the rest stacked beside it, the layout whose smallest video is biggest; on a tie
 /// (within a square point) the one that covers the most. The first tile takes the big place.
 fn best_tiles(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
+    best_choice(area, aspects, gap)
+        .and_then(|c| best_cells(area, aspects.len(), c, gap))
+        .map(|cells| fit_cells(&cells, aspects))
+        .unwrap_or_default()
+}
+
+/// One arrangement `best` chooses between.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Arrangement {
+    Rows(usize),
+    OneBig,
+}
+
+fn best_cells(area: Pane, n: usize, a: Arrangement, gap: f32) -> Option<Vec<Pane>> {
+    match a {
+        Arrangement::Rows(rows) => tile_grid(area, n, rows, gap),
+        Arrangement::OneBig => (n >= 3).then(|| tile_big(area, n, gap)).flatten(),
+    }
+}
+
+fn best_choice(area: Pane, aspects: &[f32], gap: f32) -> Option<Arrangement> {
     let n = aspects.len();
     let smallest = |r: &[Pane]| r.iter().map(|p| p.w * p.h).fold(f32::INFINITY, f32::min);
-    let mut best: Option<(f32, f32, Vec<Pane>)> = None;
-    let candidates = (1..=n)
-        .filter_map(|rows| tile_grid(area, n, rows, gap))
-        .chain((n >= 3).then(|| tile_big(area, n, gap)).flatten());
-    for cells in candidates {
+    let mut best: Option<(f32, f32, Arrangement)> = None;
+    for a in (1..=n).map(Arrangement::Rows).chain([Arrangement::OneBig]) {
+        let Some(cells) = best_cells(area, n, a, gap) else {
+            continue;
+        };
         let rects = fit_cells(&cells, aspects);
         let (lo, sum) = (smallest(&rects), covered(&rects));
         let better = match &best {
@@ -417,10 +474,10 @@ fn best_tiles(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
             Some((blo, bsum, _)) => lo > blo + 1.0 || ((lo - blo).abs() <= 1.0 && sum > *bsum),
         };
         if better {
-            best = Some((lo, sum, rects));
+            best = Some((lo, sum, a));
         }
     }
-    best.map(|b| b.2).unwrap_or_default()
+    best.map(|b| b.2)
 }
 
 /// The big tile's shares of the width alt+] and alt+[ step through (T-226, D-276).
@@ -669,6 +726,45 @@ mod tests {
                 && (r.h - h).abs() <= 1.0,
             "{r:?} is not {x},{y} {w}x{h}"
         );
+    }
+
+    #[test]
+    fn the_tiles_keep_their_places_when_the_bar_hides() {
+        // T-525: two 16:9 tiles at 1400 x 800, the bar 36 at the bottom, the outline 2 at each edge
+        let bar = Pane::new(2.0, 2.0, 1396.0, 760.0);
+        let whole = Pane::new(2.0, 2.0, 1396.0, 796.0);
+        let beside = |r: &[Pane]| r[1].x > r[0].x + r[0].w - 1.0;
+        for kind in [Layout::Grid, Layout::Best] {
+            // each area on its own picks another arrangement: that was the jump
+            assert!(beside(&layout(kind, bar, &hd(2), GAP)), "{kind:?}");
+            assert!(!beside(&layout(kind, whole, &hd(2), GAP)), "{kind:?}");
+            let r = layout_chosen_in(kind, bar, whole, &hd(2), GAP);
+            assert!(beside(&r), "{kind:?}: {r:?}");
+            // a window made taller picks the biggest again
+            let tall = |h| Pane::new(2.0, 2.0, 1396.0, h);
+            let r = layout_chosen_in(kind, tall(1000.0), tall(1036.0), &hd(2), GAP);
+            assert_eq!(r, layout(kind, tall(1036.0), &hd(2), GAP), "{kind:?}");
+            assert!(!beside(&r), "{kind:?}");
+        }
+        // every tile layout and count, the bar at each edge: inside the area, and the plain layout
+        // where both areas agree
+        for kind in Layout::TILES {
+            for n in 1..=12 {
+                for room in [bar, Pane::new(38.0, 2.0, 1360.0, 796.0)] {
+                    let r = layout_chosen_in(kind, room, whole, &hd(n), GAP);
+                    assert_eq!(r.len(), n);
+                    assert!(r.iter().all(|p| p.w > 0.0
+                        && p.x >= whole.x - 0.01
+                        && p.y >= whole.y - 0.01
+                        && p.x + p.w <= whole.x + whole.w + 0.01
+                        && p.y + p.h <= whole.y + whole.h + 0.01));
+                }
+                assert_eq!(
+                    layout_chosen_in(kind, whole, whole, &hd(n), GAP),
+                    layout(kind, whole, &hd(n), GAP)
+                );
+            }
+        }
     }
 
     #[test]

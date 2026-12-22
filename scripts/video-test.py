@@ -9062,6 +9062,36 @@ def tilebar_part(rig, kb, ptr):
     finally:
         b.stop()
         h.stop()
+    # T-525: two 16:9 tiles in 1400 x 800 stand side by side while the bar shows; without its 36 px one above the
+    # other would be 8 px bigger, and both used to jump there and back at each hide
+    ptr.move_to(10, 10)
+    b, _, _ = start("keep", "tiles_bar_hide_secs = 1\n", (str(clips[0]), str(clips[1])))
+    try:
+        wait_for(lambda: len(tile_rects(b)[2]) == 2, 20)
+        subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set 1400 800, move position 300 200"],
+                       env=drv, capture_output=True)
+        wait_for(lambda: window_rect(drv, b.proc.pid)[2:] == (1400, 800), 5)
+        beside = lambda rs: len(rs) == 2 and rs[1][0] >= rs[0][0] + rs[0][2]  # noqa: E731
+        low = lambda rs: max((r[1] + r[3] for r in rs), default=0)  # noqa: E731
+        x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)
+        states = []
+        for want in ("shown", "away", "shown"):
+            n0 = len(b.out)
+            if want == "shown":
+                for dy in (12, 11):
+                    ptr.move_to(x0 + bw0 // 2, y0 + bh0 - dy)
+                    frames_after(b, len(b.out), 1, 1.0)
+            else:
+                ptr.move_to(10, 10)
+            seen = wait_for(lambda: f"blik: tiles bar {want}" in b.out[n0:]
+                            or (want == "shown" and "close_all" in buttons(b)), 5)
+            frames_after(b, len(b.out), 2, 1.0)
+            states.append((want, bool(seen), tile_rects(b)[2]))
+        check("tilebar: two tiles at 1400 x 800 stand side by side with the bar shown and away (T-525)",
+              all(ok and beside(rs) for _, ok, rs in states) and states[0][2] == states[2][2]
+              and states[0][2] != states[1][2], states)
+    finally:
+        b.stop()
     zero = str(config("tilebar-zero", '\n[video]\ntiles_bar_hide_secs = 0\n'))
     r = subprocess.run([str(BLIK), "--tiles", "--tiles-bar-hidden", "--config", zero], env=env, capture_output=True,
                        text=True, timeout=10, stdin=subprocess.DEVNULL)

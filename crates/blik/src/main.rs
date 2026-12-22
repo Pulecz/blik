@@ -8145,7 +8145,8 @@ impl App {
             // and they take the whole window again once it hides (one reshape each way)
             if self.tiles_cfg.bar_hides.is_some() {
                 let shown = bar.filter(|b| self.tiles_bar_shows(&ctx, *b));
-                self.tiles_content(ui, &ctx, if shown.is_some() { area } else { rect }, &resp);
+                let now = if shown.is_some() { area } else { rect };
+                self.tiles_content(ui, &ctx, now, area, &resp);
                 match shown {
                     Some(b) => self.tiles_bar(ui, &ctx, b),
                     None => {
@@ -8165,7 +8166,7 @@ impl App {
             } else if let Some(t) = self.video_tiles.as_mut() {
                 t.bar_rect = None;
             }
-            self.tiles_content(ui, &ctx, area, &resp);
+            self.tiles_content(ui, &ctx, area, area, &resp);
             self.draw_ipc_text(ui.painter(), area, area.min.y + 10.0);
             self.draw_status_line(ui.painter(), area);
             return;

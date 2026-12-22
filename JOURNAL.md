@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0526 | 2026-12-22 | The tiles keep their places when the tiles bar hides (T-525) | (this) | T-525, D-376 |
 | 0525 | 2026-12-22 | Two unexplained test failures (T-485, T-381) read from testpc's core dumps: libXau's race of T-522; T-460's wait was none | (this) | T-485, T-381, T-490, D-436 |
 | 0524 | 2026-12-22 | The saved package lists carry labels, their checksums worked out again; `just names-check` finds a private name before a commit | (this) | D-388, T-413 |
 | 0523 | 2026-12-22 | The private projects' names leave the code: comments say "the controller", test data says `ctl` and `player`; the log digest asks for its folder | (this) | D-388, T-413 |

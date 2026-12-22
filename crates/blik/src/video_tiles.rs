@@ -397,6 +397,9 @@ pub(crate) struct Tiles {
     /// `tile_sound = "all"`: a held tile is muted too (under "focused" the focus mutes it).
     sound_all: bool,
     area: Option<egui::Rect>,
+    /// The area the tiles have while the bar shows (T-525): their arrangement is chosen for it, so a
+    /// bar that hides never moves a tile to another place.
+    room: Option<egui::Rect>,
     printed: String,
     /// The focused tile's info lines (T-231, D-278): when made, for which tile (its number).
     info: Option<(std::time::Instant, usize, crate::info_panel::Lines)>,
@@ -674,6 +677,7 @@ impl Tiles {
             fill_pauses: cfg.fill_pauses,
             sound_all: cfg.sound == TileSound::All,
             area: None,
+            room: None,
             printed: String::new(),
             info: None,
             screens: None,
@@ -1869,7 +1873,10 @@ impl App {
             .collect();
         let panes = match t.share {
             Some(i) => collage::big_share(to_pane(area), &aspects, collage::BIG_SHARES[i], GAP),
-            None => collage::layout(t.layout, to_pane(area), &aspects, GAP),
+            None => {
+                let room = t.room.unwrap_or(area);
+                collage::layout_chosen_in(t.layout, to_pane(room), to_pane(area), &aspects, GAP)
+            }
         };
         let ppp = ctx.pixels_per_point();
         for (tile, p) in t.tiles.iter_mut().zip(&panes) {
@@ -2350,12 +2357,14 @@ impl App {
 
     /// The tiles on screen: each core's texture in its cell (or the focused one over the whole area),
     /// the focus outline; a click focuses a tile, a double click fills the window with it and back,
-    /// and the pointer goes to the tile under it (the wheel, a view tile's controls).
+    /// and the pointer goes to the tile under it (the wheel, a view tile's controls). `room` is what the
+    /// bar leaves while it shows, `rect` what the tiles have now.
     pub(crate) fn tiles_content(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
         rect: egui::Rect,
+        room: egui::Rect,
         resp: &egui::Response,
     ) {
         // T-388 (D-375): a press off the close-all button keeps the tiles the question asked about
@@ -2385,6 +2394,7 @@ impl App {
         };
         let rect = snap_px(tiles_area(rect), ctx.pixels_per_point());
         t.area = Some(rect);
+        t.room = Some(snap_px(tiles_area(room), ctx.pixels_per_point()));
         // a bare tile's core asking for fullscreen (mpv's f, T-341, D-334): the tiles window toggles,
         // the core is told it is windowed, so uosc's `progress=windowed` bar stays (a view tile does
         // the same in its own frame)
@@ -3669,6 +3679,7 @@ mod tests {
             fill_pauses: true,
             sound_all: false,
             area: None,
+            room: None,
             printed: String::new(),
             info: None,
             screens: None,

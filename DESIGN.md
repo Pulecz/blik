@@ -4378,7 +4378,9 @@ screen reader reads (house-style.md section 3, AccessKit through egui).
   Superseded 2026-11-26 (D-376, T-393): "The tiles
   never reshape for it". While the bar shows, the tiles take the window less the bar's strip (the
   area they have at 0), and the whole window again when it hides: one reshape per show and per
-  hide, on every edge, so no bar covers a tile's uosc seekbar or button row. Pointer events over
+  hide, on every edge, so no bar covers a tile's uosc seekbar or button row. The arrangement (how
+  many rows, one big or not) is always the one the shown bar's area gets, so no tile changes its
+  place with the bar (T-525). Pointer events over
   the shown bar reach no tile. At 0 the bar is today's strip of its own, always shown, the tiles'
   area the window less the strip. A fill keeps the bar's behaviour. Superseded 2026-11-26
   (D-376): the limit "a bottom bar covers the bottom row's uosc timeline while it shows" (the
