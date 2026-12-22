@@ -11,6 +11,7 @@ use blik_core::playlist::ItemId;
 use blik_core::{DecodedImage, Frames};
 use eframe::egui;
 
+use crate::info_panel::Drawn;
 use crate::{style, App};
 
 /// Picture pixels across, an odd number so one is in the middle; screen pixels for each.
@@ -103,18 +104,18 @@ impl App {
         self.loupe_full.as_ref().map(|(_, f)| Arc::clone(f))
     }
 
-    /// The loupe for the pointer at `p` over the picture drawn in `view`: the panel starts below `top`.
-    /// Returns where what it drew at the top left ends.
+    /// The loupe for the pointer at `p` over the picture drawn in `view`: the panel's form is a block of the
+    /// `i` panel's plate (`info`), on one of its own when that is not shown.
     pub(crate) fn draw_loupe(
         &mut self,
         painter: &egui::Painter,
         view: egui::Rect,
         p: egui::Pos2,
-        top: f32,
+        info: &mut Option<Drawn>,
         seen: &Seen<'_>,
-    ) -> f32 {
+    ) {
         let Some(form) = self.loupe else {
-            return top;
+            return;
         };
         let turned = if self.view.rotation_swaps_axes() {
             (seen.dims.1, seen.dims.0)
@@ -123,7 +124,7 @@ impl App {
         };
         let (center, scale) = self.view_transform(view, turned);
         if scale <= 0.0 {
-            return top;
+            return;
         }
         let at = (
             ((p.x - center.x) / scale + turned.0 as f32 / 2.0).floor() as i64,
@@ -131,7 +132,7 @@ impl App {
         );
         let quarters = self.view.rotation_quarters;
         let Some(here) = source_at(at, seen.dims, quarters) else {
-            return top;
+            return;
         };
         let ppp = painter.pixels_per_point();
         let side = EACH / ppp;
@@ -153,20 +154,22 @@ impl App {
             .map(|l| painter.layout_no_wrap(l, font.clone(), ink));
         let pad = style::PAD;
         let line_h = laid[0].size().y;
-        let size = egui::vec2(
-            squares.max(laid[0].size().x).max(laid[1].size().x) + 2.0 * pad,
-            squares + 2.0 * line_h + 3.0 * pad,
-        );
-        let min = match form {
-            LoupeForm::Panel => egui::pos2(
-                view.min.x + style::MARGIN,
-                if top > view.min.y {
-                    top + 6.0
-                } else {
-                    view.min.y + style::MARGIN
-                },
-            ),
+        // whole screen pixels, so every square is as wide as the next
+        let whole =
+            |p: egui::Pos2| egui::pos2((p.x * ppp).round() / ppp, (p.y * ppp).round() / ppp);
+        // the plate's corner, the squares' and the words' one: beside the squares in the panel, under in the lens
+        let (plate, first, words_at) = match form {
+            LoupeForm::Panel => {
+                let new = || Drawn::new(painter, view, &self.palette);
+                let part = info.get_or_insert_with(new).part(painter, squares);
+                let first = whole(part.min);
+                (first, first, first + egui::vec2(squares + pad, 0.0))
+            }
             LoupeForm::Lens => {
+                let size = egui::vec2(
+                    squares.max(laid[0].size().x).max(laid[1].size().x) + 2.0 * pad,
+                    squares + 2.0 * line_h + 3.0 * pad,
+                );
                 // right and below, on the other side where the view ends
                 let beside = |p: f32, size: f32, low: f32, high: f32| {
                     if p + BESIDE + size <= high {
@@ -175,17 +178,16 @@ impl App {
                         (p - BESIDE - size).max(low)
                     }
                 };
-                egui::pos2(
+                let min = whole(egui::pos2(
                     beside(p.x, size.x, view.min.x, view.max.x),
                     beside(p.y, size.y, view.min.y, view.max.y),
-                )
+                ));
+                let fill = style::plate_on(self.palette.panel_background);
+                painter.rect_filled(egui::Rect::from_min_size(min, size), 4.0, fill);
+                let first = min + egui::vec2(pad, pad);
+                (min, first, first + egui::vec2(0.0, squares + pad))
             }
         };
-        // whole screen pixels, so every square is as wide as the next
-        let min = egui::pos2((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
-        let plate = egui::Rect::from_min_size(min, size);
-        painter.rect_filled(plate, 4.0, style::plate_on(self.palette.panel_background));
-        let first = min + egui::vec2(pad, pad);
         let mid = ACROSS / 2;
         let canvas = self.palette.background;
         for row in 0..ACROSS {
@@ -210,9 +212,18 @@ impl App {
             let r = middle.expand((grow - 0.5) / ppp);
             painter.rect_stroke(r, 0.0, stroke, egui::StrokeKind::Middle);
         }
-        for (k, g) in laid.into_iter().enumerate() {
-            let y = first.y + squares + pad + k as f32 * line_h;
-            painter.galley(egui::pos2(first.x, y), g, ink);
+        if form == LoupeForm::Panel {
+            // the numbers and the config's form of the colour on a line each: beside the squares is less room
+            let words = lines[1].split("  ").map(str::to_string);
+            for (k, l) in std::iter::once(lines[0].clone()).chain(words).enumerate() {
+                let y = k as f32 * (line_h + style::STEP);
+                let at = words_at + egui::vec2(0.0, y);
+                painter.text(at, egui::Align2::LEFT_TOP, l, font.clone(), ink);
+            }
+        } else {
+            for (k, g) in laid.into_iter().enumerate() {
+                painter.galley(words_at + egui::vec2(0.0, k as f32 * line_h), g, ink);
+            }
         }
         if self.verbose {
             let line = format!(
@@ -222,8 +233,8 @@ impl App {
                 } else {
                     "lens"
                 },
-                plate.min.x * ppp,
-                plate.min.y * ppp,
+                plate.x * ppp,
+                plate.y * ppp,
                 first.x * ppp,
                 first.y * ppp,
                 lines[0],
@@ -233,11 +244,6 @@ impl App {
                 println!("{line}");
                 self.loupe_said = Some(line);
             }
-        }
-        if form == LoupeForm::Panel {
-            plate.max.y
-        } else {
-            top
         }
     }
 }

@@ -153,6 +153,9 @@ pub const SMALL: f32 = 11.0;
 /// Plates, the panel, the tree's rows, the badges, the compare strips, a collage cell's line, the
 /// crop's size, a drag's label, a clip screen's label (D-324: 12 / 14 / 15 folded in).
 pub const BODY: f32 = 13.0;
+/// The `i` panel's name of the picture, and the line under it (T-506).
+pub const TITLE: f32 = 15.0;
+pub const SUB: f32 = 12.0;
 /// A centred message, the IPC text panels, the toolbar's icons.
 pub const LARGE: f32 = 18.0;
 /// A comic book's mark on its cover in the viewer: an icon's size, not the type scale's (T-183;

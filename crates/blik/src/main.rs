@@ -51,6 +51,7 @@ mod folder_watch;
 mod glyph;
 mod grid;
 mod held_keys;
+mod info_panel;
 mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
@@ -806,6 +807,8 @@ struct App {
     info_fields: Vec<blik_core::InfoField>,
     /// T-106 (D-282): the second `i` on a picture shows `[info] full_fields`.
     info_full: bool,
+    /// `[info] shows` (D-425): the levels `i` steps through on a picture.
+    info_shows: blik_core::config::InfoShows,
     info_full_fields: Vec<blik_core::InfoField>,
     /// The EXIF facts of the picture they were read for (T-106), and the read on its thread.
     info_facts: Option<(ItemId, Option<blik_core::stats::Facts>)>,
@@ -814,7 +817,9 @@ struct App {
         std::sync::mpsc::Receiver<Option<blik_core::stats::Facts>>,
     )>,
     /// The picture panel's lines `--verbose` said last (`blik: picture info:` / `blik: grid info:`).
-    info_said: Option<Vec<String>>,
+    info_said: Option<String>,
+    /// `--verbose`: the panel as last drawn, its plate and its rows.
+    info_drawn: Option<String>,
     /// The shown picture's colour line `--verbose` said last (T-052), with its id.
     colour_said: Option<(ItemId, String)>,
     /// The same on a video (`[info] video_fields`, T-211, D-274).
@@ -822,7 +827,7 @@ struct App {
     video_info_fields: Vec<blik_core::VideoInfoField>,
     /// A video's overlay lines and when they were made: at most once a second (D-274).
     #[cfg(feature = "video")]
-    video_info: Option<(Instant, Vec<String>)>,
+    video_info: Option<(Instant, info_panel::Lines)>,
     /// `--verbose`: print each shown image's path to stdout.
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
@@ -1759,10 +1764,12 @@ impl App {
             show_info: false,
             info_fields,
             info_full: false,
+            info_shows: loaded.info_shows,
             info_full_fields,
             info_facts: None,
             info_facts_rx: None,
             info_said: None,
+            info_drawn: None,
             colour_said: None,
             video_info_fields,
             #[cfg(feature = "video")]
@@ -1945,7 +1952,7 @@ impl App {
     /// The shown video's `i` lines, made again at most once a second (D-274); `--verbose` prints them
     /// when they change, for the headless check.
     #[cfg(feature = "video")]
-    fn video_info_lines(&mut self) -> Vec<String> {
+    fn video_info_lines(&mut self) -> info_panel::Lines {
         if let Some((at, lines)) = &self.video_info {
             if at.elapsed() < Duration::from_secs(1) {
                 return lines.clone();
@@ -1989,7 +1996,7 @@ impl App {
             ext.as_deref(),
         );
         if self.verbose && self.video_info.as_ref().is_none_or(|(_, l)| *l != lines) {
-            println!("blik: video info: {}", lines.join(" | "));
+            println!("blik: video info: {}", info_panel::said(&lines));
         }
         self.video_info = Some((Instant::now(), lines.clone()));
         lines
@@ -8236,10 +8243,9 @@ impl App {
             let mut top = rect.min.y + 10.0;
             if self.show_info {
                 let lines = self.video_info_lines();
-                top = draw_info_panel(ui.painter(), rect, &lines, &self.palette)
-                    .max
-                    .y
-                    .max(top);
+                let panel = info_panel::Panel::of(&lines, None, false);
+                let plate = info_panel::draw(ui.painter(), rect, &panel, &self.palette);
+                top = plate.max.y.max(top);
             }
             self.draw_ipc_text(ui.painter(), rect, top);
             // the lines at the bottom stand above blik's strip
@@ -9004,10 +9010,12 @@ impl App {
         }
 
         // --- info overlay (toggle with `i`) ---
-        let mut info_bottom = rect.min.y;
+        let mut info: Option<info_panel::Drawn> = None;
+        let mut info_words = String::new();
         if self.show_info {
             if let Some(src) = &cur_source {
                 use blik_core::InfoField as F;
+                use info_panel::Of;
                 // Dims / zoom come from the CURRENT decoded image's ORIGINAL size (None while it is still
                 // decoding), never from `tex_dims`, which still describes the previous image at that point.
                 let cur_dims = ready.as_ref().map(|r| r.full_dims);
@@ -9018,11 +9026,12 @@ impl App {
                 let meta = needs_meta
                     .then(|| src.path().and_then(|p| std::fs::metadata(p).ok()))
                     .flatten();
-                let mut lines: Vec<String> = Vec::new();
+                let mut lines = info_panel::Lines::new();
                 for field in &fields {
                     let line = match field {
                         F::Plugins => {
-                            lines.extend(self.plugin_lines(cur_id, &fields));
+                            let said = self.plugin_lines(cur_id, &fields);
+                            lines.extend(said.into_iter().map(|(n, l)| (Of::Plugin(n), l)));
                             None
                         }
                         f @ (F::Camera
@@ -9060,16 +9069,12 @@ impl App {
                                 let scale =
                                     base_scale(self.view.mode, fw, fh, rect.width(), rect.height())
                                         * self.view.zoom;
-                                format!(
-                                    "{:?}  {:.0}% of actual size",
-                                    self.view.mode,
-                                    scale * 100.0
-                                )
+                                format!("{:.0} % ({})", scale * 100.0, self.view.mode.words())
                             }
-                            None => format!("{:?}", self.view.mode),
+                            None => self.view.mode.words().to_string(),
                         }),
                         F::Rotation => (self.view.rotation_quarters != 0).then(|| {
-                            format!("rotated {}deg", self.view.rotation_quarters as u32 * 90)
+                            format!("turned {} degrees", self.view.rotation_quarters as u32 * 90)
                         }),
                         F::Frame => frames.as_ref().filter(|f| f.is_animated()).map(|f| {
                             let paused = if self.playing { "" } else { " paused" };
@@ -9081,58 +9086,45 @@ impl App {
                         }),
                     };
                     if let Some(l) = line {
-                        lines.push(l);
+                        lines.push((Of::Picture(*field), l));
                     }
                 }
-                if self.verbose && self.info_said.as_ref() != Some(&lines) {
-                    println!("blik: picture info: {}", lines.join(" | "));
-                    self.info_said = Some(lines.clone());
+                let words = info_panel::said(&lines);
+                if self.verbose && self.info_said.as_ref() != Some(&words) {
+                    println!("blik: picture info: {words}");
+                    self.info_said = Some(words);
                 }
-                let text_panel = (!lines.is_empty())
-                    .then(|| draw_info_panel(painter, rect, &lines, &self.palette));
-                if let Some(panel) = text_panel {
-                    info_bottom = panel.max.y;
+                let read = self.info_facts.as_ref().map(|(i, _)| *i) == cur_id;
+                let reading = fields.contains(&F::Taken) && !read;
+                let panel = info_panel::Panel::of(&lines, Some(src), reading);
+                if !panel.is_empty() {
+                    info_words = panel.said();
+                    let new = || info_panel::Drawn::new(painter, rect, &self.palette);
+                    info.get_or_insert_with(new).text(painter, &panel);
                 }
-                // the panels under the text take its width (T-304)
+                // under the words, on the same plate
                 #[cfg(feature = "wasm")]
-                let info_w = text_panel.map_or(INFO_MIN_W, |panel| panel.width());
-                #[cfg(feature = "wasm")]
-                let plugins_here = fields.contains(&F::Plugins);
-                #[cfg(feature = "wasm")]
-                if self.show_histogram && plugins_here {
-                    if let Some((id, res)) = &self.histogram {
-                        if Some(*id) == cur_id {
-                            info_bottom = draw_histogram(
-                                painter,
-                                rect,
-                                (info_bottom, info_w),
-                                res,
-                                self.palette.panel_background,
-                            );
-                        }
+                if fields.contains(&F::Plugins) {
+                    let mine = |id: &ItemId| Some(*id) == cur_id;
+                    let new = || info_panel::Drawn::new(painter, rect, &self.palette);
+                    let hist = self.histogram.as_ref().filter(|(id, _)| mine(id));
+                    if let (true, Some((_, res))) = (self.show_histogram, hist) {
+                        info.get_or_insert_with(new).histogram(painter, res);
                     }
-                }
-                #[cfg(feature = "wasm")]
-                if self.show_colours && plugins_here {
-                    if let Some((id, res, told)) = &mut self.colours {
-                        if Some(*id) == cur_id {
-                            let row = draw_swatches(
-                                painter,
-                                rect,
-                                (info_bottom, info_w),
-                                res,
-                                self.palette.panel_background,
-                            );
-                            info_bottom = row.max.y;
-                            if self.verbose && *told != Some(row.min) && res.is_ok() {
-                                *told = Some(row.min);
+                    let colours = self.colours.as_mut().filter(|(id, _, _)| mine(id));
+                    if let (true, Some((_, res, told))) = (self.show_colours, colours) {
+                        let new = || info_panel::Drawn::new(painter, rect, &self.palette);
+                        let row = info.get_or_insert_with(new).swatches(painter, res);
+                        if let (true, Some((first, step))) = (self.verbose, row) {
+                            if *told != Some(first.min) {
+                                *told = Some(first.min);
                                 println!(
                                     "blik: swatches drawn at {:.0} {:.0}, boxes {:.0} x {:.0} every {:.0}",
-                                    row.min.x + SWATCH_PAD,
-                                    row.min.y + SWATCH_PAD,
-                                    swatch_w(info_w),
-                                    SWATCH_H,
-                                    swatch_w(info_w) + SWATCH_GAP
+                                    first.min.x,
+                                    first.min.y,
+                                    first.width(),
+                                    first.height(),
+                                    step
                                 );
                             }
                         }
@@ -9152,7 +9144,20 @@ impl App {
                 img: kept.as_ref().map(|k| &k.frames[at].image),
                 dims: r.full_dims,
             };
-            info_bottom = self.draw_loupe(painter, rect, p, info_bottom, &seen);
+            self.draw_loupe(painter, rect, p, &mut info, &seen);
+        }
+        let mut info_bottom = rect.min.y;
+        if let Some(d) = info {
+            let plate = d.finish(painter);
+            info_bottom = plate.max.y;
+            if self.verbose && self.show_info {
+                let at = strip_parts::px(plate, ctx.pixels_per_point());
+                let line = format!("blik: info panel at {at}: {info_words}");
+                if self.info_drawn.as_ref() != Some(&line) {
+                    println!("{line}");
+                    self.info_drawn = Some(line);
+                }
+            }
         }
 
         // --- IPC text (T-063): `show-text`, then the `osd-overlay` panels, top-left under the info ---
@@ -9432,184 +9437,6 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
     }
 }
 
-/// The histogram panel of the `i` overlay (T-098) under the text panel: red, green and blue as three
-/// curves over 256 bins, scaled to the tallest bin; or the plugin's error line. Returns its bottom.
-#[cfg(feature = "wasm")]
-fn draw_histogram(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    (top, w): (f32, f32),
-    res: &Result<blik_core::plugin::Histogram, String>,
-    plate: [u8; 3],
-) -> f32 {
-    let pad = 8.0;
-    let y = if top > rect.min.y {
-        top + 6.0
-    } else {
-        rect.min.y + 10.0
-    };
-    let h = if res.is_ok() { 96.0 } else { 34.0 };
-    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
-    painter.rect_filled(panel, 4.0, style::plate_on(plate));
-    match res {
-        Ok(hist) => {
-            let peak = hist.peak().max(1) as f32;
-            let (x0, y0) = (panel.min.x + pad, panel.max.y - pad);
-            let (bw, bh) = ((w - 2.0 * pad) / 255.0, h - 2.0 * pad);
-            for (bins, colour) in [
-                (&hist.r, style::HIST_RED),
-                (&hist.g, style::HIST_GREEN),
-                (&hist.b, style::HIST_BLUE),
-            ] {
-                let points = bins
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &c)| egui::pos2(x0 + i as f32 * bw, y0 - c as f32 / peak * bh))
-                    .collect();
-                painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
-            }
-        }
-        Err(e) => {
-            painter.text(
-                panel.min + egui::vec2(pad, pad),
-                egui::Align2::LEFT_TOP,
-                format!("histogram: {e}"),
-                style::mono(style::BODY),
-                style::PANEL_ERROR,
-            );
-        }
-    }
-    panel.max.y
-}
-
-/// The swatch row's layout (T-103): its padding, each box's height and the gap between boxes; five
-/// boxes fill the width the text panel and the histogram above them take (T-304).
-#[cfg(feature = "wasm")]
-const SWATCH_PAD: f32 = style::PAD;
-#[cfg(feature = "wasm")]
-const SWATCH_GAP: f32 = 6.0;
-#[cfg(feature = "wasm")]
-const SWATCH_H: f32 = 30.0;
-
-/// Each swatch box's width in a row `w` wide.
-#[cfg(feature = "wasm")]
-fn swatch_w(w: f32) -> f32 {
-    (w - 2.0 * SWATCH_PAD - 4.0 * SWATCH_GAP) / 5.0
-}
-
-/// The swatch row of the `i` overlay (T-103) under the panels above it: one box per dominant
-/// colour, the largest share first, its share in the box's corner; or the plugin's error line.
-/// Returns the row's rectangle.
-#[cfg(feature = "wasm")]
-fn draw_swatches(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    (top, w): (f32, f32),
-    res: &Result<Vec<blik_core::plugin::Swatch>, String>,
-    plate: [u8; 3],
-) -> egui::Rect {
-    let sw = swatch_w(w);
-    let y = if top > rect.min.y {
-        top + 6.0
-    } else {
-        rect.min.y + 10.0
-    };
-    let h = if res.is_ok() {
-        SWATCH_H + 2.0 * SWATCH_PAD
-    } else {
-        34.0
-    };
-    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
-    painter.rect_filled(panel, 4.0, style::plate_on(plate));
-    match res {
-        Ok(swatches) => {
-            for (k, s) in swatches.iter().enumerate() {
-                let min =
-                    panel.min + egui::vec2(SWATCH_PAD + k as f32 * (sw + SWATCH_GAP), SWATCH_PAD);
-                let bx = egui::Rect::from_min_size(min, egui::vec2(sw, SWATCH_H));
-                let [r, g, b] = s.rgb;
-                painter.rect_filled(bx, 2.0, style::swatch(s.rgb));
-                // dark text on a light swatch, light on a dark one
-                let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
-                let ink = if luma > 140.0 {
-                    style::SWATCH_INK_DARK
-                } else {
-                    style::SWATCH_INK_LIGHT
-                };
-                painter.text(
-                    bx.right_bottom() - egui::vec2(4.0, 3.0),
-                    egui::Align2::RIGHT_BOTTOM,
-                    format!("{:.0}%", s.share * 100.0),
-                    style::mono(style::SMALL),
-                    ink,
-                );
-            }
-        }
-        Err(e) => {
-            painter.text(
-                panel.min + egui::vec2(SWATCH_PAD, SWATCH_PAD),
-                egui::Align2::LEFT_TOP,
-                format!("colours: {e}"),
-                style::mono(style::BODY),
-                style::PANEL_ERROR,
-            );
-        }
-    }
-    panel
-}
-
-/// The `i` panel's narrowest width: the histogram's 255 bins and the five swatches under it fit.
-const INFO_MIN_W: f32 = 280.0;
-
-/// The `i` overlay's panel at the area's top left (a picture's, a video's, the grid's, a tile's): as
-/// wide as its longest line up to half the area, a longer line cut in its middle with `...` (T-304);
-/// returns its rectangle, an empty one at the area's top left when there are no lines.
-fn draw_info_panel(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    lines: &[String],
-    palette: &blik_core::config::Palette,
-) -> egui::Rect {
-    if lines.is_empty() {
-        return egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
-    }
-    let pad = style::PAD;
-    let lh = 18.0;
-    let font = style::mono(style::BODY);
-    let ink = style::text(palette);
-    let width_of = |s: &str| {
-        painter
-            .layout_no_wrap(s.to_owned(), font.clone(), ink)
-            .size()
-            .x
-    };
-    let max_text = (rect.width() / 2.0).max(INFO_MIN_W) - 2.0 * pad;
-    let shown: Vec<String> = lines
-        .iter()
-        .map(|l| fit::fit_middle(l, max_text, &width_of))
-        .collect();
-    let text_w = shown.iter().map(|l| width_of(l)).fold(0.0, f32::max);
-    let origin = rect.min + egui::vec2(10.0, 10.0);
-    let panel = egui::Rect::from_min_size(
-        origin,
-        egui::vec2(
-            (text_w + 2.0 * pad).max(INFO_MIN_W),
-            lines.len() as f32 * lh + pad * 2.0,
-        ),
-    );
-    painter.rect_filled(panel, 4.0, style::plate(palette));
-    for (k, line) in shown.into_iter().enumerate() {
-        painter.text(
-            origin + egui::vec2(pad, pad + k as f32 * lh),
-            egui::Align2::LEFT_TOP,
-            line,
-            font.clone(),
-            ink,
-        );
-    }
-    panel
-}
-
 /// The container's name from libmpv's `file-format` (T-229): the demuxer's name list
 /// (`mov,mp4,m4a,3gp,3g2,mj2` for an MP4) gives the entry that matches the file's extension `ext`
 /// (lower case), else its first; a single name stays as it is.
@@ -9633,9 +9460,9 @@ fn video_info_text(
     own: &dyn Fn(blik_core::VideoInfoField) -> Option<String>,
     time: (Option<f64>, Option<f64>),
     ext: Option<&str>,
-) -> Vec<String> {
+) -> info_panel::Lines {
     use blik_core::VideoInfoField as F;
-    let mut lines = Vec::new();
+    let mut lines = info_panel::Lines::new();
     for f in fields {
         let line = match f {
             F::Name | F::Index | F::Size | F::MTime => own(*f),
@@ -9685,7 +9512,7 @@ fn video_info_text(
             }
         };
         if let Some(l) = line {
-            lines.push(l);
+            lines.push((info_panel::Of::Video(*f), l));
         }
     }
     lines
@@ -12625,13 +12452,15 @@ mod tests {
             _ => None,
         };
         let all = blik_core::default_video_info_fields();
-        let lines = video_info_text(
+        let words =
+            |l: info_panel::Lines| -> Vec<String> { l.into_iter().map(|(_, w)| w).collect() };
+        let lines = words(video_info_text(
             &all,
             &props(true),
             &own,
             (Some(65.4), Some(3725.0)),
             Some("mkv"),
-        );
+        ));
         assert_eq!(
             lines,
             [
@@ -12651,11 +12480,17 @@ mod tests {
         let some = [F::Colour, F::Audio, F::Size, F::Name];
         let none = |_: &str| None;
         assert_eq!(
-            video_info_text(&some, &props(false), &own, (None, None), None),
+            words(video_info_text(
+                &some,
+                &props(false),
+                &own,
+                (None, None),
+                None
+            )),
             ["SDR bt.709 bt.1886", "audio opus stereo", "clip.mkv"]
         );
         assert_eq!(
-            video_info_text(&some, &none, &own, (None, None), None),
+            words(video_info_text(&some, &none, &own, (None, None), None)),
             ["clip.mkv"]
         );
     }

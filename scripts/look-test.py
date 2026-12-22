@@ -23,7 +23,8 @@ its place: T-505); `loupe` (T-461: the pixel
 under the pointer named and drawn, as a panel and as a lens, on a picture larger than the window and on
 the same one turned, and nothing drawn once off); `end` (T-458: the card at a folder's last and first
 picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
-`strip_neighbour_preview`). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+`strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
+plate under the words, the histogram, the colours and the loupe). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 The whole suite runs in two rigs side by side (`HALVES`), each a run of this file with its parts named.
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -775,7 +776,6 @@ def end(k):
         check("end: another key drops it, and two fast presses only bring it back",
               says(b, n0, text) and not any("load_dir" in x for x in b.out[n0:]), b.out[-3:])
         k.key("i")
-        k.key("i")
         card_of(b, text)
         n0 = len(b.out)
         k.key("Right")
@@ -821,10 +821,80 @@ def end(k):
             k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end)}
+INFO = re.compile(r"blik: info panel at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
+
+
+def info(k):
+    from PIL import Image, TiffImagePlugin  # noqa: PLC0415
+    d = fresh(k.rig, "info") / "2026"
+    d.mkdir()
+    exif = Image.Exif()
+    exif[0x010F], exif[0x0110] = "Panasonic", "DMC-FZ1000"
+    sub = exif.get_ifd(0x8769)
+    sub[0x829A], sub[0x829D] = TiffImagePlugin.IFDRational(1, 250), TiffImagePlugin.IFDRational(28, 10)
+    sub[0x8827], sub[0x9003] = 200, "2026:10:07 14:32:05"
+    Image.new("RGB", (900, 600), (60, 90, 200)).save(d / "a.jpg", exif=exif.tobytes())
+    Image.new("RGB", (900, 600), (60, 90, 200)).save(d / "b.jpg")
+    os.utime(d / "b.jpg", (1790000000, 1790000000))
+    b = k.start("info", MINIMAL + "[view]\npicture_strip = false\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+
+    def panel(n0, has):
+        """The panel as last drawn once its rows hold `has`: (x, y, w, h), {name: value}, its first two lines."""
+        def got():
+            m = last(b, INFO, n0)
+            return m if m and has in m[5] else None
+        m = wait_for(got, 5)
+        if not m:
+            return (0, 0, 0, 0), {}, []
+        parts = m[5].split("; ")
+        rows = dict(p.split(": ", 1) for p in parts if ": " in p)
+        return tuple(int(m[i]) for i in (1, 2, 3, 4)), rows, [p for p in parts if ": " not in p]
+    try:
+        n0 = len(b.out)
+        k.move(b, pointer, 700, 360)
+        k.key("i")
+        _, rows, head = panel(n0, "light: ")
+        want = {"taken": "2026-10-07 14:32:05", "camera": "Panasonic DMC-FZ1000", "exposure": "1/250 s, f/2.8, ISO 200"}
+        check(f"info: i is the full panel: the name, its place, the shot's facts by name, no file date (T-506) {head}",
+              head == ["a.jpg", "1 of 2 in info / 2026"] and {n: rows.get(n) for n in want} == want and "file date" not in rows,
+              rows)
+        check("info: then the file's: its size on one row, how large it is shown", rows.get("size", "").startswith("900 x 600, ")
+              and rows["size"].endswith(", JPG") and "% (" in rows.get("shown at", ""), rows)
+        drawing_stopped(b, 0.3, 5)
+        (x, y, w, h), _, _ = panel(n0, "light: ")
+        s = k.shot()
+        edge = [pixel(s, x + 3, y + h * p) for p in (0.1, 0.5, 0.95)]
+        out = pixel(s, x + w + 6, y + h / 2)
+        check(f"info: all of it on one plate, the picture beside it {edge} {out}",
+              w == 328 and near(edge[0], edge[1], 4) and near(edge[1], edge[2], 4) and not near(edge[1], out, 20), (x, y, w, h))
+        n0 = len(b.out)
+        k.key("shift+z")
+        k.move(b, pointer, 702, 362)
+        wait_for(lambda: last(b, LOUPE, n0), 5)
+        drawing_stopped(b, 0.3, 5)
+        m, (x, y, w, tall), = last(b, LOUPE, n0), panel(n0, "light: ")[0]
+        check(f"info: the loupe is a part of that plate, which grew from {h} to {tall}",
+              m and w == 328 and tall >= h + 176 and x < int(m[4]) < x + w and y + h - 12 <= int(m[5]) <= y + tall - 176, m and m[0])
+        n0 = len(b.out)
+        k.key("Right")
+        _, rows, _ = panel(n0, "file date: ")
+        check(f"info: a picture without a taken date shows the file's ({rows.get('file date')})",
+              rows.get("file date", "").startswith("2026-09-2") and "taken" not in rows, rows)
+        n0 = len(b.out)
+        k.key("i")
+        check("info: i again hides it", wait_for(lambda: "blik: info off" in b.out[n0:], 2), b.out[-3:])
+    finally:
+        pointer.close()
+        k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover"), ("waiting", "zoom", "themes", "loupe", "failed", "trash"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info"), ("waiting", "zoom", "themes", "loupe", "failed", "trash"))
 
 
 def lanes():

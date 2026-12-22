@@ -4875,7 +4875,9 @@ All of it goes into 0.6.148.
 groups: taken, camera, the exposure on one line, lens; size, shown at, colour, quality. The names of the
 fields stand dim at the left, the values at the right. The file's own date shows only when the picture has no
 taken one. Below: the histogram, the colours, the loupe. `[info] shows` = `full` (default), `short` or `both`
-(short, full, off). `fields` and `full_fields` keep saying which fields there are. The grid has the same panel.
+(short, full, off). `fields` and `full_fields` keep saying which fields there are. The grid has the same panel,
+and so has a video and a tile. Built, journal 0502 (`info_panel.rs`); one row more than drawn: `light`, the
+assess plugin's brightness, which the drawing left out.
 
 45.2 The right-click menu (D-426, T-507). Next, Previous / Mark, Move to, Copy to / Edit, Copy the picture,
 Open with / Information, Move to the trash in its own colour. On a picture where a right click does not step

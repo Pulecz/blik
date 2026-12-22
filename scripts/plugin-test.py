@@ -218,7 +218,7 @@ def swatch_pixels(drv, b, since=0):
 
 
 def info_window(rig, kb, name, plugins, shown, want, look):
-    """blik on `shown` with `plugins` in its config: i twice (the full view, T-106), then the first
+    """blik on `shown` with `plugins` in its config: i (the full view, T-106), then the first
     --verbose line starting with `want` (None when none came in 3 s) and what `look` reads."""
     drv = rig.driver_env()
     env = rig.env_for(f"blik-{name}", fresh=True)
@@ -229,11 +229,7 @@ def info_window(rig, kb, name, plugins, shown, want, look):
         check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
         if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
             return None, None
-        # T-106: the plugins show in the full view, the second i
-        kb.tap("i")
-        wait_for(lambda: b.line("blik: info short"), 3)
-        if focused_pid(drv) != b.proc.pid:
-            raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
+        # T-106: the plugins show in the full view, i's only one by default (T-506)
         kb.tap("i")
         line = wait_for(lambda: b.line(want), 3)
         if line:  # the frame after the plugin's line drawn: its swatches on screen
@@ -256,7 +252,7 @@ def since(b, n0, prefix):
 
 def info_walk(rig, kb, name, plugins, cases, kinds):
     """T-273: one blik over `cases` ((case, picture, want, look), copied in that order into one folder) with
-    `plugins` in its config: i twice (the full view, T-106), then each picture in turn (Right). On each it waits
+    `plugins` in its config: i (the full view, T-106), then each picture in turn (Right). On each it waits
     for the `blik: plugin KIND` line of every kind in `kinds` before the next picture, so all of a picture's
     lines come after its switch and before the next (a finished job's line prints whatever picture it was
     for). Returns {case: (the first `want` line since the switch or None after 3 s, what `look` reads)} and
@@ -282,11 +278,7 @@ def info_walk(rig, kb, name, plugins, cases, kinds):
         check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
         if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
             return got, list(b.out)
-        # T-106: the plugins show in the full view, the second i
-        kb.tap("i")
-        wait_for(lambda: b.line("blik: info short"), 3)
-        if focused_pid(drv) != b.proc.pid:
-            raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
+        # T-106: the plugins show in the full view, i's only one by default (T-506)
         kb.tap("i")
         n0 = 0  # the first picture's lines: every line since the start
         for k, (case, _pic, want, look) in enumerate(cases):
@@ -873,7 +865,7 @@ def info_cases(rig, kb, drv):
     xmp_sidecar(pic, rating=4, label="Blue")
     env = rig.env_for("blik-IV", fresh=True)
     conf = SCRATCH / "IV.toml"
-    conf.write_text('[ui]\nchrome = "minimal"\n')
+    conf.write_text('[ui]\nchrome = "minimal"\n\n[info]\nshows = "both"\n')
     b = Blik(env, "--config", str(conf), str(folder))
 
     def tap(key):

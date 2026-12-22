@@ -765,6 +765,8 @@ pub struct LoadedConfig {
     /// The second `i`, the full view (`[info] full_fields`, T-106); default
     /// [`default_full_info_fields`].
     pub info_full_fields: Vec<InfoField>,
+    /// `[info] shows` (default full; T-506, D-425): the panels `i` steps through on a picture.
+    pub info_shows: InfoShows,
     /// The same on a video (`[info] video_fields`, T-211); default [`default_video_info_fields`].
     pub video_info_fields: Vec<VideoInfoField>,
     /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
@@ -1000,6 +1002,7 @@ impl LoadedConfig {
             slideshow_loop: true,
             info_fields: default_info_fields(),
             info_full_fields: default_full_info_fields(),
+            info_shows: InfoShows::Full,
             video_info_fields: default_video_info_fields(),
             mouse_click_navigates: true,
             tree_counts: true,
@@ -1320,6 +1323,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("fields", Kind::StrList),
             ("video_fields", Kind::StrList),
             ("full_fields", Kind::StrList),
+            ("shows", Kind::Str),
         ],
     ),
     ("mouse", &[("click_navigates", Kind::Bool)]),
@@ -1638,6 +1642,12 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     cfg.info_fields = info_fields_from_toml(&table, label, w);
     cfg.info_full_fields =
         field_list_from_toml(&table, "full_fields", default_full_info_fields, label, w);
+    let shows = &["full", "short", "both"];
+    cfg.info_shows = match section_choice(&table, "info", "shows", shows, "full", label, w) {
+        "short" => InfoShows::Short,
+        "both" => InfoShows::Both,
+        _ => InfoShows::Full,
+    };
     cfg.video_info_fields =
         field_list_from_toml(&table, "video_fields", default_video_info_fields, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
@@ -2791,6 +2801,17 @@ fn edit_undo_from_toml(
     }
 }
 
+/// `[info] shows` (T-506, D-425): what `i` shows on a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoShows {
+    /// The full panel, then off (the default).
+    Full,
+    /// The short one, then off.
+    Short,
+    /// Short, full, off: T-106's way.
+    Both,
+}
+
 /// `[video] single_ui` (T-495, D-415, D-419): whose controls a video alone in the view has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SingleUi {
@@ -3686,6 +3707,14 @@ mod tests {
         assert_eq!(cfg.clipboard_image[0], "xclip");
         assert_eq!(cfg.clipboard_text, ["wl-copy"]);
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn i_shows_the_full_panel_unless_told() {
+        let shows = |t: &str| parse(t, "t").info_shows;
+        assert_eq!(shows(""), InfoShows::Full);
+        assert_eq!(shows("[info]\nshows = \"short\"\n"), InfoShows::Short);
+        assert_eq!(shows("[info]\nshows = \"both\"\n"), InfoShows::Both);
     }
 
     #[test]
@@ -5266,7 +5295,7 @@ mod tests {
          view.colour_management view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
-         info.video_fields info.full_fields mouse.click_navigates tree.counts \
+         info.video_fields info.full_fields info.shows mouse.click_navigates tree.counts \
          tree.show_hidden tree.width tree.open_on_start tree.recent session.resume \
          session.remember files.watch log.events advanced.open_folder_limit \
          advanced.jpeg_scaled_first_paint edit.rotate_keeps_mtime edit.jpeg_lossy_fallback \

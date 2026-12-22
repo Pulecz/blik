@@ -277,8 +277,8 @@ def shots(m):
         ("viewer-full", '[ui]\nchrome = "full"\n', [first], [], "quiet"),
         ("first-run-question", None, [first], [], "quiet"),
         ("menu-bar-f10", MIN, [first], ["F10"], "quiet"),
-        ("info-short", MIN, [clean], ["i"], "quiet"),
-        ("info-full", MIN, [clean], ["i", "i"], "quiet"),
+        ("info-short", MIN + '[info]\nshows = "short"\n', [clean], ["i"], "quiet"),
+        ("info-full", MIN, [clean], ["i"], "quiet"),
         ("help", MIN, [first], ["shift+slash"], "quiet"),
         # T-332: the command palette, its empty line (every command) and "compare" typed (compare's
         # own rows dimmed while it is off, D-333)

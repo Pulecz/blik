@@ -572,13 +572,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // T-106 (D-282): the selected picture's panel at the grid's top left
     if app.show_info {
         let lines = app.grid_info_lines(ctx);
-        if app.verbose && app.info_said.as_ref() != Some(&lines) {
-            println!("blik: grid info: {}", lines.join(" | "));
-            app.info_said = Some(lines.clone());
+        let words = crate::info_panel::said(&lines);
+        if app.verbose && app.info_said.as_ref() != Some(&words) {
+            println!("blik: grid info: {words}");
+            app.info_said = Some(words);
         }
-        if !lines.is_empty() {
-            crate::draw_info_panel(painter, full, &lines, &app.palette);
-        }
+        let reading = app.info_taken_unread();
+        let src = app.playlist.current().map(|it| &it.source);
+        let panel = crate::info_panel::Panel::of(&lines, src, reading);
+        crate::info_panel::draw(painter, full, &panel, &app.palette);
     }
 }
 

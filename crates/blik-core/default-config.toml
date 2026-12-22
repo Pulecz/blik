@@ -381,7 +381,7 @@
 # "ctrl+left" = "group_prev"
 ## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
 # "alt+d" = "mark_dupes_keep_sharpest"
-## T-106: the selected picture's info panel, short -> full -> off
+## T-106: the selected picture's info panel, as [info] shows says
 # i = "toggle_info"
 ## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 ## acts on the shown pictures
@@ -680,9 +680,11 @@
 # layouts = ["justified", "grid", "masonry", "featured"]
 # slideshow = "pages"
 
-## Info overlay (`i`, T-106): on a picture the first `i` shows `fields` (short), the second
-##   `full_fields` (full), the third hides it; in the viewer and the grid. Each list chooses which lines
-##   show, in order. Available field names:
+## The information panel (`i`, T-106), in the viewer and the grid. shows (T-506, D-425): "full" (default):
+##   `i` shows `full_fields`, `i` again hides it; "short": `fields` and hides; "both": `fields`, then
+##   `full_fields`, then hides. Each list chooses what the panel tells; where it stands is fixed: the name
+##   and the place on top, the shot, then the file (mtime only for a picture without a taken date when the
+##   list has both). Available field names:
 ##   name index path dims format size mtime zoom rotation frame
 ##   colour (what colour management did: "Display P3 -> sRGB", "sRGB", "no profile"; viewer only)
 ##   camera lens exposure aperture iso focal taken (from the file's EXIF; taken = the capture date)
@@ -693,6 +695,7 @@
 ##   value for shows no line; zoom, rotation, frame, colour and plugins show in the viewer only). An empty list
 ##   hides the overlay content. The defaults (used when [info] is absent) are:
 # [info]
+# shows = "full"
 # fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
 # full_fields = ["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation",
 #                "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating",

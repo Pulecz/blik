@@ -19,6 +19,17 @@ pub enum ScaleMode {
 }
 
 impl ScaleMode {
+    /// The mode in a word, as the `i` panel says it.
+    pub fn words(self) -> &'static str {
+        match self {
+            ScaleMode::Fit => "fit",
+            ScaleMode::Fill => "fill",
+            ScaleMode::Actual => "actual size",
+            ScaleMode::Width => "the width",
+            ScaleMode::Height => "the height",
+        }
+    }
+
     /// The modes in cycle order - what the `0` / `shift+0` keys step through.
     pub const CYCLE: [ScaleMode; 5] = [
         ScaleMode::Fit,

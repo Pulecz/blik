@@ -1,5 +1,5 @@
-//! The `i` info views on a picture (T-106, D-282, DESIGN 29): short (`[info] fields`) -> full
-//! (`[info] full_fields`) -> off, in the viewer and the grid. The EXIF fields come from
+//! The `i` info views on a picture (T-106, D-282, DESIGN 29): full (`[info] full_fields`), short (`[info]
+//! fields`) or both in turn, as `[info] shows` says (D-425), in the viewer and the grid; `info_panel` draws them. The EXIF fields come from
 //! `stats::facts`, read once per picture on a thread (the window never waits on a slow disk); the
 //! XMP fields from the sidecar (T-096); the `plugins` field puts the plugins' lines at its place.
 
@@ -7,51 +7,58 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
+use blik_core::config::InfoShows;
 use blik_core::stats::Facts;
 use blik_core::{InfoField, ItemId};
 
+use crate::info_panel::{Lines, Of};
 use crate::App;
 
+/// What `i` shows on a picture after `now` (None = off, true = the full panel).
+fn next_level(shows: InfoShows, now: Option<bool>) -> Option<bool> {
+    match (shows, now) {
+        (InfoShows::Full, None) | (InfoShows::Both, Some(false)) => Some(true),
+        (InfoShows::Short | InfoShows::Both, None) => Some(false),
+        (_, Some(_)) => None,
+    }
+}
+
 impl App {
-    /// `i`: on a picture short -> full -> off; on a video and the tiles on / off (D-274, D-278).
+    /// `i`: on a picture the levels of `[info] shows`, then off; on a video and the tiles on / off (D-274,
+    /// D-278).
     pub(crate) fn toggle_info(&mut self) {
         // T-459: a picture that cannot open has no facts to show; its box says why
         if self.open_failure() {
             return;
         }
         let picture = self.video_shown().is_none() && !self.tiles_on();
-        let level = if picture {
-            match (self.show_info, self.info_full) {
-                (false, _) => {
-                    self.show_info = true;
-                    self.info_full = false;
-                    "short"
-                }
-                (true, false) => {
-                    self.info_full = true;
-                    "full"
-                }
-                (true, true) => {
-                    self.show_info = false;
-                    self.info_full = false;
-                    "off"
-                }
-            }
+        let now = self.show_info.then_some(self.info_full);
+        let next = if picture {
+            next_level(self.info_shows, now)
         } else {
-            self.show_info = !self.show_info;
-            self.info_full = false;
-            if self.show_info {
-                "on"
-            } else {
-                "off"
-            }
+            // the level a picture after it shows
+            now.is_none().then_some(self.info_shows == InfoShows::Full)
+        };
+        self.show_info = next.is_some();
+        self.info_full = next == Some(true);
+        let level = match next {
+            None => "off",
+            Some(_) if !picture => "on",
+            Some(true) => "full",
+            Some(false) => "short",
         };
         if self.verbose {
             println!("blik: info {level}");
         }
     }
 
-    /// The fields the picture's panel shows now: the full list after the second `i`.
+    /// The panel asks for the time a picture was taken, and the shown one's is not read yet.
+    pub(crate) fn info_taken_unread(&self) -> bool {
+        self.info_fields_now().contains(&InfoField::Taken)
+            && self.info_facts.as_ref().map(|(i, _)| *i) != self.playlist.current_id()
+    }
+
+    /// The fields the picture's panel shows now.
     pub(crate) fn info_fields_now(&self) -> Vec<InfoField> {
         if self.info_full {
             self.info_full_fields.clone()
@@ -174,46 +181,52 @@ impl App {
         }
     }
 
-    /// The plugins' lines for the shown picture, at the `plugins` field's place. The XMP line is left
-    /// out when the panel shows the rating or label fields (the same values).
-    pub(crate) fn plugin_lines(&self, cur_id: Option<ItemId>, fields: &[InfoField]) -> Vec<String> {
+    /// The plugins' lines for the shown picture, each with its row's name. The XMP line is left out when the
+    /// panel shows the rating or label fields (the same values).
+    pub(crate) fn plugin_lines(
+        &self,
+        cur_id: Option<ItemId>,
+        fields: &[InfoField],
+    ) -> Vec<(&'static str, String)> {
         let mut lines = Vec::new();
         #[cfg(feature = "wasm")]
         {
             if self.show_shake {
                 match &self.shake {
                     Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
-                        lines.push(l.clone());
+                        lines.push(("shake", l.clone()));
                     }
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("shake: {e}"));
+                        lines.push(("shake", format!("shake: {e}")));
                     }
                     _ => {}
                 }
             }
             if self.show_tilt {
                 match &self.tilt {
-                    Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
+                    Some((id, Ok(Some(l)))) if Some(*id) == cur_id => {
+                        lines.push(("tilt", l.clone()))
+                    }
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("tilt: {e}"));
+                        lines.push(("tilt", format!("tilt: {e}")));
                     }
                     _ => {}
                 }
             }
             if self.show_assess {
                 match &self.assess {
-                    Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(l.clone()),
+                    Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(("quality", l.clone())),
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("assess: {e}"));
+                        lines.push(("quality", format!("assess: {e}")));
                     }
                     _ => {}
                 }
             }
             if self.show_brisque {
                 match &self.brisque {
-                    Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(l.clone()),
+                    Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(("quality", l.clone())),
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("brisque: {e}"));
+                        lines.push(("quality", format!("brisque: {e}")));
                     }
                     _ => {}
                 }
@@ -224,16 +237,18 @@ impl App {
             .any(|f| matches!(f, InfoField::Rating | InfoField::Label));
         if let Some((id, Some(s))) = &self.xmp {
             if self.show_xmp && Some(*id) == cur_id && !xmp_as_fields {
-                lines.extend(s.line());
+                lines.extend(s.line().map(|l| ("xmp", l)));
             }
         }
         #[cfg(feature = "wasm")]
         {
             if self.show_screenshot {
                 match &self.screenshot {
-                    Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
+                    Some((id, Ok(Some(l)))) if Some(*id) == cur_id => {
+                        lines.push(("kind", l.clone()))
+                    }
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("screenshot: {e}"));
+                        lines.push(("kind", format!("screenshot: {e}")));
                     }
                     _ => {}
                 }
@@ -241,10 +256,10 @@ impl App {
             if self.show_phone {
                 match &self.phone {
                     Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
-                        lines.push(l.clone());
+                        lines.push(("phone", l.clone()));
                     }
                     Some((id, Err(e))) if Some(*id) == cur_id => {
-                        lines.push(format!("phone: {e}"));
+                        lines.push(("phone", format!("phone: {e}")));
                     }
                     _ => {}
                 }
@@ -256,11 +271,11 @@ impl App {
 
     /// The grid's panel for the selected picture: the fields of the level but those of the viewer
     /// (zoom, rotation, frame, plugins, colour); the size in pixels from the file's header.
-    pub(crate) fn grid_info_lines(&mut self, ctx: &egui::Context) -> Vec<String> {
+    pub(crate) fn grid_info_lines(&mut self, ctx: &egui::Context) -> Lines {
         let cur_id = self.playlist.current_id();
         self.info_wants(cur_id, ctx);
         let Some(src) = self.playlist.current().map(|it| it.source.clone()) else {
-            return Vec::new();
+            return Lines::new();
         };
         let fields = self.info_fields_now();
         let meta = fields
@@ -273,7 +288,7 @@ impl App {
             .as_ref()
             .filter(|(i, _)| Some(*i) == cur_id)
             .and_then(|(_, f)| f.as_ref());
-        let mut lines = Vec::new();
+        let mut lines = Lines::new();
         for field in &fields {
             let line = match field {
                 InfoField::Name => Some(src.label()),
@@ -295,8 +310,28 @@ impl App {
                 | InfoField::Colour => None,
                 f => self.file_info_line(*f, cur_id),
             };
-            lines.extend(line);
+            lines.extend(line.map(|l| (Of::Picture(*field), l)));
         }
         lines
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i_steps_through_what_the_config_shows() {
+        for (shows, want) in [
+            (InfoShows::Full, vec![Some(true), None]),
+            (InfoShows::Short, vec![Some(false), None]),
+            (InfoShows::Both, vec![Some(false), Some(true), None]),
+        ] {
+            let mut now = None;
+            for w in want {
+                now = next_level(shows, now);
+                assert_eq!(now, w, "{shows:?}");
+            }
+        }
     }
 }

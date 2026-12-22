@@ -799,7 +799,7 @@ impl Command {
             TogglePlay => "play / pause",
             FramePrev => "a frame back",
             FrameNext => "a frame forward",
-            ToggleInfo => "info: short, full, off",
+            ToggleInfo => "the information panel on / off",
             VideoStats => "mpv's stats page on / off",
             LutNext => "next LUT preview",
             PeakingToggle => "focus peaking on / off",
@@ -2166,7 +2166,7 @@ impl Keymap {
             (p(F(5)), Reload),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
-            // T-106 (D-282): the selected picture's panel, short -> full -> off
+            // T-106 (D-282): the selected picture's panel, as [info] shows says
             (p(Char('i')), ToggleInfo),
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),

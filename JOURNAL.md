@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0502 | 2026-12-22 | The i panel says what each value is; one plate for the words, the histogram, the colours and the loupe | (this) | D-425, T-506 |
 | 0501 | 2026-12-22 | blik's strip is a video's default and says which mpv scripts that leaves out; its height is a setting | (this) | D-419, D-429, T-504, T-505 |
 | 0500 | 2026-12-22 | H-192 picked: the screens and the grid, D-420 to D-429; how a burst is judged | (this) | D-420 .. D-429, T-506 .. T-516 |
 | 0499 | 2026-12-22 | The owner's answers on 0.6.147; blik's strip becomes a video's default | (this) | D-419, T-504, T-505, H-195 |

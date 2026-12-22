@@ -389,7 +389,7 @@ pub(crate) struct Tiles {
     area: Option<egui::Rect>,
     printed: String,
     /// The focused tile's info lines (T-231, D-278): when made, for which tile (its number).
-    info: Option<(std::time::Instant, usize, Vec<String>)>,
+    info: Option<(std::time::Instant, usize, crate::info_panel::Lines)>,
     /// Clip screens (T-216, D-291): the screens and the one shown; None = plain tiles.
     screens: Option<ClipScreens>,
     /// The `--tile-into` helper that started this window with no tile (`--tile-starter`, T-251).
@@ -1174,7 +1174,7 @@ impl App {
     /// mirrored values and its own list, rebuilt at most once a second (or at a focus move);
     /// `--verbose` prints them when they change. None for a view tile (its view has its own `i`)
     /// and before the core starts.
-    fn tile_info_lines(&mut self) -> Option<Vec<String>> {
+    fn tile_info_lines(&mut self) -> Option<crate::info_panel::Lines> {
         let (n, lines, changed) = {
             let t = self.video_tiles.as_ref()?;
             let f = t.focused()?;
@@ -1240,7 +1240,7 @@ impl App {
             (f.n, lines, changed)
         };
         if self.verbose && changed {
-            println!("blik: tile info {n}: {}", lines.join(" | "));
+            println!("blik: tile info {n}: {}", crate::info_panel::said(&lines));
         }
         if let Some(t) = self.video_tiles.as_mut() {
             t.info = Some((std::time::Instant::now(), n, lines.clone()));
@@ -2526,7 +2526,8 @@ impl App {
         }
         // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
         if let (Some(lines), Some(r)) = (info.as_ref(), t.shown(t.focus, rect)) {
-            crate::draw_info_panel(&painter.with_clip_rect(r), r, lines, &self.palette);
+            let panel = crate::info_panel::Panel::of(lines, None, false);
+            crate::info_panel::draw(&painter.with_clip_rect(r), r, &panel, &self.palette);
         }
         let starting = t.tiles.iter().any(|tile| tile.pending);
         let waiting = if starting {

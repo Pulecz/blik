@@ -63,8 +63,10 @@ RAWs, comic archives, and videos through libmpv. `blik --version` names the part
 - **A tall strip** (a screenshot of a page, a webtoon) opens fitted to the width, at its top. The
   wheel and space scroll it; past its end comes the next picture.
 
-**Information.** i shows a short panel, i again the full one with camera, lens, exposure, a
-histogram and the main colours, a third i hides it. `[info]` picks its lines.
+**Information.** i shows a panel: the name and the folder, when and with what the picture was taken, its
+size and how large it is shown, a histogram and the main colours. i again hides it. The file's own date
+stands there only when the picture says nothing of when it was taken. `[info]` picks what it tells, and
+`shows = "short"` a shorter one, `"both"` the short one first and the full one on the next i.
 
 **The loupe.** shift+z shows the pixels around the pointer, each 16 screen pixels wide, with the
 place and the colour in numbers. First as a panel at the top left, shift+z again as a lens beside
@@ -410,9 +412,10 @@ written. On a video a freed key goes to mpv.
 ### [info]
 | key | default | what it does |
 |---|---|---|
-| `fields` | `["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]` | the short panel's lines, in order |
-| `full_fields` | `["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation", "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating", "label", "plugins"]` | the full panel's lines |
-| `video_fields` | `["name", "index", "dims", "format", "size", "mtime", "time", "fps", "bitrate", "audio", "hwdec", "colour"]` | the panel's lines on a video |
+| `shows` | `"full"` | what i shows on a picture: `"full"`, `"short"`, or `"both"` in turn |
+| `fields` | `["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]` | what the short panel tells |
+| `full_fields` | `["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation", "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating", "label", "plugins"]` | what the full panel tells |
+| `video_fields` | `["name", "index", "dims", "format", "size", "mtime", "time", "fps", "bitrate", "audio", "hwdec", "colour"]` | what the panel tells on a video |
 
 ### [collage]
 | key | default | what it does |
@@ -606,7 +609,7 @@ others say where they hold.
 | `toggle_play` | play / pause | `p` |
 | `frame_prev` | a frame back | `,` |
 | `frame_next` | a frame forward | `.` |
-| `toggle_info` | info: short, full, off | `i` |
+| `toggle_info` | the information panel on / off | `i` |
 | `video_stats` | mpv's stats page on / off | video: `shift+i`; tiles: `shift+i` |
 | `lut_next` | next LUT preview | `shift+l` |
 | `peaking_toggle` | focus peaking on / off | `shift+f` |
