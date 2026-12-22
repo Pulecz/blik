@@ -222,6 +222,8 @@ def one(kind, rnd, rig, probe, mon, nexts, playlist, rows):
             rid, t0 = conn.send(*cmd)
             t_reply, rep = conn.reply(rid)
             t_screen, cap = screen_after(probe, t0, base)
+            if probe.failed(t0, t_screen or time.monotonic()):
+                t_screen = cap = None  # nothing looked for up to 3 s (bench_kit T-129): no screen time
             t_self = v.showing_after(t0) if kind == "blik" else conn.event_after(t0, "playback-restart")
             ms = lambda t: round((t - t0) * 1000, 2) if t else None  # noqa: E731
             rows.append({"viewer": kind, "round": rnd, "step": step, "reply_ms": ms(t_reply),

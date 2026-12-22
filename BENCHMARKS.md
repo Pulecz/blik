@@ -4,6 +4,14 @@ Measured, not claimed. Every number here comes from `bench/` (an external screen
 times all viewers the same way), the raw CSV is committed, and `plot.py` regenerates the
 tables and charts from it. Re-run on every release; the history stays in `bench/results/`.
 
+**Own stamps on a real screen read high (bench_kit D-147, 2026-12-22).** On testpc's screen blik's own
+first-paint stamp came 137 ms later while the screen probe (`probes.region`, grim in a loop) sampled:
+216.8 ms against 80.2 without a probe, 24 runs each. bench.py's probe samples from the window's map on,
+so every display batch here carries some of it, in the stamp and in the screen time after it: B-1 to B-11,
+B-13, B-14, B-18, B-19, B-22, B-39, the fleet's display batches, and each "probe - stamp" figure (marked
+[probe] below). Its size on DP-1 is not measured. Viewers were compared under the same probe. Headless
+numbers are untouched, and so are the runs without a screen probe (the Toshiba's table).
+
 ## Benchmarks by id
 Every recorded bench run, oldest first (standard rule 16; numbered 2026-10-24, journal 0177).
 Cited `image_viewer_organizator:B-n` outside this repo. Spikes keep their S-n (owner
@@ -167,7 +175,7 @@ or with the other (bench_kit D-047). Medians of 10 warm runs in ms.
   are good to about one capture, not one frame.
 - z20: eDP-1 1920x1080 at 60.1 Hz, Core m5; one capture 20 ms.
 
-| box / set | window map | open | next | capture | probe - blik stamp |
+| box / set | window map | open | next | capture | probe - blik stamp [probe] |
 |---|---|---|---|---|---|
 | testpc, camera (17.7 MP) | 63.4 | 229.7 | 131.1 | 37.4 | 87.7 |
 | testpc, 12 -> 24 MP | 63.2 | 212.4 | 142.9 | 37.5 | 70.8 |
@@ -1128,7 +1136,7 @@ whose only FAIL was the load; uptime 4.6 days, 8 GB swapped (journal 0142's drif
   within 15 s: since 0.6.41 blik opens pics2's 1342x11035 screenshot as a strip fitted to its width
   (D-156, D-177), which the whole-picture probe squares never match. The bench seeds now set
   `[view] strip_detect = false` and re-seed when a seed changes (journal 0203); blik alone again:
-  map 35.2, image 69.7, next 26.7 ms, probe delay after its first paint 16.7 ms (31.0 on 2026-10-11),
+  map 35.2, image 69.7, next 26.7 ms, probe delay after its first paint 16.7 ms [probe] (31.0 on 2026-10-11),
   capture 5.7 ms. Single runs (n 1): imv's image 177 -> 279 ms and feh's 173 -> 376 ms moved,
   unexplained; the done-when asks for found / reached, not timings.
 - CSVs `bench/results/2026-11-03-desktop-quick-t016-dp1-quick.csv`,
@@ -1373,7 +1381,7 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   squares of earlier batches. From 2026-10-11 they must also hold content in a picture drawn
   inside a viewer's own menu, toolbar and status bar (D-123, journal 0116: XnViewMP's
   picture is about 3440x1266 at y 122). Only the 50 -> 60 MP pair's squares changed.
-- Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
+- [probe] Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
   when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
   is the same for every viewer, so it is left inside the numbers rather than subtracted.
 - `next-image` = a real key event through /dev/uinput (wtype's virtual keyboard is ignored
@@ -1440,7 +1448,7 @@ mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image se
 | pqiv | pqiv 2.13.3-4 | 266 / 310 (17) | 289 / 292 (7) | 274 / 274 (1) |
 | geeqie | geeqie 3.1-1 | 461 / 520 (20) | 463 / 537 (10) | 428 / 428 (1) |
 
-### probe latency vs blik's own stamp (ms)
+### probe latency vs blik's own stamp (ms) [probe]
 
 | viewer | version | warm median / p95 (N) | file-cold median / p95 (N) | first-run median / p95 (N) |
 |---|---|---|---|---|
@@ -1569,7 +1577,7 @@ mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image se
 | blik | blik 0.4.1 | 375 / 415 (10) | 323 / 323 (1) |
 | geeqie | geeqie 3.1-1 | 447 / 611 (10) | 637 / 637 (1) |
 
-### probe latency vs blik's own stamp (ms)
+### probe latency vs blik's own stamp (ms) [probe]
 
 | viewer | version | warm median / p95 (N) | first-run median / p95 (N) |
 |---|---|---|---|
@@ -1662,7 +1670,7 @@ at its 80% window scaling, Geeqie fullscreen; pqiv's proof is its file-cold run 
 run 1 lost the Xwayland window race).
 
 ## Caveats (what is NOT equal - read before quoting a number)
-- DP-1 probe delay (journal 0117, T-061): the time from blik's own first-frame stamp to the
+- [probe] DP-1 probe delay (journal 0117, T-061): the time from blik's own first-frame stamp to the
   probe seeing it was 21.9-26.9 ms on 2026-10-09 and 26.9-35.7 ms on 2026-10-11 (DP-1
   only; headless 21-24.5). Most viewers' next image moved +2-9 ms with it. Do not compare
   DP-1 times across days to better than about 10 ms until T-061 finds the cause. Spike S16

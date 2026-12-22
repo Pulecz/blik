@@ -139,6 +139,19 @@ class GrabLost(RuntimeError):
     recorded invalid with this reason and the batch goes on with the next run."""
 
 
+class HeldRows:
+    """A run's rows until it is known whether the probe looked all through it (run_open_guarded)."""
+
+    def __init__(self):
+        self.rows = []
+
+    def writerow(self, row):
+        self.rows.append(row)
+
+    def writerows(self, rows):
+        self.rows.extend(rows)
+
+
 class Probe(kit_region.RegionProbe):
     """bench_kit's region probe (T-055; hold() from each launch until the window maps, D-117) plus T-076's
     capture times per run: clear() keeps the (t_mid, duration) of the samples it drops, so a run's
@@ -981,10 +994,14 @@ class Bench:
     # ---------- one open run ----------
     def run_open_guarded(self, viewer, cond, run, writer, **kw):
         """run_open; a GrabLost inside it (T-174) ends only that run: the viewer stopped, the batch's own
-        processes swept, the sandbox checked, one invalid row with the reason, and the batch goes on."""
+        processes swept, the sandbox checked, one invalid row with the reason, and the batch goes on.
+        A capture of the probe itself that failed inside the run (bench_kit 0.4.3, its T-129) leaves a hole
+        of up to 3 s in which nothing looked: every row of that run is invalid, and the next run's resume()
+        starts the probe again. Only an output found powered off (`probe.over`) ends the batch."""
         self.live = None
+        held, began = HeldRows(), time.monotonic()
         try:
-            self.run_open(viewer, cond, run, writer, **kw)
+            self.run_open(viewer, cond, run, held, **kw)
         except GrabLost as e:
             log(f"{viewer.name} run {run}: run lost: {e}")
             self.probe.resume()
@@ -992,10 +1009,20 @@ class Bench:
                 self.terminate(self.live, viewer)
             self.sweep("grab lost")
             self.check_sandbox()
-            writer.writerow([viewer.name, viewer.version(), cond, "open_t_map", "ms", run, "", "no",
-                             f"run lost: {e}"])
+            held.writerow([viewer.name, viewer.version(), cond, "open_t_map", "ms", run, "", "no",
+                           f"run lost: {e}"])
         finally:
             self.live = None
+        holes = self.probe.failed(began, time.monotonic())
+        if holes:
+            why = f"screen unseen: {len(holes)} failed capture(s), the first {holes[0][0] - began:.1f} s in: {holes[0][2]}"
+            log(f"{viewer.name} run {run}: {why}")
+            for r in held.rows:
+                r[7] = "no"
+                r[8] = f"{r[8]}; {why}".strip("; ")
+        writer.writerows(held.rows)
+        if self.probe.over:
+            raise SystemExit(f"probe died: {self.probe.error}")
 
     def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False, cull=False, reach_keys=None):
         file, dir_ = self.file1, self.img_dir
@@ -1888,8 +1915,6 @@ class Bench:
                             do_cull = self.args.cull and cond == "warm" and run >= 1
                             self.run_open_guarded(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle, cull=do_cull)
                             fh.flush()
-                            if self.probe.error:
-                                raise SystemExit(f"probe died: {self.probe.error}")
                 if self.args.gallery:
                     for run in range(0, self.args.gallery_runs + 1):
                         for v in vs:
@@ -2078,9 +2103,12 @@ def selftest_squares():
 
 def selftest_grab():
     """T-174 without a display: a grab that times out once is retried and returns; twice, it raises
-    GrabLost, and run_open_guarded turns that into one invalid row and returns (the batch goes on)."""
+    GrabLost, and run_open_guarded turns that into one invalid row and returns (the batch goes on). The
+    probe's own captures (bench_kit T-129): one failed, or two in a row, cost the run they fall in and
+    no other; an output found powered off ends the batch."""
     global GRAB_RETRY_PAUSE_S, log
     real, pause, saved = kit_region.grab, GRAB_RETRY_PAUSE_S, log
+    real_off, real_retry = kit_region.output_off, kit_region.RETRY_S
     GRAB_RETRY_PAUSE_S = 0.0
     said = []
     log = said.append
@@ -2093,8 +2121,13 @@ def selftest_grab():
         return np.zeros((2, 2)), 0.0, 0.0
 
     class Stub:
+        over = False
+
         def __init__(self):
             self.calls = []
+
+        def failed(self, _t0, _t1):
+            return []
 
         def __getattr__(self, name):
             return lambda *a, **k: self.calls.append(name)
@@ -2109,8 +2142,8 @@ def selftest_grab():
         def __init__(self):
             self.rows = []
 
-        def writerow(self, r):
-            self.rows.append(r)
+        def writerows(self, rows):
+            self.rows.extend(rows)
 
     bad = []
     try:
@@ -2146,9 +2179,59 @@ def selftest_grab():
             bad.append(f"the lost run's row: {out.rows}")
         if "terminated" not in said or "swept grab lost" not in said or b.probe.calls != ["resume"] or b.live is not None:
             bad.append(f"the lost run was not cleaned up: {said[-3:]}, probe {b.probe.calls}")
+
+        # the probe's own captures: `fails` is what its thread meets next, `sampled` a look that worked
+        off = {"name": None}
+        kit_region.output_off = lambda _region, _env=None: off["name"]
+        kit_region.RETRY_S = 0.01
+        kit_region.grab = lambda region, _env=None: fake(region)
+        fails["left"] = 0
+        b.probe = Probe(b.region)
+        b.probe.start()
+
+        def until(what, cond):
+            end = time.monotonic() + 5
+            while not cond():
+                if time.monotonic() > end:
+                    raise RuntimeError(f"grab selftest: {what} never came")
+                time.sleep(0.001)
+
+        def watched_run(misses):
+            def one(viewer, cond, run, writer, **_kw):
+                b.probe.hold()
+                b.probe.clear()
+                failed = len(b.probe.failures)
+                fails["left"] = misses
+                b.probe.resume()
+                until("a failed capture", lambda: len(b.probe.failures) == failed + misses)
+                if misses < 2:
+                    until("a sample", b.probe.snapshot)
+                else:
+                    until("the probe's error", lambda: b.probe.error or b.probe.over)
+                writer.writerow([viewer.name, "0", cond, "open_t_image", "ms", run, "1.0", "yes", "n"])
+            return one
+
+        for run, (misses, valid) in enumerate([(0, "yes"), (1, "no"), (2, "no"), (0, "yes")]):
+            out = Rows()
+            b.run_open = watched_run(misses)
+            b.run_open_guarded(Viewer(), "warm", run, out)
+            row = out.rows[0] if len(out.rows) == 1 else [""] * 9
+            if row[7] != valid or ("screen unseen" in row[8]) != (misses > 0):
+                bad.append(f"{misses} failed captures: {out.rows}")
+        out = Rows()
+        b.run_open = watched_run(2)
+        off["name"] = "OFF-1"
+        try:
+            b.run_open_guarded(Viewer(), "warm", 9, out)
+            bad.append("an output powered off did not end the batch")
+        except SystemExit as e:
+            if "OFF-1" not in str(e) or [r[7] for r in out.rows] != ["no"]:
+                bad.append(f"the powered-off output: {e}, rows {out.rows}")
+        b.probe.stop.set()
     finally:
         kit_region.grab, GRAB_RETRY_PAUSE_S, log = real, pause, saved
-    print(f"grab selftest: {'ok' if not bad else 'FAIL ' + '; '.join(bad)} (3 cases)")
+        kit_region.output_off, kit_region.RETRY_S = real_off, real_retry
+    print(f"grab selftest: {'ok' if not bad else 'FAIL ' + '; '.join(bad)} (8 cases)")
     return 1 if bad else 0
 
 

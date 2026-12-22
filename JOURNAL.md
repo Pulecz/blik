@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0479 | 2026-12-22 | A failed screen capture costs its run, not the batch; own stamps on a screen read high | (this) | - |
 | 0478 | 2026-12-22 | The look measured on a real window, before and after (T-442 to T-459) | (this) | D-407 to D-411 |
 | 0477 | 2026-12-22 | A + typed with shift is the + the keys name (T-491) | (this) | - |
 | 0476 | 2026-12-22 | Tests that take their folders with them (T-489) | (this) | - |
