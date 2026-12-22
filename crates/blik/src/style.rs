@@ -281,8 +281,6 @@ pub fn hourglass(painter: &egui::Painter, c: egui::Pos2, size: egui::Vec2, ink: 
     }
 }
 
-/// The compare strips' plate.
-pub const STRIP_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);
 /// The IPC text panels' plate.
 pub const OSD_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);
 /// The IPC text panels' text.
@@ -361,8 +359,6 @@ pub const THUMB_FAILED_CROSS: Color32 = Color32::from_rgb(0xb0, 0x40, 0x40);
 pub const COLLAGE_WAITING: Color32 = Color32::from_gray(30);
 /// A collage cell's line ("...", "cannot decode").
 pub const COLLAGE_LINE: Color32 = Color32::from_gray(160);
-/// The compare strips' text (the accent marks the lit parts).
-pub const STRIP_TEXT: Color32 = Color32::from_gray(210);
 /// A clip screen's label ink (T-216).
 #[cfg(feature = "video")]
 pub const TILE_INK: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);

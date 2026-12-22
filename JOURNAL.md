@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0507 | 2026-12-22 | Compare's active strip under an accent line, a plus on what is larger; every line over a picture in the text font | (this) | D-428, T-511 |
 | 0506 | 2026-12-22 | The Open dialog shows the highlighted picture with its size and date, and the last three folders at its side | (this) | D-427, T-510 |
 | 0505 | 2026-12-22 | The export formats, the recent folders and Open with... on one list; F2 shows the old name over the new one | (this) | D-427, T-509 |
 | 0504 | 2026-12-22 | The crop waits for its picture; its line says size, shape and place; thirds; the frame goes from press to release | (this) | D-427, T-508 |

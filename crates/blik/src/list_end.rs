@@ -259,7 +259,7 @@ impl App {
             area.center_bottom() - egui::vec2(0.0, style::MARGIN + lift),
             egui::Align2::CENTER_BOTTOM,
             &line,
-            style::mono(style::BODY),
+            style::prop(style::BODY),
             style::text(&self.palette),
             &self.palette,
         );

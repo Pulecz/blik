@@ -40,8 +40,9 @@ SCRATCH = ROOT / "bench" / "scratch" / "compare"
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()  # a run may set its own cwd (T-361)
 WAIT = 10.0
-STRIP_H = 22  # crates/blik/src/compare.rs
+STRIP_H = 26  # crates/blik/src/compare.rs
 
+ACCENT = (0x54, 0xa0, 0xf0)  # config.rs
 RED, GREEN, BLUE, GRAY, WHITE = (200, 40, 40), (40, 200, 40), (40, 40, 200), (128, 128, 128), (255, 255, 255)
 RESULTS = []
 
@@ -268,12 +269,15 @@ def run(rig, kb):
         check("d: compare on", wait_for(lambda: "blik: compare on" in b.out))
         check("d: the active picture is the next one (2-green)", wait_for(lambda: name() == "2-green.png"))
         expect(screen, "d: active green left, reference red right", [(0, 0.3, GREEN), (1, 0.3, RED)])
-        # the hint ("compare: d / Esc closes, ...") sits just above the strips, not on the ACTIVE one
+        # the hint ("compare:  x swaps ...") sits just above the strips, not on the active one
         cells = screen.cells()
         x0, top = int(cells[0][0]) + 10, int(cells[0][1] + cells[0][3])
         bright = sum(1 for x in range(x0, x0 + 400) for y in range(top - 24, top - 8)
                      if min(screen.img.getpixel((x, y))) > 215)
         check("d: the hint sits above the strips", bright > 40, f"{bright} light pixels in the band above")
+        edge = [screen.img.getpixel((int(c[0] + c[2] / 2), int(c[1] + c[3]))) for c in cells]
+        check("d: the active strip stands under a line in the accent colour, the reference's does not",
+              near(edge[0], ACCENT, 12) and not near(edge[1], ACCENT, 60), str(edge))
         key("l")
         check("l: the active pane moves to 3-blue", wait_for(lambda: name() == "3-blue.png"))
         expect(screen, "l: active blue, the reference stays red", [(0, 0.3, BLUE), (1, 0.3, RED)])
@@ -340,6 +344,10 @@ def run(rig, kb):
         check("shift+x at the end: the active moves back to 5-stripes (600x400)",
               wait_for(lambda: name() == "5-stripes.png"))
         a, r = stripes_until(screen, 1.6, 2.4)
+        said = [next((l.split(": ", 2)[2].split(" | ") for l in reversed(b.out)
+                      if l.startswith("blik: compare strip at ") and f" {who} | " in l), []) for who in ("active", "reference")]
+        check(f"the larger picture's size has a plus, the other's has none ({[s[2:3] for s in said]})",
+              [s[1:3] for s in said] == [["5-stripes.png", "600 x 400"], ["6-stripes.png", "1200 x 800 +"]], str(said))
         check("same region: the half-size picture's stripes are about twice as wide", 1.6 < a / max(r, 0.1) < 2.4,
               f"active {a:.1f} px, reference {r:.1f} px")
         key("z")

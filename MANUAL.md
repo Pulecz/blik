@@ -229,8 +229,9 @@ place, v puts them above each other, shift+d lets each have its own zoom, z link
 size instead of the same part. a keeps the active picture as another pane (up to four), shift+a drops
 it, ctrl+tab goes to the next pane. d or Esc ends it.
 
-The strip under each pane has the name, the pixels, the size and the date, the larger file lit. Two
-marked pictures open as the pair. `blik --compare-pairs A1 B1 A2 B2` goes through pairs.
+The strip under each pane has the name, the pixels, the size and the date. The active one stands
+under a blue line; a plus stands behind what is larger than in the other picture. Two marked
+pictures open as the pair. `blik --compare-pairs A1 B1 A2 B2` goes through pairs.
 
 ## 10. Slideshow and collage
 

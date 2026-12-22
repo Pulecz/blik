@@ -3972,7 +3972,7 @@ impl App {
                 area.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN),
                 egui::Align2::LEFT_BOTTOM,
                 msg,
-                style::mono(style::BODY),
+                style::prop(style::BODY),
                 color,
                 &self.palette,
             );
@@ -8981,7 +8981,7 @@ impl App {
                 overlay.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN - lift),
                 egui::Align2::LEFT_BOTTOM,
                 &msg,
-                style::mono(style::BODY),
+                style::prop(style::BODY),
                 style::NOTE,
                 &self.palette,
             );
@@ -9002,7 +9002,7 @@ impl App {
                 overlay.right_bottom() - egui::vec2(style::MARGIN, style::MARGIN),
                 egui::Align2::RIGHT_BOTTOM,
                 format!("{} marked", units::count(marked_count, self.playlist.len())),
-                style::mono(style::BODY),
+                style::prop(style::BODY),
                 color(self.palette.mark),
                 &self.palette,
             );
@@ -9015,7 +9015,7 @@ impl App {
                 rect.center_top() + egui::vec2(0.0, 12.0),
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
-                style::mono(style::BODY),
+                style::prop(style::BODY),
                 color(self.palette.armed),
                 &self.palette,
             );
@@ -9028,7 +9028,7 @@ impl App {
                 overlay.center_bottom() - egui::vec2(0.0, style::MARGIN),
                 egui::Align2::CENTER_BOTTOM,
                 "SLIDESHOW",
-                style::mono(style::BODY),
+                style::prop(style::BODY),
                 color(self.palette.ok),
                 &self.palette,
             );

@@ -542,7 +542,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // --- HUD (on top): cursor position or cull status bottom-left, marked count bottom-right ---
     let painter = ui.painter();
     let line = |at: egui::Pos2, anchor: egui::Align2, words: &str, ink: egui::Color32| {
-        let font = style::mono(style::BODY);
+        let font = style::prop(style::BODY);
         style::plated(painter, at, anchor, words, font, ink, &app.palette);
     };
     let status = app

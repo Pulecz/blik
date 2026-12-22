@@ -10,7 +10,7 @@ use blik_core::{base_scale, Command, ItemId, Mode};
 use crate::{color, draw_image_quad, style, texture_of, App};
 
 /// Points of the one-line strip under each pane.
-pub(crate) const STRIP_H: f32 = 22.0;
+pub(crate) const STRIP_H: f32 = 26.0;
 
 fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
@@ -56,11 +56,7 @@ impl App {
             self.go(i);
         }
         self.refocus();
-        self.status = Some(
-            "compare: d / Esc closes, x swaps, shift+x new reference, a adds a pane, hold b \
-             blinks, v flips, shift+d unlinks, z same pixel"
-                .to_string(),
-        );
+        self.status = Some("compare:  x swaps   b blinks   z same pixel   ? all keys".to_string());
         if self.verbose {
             println!("blik: compare on");
         }
@@ -91,8 +87,7 @@ impl App {
         self.playlist.go(1);
         self.on_current_changed();
         self.status = Some(format!(
-            "compare pairs: pair 1 of {}; next / prev move both panes, d / Esc closes, x swaps, \
-             hold b blinks, z same pixel",
+            "compare pairs:  pair 1 of {}, next / prev move both   x swaps   b blinks   ? all keys",
             len / 2
         ));
         if self.verbose {
@@ -498,9 +493,9 @@ impl App {
         let bigger = |x: Option<u64>, y: Option<u64>| matches!((x, y), (Some(x), Some(y)) if x > y);
         if let Some(id) = act_id {
             let badge = if blink {
-                "ACTIVE (blink: REF)"
+                "active (the reference shows)"
             } else {
-                "ACTIVE"
+                "active"
             };
             let (bytes, taken) = a.clone().unwrap_or_default();
             let lit = (bigger(a_px, r_px), bigger(a_b, r_b));
@@ -508,7 +503,14 @@ impl App {
         }
         let lit = (bigger(r_px, a_px), bigger(r_b, a_b));
         self.draw_strip(
-            painter, ref_cell.1, "REF", reference, ref_dims, r.0, r.1, lit,
+            painter,
+            ref_cell.1,
+            "reference",
+            reference,
+            ref_dims,
+            r.0,
+            r.1,
+            lit,
         );
         // --- the pinned panes (T-331): each as the reference is drawn, its strip lit against the
         // active picture ---
@@ -575,7 +577,7 @@ impl App {
             let f = self.facts(id);
             let p_b = f.0;
             let lit = (bigger(px(dims), a_px), bigger(p_b, a_b));
-            self.draw_strip(painter, cell.1, "PIN", id, dims, f.0, f.1, lit);
+            self.draw_strip(painter, cell.1, "pinned", id, dims, f.0, f.1, lit);
         }
     }
 
@@ -646,8 +648,9 @@ impl App {
         (bytes, taken)
     }
 
-    /// One strip: the badge, the name, WxH, the file size and the date taken; `lit` = (WxH, size) larger
-    /// than the other picture's, drawn in the accent colour.
+    /// One strip in the panel's colour: the badge, the name, WxH, the file size and the date taken. The
+    /// active one stands under a line in the accent colour (COMP-A, D-428); `lit` = (WxH, size) larger than
+    /// the other picture's, in full ink with a plus.
     #[allow(clippy::too_many_arguments)]
     fn draw_strip(
         &self,
@@ -660,45 +663,60 @@ impl App {
         taken: Option<String>,
         lit: (bool, bool),
     ) {
-        painter.rect_filled(strip, 0.0, style::STRIP_PLATE);
-        let font = style::prop(style::BODY);
-        let plain = style::STRIP_TEXT;
-        let accent = color(self.palette.accent);
-        let mut job = egui::text::LayoutJob::default();
-        let mut add = |text: String, c: egui::Color32| {
-            job.append(
-                &text,
-                0.0,
-                egui::TextFormat {
-                    font_id: font.clone(),
-                    color: c,
-                    ..Default::default()
-                },
-            );
+        let p = &self.palette;
+        let active = badge.starts_with("active");
+        let (ink, dim, accent) = (style::text(p), style::dim_text(p), color(p.accent));
+        painter.rect_filled(strip, 0.0, color(p.panel_background));
+        let line = strip.with_max_y(strip.min.y + 2.0);
+        let line_ink = if active {
+            accent
+        } else {
+            color(p.states(p.panel_background).hover)
         };
-        add(format!("{badge}   "), accent);
-        let name = self
-            .playlist
-            .get(id)
-            .map(|it| it.source.label())
-            .unwrap_or_default();
-        add(format!("{name}   "), plain);
-        if let Some((w, h)) = dims {
-            add(format!("{w} x {h}   "), if lit.0 { accent } else { plain });
-        }
-        if let Some(b) = bytes {
-            add(
-                format!("{}   ", blik_core::units::bytes(b)),
-                if lit.1 { accent } else { plain },
+        painter.rect_filled(line, 0.0, line_ink);
+        let mut job = egui::text::LayoutJob::default();
+        let mut words: Vec<String> = Vec::new();
+        let mut add = |text: &str, c: egui::Color32| {
+            let gap = if job.text.is_empty() { 0.0 } else { 14.0 };
+            job.append(
+                text,
+                gap,
+                egui::TextFormat::simple(style::prop(style::BODY), c),
             );
+            words.push(text.to_string());
+        };
+        add(badge, if active { accent } else { dim });
+        let name = self.playlist.get(id).map(|it| it.source.label());
+        add(&name.unwrap_or_default(), ink);
+        let size = dims.map(|(w, h)| (format!("{w} x {h}"), lit.0));
+        let bytes = bytes.map(|b| (blik_core::units::bytes(b), lit.1));
+        for (value, larger) in [size, bytes].into_iter().flatten() {
+            if larger {
+                add(&format!("{value} +"), ink);
+            } else {
+                add(&value, dim);
+            }
         }
         if let Some(t) = taken {
-            add(t, plain);
+            add(&t, dim);
         }
-        job.wrap.max_width = strip.width() - 12.0;
+        if self.verbose {
+            let ppp = painter.ctx().pixels_per_point();
+            let [x, y, w, h] = [strip.min.x, strip.min.y, strip.width(), strip.height()]
+                .map(|v| (v * ppp).round());
+            let said = format!("{x},{y},{w},{h}: {}", words.join(" | "));
+            let key = egui::Id::unique(("compare_strip", strip.min.x as i64, strip.min.y as i64));
+            let before: Option<String> = painter.ctx().data(|d| d.get_temp(key));
+            if before.as_ref() != Some(&said) {
+                println!("blik: compare strip at {said}");
+                painter.ctx().data_mut(|d| d.insert_temp(key, said));
+            }
+        }
+        job.wrap.max_width = strip.width() - 20.0;
         job.wrap.max_rows = 1;
         let galley = painter.layout_job(job);
-        let pos = egui::pos2(strip.min.x + 6.0, strip.center().y - galley.size().y / 2.0);
-        painter.with_clip_rect(strip).galley(pos, galley, plain);
+        let mid = strip.center().y + 1.0;
+        let pos = egui::pos2(strip.min.x + 10.0, mid - galley.size().y / 2.0);
+        painter.with_clip_rect(strip).galley(pos, galley, ink);
     }
 }

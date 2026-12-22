@@ -4908,6 +4908,7 @@ Built, journal 0506 (`dialog_preview.rs`); in a window at least 900 points wide.
 
 45.7 Compare and collage (D-428, T-511). The strips take the panel's colour; the active side has a 2 px accent
 line, the larger value a plus and full ink; the line names x, b, z and ?. The collage stays, its font follows.
+Built, journal 0507; every line of words over a picture has the one font now (it was monospace).
 
 45.8 The strip's height (D-429, T-505). `[view] strip_height` = 32 (24 to 64), for the window's strip on pictures
 and videos. Its buttons are as wide as it is high, an icon takes 9/16 of it, a list's line 7/8
