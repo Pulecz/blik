@@ -33,6 +33,7 @@ ever needed or done); every viewer gets private XDG_* dirs under the scratch so 
 never touched.
 """
 import argparse
+import contextlib
 import csv
 import hashlib
 import json
@@ -95,7 +96,7 @@ try:
     from bench_kit.probes import window as kit_window
 except ImportError as e:
     raise SystemExit(f"bench/bench.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
-bench_kit.require("0.4")
+bench_kit.require("0.4.2")
 # The owner's processes whose pids are recorded before a batch and must all be alive after it.
 CANARY_COMMS = ("foot", "claude")
 
@@ -433,7 +434,7 @@ class Bench:
         self.rig["no_net"] = "yes (bench_kit NO_NET)" if args.no_net else "no"
         self.rig["titlebar"] = ("none (the kit's sway-bench.conf)" if self.kit_rig
                                 else "none (sway default_border none for the batch, D-122)")
-        self.border_prev = None
+        self.at_end = contextlib.ExitStack()  # sway's titlebar, back at the end (D-122)
         self.rig["probe"] = ("grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / "
                              "occluded / panel windows (journal 0099)")
         # T-076 (bench_kit:D-025): a screen time is only as steady as the probe's capture; the kit's compare marks a
@@ -735,30 +736,6 @@ class Bench:
         swaymsg("workspace", self.args.workspace)
         if self.ws_prev:
             swaymsg("workspace", self.ws_prev)
-
-    def titlebar_off(self):
-        """D-122 (T-060): no sway titlebar on the bench's windows on the owner's sway, as on the headless
-        rig. The owner's config sets no default_border (= normal), and sway drew its 31 px titlebar on
-        some windows in some runs; those mapped 5-14 ms later (journal 0114). Only windows made from now
-        on change: a window the owner opens during the batch has none either. main()'s finally restores
-        it; after a SIGKILL, `swaymsg default_border normal` does."""
-        prev = prev_border(sway_json("get_config")["config"])
-        r = sh(["swaymsg", "default_border", "none"])
-        if r.returncode != 0:
-            raise SystemExit(f"swaymsg default_border none failed: {(r.stdout + r.stderr).strip()}")
-        self.border_prev = prev
-        log(f"sway default_border none for the batch (D-122); '{prev}' again at the end")
-
-    def titlebar_restore(self):
-        if not self.border_prev:
-            return
-        r = sh(["swaymsg", "default_border", *self.border_prev.split()])
-        if r.returncode != 0:
-            log(f"WARNING: restoring sway default_border failed ({(r.stdout + r.stderr).strip()}); "
-                f"run: swaymsg default_border {self.border_prev}")
-        else:
-            log(f"sway default_border {self.border_prev} restored")
-        self.border_prev = None
 
     # ---------- process control ----------
     def contenders_running(self):
@@ -1833,7 +1810,8 @@ class Bench:
             if self.args.preflight:
                 return 0
             if not self.kit_rig:
-                self.titlebar_off()
+                # D-122: no titlebar on the bench's windows on the owner's sway, as on the headless rig
+                self.at_end.enter_context(kit_window.no_titlebar(log=log))
             names = self.args.viewers.split(",") if self.args.viewers else list(self.viewers)
             vs = []
             for n in names:
@@ -1942,7 +1920,7 @@ class Bench:
         finally:
             self.sweep("end of batch")
             self.workspace_restore()
-            self.titlebar_restore()
+            self.at_end.close()
             if self.kit_rig:
                 left = self.kit_rig.down(quiet=True)
                 log(f"headless rig down ({left} processes left)")
