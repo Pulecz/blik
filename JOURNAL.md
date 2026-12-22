@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0481 | 2026-12-22 | The shot set gets the grid with the tree in the four chrome modes, a menu, crop, the format chooser | (this) | D-418 |
 | 0480 | 2026-12-22 | The picks of round 3: the strip on pictures, a folder's end, the loupe, the single video; the plan of 0.6.146 and 0.6.147 | (this) | D-412 to D-418 |
 | 0479 | 2026-12-22 | A failed screen capture costs its run, not the batch; own stamps on a screen read high | (this) | - |
 | 0478 | 2026-12-22 | The look measured on a real window, before and after (T-442 to T-459) | (this) | D-407 to D-411 |

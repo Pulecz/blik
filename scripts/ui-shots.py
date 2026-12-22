@@ -15,6 +15,9 @@ line, 10 px above its bottom, in a two-tile window: `tile-controls-blik` (blik's
 volume and time plate, `tile_ui = "blik"`) and `tile-controls-uosc` (blik's row and uosc's controls,
 uosc appended by the window's mpv profile, as bench/tile-ui.py does; skipped without uosc). Each is
 taken once the row line (and blik's timeline line) printed and 30 window frames ran (the fade-ins).
+T-499: the library shots (`grid-tree-*`, `tree-menu`, `recent`) run blik in its own mount namespace
+(bwrap) whose `/` holds only the system's plain folders and a photo library made here on /mnt/nas, so
+the tree shows a real depth and none of this machine's folder names; skipped, and said, without bwrap.
 
   python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR THEME=NAME)
 
@@ -47,6 +50,7 @@ SHOTS = Path(os.environ["OUT"]) if os.environ.get("OUT") else SCRATCH  # the sho
 THEME = os.environ.get("THEME")
 DATA = ROOT / "crates" / "blik-core" / "testdata"
 CAMERA = ROOT / "bench" / "images" / "public-camera"
+RIFFLE = ROOT / "bench" / "images" / "public-riffle"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
 UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
                            / "uosc"))  # the suites' uosc (video-test.py's UOSC)
@@ -57,13 +61,26 @@ WAIT = 15.0
 class Blik:
     """One blik: stdout / stderr lines collected in threads; stopped by its recorded pid."""
 
-    def __init__(self, env, args):
+    def __init__(self, env, args, wrap=None):
         self.out, self.err = [], []
-        self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, stdout=subprocess.PIPE,
+        argv = [str(BLIK), "--verbose", *args]
+        self.proc = subprocess.Popen(wrap(argv) if wrap else argv, env=env, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
                                      start_new_session=True)
         for stream, sink in ((self.proc.stdout, self.out), (self.proc.stderr, self.err)):
             threading.Thread(target=self._pump, args=(stream, sink), daemon=True).start()
+        self.wrapped = wrap is not None
+
+    @property
+    def pid(self):
+        """blik's own pid: the started process, or under bwrap its child (bwrap waits, the child is blik)."""
+        if not self.wrapped:
+            return self.proc.pid
+        try:
+            kids = Path(f"/proc/{self.proc.pid}/task/{self.proc.pid}/children").read_text().split()
+        except OSError:
+            kids = []
+        return int(kids[0]) if kids else None
 
     @staticmethod
     def _pump(stream, sink):
@@ -123,13 +140,13 @@ def hover(b, drv, ptr, need):
     pointer prints no new line), and 30 window frames (the strip's and uosc's fade-ins); None when done, else
     why not."""
     rects = tile_rects(b)
-    win = window_rect(drv, b.proc.pid)
+    win = window_rect(drv, b.pid)
     if not rects or win is None:
         return f"no tile rects ({len(rects)}) or no window"
     tx, ty, tw, th = rects[0]
     px, py = win[0] + tx + tw * 0.4, win[1] + ty + th - 10
     for dx in (0, 3):
-        if focused_pid(drv) != b.proc.pid:
+        if focused_pid(drv) != b.pid:
             return "focus is not on this blik - the pointer not moved"
         ptr.move_to(int(px) + dx, int(py))
         frames_after(b, len(b.out), 1, WAIT)
@@ -184,11 +201,64 @@ def make_media(d):
     screens = d / "screens.txt"
     have = [c for c in ("h264-1080p60.mkv", "hevc-1080p60.mkv", "av1-1080p60.mkv") if (CLIPS / c).exists()]
     screens.write_text("".join(f"{CLIPS / c}\t{c.split('-')[0]}\n" for c in have))
+    library = make_library(d / "library", photos)
     mpv = d / "mpv"  # T-475: the window's profile appends uosc; a `tile_ui = "blik"` tile loads none of it
     mpv.mkdir()
     (mpv / "mpv.conf").write_text(f"[shots-uosc]\nosc=no\nscripts-append={UOSC}\n")
     return {"photos": photos, "strip": strip, "alert": alert, "book": books / "book.cbz",
-            "cull": cull, "screens": screens, "clips": [CLIPS / c for c in have], "mpv": mpv}
+            "cull": cull, "library": library, "screens": screens, "clips": [CLIPS / c for c in have], "mpv": mpv}
+
+
+LIBRARY = {  # T-499: folder -> how many pictures; the first is the one the shots open
+    "2026/2026-10 Coast": 118, "2026/2026-08 Mountains": 64, "2026/2026-05 Garden": 9,
+    "2026/2026-05 Garden/macro": 24, "2026": 0, "2025/2025-12 Winter": 42, "2025/2025-07 Lake": 86,
+    "2024": 0,  # the ten whole camera photos, for what reads their EXIF
+    "scans/negatives 1987": 31, "scans/prints": 0, "_keep": 5, "_print": 0,
+}
+
+
+def make_library(d, photos):
+    """T-499: a photo library of the CC0 riffle crops (bench/images/public-riffle), 1600 px copies made once
+    beside the rig's scratch and linked into each folder."""
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image
+
+    def small(src):
+        out = SCRATCH / "library-pics" / src.name
+        if not out.exists():
+            img = Image.open(src)
+            img.draft("RGB", (1600, 1200))
+            img.thumbnail((1600, 1200))
+            img.save(out.with_suffix(".tmp"), "JPEG", quality=88)
+            out.with_suffix(".tmp").rename(out)
+        return out
+
+    (SCRATCH / "library-pics").mkdir(parents=True, exist_ok=True)
+    found = sorted(RIFFLE.glob("riffle-*.jpg"))[::2][:max(LIBRARY.values())] or sorted(CAMERA.glob("*.jpg"))
+    with ThreadPoolExecutor(8) as pool:
+        pics = list(pool.map(small, found))
+    at = 0
+    for name, count in LIBRARY.items():
+        folder = d / "Pictures" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        for i in range(count):
+            os.link(pics[at % len(pics)], folder / f"P{1260001 + at}.jpg")
+            at += 1
+    for p in sorted(photos.glob("*.jpg")):
+        os.link(p, d / "Pictures" / "2024" / p.name)
+    return d
+
+
+def in_library(library, runtime, argv):
+    """`argv` under bwrap: the system read-only, this repo (blik, its scratch dirs), the rig's `runtime` dir
+    with its sockets, and `library` as /mnt/nas; every other folder of `/` is empty. blik ends with its bwrap."""
+    system = [x for p in ("/usr", "/etc", "/sys", "/opt") for x in ("--ro-bind", p, p)]
+    links = [x for p, to in (("bin", "bin"), ("sbin", "bin"), ("lib", "lib"), ("lib64", "lib"))
+             for x in ("--symlink", f"usr/{to}", f"/{p}")]
+    empty = [x for p in ("/home", "/tmp", "/srv", "/var", "/boot", "/root", "/run") for x in ("--dir", p)]
+    return ["bwrap", "--die-with-parent", *system, *links, *empty,
+            "--dev-bind", "/dev", "/dev", "--proc", "/proc",
+            "--bind", runtime, runtime, "--bind", str(ROOT), str(ROOT), "--bind", str(library), "/mnt/nas", "--", *argv]
 
 
 MIN = '[ui]\nchrome = "minimal"\n'
@@ -204,6 +274,8 @@ def shots(m):
     stop), a frame count (a playing video), or ("drawn", N): each of N tiles drew its first video frame
     (T-311: a tile's cell is black until then, whatever the window's frame count)."""
     first = str(m["photos"] / "cc0-camera-01.jpg")
+    # a shot that spells a path or lists disks: from the library, so none of this machine's names show
+    clean = "/mnt/nas/Pictures/2024/cc0-camera-01.jpg" if shutil.which("bwrap") else first
     cull_cfg = MIN + f'[cull]\narm_on_start = true\n[targets]\n1 = "{m["cull"] / "target"}"\n'
     out = [
         ("viewer-minimal", MIN, [first], [], "quiet"),
@@ -212,8 +284,8 @@ def shots(m):
         ("viewer-full", '[ui]\nchrome = "full"\n', [first], [], "quiet"),
         ("first-run-question", None, [first], [], "quiet"),
         ("menu-bar-f10", MIN, [first], ["F10"], "quiet"),
-        ("info-short", MIN, [first], ["i"], "quiet"),
-        ("info-full", MIN, [first], ["i", "i"], "quiet"),
+        ("info-short", MIN, [clean], ["i"], "quiet"),
+        ("info-full", MIN, [clean], ["i", "i"], "quiet"),
         ("help", MIN, [first], ["shift+slash"], "quiet"),
         # T-332: the command palette, its empty line (every command) and "compare" typed (compare's
         # own rows dimmed while it is off, D-333)
@@ -234,11 +306,14 @@ def shots(m):
           if SYSTEM_PICTURE.exists() and ROOT_ROW else []),
         # T-320: the recent folders' list with a folder that is gone (seeded in take)
         ("recent-gone", MIN, [first], ["ctrl+r"], "quiet"),
+        ("crop", MIN, [first], ["(still)", "alt+c"], "quiet"),  # before its full decode crop only says to wait
+        ("convert", MIN, [first], ["alt+x"], "quiet"),
+        ("menu-open", '[ui]\nchrome = "menus"\n', [first], [], ("click", "left", 20, 12)),
         ("compare", MIN, [first], ["d"], "quiet"),
         ("collage", MIN, [first], ["w"], "quiet"),
         ("filter", MIN, [first], ["ctrl+f"], "quiet"),
         ("rename-f2", MIN, [first], ["F2"], "quiet"),
-        ("open-dialog", MIN, [first], ["ctrl+o"], "quiet"),
+        ("open-dialog", MIN, [clean], ["ctrl+o"], "quiet"),
         ("cull-plate", cull_cfg, [str(m["cull"] / "pics" / "cc0-camera-01.jpg")], ["1"], "quiet"),
         ("alert-cannot-open", MIN, [str(m["alert"] / "damaged.jpg")], [], "quiet"),
         # T-459: its box (More information)
@@ -247,6 +322,18 @@ def shots(m):
         ("book", MIN, [str(m["book"])], [], "quiet"),
         ("book-spread", MIN, [str(m["book"])], ["b"], "quiet"),
     ]
+    if shutil.which("bwrap"):
+        shown = "/mnt/nas/Pictures/2026/2026-10 Coast/P1260001.jpg"
+        for chrome in ("minimal", "menus", "toolbar", "full"):
+            cfg = f'[ui]\nchrome = "{chrome}"\n'
+            out.append((f"grid-tree-{chrome}", cfg, [shown], ["Return", "t"], "quiet"))
+        out += [
+            ("view-tree-full", '[ui]\nchrome = "full"\n', [shown], ["t"], "quiet"),
+            ("tree-menu", MIN, [shown], ["Return", "t"], ("click", "right", 90, 260)),
+            ("recent", MIN, [shown], ["ctrl+r"], "quiet"),
+        ]
+    else:
+        print("note: no bwrap: the library shots (grid-tree-*, tree-menu, recent) not taken")
     if m["clips"]:
         out += [
             ("video", MIN, [str(m["clips"][0])], [], 30),
@@ -280,7 +367,7 @@ def first_frames(b):
     return at
 
 
-def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait):
+def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait, library):
     """One shot; returns None when taken, else the reason."""
     env = rig.env_for(f"blik-shot-{name}", fresh=True)
     drv = rig.driver_env()
@@ -289,7 +376,13 @@ def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait):
         state = Path(env["XDG_STATE_HOME"]) / "blik"
         state.mkdir(parents=True, exist_ok=True)
         (state / "recent.toml").write_text(f'dirs = ["{SCRATCH / "a-recent-folder-that-is-gone"}"]\n')
+    if name == "recent":
+        state = Path(env["XDG_STATE_HOME"]) / "blik"
+        state.mkdir(parents=True, exist_ok=True)
+        dirs = [f"/mnt/nas/Pictures/{d}" for d in LIBRARY] + ["/mnt/usb/DCIM/100_PANA"]
+        (state / "recent.toml").write_text("dirs = " + json.dumps(dirs) + "\n")
     args = list(argv)
+    wrap = (lambda a: in_library(library, env["XDG_RUNTIME_DIR"], a)) if any(str(a).startswith("/mnt/nas/") for a in argv) else None
     if cfg is not None:
         if THEME:
             assert cfg.startswith("[ui]\n"), f"{name}: its config has no [ui] first"
@@ -298,15 +391,20 @@ def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait):
         conf.parent.mkdir(parents=True, exist_ok=True)
         conf.write_text(cfg)
         args = ["--config", str(conf), *args]
-    b = Blik(env, args)
+    b = Blik(env, args, wrap)
     try:
-        if not frames_after(b, 0, 2, WAIT):
+        drew = lambda: sum(1 for x in list(b.out) if FRAME.match(x)) >= 2  # noqa: E731
+        if not wait_for(lambda: drew() or b.proc.poll() is not None, WAIT) or not drew():
             return f"no frame within {WAIT:.0f} s ({(b.err or ['no stderr'])[-1][:160]})"
         if THEME and cfg is not None and not any(x.startswith(f"blik: theme {THEME} (") for x in b.out):
             return f"blik did not take the theme {THEME} ({[x for x in b.out if 'theme' in x][:2]})"
         for k in keys:
-            if not wait_for(lambda: focused_pid(drv) == b.proc.pid, WAIT):
+            if not wait_for(lambda: focused_pid(drv) == b.pid, WAIT):
                 return f"focus is not on this blik before {k} - no key sent"
+            if k == "(still)":
+                if not drawing_stopped(b, QUIET_S, WAIT):
+                    return "still drawing before the next key"
+                continue
             n0 = len(b.out)
             kb.tap(k)
             if not key_done(b, n0, WAIT):
@@ -314,6 +412,16 @@ def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait):
         if wait == "quiet":
             if not drawing_stopped(b, QUIET_S, WAIT):
                 return f"still drawing after {WAIT:.0f} s"
+        elif isinstance(wait, tuple) and wait[0] == "click":
+            _, button, x, y = wait
+            win = window_rect(drv, b.pid)
+            if not drawing_stopped(b, QUIET_S, WAIT) or win is None or focused_pid(drv) != b.pid:
+                return "still drawing, no window, or the focus elsewhere: no click"
+            ptr.move_to(win[0] + x, win[1] + y)
+            n0 = len(b.out)
+            ptr.click(button)
+            if not frames_after(b, n0, 1, WAIT) or not drawing_stopped(b, QUIET_S, WAIT):
+                return "no frame after the click"
         elif isinstance(wait, tuple):
             if not wait_for(lambda: len(first_frames(b)) >= wait[1], WAIT):
                 return f"{len(first_frames(b))} of {wait[1]} tiles drew a video frame in {WAIT:.0f} s"
@@ -365,7 +473,7 @@ def main():
             ptr = VirtualPointer(rig.driver_env())
             todo = [s for s in shots(m) if not only or s[0] in only]
             for name, cfg, argv, keys, wait in todo:
-                why = take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait)
+                why = take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait, m["library"])
                 print(f"{size} {name}: {'ok' if why is None else 'NOT TAKEN: ' + why}", flush=True)
                 if why is not None:
                     missed.append(f"{size} {name}")
