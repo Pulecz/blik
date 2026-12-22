@@ -25,6 +25,27 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-190** (2026-12-22, D-401; T-483, T-457, T-449, T-458, T-482, T-461, T-462, T-463) Pick round 3
+  on the canvas: a private page
+  (it opens on "Round 3"; private to you). Eight GUI rows wait on it; nothing of it is built.
+  Answer in chat with what you want changed ("PIC-B, ONE-1 40, rest yes") or "all yes":
+  - **PIC**, a picture's strip: A its band is the place in the folder, with a thumbnail under the
+    pointer (my pick; against: the same band means time on a video); B the slideshow's time; C no
+    strip, a thicker line.
+  - **CARD**, what comes next in a slideshow: A a small picture, B its name, C nothing (my pick;
+    against: you see what comes only on the band).
+  - **ONE**, the single view: A one strip for pictures and videos behind `[video] single_ui`, uosc
+    the default at first (my pick; against: about 4 rows, and uosc's polish goes); B uosc stays on
+    videos; C a floating plate. **ONE-1** its height, 32 pt (or 40). **ONE-2** back and forward on
+    a picture are ten pictures (or the two places stay empty).
+  - **LOUPE**, the pixel readout: A a panel under the histogram (my pick; against: the eye travels
+    to the corner); B a lens at the pointer.
+  - **RATE**, the rating filter: A a bar over the grid while a filter is on (my pick; against:
+    40 px less grid); B a line you type into.
+  - **BURST**, pictures within a second: A one cell with a count (my pick; against: a hidden
+    picture can be forgotten); B as today. **BURST-1** a key on a closed burst acts on the shown
+    picture only.
+  Done when: each point has your answer.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
