@@ -883,9 +883,6 @@ pub struct LoadedConfig {
     /// and the bar is drawn over their edge, hidden that many seconds after the pointer leaves it;
     /// 0 keeps it a strip of its own, always shown.
     pub video_tiles_bar_hide_secs: f32,
-    /// `[video] tile_ui` (default blik since T-476; T-369, D-394): a video tile's controls, blik's
-    /// own strip with no scripts, or mpv's scripts in its core (uosc's bar where the folder has it).
-    pub video_tile_ui: TileUi,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -1040,7 +1037,6 @@ impl LoadedConfig {
             video_tiles_bar: TilesBar::Bottom,
             video_tiles_close_all_confirm: true,
             video_tiles_bar_hide_secs: 3.0,
-            video_tile_ui: TileUi::Blik,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1239,10 +1235,15 @@ fn kind_of(v: &toml::Value) -> &'static str {
 }
 
 /// Keys an older blik read and this one does not: (table, key or "*" for the whole table, the
-/// version that stopped reading it). A config that holds one warns and starts (D-340: an upgrade
-/// never stops a working config). A key that leaves [`KNOWN_TABLES`] comes here; the frozen list
-/// in the tests fails when one just goes. Empty: no key left since `KNOWN_TABLES` began (v0.4.1).
-const RETIRED: &[(&str, &str, &str)] = &[];
+/// version that stopped reading it, what is there instead). A config that holds one warns and starts
+/// (D-340: an upgrade never stops a working config). A key that leaves [`KNOWN_TABLES`] comes here;
+/// the frozen list in the tests fails when one just goes.
+const RETIRED: &[(&str, &str, &str, &str)] = &[(
+    "video",
+    "tile_ui",
+    "0.6.147",
+    "a video tile's controls are blik's own strip (T-477, D-396)",
+)];
 
 /// The key sets of `[keys.NAME]`.
 const KEY_SETS: [&str; 7] = [
@@ -1388,7 +1389,6 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("tiles_bar", Kind::Str),
             ("tiles_close_all_confirm", Kind::Bool),
             ("tiles_bar_hide_secs", Kind::Num),
-            ("tile_ui", Kind::Str),
             ("clip_framedrop", Kind::Str),
             ("clip_back_frames_mib", Kind::Int),
         ],
@@ -1819,16 +1819,6 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         label,
         w,
     );
-    cfg.video_tile_ui = TileUi::from_name(section_choice(
-        &table,
-        "video",
-        "tile_ui",
-        &TileUi::NAMES,
-        "blik",
-        label,
-        w,
-    ))
-    .unwrap_or(TileUi::Blik);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -2282,7 +2272,7 @@ fn strict_check(
     text: &str,
     table: &toml::Table,
     label: &str,
-    retired: &[(&str, &str, &str)],
+    retired: &[(&str, &str, &str, &str)],
 ) -> (Vec<String>, Vec<String>) {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
@@ -2293,16 +2283,20 @@ fn strict_check(
     let retired_since = |t: &str, k: &str| {
         retired
             .iter()
-            .find(|(rt, rk, _)| *rt == t && (*rk == k || *rk == "*"))
-            .map(|r| r.2)
+            .find(|(rt, rk, ..)| *rt == t && (*rk == k || *rk == "*"))
+            .map(|(_, _, since, now)| {
+                let now = if now.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {now}")
+                };
+                format!("is no longer read (since blik {since}), ignored{now}")
+            })
     };
     for (name, value) in table {
         let Some(sect) = value.as_table() else {
             match retired_since("", name) {
-                Some(v) => warnings.push(format!(
-                    "{} {name} is no longer read (since blik {v}), ignored",
-                    at("", Some(name))
-                )),
+                Some(v) => warnings.push(format!("{} {name} {v}", at("", Some(name)))),
                 None => errors.push(format!(
                     "{} {name} is not a blik setting (settings sit under a [table])",
                     at("", Some(name))
@@ -2340,10 +2334,7 @@ fn strict_check(
                 };
                 let Some(known) = known else {
                     match retired_since(name, "*") {
-                        Some(v) => warnings.push(format!(
-                            "{} [{name}] is no longer read (since blik {v}), ignored",
-                            at(name, None)
-                        )),
+                        Some(v) => warnings.push(format!("{} [{name}] {v}", at(name, None))),
                         None => {
                             errors.push(format!("{} [{name}] is not a blik table", at(name, None)))
                         }
@@ -2360,10 +2351,9 @@ fn strict_check(
                             kind_of(v)
                         )),
                         None => match retired_since(name, key) {
-                            Some(ver) => warnings.push(format!(
-                                "{} [{name}] {key} is no longer read (since blik {ver}), ignored",
-                                at(name, Some(key))
-                            )),
+                            Some(v) => {
+                                warnings.push(format!("{} [{name}] {key} {v}", at(name, Some(key))))
+                            }
                             None => errors.push(format!(
                                 "{} [{name}] {key} is not a blik setting",
                                 at(name, Some(key))
@@ -2913,31 +2903,6 @@ impl TilesBar {
             "left" => Some(TilesBar::Left),
             "right" => Some(TilesBar::Right),
             "off" => Some(TilesBar::Off),
-            _ => None,
-        }
-    }
-}
-
-/// `[video] tile_ui` (T-369, D-394): what a video tile's controls are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TileUi {
-    /// The core's own scripts, as on a single video: uosc's bar where blik's mpv folder has uosc
-    /// (the default until 0.6.144; it leaves video tiles with T-477).
-    Uosc,
-    /// blik's own: a timeline and a volume along the tile's bottom with its button row, no osc and
-    /// no scripts in the core (the default since T-476, the owner's pick on H-188, D-396).
-    Blik,
-}
-
-impl TileUi {
-    /// The names `[video] tile_ui` takes.
-    pub const NAMES: [&'static str; 2] = ["uosc", "blik"];
-
-    /// The setting a name stands for; None for any other word.
-    pub fn from_name(name: &str) -> Option<TileUi> {
-        match name {
-            "uosc" => Some(TileUi::Uosc),
-            "blik" => Some(TileUi::Blik),
             _ => None,
         }
     }
@@ -4676,15 +4641,16 @@ mod tests {
         }
         let odd = parse("[video]\ntiles_bar = \"middle\"\n", "t");
         assert!(odd.video_tiles_bar == TilesBar::Bottom && odd.warnings.len() == 1);
-        // T-476 (D-396): blik's controls by default (uosc's until then), uosc's by name; a stray
-        // word warns
-        assert_eq!(cfg.video_tile_ui, TileUi::Blik);
-        for (name, want) in TileUi::NAMES.iter().zip([TileUi::Uosc, TileUi::Blik]) {
+        // T-477: tile_ui left; a config that still has it starts, and hears what a tile has instead
+        for name in ["uosc", "blik"] {
             let c = parse(&format!("[video]\ntile_ui = \"{name}\"\n"), "t");
-            assert!(c.video_tile_ui == want && c.warnings.is_empty(), "{name}");
+            assert!(c.errors.is_empty() && c.warnings.len() == 1, "{name}");
+            assert!(
+                c.warnings[0].contains("blik's own strip"),
+                "{:?}",
+                c.warnings
+            );
         }
-        let odd = parse("[video]\ntile_ui = \"osc\"\n", "t");
-        assert!(odd.video_tile_ui == TileUi::Blik && odd.warnings.len() == 1);
         for odd in ["-1", "\"soon\""] {
             let bad = parse(&format!("[video]\ntile_outline_secs = {odd}\n"), "t");
             assert!(
@@ -5115,9 +5081,9 @@ mod tests {
     fn a_key_an_older_blik_read_warns_and_starts() {
         let text = "zoom = 2\n[view]\nslideshow_sec = 2\n[old]\nx = 1\n";
         let retired = [
-            ("", "zoom", "0.6.200"),
-            ("view", "slideshow_sec", "0.6.201"),
-            ("old", "*", "0.6.202"),
+            ("", "zoom", "0.6.200", ""),
+            ("view", "slideshow_sec", "0.6.201", "it is slideshow_secs"),
+            ("old", "*", "0.6.202", ""),
         ];
         let (errors, warnings) = strict_check(text, &table(text), "t", &retired);
         assert!(errors.is_empty(), "{errors:?}");
@@ -5125,7 +5091,7 @@ mod tests {
             warnings,
             vec![
                 "config: t:1: zoom is no longer read (since blik 0.6.200), ignored",
-                "config: t:3: [view] slideshow_sec is no longer read (since blik 0.6.201), ignored",
+                "config: t:3: [view] slideshow_sec is no longer read (since blik 0.6.201), ignored: it is slideshow_secs",
                 "config: t:4: [old] is no longer read (since blik 0.6.202), ignored",
             ]
         );
@@ -5271,7 +5237,7 @@ mod tests {
             let (t, key) = k.split_once('.').expect("table.key");
             let retired = RETIRED
                 .iter()
-                .any(|(rt, rk, _)| *rt == t && (*rk == key || *rk == "*"));
+                .any(|(rt, rk, ..)| *rt == t && (*rk == key || *rk == "*"));
             assert!(
                 live.iter().any(|l| l == k) || retired,
                 "{k} went without RETIRED"

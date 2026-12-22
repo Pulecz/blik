@@ -1,25 +1,20 @@
 #!/usr/bin/env python
-"""T-369 (D-394, DESIGN 40.10): a video tile's controls, blik's own (`tile_ui = "blik"`) against uosc's line with
-blik's buttons (`tile_ui = "uosc"`), measured (image_viewer_organizator:B-98).
-  python -I bench/tile-ui.py [--counts 4,16] [--clicks 10] [--secs 20] [--uosc DIR] [--quick] [--tag T]
+"""T-369 (D-394, DESIGN 40.10): a video tile's controls, blik's strip, measured (B-98 to B-101). Until 0.6.146 a second
+contender was uosc's line with blik's buttons (B-98); uosc's tile mode is gone since 0.6.147 (T-477), and this
+file's version of 2026-12-22 (git log) still measures both on an older blik.
+  python -I bench/tile-ui.py [--counts 4,16] [--clicks 10] [--secs 20] [--quick] [--tag T]
   python -I bench/tile-ui.py --selftest
-One window per UI and count on bench_kit's headless sway (1920x1080 by default), its bar off, uosc in the window's
-mpv profile (a bare blik tile loads none of it, D-394); n helper tiles on a synthetic 720p30 H.264 clip, looping,
-each at its own offset (tile-stress.py's clips, sockets and drop counters). Per UI and count:
+One window per count on bench_kit's headless sway (1920x1080 by default), its bar off; n helper tiles on a synthetic
+720p30 H.264 clip, looping, each at its own offset (tile-stress.py's clips, sockets and drop counters). Per count:
   click_ms_p50 / click_ms_max  a pause click on tile 1 to the tile's `pause` change on its socket, ms from the
-                               press (held 50 ms, bench_kit's click): the pause button on blik's strip (its rect
-                               from blik's --verbose strip line); uosc's play-pause control (uosc prints no
-                               rects: its height is found by a first click around uosc 5.13's defaults);
-                               --clicks clicks 0.65 s apart
+                               press (held 50 ms, bench_kit's click): the pause button on the strip (its rect
+                               from blik's --verbose strip line); --clicks clicks 0.65 s apart
   click_misses                 clicks with no change within 2 s; the note names each missed click (1-based),
                                and the log prints the window's press, row, strip and focus lines around it (T-471)
   cpu_pct                      the window's process tree over --secs while the pointer circles the window, each
                                tile's controls showing as it passes, % of one core
   drop_pct_max                 the worst tile's dropped + late frames over that time, % of its frames
   frame_p95_ms                 the window's frame gaps then
-The rule, stated before the run (D-394): the UI with the faster click p50 wins the speed half, provided neither
-drops over 1 % of a tile's frames; the look is the owner's side by side (h183). Both UIs read the change through
-the same tile socket, so the socket's own delay is in both.
 --quick is the shortest form bench_kit runs first: count 4, 3 clicks, 5 s."""
 import argparse
 import importlib.util
@@ -51,28 +46,15 @@ ts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ts)
 
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
-UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
-                           / "uosc"))
 SCRATCH = ROOT / "bench" / "scratch" / "tile-ui"
 OUT = ROOT / "bench" / "results"
-UIS = ("blik", "uosc")
 CLICK_GAP = 0.65  # s between clicks: egui takes two within 0.3 s for a double (video-test's measured gap)
 CHANGE_S = 2.0  # a click whose change does not come within this is a miss
-DROP_RULE = 1.0
-# uosc 5.13's defaults: controls 32 px, 2 px apart, an 8 px margin, above its 40 px timeline (uosc.conf)
-UOSC_SIZE, UOSC_SPACING, UOSC_MARGIN = 32, 2, 8
-UOSC_HEIGHTS = (64, 56, 72, 48, 80)  # px above the tile's bottom tried for the controls' middle
-PLAY_PAUSE = 2  # its place in blik's line (video.rs UOSC_TILE_BUTTONS)
 CIRCLE_HZ = 60  # the pointer's moves per second while it circles
 
 
 def log(msg):
     print(f"tile-ui: {msg}", flush=True)
-
-
-def uosc_x(tile, place):
-    """The middle x (window px) of uosc's control at `place` (0-based) in a tile at window rect `tile`."""
-    return tile[0] + UOSC_MARGIN + place * (UOSC_SIZE + UOSC_SPACING) + UOSC_SIZE // 2
 
 
 def tile_button(lines, n, name):
@@ -121,15 +103,14 @@ def circle(cx, cy, r, k, steps):
 
 
 class Run:
-    """One window of n tiles under one UI; its pointer moves guarded by a focus check (a headless sway, but the
+    """One window of n tiles; its pointer moves guarded by a focus check (a headless sway, but the
     rule is the same everywhere)."""
 
-    def __init__(self, screen, ptr, ui, n, clip, cfg, mpvdir):
-        self.screen, self.ptr, self.ui, self.n = screen, ptr, ui, n
-        env = screen.env(f"blik-tile-ui-{ui}-{n}")
+    def __init__(self, screen, ptr, n, clip, cfg):
+        self.screen, self.ptr, self.n = screen, ptr, n
+        env = screen.env(f"blik-tile-ui-{n}")
         self.win = ts.SOCKS / "w.sock"
-        self.w = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(cfg), f"--mpv-config={mpvdir}",
-                       "--mpv-profile=t369", f"--input-ipc-server={self.win}"], env)
+        self.w = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(cfg), f"--input-ipc-server={self.win}"], env)
         self.helpers, self.tiles = [], []
         self.env, self.clip, self.cfg = env, clip, cfg
         self.last_click = 0.0
@@ -201,11 +182,9 @@ class Run:
         got = wait_for(changed, CHANGE_S)
         return (got - t0) * 1000.0 if got else None
 
-    def target(self, uosc_up):
-        """Where tile 1's pause control is now (window px), its strip shown first for blik's UI."""
+    def target(self):
+        """Where tile 1's pause button is now (window px), its strip shown first."""
         tile = tile_rects(self.w.out)[0]
-        if self.ui == "uosc":
-            return uosc_x(tile, PLAY_PAUSE), tile[1] + tile[3] - uosc_up
         self.move(tile[0] + tile[2] * 0.5, tile[1] + tile[3] * 0.5)
         wait_for(lambda: tile_button(self.w.out, 1, "pause"), 2)
         b = tile_button(self.w.out, 1, "pause")
@@ -215,22 +194,11 @@ class Run:
         return b[0] + b[2] // 2, b[1] + b[3] // 2
 
     def clicks(self, count):
-        """`count` measured pause clicks: (the ms of each that changed, misses, the uosc height used)."""
-        up = None
-        if self.ui == "uosc":
-            # uosc's controls' height: the first height whose click changes the pause (not measured)
-            for h in UOSC_HEIGHTS:
-                x, y = self.target(h)
-                self.move(x, y)
-                if self.click() is not None:
-                    up = h
-                    break
-            if up is None:
-                return [], count, None
+        """`count` measured pause clicks: (the ms of each that changed, the missed clicks)."""
         ms, missed = [], []
         for k in range(count):
             n0 = len(self.w.out)
-            x, y = self.target(up)
+            x, y = self.target()
             self.move(x, y)
             got = self.click()
             if got is None:
@@ -238,14 +206,14 @@ class Run:
                 self.said_around(k + 1, n0, (x, y))
             else:
                 ms.append(got)
-        return ms, missed, up
+        return ms, missed
 
     def said_around(self, k, n0, at):
         """T-471: a missed click's story, the window's press, row, strip and focus lines from its move on."""
         keep = re.compile(r"blik: (tiles (press|release) |tile \d+ (buttons|button |focus|strip)|tile (buttons|strip) "
                           r"hidden|tiles \d+ \w+ focus )")
         lines = [x for x in self.w.out[n0:] if keep.match(x)]
-        log(f"{self.ui} {self.n} tiles: click {k} missed, aimed at {at[0]},{at[1]}; the window said "
+        log(f"{self.n} tiles: click {k} missed, aimed at {at[0]},{at[1]}; the window said "
             f"({len(lines)} lines):")
         for x in lines[-24:]:
             print(f"    {x[:200]}", flush=True)
@@ -290,8 +258,6 @@ class Run:
 
 def selftest():
     """The parsers and the geometry, on lines blik prints (bench-test)."""
-    assert uosc_x((100.0, 0.0, 640.0, 360.0), 0) == 124
-    assert uosc_x((100.0, 0.0, 640.0, 360.0), 2) == 192
     lines = ["blik: tile 1 buttons info at 50,8,28,28; close at 90,8,28,28",
              "blik: tile 1 strip prev at 2,516,24,24; pause at 50,516,24,24; band at 122,516,814,24; sound at "
              "936,516,24,24",
@@ -319,38 +285,26 @@ def main():
         return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--counts", default="4,16")
-    ap.add_argument("--uis", default=",".join(UIS))
     ap.add_argument("--clicks", type=int, default=10)
     ap.add_argument("--secs", type=float, default=20.0)
     ap.add_argument("--mode", default="1920x1080", help="the private sway's output mode")
-    ap.add_argument("--uosc", default=str(UOSC), help="uosc's script folder (uosc 5.13)")
     ap.add_argument("--quick", action="store_true", help="count 4, 3 clicks, 5 s: the shortest form")
     ap.add_argument("--tag", default="")
-    # rule 35: a run has a time budget; a UI and count is not started once it is spent
+    # rule 35: a run has a time budget; a count is not started once it is spent
     ap.add_argument("--budget-min", type=float, default=12.0, help="stop starting runs after this many minutes")
     args = ap.parse_args()
     if args.quick:
         args.counts, args.clicks, args.secs = "4", 3, 5.0
-    uosc = Path(args.uosc)
-    if not (uosc / "main.lua").is_file():
-        raise SystemExit(f"tile-ui: no uosc at {uosc} (--uosc DIR, its main.lua inside)")
     if not BLIK.exists():
         raise SystemExit(f"tile-ui: no blik at {BLIK} (just bench-build, or BLIK=)")
     counts = [int(c) for c in args.counts.split(",")]
-    uis = args.uis.split(",")
     host = socket.gethostname()
     out = OUT / f"{date.today()}-{host}-tile-ui{'-quick' if args.quick else ''}{'-' + args.tag if args.tag else ''}.csv"
     OUT.mkdir(parents=True, exist_ok=True)
     version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True, check=False).stdout.strip()
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    mpvdir = SCRATCH / "mpv"
-    mpvdir.mkdir(exist_ok=True)
-    (mpvdir / "mpv.conf").write_text(f"[t369]\nosc=no\nscripts-append={uosc}\n")
-    cfgs = {}
-    for ui in uis:
-        cfgs[ui] = SCRATCH / f"tiles-{ui}.toml"
-        cfgs[ui].write_text(f'[ui]\nchrome = "minimal"\n\n[video]\ntiles = 99\ntiles_bar = "off"\n'
-                            f'tiles_layout = "grid"\ntile_ui = "{ui}"\n')
+    cfg = SCRATCH / "tiles.toml"
+    cfg.write_text('[ui]\nchrome = "minimal"\n\n[video]\ntiles = 99\ntiles_bar = "off"\ntiles_layout = "grid"\n')
     clip = ts.clip("h264", "1280x720")
     screen = ts.Screen("headless", args.mode)
     from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
@@ -358,30 +312,28 @@ def main():
     ptr = VirtualPointer(screen.rig.driver_env())
     w = results.Writer(out, {"bench": "bench/tile-ui.py (T-369, B-98)", "rig": "headless", "mode": args.mode,
                              "clip": f"1280x720 h264 {ts.FPS} fps {ts.CLIP_S} s, looping", "clicks": args.clicks,
-                             "secs": args.secs, "rule": "the faster click p50, neither UI dropping over "
-                             f"{DROP_RULE} % of a tile's frames"})
+                             "secs": args.secs})
     t_all = time.monotonic()
-    plan = [(ui, n) for n in counts for ui in uis]
     try:
-        for i, (ui, n) in enumerate(plan):
+        for i, n in enumerate(counts):
             spent = time.monotonic() - t_all
             if spent > args.budget_min * 60:
-                log(f"{ui} {n} tiles and the rest not run: the budget of {args.budget_min:.0f} min is spent")
-                w.row(contender=ui, version=version, condition=f"{ui}-{n}", metric="click_ms_p50", unit="ms",
+                log(f"{n} tiles and the rest not run: the budget of {args.budget_min:.0f} min is spent")
+                w.row(contender="blik", version=version, condition=f"blik-{n}", metric="click_ms_p50", unit="ms",
                       run=n, value="", valid="no", note=f"not run: the budget of {args.budget_min:.0f} min was spent")
                 break
-            log(f"run {i + 1} of {len(plan)}: {ui}, {n} tiles ({spent:.0f} s so far)")
-            run = Run(screen, ptr, ui, n, clip, cfgs[ui], mpvdir)
+            log(f"run {i + 1} of {len(counts)}: {n} tiles ({spent:.0f} s so far)")
+            run = Run(screen, ptr, n, clip, cfg)
             try:
                 why = run.start()
                 if why:
-                    log(f"{ui} {n} tiles: {why}")
-                    w.row(contender=ui, version=version, condition=f"{ui}-{n}", metric="click_ms_p50", unit="ms",
+                    log(f"{n} tiles: {why}")
+                    w.row(contender="blik", version=version, condition=f"blik-{n}", metric="click_ms_p50", unit="ms",
                           run=n, value="", valid="no", note=why)
                     continue
-                ms, missed, up = run.clicks(args.clicks)
+                ms, missed = run.clicks(args.clicks)
                 misses = len(missed)
-                rows = {"click_ms_p50": (p50(ms), f"{len(ms)} clicks" + (f"; uosc {up} px up" if up else "")),
+                rows = {"click_ms_p50": (p50(ms), f"{len(ms)} clicks"),
                         "click_ms_max": (max(ms) if ms else None, ""),
                         "click_misses": (misses, f"of {args.clicks}, no change within {CHANGE_S:.0f} s"
                                          + (f"; missed: {' '.join(map(str, missed))}" if missed else ""))}
@@ -389,11 +341,11 @@ def main():
             finally:
                 run.stop()
             for metric, (value, note) in rows.items():
-                w.row(contender=ui, version=version, condition=f"{ui}-{n}", metric=metric,
+                w.row(contender="blik", version=version, condition=f"blik-{n}", metric=metric,
                       unit={"cpu_pct": "pct", "drop_pct_max": "pct", "click_misses": "count"}.get(metric, "ms"),
                       run=n, value="" if value is None else round(value, 2), valid="no" if value is None else "yes",
                       note=note)
-            log(f"{ui} {n} tiles: click p50 {rows['click_ms_p50'][0] or 0:.0f} ms, max "
+            log(f"{n} tiles: click p50 {rows['click_ms_p50'][0] or 0:.0f} ms, max "
                 f"{rows['click_ms_max'][0] or 0:.0f} ms, {misses} missed; cpu {rows['cpu_pct'][0]:.0f} %, worst tile "
                 f"drops {rows['drop_pct_max'][0]:.2f} %, frame p95 {rows['frame_p95_ms'][0] or 0:.1f} ms")
     finally:

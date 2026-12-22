@@ -8,7 +8,7 @@ use eframe::egui;
 
 use blik_core::collage::{self, Dir, Layout};
 use blik_core::compare::Pane;
-use blik_core::config::{TileSound, TileUi};
+use blik_core::config::TileSound;
 use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 
 use crate::{color, video, video_path, App};
@@ -32,7 +32,7 @@ const GAP: f32 = collage::GAP;
 
 /// The focus outline's width (T-342, D-335): drawn outside the focused cell, in the gap between cells
 /// (GAP is twice it) and in a margin of this width the tiles' area keeps at the window's edges, so it
-/// never covers a tile's picture, its progress line (uosc's bar, blik's slideshow line), title or volume.
+/// never covers a tile's picture, its progress line, title or volume.
 const OUTLINE: f32 = 2.0;
 
 /// The tiles' area in the window's content `rect`: inset by the outline's width (T-342, D-335).
@@ -82,9 +82,6 @@ pub(crate) struct TilesCfg {
     /// `--tiles-bar-hidden` (T-403, D-383): the hide mode starts with the bar away, not shown for
     /// `bar_hides` first.
     pub(crate) bar_start_hidden: bool,
-    /// `[video] tile_ui` (T-369, D-394): the tiles' controls, the cores' scripts (uosc) or blik's
-    /// timeline and volume on bare cores.
-    pub(crate) ui: blik_core::config::TileUi,
 }
 
 /// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
@@ -979,8 +976,8 @@ impl Tiles {
         let on = self.reorder.is_none() && self.tiles.len() > 1;
         if on {
             self.set_fill(false, verbose);
-            // T-384: no core sees the pointer in the mode, so each hears it leave now (uosc's and
-            // the OSC's bars hide), a view tile's video too
+            // T-384: no core sees the pointer in the mode, so each hears it leave now, a view
+            // tile's video too (its bar hides)
             for tile in &self.tiles {
                 let view_video = tile.view.as_ref().and_then(|v| v.video.as_ref());
                 for v in tile.video.iter().chain(view_video) {
@@ -1721,11 +1718,7 @@ impl App {
                         .as_deref()
                         .map(|p| video::tile_log(p, tile.n))
                 });
-                // T-369 (D-394): blik's controls on a core with no osc and no scripts
-                let role = match cfg.ui {
-                    TileUi::Uosc => video::Role::Tile,
-                    TileUi::Blik => video::Role::BareTile,
-                };
+                let role = video::Role::Tile;
                 match video::Video::new(setup, ctx, &self.mpv_cfg, role, log.as_deref(), verbose) {
                     Ok(mut v) => {
                         tile.view_applied = None;
@@ -2330,7 +2323,7 @@ impl App {
 
     /// The tiles on screen: each core's texture in its cell (or the focused one over the whole area),
     /// the focus outline; a click focuses a tile, a double click fills the window with it and back,
-    /// and the pointer goes to the tile under it (its OSC, uosc's buttons, the wheel).
+    /// and the pointer goes to the tile under it (the wheel, a view tile's controls).
     pub(crate) fn tiles_content(
         &mut self,
         ui: &mut egui::Ui,
@@ -2586,10 +2579,8 @@ impl App {
         };
         // T-369 (D-394), T-479 (D-403): blik's strip along the hovered tile's bottom, with its row
         let strip = match row_for {
-            Some((i, r, at)) if self.tiles_cfg.ui == TileUi::Blik => {
-                self.tile_strip(ui, ctx, i, r, at).map(|s| (i, s))
-            }
-            _ => None,
+            Some((i, r, at)) => self.tile_strip(ui, ctx, i, r, at).map(|s| (i, s)),
+            None => None,
         };
         // a view tile's picture drew its own strip (T-483): the row stays with it, its presses are its
         let line_rect = strip.as_ref().map(|(_, s)| s.rect).or_else(|| {
@@ -2607,10 +2598,6 @@ impl App {
         let strip_click = strip.and_then(|(i, s)| s.click.map(|b| (i, b)));
         if let Some((i, b)) = row_click.or(strip_click) {
             self.tile_button(i, b, ctx);
-            return;
-        }
-        // T-369 (D-394): a tile's uosc buttons, sent as `blik-tile WORD`, run as the row's do
-        if self.tile_uosc_words(ctx) {
             return;
         }
         let Some(t) = self.video_tiles.as_mut() else {

@@ -420,7 +420,6 @@ written. On a video a freed key goes to mpv.
 | `tiles_bar` | `"bottom"` | where the tiles' bar is: `"bottom"`, `"top"`, `"left"`, `"right"`, `"off"` |
 | `tiles_bar_hide_secs` | `3` | the bar goes this long after the pointer leaves it; 0 keeps it, beside the tiles |
 | `tiles_close_all_confirm` | `true` | closing every tile asks first |
-| `tile_ui` | `"blik"` | a tile's controls: blik's strip, or `"uosc"` |
 | `clip_framedrop` | `"no"` | mpv's framedrop on clip screens; `"vo"` lets it skip late frames |
 | `clip_back_frames_mib` | `512` | video memory for frames already shown on clip screens; 0 is none |
 

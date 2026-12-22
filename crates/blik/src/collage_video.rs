@@ -189,7 +189,7 @@ impl App {
                 setup,
                 ctx,
                 &self.mpv_cfg,
-                video::Role::Tile,
+                video::Role::Cell,
                 log.as_deref(),
                 verbose,
             ) {

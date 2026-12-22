@@ -4517,9 +4517,10 @@ and gets none.
 
 40.10 The tile's own controls (T-369, D-394). The owner, 2026-11-24: "make video with 'empty'
 libmpv UI and do all blik view AND model the same buttons in uosc and compare what is
-better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the owner picks one
-(measures on testpc's rig, then a side by side on DP-1); the other then leaves video tiles.
-- "blik" (built 2026-12-19, journal 0454): a tile's core starts with `osc=no` and
+better/faster". Two UIs stood behind `[video] tile_ui = "uosc" | "blik"` until the owner picked
+blik's (D-396); uosc's left in 0.6.147 (T-477, journal 0491) and the key with it: a config that
+still has `tile_ui` starts, and one line says what a video tile has instead.
+- What a tile has (built 2026-12-19, journal 0454): a tile's core starts with `osc=no` and
   `load-scripts=no` (no uosc, no thumbfast from the folder), a `--mpv-profile`'s scripts are not
   loaded, and `osc` is set off again after its mpv.conf and profile. Limit: a `scripts=` line in
   the folder's mpv.conf still loads. blik draws a 24 pt strip along the tile's bottom while the
@@ -4549,17 +4550,11 @@ better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the
   (pixels, once per change), `blik: tile N slider at x,y,w,h` while raised, `blik: tile N seek
   S`, `blik: tile N volume V`, `blik: tile slider hidden`, `blik: tile strip hidden`; a press's
   line (T-471) names `strip N` or `slider N`.
-- "uosc" (the default until 0.6.144, T-476): the core's scripts as on a single video, and
-  blik's tile buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
-  folder's uosc.conf names `controls`, pause uosc's own `play-pause`, each other button
-  `command:ICON:script-message blik-tile WORD` (to every client of the core: client.h names no
-  client of `mpv_create`'s handle, and a script ignores a message it has no handler for); the
-  core's client message runs the word as the row's button does (previous, back, forward, next,
-  info, sound here, the big place, maximize, close). Under `--verbose`: `blik: tile N word WORD`;
-  a word naming no button is said on stderr.
-Against: two UIs to keep until the pick; the blik side has no thumbnail preview, chapters or
-uosc's menus, so the comparison is not feature for feature; a `controls` line in the organizer's
-own uosc.conf and blik's override one another.
+- A view tile's own video plays as a single video does, with the profile's scripts (uosc), its
+  buttons in the row at the top; T-495 gives it the strip under `single_ui = "blik"`. A collage's
+  cell keeps its core's osc and scripts too.
+- Until 0.6.146 uosc's side was: the core's scripts as on a single video, blik's buttons in uosc's
+  `controls` line through `script-opts`, each `command:ICON:script-message blik-tile WORD`.
 The owner's look (H-183, D-395): uosc's line for now; judged again on B-98's numbers; both
 UIs polished meanwhile (T-472 press feedback, T-473 a thick line, T-474 the doubled controls
 in uosc mode, T-475 /design rounds); if blik's UI wins, its default comes with the first
@@ -4567,7 +4562,7 @@ polish. B-98 (D-396): blik's controls chosen, equal clicks, less CPU; the defaul
 T-471's fix and the first polish (T-476), uosc's tile mode goes after the owner's look
 (T-477). The owner's look at round 2 (H-188 on 0.6.143, 2026-12-22: h184's 13 checks ok,
 amber presses yes, the strip the default yes): "blik" is the default from 0.6.144 (T-476);
-a config with `tile_ui = "uosc"` keeps uosc's mode until T-477. The owner's look at the default
+uosc's mode was kept behind the key until T-477. The owner's look at the default
 and at the speaker's rule (H-189 on 0.6.144, 2026-12-22: h185's 6 checks ok, "speaker mutes"
 and "mute kept" both yes).
 

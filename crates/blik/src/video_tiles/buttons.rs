@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use blik_core::config::{TileSound, TileUi};
+use blik_core::config::TileSound;
 use blik_core::Command;
 use eframe::egui;
 
@@ -16,7 +16,7 @@ use crate::{chrome, picture_strip, style, video, App};
 /// A tile under this height shows no row.
 pub(crate) const MIN_TILE: f32 = 15.0 * style::STEP;
 
-/// The row's distance from the tile's right edge: past uosc's volume column on every video tile (40 px
+/// The row's distance from the tile's right edge: past uosc's volume column on a view tile's video (40 px
 /// wide, 20 px in; SURVEY), since blik cannot tell which cores loaded uosc; else a plate's margin.
 const BESIDE_UOSC: f32 = 16.0 * style::STEP;
 const BESIDE_EDGE: f32 = 2.0 * style::STEP;
@@ -61,26 +61,6 @@ impl TileButton {
             TileButton::Close => "close",
             TileButton::More => "more",
         }
-    }
-
-    /// The button a word names, as `name` writes it (T-369: uosc's controls line on a tile sends
-    /// it); None for a controller's, the more button and any other word.
-    pub(crate) fn from_name(word: &str) -> Option<TileButton> {
-        [
-            TileButton::Grid,
-            TileButton::Prev,
-            TileButton::Back,
-            TileButton::Pause,
-            TileButton::Forward,
-            TileButton::Next,
-            TileButton::Info,
-            TileButton::Sound,
-            TileButton::Big,
-            TileButton::Maximize,
-            TileButton::Close,
-        ]
-        .into_iter()
-        .find(|b| b.name() == word)
     }
 
     /// The icon, the face without the icon font, the words (tooltip and screen reader).
@@ -144,7 +124,7 @@ pub(crate) fn sound_face(click: SoundClick, muted: bool) -> (&'static str, &'sta
 
 /// The buttons a tile's top row shows, left to right (DESIGN 40.4): the grid only on a view tile, back /
 /// forward and the sound only where a video plays, the big place and maximize only beside another
-/// tile. A tile with its own strip (`strip`, T-479: a bare tile under `tile_ui = "blik"`) keeps
+/// tile. A tile with its own strip (`strip`, T-479: a video tile) keeps
 /// previous, back, pause, forward, next and the sound there, not here.
 pub(crate) fn tile_buttons(view: bool, video: bool, tiles: usize, strip: bool) -> Vec<TileButton> {
     let mut out = Vec::new();
@@ -358,10 +338,9 @@ impl App {
             muted,
         );
         let side = style::TILES_BAR_BUTTON;
-        // T-369 (D-394): a bare tile's core has no uosc column to keep clear; a view tile's video
-        // plays in its view's own core, uosc's where the folder has it
-        let uosc = view.is_some() || self.tiles_cfg.ui == TileUi::Uosc;
-        let inset = if video && uosc {
+        // T-369 (D-394): a tile's core has no uosc column to keep clear; a view tile's video plays in
+        // its view's own core, uosc's where the folder has it
+        let inset = if video && view.is_some() {
             BESIDE_UOSC
         } else {
             BESIDE_EDGE
@@ -369,11 +348,10 @@ impl App {
         let mut all: Vec<TileButton> = (0..ctls.len().min(usize::from(u8::MAX)))
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
-        // T-479 (D-403): a bare tile under `tile_ui = "blik"` has its own strip; the strip's buttons it
-        // has no room for wait in this row's more list. A view tile's picture has its own too (T-483,
-        // D-412), whatever `tile_ui` says: uosc draws on videos only
+        // T-479 (D-403): a video tile has its own strip; the strip's buttons it has no room for wait in
+        // this row's more list. A view tile's picture has its own too (T-483, D-412)
         let on_picture = view.is_some_and(|v| v.has_picture_strip());
-        let bare = view.is_none() && self.tiles_cfg.ui == TileUi::Blik && video;
+        let bare = view.is_none() && video;
         let strip = bare || on_picture;
         let strip_gone = if bare {
             strip_buttons(video, r.width()).1
@@ -614,45 +592,6 @@ impl App {
         (Some(rect), picked)
     }
 
-    /// The tiles' `blik-tile` words (T-369, D-394): each a button of a tile's uosc controls line, run
-    /// as the row's button. True when the cores sent any (the frame ends there, as after a row
-    /// click). A word naming no button is said on stderr; a word whose tile closed meanwhile is
-    /// dropped.
-    pub(crate) fn tile_uosc_words(&mut self, ctx: &egui::Context) -> bool {
-        let verbose = self.verbose;
-        let Some(t) = self.video_tiles.as_ref() else {
-            return false;
-        };
-        let heard: Vec<(usize, String)> = t
-            .tiles
-            .iter()
-            .filter_map(|tile| tile.video.as_ref().map(|v| (tile.n, v.take_tile_words())))
-            .flat_map(|(n, words)| words.into_iter().map(move |w| (n, w)))
-            .collect();
-        if heard.is_empty() {
-            return false;
-        }
-        for (n, word) in heard {
-            let Some(b) = TileButton::from_name(&word) else {
-                eprintln!("blik: tile {n}: no tile button is named {word:?} (blik-tile)");
-                continue;
-            };
-            let Some(i) = self
-                .video_tiles
-                .as_ref()
-                .and_then(|t| t.tiles.iter().position(|x| x.n == n))
-            else {
-                continue;
-            };
-            if verbose {
-                println!("blik: tile {n} word {word}");
-            }
-            self.tile_button(i, b, ctx);
-        }
-        ctx.request_repaint();
-        true
-    }
-
     /// A tile button's click (T-366): the tile takes the focus, then the button does what its key does
     /// there. A view tile's previous / next / pause / info / grid are its own view's (D-278).
     pub(crate) fn tile_button(&mut self, i: usize, b: TileButton, ctx: &egui::Context) {
@@ -870,16 +809,6 @@ mod tests {
         assert!(pass(away.clone(), lit).contains(&style::PRESS));
         let off = Look { off: true, ..lit };
         assert!(!pass(away, off).contains(&style::PRESS));
-    }
-
-    #[test]
-    fn a_word_names_the_button_whose_name_it_is() {
-        for b in tile_buttons(true, true, 2, false) {
-            assert_eq!(TileButton::from_name(b.name()), Some(b));
-        }
-        for other in ["ctl", "more", "", "Pause", "fill"] {
-            assert_eq!(TileButton::from_name(other), None, "{other}");
-        }
     }
 
     #[test]

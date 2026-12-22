@@ -1,5 +1,5 @@
-//! A video tile's own strip (T-479, T-473, T-480; D-403, DESIGN 40.10): under `[video] tile_ui =
-//! "blik"` a tile's core runs no osc and no scripts, and blik draws along the tile's bottom one bar
+//! A video tile's own strip (T-479, T-473, T-480; D-403, DESIGN 40.10): a tile's core
+//! runs no osc and no scripts, and blik draws along the tile's bottom one bar
 //! (60 % black, `style::TILE_STRIP` tall): previous, back, pause, forward and next at its left, the
 //! band in the middle, the sound icon at its right. The strip shows with the tile's button row (T-366)
 //! and stays while the pointer is on it or holds it.

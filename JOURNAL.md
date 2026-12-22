@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0491 | 2026-12-22 | One set of controls on a video tile: uosc's tile mode and `tile_ui` are gone | (this) | D-396, DESIGN 40.10 |
 | 0490 | 2026-12-22 | How long a frame at a place in a video takes without thumbfast (S23 again, on long files) | (this) | D-415, B-102 |
 | 0489 | 2026-12-22 | The loupe keeps the full picture, no endless decode; the look suite in two halves | (this) | D-414, D-258 |
 | 0488 | 2026-12-22 | The manual: every part, setting and command, held to the code by three tests; README is short | (this) | D-418 |

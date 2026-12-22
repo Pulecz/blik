@@ -10,11 +10,9 @@ pictures and a book made here, the S22 test clips (sh spikes/libmpv_embed/make-c
 config; keys come from the kit's virtual keyboard after a focus check (the focused window is this
 blik's pid); a shot waits on blik's own `--verbose` frame lines (the key's frame ran to its end, then
 no frame for a while, or a count of frames for a playing video), never on a fixed sleep.
-T-475: the tile-controls shots put the kit's virtual pointer (after the same focus check) on tile 1's
-line, 10 px above its bottom, in a two-tile window: `tile-controls-blik` (blik's own row, timeline,
-volume and time plate, `tile_ui = "blik"`) and `tile-controls-uosc` (blik's row and uosc's controls,
-uosc appended by the window's mpv profile, as bench/tile-ui.py does; skipped without uosc). Each is
-taken once the row line (and blik's timeline line) printed and 30 window frames ran (the fade-ins).
+T-475: the tile-controls shot puts the kit's virtual pointer (after the same focus check) on tile 1's
+strip, 10 px above its bottom, in a two-tile window: `tile-controls` (the row, the strip and its time
+plate), taken once the row's and the strip's lines printed and 30 window frames ran (the fade-ins).
 T-499: the library shots (`grid-tree-*`, `tree-menu`, `recent`) run blik in its own mount namespace
 (bwrap) whose `/` holds only the system's plain folders and a photo library made here on /mnt/nas, so
 the tree shows a real depth and none of this machine's folder names; skipped, and said, without bwrap.
@@ -52,8 +50,6 @@ DATA = ROOT / "crates" / "blik-core" / "testdata"
 CAMERA = ROOT / "bench" / "images" / "public-camera"
 RIFFLE = ROOT / "bench" / "images" / "public-riffle"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
-UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
-                           / "uosc"))  # the suites' uosc (video-test.py's UOSC)
 QUIET_S = 0.6  # no frame for this long = the window drew what it had (thumbs, plates, the picture)
 WAIT = 15.0
 
@@ -137,7 +133,7 @@ def hover(b, drv, ptr, need):
     """T-475: the pointer on tile 1's line, 10 px above its bottom (two moves 3 px apart, each after a focus
     check and followed by a window frame), then each control in `need` shown, (its line pattern, its hide
     line): its latest line of the two is its own (a row already shown when the window opened under a resting
-    pointer prints no new line), and 30 window frames (the strip's and uosc's fade-ins); None when done, else
+    pointer prints no new line), and 30 window frames (the strip's fade-in); None when done, else
     why not."""
     rects = tile_rects(b)
     win = window_rect(drv, b.pid)
@@ -202,11 +198,8 @@ def make_media(d):
     have = [c for c in ("h264-1080p60.mkv", "hevc-1080p60.mkv", "av1-1080p60.mkv") if (CLIPS / c).exists()]
     screens.write_text("".join(f"{CLIPS / c}\t{c.split('-')[0]}\n" for c in have))
     library = make_library(d / "library", photos)
-    mpv = d / "mpv"  # T-475: the window's profile appends uosc; a `tile_ui = "blik"` tile loads none of it
-    mpv.mkdir()
-    (mpv / "mpv.conf").write_text(f"[shots-uosc]\nosc=no\nscripts-append={UOSC}\n")
     return {"photos": photos, "strip": strip, "alert": alert, "book": books / "book.cbz",
-            "cull": cull, "library": library, "screens": screens, "clips": [CLIPS / c for c in have], "mpv": mpv}
+            "cull": cull, "library": library, "screens": screens, "clips": [CLIPS / c for c in have]}
 
 
 LIBRARY = {  # T-499: folder -> how many pictures; the first is the one the shots open
@@ -340,16 +333,11 @@ def shots(m):
             ("video-info", MIN, [str(m["clips"][0])], ["i"], 30),
             ("tiles", MIN, ["--tiles", *map(str, m["clips"])], [], ("drawn", len(m["clips"]))),
         ]
-        # T-475: both UIs' tile controls under the pointer, the same window and profile but tile_ui
+        # T-475: a tile's controls under the pointer
         row = (r"blik: tile \d+ buttons ", "blik: tile buttons hidden")
         line = (r"blik: tile \d+ strip ", "blik: tile strip hidden")
-        two = ["--tiles", f"--mpv-config={m['mpv']}", "--mpv-profile=shots-uosc", *map(str, m["clips"][:2])]
-        ui = MIN + '[video]\ntiles_bar = "off"\ntile_ui = '
-        out.append(("tile-controls-blik", ui + '"blik"\n', two, [], ("hover", len(m["clips"][:2]), [row, line])))
-        if (UOSC / "main.lua").is_file():
-            out.append(("tile-controls-uosc", ui + '"uosc"\n', two, [], ("hover", len(m["clips"][:2]), [row])))
-        else:
-            print(f"note: no uosc at {UOSC}: tile-controls-uosc not shot")
+        out.append(("tile-controls", MIN + '[video]\ntiles_bar = "off"\n', ["--tiles", *map(str, m["clips"][:2])], [],
+                    ("hover", len(m["clips"][:2]), [row, line])))
         if len(m["clips"]) >= 2:
             out.append(("clip-screens", MIN, ["--clip-screens", str(m["screens"])], [],
                         ("drawn", len(m["clips"]))))
