@@ -702,6 +702,9 @@ struct App {
     /// `[video] single_ui` (T-495, D-415): whose controls a single video has, and blik's strip.
     #[cfg(feature = "video")]
     single_ui: blik_core::config::SingleUi,
+    /// The config names it: nothing to say about scripts that do not run (T-504).
+    #[cfg(feature = "video")]
+    single_ui_named: bool,
     #[cfg(feature = "video")]
     vid_strip: single_strip::VideoStrip,
     /// Started with `--input-ipc-server` (D-244): a controller drives blik, so the last item's video
@@ -860,6 +863,8 @@ struct App {
     shown_queue: Vec<Shown>,
     /// A picture's strip (T-483): `[view] picture_strip`, `strip_neighbour_preview`, its state.
     picture_strip_on: bool,
+    /// `[view] strip_height` (T-505): the window's strip, on pictures and videos.
+    strip_height: f32,
     strip_neighbour_preview: bool,
     pic_strip: picture_strip::PictureStrip,
     /// The end of the list (T-458): its card, `[view] list_end`, the list that is `cur_dir`'s own (by its
@@ -1386,6 +1391,8 @@ impl App {
         #[cfg(feature = "video")]
         let single_ui = loaded.video_single_ui;
         #[cfg(feature = "video")]
+        let single_ui_named = loaded.video_single_ui_named;
+        #[cfg(feature = "video")]
         let video_hint_once = loaded.video_hint_once;
         #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
@@ -1691,6 +1698,8 @@ impl App {
             #[cfg(feature = "video")]
             single_ui,
             #[cfg(feature = "video")]
+            single_ui_named,
+            #[cfg(feature = "video")]
             vid_strip: single_strip::VideoStrip::default(),
             controlled: false,
             #[cfg(feature = "video")]
@@ -1777,6 +1786,7 @@ impl App {
             shown_ask: None,
             shown_queue: Vec::new(),
             picture_strip_on: loaded.view_picture_strip,
+            strip_height: loaded.view_strip_height as f32,
             strip_neighbour_preview: loaded.view_strip_neighbour_preview,
             pic_strip: picture_strip::PictureStrip::default(),
             list_end: None,
@@ -3739,6 +3749,17 @@ impl App {
             }
             self.video_end(ctx);
             return;
+        }
+        // T-504 (D-419): scripts that ran before 0.6.148 do not under the strip; said at a start's first video,
+        // in the hint's place, until the config names the setting. A controller picked its scripts itself.
+        let idle = v.take_idle_scripts();
+        if idle > 0 && !self.single_ui_named && !self.controlled {
+            self.video_hint_shown = true;
+            let (s, does) = if idle == 1 { ("", "does") } else { ("s", "do") };
+            self.alert(format!(
+                "{idle} mpv script{s} {does} not run under blik's strip - [video] single_ui = \"uosc\" in the config \
+                 runs them, \"blik\" there ends this line"
+            ));
         }
         if self.video_hint_once && !self.video_hint_shown {
             self.video_hint_shown = true;

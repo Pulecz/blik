@@ -18,14 +18,12 @@ use blik_core::{units, Command};
 use crate::glyph::{glyph_button, glyph_face, Look};
 use crate::strip_lists::{List, Menu};
 use crate::strip_parts::{
-    column, draw_band, draw_fitted, draw_place_plate, draw_slider, px, time_at, track, volume_at,
-    volume_stepped, wake_zone, wheel_steps, Wake, THUMB,
+    column, draw_band, draw_fitted, draw_place_plate, draw_slider, least, px, time_at, track,
+    volume_at, volume_stepped, wake_zone, wheel_steps, Wake, THUMB,
 };
 use crate::video_tiles::buttons::{sound_face, SoundClick};
 use crate::{chrome, style, App, Host};
 
-/// An area lower than this has no strip.
-const LEAST: f32 = 15.0 * style::STEP;
 /// A seek that starts within this of a key is the key's.
 const KEYS_SEEK: Duration = Duration::from_secs(1);
 
@@ -325,16 +323,11 @@ impl App {
         self.vid_strip.has = self.single_ui == blik_core::config::SingleUi::Blik
             && self.video.is_some()
             && self.video_tex.is_some()
-            && rect.height() >= LEAST;
+            && rect.height() >= least(self.strip_side());
         let icons = self.load_icons(ctx);
         // laid out once the icon font is live, never with word faces first (T-478)
         let ready = self.vid_strip.has && (icons || !cfg!(feature = "chrome-icons"));
-        let side = if window {
-            style::VIEW_STRIP
-        } else {
-            style::TILE_STRIP
-        };
-        let at = layout(rect, side, !window);
+        let at = layout(rect, self.strip_side(), !window);
         let seeks = self
             .video
             .as_ref()
@@ -384,11 +377,8 @@ impl App {
     ) {
         let icons = self.load_icons(ctx);
         let verbose = self.verbose;
-        let icon = if at.strip.height() > style::TILE_STRIP {
-            style::VIEW_STRIP_ICON
-        } else {
-            style::STRIP_ICON
-        };
+        let side = at.strip.height();
+        let icon = style::strip_icon(side);
         let full = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
         let salt = self.ui_id("video_strip");
         let shown = self.video_shown();
@@ -440,8 +430,13 @@ impl App {
                 Part::Full => ("corners-out", "full", "fullscreen"),
             };
             let mut face = chrome::face(name, short, icons, icon);
-            if part == Part::Speed && short.len() > 3 {
-                face = face.size(style::SMALL);
+            if part == Part::Speed {
+                let size = if short.len() > 3 {
+                    style::SMALL
+                } else {
+                    style::BODY
+                };
+                face = face.size(size * style::strip_text(side) / style::BODY);
             }
             let id = salt.with(part.name());
             // no tooltip over an open list
@@ -720,14 +715,17 @@ mod tests {
             names(&layout(area(380.0, 300.0), side, false)),
             ["prev", "pause", "next", "more", "sound", "full"]
         );
-        for w in [60.0, 170.0, 230.0, 300.0, 400.0, 480.0, 3440.0] {
-            let at = layout(area(w, 300.0), side, false);
-            assert!(names(&at).contains(&"pause"), "{w}");
-            assert!(
-                at.band.width() >= 5.0 * side || names(&at) == ["pause"],
-                "{w}"
-            );
-            assert_eq!(at.gone.len() + at.buttons.len(), 12, "{w}");
+        // and at the heights `[view] strip_height` allows
+        for side in [style::TILE_STRIP, side, 2.0 * side] {
+            for w in [60.0, 170.0, 230.0, 300.0, 400.0, 480.0, 3440.0] {
+                let at = layout(area(w, 300.0), side, false);
+                assert!(names(&at).contains(&"pause"), "{w}");
+                assert!(
+                    at.band.width() >= 5.0 * side || names(&at) == ["pause"],
+                    "{w} {side}"
+                );
+                assert_eq!(at.gone.len() + at.buttons.len(), 12, "{w} {side}");
+            }
         }
         // a view tile: fullscreen is the row's, and too low an area raises no slider
         let tile = layout(area(640.0, 60.0), style::TILE_STRIP, true);

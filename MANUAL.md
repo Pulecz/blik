@@ -236,13 +236,15 @@ blik keeps `<` and `>` (the previous and next file), Delete, the digits, ctrl+m 
 and `:`. At its end comes the next file; after the last one blik quits, as mpv does (`[video]
 at_end = "stay"` keeps the last frame).
 
-mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
-`scripts/`). With uosc there, a video has uosc's controls.
+A video has the strip a picture has. It shows while the pointer moves near the window's bottom: previous,
+back, pause, forward, next, the time (press or drag to seek; the plate over it shows the frame there and
+names the chapter, the marks are where chapters start), the sound with its slider, fullscreen.
+`[view] strip_height` makes it higher.
 
-`[video] single_ui = "blik"` gives a video the strip a picture has. It shows while the pointer moves
-near the window's bottom: previous, back, pause, forward, next, the time (press or drag to seek; the
-plate over it shows the frame there and names the chapter, the marks are where chapters start), the
-sound with its slider, fullscreen. mpv's scripts do not run then; `mpv.conf` and `input.conf` do.
+mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
+`scripts/`). Its scripts do not run under the strip. `[video] single_ui = "uosc"` runs them and gives a
+video mpv's own controls, or uosc's when uosc is there; until the config names `single_ui`, a blik that
+finds scripts says so at the first video.
 
 `1x` is the speed: the wheel over it changes it by a tenth, a click goes back to 1x. Four buttons open a
 list: the audio tracks, the subtitles, the files, and more. More has the chapters, video tracks,
@@ -375,6 +377,7 @@ written. On a video a freed key goes to mpv.
 | `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
 | `colour_management` | `true` | a picture's colour profile is converted for the screen |
 | `picture_strip` | `true` | the strip at a picture's bottom (chapter 3) |
+| `strip_height` | `32` | the strip's height in the window, 24 to 64; its buttons, icons, words and lists grow with it (a tile's stays 24) |
 | `strip_neighbour_preview` | `false` | a plate over the strip's `<` and `>` with the picture each goes to |
 | `list_end` | `"folder"` | next on the last picture, pressed twice: the next `"folder"`, the `"first"` picture, or `"stop"` |
 | `loupe` | `"both"` | what shift+z steps through: `"both"`, `"panel"`, `"lens"` |
@@ -422,7 +425,7 @@ written. On a video a freed key goes to mpv.
 | key | default | what it does |
 |---|---|---|
 | `at_end` | `"next"` | a video's end: the next file, or `"stay"` on the last frame |
-| `single_ui` | `"uosc"` | a single video's controls: mpv's or uosc's, or `"blik"`, the strip (chapter 11) |
+| `single_ui` | `"blik"` | a single video's controls: the strip, or `"uosc"`, mpv's own and every mpv script (chapter 11) |
 | `hint` | `"once"` | mpv's keys on one line at the first video of a list; `"help"` shows them under `?` only |
 | `tiles` | `6` | how many tiles open at most, 1 to 99; more files are dealt over them |
 | `tiles_layout` | `"grid"` | or `"centre"`, `"best"` |

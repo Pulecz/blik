@@ -398,9 +398,16 @@ pub const TILES_BAR_BUTTON: f32 = 7.0 * STEP;
 /// A video tile's strip (T-479, R2-1): its height, each of its buttons' side and the band's height;
 /// 28 later is this one line (D-403).
 pub const TILE_STRIP: f32 = 6.0 * STEP;
-/// A picture's strip in the single view (T-483, ONE-1): its height and its buttons' side, and its icons.
+/// The single view's strip as shipped (`[view] strip_height`, T-505): its height and its buttons' side.
 pub const VIEW_STRIP: f32 = 8.0 * STEP;
-pub const VIEW_STRIP_ICON: f32 = 18.0;
+/// The icons of a strip `side` high: a tile's 14, 9/16 of a higher one (18 at 32, 36 at 64).
+pub fn strip_icon(side: f32) -> f32 {
+    (side * 9.0 / 16.0).round().max(STRIP_ICON)
+}
+/// Its words: `BODY` up to the shipped height, then a point for every step (21 at 64).
+pub fn strip_text(side: f32) -> f32 {
+    BODY + ((side - VIEW_STRIP) / STEP).max(0.0)
+}
 /// The band's head, the line at the played point (T-473).
 pub const BAND_HEAD_W: f32 = 2.0;
 /// A chapter's mark on the band is this wide.
@@ -410,8 +417,7 @@ pub const BAND_MARK_W: f32 = 2.0;
 pub const STRIP_ICON: f32 = 14.0;
 #[cfg(feature = "video")]
 pub const SLIDER_TEXT: f32 = SMALL;
-/// The band's times: 13 pt, 12 on a tile under `TILE_NARROW` (the canvas's 480).
-pub const BAND_TIME: f32 = BODY;
+/// The band's times on a tile under `TILE_NARROW` (the canvas's 480); else `strip_text`, 13 on a tile.
 pub const BAND_TIME_NARROW: f32 = 12.0;
 /// Under this width a tile's strip sends back and forward to the more menu (R2-3).
 pub const TILE_NARROW: f32 = 120.0 * STEP;

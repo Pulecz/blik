@@ -273,6 +273,10 @@ def config(name, extra="", renderer="glow"):
     return c
 
 
+# T-504 (D-419): mpv's own controls and scripts, for the parts that test them
+UOSC_UI = '\n[video]\nsingle_ui = "uosc"\n'
+
+
 def make_mix():
     """a-photo.jpg, b-clip.mkv (1080p60 H.264), c-photo.jpg: copies, so a move never touches the sources."""
     mix = SCRATCH / "mix"
@@ -649,7 +653,7 @@ def profile_part(rig, kb):
     (mpv / "input.conf").write_text("k cycle pause\n")
     sock = SCRATCH / "prof.sock"
     sock.unlink(missing_ok=True)
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("prof")), f"--input-ipc-server={sock}",
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("prof", UOSC_UI)), f"--input-ipc-server={sock}",
               f"--mpv-config={mpv}", "--mpv-profile=blik-test", str(mix / "b-clip.mkv")],
              rig.env_for("blik-video-prof", fresh=True))
     ipc = None
@@ -1607,7 +1611,7 @@ def stray_checks(rig):
         (mpv / "mpv.conf").write_text(f"[blik-stray]\nosc=no\nscripts-append={lua}\n")
         sock = SCRATCH / "stray.sock"
         sock.unlink(missing_ok=True)
-        b = Proc([str(BLIK), "--verbose", "--config", str(config("stray", "\n[video]\nat_end = \"stay\"\n")),
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("stray", UOSC_UI + "at_end = \"stay\"\n")),
                   f"--input-ipc-server={sock}", f"--mpv-config={mpv}", "--mpv-profile=blik-stray",
                   str(mix / "b-clip.mkv")], rig.env_for("blik-video-stray", fresh=True))
         ipc = None
@@ -1660,7 +1664,7 @@ def uosc_part(rig):
     (mpv / "mpv.conf").write_text(f"[blik-uosc]\nosc=no\nscripts-append={UOSC}\n")
     sock = SCRATCH / "uosc.sock"
     sock.unlink(missing_ok=True)
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("uosc", "\n[video]\nat_end = \"stay\"\n")),
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("uosc", UOSC_UI + "at_end = \"stay\"\n")),
               f"--input-ipc-server={sock}", f"--mpv-config={mpv}", "--mpv-profile=blik-uosc", str(mix / "b-clip.mkv")],
              rig.env_for("blik-video-uosc", fresh=True))
     ipc = None
@@ -1702,7 +1706,7 @@ def uosc_part(rig):
     # move in the core's playlist (`core moved`); fresh starts, so the race is taken both ways
     took = []
     for k in range(4):
-        b = Proc([str(BLIK), "--verbose", "--config", str(config("uosc", "\n[video]\nat_end = \"stay\"\n")),
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("uosc", UOSC_UI + "at_end = \"stay\"\n")),
                   f"--input-ipc-server={sock}", f"--mpv-config={mpv}", "--mpv-profile=blik-uosc",
                   str(mix / "b-clip.mkv")], rig.env_for("blik-video-uosc", fresh=True))
         ipc = None
@@ -1821,7 +1825,7 @@ def progressbar_part(rig):
                         "-frames:v", "1", str(g)], check=True, stdin=subprocess.DEVNULL)
     clip = folder / "v.mkv"
     sound_clip(clip, "1280x720", secs=20)
-    cfg = str(config("progressbar", '\n[video]\nat_end = "stay"\n' + GREY_BG))
+    cfg = str(config("progressbar", UOSC_UI + 'at_end = "stay"\n' + GREY_BG))
     has_uosc = UOSC.is_dir()
     mpv = folder / "mpv-uosc"
     mpv.mkdir()
@@ -3116,7 +3120,7 @@ def thumbnames_part(rig):
 
     def run(profile):
         out.unlink(missing_ok=True)
-        env, cfg, win = rig.env_for("blik-video-thumbnames", fresh=True), str(config("thumbnames")), folder / "w.sock"
+        env, cfg, win = rig.env_for("blik-video-thumbnames", fresh=True), str(config("thumbnames", UOSC_UI)), folder / "w.sock"
         b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}",
                   f"--mpv-config={mpv}", f"--mpv-profile={profile}"], env)
         helpers = []
@@ -5247,7 +5251,7 @@ def codecswitch_part(rig, kb, ptr):
         osc = False
     (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={hwdec}\n"
                                      + (f"osc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n" if osc else ""))
-    cfg = str(config("codecswitch"))
+    cfg = str(config("codecswitch", UOSC_UI))
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
              f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
     lines = int(os.environ.get("CODECSWITCH_LIST", "50000"))
@@ -5668,7 +5672,7 @@ def mute_part(rig, kb, ptr):
     else:
         print(f"NOTE  mute with uosc + thumbfast skipped, its checks not run: no {UOSC} or {THUMBFAST} (T-244)",
               flush=True)
-    cfg = str(config("mute", '\n[video]\nat_end = "stay"\ntile_sound = "focused"\n'))
+    cfg = str(config("mute", UOSC_UI + 'at_end = "stay"\ntile_sound = "focused"\n'))
     for shape in ("one", "tiles"):
         for prof in profiles:
             sock = folder / f"{shape}-{prof}.sock"
@@ -7958,9 +7962,10 @@ def t369_part(rig, kb, ptr):
 
 
 def single_part(rig, kb, ptr):
-    """T-495 (D-415, DESIGN 44.4): a single video's own strip. Under `[video] single_ui = "uosc"` (the default) the
-    pointer at the bottom draws no strip of blik's and the folder's mpv.conf keeps its osc. Under "blik" the core is
-    bare (osc off though mpv.conf says yes, the profile's script not loaded) and the strip comes as the pointer nears
+    """T-495 (D-415, DESIGN 44.4): a single video's own strip. Under `[video] single_ui = "uosc"` the pointer at
+    the bottom draws no strip of blik's and the folder's mpv.conf keeps its osc. A config that does not name the
+    setting gets "blik" (D-419), and a start with scripts in the folder or profile says once that they do not run
+    (T-504), not when the config names it. Under "blik" the core is bare (osc off though mpv.conf says yes, the profile's script not loaded) and the strip comes as the pointer nears
     the bottom: its parts in order, 32 px high, the band between next and the sound; the marks are the clip's two later
     chapters; the plate names the chapter under the pointer; a press at 3/4 of the band seeks there and none of it
     reaches mpv (`MBTN_LEFT` bound to a title), while a press on the picture does; the sound's slider sets 30, a wheel
@@ -8175,13 +8180,29 @@ def single_part(rig, kb, ptr):
         check("single: the audio devices, mpv's own choice on; Esc closes the list and nothing else",
               devices and bool(now) and now[4] >= 1 and wait_for(lambda: listed(w) is None, 2) and own.get("path"), now)
 
-    # --- the default: mpv's own controls ---
-    w, own = start("uosc", "", str(clips[0]))
+    # --- the config names nothing: the strip, and a word about the scripts; named: no word ---
+    said = "blik: alert 1 mpv script does not run under blik's strip"
+    for name, ui in (("unnamed", ""), ("named", 'single_ui = "blik"\n')):
+        cfg = str(config(f"single-{name}", f'\n[video]\nat_end = "stay"\n{ui}'))
+        w = Proc([str(BLIK), "--verbose", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=single", str(clips[0])],
+                 rig.env_for(f"blik-video-single-{name}", fresh=True))
+        try:
+            # the hint's place: the first video's line is the alert's, or mpv's keys
+            up = wait_for(lambda w=w: [x for x in w.out if x.startswith(said) or x == "blik: video hint"], 20)
+            check(f"single: single_ui {name}: the core leaves the profile's script out, and the first video "
+                  f"{'says so' if name == 'unnamed' else 'says nothing of it'} (T-504)",
+                  "blik: video strip leaves 1 mpv scripts out" in w.out
+                  and bool(up) and up[0].startswith(said) == (name == "unnamed"), up or w.out[-3:])
+        finally:
+            w.stop()
+
+    # --- mpv's own controls ---
+    w, own = start("uosc", 'single_ui = "uosc"\n', str(clips[0]))
     try:
         playing(own)
         _, _, ww, wh = window_rect(drv, w.proc.pid)
         move(w, ww * 0.5, wh - 60)
-        check("single: by default the core keeps mpv.conf's osc and the profile's script, and blik draws no strip on a video",
+        check("single: under single_ui = \"uosc\" the core keeps mpv.conf's osc and the profile's script, and blik draws no strip on a video",
               own.get("osc") is True
               and own.cmd("script-message-to", "single", "send").get("error") == "success"
               and not any("video strip" in x for x in w.out), (own.get("osc"), w.out[-3:]))

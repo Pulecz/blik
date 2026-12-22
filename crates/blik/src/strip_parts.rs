@@ -85,6 +85,11 @@ pub(crate) fn draw_fitted(
     r
 }
 
+/// The lowest area with a strip `side` high: 60 pt for the shipped heights, half as much again as a higher one.
+pub(crate) fn least(side: f32) -> f32 {
+    (15.0 * style::STEP).max(1.5 * side)
+}
+
 /// Where a pointer's move wakes the strip of the view in `rect`: near the bottom of a window (`window`), all
 /// over a tile.
 pub(crate) fn wake_zone(rect: egui::Rect, window: bool) -> egui::Rect {
@@ -275,7 +280,7 @@ mod video {
         let size = if narrow {
             style::BAND_TIME_NARROW
         } else {
-            style::BAND_TIME
+            style::strip_text(band.height())
         };
         let (gone, left) = band_times(p, d);
         let font = style::prop(size);

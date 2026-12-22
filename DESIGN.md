@@ -4901,7 +4901,8 @@ thumbnails. The preview comes when it is there; the list never waits for it.
 line, the larger value a plus and full ink; the line names x, b, z and ?. The collage stays, its font follows.
 
 45.8 The strip's height (D-429, T-505). `[view] strip_height` = 32 (24 to 64), for the window's strip on pictures
-and videos. Its buttons are as wide as it is high, an icon takes 9/16 of it, a list's line 7/8. A tile stays 24.
+and videos. Its buttons are as wide as it is high, an icon takes 9/16 of it, a list's line 7/8
+(never under 28), its words a point more for every 4 over 32 (21 at 64). A tile stays 24. Built, journal 0501.
 
 ## 46. The grid and the tree (H-192; D-420 .. D-424) - DESIGNED 2026-12-22
 Drawn on the private canvas, page "Round 4: grid and tree". All of it goes into 0.6.149.

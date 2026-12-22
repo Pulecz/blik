@@ -579,7 +579,8 @@ impl MpvConfig {
 pub enum Role {
     /// The viewer's one core: blik's end rule decides what follows a file (keep-open always, D-184).
     Viewer,
-    /// The viewer's under `[video] single_ui = "blik"` (T-495, D-415): no osc and no scripts, as a tile's.
+    /// The viewer's under `[video] single_ui = "blik"`, the default (T-495, D-419): no osc and no scripts, as a
+    /// tile's.
     Strip,
     /// A video tile, an mpv of its own: mpv's playlist plays the tile's list through and holds the
     /// last file's last frame. Its sound (`[video] tile_sound`) is set after the start, so a config
@@ -1274,6 +1275,8 @@ unsafe impl Sync for Handle {}
 /// The mpv core and its OpenGL renderer.
 pub struct Video {
     h: Arc<Handle>,
+    /// The mpv scripts this core left out under blik's strip (T-504), until they are said.
+    idle_scripts: usize,
     rc: *mut ffi::mpv_render_context,
     gl: Arc<glow::Context>,
     wake: &'static Wake,
@@ -1658,6 +1661,17 @@ impl Video {
                 return Err(e);
             }
         }
+        // T-504: what the folder and the profile would have loaded
+        let idle_scripts = if role == Role::Strip {
+            let named = get(handle.0, "scripts").unwrap_or_default();
+            let n = new_scripts("", &named).len() + folder_scripts(dir.as_deref());
+            if verbose && n > 0 {
+                println!("blik: video strip leaves {n} mpv scripts out");
+            }
+            n
+        } else {
+            0
+        };
         // T-369 (D-394): no osc on a tile whatever its mpv.conf or profile set (mpv loads and
         // unloads its own osc as the option changes)
         if bare {
@@ -2044,6 +2058,7 @@ impl Video {
         }
         Ok(Video {
             h: handle,
+            idle_scripts,
             rc,
             gl: Arc::clone(&setup.gl),
             wake,
@@ -2211,6 +2226,11 @@ impl Video {
             return None;
         }
         o.value(name).flatten()
+    }
+
+    /// The mpv scripts blik's strip left out (T-504), once.
+    pub fn take_idle_scripts(&mut self) -> usize {
+        std::mem::take(&mut self.idle_scripts)
     }
 
     /// How many seeks libmpv has started since this core came up (T-188).
@@ -3603,6 +3623,23 @@ impl Partial {
             unsafe { ffi::mpv_terminate_destroy(h.0) };
         });
     }
+}
+
+/// How many scripts mpv would load from the folder's `scripts/`: a .lua, .js or .so file, a folder with a
+/// `main` one (T-504).
+fn folder_scripts(dir: Option<&Path>) -> usize {
+    let kind = |p: &Path| {
+        let e = p.extension().and_then(|e| e.to_str());
+        matches!(e, Some("lua" | "js" | "so")) && p.is_file()
+    };
+    let Some(Ok(list)) = dir.map(|d| std::fs::read_dir(d.join("scripts"))) else {
+        return 0;
+    };
+    let mains = ["main.lua", "main.js", "main.so"];
+    list.flatten()
+        .map(|e| e.path())
+        .filter(|p| kind(p) || mains.iter().any(|m| kind(&p.join(m))))
+        .count()
 }
 
 /// The entries of mpv's `scripts` path list (`:` between entries) that `after` adds to `before`.
@@ -5581,6 +5618,27 @@ mod tests {
         );
         assert_eq!(new_scripts("/a/x.lua", "/a/x.lua:/b/uosc"), vec!["/b/uosc"]);
         assert!(new_scripts("/a/x.lua", "/a/x.lua").is_empty());
+    }
+
+    #[test]
+    fn the_folders_scripts_are_counted_as_mpv_loads_them() {
+        assert_eq!(folder_scripts(None), 0);
+        let dir = std::env::temp_dir().join(format!("blik-scripts-{}", std::process::id()));
+        assert_eq!(folder_scripts(Some(&dir)), 0, "no folder");
+        let s = dir.join("scripts");
+        std::fs::create_dir_all(s.join("uosc")).unwrap();
+        std::fs::create_dir_all(s.join("notes")).unwrap();
+        for f in [
+            "a.lua",
+            "b.js",
+            "readme.txt",
+            "uosc/main.lua",
+            "notes/x.lua",
+        ] {
+            std::fs::write(s.join(f), "").unwrap();
+        }
+        assert_eq!(folder_scripts(Some(&dir)), 3, "a.lua, b.js, uosc");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -16,8 +16,9 @@ use crate::single_strip::{chapters, Layout, Part};
 use crate::strip_parts::px;
 use crate::{style, App};
 
-/// A line's height, and a list's width where the video is wide enough for it.
+/// The lowest line, a list's over a strip up to 32 high; over a higher one 7/8 of it (T-505).
 const ROW: f32 = 7.0 * style::STEP;
+/// A list's width where the video is wide enough for it, at the shipped size of its words.
 const WIDTH: f32 = 80.0 * style::STEP;
 /// The space around a list: to the strip, to the video's edges.
 const GAP: f32 = 2.0 * style::STEP;
@@ -486,11 +487,14 @@ impl App {
             m.fresh = false;
         }
         // --- its place: over the button, right edges together, inside the video ---
-        let width = WIDTH.min(area.width() - 2.0 * GAP);
-        let head = ROW;
-        let most = (at.strip.min.y - area.min.y - 2.0 * GAP - head - 2.0 * GAP).max(ROW);
-        let fits = ((most / ROW).floor() as usize).max(1);
-        let list_h = count.clamp(1, fits) as f32 * ROW;
+        let side = at.strip.height();
+        let row_h = (side * 7.0 / 8.0).max(ROW);
+        let text = style::strip_text(side);
+        let width = (WIDTH * text / style::BODY).min(area.width() - 2.0 * GAP);
+        let head = row_h;
+        let most = (at.strip.min.y - area.min.y - 2.0 * GAP - head - 2.0 * GAP).max(row_h);
+        let fits = ((most / row_h).floor() as usize).max(1);
+        let list_h = count.clamp(1, fits) as f32 * row_h;
         let right = anchor
             .max
             .x
@@ -536,6 +540,7 @@ impl App {
                         };
                         let field = egui::TextEdit::singleline(&mut m.query)
                             .hint_text(hint)
+                            .font(style::prop(text))
                             .margin(egui::vec2(3.0 * style::STEP, 1.5 * style::STEP))
                             .desired_width(f32::INFINITY);
                         let r = ui.add_sized([width, head], field);
@@ -549,7 +554,7 @@ impl App {
                             r.left_center() + egui::vec2(3.0 * style::STEP, 0.0),
                             egui::Align2::LEFT_CENTER,
                             m.list.name(),
-                            style::prop(style::BODY),
+                            style::prop(text),
                             ui.visuals().weak_text_color(),
                         );
                     }
@@ -560,13 +565,15 @@ impl App {
                         .auto_shrink([false, false]);
                     if std::mem::take(&mut m.reveal) && count > fits {
                         // the selected line in the middle of what shows
-                        let to = m.sel as f32 * ROW - (list_h - ROW) / 2.0;
+                        let to = m.sel as f32 * row_h - (list_h - row_h) / 2.0;
                         scroll = scroll.vertical_scroll_offset(to.max(0.0));
                     }
-                    scroll.show_rows(ui, ROW, count.max(1), |ui, range| {
+                    scroll.show_rows(ui, row_h, count.max(1), |ui, range| {
                         for k in range {
-                            let (r, resp) = ui
-                                .allocate_exact_size(egui::vec2(width, ROW), egui::Sense::click());
+                            let (r, resp) = ui.allocate_exact_size(
+                                egui::vec2(width, row_h),
+                                egui::Sense::click(),
+                            );
                             let Some(line) = row(k) else {
                                 // mpv has not answered yet, or the filter left none
                                 line_text(
@@ -578,6 +585,7 @@ impl App {
                                         "no name holds that"
                                     },
                                     "",
+                                    text,
                                     ui.visuals().weak_text_color(),
                                 );
                                 continue;
@@ -586,7 +594,7 @@ impl App {
                             if resp.clicked() {
                                 picked = Some(k);
                             }
-                            draw_row(ui, r, &resp, &line, k == m.sel);
+                            draw_row(ui, r, &resp, &line, text, k == m.sel);
                         }
                     });
                 });
@@ -698,8 +706,8 @@ impl App {
     }
 }
 
-/// Words at the left of `r`, cut with an ellipsis before `note` at its right.
-fn line_text(ui: &egui::Ui, r: egui::Rect, text: &str, note: &str, ink: egui::Color32) {
+/// Words at the left of `r`, `size` high, cut with an ellipsis before `note` at its right.
+fn line_text(ui: &egui::Ui, r: egui::Rect, text: &str, note: &str, size: f32, ink: egui::Color32) {
     let painter = ui.painter_at(r);
     let pad = 3.0 * style::STEP;
     let end = if note.is_empty() {
@@ -710,15 +718,14 @@ fn line_text(ui: &egui::Ui, r: egui::Rect, text: &str, note: &str, ink: egui::Co
                 egui::pos2(r.max.x - pad, r.center().y),
                 egui::Align2::RIGHT_CENTER,
                 note,
-                style::prop(style::SMALL),
+                style::prop(size * style::SMALL / style::BODY),
                 ink.gamma_multiply(0.75),
             )
             .min
             .x
             - pad
     };
-    let mut job =
-        egui::text::LayoutJob::simple_singleline(text.into(), style::prop(style::BODY), ink);
+    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), style::prop(size), ink);
     job.wrap = egui::text::TextWrapping::truncate_at_width((end - r.min.x - pad).max(0.0));
     let galley = painter.layout_job(job);
     let at = egui::pos2(r.min.x + pad, r.center().y - galley.size().y / 2.0);
@@ -726,7 +733,14 @@ fn line_text(ui: &egui::Ui, r: egui::Rect, text: &str, note: &str, ink: egui::Co
 }
 
 /// A line: amber while on, the selection's fill under the keys' line, the hover's under the pointer.
-fn draw_row(ui: &egui::Ui, r: egui::Rect, resp: &egui::Response, line: &Row, selected: bool) {
+fn draw_row(
+    ui: &egui::Ui,
+    r: egui::Rect,
+    resp: &egui::Response,
+    line: &Row,
+    size: f32,
+    selected: bool,
+) {
     let v = ui.visuals();
     let live = line.act.is_some();
     let (fill, ink) = match (line.on, selected, live) {
@@ -744,7 +758,7 @@ fn draw_row(ui: &egui::Ui, r: egui::Rect, resp: &egui::Response, line: &Row, sel
         ui.painter()
             .rect_stroke(r.shrink(2.0), 0.0, edge, egui::StrokeKind::Inside);
     }
-    line_text(ui, r, &line.text, &line.note, ink);
+    line_text(ui, r, &line.text, &line.note, size, ink);
     resp.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, live, line.on, line.text.clone())
     });

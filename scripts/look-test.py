@@ -18,7 +18,8 @@ the other end, a double click to 2.5x and back); `keys` (T-492: `:`, `?` and `+`
 before the key, work each time, and shift+1 copies to target 1); `themes` (T-494: a file in themes/ picked
 in `:`, edited and picked again, broken and picked again); `strip` (T-483: a picture's strip near the
 bottom, its band pressed and dragged, its plate's thumbnail, the seconds' wheel, no click on the picture
-under it, gone 2 s after the pointer stops and off with `picture_strip = false`); `loupe` (T-461: the pixel
+under it, gone 2 s after the pointer stops and off with `picture_strip = false`; `strip_height` 24 and 64, every part in
+its place: T-505); `loupe` (T-461: the pixel
 under the pointer named and drawn, as a panel and as a lens, on a picture larger than the window and on
 the same one turned, and nothing drawn once off); `end` (T-458: the card at a folder's last and first
 picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
@@ -612,8 +613,25 @@ def strip(k):
         drawing_stopped(b, 0.3, 3)
         check("strip: picture_strip = false draws none", not strip_parts(b), b.out[-3:])
     finally:
-        pointer.close()
         k.stop(b)
+    for high in (24, 64):
+        b = k.start(f"strip-{high}", MINIMAL + f"[view]\nstrip_height = {high}\n", d)
+        wait_for(lambda b=b: halves(b))
+        drawing_stopped(b, 0.3, 5)
+        try:
+            k.move(b, pointer, 640, 600)
+            wait_for(lambda b=b: strip_parts(b), 2)
+            at, s = strip_parts(b), k.shot()
+            x, y, w, h = at.pop("", (0, 0, 0, 0))
+            band, secs = at["band"], at["secs"]
+            check(f"strip: strip_height = {high} is {high} px at the bottom, its buttons {high} wide and in a video's places, "
+                  "the band from them to the seconds, those to the edge (T-505)",
+                  (x, w, h) == (0, s.w, high) and y == s.h - high and all(a[1] == y and a[3] == high for a in at.values())
+                  and [at[n][::2] for n in ("prev", "pause", "next")] == [(high * i, high) for i in (0, 2, 4)]
+                  and band[0] == high * 5 and band[0] + band[2] == secs[0] and secs[0] + secs[2] == s.w, (x, y, w, h, at))
+        finally:
+            k.stop(b)
+    pointer.close()
 
 
 LOUPE = re.compile(r"blik: loupe (\w+) at (-?\d+),(-?\d+), squares from (-?\d+),(-?\d+): x (\d+)  y (\d+); "

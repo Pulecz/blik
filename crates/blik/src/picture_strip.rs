@@ -1,6 +1,6 @@
 //! A picture's own strip (T-483, T-449, T-457; D-412, DESIGN 44.1): the bar a video tile has along its
-//! bottom, with a picture's parts. In the single view it is 32 pt high and shows while the pointer moves
-//! near the bottom; in a view tile 24 pt, with the tile's button row. Previous, the slideshow's pause and
+//! bottom, with a picture's parts. In the single view it is 32 pt high (`[view] strip_height`) and shows
+//! while the pointer moves near the bottom; in a view tile 24 pt, with the tile's button row. Previous, the slideshow's pause and
 //! next at its left, two places empty where a video has back and forward (so next stays under the pointer
 //! when the list goes from a picture to a video), the band, the slideshow's seconds.
 //!
@@ -13,15 +13,17 @@ use blik_core::{Command, ItemId};
 use eframe::egui;
 
 use crate::glyph::{glyph_button, glyph_face, Look};
-use crate::strip_parts::{draw_fitted, draw_place_plate, px, wake_zone, wheel_steps, Wake, THUMB};
+use crate::strip_parts::{
+    draw_fitted, draw_place_plate, least, px, wake_zone, wheel_steps, Wake, THUMB,
+};
 use crate::{chrome, fit, style, App, Host};
 
-/// An area lower than this has no strip.
-const LEAST: f32 = 15.0 * style::STEP;
 /// The band's least width: under it previous and next leave the strip, then the seconds.
 pub(crate) const BAND_LEAST: f32 = 20.0 * style::STEP;
-/// The seconds' place, wide enough for "10.5 s".
-const SECS_W: f32 = 12.0 * style::STEP;
+/// The seconds' place on a strip `side` high, wide enough for "10.5 s".
+fn secs_w(side: f32) -> f32 {
+    12.0 * style::STEP * style::strip_text(side) / style::BODY
+}
 /// The plate's words at most this wide: a long name is cut in its middle.
 const WORDS_MOST: f32 = 72.0 * style::STEP;
 
@@ -102,8 +104,9 @@ pub(crate) fn layout(r: egui::Rect, side: f32) -> Layout {
         (&[(Part::Pause, 0)], 1)
     };
     let left = r.min.x + side * places as f32;
-    let secs = (r.max.x - SECS_W - left >= BAND_LEAST)
-        .then(|| egui::Rect::from_min_max(egui::pos2(r.max.x - SECS_W, strip.min.y), strip.max));
+    let secs_from = r.max.x - secs_w(side);
+    let secs = (secs_from - left >= BAND_LEAST)
+        .then(|| egui::Rect::from_min_max(egui::pos2(secs_from, strip.min.y), strip.max));
     let right = secs.map_or(r.max.x, |s| s.min.x).max(left);
     Layout {
         strip,
@@ -125,7 +128,7 @@ pub(crate) fn layout(r: egui::Rect, side: f32) -> Layout {
 /// Whether a strip `width` wide has room for previous and next beside pause, the band and the seconds; when
 /// not, a tile's more list has them.
 pub(crate) fn prev_next_fit(width: f32, side: f32) -> bool {
-    width - 3.0 * side - SECS_W >= BAND_LEAST
+    width - 3.0 * side - secs_w(side) >= BAND_LEAST
 }
 
 /// The picture whose place on the band is under `x`: each of the `len` has an equal part of it.
@@ -151,10 +154,10 @@ pub(crate) fn secs_text(secs: f32) -> String {
 }
 
 impl App {
-    /// The strip's height here: a tile's, or the single view's.
-    pub(crate) fn picture_strip_side(&self) -> f32 {
+    /// The strip's height here, a picture's and a video's: a tile's, or the window's (`[view] strip_height`).
+    pub(crate) fn strip_side(&self) -> f32 {
         match self.host {
-            Host::Window => style::VIEW_STRIP,
+            Host::Window => self.strip_height,
             Host::Tile(_) => style::TILE_STRIP,
         }
     }
@@ -169,7 +172,10 @@ impl App {
     /// Whether the picture this view shows has a strip, shown or hidden (`plain`: no compare, collage, crop,
     /// spread or tall strip, which have their own bottom or scroll).
     fn picture_has_strip(&self, rect: egui::Rect, plain: bool) -> bool {
-        self.picture_strip_on && plain && self.playlist.len() > 1 && rect.height() >= LEAST
+        self.picture_strip_on
+            && plain
+            && self.playlist.len() > 1
+            && rect.height() >= least(self.strip_side())
     }
 
     /// The strip's parts this frame in the picture's area `rect`, or None while it is hidden: shown for
@@ -185,7 +191,7 @@ impl App {
         let icons = self.load_icons(ctx);
         // laid out once the icon font is live, never with word faces first (T-478)
         let ready = self.pic_strip.has && (icons || !cfg!(feature = "chrome-icons"));
-        let at = layout(rect, self.picture_strip_side());
+        let at = layout(rect, self.strip_side());
         let zone = ready.then(|| wake_zone(rect, self.host == Host::Window));
         let s = &mut self.pic_strip;
         s.held &= ready && ctx.input(|i| i.pointer.any_down());
@@ -211,12 +217,8 @@ impl App {
         area: egui::Rect,
         at: &Layout,
     ) {
-        let side = self.picture_strip_side();
-        let icon = if side > style::TILE_STRIP {
-            style::VIEW_STRIP_ICON
-        } else {
-            style::STRIP_ICON
-        };
+        let side = self.strip_side();
+        let icon = style::strip_icon(side);
         let icons = self.load_icons(ctx);
         let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
         painter.rect_filled(at.strip, 0.0, style::TILE_STRIP_FILL);
@@ -281,7 +283,7 @@ impl App {
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 secs_text(self.slideshow_secs),
-                style::prop(style::BODY),
+                style::prop(style::strip_text(side)),
                 style::OSD_TEXT,
             );
         }
@@ -352,7 +354,7 @@ impl App {
         let font = style::prop(if band.width() < style::TILE_NARROW / 2.0 {
             style::BAND_TIME_NARROW
         } else {
-            style::BAND_TIME
+            style::strip_text(band.height())
         });
         let place = format!("{} / {len}", cursor + 1);
         let place = painter.layout_no_wrap(place, font.clone(), ink);
@@ -460,7 +462,11 @@ mod tests {
 
     #[test]
     fn next_keeps_a_videos_place_and_the_parts_fill_the_strip() {
-        for side in [style::TILE_STRIP, style::VIEW_STRIP] {
+        for side in [
+            style::TILE_STRIP,
+            style::VIEW_STRIP,
+            2.0 * style::VIEW_STRIP,
+        ] {
             let at = layout(area(1280.0, 720.0), side);
             assert_eq!(at.strip.height(), side);
             let x: Vec<(Part, f32)> = at.buttons.iter().map(|(p, r)| (*p, r.min.x)).collect();

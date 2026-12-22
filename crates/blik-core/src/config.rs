@@ -246,6 +246,8 @@ pub const GRID_CELL_RANGE: std::ops::RangeInclusive<i64> = 96..=512;
 /// Default tree panel width in points (`[tree] width`) and its accepted range.
 pub const DEFAULT_TREE_WIDTH: usize = 300;
 const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
+/// `[view] strip_height`'s default (T-505).
+const DEFAULT_STRIP_HEIGHT: usize = 32;
 /// Default number of remembered recent folders (`[tree] recent`; 0 = off) and its accepted range.
 pub const DEFAULT_TREE_RECENT: usize = 20;
 /// `[advanced] open_folder_limit` default (H-63, D-148): more pictures than this and File > Open folder...
@@ -744,6 +746,8 @@ pub struct LoadedConfig {
     /// `[view] picture_strip` (T-483, D-412, default true): a picture's strip, as the pointer moves near
     /// the bottom of the view or over a view tile.
     pub view_picture_strip: bool,
+    /// `[view] strip_height` (default 32; T-505, D-429): the strip along the window's bottom, in points.
+    pub view_strip_height: usize,
     /// `[view] strip_neighbour_preview` (D-412, default false): the previous and the next picture on a plate
     /// while the pointer is on the strip's `<` or `>`.
     pub view_strip_neighbour_preview: bool,
@@ -850,8 +854,10 @@ pub struct LoadedConfig {
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
     pub video_at_end: VideoEnd,
-    /// `[video] single_ui` (default uosc; T-495, D-415): whose controls a single video has.
+    /// `[video] single_ui` (default blik; T-495, D-419): whose controls a single video has, and whether the
+    /// config names it: without it, mpv scripts that no longer run are said (T-504).
     pub video_single_ui: SingleUi,
+    pub video_single_ui_named: bool,
     /// `[video] hint` (default once; T-128, D-245): true = the first video of each list shows mpv's
     /// keys on one line; false ("help") = only `?` lists them.
     pub video_hint_once: bool,
@@ -986,6 +992,7 @@ impl LoadedConfig {
             view_remember: false,
             view_colour_management: true,
             view_picture_strip: true,
+            view_strip_height: DEFAULT_STRIP_HEIGHT,
             view_strip_neighbour_preview: false,
             view_loupe: Loupe::Both,
             view_list_end: ListEnd::Folder,
@@ -1027,7 +1034,8 @@ impl LoadedConfig {
             plugins_brisque: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
-            video_single_ui: SingleUi::Uosc,
+            video_single_ui: SingleUi::Blik,
+            video_single_ui_named: false,
             video_hint_once: true,
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
@@ -1279,6 +1287,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("strip_detect", Kind::Bool),
             ("colour_management", Kind::Bool),
             ("picture_strip", Kind::Bool),
+            ("strip_height", Kind::Int),
             ("strip_neighbour_preview", Kind::Bool),
             ("loupe", Kind::Str),
             ("list_end", Kind::Str),
@@ -1584,6 +1593,15 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     ) == "session";
     cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
     cfg.view_picture_strip = section_bool(&table, "view", "picture_strip", true, label, w);
+    cfg.view_strip_height = section_integer(
+        &table,
+        "view",
+        "strip_height",
+        &(24..=64),
+        DEFAULT_STRIP_HEIGHT,
+        label,
+        w,
+    );
     cfg.view_strip_neighbour_preview =
         section_bool(&table, "view", "strip_neighbour_preview", false, label, w);
     let ends = &["folder", "first", "stop"];
@@ -1717,12 +1735,16 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     cfg.plugins_brisque = section_bool(&table, "plugins", "brisque", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
-    let uis = &["uosc", "blik"];
-    cfg.video_single_ui = match section_choice(&table, "video", "single_ui", uis, "uosc", label, w)
+    let uis = &["blik", "uosc"];
+    cfg.video_single_ui = match section_choice(&table, "video", "single_ui", uis, "blik", label, w)
     {
-        "blik" => SingleUi::Blik,
-        _ => SingleUi::Uosc,
+        "uosc" => SingleUi::Uosc,
+        _ => SingleUi::Blik,
     };
+    cfg.video_single_ui_named = table
+        .get("video")
+        .and_then(|v| v.get("single_ui"))
+        .is_some();
     cfg.video_hint_once =
         section_choice(&table, "video", "hint", &["once", "help"], "once", label, w) == "once";
     cfg.video_tiles = section_integer(
@@ -2769,12 +2791,12 @@ fn edit_undo_from_toml(
     }
 }
 
-/// `[video] single_ui` (T-495, D-415): whose controls a video alone in the view has.
+/// `[video] single_ui` (T-495, D-415, D-419): whose controls a video alone in the view has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SingleUi {
-    /// mpv's: its osc, or the scripts of the mpv folder and profile (uosc); the default.
+    /// mpv's: its osc, or the scripts of the mpv folder and profile (uosc).
     Uosc,
-    /// blik's strip; the core runs no osc and no scripts.
+    /// blik's strip, the default since 0.6.148; the core runs no osc and no scripts.
     Blik,
 }
 
@@ -3664,6 +3686,27 @@ mod tests {
         assert_eq!(cfg.clipboard_image[0], "xclip");
         assert_eq!(cfg.clipboard_text, ["wl-copy"]);
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn the_strip_has_a_height_and_a_single_video_blik_s_controls() {
+        let cfg = parse("", "t");
+        assert_eq!(
+            (cfg.view_strip_height, cfg.video_single_ui),
+            (32, SingleUi::Blik)
+        );
+        assert!(!cfg.video_single_ui_named);
+        let cfg = parse(
+            "[view]\nstrip_height = 64\n[video]\nsingle_ui = \"uosc\"\n",
+            "t",
+        );
+        assert_eq!(
+            (cfg.view_strip_height, cfg.video_single_ui),
+            (64, SingleUi::Uosc)
+        );
+        assert!(cfg.video_single_ui_named && cfg.warnings.is_empty());
+        let cfg = parse("[view]\nstrip_height = 20\n", "t");
+        assert_eq!((cfg.view_strip_height, cfg.warnings.len()), (32, 1));
     }
 
     #[test]
@@ -5161,6 +5204,8 @@ mod tests {
         if on.sheet.theme.as_deref() == Some("dark") {
             on.sheet.theme = None;
         }
+        // the template names every setting; unset, a blik with mpv scripts says they do not run (T-504)
+        assert!(std::mem::take(&mut on.video_single_ui_named));
         // the keymap's maps print in no fixed order: compared as maps, the rest field by field
         let builtin = LoadedConfig::builtin();
         assert_eq!(on.keymap, builtin.keymap);
@@ -5218,7 +5263,7 @@ mod tests {
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
          view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
-         view.colour_management view.picture_strip view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
+         view.colour_management view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields mouse.click_navigates tree.counts \
