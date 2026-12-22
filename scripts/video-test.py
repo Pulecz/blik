@@ -7981,7 +7981,14 @@ def single_part(rig, kb, ptr):
     srt, other = folder / "in.srt", show / "other.srt"
     for k, p in enumerate((srt, other)):
         p.write_text(f"1\n00:00:00,000 --> 00:00:40,000\nline {k}\n")
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(plain), "-i", str(meta), "-i", str(srt),
+    # red, green and blue, a chapter each: the frame in the plate tells its place
+    colours = folder / "colours.mkv"
+    cached_clip(colours, ["ffmpeg", "-v", "error", "-nostdin", "-y", *(
+        a for c, d in (("0xc02020", 10), ("0x20c020", 15), ("0x2020c0", 15))
+        for a in ("-f", "lavfi", "-i", f"color=c={c}:s=1280x720:r=30:d={d}")),
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=40", "-filter_complex", "[0][1][2]concat=n=3[v]", "-map", "[v]",
+        "-map", "3:a", "-g", "30", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac"])
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(colours), "-i", str(meta), "-i", str(srt),
                     "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "2:s", "-map_metadata", "1", "-map_chapters", "1",
                     "-c", "copy", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=cze",
                     "-disposition:s:0", "0", str(clips[0])], check=True, stdin=subprocess.DEVNULL)
@@ -8197,6 +8204,32 @@ def single_part(rig, kb, ptr):
               and all(v[1] + v[3] == wh and v[3] == 32 for v in got.values())
               and band[0] == 5 * 32 and band[0] + band[2] == got["speed"][0] and sound[0] == ww - 64
               and any(x.endswith("marks 2") for x in w.out), (got, ww, wh))
+        # T-498: the frame of the place under the pointer; a sweep ends on the last place's
+        def in_plate():
+            """The middle of the plate's frame on the screen: r, g, b; None while it has none."""
+            line = next((x for x in reversed(w.out) if x.startswith("blik: video strip plate ")), "")
+            if ", frame at " not in line:
+                return None
+            fx, fy, fw, fh = (int(v) for v in line.rpartition(" ")[2].split(","))
+            wx, wy, _, _ = window_rect(drv, w.proc.pid)
+            got = pixels(drv, wx + fx + fw // 2, wy + fy + fh // 2, 2, 2)
+            return tuple(got[:3])
+
+        def is_colour(c, k):
+            return c is not None and max(range(3), key=lambda i: c[i]) == k and c[k] > 120
+
+        frames = []
+        for at_, k in ((0.75, 2), (0.1, 0), (0.45, 1)):
+            move(w, *middle(band, at_))
+            frames.append(bool(wait_for(lambda k=k: is_colour(in_plate(), k), 3)))
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        for step in range(20):
+            ptr.move_to(int(wx + band[0] + band[2] * (0.45 + step * 0.025)), int(wy + band[1] + 16))
+        ptr.move_to(int(wx + band[0] + band[2] * 0.1), int(wy + band[1] + 16))
+        swept = wait_for(lambda: is_colour(in_plate(), 0), 3)
+        ms = [float(m[1]) for m in (re.search(r"strip frame before .* in ([0-9.]+) ms", x) for x in w.out) if m]
+        check("single: the plate has the frame of the place under the pointer (red, green, blue by the chapter), and a fast "
+              "sweep ends with the last place's (T-498)", all(frames) and swept, (frames, swept, in_plate(), ms))
         # the plate, then the press at the same place
         dur = own.get("duration") or 0.0
         n0 = len(w.out)

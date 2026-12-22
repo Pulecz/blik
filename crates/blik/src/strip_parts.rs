@@ -29,6 +29,62 @@ pub(crate) fn wheel_steps(ctx: &egui::Context) -> Vec<bool> {
     })
 }
 
+/// The plate's picture at its largest, and the lowest one worth drawing.
+pub(crate) const THUMB: egui::Vec2 = egui::vec2(48.0 * style::STEP, 32.0 * style::STEP);
+const THUMB_LEAST: f32 = 12.0 * style::STEP;
+
+/// The plate over a strip, its middle at `x`, its lower edge over `bottom`: `words` under the place of a
+/// picture as large as `most`, or words alone where `area` has no room for one. Returns that place. The
+/// plate has its full size at once, so it stands still while the picture is on its way.
+pub(crate) fn draw_place_plate(
+    painter: &egui::Painter,
+    area: egui::Rect,
+    bottom: f32,
+    x: f32,
+    words: std::sync::Arc<egui::Galley>,
+    most: egui::Vec2,
+) -> Option<egui::Rect> {
+    let pad = style::PAD;
+    // the picture gets what the area leaves over the words
+    let free = bottom - area.min.y - words.size().y - 4.0 * pad;
+    let high = free.min(most.y);
+    let thumb = (high >= THUMB_LEAST && most.x + 2.0 * pad <= area.width())
+        .then(|| egui::vec2(most.x, high));
+    let size = egui::vec2(
+        words.size().x.max(thumb.map_or(0.0, |t| t.x)) + 2.0 * pad,
+        words.size().y + thumb.map_or(0.0, |t| t.y + pad) + 2.0 * pad,
+    );
+    let left = (x - size.x / 2.0).clamp(area.min.x, (area.max.x - size.x).max(area.min.x));
+    let plate = egui::Rect::from_min_size(egui::pos2(left, bottom - size.y - style::STEP), size);
+    painter.rect_filled(plate, 3.0, style::OSD_PLATE);
+    let words_at = egui::pos2(
+        plate.center().x - words.size().x / 2.0,
+        plate.max.y - pad - words.size().y,
+    );
+    painter.galley(words_at, words, style::OSD_TEXT);
+    thumb.map(|room| {
+        egui::Rect::from_min_size(
+            egui::pos2(plate.center().x - room.x / 2.0, plate.min.y + pad),
+            room,
+        )
+    })
+}
+
+/// `tex` in the middle of `slot`, as large as fits and never enlarged; where it was drawn.
+pub(crate) fn draw_fitted(
+    painter: &egui::Painter,
+    slot: egui::Rect,
+    tex: &egui::TextureHandle,
+    ppp: f32,
+) -> egui::Rect {
+    let full = tex.resolution_vec2() / ppp;
+    let k = (slot.width() / full.x).min(slot.height() / full.y).min(1.0);
+    let r = egui::Rect::from_center_size(slot.center(), full * k);
+    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    painter.image(tex.id(), r, uv, egui::Color32::WHITE);
+    r
+}
+
 /// Where a pointer's move wakes the strip of the view in `rect`: near the bottom of a window (`window`), all
 /// over a tile.
 pub(crate) fn wake_zone(rect: egui::Rect, window: bool) -> egui::Rect {

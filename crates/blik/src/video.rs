@@ -4570,6 +4570,111 @@ impl Drop for Slideshow {
     }
 }
 
+/// The video's frames under the pointer on its strip's band (T-498, B-102): a worker thread with a software
+/// core of its own, made at the first place asked for, that sends the keyframe before each place. The
+/// newest place wins, so a sweep ends with the last place's frame. Dropping this ends the worker after its
+/// current frame; it is never joined.
+pub struct PlaceFrames {
+    path: PathBuf,
+    ask: std::sync::mpsc::Sender<f64>,
+    rx: std::sync::mpsc::Receiver<Option<blik_core::DecodedImage>>,
+    /// The place asked for last, in percent of the video.
+    asked: Option<f64>,
+    /// The last frame that came; it stays until the next one is there.
+    tex: Option<egui::TextureHandle>,
+    /// The last answer had none.
+    failed: bool,
+}
+
+impl PlaceFrames {
+    /// A worker for `path`, its frames fit into `px` a side.
+    pub fn start(path: &Path, px: f64, ctx: &egui::Context, verbose: bool) -> Result<Self, String> {
+        let (ask, asks) = std::sync::mpsc::channel::<f64>();
+        let (tell, rx) = std::sync::mpsc::channel();
+        let (file, ctx) = (path.to_path_buf(), ctx.clone());
+        std::thread::Builder::new()
+            .name("blik-place-frames".into())
+            .spawn(move || {
+                let mut core: Option<ThumbCore> = None;
+                while let Ok(mut place) = asks.recv() {
+                    while let Ok(newer) = asks.try_recv() {
+                        place = newer;
+                    }
+                    let t = std::time::Instant::now();
+                    let made = match core.as_mut() {
+                        Some(c) => c.keyframe_seek(place),
+                        None => ThumbCore::with_options(&KEYFRAME_OPTIONS).and_then(|mut c| {
+                            c.px = px;
+                            let first = c.keyframe_first(&file, place);
+                            core = Some(c);
+                            first
+                        }),
+                    };
+                    if verbose {
+                        let ms = t.elapsed().as_secs_f64() * 1000.0;
+                        match &made {
+                            Ok(i) => println!(
+                                "blik: video strip frame before {place:.1} % in {ms:.1} ms, {}x{}",
+                                i.width, i.height
+                            ),
+                            Err(e) => println!("blik: video strip frame at {place:.1} %: {e}"),
+                        }
+                    }
+                    if made.is_err() {
+                        // it may still answer late: the next place gets a fresh one
+                        core = None;
+                    }
+                    if tell.send(made.ok()).is_err() {
+                        break;
+                    }
+                    // one frame per answer (the GUI KB: a waker asks 1 ms, never a bare repaint)
+                    ctx.request_repaint_after(std::time::Duration::from_millis(1));
+                }
+            })
+            .map_err(|e| format!("place frames thread: {e}"))?;
+        Ok(PlaceFrames {
+            path: path.to_path_buf(),
+            ask,
+            rx,
+            asked: None,
+            tex: None,
+            failed: false,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The frame to draw for the place `percent`: the newest that came, asking for this one's when the
+    /// place is new. Err: the last answer had no frame.
+    pub fn at(
+        &mut self,
+        percent: f64,
+        ctx: &egui::Context,
+    ) -> Result<Option<&egui::TextureHandle>, ()> {
+        if self.asked != Some(percent) && self.ask.send(percent).is_ok() {
+            self.asked = Some(percent);
+        }
+        while let Ok(got) = self.rx.try_recv() {
+            self.failed = got.is_none();
+            if let Some(img) = got {
+                let size = [img.width as usize, img.height as usize];
+                let color = egui::ColorImage::from_rgba_unmultiplied(size, &img.rgba);
+                let how = egui::TextureOptions::LINEAR;
+                match &mut self.tex {
+                    Some(t) => t.set(color, how),
+                    None => self.tex = Some(ctx.load_texture("strip-frame", color, how)),
+                }
+            }
+        }
+        if self.failed {
+            return Err(());
+        }
+        Ok(self.tex.as_ref())
+    }
+}
+
 /// One active grid cell: its worker and the keyframes it sent, as textures.
 struct GridShow {
     id: blik_core::ItemId,

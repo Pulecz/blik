@@ -241,8 +241,8 @@ mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `in
 
 `[video] single_ui = "blik"` gives a video the strip a picture has. It shows while the pointer moves
 near the window's bottom: previous, back, pause, forward, next, the time (press or drag to seek; the
-plate over it names the chapter, the marks are where chapters start), the sound with its slider,
-fullscreen. mpv's scripts do not run then; `mpv.conf` and `input.conf` do.
+plate over it shows the frame there and names the chapter, the marks are where chapters start), the
+sound with its slider, fullscreen. mpv's scripts do not run then; `mpv.conf` and `input.conf` do.
 
 `1x` is the speed: the wheel over it changes it by a tenth, a click goes back to 1x. Four buttons open a
 list: the audio tracks, the subtitles, the files, and more. More has the chapters, video tracks,

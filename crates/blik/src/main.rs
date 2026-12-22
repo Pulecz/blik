@@ -3487,6 +3487,7 @@ impl App {
                 v.stop();
             }
             self.video_tex = None;
+            self.vid_strip.frames = None;
             return;
         };
         // An EDL is read before libmpv sees it (T-157, D-211): once per file shown

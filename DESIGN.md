@@ -4851,3 +4851,8 @@ dropped buttons: chapters, video track, edition (greyed with nothing to choose),
 (mpv's `loop-file`), loop the list and shuffle what comes next (blik's, for the session: what follows a
 video's end, whatever `at_end` says; `<` and `>` keep the list's order). The right-click menu waits on RIGHT-A
 (H-192): pictures have none either.
+The frame under the pointer (T-498, 0496, B-102): the plate over the band has the keyframe before the place,
+192 pt wide in the video's shape, over the time and the chapter. `PlaceFrames`: one worker thread and one
+software core per shown video, made at the first place asked for; the newest place wins, the frame before
+stays until the next is there; "no frame" after 5 s without one. An area too low for it has the words alone.
+`--verbose`: `blik: video strip plate 00:30  NAME, frame at x,y,w,h`, `... frame before P % in N ms, WxH`.

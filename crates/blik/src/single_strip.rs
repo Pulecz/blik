@@ -18,8 +18,8 @@ use blik_core::{units, Command};
 use crate::glyph::{glyph_button, glyph_face, Look};
 use crate::strip_lists::{List, Menu};
 use crate::strip_parts::{
-    column, draw_band, draw_slider, draw_time_plate, px, time_at, track, volume_at, volume_stepped,
-    wake_zone, wheel_steps, Wake,
+    column, draw_band, draw_fitted, draw_place_plate, draw_slider, px, time_at, track, volume_at,
+    volume_stepped, wake_zone, wheel_steps, Wake, THUMB,
 };
 use crate::video_tiles::buttons::{sound_face, SoundClick};
 use crate::{chrome, style, App, Host};
@@ -226,6 +226,8 @@ pub(crate) struct VideoStrip {
     said: Option<String>,
     said_slider: Option<String>,
     said_plate: Option<String>,
+    /// The frames under the pointer of the video shown now.
+    pub(crate) frames: Option<crate::video::PlaceFrames>,
 }
 
 impl VideoStrip {
@@ -264,6 +266,31 @@ pub(crate) fn chapters(list: Option<&serde_json::Value>) -> Vec<Chapter> {
         })
     };
     list.iter().enumerate().filter_map(one).collect()
+}
+
+/// The picture's place in the plate for a video of `aspect`, inside the pictures' own.
+fn frame_room(aspect: f32) -> egui::Vec2 {
+    let wide = THUMB.x / aspect;
+    if wide <= THUMB.y {
+        egui::vec2(THUMB.x, wide)
+    } else {
+        egui::vec2(THUMB.y * aspect, THUMB.y)
+    }
+}
+
+/// The shape of the video mpv shows, from its `track-list` (a phone's portrait clip is turned by its flag).
+fn aspect_of(list: Option<&serde_json::Value>) -> Option<f32> {
+    let is = |t: &&serde_json::Value| {
+        t.get("type").and_then(serde_json::Value::as_str) == Some("video")
+            && t.get("selected").and_then(serde_json::Value::as_bool) == Some(true)
+    };
+    let t = list?.as_array()?.iter().find(is)?;
+    let n = |k: &str| t.get(k).and_then(serde_json::Value::as_f64);
+    let par = n("demux-par").filter(|p| *p > 0.0).unwrap_or(1.0);
+    let (w, h) = (n("demux-w")? * par, n("demux-h")?);
+    let turned = n("demux-rotation").is_some_and(|r| r % 180.0 != 0.0);
+    let (w, h) = if turned { (h, w) } else { (w, h) };
+    (w > 0.0 && h > 0.0).then_some((w / h) as f32)
 }
 
 /// The hover plate's words: the time at the pointer, and the name of the chapter there.
@@ -364,6 +391,7 @@ impl App {
         };
         let full = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
         let salt = self.ui_id("video_strip");
+        let shown = self.video_shown();
         let Some(v) = self.video.as_ref() else {
             return;
         };
@@ -499,13 +527,51 @@ impl App {
         let narrow = area.width() < style::TILE_NARROW;
         draw_band(&painter, at.band, v.time_pos(), duration, &marks, narrow);
         let on_band = hover.filter(|p| at.band.contains(*p) || s.seek_at.is_some());
-        let plate = on_band.zip(duration).map(|(p, d)| {
+        let place = on_band.zip(duration).map(|(p, d)| {
             let x = p.x.clamp(at.band.min.x, at.band.max.x);
-            (x, plate_words(time_at(x, at.band, d), &list))
+            let t = time_at(x, at.band, d);
+            (x, t / d * 100.0, plate_words(t, &list))
         });
-        if let Some((x, words)) = &plate {
-            draw_time_plate(&painter, area, at.band, *x, words.clone());
-        }
+        let plate = place.map(|(x, percent, words)| {
+            let path = shown.as_deref();
+            if s.frames.as_ref().map(crate::video::PlaceFrames::path) != path {
+                s.frames = path.and_then(|p| {
+                    let side = f64::from(THUMB.x.max(THUMB.y) * ctx.pixels_per_point());
+                    crate::video::PlaceFrames::start(p, side, ctx, verbose)
+                        .map_err(|e| eprintln!("blik: {e}"))
+                        .ok()
+                });
+            }
+            let most =
+                frame_room(aspect_of(v.observed("track-list").as_ref()).unwrap_or(16.0 / 9.0));
+            let galley =
+                painter.layout_no_wrap(words.clone(), style::prop(style::BODY), style::OSD_TEXT);
+            let line = egui::Stroke::new(1.0, style::BAND_POINTER);
+            painter.vline(x, at.band.y_range(), line);
+            let slot = draw_place_plate(&painter, area, at.band.min.y, x, galley, most);
+            let Some((slot, frames)) = slot.zip(s.frames.as_mut()) else {
+                return words;
+            };
+            match frames.at(percent, ctx) {
+                Ok(Some(tex)) => {
+                    let r = draw_fitted(&painter, slot, tex, ctx.pixels_per_point());
+                    format!("{words}, frame at {}", px(r, ctx.pixels_per_point()))
+                }
+                Ok(None) => words,
+                Err(()) => {
+                    let font = style::prop(style::BODY);
+                    let middle = egui::Align2::CENTER_CENTER;
+                    painter.text(
+                        slot.center(),
+                        middle,
+                        "no frame",
+                        font,
+                        style::PROGRESS_MUTED,
+                    );
+                    format!("{words}, no frame")
+                }
+            }
+        });
         if let Some(c) = s.column {
             draw_slider(&painter, c, volume, muted);
         }
@@ -517,7 +583,7 @@ impl App {
             }
             line += &format!("; band at {}; marks {}", px(at.band, ppp), marks.len());
             let slider = s.column.map(|c| format!("slider at {}", px(c, ppp)));
-            let plate = plate.map(|(_, words)| format!("plate {words}"));
+            let plate = plate.map(|words| format!("plate {words}"));
             say(&mut s.said, Some(line), "");
             say(&mut s.said_slider, slider, "slider hidden");
             say(&mut s.said_plate, plate, "");
@@ -696,6 +762,21 @@ mod tests {
         // an open list: a press outside closes it and is not mpv's
         s.menu = Some(Menu::new(List::Subs, Part::Subs, None));
         assert!(s.takes(off, true) && s.takes(off, false));
+    }
+
+    #[test]
+    fn the_frames_place_has_the_videos_shape() {
+        let list = |w: i32, h: i32, turn: i32| {
+            json!([{"type": "audio", "selected": true},
+                {"type": "video", "selected": true, "demux-w": w, "demux-h": h, "demux-rotation": turn}])
+        };
+        let aspect = |w, h, turn| aspect_of(Some(&list(w, h, turn)));
+        assert_eq!(aspect(1920, 1080, 0), Some(16.0 / 9.0));
+        assert_eq!(aspect(1920, 1080, 90), Some(9.0 / 16.0));
+        assert_eq!(aspect(0, 0, 0), None);
+        assert_eq!(aspect_of(None), None);
+        assert_eq!(frame_room(16.0 / 9.0), egui::vec2(THUMB.x, 108.0));
+        assert_eq!(frame_room(9.0 / 16.0), egui::vec2(72.0, THUMB.y));
     }
 
     #[test]

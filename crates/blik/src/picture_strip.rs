@@ -13,7 +13,7 @@ use blik_core::{Command, ItemId};
 use eframe::egui;
 
 use crate::glyph::{glyph_button, glyph_face, Look};
-use crate::strip_parts::{px, wake_zone, wheel_steps, Wake};
+use crate::strip_parts::{draw_fitted, draw_place_plate, px, wake_zone, wheel_steps, Wake, THUMB};
 use crate::{chrome, fit, style, App, Host};
 
 /// An area lower than this has no strip.
@@ -22,9 +22,6 @@ const LEAST: f32 = 15.0 * style::STEP;
 pub(crate) const BAND_LEAST: f32 = 20.0 * style::STEP;
 /// The seconds' place, wide enough for "10.5 s".
 const SECS_W: f32 = 12.0 * style::STEP;
-/// The plate's picture at most, and the least height worth one.
-const THUMB: egui::Vec2 = egui::vec2(48.0 * style::STEP, 32.0 * style::STEP);
-const THUMB_LEAST: f32 = 12.0 * style::STEP;
 /// The plate's words at most this wide: a long name is cut in its middle.
 const WORDS_MOST: f32 = 72.0 * style::STEP;
 
@@ -413,30 +410,8 @@ impl App {
         let most = WORDS_MOST.min(area.width() - 2.0 * pad);
         let words =
             painter.layout_no_wrap(fit::fit_middle(&words, most, &width), font.clone(), ink);
-        // the picture gets what the area leaves over the words
-        let free = bottom - area.min.y - words.size().y - 4.0 * pad;
-        let high = free.min(THUMB.y);
-        let thumb = (high >= THUMB_LEAST && THUMB.x + 2.0 * pad <= area.width())
-            .then(|| egui::vec2(THUMB.x, high));
-        let size = egui::vec2(
-            words.size().x.max(thumb.map_or(0.0, |t| t.x)) + 2.0 * pad,
-            words.size().y + thumb.map_or(0.0, |t| t.y + pad) + 2.0 * pad,
-        );
-        let left = (x - size.x / 2.0).clamp(area.min.x, (area.max.x - size.x).max(area.min.x));
-        let plate =
-            egui::Rect::from_min_size(egui::pos2(left, bottom - size.y - style::STEP), size);
-        painter.rect_filled(plate, 3.0, style::OSD_PLATE);
-        let words_at = egui::pos2(
-            plate.center().x - words.size().x / 2.0,
-            plate.max.y - pad - words.size().y,
-        );
-        painter.galley(words_at, words, ink);
         let mut shown = "words only".to_string();
-        if let Some(room) = thumb {
-            let slot = egui::Rect::from_min_size(
-                egui::pos2(plate.center().x - room.x / 2.0, plate.min.y + pad),
-                room,
-            );
+        if let Some(slot) = draw_place_plate(painter, area, bottom, x, words, THUMB) {
             shown = "no thumbnail yet".to_string();
             let ppp = ctx.pixels_per_point();
             let tier = blik_core::thumbs::tier_for(THUMB.x * ppp);
@@ -456,11 +431,7 @@ impl App {
             }
             let have = self.pic_strip.thumb.as_ref().filter(|(i, _, _)| *i == id);
             if let Some((_, _, tex)) = have {
-                let full = tex.resolution_vec2() / ppp;
-                let k = (room.x / full.x).min(room.y / full.y).min(1.0);
-                let r = egui::Rect::from_center_size(slot.center(), full * k);
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                painter.image(tex.id(), r, uv, egui::Color32::WHITE);
+                let r = draw_fitted(painter, slot, tex, ppp);
                 shown = format!("thumbnail at {}", px(r, ppp));
             } else if self.thumbs.error(id).is_some() {
                 let muted = style::PROGRESS_MUTED;
