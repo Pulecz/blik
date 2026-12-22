@@ -155,8 +155,15 @@ pub fn header_walk(b: &[u8]) -> Result<((u32, u32), bool), NoHeader> {
     }
 }
 
-/// The embedded previews: the EXIF IFD1 thumbnail (copied: the EXIF reader owns its buffer) and every
-/// MPF image after the first (the photo).
+/// The most previews taken from a photo's camera index (a camera writes one to three; T-518).
+const MAX_PREVIEWS: usize = 16;
+
+/// How far into a preview its frame header is looked for: a real one follows a few segments of at
+/// most 64 KB each (T-518).
+const HEADER_REACH: usize = 1 << 20;
+
+/// The embedded previews: the EXIF IFD1 thumbnail (copied: the EXIF reader owns its buffer) and the
+/// MPF images after the first (the photo), each place once and at most [`MAX_PREVIEWS`].
 fn previews(b: &[u8]) -> Vec<Cow<'_, [u8]>> {
     let mut out = Vec::new();
     let mut cursor = std::io::Cursor::new(b);
@@ -175,15 +182,17 @@ fn previews(b: &[u8]) -> Vec<Cow<'_, [u8]>> {
             }
         }
     }
-    for (offset, size) in crate::check::mpf_images(b)
-        .unwrap_or_default()
-        .into_iter()
-        .skip(1)
-    {
-        if let Some(p) = b.get(offset..offset.saturating_add(size)) {
-            out.push(Cow::Borrowed(p));
-        }
-    }
+    let mut seen = std::collections::HashSet::new();
+    let listed = crate::check::mpf_images(b).unwrap_or_default();
+    out.extend(
+        listed
+            .into_iter()
+            .skip(1)
+            .filter(|at| seen.insert(*at))
+            .filter_map(|(offset, size)| b.get(offset..offset.saturating_add(size)))
+            .take(MAX_PREVIEWS)
+            .map(Cow::Borrowed),
+    );
     out
 }
 
@@ -194,7 +203,7 @@ fn embedded(b: &[u8], (w, h): (u32, u32), px: u32) -> Option<DecodedImage> {
     let mut fits: Vec<(u64, Cow<[u8]>)> = previews(b)
         .into_iter()
         .filter_map(|p| {
-            let (pw, ph) = sof_size(&p)?;
+            let (pw, ph) = sof_size(p.get(..HEADER_REACH).unwrap_or(&p))?;
             let same_shape = ((pw as f64 / ph as f64) / photo - 1.0).abs() <= 0.02;
             (pw.max(ph) >= px && same_shape).then_some((pw as u64 * ph as u64, p))
         })
@@ -576,6 +585,25 @@ mod tests {
         let (thumb, served) = thumb(&f, 256).unwrap();
         assert_eq!((thumb.width, thumb.height), (256, 171));
         assert_eq!(served, Served::Preview);
+    }
+
+    /// T-518: an index naming one place 3000 times gives that preview once, one naming 3000 places
+    /// gives 16, and a frame header a megabyte into a preview is not looked for.
+    #[test]
+    fn a_long_camera_index_gives_a_few_previews() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let preview = jpeg(&picture(600, 400, 250));
+        let same = crate::check::with_mpf_index(photo.clone(), &preview, 3000, 0);
+        assert_eq!(crate::check::mpf_images(&same).map(|v| v.len()), Some(3001));
+        assert_eq!(previews(&same).len(), 1);
+        let t = embedded(&same, (1200, 800), 256).expect("the preview fits");
+        assert_eq!((t.width, t.height), (600, 400));
+        let spread = crate::check::with_mpf_index(photo.clone(), &preview, 3000, 1);
+        assert_eq!(previews(&spread).len(), MAX_PREVIEWS);
+        let far = before_sof(&preview, &vec![0u8; HEADER_REACH]);
+        assert!(sof_size(&far).is_some(), "the walk itself resyncs");
+        let f = crate::check::with_mpf_index(photo, &far, 1, 0);
+        assert!(embedded(&f, (1200, 800), 256).is_none());
     }
 
     #[test]

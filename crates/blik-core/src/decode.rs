@@ -476,6 +476,10 @@ mod svg {
 
     const MAX_SIDE: f32 = 4096.0;
 
+    /// The most text an `.svgz` may unpack to, or `[perf] decode_max_mb` when that is less (T-519,
+    /// D-430). usvg unpacks one itself, without a limit.
+    const MAX_TEXT_MB: usize = 128;
+
     /// usvg's options for a picture blik shows (T-300): an SVG reads no outside file, as a browser
     /// shows an SVG in an `<img>`, and an embedded picture is held to blik's decode ceiling (D-202).
     /// usvg's defaults read any path an `<image>` names, whole. An embedded raster picture is
@@ -544,9 +548,32 @@ mod svg {
         Some(png)
     }
 
+    /// An SVG file's text, an `.svgz` unpacked up to `limit` bytes. usvg gets it as text, so a gzip
+    /// inside the gzip is no SVG instead of a second unpacking.
+    pub(super) fn text(bytes: &[u8], limit: usize) -> Result<String, DecodeError> {
+        use std::io::Read;
+        let bad = |what: String| DecodeError::Format(format!("svg: {what}"));
+        let plain = if bytes.starts_with(&[0x1F, 0x8B]) {
+            let mut out = Vec::new();
+            flate2::read::GzDecoder::new(bytes)
+                .take(limit as u64 + 1)
+                .read_to_end(&mut out)
+                .map_err(|e| bad(format!("the gzip is damaged ({e})")))?;
+            if out.len() > limit {
+                let mb = limit / (1024 * 1024);
+                return Err(bad(format!("it unpacks to more than {mb} MB")));
+            }
+            out
+        } else {
+            bytes.to_vec()
+        };
+        String::from_utf8(plain).map_err(|_| bad("the text is not UTF-8".into()))
+    }
+
     pub fn decode_svg(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
         let opt = options(max_mb);
-        let tree = resvg::usvg::Tree::from_data(bytes, &opt)
+        let text = text(bytes, max_mb.min(MAX_TEXT_MB) * 1024 * 1024)?;
+        let tree = resvg::usvg::Tree::from_str(&text, &opt)
             .map_err(|e| DecodeError::Format(format!("svg: {e}")))?;
         let size = tree.size();
         let long = size.width().max(size.height()).max(1.0);
@@ -1001,6 +1028,36 @@ mod tests {
         let webp_url = format!("data:image/webp;base64,{}", base64(&webp));
         let drawn = svg::decode_svg(&svg_with_image(&webp_url), 64).unwrap();
         assert_eq!((drawn.width, drawn.height), (32, 32));
+    }
+
+    /// T-519: an `.svgz` draws as its SVG does; one that unpacks past the ceiling is refused at the
+    /// ceiling, a gzip in a gzip is no SVG, and a gzip embedded in an SVG draws nothing.
+    #[test]
+    fn an_svgz_unpacks_up_to_a_limit() {
+        use std::io::Write;
+        let gz = |data: &[u8]| {
+            let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            e.write_all(data).unwrap();
+            e.finish().unwrap()
+        };
+        let red = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#ff0000"/></svg>"##;
+        let drawn = svg::decode_svg(&gz(red), 64).unwrap();
+        assert_eq!((drawn.width, drawn.height), (32, 32));
+        assert!(has_red(&drawn));
+        // 2 MB of spaces in a few KB, under a ceiling of 1 MB
+        let mut long = red.to_vec();
+        long.resize(2 * 1024 * 1024, b' ');
+        let packed = gz(&long);
+        assert!(packed.len() < 64 * 1024);
+        let said = svg::decode_svg(&packed, 1).unwrap_err().to_string();
+        assert!(said.contains("more than 1 MB"), "{said}");
+        assert!(svg::decode_svg(&packed, 64).is_ok());
+        assert_eq!(svg::text(&packed, long.len()).unwrap().len(), long.len());
+        assert!(svg::text(&packed, long.len() - 1).is_err());
+        assert!(svg::decode_svg(&gz(&gz(red)), 64).is_err());
+        let inner = format!("data:image/svg+xml;base64,{}", base64(&gz(red)));
+        let outer = svg::decode_svg(&svg_with_image(&inner), 64).unwrap();
+        assert!(!has_red(&outer));
     }
 
     /// T-420 (auditer 93fe081abbe22237): an SVG's embedded pictures share one ceiling. Two

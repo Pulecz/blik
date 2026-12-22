@@ -245,7 +245,14 @@ fn chained_trailer(b: &[u8], end: usize) -> Option<String> {
 
 fn mpf_trailer(b: &[u8], end: usize, images: &[(usize, usize)]) -> Option<String> {
     let mut covered = vec![(0, end)];
+    // T-518: each place is walked once, and pictures that lie side by side are never longer together
+    // than the file; an index of overlapping ones ends there instead of walking the file per entry
+    let mut seen = std::collections::HashSet::new();
+    let mut walked = end;
     for (i, &(start, size)) in images.iter().enumerate().skip(1) {
+        if !seen.insert((start, size)) {
+            continue;
+        }
         let stop = start.saturating_add(size);
         if size == 0 || stop > b.len() {
             return Some(format!(
@@ -260,8 +267,14 @@ fn mpf_trailer(b: &[u8], end: usize, images: &[(usize, usize)]) -> Option<String
             ));
         }
         match jpeg_end(b, start) {
-            Ok(e) if e <= stop => covered.push((start, e)),
+            Ok(e) if e <= stop => {
+                covered.push((start, e));
+                walked += e - start;
+            }
             _ => return Some(format!("camera preview {i} is damaged")),
+        }
+        if walked > b.len() {
+            return Some(format!("camera preview {i} lies over another picture"));
         }
     }
     covered.sort_unstable();
@@ -395,6 +408,34 @@ pub(crate) fn with_mpf(mut main: Vec<u8>, preview: &[u8], little: bool) -> Vec<u
     put(entries + 4, main_len as u32);
     put(entries + 16 + 4, preview.len() as u32);
     put(entries + 16 + 8, (main_len - base) as u32);
+    main
+}
+
+/// Test data (T-518): `main` with a little-endian MPF index of `n` entries besides its own, all naming
+/// `preview`, which follows it, each `step` bytes further in and shorter than the one before.
+#[cfg(test)]
+pub(crate) fn with_mpf_index(mut main: Vec<u8>, preview: &[u8], n: u32, step: u32) -> Vec<u8> {
+    let bytes = (n + 1) * 16;
+    let mut tiff = b"II*\0\x08\0\0\0\x01\0\x02\xB0\x07\0".to_vec();
+    tiff.extend_from_slice(&bytes.to_le_bytes());
+    tiff.extend_from_slice(&26u32.to_le_bytes());
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.resize(tiff.len() + bytes as usize, 0); // the entries, patched below
+    let mut seg = vec![0xFF, 0xE2];
+    seg.extend_from_slice(&((2 + 4 + tiff.len()) as u16).to_be_bytes());
+    seg.extend_from_slice(b"MPF\0");
+    seg.extend_from_slice(&tiff);
+    crate::jpeg_meta::splice_after_app0(&mut main, &seg);
+    let base = main.windows(4).position(|w| w == b"MPF\0").unwrap() + 4;
+    let main_len = main.len();
+    main.extend_from_slice(preview);
+    for k in 0..n {
+        let at = base + 26 + (k as usize + 1) * 16;
+        let size = preview.len() as u32 - k * step;
+        let offset = (main_len - base) as u32 + k * step;
+        main[at + 4..at + 8].copy_from_slice(&size.to_le_bytes());
+        main[at + 8..at + 12].copy_from_slice(&offset.to_le_bytes());
+    }
     main
 }
 

@@ -291,20 +291,7 @@ impl Source {
         let Source::Url { url, .. } = self else {
             return None;
         };
-        let rest = url.split_once("://").map_or(url.as_str(), |(_, r)| r);
-        let authority = authority_of(rest);
-        // An `@` past the authority's end and before the path: a login whose password holds `?`
-        // or `#` (T-375), or a query built to look like one (T-469). The request goes to the
-        // authority, so a host named from past it is wrong, and one named from before it shows
-        // part of the login: no host then.
-        let to_path = rest.split('/').next().unwrap_or(rest);
-        if to_path
-            .strip_prefix(authority)
-            .is_some_and(|r| r.contains('@'))
-        {
-            return None;
-        }
-        Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
+        url_host(url)
     }
 
     /// The viewer's line while this picture is not on screen yet (T-313): a URL whose bytes are not
@@ -357,13 +344,37 @@ pub fn parse_display_duration(s: &str) -> Result<Option<f32>, String> {
     }
 }
 
-/// The last non-empty path segment of a URL (query and fragment dropped), else its host.
-fn url_last_segment(url: &str) -> &str {
+/// The host (and port) of `url` without its login; `None` when it cannot be told from the login.
+fn url_host(url: &str) -> Option<&str> {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
-    let mut parts = rest.split('/');
-    let host = parts.next().unwrap_or(rest);
-    parts.rfind(|p| !p.is_empty()).unwrap_or(host)
+    let authority = authority_of(rest);
+    // An `@` past the authority's end and before the path: a login whose password holds `?` or `#`
+    // (T-375), or a query built to look like one (T-469). The request goes to the authority, so a
+    // host named from past it is wrong, and one named from before it shows part of the login: no
+    // host then.
+    let to_path = rest.split('/').next().unwrap_or(rest);
+    if to_path
+        .strip_prefix(authority)
+        .is_some_and(|r| r.contains('@'))
+    {
+        return None;
+    }
+    Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
+}
+
+/// The label of a URL whose host cannot be told from its login (T-520).
+const NAMELESS_URL: &str = "picture from the web";
+
+/// The last non-empty path segment of a URL (query and fragment dropped), else its host. No part of
+/// a login is ever in it: it goes into the window's title (T-520).
+fn url_last_segment(url: &str) -> &str {
+    let Some(host) = url_host(url) else {
+        return NAMELESS_URL;
+    };
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let path = rest.strip_prefix(authority_of(rest)).unwrap_or_default();
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    path.rsplit('/').find(|p| !p.is_empty()).unwrap_or(host)
 }
 
 /// The cap check on a declared `Content-Length`, before any byte of the body is read.
@@ -799,6 +810,23 @@ mod tests {
             Source::from_arg("http://host.example/", &no_headers()).label(),
             "host.example"
         );
+    }
+
+    /// T-520: the label (the window's title) never holds a part of a URL's login.
+    #[test]
+    fn a_urls_label_never_shows_its_login() {
+        for (url, want) in [
+            ("https://me:secret@example.org", "example.org"),
+            ("https://me:secret@example.org:8443/", "example.org:8443"),
+            ("https://me:se@cret@example.org/?w=1", "example.org"),
+            ("https://me:secret@example.org/a/b.jpg?w=1#x", "b.jpg"),
+            ("https://me:se?cret@example.org/a.jpg", NAMELESS_URL),
+            ("https://me:se#cret@example.org", NAMELESS_URL),
+            ("https://example.org/u/@name", "@name"),
+        ] {
+            let s = Source::from_arg(url, &no_headers());
+            assert_eq!(s.label(), want, "{url}");
+        }
     }
 
     #[test]

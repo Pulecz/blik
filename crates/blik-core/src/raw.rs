@@ -18,7 +18,7 @@ pub const VIEW_RAW_EXTS: &[&str] = &[
 /// A preview at least this long on its long side ends the table walk without a scan.
 const BIG: u32 = 1024;
 
-/// The most IFDs a walk visits (a hostile file's loops end here).
+/// The most IFDs a walk queues, and the most JPEG offsets it keeps (a hostile file's loops end here).
 const MAX_IFDS: usize = 64;
 
 /// Whether `ext` (any case) is a RAW format blik opens.
@@ -188,24 +188,47 @@ struct Walked {
     orientation: Option<u16>,
 }
 
+impl Walked {
+    /// Keeps a JPEG's offset, once, up to [`MAX_IFDS`] of them (a RAW names fewer than ten).
+    fn jpeg(&mut self, off: usize) {
+        if self.jpegs.len() < MAX_IFDS && !self.jpegs.contains(&off) {
+            self.jpegs.push(off);
+        }
+    }
+}
+
+/// The directories a walk has still to read. An offset counts against [`MAX_IFDS`] when it is queued
+/// and not when it is read, so no table in a file makes the queue longer (T-517).
+#[derive(Default)]
+struct Dirs {
+    waiting: Vec<(usize, bool)>,
+    seen: HashSet<usize>,
+}
+
+impl Dirs {
+    fn queue(&mut self, ifd: usize, is_ifd0: bool) {
+        if ifd != 0 && self.seen.len() < MAX_IFDS && self.seen.insert(ifd) {
+            self.waiting.push((ifd, is_ifd0));
+        }
+    }
+}
+
 /// Walk the TIFF structure whose header is at `base` (its offsets count from there): IFD0 and its
 /// chain, SubIFDs, the EXIF IFD; JPEGInterchangeFormat, single JPEG strips and Panasonic's
-/// JpgFromRaw (tag 0x2E). Accepts ORF's and RW2's own magic numbers.
-fn walk_tiff(b: &[u8], base: usize, out: &mut Walked) {
+/// JpgFromRaw (tag 0x2E). Accepts ORF's and RW2's own magic numbers. Returns how many directories
+/// it queued.
+fn walk_tiff(b: &[u8], base: usize, out: &mut Walked) -> usize {
     let le = match b.get(base..base + 2) {
         Some(b"II") => true,
         Some(b"MM") => false,
-        _ => return,
+        _ => return 0,
     };
     let Some(first) = u32_at(b, base + 4, le) else {
-        return;
+        return 0;
     };
-    let mut queue = vec![(first as usize, true)];
-    let mut seen = HashSet::new();
-    while let Some((ifd, is_ifd0)) = queue.pop() {
-        if ifd == 0 || seen.len() >= MAX_IFDS || !seen.insert(ifd) {
-            continue;
-        }
+    let mut dirs = Dirs::default();
+    dirs.queue(first as usize, true);
+    while let Some((ifd, is_ifd0)) = dirs.waiting.pop() {
         let at = base + ifd;
         let Some(n) = u16_at(b, at, le) else {
             continue;
@@ -232,14 +255,14 @@ fn walk_tiff(b: &[u8], base: usize, out: &mut Walked) {
                 0x0103 => compression = short,
                 0x0111 if count == 1 => strip = short,
                 0x0201 => jpeg_off = Some(value),
-                0x002E => out.jpegs.push(base + value as usize),
+                0x002E => out.jpeg(base + value as usize),
                 0x014A | 0x8769 => {
                     if count == 1 {
-                        queue.push((value as usize, false));
+                        dirs.queue(value as usize, false);
                     } else {
                         for k in 0..(count as usize).min(MAX_IFDS) {
                             if let Some(o) = u32_at(b, base + value as usize + 4 * k, le) {
-                                queue.push((o as usize, false));
+                                dirs.queue(o as usize, false);
                             }
                         }
                     }
@@ -248,16 +271,17 @@ fn walk_tiff(b: &[u8], base: usize, out: &mut Walked) {
             }
         }
         if let Some(o) = jpeg_off {
-            out.jpegs.push(base + o as usize);
+            out.jpeg(base + o as usize);
         }
         if let (Some(o), Some(6 | 7)) = (strip, compression) {
-            out.jpegs.push(base + o as usize);
+            out.jpeg(base + o as usize);
         }
         // the chain's next IFD describes a thumbnail: never IFD0's orientation
         if let Some(next) = u32_at(b, at + 2 + usize::from(n) * 12, le) {
-            queue.push((next as usize, false));
+            dirs.queue(next as usize, false);
         }
     }
+    dirs.seen.len()
 }
 
 /// The orientation in the EXIF block of the JPEG at `off`.
@@ -505,6 +529,35 @@ mod tests {
             assert_eq!(jpeg_walk(&b, off, &mut budget), None, "{off}");
             assert_eq!(budget, 10, "nothing walked at {off}");
         }
+    }
+
+    /// T-517: a made-up directory of 200 SubIFD entries, each naming its own 64 offsets, queues 64
+    /// directories in all, and 200 different JPEG offsets keep 64.
+    #[test]
+    fn a_files_tables_never_grow_the_walk_past_its_cap() {
+        let entries = 200u32;
+        let table = 8 + 2 + entries * 12 + 4;
+        let build = |tag: u16, count: u32| {
+            let mut b = b"II*\0\x08\0\0\0".to_vec();
+            b.extend_from_slice(&(entries as u16).to_le_bytes());
+            for e in 0..entries {
+                b.extend_from_slice(&entry(tag, 4, count, table + e * 256));
+            }
+            b.extend_from_slice(&0u32.to_le_bytes());
+            // the offsets: all different, all inside the file
+            for o in 0..entries * 64 {
+                b.extend_from_slice(&(table + o).to_le_bytes());
+            }
+            b
+        };
+        let mut found = Walked::default();
+        assert_eq!(walk_tiff(&build(0x014A, 64), 0, &mut found), MAX_IFDS);
+        let mut found = Walked::default();
+        walk_tiff(&build(0x002E, 1), 0, &mut found);
+        assert_eq!(found.jpegs.len(), MAX_IFDS);
+        let mut dirs = Dirs::default();
+        (0..10_000).for_each(|o| dirs.queue(o, false));
+        assert_eq!((dirs.waiting.len(), dirs.seen.len()), (MAX_IFDS, MAX_IFDS));
     }
 
     #[test]

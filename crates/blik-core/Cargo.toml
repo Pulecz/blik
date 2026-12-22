@@ -54,6 +54,8 @@ skrifa = "0.49"
 tiny-skia = "0.11"
 # T-036 (D-095): zlib for the PDF pages that are not JPEG - already in the tree through png / flate2.
 miniz_oxide = "0.8"
+# T-519 (D-430): an .svgz is unpacked by blik, up to a limit - already in the tree through usvg / png.
+flate2 = "1"
 # T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.
 oxipng = { version = "10.2", default-features = false, features = ["parallel"], optional = true }
 # T-041 (D-105, spike S13): ICC -> sRGB. Already compiled in through image 0.25 (same version).

@@ -321,6 +321,7 @@ dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
  "filetime",
+ "flate2",
  "image",
  "kamadak-exif",
  "libc",
