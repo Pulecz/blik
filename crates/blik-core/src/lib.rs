@@ -42,6 +42,8 @@ pub mod jpeg_turn;
 #[cfg(feature = "jxl")]
 pub mod jxl;
 pub mod lut;
+#[cfg(test)]
+mod manual;
 pub mod open_with;
 pub mod organize;
 pub mod pack;

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0488 | 2026-12-22 | The manual: every part, setting and command, held to the code by three tests; README is short | (this) | D-418 |
 | 0487 | 2026-12-22 | The end of a folder: a card, and the next folder on a second press | (this) | D-413 |
 | 0486 | 2026-12-22 | The loupe: the pixel under the pointer 16 times, as a panel or a lens | (this) | D-414 |
 | 0485 | 2026-12-22 | A picture's strip: previous, the slideshow, next, its place in the folder with a thumbnail, the seconds | (this) | D-412 |

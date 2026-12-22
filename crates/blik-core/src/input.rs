@@ -2618,7 +2618,7 @@ impl Keymap {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -3122,7 +3122,7 @@ mod tests {
 
     /// Every command the config can name (the parser's own arms, read from this file, and the slot names),
     /// so a test sees each one without a hand-kept list.
-    fn every_command() -> Vec<Command> {
+    pub(crate) fn every_command() -> Vec<Command> {
         let src = include_str!("input.rs");
         let (_, parser) = src
             .split_once("impl FromStr for Command")

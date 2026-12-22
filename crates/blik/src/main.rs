@@ -12125,6 +12125,38 @@ fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
 #[cfg(test)]
 mod tests {
 
+    /// T-501: a flag `--help` lists and a command it names are in MANUAL.md.
+    #[test]
+    fn the_manual_names_every_flag_and_command_of_the_help() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../MANUAL.md");
+        let manual = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut names: Vec<String> = Vec::new();
+        for line in super::USAGE.lines().map(str::trim_start) {
+            if line.starts_with("--") {
+                let flags = line.split_whitespace().filter(|w| w.starts_with("--"));
+                let name = |w: &str| {
+                    w.split(['=', '[', ',', ':'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_string()
+                };
+                names.extend(flags.map(name));
+            } else if let Some(rest) = line.strip_prefix("blik ") {
+                // the command, before the gap its words stand behind
+                let rest = rest.split("  ").next().unwrap_or(rest);
+                let subs = rest.split_whitespace().take_while(|w| !w.starts_with('-'));
+                let lower = |w: &&str| w.chars().all(|c| c.is_ascii_lowercase());
+                names.extend(subs.take(3).filter(lower).map(|w| format!("blik {w}")));
+            }
+        }
+        assert!(names.len() > 40, "{names:?}");
+        let missing: Vec<&String> = names
+            .iter()
+            .filter(|n| !manual.contains(&format!("`{n}")))
+            .collect();
+        assert!(missing.is_empty(), "MANUAL.md names no {missing:?}");
+    }
+
     /// T-418: the `shown` line names the index, the kind and both unix ms, and its `ms` never wraps.
     #[test]
     fn shown_line_names_index_kind_and_both_clocks() {

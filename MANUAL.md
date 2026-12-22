@@ -1,0 +1,883 @@
+# blik - the manual
+
+blik shows pictures and videos, sorts them into folders by single keys, and stays out of the way.
+Everything has a key; the mouse works too and is never required.
+
+`?` (or F1) lists every key of what is on screen. `:` finds every command by name. Any key, any
+colour and every number below can be changed in one file, `config.toml` (chapter 14).
+
+1. [Start](#1-start)
+2. [Looking at a picture](#2-looking-at-a-picture)
+3. [Moving through a folder](#3-moving-through-a-folder)
+4. [The grid](#4-the-grid)
+5. [The folder tree](#5-the-folder-tree)
+6. [Sorting into folders: marks, targets, trash, undo](#6-sorting-into-folders-marks-targets-trash-undo)
+7. [Changing files and making copies](#7-changing-files-and-making-copies)
+8. [Order, filter, finding a file](#8-order-filter-finding-a-file)
+9. [Compare](#9-compare)
+10. [Slideshow and collage](#10-slideshow-and-collage)
+11. [Videos and video tiles](#11-videos-and-video-tiles)
+12. [Comic books, RAW, pictures from the web](#12-comic-books-raw-pictures-from-the-web)
+13. [How it looks: bars, themes, colours](#13-how-it-looks-bars-themes-colours)
+14. [The config file](#14-the-config-file)
+15. [Every setting](#15-every-setting)
+16. [Every command and its keys](#16-every-command-and-its-keys)
+17. [The command line](#17-the-command-line)
+18. [Driving blik from a script](#18-driving-blik-from-a-script)
+19. [Files blik writes](#19-files-blik-writes)
+
+## 1. Start
+
+| you type | blik opens |
+|---|---|
+| `blik photo.jpg` | that picture, with its folder around it |
+| `blik ~/pictures` | the folder, at the picture you last had there |
+| `blik a.jpg b.png c.mp4` | these files as a list, in this order |
+| `blik` | the last folder at the last picture |
+| `blik --grid ~/pictures` | the folder as thumbnails |
+| `blik -r ~/pictures` | the folder with all its subfolders |
+| `blik --single photo.jpg` | that one picture, no folder read |
+
+The named file always opens, whatever its extension: blik reads the format from the content. A
+folder can also be dropped onto the window, or picked with ctrl+shift+o (ctrl+o for a file). In the
+file picker the path line is ready to type.
+
+The first start without a config file asks once which bars you want around the picture (1 to 4,
+Enter). F10 shows the menu bar at any time.
+
+q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves that mode.
+
+**Formats:** JPEG, PNG, GIF, WebP, SVG, BMP, TIFF, JPEG XL, HEIC, AVIF, the previews inside camera
+RAWs, comic archives, and videos through libmpv. `blik --version` names the parts a build has.
+
+## 2. Looking at a picture
+
+- **Zoom:** + and -, or the wheel at the pointer. One press is x1.5, a held key and the wheel go in
+  smaller steps, up to 20 screen pixels per picture pixel. Drag moves the picture, shift+arrows too.
+  f fits it to the window again.
+- **Scale:** 0 steps through fit, 100 %, the width, the height, fill; shift+0 steps back.
+- **Turn the view:** r and shift+r. The file does not change (chapter 7 has the keys that do).
+- **Animations:** p pauses, `,` and `.` step one frame.
+- **Smoothing:** n steps auto, sharp pixels, smooth.
+- **Fullscreen:** F11.
+- **A tall strip** (a screenshot of a page, a webtoon) opens fitted to the width, at its top. The
+  wheel and space scroll it; past its end comes the next picture.
+
+**Information.** i shows a short panel, i again the full one with camera, lens, exposure, a
+histogram and the main colours, a third i hides it. `[info]` picks its lines.
+
+**The loupe.** shift+z shows the pixels around the pointer, each 16 screen pixels wide, with the
+place and the colour in numbers. First as a panel at the top left, shift+z again as a lens beside
+the pointer, once more off. It reads the picture itself, not the screen, so a zoom changes nothing
+in it. `[view] loupe` keeps it to one of the two.
+
+**Previews that change nothing on disk:** shift+f marks sharp edges green, blown highlights red and
+crushed shadows blue. shift+l steps through your colour LUTs (`.cube` files in `luts/` beside the
+config file).
+
+**Colour.** A picture with a colour profile (Adobe RGB, Display P3) is converted for the screen.
+`[view] colour_management = false`, or `colour_management_toggle` in `:`, shows it as stored.
+
+A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
+the file (i). c copies the error.
+
+## 3. Moving through a folder
+
+Right, l, j, space or a left click go to the next picture; left, h, k, backspace or a right click to
+the one before. g or Home is the first, shift+g or End the last. A held key riffles as fast as
+pictures can be shown and never skips one unseen.
+
+**The strip.** Move the pointer near a picture's bottom edge and a strip comes up: previous, the
+slideshow, next, a band, the slideshow's seconds. The band is the folder: it is filled up to where
+you are, a press or a drag goes to that place, and a plate shows the picture there before you let
+go. The wheel over the seconds changes them. The strip goes 2 seconds after the pointer stops.
+`[view] picture_strip = false` turns it off; `strip_neighbour_preview = true` shows the plate over
+`<` and `>` too.
+
+**The end of a folder.** Next on the last picture puts up a card: "Last of 340. Press right again
+for rocks, 214 pictures." The same key again goes on to that folder, the next one beside this that
+holds anything to show. Previous on the first picture does the same backwards. Holding the key, or
+tapping it fast, never leaves the folder, and any other key takes the card away. `[view] list_end`
+is `"folder"`, `"first"` (go round to the first picture) or `"stop"`.
+
+**The folder is live.** A picture another program saves into it joins the list, a deleted one
+leaves. Folders on a network mount cannot be watched; blik says so when it opens one.
+
+**The view of each picture:** every picture opens fitted. `[view] remember = "session"` gives a
+picture its zoom and place back when you return to it.
+
+## 4. The grid
+
+Enter turns the picture into a grid of thumbnails and back. The arrows move the cursor, PageUp and
+PageDown a page, + and - (or ctrl+wheel) change the size of the cells. Every key for sorting files
+works here too, on the marked pictures or else on the one under the cursor.
+
+With the mouse: a click selects, a double click opens, a right click marks, shift+click marks
+everything between. Drag a cell onto a folder in the tree to move it there, with shift to copy.
+
+A video shows one of its frames; the one under the cursor flips through six (`[grid]
+video_slideshow`). A comic book shows its first page. A star and a number in the corner is the
+rating from an XMP file beside the picture.
+
+## 5. The folder tree
+
+t shows the tree at the left: the whole file system, each folder read when you open it. Tab moves
+the keyboard between the tree and the pictures.
+
+In the tree: j and k move, l opens a branch, h closes it, Enter loads the folder, shift+Enter loads
+it with its subfolders, n makes a new folder, `.` shows the hidden ones, c the counts, r the folders
+you had open lately (ctrl+r from anywhere). A right click on a folder has the same as a menu.
+
+**A digit in the tree** makes that folder the target of that digit (chapter 6). The line at the top
+of the tree lists the targets.
+
+## 6. Sorting into folders: marks, targets, trash, undo
+
+1. Name your target folders: under `[targets]` in the config file, or press a digit on a folder in
+   the tree.
+2. Press c. The digits are locked until then, so a slip moves nothing; a plate says CULL ARMED.
+3. 1 to 9 move the shown picture to that folder, shift+1 to shift+9 copy it. The next picture comes
+   by itself.
+
+Delete puts a picture in the trash. shift+Delete deletes it for good: **it is the one key without
+undo.**
+
+**Marks.** m marks a picture. With pictures marked, every key above acts on all of them. shift+m
+clears the marks, alt+shift+m marks from the last marked one to here, ctrl+shift+m inverts them.
+
+**Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again.
+A move, a copy, the trash, a crop and a rename are all undone the same way.
+
+Nothing is ever overwritten: a file of the same name at the target gets a number. Files that belong
+to a picture travel with it: the RAW of a pair, `photo.jpg.xmp`, `photo.json` (`[cull]
+companion_exts`). A move to another drive runs in the background while you go on.
+
+Targets set in the tree are kept only when you say so: on quitting, blik asks Save, Forget or Stay.
+
+## 7. Changing files and making copies
+
+**These change the file:**
+
+| key | what it does |
+|---|---|
+| alt+r, alt+shift+r | turn it right, left |
+| alt+h, alt+v | flip it left to right, upside down |
+| alt+c | crop: drag a frame, Enter writes, Esc cancels |
+| F2 | rename by capture date (`[organize] rename_pattern`); Enter does it |
+
+A JPEG is turned and cropped without loss. One whose size does not allow it says so first, and the
+same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and HEIC are refused,
+because each save would cost quality. In the crop frame, shift snaps to common shapes, ctrl to a
+square, alt grows it from the middle. u gives the file back byte for byte.
+
+**These write copies** into an `export` folder beside the picture and leave the original alone:
+
+| key or command | what it writes |
+|---|---|
+| alt+s, alt+shift+s | a smaller copy; the second asks for the size |
+| alt+x | another format: j JPEG, p PNG, w WebP, shift+w lossless WebP, a AVIF |
+| `optimize_marked` | the same pixels in fewer bytes |
+| `strip_marked` | without metadata |
+| `orient_marked` | turned upright by the camera's tag |
+| `recompress_marked` | a JPEG as JPEG XL, reversible to the last byte |
+| ctrl+s | a copy where you say |
+
+`datefolders_marked` moves the marked into date folders. The commands without a key are in `:`, and
+all of them work on the command line on whole folders (chapter 17).
+
+**Other programs.** o lists the programs that open pictures, e runs the first of your own
+(`[open_with]`). blik shows the file again when that program saves it. ctrl+c copies the picture,
+ctrl+shift+c its path.
+
+## 8. Order, filter, finding a file
+
+- shift+o steps through: the list's own order, the sharpest first, by colour, by capture time. In
+  the time order a pause of 3 seconds starts a new group, and ctrl+right and ctrl+left go from group
+  to group.
+- alt+m marks every picture less sharp than the shown one. alt+d marks all but the sharpest of each
+  set of near duplicates.
+- ctrl+f shows only the rated, then the labelled, then all but screenshots, then all again. alt+f
+  asks for one star more, 1+ to 5+. Ratings come from XMP files beside the pictures; blik reads them
+  and never writes them.
+- `:` and a piece of a file's name goes to that file; `:` and a number goes to that place.
+
+The order a folder opens in is `[view] sort`.
+
+## 9. Compare
+
+d puts two pictures side by side: the shown one stays as the reference, the next one is the active
+pane, and next and previous riffle through that pane. Zoom and pan go together. The keys for sorting
+act on the active picture only, so Delete throws away the worse one and the next slides in.
+
+x swaps the panes, shift+x makes the active one the reference, b held shows the reference in its
+place, v puts them above each other, shift+d lets each have its own zoom, z links by the same pixel
+size instead of the same part. a keeps the active picture as another pane (up to four), shift+a drops
+it, ctrl+tab goes to the next pane. d or Esc ends it.
+
+The strip under each pane has the name, the pixels, the size and the date, the larger file lit. Two
+marked pictures open as the pair. `blik --compare-pairs A1 B1 A2 B2` goes through pairs.
+
+## 10. Slideshow and collage
+
+s starts and stops the slideshow, `[` and `]` make it slower and faster, shift+s shuffles, p pauses.
+A thin line at the bottom fills as the time runs. `[view]` has its seconds, the fade and what
+happens at the end.
+
+w shows several pictures on one page. The arrows move the cursor, space and backspace turn the page,
++ and - change how many, v the layout (rows, grid, columns, one large), Enter shows one full size. s
+in the collage is a slideshow of pages, or of one picture at a time (r switches). Videos play in
+their places.
+
+## 11. Videos and video tiles
+
+A video is a file of the list like any other. It plays in blik's window through libmpv, with mpv's
+keys: arrows seek, space pauses, m mutes, 9 and 0 or the wheel set the volume, `[` and `]` the speed.
+blik keeps `<` and `>` (the previous and next file), Delete, the digits, ctrl+m to mark, i, w, Enter
+and `:`. At its end comes the next file; after the last one blik quits, as mpv does (`[video]
+at_end = "stay"` keeps the last frame).
+
+mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
+`scripts/`). With uosc there, a video has uosc's controls.
+
+alt+x opens the video tools: c cuts the part between mpv's A and B marks fast, shift+c exactly, w
+saves it as an animated WebP, g as a GIF, r and shift+r turn the video, m changes MKV to MP4 and
+back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new file beside the video.
+
+**Tiles.** shift+w plays the marked videos side by side in one window, or without marks the ones
+from the shown one on; `blik --tiles FILES` does it from the start. Each tile is a player of its own.
+
+| in the tiles | |
+|---|---|
+| Tab, alt+arrows | another tile gets the keys |
+| alt+shift+arrows | move the tile |
+| alt+enter, a double click | the tile fills the window, and back |
+| alt+l | the next layout: a grid, the second in the middle, the best fit |
+| alt+] and alt+[ | the tile larger, smaller |
+| alt+p | pause or play all |
+| alt+a | sound from all, or from the one with the keys |
+| alt+o | reorder: click the tiles in their new order |
+| q, alt+q | close the tile, close all |
+
+A strip at a tile's bottom has previous, back, pause, forward, next, the time (press or drag to
+seek) and the sound, whose slider rises under the pointer. Buttons at its top right show while the
+pointer moves over it. The bar at the window's bottom has what acts on all tiles.
+
+**Clip screens.** `blik --clip-screens FILE` compares encodes: each line of the file is a path, a tab
+and a label, a blank line starts the next screen. PageDown and PageUp change the screen, y picks the
+tile with the keys, = says there is no visible difference; `--clip-picks FILE` writes the picks down.
+
+## 12. Comic books, RAW, pictures from the web
+
+**Comic books** (`.cbz`, `.cbr`, `.cbt`, `.cb7`) open like folders: Enter on one shows its pages,
+alt+Up goes back. b shows two pages at once, shift+b shifts the pairing by one page, alt+b reads right
+to left (a book that says it is a manga does so by itself). Pages are for viewing only; the book as a
+file is moved and trashed like a picture.
+
+**RAW** files show the preview the camera stored in them. A RAW beside its JPEG belongs to that JPEG
+and moves with it.
+
+**From the web:** `blik https://host/a.jpg` shows a picture and never writes it to disk.
+
+**Near-duplicate and damage reports, contact sheets, PDF:** chapter 17.
+
+## 13. How it looks: bars, themes, colours
+
+`[ui] chrome` is `"minimal"` (nothing around the picture), `"menus"`, `"toolbar"` or `"full"` (both).
+View > Chrome switches for now. In fullscreen the bars hide.
+
+Four themes come with blik: dark, black (for OLED screens), grey (a neutral #606060 around the
+picture, for judging colour) and high-contrast. `:` and "theme" switches for now; `[ui] theme`
+keeps one.
+
+**Your own theme:**
+
+1. `blik theme grey > ~/.config/blik/themes/mine.toml`
+2. Change the colours in it. Every role of the table below has to be there.
+3. `:` and "theme: mine" shows it. Pick it again after an edit; blik need not restart.
+4. `[ui] theme = "mine"` starts with it.
+
+One colour alone goes under `[colors]` in the config file, over any theme:
+
+| role | what it colours |
+|---|---|
+| `background` | around the picture |
+| `grid_background` | the grid |
+| `panel_background` | the tree, the bars and every plate |
+| `accent` | the cursor, and what has the keyboard |
+| `mark` | marked pictures and the targets |
+| `alert` | a failure or a refusal |
+| `text` | words on a plate or a panel |
+| `dim_text` | a line in the middle of an empty canvas |
+| `faint_text` | second lines, and the tree without the keyboard |
+| `ok` | the slideshow's plate |
+| `armed` | the CULL ARMED plate |
+| `tree_other_fs` | a folder on another disk |
+| `tree_unreadable` | a folder that cannot be read |
+| `tree_gone` | a recent folder that is gone |
+| `tree_cursor_idle` | the tree's cursor without the keyboard |
+
+## 14. The config file
+
+`blik init` writes `~/.config/blik/config.toml` with every setting at its default and an explanation
+beside it. In that file `##` explains and `# ` is a setting that is off: delete those two characters
+to turn it on, and those of its `[table]` line too. blik runs the same without the file.
+
+A misspelled key, a value of the wrong kind or a key written twice stops the start and names the
+line. A setting that an older blik had only warns.
+
+blik never changes this file. When an upgrade brings new defaults, they come as `config.toml.new`
+beside it. `--config PATH` uses another file for one run, and `BLIK_CONFIG_HOME` another folder.
+
+**Keys** are lines such as `"ctrl+d" = "trash"` under `[keys.viewer]`, `[keys.grid]`, `[keys.tree]`,
+`[keys.compare]`, `[keys.collage]`, `[keys.video]` or `[keys.tiles]`. The command names are in chapter
+16, and `"none"` frees a key. Press a key that does nothing and the status line shows how it is
+written. On a video a freed key goes to mpv.
+
+**Targets** are lines such as `1 = "~/pictures/keep"` under `[targets]`.
+
+**Programs** are lines under `[open_with]`: `gimp = ["gimp", "{path}"]` opens the file itself,
+`gimp = { command = ["gimp", "{path}"], copy = true }` a copy named `photo (edit).jpg`, and `copy =
+"png"` a PNG copy that becomes a JPEG again when the program closes.
+
+## 15. Every setting
+
+### [view]
+| key | default | what it does |
+|---|---|---|
+| `sort` | `"natural"` | the order of a folder: `"natural"` (img2 before img10), `"name"` (byte order), `"mtime"`, `"size"` |
+| `sort_reverse` | `false` | that order backwards |
+| `recursive` | `false` | a folder on the command line opens with its subfolders |
+| `open_folder_recursive` | `true` | Open folder (ctrl+shift+o) takes the subfolders too |
+| `slideshow_secs` | `4` | seconds a picture, 0.1 to 86400 |
+| `slideshow_loop` | `true` | after the last comes the first; false stops there |
+| `slideshow_order` | `"in-order"` | or `"shuffle"`: each picture once a round |
+| `slideshow_transition` | `"none"` | or `"fade"` |
+| `slideshow_fade_ms` | `500` | the fade's length, 50 to 10000 |
+| `slideshow_step` | `0.5` | the seconds `[` and `]` add or take, 0.1 to 60 |
+| `slideshow_progress` | `"windowed"` | when the time line shows: `"windowed"`, `"fullscreen"`, `"always"`, `"never"` |
+| `slideshow_progress_px` | `2` | its thickness, 1 to 20 |
+| `slideshow_progress_color` | unset | its colour, `"#rrggbb"` or `"R,G,B"`; unset is white |
+| `slideshow_hover_pause` | `false` | the slideshow waits while the pointer is over the window |
+| `transparency` | `"checker"` | behind a see-through picture: squares, or `"background"` for the plain canvas |
+| `fullscreen_fit` | `"fit"` | the scale F11 changes to: `"fit"`, `"actual"`, `"width"`, `"height"`, `"fill"` |
+| `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
+| `colour_management` | `true` | a picture's colour profile is converted for the screen |
+| `picture_strip` | `true` | the strip at a picture's bottom (chapter 3) |
+| `strip_neighbour_preview` | `false` | a plate over the strip's `<` and `>` with the picture each goes to |
+| `list_end` | `"folder"` | next on the last picture, pressed twice: the next `"folder"`, the `"first"` picture, or `"stop"` |
+| `loupe` | `"both"` | what shift+z steps through: `"both"`, `"panel"`, `"lens"` |
+| `remember` | `"off"` | `"session"`: a picture you come back to has its zoom, place and turn again |
+
+### [cull]
+| key | default | what it does |
+|---|---|---|
+| `arm_on_start` | `false` | true: the digits move files from the start, without c |
+| `companions` | `true` | files that belong to a picture travel with it |
+| `companion_exts` | `["xmp", "txt", "json", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw"]` | which files those are |
+| `group_gap_s` | `3` | a pause of more seconds starts a new group in the time order, 0 to 86400 |
+
+### [tree]
+| key | default | what it does |
+|---|---|---|
+| `counts` | `true` | the number of pictures beside each folder on screen |
+| `show_hidden` | `false` | folders that start with a dot |
+| `width` | `300` | the tree's width at the start, 160 to 2000 |
+| `open_on_start` | `false` | the tree shows from the start |
+| `recent` | `20` | how many opened folders the recent list keeps, 0 to 100; 0 keeps none |
+
+### [grid]
+| key | default | what it does |
+|---|---|---|
+| `cell` | `160` | the side of a cell at the start, 96 to 512 |
+| `stars` | `true` | the rating from an XMP file in the cell's corner |
+| `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
+
+### [info]
+| key | default | what it does |
+|---|---|---|
+| `fields` | `["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]` | the short panel's lines, in order |
+| `full_fields` | `["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation", "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating", "label", "plugins"]` | the full panel's lines |
+| `video_fields` | `["name", "index", "dims", "format", "size", "mtime", "time", "fps", "bitrate", "audio", "hwdec", "colour"]` | the panel's lines on a video |
+
+### [collage]
+| key | default | what it does |
+|---|---|---|
+| `count` | `6` | pictures on a page, 1 to 24 |
+| `layouts` | `["justified", "grid", "masonry", "featured"]` | the layouts v steps through |
+| `slideshow` | `"pages"` | or `"rolling"`: one picture changes at a time |
+
+### [video]
+| key | default | what it does |
+|---|---|---|
+| `at_end` | `"next"` | a video's end: the next file, or `"stay"` on the last frame |
+| `hint` | `"once"` | mpv's keys on one line at the first video of a list; `"help"` shows them under `?` only |
+| `tiles` | `6` | how many tiles open at most, 1 to 99; more files are dealt over them |
+| `tiles_layout` | `"grid"` | or `"centre"`, `"best"` |
+| `tile_sound` | `"focused"` | whose sound plays: the tile with the keys, or `"all"` |
+| `tile_focus` | `"pointer"` | the pointer moving into a tile gives it the keys; `"click"` needs a click |
+| `tile_fill` | `"pause"` | what the others do while one tile fills the window; `"play"` lets them run |
+| `tile_outline_secs` | `0` | the outline of the tile with the keys goes after this many seconds; 0 never |
+| `tiles_bar` | `"bottom"` | where the tiles' bar is: `"bottom"`, `"top"`, `"left"`, `"right"`, `"off"` |
+| `tiles_bar_hide_secs` | `3` | the bar goes this long after the pointer leaves it; 0 keeps it, beside the tiles |
+| `tiles_close_all_confirm` | `true` | closing every tile asks first |
+| `tile_ui` | `"blik"` | a tile's controls: blik's strip, or `"uosc"` |
+| `clip_framedrop` | `"no"` | mpv's framedrop on clip screens; `"vo"` lets it skip late frames |
+| `clip_back_frames_mib` | `512` | video memory for frames already shown on clip screens; 0 is none |
+
+### [edit]
+| key | default | what it does |
+|---|---|---|
+| `rotate_keeps_mtime` | `true` | a file that is turned keeps its date |
+| `jpeg_lossy_fallback` | `true` | a JPEG that cannot be turned without loss is saved anew on a second press; false refuses |
+| `jpeg_fallback_quality` | `95` | the quality of that save, 1 to 100 |
+| `crop_aspect_ratios` | `["1:1", "4:3", "3:2", "16:9"]` | the shapes shift snaps a crop to |
+| `undo` | `"trash"` | where the original waits for undo: the trash, `"memory"`, or `"off"` for no undo of edits |
+| `undo_memory_mb` | `512` | the memory `"memory"` may take, 1 to 65536 |
+
+### [undo]
+| key | default | what it does |
+|---|---|---|
+| `depth` | `100` | how many actions u goes back, 1 to 1000 |
+
+### [batch]
+| key | default | what it does |
+|---|---|---|
+| `shrink_size` | `2048` | the long edge of a smaller copy, 16 to 65535 |
+| `jpeg_quality` | `85` | 1 to 100 |
+| `avif_quality` | `70` | 1 to 100 |
+| `webp_quality` | `80` | 1 to 100, for lossy WebP |
+| `avif_speed` | `6` | 1 (slow, small) to 10 |
+| `jobs` | `0` | pictures at once; 0 is up to 4 |
+| `metadata` | `"all"` | copies carry the picture's metadata; `"none"` leaves it out |
+| `export_dir` | `""` | where copies go: `""` is an `export` folder beside the picture |
+
+### [organize]
+| key | default | what it does |
+|---|---|---|
+| `rename_pattern` | `"%Y%m%d_%H%M%S_{name}"` | the name F2 and `blik rename` give; also `{make}` `{model}` `{lens}` `{n}` `{genre}` |
+| `folder_pattern` | `"%Y/%Y-%m-%d"` | the folders `blik datefolders` makes |
+
+### [sheet]
+| key | default | what it does |
+|---|---|---|
+| `theme` | `"dark"` | a contact sheet's colours: `"dark"`, `"light"`, `"print"` |
+| `background` | unset | its page colour, over the theme |
+| `ink` | unset | its words' colour, over the theme |
+
+### [ui]
+| key | default | what it does |
+|---|---|---|
+| `chrome` | `"minimal"` | the bars: `"minimal"`, `"menus"`, `"toolbar"`, `"full"` |
+| `picker_path_line` | `true` | the file picker opens with its path line ready to type |
+| `theme` | `"dark"` | `"dark"`, `"black"`, `"grey"`, `"high-contrast"`, or a file of yours in `themes/` |
+
+### [mouse]
+| key | default | what it does |
+|---|---|---|
+| `click_navigates` | `true` | a left click is next, a right click previous; false makes a double click zoom |
+
+### [session]
+| key | default | what it does |
+|---|---|---|
+| `resume` | `true` | `blik` alone opens where you were, and a folder at its last picture |
+| `remember` | `50` | how many folders keep their last picture, 1 to 1000 |
+
+### [files]
+| key | default | what it does |
+|---|---|---|
+| `watch` | `true` | the list follows what other programs do in the folder |
+
+### [clipboard]
+| key | default | what it does |
+|---|---|---|
+| `image_command` | `["wl-copy", "--type", "{mime}"]` | the program ctrl+c gives the picture to |
+| `text_command` | `["wl-copy"]` | the program ctrl+shift+c gives the path to |
+
+### [plugins]
+Each is a part of blik that can be switched off.
+
+| key | default | what it does |
+|---|---|---|
+| `video` | `true` | videos in the list |
+| `http` | `true` | pictures from the web |
+| `ipc` | `true` | the control socket |
+| `xmp` | `true` | ratings and labels from XMP files |
+| `wasm` | `true` | the plugins below, all at once |
+| `histogram` | `true` | the histogram under the full panel |
+| `colours` | `true` | the main colours under it, and the order by colour |
+| `lut` | `true` | shift+l |
+| `peaking` | `true` | shift+f |
+| `assess` | `true` | the line with sharpness and brightness, and the order by sharpness |
+| `brisque` | `true` | the line with a quality score |
+| `shake` | `true` | the line that warns of a slow shutter |
+| `tilt` | `true` | the line that says a picture is not level |
+| `phone` | `true` | the line that names a phone's processing |
+| `screenshot` | `true` | the line that says a picture looks like a screenshot |
+| `genre` | `true` | the `{genre}` word in a rename pattern |
+
+### [perf]
+| key | default | what it does |
+|---|---|---|
+| `thumb_workers` | `6` | pictures the grid reads at once, 1 to 64 |
+| `cache_mb` | `256` | memory for pictures read ahead, in MiB, at least 32 |
+| `decode_max_mb` | `2048` | the largest picture, in MiB once decoded, 256 to 65536; the first start writes a quarter of the memory |
+| `gpu` | `true` | false draws on the processor and takes no graphics memory |
+| `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos |
+| `thumb_cache` | `false` | true keeps thumbnails on disk; worth it for a slow or network folder |
+
+### [http]
+| key | default | what it does |
+|---|---|---|
+| `max_mb` | `200` | the largest picture from the web, 1 to 4096 |
+
+### [ipc]
+| key | default | what it does |
+|---|---|---|
+| `server` | `"off"` | `"auto"` opens a control socket at every start (chapter 18) |
+
+### [log]
+| key | default | what it does |
+|---|---|---|
+| `events` | `true` | a log of numbers only: starts, times, stalls, memory; no names, no paths; off by itself from 1.0 |
+
+### [advanced]
+| key | default | what it does |
+|---|---|---|
+| `open_folder_limit` | `20000` | Open folder refuses more pictures than this; 0 is no limit |
+| `jpeg_scaled_first_paint` | `true` | a large JPEG shows at the window's size first, whole when you zoom |
+
+## 16. Every command and its keys
+
+The name is what `[keys.*]` takes and `:` finds. A key without a word in front is the viewer's; the
+others say where they hold.
+
+<!-- commands -->
+
+### navigate
+| command | what it does | keys |
+|---|---|---|
+| `next` | next picture | `>` `j` `l` `right` |
+| `prev` | previous picture | `<` `h` `k` `left` `backspace` |
+| `first` | first picture | `g`; grid: `home` |
+| `last` | last picture | `shift+g`; grid: `end` |
+| `scroll_page_down` | a screen down in a strip, else next | `space` `pagedown` |
+| `scroll_page_up` | a screen up in a strip, else previous | `pageup` |
+| `scroll_top` | a strip's top, else first | `home` |
+| `scroll_bottom` | a strip's bottom, else last | `end` |
+| `pan_left` | pan left | `shift+left` |
+| `pan_right` | pan right | `shift+right` |
+| `pan_up` | pan up | `shift+up` |
+| `pan_down` | pan down | `shift+down` |
+| `grid_up` | grid: a row up | grid: `k` `up` |
+| `grid_down` | grid: a row down | grid: `j` `down` |
+| `grid_page_up` | grid: a page up | grid: `pageup` |
+| `grid_page_down` | grid: a page down | grid: `pagedown` |
+| `group_next` | next time group (in the time order) | `ctrl+right` |
+| `group_prev` | previous time group | `ctrl+left` |
+
+### view
+| command | what it does | keys |
+|---|---|---|
+| `zoom_in` | zoom in | `plus` `equals` |
+| `zoom_out` | zoom out | `minus` |
+| `fit` | fit the window (reset the view) | `f` |
+| `scale_fit` | scale: fit |  |
+| `scale_fill` | scale: fill |  |
+| `scale_actual` | scale: 100 % |  |
+| `scale_width` | scale: the width |  |
+| `scale_height` | scale: the height |  |
+| `rotate_cw` | turn the view right | `r` |
+| `rotate_ccw` | turn the view left | `shift+r` |
+| `toggle_play` | play / pause | `p` |
+| `frame_prev` | a frame back | `,` |
+| `frame_next` | a frame forward | `.` |
+| `toggle_info` | info: short, full, off | `i` |
+| `video_stats` | mpv's stats page on / off | video: `shift+i`; tiles: `shift+i` |
+| `lut_next` | next LUT preview | `shift+l` |
+| `peaking_toggle` | focus peaking on / off | `shift+f` |
+| `loupe` | loupe: the pixels under the pointer, 16 times | `shift+z` |
+| `toggle_slideshow` | slideshow on / off | `s` |
+| `slideshow_slower` | slideshow slower | `[` |
+| `slideshow_faster` | slideshow faster | `]` |
+| `slideshow_shuffle` | slideshow: in order / shuffled | `shift+s` |
+| `toggle_grid` | grid on / off | `enter` `shift+enter` |
+| `scale_cycle` | next scale mode | `0` |
+| `scale_cycle_rev` | previous scale mode | `shift+0` |
+| `grid_larger` | grid: larger cells | grid: `plus` `equals` |
+| `grid_smaller` | grid: smaller cells | grid: `minus` |
+| `sort_next` | order: list, sharpest, colour, time | `shift+o` |
+| `filter_next` | filter: all, rated, labelled, no screenshots | `ctrl+f` |
+| `filter_stars` | filter: one more star, 1+ .. 5+ | `alt+f` |
+| `spread_toggle` | two-page spreads on / off | `b` |
+| `spread_shift` | shift the spreads' pairing | `shift+b` |
+| `reading_order` | right to left / left to right | `alt+b` |
+| `toggle_filter` | smoothing: auto, sharp, smooth | `n` |
+| `toggle_fullscreen` | fullscreen on / off | `f11` |
+| `fullscreen_off` | leave fullscreen | tiles: `esc` |
+| `reload` | read the picture again | `f5` |
+| `menu_bar` | menu bar on / off | `f10` |
+| `order_list` | order: the list's own |  |
+| `order_sharpest` | order: sharpest first |  |
+| `order_colour` | order: by colour |  |
+| `order_time` | order: by time |  |
+| `filter_all` | filter: off, every picture |  |
+| `filter_rated` | filter: the rated |  |
+| `filter_labelled` | filter: the labelled |  |
+| `filter_no_screenshots` | filter: no screenshots |  |
+| `theme_dark` | theme: dark |  |
+| `theme_black` | theme: black |  |
+| `theme_grey` | theme: grey |  |
+| `theme_high_contrast` | theme: high contrast |  |
+| `colour_management_toggle` | colour management (embedded profiles to sRGB) |  |
+| `stats_report` | stats: a report on the marked or the list |  |
+
+### compare
+| command | what it does | keys |
+|---|---|---|
+| `compare` | compare on / off | `d`; compare: `esc` |
+| `compare_swap` | swap the panes | compare: `x` |
+| `compare_promote` | the shown one becomes the reference | compare: `shift+x` |
+| `compare_blink` | hold: the reference in its place | compare: `b` |
+| `compare_flip` | side by side / stacked | compare: `v` |
+| `compare_link` | link the panes' zoom on / off | compare: `shift+d` |
+| `compare_link_mode` | link: same region / same scale | compare: `z` |
+| `compare_pin` | hold the shown one as a new pane | compare: `a` |
+| `compare_unpin` | drop the active pane | compare: `shift+a` |
+| `compare_next_pane` | the next pane active | compare: `ctrl+tab` |
+
+### collage
+| command | what it does | keys |
+|---|---|---|
+| `collage` | collage on / off | `w`; collage: `esc` |
+| `collage_layout` | next layout | collage: `v` |
+| `collage_more` | one picture more | collage: `plus` `equals` |
+| `collage_fewer` | one picture fewer | collage: `minus` |
+| `collage_left` | cursor left | collage: `h` `left` |
+| `collage_right` | cursor right | collage: `l` `right` |
+| `collage_up` | cursor up | collage: `k` `up` |
+| `collage_down` | cursor down | collage: `j` `down` |
+| `collage_page_next` | next page | collage: `space` |
+| `collage_page_prev` | previous page | collage: `backspace` |
+| `collage_slideshow_mode` | slideshow: pages / rolling | collage: `r` |
+| `collage_open` | the picture full size, and back | collage: `enter` |
+
+### tiles
+| command | what it does | keys |
+|---|---|---|
+| `tiles` | video tiles on / off | `shift+w` |
+| `tile_next` | focus the next tile | tiles: `tab` `ctrl+tab` |
+| `tile_prev` | focus the previous tile | tiles: `shift+tab` `ctrl+shift+tab` |
+| `tile_left` | focus the tile on the left | tiles: `alt+left` |
+| `tile_right` | focus the tile on the right | tiles: `alt+right` |
+| `tile_up` | focus the tile above | tiles: `alt+up` |
+| `tile_down` | focus the tile below | tiles: `alt+down` |
+| `tile_fill` | the tile fills the window, and back | tiles: `alt+enter` |
+| `tile_close` | close the tile | tiles: `q` |
+| `tiles_layout` | next layout | tiles: `alt+l` |
+| `tile_big` | the tile takes the big place | tiles: `alt+b` |
+| `tile_move_left` | move the tile left | tiles: `alt+shift+left` |
+| `tile_move_right` | move the tile right | tiles: `alt+shift+right` |
+| `tile_move_up` | move the tile up | tiles: `alt+shift+up` |
+| `tile_move_down` | move the tile down | tiles: `alt+shift+down` |
+| `tile_grow` | the tile larger | tiles: `alt+]` |
+| `tile_shrink` | the tile smaller | tiles: `alt+[` |
+| `tiles_pause_all` | pause / play every tile | tiles: `alt+p` |
+| `tiles_sound` | sound on every tile / the focused one | tiles: `alt+a` |
+| `tiles_reorder` | reorder the tiles by clicks | tiles: `alt+o` |
+| `tiles_close_all` | close every tile | tiles: `alt+q` |
+| `clip_screen_next` | next clip screen | tiles: `pagedown` |
+| `clip_screen_prev` | previous clip screen | tiles: `pageup` |
+| `clip_pick` | pick this screen | tiles: `y` |
+| `clip_pick_same` | no visible difference | tiles: `equals` |
+| `tile_sound_focused` | tile sound: the focused tile only |  |
+| `tile_sound_all` | tile sound: every tile |  |
+
+### cull
+| command | what it does | keys |
+|---|---|---|
+| `trash` | to the trash | `delete` |
+| `delete_permanent` | delete for good (no undo) | `shift+delete` |
+| `undo` | undo | `u` |
+| `redo` | redo | `shift+u` |
+| `mark_toggle` | mark on / off | `m`; video: `ctrl+m` |
+| `mark_clear` | clear the marks | `shift+m` |
+| `mark_range` | mark from the last marked to here | `alt+shift+m` |
+| `mark_invert` | invert the marks | `ctrl+shift+m` |
+| `mark_below` | mark the less sharp ones | `alt+m` |
+| `mark_dupes_keep_sharpest` | mark near duplicates but the sharpest | `alt+d` |
+| `rename_marked` | rename | `f2` |
+| `datefolders_marked` | move into date folders |  |
+| `toggle_cull_arm` | arm / disarm the digit keys | `c` |
+| `move_to_1` | move to target 1 | `1` |
+| `move_to_2` | move to target 2 | `2` |
+| `move_to_3` | move to target 3 | `3` |
+| `move_to_4` | move to target 4 | `4` |
+| `move_to_5` | move to target 5 | `5` |
+| `move_to_6` | move to target 6 | `6` |
+| `move_to_7` | move to target 7 | `7` |
+| `move_to_8` | move to target 8 | `8` |
+| `move_to_9` | move to target 9 | `9` |
+| `copy_to_1` | copy to target 1 | `shift+1` |
+| `copy_to_2` | copy to target 2 | `shift+2` |
+| `copy_to_3` | copy to target 3 | `shift+3` |
+| `copy_to_4` | copy to target 4 | `shift+4` |
+| `copy_to_5` | copy to target 5 | `shift+5` |
+| `copy_to_6` | copy to target 6 | `shift+6` |
+| `copy_to_7` | copy to target 7 | `shift+7` |
+| `copy_to_8` | copy to target 8 | `shift+8` |
+| `copy_to_9` | copy to target 9 | `shift+9` |
+
+### edit the file
+| command | what it does | keys |
+|---|---|---|
+| `write_rotate_cw` | turn the file right | `alt+r` |
+| `write_rotate_ccw` | turn the file left | `alt+shift+r` |
+| `write_flip_horizontal` | flip the file left to right | `alt+h` |
+| `write_flip_vertical` | flip the file upside down | `alt+v` |
+| `crop` | crop the file | `alt+c` |
+
+### export copies
+| command | what it does | keys |
+|---|---|---|
+| `shrink` | smaller copies | `alt+s` |
+| `shrink_prompt` | smaller copies, a typed size | `alt+shift+s` |
+| `optimize_marked` | optimize: smaller copies, same pixels |  |
+| `strip_marked` | strip: copies without metadata |  |
+| `orient_marked` | orient: copies turned upright |  |
+| `recompress_marked` | recompress: JPEG XL copies of JPEGs |  |
+| `convert` | copies in another format | `alt+x` |
+| `video_tools` | video tools: cut, frames | video: `alt+x` |
+| `copy_image` | copy the picture | `ctrl+c` |
+| `copy_path` | copy its path | `ctrl+shift+c` |
+| `save_copy` | save a copy as... | `ctrl+s` |
+
+### open with
+| command | what it does | keys |
+|---|---|---|
+| `open_with` | open with... | `o` |
+| `open_with_1` | open with entry 1 | `e` |
+| `open_with_2` | open with entry 2 |  |
+| `open_with_3` | open with entry 3 |  |
+| `open_with_4` | open with entry 4 |  |
+| `open_with_5` | open with entry 5 |  |
+| `open_with_6` | open with entry 6 |  |
+| `open_with_7` | open with entry 7 |  |
+| `open_with_8` | open with entry 8 |  |
+| `open_with_9` | open with entry 9 |  |
+
+### folders
+| command | what it does | keys |
+|---|---|---|
+| `toggle_tree` | folder tree on / off | `t` |
+| `tree_hop` | focus: tree / content | `tab`; tree: `esc` |
+| `tree_up` | tree: up | tree: `k` `up` |
+| `tree_down` | tree: down | tree: `j` `down` |
+| `tree_page_up` | tree: a page up | tree: `pageup` |
+| `tree_page_down` | tree: a page down | tree: `pagedown` |
+| `tree_home` | tree: top | tree: `g` `home` |
+| `tree_end` | tree: bottom | tree: `end` `shift+g` |
+| `tree_expand` | open the folder's branch | tree: `l` `right` |
+| `tree_collapse` | close the folder's branch | tree: `h` `left` |
+| `tree_toggle_expand` | open / close the branch | tree: `space` |
+| `tree_open` | load the folder | tree: `enter` |
+| `tree_open_recursive` | load the folder with its subfolders | tree: `shift+enter` |
+| `tree_new_folder` | new folder | tree: `n` |
+| `tree_toggle_hidden` | hidden folders on / off | tree: `.` |
+| `tree_toggle_counts` | picture counts on / off | tree: `c` |
+| `recent` | recent folders | `ctrl+r`; tree: `r` |
+| `leave_book` | back out of the comic book | `alt+up` |
+| `open_file` | open a file... | `ctrl+o` |
+| `open_folder` | open a folder... | `ctrl+shift+o` |
+| `set_target_1` | set target 1 to this folder | tree: `1` |
+| `set_target_2` | set target 2 to this folder | tree: `2` |
+| `set_target_3` | set target 3 to this folder | tree: `3` |
+| `set_target_4` | set target 4 to this folder | tree: `4` |
+| `set_target_5` | set target 5 to this folder | tree: `5` |
+| `set_target_6` | set target 6 to this folder | tree: `6` |
+| `set_target_7` | set target 7 to this folder | tree: `7` |
+| `set_target_8` | set target 8 to this folder | tree: `8` |
+| `set_target_9` | set target 9 to this folder | tree: `9` |
+
+### app
+| command | what it does | keys |
+|---|---|---|
+| `help` | this help | `?` `f1` `shift+/` |
+| `palette` | command palette | `:` `ctrl+p` |
+| `quit` | quit | `q` `esc` |
+
+<!-- /commands -->
+
+## 17. The command line
+
+`blik [OPTIONS] FILE, FOLDER or URL ...`
+
+| flag | what it does |
+|---|---|
+| `--grid` | start in the grid |
+| `--recursive`, `-r` | folders with their subfolders |
+| `--single` | only the named file |
+| `--compare-pairs` | the files as pairs to compare |
+| `--tiles` | the videos side by side; `--tiles=grid`, `centre` or `best` |
+| `--tile-sound` | `all` or `focused`, for this window |
+| `--clip-screens`, `--clip-picks` | screens of labelled clips, and where the picks are written |
+| `--config` | another config file for this run |
+| `--keys=mpv` | mpv's keys where they show on a picture |
+| `--image-display-duration` | the slideshow's seconds, `inf` to hold |
+| `--http-header-fields` | headers for pictures from the web |
+| `--no-gpu` | draw on the processor |
+| `--mpv-config`, `--mpv-profile` | the mpv folder and profile videos use |
+| `--log-file` | libmpv's own log |
+| `--verbose`, `-v` | say what blik does, on stdout |
+| `--help`, `--version` | |
+| `--input-ipc-server` | a control socket (chapter 18) |
+| `--tile-into`, `--tile-view`, `--tile-starter`, `--tiles-bar-hidden` | for a program that fills a tiles window |
+| `--selftest`, `--selftest-thumbs`, `--selftest-collage`, `--selftest-decode`, `--selftest-cull` | measurements without a window; the last one moves files and wants its own folder |
+
+These work without a window, on files and whole folders. `blik NAME --help` has the flags of each.
+
+| command | what it does |
+|---|---|
+| `blik shrink -o DIR` | smaller copies |
+| `blik convert -o DIR --to FMT` | copies in another format; `--srgb` converts the colours |
+| `blik optimize -o DIR` | the same pixels in fewer bytes |
+| `blik strip -o DIR` | copies without metadata; `--gps-only` only without the place |
+| `blik orient -o DIR` | copies turned upright |
+| `blik recompress -o DIR` | JPEG to JPEG XL, `--restore` gives the same JPEG back |
+| `blik rename` | names by capture date |
+| `blik datefolders` | into folders by date |
+| `blik fixext` | the right extension for what is in the file |
+| `blik rawsplit` | the RAWs of pairs into `RAW/` |
+| `blik undo` | takes the last of these four back |
+| `blik check` | finds damaged files |
+| `blik stats` | what is in a folder: formats, dates, cameras |
+| `blik dupes` | lists the same and nearly the same pictures; deletes nothing |
+| `blik pack --cbz` or `--pdf` | a folder as one comic archive or PDF |
+| `blik sheet -o DIR` | contact sheets, also of a video |
+| `blik theme NAME` | prints a theme's file |
+| `blik init` | writes the config file |
+
+`rename`, `datefolders`, `fixext` and `rawsplit` only show what they would do until you add `--apply`.
+Nothing writes over an existing file.
+
+## 18. Driving blik from a script
+
+`blik --input-ipc-server=/path/to/socket` answers mpv's JSON protocol on that socket: `loadfile`,
+`loadlist`, `playlist-next`, `set_property`, `get_property` and `observe_property` on `playlist-pos`,
+`pause`, `path` and others, `keybind`, `show-text`, `quit`. `["blik", "NAME"]` runs any command of
+chapter 16. With nothing named, blik starts empty and waits. The socket is yours alone and goes when
+blik quits. `[ipc] server = "auto"` opens one at every start.
+
+## 19. Files blik writes
+
+| where | what |
+|---|---|
+| `~/.config/blik/config.toml` | yours; written once, by `blik init` or the first start |
+| `~/.config/blik/config.toml.new` | the new defaults after an upgrade |
+| `~/.local/state/blik/session.toml` | the last folder, and each folder's last picture |
+| `~/.local/state/blik/recent.toml` | the folders opened lately |
+| `~/.local/state/blik/targets.toml` | targets set in the tree and saved |
+| `~/.local/state/blik/edit-undo.toml` | the newest edit, so undo works after a restart |
+| `~/.local/state/blik/events.log` | the log of `[log] events`, 1 MB at most and one older file |
+| `~/.cache/thumbnails/` | thumbnails, only with `[perf] thumb_cache = true` |
+
+Deleted pictures go to the desktop's trash.

@@ -1191,7 +1191,7 @@ fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), St
 /// A value of the right kind that blik cannot use (a bad name, a number out of range) warns and keeps
 /// the default, as before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Bool,
     Int,
     /// A whole number or one with a point.
@@ -1252,7 +1252,7 @@ const KEY_SETS: [&str; 7] = [
 /// Every table blik reads and each of its keys with the kind it takes (T-355). `[colors]` is
 /// [`COLOR_KEYS`], every one a string; `[keys.NAME]`, `[targets]` and `[open_with]` hold the user's
 /// own names and are checked apart.
-const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
+pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
     (
         "view",
         &[
