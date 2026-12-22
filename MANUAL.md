@@ -89,6 +89,11 @@ Right, l, j, space or a left click go to the next picture; left, h, k, backspace
 the one before. g or Home is the first, shift+g or End the last. A held key riffles as fast as
 pictures can be shown and never skips one unseen.
 
+**The menu.** ctrl + right click on a picture opens a menu: mark, move and copy to your targets by
+their folders' names or to a folder you choose, edit, open with, information, trash. With marked
+pictures its move, copy and trash rows act on those and say how many. With `[mouse]
+click_navigates = false` a right click alone opens it, and on a video a right click always does.
+
 **The strip.** Move the pointer near a picture's bottom edge and a strip comes up: previous, the
 slideshow, next, a band, the slideshow's seconds. The band is the folder: it is filled up to where
 you are, a press or a drag goes to that place, and a plate shows the picture there before you let
@@ -115,7 +120,8 @@ PageDown a page, + and - (or ctrl+wheel) change the size of the cells. Every key
 works here too, on the marked pictures or else on the one under the cursor.
 
 With the mouse: a click selects, a double click opens, a right click marks, shift+click marks
-everything between. Drag a cell onto a folder in the tree to move it there, with shift to copy.
+everything between, ctrl + right click opens the menu of chapter 3. Drag a cell onto a folder in the
+tree to move it there, with shift to copy.
 
 A video shows one of its frames; the one under the cursor flips through six (`[grid]
 video_slideshow`). A comic book shows its first page. A star and a number in the corner is the
@@ -128,7 +134,8 @@ the keyboard between the tree and the pictures.
 
 In the tree: j and k move, l opens a branch, h closes it, Enter loads the folder, shift+Enter loads
 it with its subfolders, n makes a new folder, `.` shows the hidden ones, c the counts, r the folders
-you had open lately (ctrl+r from anywhere). A right click on a folder has the same as a menu.
+you had open lately (ctrl+r from anywhere). A right click on a folder has the same as a menu, with
+your nine targets and the folder each holds now: a click on one gives it this folder instead.
 
 **A digit in the tree** makes that folder the target of that digit (chapter 6). The line at the top
 of the tree lists the targets.
@@ -492,7 +499,7 @@ written. On a video a freed key goes to mpv.
 ### [mouse]
 | key | default | what it does |
 |---|---|---|
-| `click_navigates` | `true` | a left click is next, a right click previous; false makes a double click zoom |
+| `click_navigates` | `true` | a left click is next, a right click previous; false makes a double click zoom and a right click open the menu |
 
 ### [session]
 | key | default | what it does |

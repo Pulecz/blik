@@ -4884,10 +4884,14 @@ Open with / Information, Move to the trash in its own colour. On a picture where
 (`[mouse] click_navigates = false`), else on ctrl + right click; in the grid on ctrl + right click, since a
 right click marks there; on a single video under blik's strip on a right click. The folder tree's menu has the same
 look and its nine target rows are lines of the menu itself: "1  now _keep". No submenu there (the owner: "there is
-enough space for 9 targets, no submenus for this").
+enough space for 9 targets, no submenus for this"). Built, journal 0503 (`context_menu.rs`; the rows in blik-core's
+`chrome::context_items`), with four things the drawing left open: in the grid Open stands for Next and Previous; a video
+has Video tools... for the picture's edits; Move to lists only the slots that have a folder, then "Choose a folder...";
+with marked pictures the rows say whose they are ("Move the 3 marked to"). ctrl + right click opens it everywhere, also
+where a plain right click does. It closes when another picture comes up under it. Not in the collage and not on tiles.
 
 45.3 The first-start question (D-426, T-507). In line, four little pictures that differ: nothing, a menu bar,
-icons, both.
+icons, both. Built, journal 0503; the button says which one it keeps ("Use minimal").
 
 45.4 Crop (D-427, T-508). The key waits for the full picture and starts by itself; Esc ends the wait. The line:
 "crop 2208 x 1240  16:9  at 1104, 96", then the keys. Thirds inside the frame, `[edit] crop_thirds`.

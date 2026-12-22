@@ -510,37 +510,18 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     let path = row.path.clone();
                     let expanded = row.expanded();
                     resp.context_menu(|ui| {
-                        if ui.button("Open").clicked() {
-                            actions.push(RowAction::Load(path.clone(), false));
-                            ui.close();
-                        }
-                        if ui.button("Open recursively").clicked() {
-                            actions.push(RowAction::Load(path.clone(), true));
-                            ui.close();
-                        }
-                        if ui
-                            .button(if expanded { "Collapse" } else { "Expand" })
-                            .clicked()
-                        {
-                            actions.push(RowAction::ToggleExpand(path.clone()));
-                            ui.close();
-                        }
-                        ui.separator();
-                        for n in 1..=9u8 {
-                            let now = this.targets[n as usize - 1]
-                                .as_ref()
-                                .map(|p| format!("   (now {})", short_path(p, 2)))
-                                .unwrap_or_default();
-                            if ui.button(format!("Set as target {n}{now}")).clicked() {
-                                actions.push(RowAction::SetTarget(n, path.clone()));
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("New folder...").clicked() {
-                            actions.push(RowAction::NewFolder(path.clone()));
-                            ui.close();
-                        }
+                        use crate::context_menu::TreePick as P;
+                        let Some(pick) = this.tree_menu_rows(ui, &path, expanded) else {
+                            return;
+                        };
+                        let path = path.clone();
+                        actions.push(match pick {
+                            P::Open => RowAction::Load(path, false),
+                            P::OpenAll => RowAction::Load(path, true),
+                            P::Toggle => RowAction::ToggleExpand(path),
+                            P::Target(n) => RowAction::SetTarget(n, path),
+                            P::NewFolder => RowAction::NewFolder(path),
+                        });
                     });
                     if hover_drop {
                         actions.push(RowAction::SpringHover(row.key.clone()));

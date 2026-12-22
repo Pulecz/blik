@@ -1805,11 +1805,16 @@ pub const MPV_VIDEO_KEYS: [(&[&str], &str); 10] = [
 ];
 
 /// The pointer on a video goes to mpv as well (D-180): (what, what mpv's defaults do). mpv 0.42 binds
-/// the right click to its context menu (0.41: pause); `--keys=mpv` keeps the pause (D-337).
-pub const MPV_VIDEO_POINTER: [(&str, &str); 2] = [
-    ("right click", "mpv's menu (pause with --keys=mpv)"),
-    ("wheel", "volume"),
-];
+/// the right click to its context menu (0.41: pause); `--keys=mpv` keeps the pause (D-337). Under blik's
+/// strip (`blik_strip`) the right click is blik's menu (T-507).
+pub fn video_pointer(blik_strip: bool) -> [(&'static str, &'static str); 2] {
+    let menu = if blik_strip {
+        "a menu (with --keys=mpv: pause, ctrl + right click the menu)"
+    } else {
+        "mpv's menu (pause with --keys=mpv)"
+    };
+    [("right click", menu), ("wheel", "volume")]
+}
 
 /// The mouse buttons blik reads, toolkit-free (D-337).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

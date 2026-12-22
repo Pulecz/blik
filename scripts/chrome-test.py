@@ -365,6 +365,19 @@ def run(rig, kb):
               wait_for(lambda: "blik: first-run: asking the chrome mode" in b.out))
         focus = lambda: blik_focused(drv)  # noqa: E731
         wait_for(focus)
+        rows_re = re.compile(r"blik: first-run: (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+        rows = lambda: {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out if (m := rows_re.match(x))}  # noqa: E731
+        wait_for(lambda: len(rows()) == 4)
+        suite_waits.drawing_stopped(b, 0.3, 5)
+        screen = Screen(drv)
+        screen.grab()
+        looks = {}
+        for name, (x, y, _, h) in rows().items():
+            # the little picture of the row, FIRST-A: 84 x 50 px at 6,6
+            at = (screen.x + x + 6, screen.y + y + 6)
+            looks[name] = screen.img.crop((*at, at[0] + 84, at[1] + 50)).tobytes()
+        check("its four rows have four different little pictures (T-507)",
+              len(looks) == 4 and len(set(looks.values())) == 4, str(rows()))
         key("3", focus)
         check("3 shows toolbar behind the question and writes nothing yet (H-59)",
               wait_for(lambda: "blik: first-run: showing toolbar" in b.out

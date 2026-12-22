@@ -395,7 +395,7 @@ impl App {
     }
 
     /// A button's or a row's words, in the alert colour when `cmd` takes a file away (T-445).
-    fn inked(&self, cmd: Command, text: egui::RichText) -> egui::RichText {
+    pub(crate) fn inked(&self, cmd: Command, text: egui::RichText) -> egui::RichText {
         if cmd.destroys() {
             text.color(style::alert(&self.palette))
         } else {
@@ -583,41 +583,45 @@ impl App {
         }
         let mut preview = None;
         let mut ok = false;
+        let mut sizing = false;
+        let mut rows: Vec<egui::Rect> = Vec::new();
         let modal = style::modal(ctx, egui::Id::unique("first_run"), |ui| {
-            ui.heading("How should blik look?");
-            ui.label("Asked once. View > Chrome or [ui] chrome in the config changes it later.");
-            ui.add_space(6.0);
-            for (i, c) in Chrome::ALL.into_iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(72.0, 44.0), egui::Sense::hover());
-                    sketch(ui.painter(), rect, c);
-                    let text = egui::RichText::new(format!("{}  {}", i + 1, c.name())).strong();
-                    if ui
-                        .add(egui::Button::new(text).selected(self.first_run_pick == c))
-                        .clicked()
-                    {
+            egui::Frame::new().inner_margin(10.0).show(ui, |ui| {
+                ui.set_width(FIRST_RUN_W);
+                let ink = style::text(&self.palette);
+                ui.heading(egui::RichText::new("How should blik look?").color(ink));
+                ui.add_space(4.0);
+                for (i, c) in Chrome::ALL.into_iter().enumerate() {
+                    let picked = self.first_run_pick == c;
+                    let row = first_run_row(ui, i + 1, c, picked, &self.palette);
+                    if row.clicked() {
                         preview = Some(c);
                     }
-                    ui.label(c.describe());
-                });
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui
-                    .button(
-                        egui::RichText::new(format!("OK - {}", self.first_run_pick.name()))
-                            .strong(),
-                    )
-                    .clicked()
-                {
-                    ok = true;
+                    rows.push(row.rect);
                 }
-                ui.label(
-                    "1-4 show a choice behind this, Enter or OK writes it; Esc keeps it minimal.",
-                );
+                sizing = ui.is_sizing_pass();
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let use_it = egui::RichText::new(format!("Use {}", self.first_run_pick.name()))
+                        .color(crate::color(self.palette.background))
+                        .strong();
+                    let button = egui::Button::new(use_it)
+                        .fill(crate::color(self.palette.accent))
+                        .min_size(egui::vec2(0.0, 28.0));
+                    ok = ui.add(button).clicked();
+                    ui.add_space(6.0);
+                    ui.label("1 to 4 try one, Enter keeps it. View, Chrome changes it later.");
+                });
             });
         });
+        if self.verbose && !sizing && !std::mem::replace(&mut self.first_run_said, true) {
+            let ppp = ctx.pixels_per_point();
+            for (c, r) in Chrome::ALL.into_iter().zip(&rows) {
+                let [x, y, w, h] =
+                    [r.min.x, r.min.y, r.width(), r.height()].map(|v| (v * ppp).round());
+                println!("blik: first-run: {} at {x},{y},{w},{h}", c.name());
+            }
+        }
         if let Some(c) = preview {
             self.preview_first_run(c);
         }
@@ -669,40 +673,96 @@ impl App {
     }
 }
 
-/// A small window sketch per mode for the first-run question: the bars on top, the picture below.
+/// The first-run question's width; its rows' picture and the column of the names.
+const FIRST_RUN_W: f32 = 540.0;
+const SKETCH: egui::Vec2 = egui::vec2(84.0, 50.0);
+const NAMES_W: f32 = 104.0;
+
+/// One choice of the first-run question: its picture, its name and what it is, each in a column of its
+/// own; the whole row is the button.
+fn first_run_row(
+    ui: &mut egui::Ui,
+    n: usize,
+    c: Chrome,
+    picked: bool,
+    palette: &blik_core::config::Palette,
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), SKETCH.y + 12.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let states = palette.states(palette.panel_background);
+    let painter = ui.painter();
+    if picked || resp.hovered() {
+        let fill = if picked {
+            states.selected
+        } else {
+            states.hover
+        };
+        painter.rect_filled(rect, 6.0, crate::color(fill));
+    }
+    let picture = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), SKETCH);
+    sketch(painter, picture, c);
+    let at = |x: f32| egui::pos2(picture.right() + 14.0 + x, rect.center().y);
+    let left = egui::Align2::LEFT_CENTER;
+    let ink = style::text(palette);
+    let name = format!("{n}  {}", c.name());
+    painter.text(at(0.0), left, name, style::prop(style::TITLE), ink);
+    let words = if picked {
+        ink
+    } else {
+        style::faint_text(palette)
+    };
+    painter.text(
+        at(NAMES_W),
+        left,
+        c.describe(),
+        style::prop(style::BODY),
+        words,
+    );
+    resp
+}
+
+/// A small window per mode for the first-run question (FIRST-A, D-426): the picture, and above it what the
+/// mode adds: a bar of words, a row of icons, or both.
 fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
-    let stroke = egui::Stroke::new(1.0, style::SKETCH_FRAME);
-    painter.rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Inside);
-    let mut top = rect.top() + 3.0;
-    let inner_l = rect.left() + 3.0;
-    let inner_r = rect.right() - 3.0;
+    let (l, r) = (rect.left(), rect.right());
+    let across = |top: f32, h: f32| egui::Rect::from_x_y_ranges(l..=r, top..=top + h);
+    let mut top = rect.top();
     if c.menu_bar() {
-        painter.rect_filled(
-            egui::Rect::from_min_max(egui::pos2(inner_l, top), egui::pos2(inner_r, top + 4.0)),
-            1.0,
-            style::SKETCH_MENU,
-        );
-        top += 6.0;
+        painter.rect_filled(across(top, 10.0), 0.0, style::SKETCH_MENU);
+        let mut x = l + 5.0;
+        for word in [9.0, 11.0, 8.0, 12.0] {
+            let at = egui::Rect::from_min_size(egui::pos2(x, top + 3.5), egui::vec2(word, 3.0));
+            painter.rect_filled(at, 1.0, style::SKETCH_INK);
+            x += word + 5.0;
+        }
+        top += 10.0;
     }
     if c.toolbar() {
-        for k in 0..6 {
-            let x = inner_l + k as f32 * 8.0;
-            painter.rect_filled(
-                egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(6.0, 6.0)),
-                1.0,
-                style::SKETCH_TOOLS,
-            );
+        painter.rect_filled(across(top, 14.0), 0.0, style::SKETCH_TOOLS);
+        for k in 0..6u8 {
+            let x = l + 5.0 + f32::from(k) * 12.0;
+            let icon = egui::Rect::from_min_size(egui::pos2(x, top + 3.5), egui::vec2(7.0, 7.0));
+            if k % 2 == 0 {
+                painter.rect_filled(icon, 1.5, style::SKETCH_INK);
+            } else {
+                painter.circle_filled(icon.center(), 3.5, style::SKETCH_INK);
+            }
         }
-        top += 8.0;
+        top += 14.0;
     }
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::pos2(inner_l, top),
-            egui::pos2(inner_r, rect.bottom() - 3.0),
-        ),
-        2.0,
-        style::SKETCH_PICTURE,
-    );
+    let picture = egui::Rect::from_x_y_ranges(l..=r, top..=rect.bottom());
+    painter.rect_filled(picture, 0.0, style::SKETCH_PICTURE);
+    painter.circle_filled(egui::pos2(r - 17.0, top + 8.0), 4.0, style::SKETCH_SUN);
+    let hill = |from: f32, peak: f32, to: f32, up: f32| {
+        let floor = rect.bottom();
+        let points = [(from, 0.0), (peak, up), (to, 0.0)];
+        let points = points.map(|(x, y)| egui::pos2(l + x, floor - y)).to_vec();
+        egui::Shape::convex_polygon(points, style::SKETCH_HILL, egui::Stroke::NONE)
+    };
+    painter.add(hill(0.0, 26.0, 56.0, 19.0));
+    painter.add(hill(34.0, 60.0, SKETCH.x, 13.0));
+    let edge = egui::Stroke::new(1.0, style::SKETCH_FRAME);
+    painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Outside);
 }
 
 #[cfg(all(test, feature = "chrome-icons"))]

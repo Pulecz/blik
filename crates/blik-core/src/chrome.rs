@@ -2,7 +2,7 @@
 //! toolbar generated from the one command registry. Toolkit-free: an icon is a NAME here; the
 //! front-end maps it to a glyph (Phosphor, D-144) or a short word.
 //!
-//! - `minimal`: no bars (keys, `?`, the right-click menu);
+//! - `minimal`: no bars (keys, `?`, the right-click menu, [`context_items`]);
 //! - `menus`: a menu bar; `toolbar`: an icon toolbar, the menu bar on F10; `full`: both.
 //! - The first GUI start with no config.toml asks once and writes the config with the answer
 //!   ([`first_run_config`], ds's way, D-126).
@@ -54,10 +54,10 @@ impl Chrome {
     /// One line for the first-run overlay.
     pub fn describe(self) -> &'static str {
         match self {
-            Chrome::Minimal => "just the picture - keys, ? for the key list, right-click menu",
+            Chrome::Minimal => "only the picture; keys, and ? lists them",
             Chrome::Menus => "a menu bar on top",
-            Chrome::Toolbar => "an icon toolbar on top; F10 shows the menu bar",
-            Chrome::Full => "a menu bar and an icon toolbar",
+            Chrome::Toolbar => "a row of icons; F10 shows the menus",
+            Chrome::Full => "menus and icons",
         }
     }
 }
@@ -104,6 +104,10 @@ const fn sub(name: &'static str, c: Command) -> Item {
     Cmd(Some(name), c)
 }
 
+/// The two submenus that send files to a target's folder.
+pub const MOVE_TO: &str = "Move to";
+pub const COPY_TO: &str = "Copy to";
+
 const FILE: &[Item] = &[
     top(C::OpenFile),
     top(C::OpenFolder),
@@ -127,24 +131,24 @@ const EDIT: &[Item] = &[
     top(C::Undo),
     top(C::Redo),
     Separator,
-    sub("Move to", C::MoveToTarget(1)),
-    sub("Move to", C::MoveToTarget(2)),
-    sub("Move to", C::MoveToTarget(3)),
-    sub("Move to", C::MoveToTarget(4)),
-    sub("Move to", C::MoveToTarget(5)),
-    sub("Move to", C::MoveToTarget(6)),
-    sub("Move to", C::MoveToTarget(7)),
-    sub("Move to", C::MoveToTarget(8)),
-    sub("Move to", C::MoveToTarget(9)),
-    sub("Copy to", C::CopyToTarget(1)),
-    sub("Copy to", C::CopyToTarget(2)),
-    sub("Copy to", C::CopyToTarget(3)),
-    sub("Copy to", C::CopyToTarget(4)),
-    sub("Copy to", C::CopyToTarget(5)),
-    sub("Copy to", C::CopyToTarget(6)),
-    sub("Copy to", C::CopyToTarget(7)),
-    sub("Copy to", C::CopyToTarget(8)),
-    sub("Copy to", C::CopyToTarget(9)),
+    sub(MOVE_TO, C::MoveToTarget(1)),
+    sub(MOVE_TO, C::MoveToTarget(2)),
+    sub(MOVE_TO, C::MoveToTarget(3)),
+    sub(MOVE_TO, C::MoveToTarget(4)),
+    sub(MOVE_TO, C::MoveToTarget(5)),
+    sub(MOVE_TO, C::MoveToTarget(6)),
+    sub(MOVE_TO, C::MoveToTarget(7)),
+    sub(MOVE_TO, C::MoveToTarget(8)),
+    sub(MOVE_TO, C::MoveToTarget(9)),
+    sub(COPY_TO, C::CopyToTarget(1)),
+    sub(COPY_TO, C::CopyToTarget(2)),
+    sub(COPY_TO, C::CopyToTarget(3)),
+    sub(COPY_TO, C::CopyToTarget(4)),
+    sub(COPY_TO, C::CopyToTarget(5)),
+    sub(COPY_TO, C::CopyToTarget(6)),
+    sub(COPY_TO, C::CopyToTarget(7)),
+    sub(COPY_TO, C::CopyToTarget(8)),
+    sub(COPY_TO, C::CopyToTarget(9)),
     top(C::Trash),
     top(C::DeletePermanent),
     Separator,
@@ -228,6 +232,43 @@ pub fn items(menu: Menu) -> &'static [Item] {
     }
 }
 
+/// The right-click menu (T-507, DESIGN 45.2) in the viewer or the `grid`, on a picture or a `video`: the
+/// commands for the one under the pointer. What the file is decides its edits: a video has blik's video
+/// tools, a picture the rest; the crop is the viewer's.
+pub fn context_items(grid: bool, video: bool) -> Vec<Item> {
+    let mut out = if grid {
+        vec![top(C::ToggleGrid), Separator]
+    } else {
+        vec![top(C::Next), top(C::Prev), Separator]
+    };
+    out.push(top(C::MarkToggle));
+    out.extend((1..=9).map(|n| sub(MOVE_TO, C::MoveToTarget(n))));
+    out.extend((1..=9).map(|n| sub(COPY_TO, C::CopyToTarget(n))));
+    out.push(Separator);
+    if video {
+        // the tools read the video that plays
+        if !grid {
+            out.push(top(C::VideoTools));
+        }
+    } else {
+        let edits = [
+            C::WriteRotateCW,
+            C::WriteRotateCCW,
+            C::WriteFlipHorizontal,
+            C::WriteFlipVertical,
+            C::Crop,
+            C::Shrink,
+            C::Convert,
+        ];
+        let here = |c: &C| !(grid && *c == C::Crop);
+        out.extend(edits.into_iter().filter(here).map(|c| sub("Edit", c)));
+        out.push(top(C::CopyImage));
+    }
+    out.extend([top(C::OpenWithMenu), Separator]);
+    out.extend([top(C::ToggleInfo), top(C::Trash)]);
+    out
+}
+
 /// The toolbar, left to right, in groups (a gap between groups).
 pub const TOOLBAR: &[&[Command]] = &[
     &[C::Prev, C::Next],
@@ -278,7 +319,7 @@ impl Command {
             C::TogglePlay => "Play / pause",
             C::FramePrev => "Frame back",
             C::FrameNext => "Frame forward",
-            C::ToggleInfo => "Info",
+            C::ToggleInfo => "Information",
             C::ToggleSlideshow => "Start / stop",
             C::SlideshowSlower => "Slower",
             C::SlideshowFaster => "Faster",
@@ -293,7 +334,7 @@ impl Command {
             C::Loupe => "Loupe",
             C::ToggleFullscreen => "Full screen",
             C::FullscreenOff => "Leave full screen",
-            C::Trash => "Move to trash",
+            C::Trash => "Move to the trash",
             C::DeletePermanent => "Delete permanently",
             C::Undo => "Undo",
             C::Redo => "Redo",
@@ -308,6 +349,7 @@ impl Command {
             C::ToggleCullArm => "Arm / disarm the cull keys",
             C::Recent => "Recent folders...",
             C::OpenWithMenu => "Open with...",
+            C::VideoTools => "Video tools...",
             C::CopyImage => "Copy the picture",
             C::CopyPath => "Copy the path",
             C::Reload => "Reload",
@@ -398,6 +440,34 @@ mod tests {
             }
         }
         assert!(seen.len() > 60, "{}", seen.len());
+    }
+
+    #[test]
+    fn the_right_click_menu_offers_what_the_file_can_do() {
+        let of = |grid, video| -> Vec<Command> {
+            let cmd = |i: Item| match i {
+                Cmd(_, c) => Some(c),
+                Separator => None,
+            };
+            context_items(grid, video)
+                .into_iter()
+                .filter_map(cmd)
+                .collect()
+        };
+        for (grid, video) in [(false, false), (true, false), (false, true), (true, true)] {
+            let all = of(grid, video);
+            for c in &all {
+                assert_ne!(c.label(), c.name(), "{} has no label", c.name());
+            }
+            assert_eq!(all.contains(&C::Next), !grid);
+            assert_eq!(all.contains(&C::ToggleGrid), grid);
+            assert_eq!(all.contains(&C::WriteRotateCW), !video);
+            assert_eq!(all.contains(&C::Crop), !video && !grid);
+            assert_eq!(all.contains(&C::VideoTools), video && !grid);
+            // what deletes stands last, away from the rows used most
+            assert_eq!(all.last(), Some(&C::Trash));
+            assert!(all.contains(&C::MoveToTarget(9)) && all.contains(&C::CopyToTarget(9)));
+        }
     }
 
     #[test]

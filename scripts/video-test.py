@@ -8005,7 +8005,7 @@ def single_part(rig, kb, ptr):
     mpv = folder / "mpv"
     mpv.mkdir()
     (mpv / "mpv.conf").write_text(f"osc=yes\n[single]\nscripts-append={relay}\n")
-    (mpv / "input.conf").write_text("MBTN_LEFT set title pressed\n")
+    (mpv / "input.conf").write_text("MBTN_LEFT set title pressed\nMBTN_RIGHT set title right\n")
     none = (0, 0, 0, 0)
 
     def start(name, video, *args):
@@ -8090,6 +8090,36 @@ def single_part(rig, kb, ptr):
         _, _, first, r, _, _ = ls
         move(w, r[0] + r[2] * 0.4, r[1] + (k - first) * r[3] + r[3] * 0.5)
         click(w)
+
+    def menu(w, own):
+        """T-507: a right click on the video opens blik's menu; mpv hears neither it nor the click that closes it."""
+        own.cmd("set_property", "title", "untouched")
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        places = lambda n0: next((dict(p.rsplit(" at ", 1) for p in x.split(": ", 2)[2].split("; "))  # noqa: E731
+                                  for x in reversed(w.out[n0:]) if x.startswith("blik: menu at ")), {})
+        move(w, ww * 0.3, wh * 0.3)
+        n0 = len(w.out)
+        ptr.click("right")
+        wait_for(lambda: places(n0), 2)
+        got = list(places(n0))
+        want = ["Next", "Previous", "Mark", "Move to", "Copy to", "Video tools...", "Open with...", "Information", "Move to the trash"]
+        check("single: a right click on the video opens blik's menu, with the video's tools and no picture's edits (T-507)",
+              got == want, (got, w.out[n0:][-3:]))
+        n0 = len(w.out)
+        move(w, ww * 0.8, wh * 0.2)
+        click(w)
+        check("single: a click beside it closes it; mpv heard neither button",
+              wait_for(lambda: says(w, n0, "blik: menu closed"), 2) and own.get("title") == "untouched", own.get("title"))
+        move(w, ww * 0.3, wh * 0.3)
+        n0 = len(w.out)
+        ptr.click("right")
+        at = wait_for(lambda: places(n0).get("Video tools..."), 2)
+        frames_after(w, len(w.out), 2, 0.5)
+        x, y, mw, mh = map(int, (at or "0,0,0,0").split(","))
+        move(w, x + mw / 2, y + mh / 2)
+        click(w)
+        check("single: its Video tools... opens them", wait_for(lambda: says(w, n0, "blik: video tools chooser up"), 2), w.out[n0:][-3:])
+        tap(w, "Escape")
 
     def lists(w, own):
         """T-496: each list over its button, and what a line does."""
@@ -8320,6 +8350,7 @@ def single_part(rig, kb, ptr):
         check("single: the strip hides once the pointer rests off it, and a seek by key shows it for as long", hid and came
               and gone, w.out[n0:][-4:])
         lists(w, own)
+        menu(w, own)
         rest(w, own)
         # next
         got = show_strip(w)

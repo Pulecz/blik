@@ -353,9 +353,12 @@ pub const TREE_DROP: Color32 = Color32::from_rgb(0x28, 0x5a, 0x32);
 // --- the first-run question's window sketches ---
 
 pub const SKETCH_FRAME: Color32 = Color32::from_gray(150);
-pub const SKETCH_MENU: Color32 = Color32::from_gray(110);
-pub const SKETCH_TOOLS: Color32 = Color32::from_gray(170);
-pub const SKETCH_PICTURE: Color32 = Color32::from_rgb(70, 110, 150);
+pub const SKETCH_MENU: Color32 = Color32::from_gray(52);
+pub const SKETCH_TOOLS: Color32 = Color32::from_gray(76);
+pub const SKETCH_INK: Color32 = Color32::from_gray(212);
+pub const SKETCH_PICTURE: Color32 = Color32::from_rgb(78, 121, 178);
+pub const SKETCH_HILL: Color32 = Color32::from_rgb(47, 79, 84);
+pub const SKETCH_SUN: Color32 = Color32::from_rgb(236, 208, 134);
 
 // --- data colours, the same in every theme ---
 

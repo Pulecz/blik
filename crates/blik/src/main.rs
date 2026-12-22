@@ -15,7 +15,7 @@
 //! (`blik init` seeds the config); `--config PATH` for a one-off. Held nav / zoom / pan keys auto-repeat;
 //! cull keys never do. Mouse (never required): drag pans, wheel zooms at the pointer, middle click fits,
 //! left / right click next / prev (`[mouse] click_navigates`); in the grid click selects, double-click
-//! opens, right-click marks.
+//! opens, right-click marks; ctrl + right click opens a menu (`context_menu`).
 //!
 //! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
 //! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
@@ -45,6 +45,7 @@ mod collage;
 mod collage_video;
 mod compare;
 mod config_stop;
+mod context_menu;
 mod dialog;
 mod fit;
 mod folder_watch;
@@ -580,6 +581,9 @@ struct App {
     /// The modifiers held at the grid's last primary press (T-360, D-355): a click is reported at
     /// the release, when shift may already be up.
     grid_press_mods: egui::Modifiers,
+    /// The open right-click menu (T-507), and whether ctrl was held at the last right press.
+    context_menu: Option<context_menu::ContextMenu>,
+    right_ctrl: bool,
     /// shift+o's order while `sharp_base` is set: sharpest first, by colour (T-232, D-280) or by
     /// capture time (T-327).
     sort_by: SortBy,
@@ -1072,6 +1076,8 @@ struct App {
     first_run: bool,
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
     first_run_pick: blik_core::chrome::Chrome,
+    /// Where its rows stand was said under `--verbose`.
+    first_run_said: bool,
     /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
     /// progress line (" ...") stays until replaced; every other line fades after `stays_for` it.
     status_alert: bool,
@@ -1086,6 +1092,7 @@ struct App {
     save_rx: Option<dialog::SaveRx>,
     last_open_dir: Option<PathBuf>,
     last_save_dir: Option<PathBuf>,
+    last_send_dir: Option<PathBuf>,
     /// The whole window, or one view tile of the tiles window (T-208, D-260).
     host: Host,
     /// A view tile's keys this frame: what the tiles window's own table left (the window reads the
@@ -1628,6 +1635,8 @@ impl App {
             grid_stars,
             grid_stars_said: Vec::new(),
             grid_press_mods: egui::Modifiers::NONE,
+            context_menu: None,
+            right_ctrl: false,
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
             group_gap_s,
@@ -1888,6 +1897,7 @@ impl App {
             ctl_outer: Vec::new(),
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
+            first_run_said: false,
             status_alert: false,
             status_alert_shown: false,
             status_sticky: false,
@@ -1897,6 +1907,7 @@ impl App {
             save_rx: None,
             last_open_dir: None,
             last_save_dir: None,
+            last_send_dir: None,
             host,
             fed_chords: Vec::new(),
             tile_focused: false,
@@ -2425,17 +2436,16 @@ impl App {
     /// code as the digit keys, then re-read the folders whose contents changed. Not gated by the cull
     /// arm-lock: a drag onto a folder is a deliberate gesture; the lock guards accidental digit presses.
     fn drop_onto(&mut self, dir: &Path, ids: &[ItemId], copy: bool, ctx: &egui::Context) {
+        self.send_to(dir, ids, copy, "dropped, u to undo", ctx);
+    }
+
+    /// Move or copy `ids` into a folder that is no target: dropped on the tree, or picked in the file
+    /// picker from the right-click menu (T-507).
+    fn send_to(&mut self, dir: &Path, ids: &[ItemId], copy: bool, hint: &str, ctx: &egui::Context) {
         if self.disk_busy() || self.batch_busy() {
             return;
         }
-        let job = cull::plan_send(
-            &self.playlist,
-            ids,
-            dir,
-            copy,
-            "dropped, u to undo",
-            &self.companions,
-        );
+        let job = cull::plan_send(&self.playlist, ids, dir, copy, hint, &self.companions);
         let after = CullAfter::Drop {
             dir: dir.to_path_buf(),
             n: ids.len(),
@@ -2566,6 +2576,9 @@ impl App {
     fn set_target(&mut self, n: u8, dir: PathBuf) {
         let n = n.clamp(1, 9);
         self.status = Some(format!("target {n} = {}", dir.display()));
+        if self.verbose {
+            println!("blik: target {n} = {}", dir.display());
+        }
         self.targets[(n - 1) as usize] = Some(dir);
     }
 
@@ -3933,6 +3946,12 @@ impl App {
             .as_ref()
             .zip(ctx.pointer_hover_pos())
             .is_some_and(|(at, p)| self.video_strip_wheel(at, p));
+        // T-507: under blik's strip the right click is blik's menu, on the video itself only (a dialog
+        // over it has its own clicks); while the menu is up mpv gets no mouse
+        let menu_up = self.context_menu.is_some();
+        let has_menu = self.vid_strip.has;
+        let ground = ui.layer_id();
+        let mut menu_at = None;
         let Some(v) = self.video.as_ref() else {
             return;
         };
@@ -3949,7 +3968,7 @@ impl App {
         let pauses_profile = self.keymap.profile();
         for e in events {
             match e {
-                egui::Event::PointerMoved(p) if rect.contains(p) => {
+                egui::Event::PointerMoved(p) if rect.contains(p) && !menu_up => {
                     let (x, y) = px(p);
                     v.mouse_move(x, y);
                 }
@@ -3960,6 +3979,23 @@ impl App {
                 // a press on blik's strip, and its release, are the strip's (T-495)
                 egui::Event::PointerButton { pos, pressed, .. }
                     if self.vid_strip.takes(pos, pressed) => {}
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers,
+                } if has_menu
+                    && (modifiers.ctrl
+                        || !blik_core::input::video_click_pauses(
+                            pauses_profile,
+                            blik_core::input::MouseButton::Right,
+                        )) =>
+                {
+                    if pressed && rect.contains(pos) && ctx.layer_id_at(pos) == Some(ground) {
+                        menu_at = Some(pos);
+                    }
+                }
+                egui::Event::PointerButton { pressed: true, .. } if menu_up => {}
                 // a release always goes, so no button stays down in mpv
                 egui::Event::PointerButton {
                     pos,
@@ -3979,7 +4015,7 @@ impl App {
                     }
                 }
                 egui::Event::MouseWheel { delta, .. }
-                    if hovered && delta.y != 0.0 && !wheel_is_strips =>
+                    if hovered && delta.y != 0.0 && !wheel_is_strips && !menu_up =>
                 {
                     v.key(if delta.y > 0.0 {
                         "WHEEL_UP"
@@ -3992,6 +4028,9 @@ impl App {
         }
         if let Some(at) = &strip {
             self.video_strip(ui, ctx, rect, at);
+        }
+        if let Some(at) = menu_at {
+            self.open_context_menu(at, ctx);
         }
     }
 
@@ -6869,6 +6908,17 @@ impl App {
                 lines.push(Line::Key(keys.join("  "), cmd.phrase(), cmd.name()));
             }
         }
+        if matches!(mode, Mode::Viewer | Mode::Grid) {
+            let free = mode == Mode::Viewer && self.right_is_free();
+            let click = if free {
+                "right click"
+            } else {
+                "ctrl + right click"
+            };
+            lines.push(Line::Group("with the mouse"));
+            let what = "a menu: move, copy, edit, open with, information, trash";
+            lines.push(Line::Key(click.to_string(), what.to_string(), ""));
+        }
         #[cfg(feature = "video")]
         if self.help_video {
             // D-245: the keys a video hands to mpv, after blik's own
@@ -6878,7 +6928,7 @@ impl App {
             for (keys, what) in self.keymap.mpv_video_keys(self.cull_armed) {
                 lines.push(Line::Key(keys.join("  "), what.to_string(), ""));
             }
-            for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
+            for (what_in, what) in blik_core::input::video_pointer(self.vid_strip.has) {
                 lines.push(Line::Key(what_in.to_string(), what.to_string(), ""));
             }
         }
@@ -8100,6 +8150,7 @@ impl App {
             self.tree.focus = Focus::Content;
         }
         tree::draw_drag_ghost(&ctx);
+        self.show_context_menu(&ctx);
         tree::show_prompt(self, &ctx);
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
@@ -8379,9 +8430,21 @@ impl App {
         } else {
             None
         };
+        // T-507: the menu's click; while it is up any other click closes it and does nothing else
+        let menu_up = self.context_menu.is_some();
+        let free = self.right_is_free();
+        let menu_click = self.right_opens_menu(&ctx, free)
+            && resp.secondary_clicked()
+            && self.crop.is_none()
+            && collage_rects.is_none();
+        let clicked = clicked.filter(|_| !menu_up && !menu_click);
+        if let Some(at) = resp.interact_pointer_pos().filter(|_| menu_click) {
+            self.open_context_menu(at, &ctx);
+        }
         // T-452: with `[mouse] click_navigates = false` a double click zooms to 2.5x at the pointer, and
         // back to fit from any other zoom (with it on, two clicks are two pictures)
         if resp.double_clicked()
+            && !menu_up
             && !self.mouse_click_navigates
             && collage_rects.is_none()
             && cells.is_none()

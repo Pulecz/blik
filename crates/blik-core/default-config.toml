@@ -860,7 +860,7 @@
 # text_command = ["wl-copy"]
 
 ## Chrome (T-062, D-124): what surrounds the picture.
-##   "minimal": nothing - the keys, `?` for the key list, the right-click menu.
+##   "minimal": nothing - the keys, `?` for the key list, a menu on ctrl + right click.
 ##   "menus":   a menu bar on top; every entry shows its key.
 ##   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
 ##   "full":    the menu bar and the toolbar.
@@ -1086,7 +1086,9 @@
 ## Mouse. Never required (every action has a key), on by default:
 ##   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
 ##     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click
-##     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you.
+##     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you:
+##     a RIGHT click then opens the menu (mark, move, copy, edit, open with, information, trash).
+##   ctrl + right click opens that menu whatever `click_navigates` says, in the grid too.
 ##   grid: click selects a cell, double-click opens it in the viewer, right-click toggles its mark.
 # [mouse]
 # click_navigates = true

@@ -13,7 +13,8 @@
 //! G3 adds the keyboard cursor (the grid cursor IS the playlist cursor), cursor + mark highlights, and cull
 //! from the grid (the same `cull::` functions as the viewer). Row/page nav is resolved in `main.rs` against
 //! the column count from [`geometry`]. v0.4.1 adds the mouse: click selects a cell, double-click opens it in
-//! the viewer, right-click toggles its mark (the same commands the keys run - the mouse is never required).
+//! the viewer, right-click toggles its mark, ctrl + right click opens the menu (T-507; the same commands the
+//! keys run - the mouse is never required).
 //! T-307 (D-324) sizes the cells: `[grid] cell` at start, + / = / - and ctrl+wheel (a pinch too) for the
 //! session, x1.25 a step; the cell under the pointer (the wheel) or the cursor's (a key) stays where it
 //! was on screen; thumbnails come in a 256 and a 512 px tier by the cell times the screen's scale.
@@ -38,6 +39,8 @@ enum GridClick {
     Mark,
     /// Shift+click (T-329): select the cell and mark from the last marked one to it (alt+shift+m).
     Range,
+    /// Ctrl + right click (T-507): select the cell and open the menu at the pointer.
+    Menu(egui::Pos2),
 }
 
 /// One step of the cell's side (D-324).
@@ -378,7 +381,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         if let Some(mods) = ui.input(|i| primary_press_mods(&i.events)) {
             app.grid_press_mods = mods;
         }
-        if let Some(pos) = resp.interact_pointer_pos() {
+        let menu_click = app.right_opens_menu(ctx, false) && resp.secondary_clicked();
+        // a click that closes the open menu does nothing else
+        let pressed_at = resp
+            .interact_pointer_pos()
+            .filter(|_| app.context_menu.is_none() || menu_click);
+        if let Some(pos) = pressed_at {
             let shift_now = ui.input(|i| i.modifiers.shift);
             let shift = app.grid_press_mods.shift || shift_now;
             if resp.clicked() && app.verbose {
@@ -394,6 +402,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 Some(GridClick::Range)
             } else if resp.clicked() {
                 Some(GridClick::Select)
+            } else if menu_click {
+                Some(GridClick::Menu(pos))
             } else if resp.secondary_clicked() {
                 Some(GridClick::Mark)
             } else {
@@ -494,6 +504,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             GridClick::Open => app.toggle_grid(),
             GridClick::Mark => app.execute(Command::MarkToggle, ctx),
             GridClick::Range => app.execute(Command::MarkRange, ctx),
+            GridClick::Menu(at) => app.open_context_menu(at, ctx),
         }
         ctx.request_repaint();
     }

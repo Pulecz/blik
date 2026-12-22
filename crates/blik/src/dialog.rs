@@ -22,6 +22,11 @@ pub(crate) enum Purpose {
     Open,
     OpenFolder,
     Save(Source),
+    /// Move (or `copy`) the pictures of the right-click menu into the picked folder (T-507).
+    Send {
+        copy: bool,
+        ids: Vec<blik_core::ItemId>,
+    },
     /// An audio or a subtitle file for the video (T-496).
     #[cfg(feature = "video")]
     Track(crate::strip_lists::TrackKind),
@@ -234,6 +239,30 @@ impl App {
         self.put_up_dialog(purpose, dir, name, title);
     }
 
+    /// The right-click menu's "Choose a folder...": where the marked pictures go, else the one it is on.
+    pub(crate) fn open_send_dialog(&mut self, copy: bool) {
+        let ids = self.cull_ids();
+        if self.dialog.is_some() || ids.is_empty() || !self.cull_gate() {
+            return;
+        }
+        let shown = self.playlist.current().and_then(|it| it.source.path());
+        let dir = self
+            .last_send_dir
+            .clone()
+            .or(shown.and_then(parent_of))
+            .unwrap_or_else(pictures_dir);
+        let title = match (copy, ids.len()) {
+            (true, 1) => "Copy to a folder".to_string(),
+            (true, n) => format!("Copy {n} pictures to a folder"),
+            (false, 1) => "Move to a folder".to_string(),
+            (false, n) => format!("Move {n} pictures to a folder"),
+        };
+        if self.verbose {
+            println!("blik: dialog '{title}' in {}", dir.display());
+        }
+        self.put_up_dialog(Purpose::Send { copy, ids }, dir, None, &title);
+    }
+
     /// The picker for a file with an audio or a subtitle track, in the video's folder.
     #[cfg(feature = "video")]
     pub(crate) fn open_track_dialog(&mut self, kind: crate::strip_lists::TrackKind) {
@@ -281,7 +310,7 @@ impl App {
         }
         match purpose {
             Purpose::Open => picker.pick_file(),
-            Purpose::OpenFolder => picker.pick_directory(),
+            Purpose::OpenFolder | Purpose::Send { .. } => picker.pick_directory(),
             Purpose::Save(_) => picker.save_file(),
             #[cfg(feature = "video")]
             Purpose::Track(kind) => {
@@ -365,6 +394,19 @@ impl App {
                 }
             }
             Purpose::Save(source) => self.start_save(source, path, ctx),
+            Purpose::Send { copy, ids } => {
+                if path.is_dir() {
+                    self.last_send_dir = Some(path.clone());
+                    let hint = if copy {
+                        "copied, u to undo"
+                    } else {
+                        "moved, u to undo"
+                    };
+                    self.send_to(&path, &ids, copy, hint, ctx);
+                } else {
+                    self.alert(format!("not a folder: {}", path.display()));
+                }
+            }
             #[cfg(feature = "video")]
             Purpose::Track(kind) => self.load_track(kind, &path),
         }

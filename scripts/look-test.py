@@ -24,7 +24,9 @@ under the pointer named and drawn, as a panel and as a lens, on a picture larger
 the same one turned, and nothing drawn once off); `end` (T-458: the card at a folder's last and first
 picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
-plate under the words, the histogram, the colours and the loupe). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
+picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
+they act on, and the tree's menu with its nine targets). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 The whole suite runs in two rigs side by side (`HALVES`), each a run of this file with its parts named.
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -61,6 +63,7 @@ TOOL = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 # the dark theme's roles the checks compare with (crates/blik-core/themes/dark.toml)
 GRID, TEXT, ALERT = (0x16, 0x16, 0x1a), (0xeb, 0xeb, 0xeb), (0xff, 0xb0, 0x00)
 MINIMAL = '[ui]\nchrome = "minimal"\n'
+MENU = re.compile(r"blik: (menu|tree menu) at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
 
 
 def blend(ground, ink, share):
@@ -891,10 +894,196 @@ def info(k):
         k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info)}
+def menus(k):
+    top = fresh(k.rig, "menus")
+    pics, keep, other = top / "pics", top / "_keep", top / "_other"
+    for d in (pics, keep, other):
+        d.mkdir()
+    for i, n in enumerate("abcdef"):
+        picture(pics / f"{n}.png", (900, 600), (40 * i, 60, 200 - 30 * i))
+    conf = MINIMAL + f"[view]\npicture_strip = false\nslideshow_secs = 1\n[cull]\narm_on_start = true\n[targets]\n1 = \"{keep}\"\n"
+    b = k.start("menus", conf, pics)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+
+    def has(line, n0, t=2):
+        return wait_for(lambda: any(line in x for x in b.out[n0:]), t)
+
+    def rows(n0, what="menu", want=None):
+        """The menu as last drawn since `n0`, once it stands (and holds a row starting with `want`):
+        its place and {words: (x, y, w, h)}, a greyed row's words end with " off"."""
+        def got():
+            m = last(b, MENU, n0)
+            return m if m and m[1] == what and (want is None or f"{want}" in m[6]) else None
+        m = wait_for(got, 3)
+        if not m:
+            return (0, 0, 0, 0), {}
+        drawing_stopped(b, 0.15, 3)
+        m = last(b, MENU, n0)
+        out = {}
+        for part in m[6].split("; "):
+            words, at = part.rsplit(" at ", 1)
+            at, _, off = at.partition(" ")
+            out[words + (" off" if off else "")] = tuple(map(int, at.split(",")))
+        return tuple(int(m[i]) for i in (2, 3, 4, 5)), out
+
+    def shown():
+        m = next((m for x in reversed(b.out) if (m := re.match(r"blik: showing .*?(\w+)\.png \((\d+/\d+)\)", x))), None)
+        return m.groups() if m else ("", "")
+
+    def right(x, y, ctrl=True):
+        k.move(b, pointer, x, y)
+        if ctrl:
+            with k.kb.held("ctrl"):
+                pointer.click("right")
+        else:
+            pointer.click("right")
+
+    def click(at):
+        x, y, w, h = at
+        k.move(b, pointer, x + w / 2, y + h / 2)
+        pointer.click()
+    try:
+        n0 = len(b.out)
+        k.key("Right")
+        has("showing", n0)
+        n0 = len(b.out)
+        right(300, 300, ctrl=False)
+        check("menus: with click_navigates a right click is still the previous picture, no menu (T-507)",
+              has("a.png (1/6)", n0) and not last(b, MENU, n0), b.out[n0:])
+        n0 = len(b.out)
+        right(300, 300)
+        (x, y, w, h), at = rows(n0)
+        want = ["Next", "Previous", "Mark", "Move to", "Copy to", "Edit", "Copy the picture", "Open with...", "Information",
+                "Move to the trash"]
+        check("menus: ctrl + right click opens the menu at the pointer, its ten rows in order, and steps nowhere",
+              list(at) == want and abs(x - 300) <= 2 and abs(y - 300) <= 2 and not has("showing", n0, 0.1), (x, y, w, h, list(at)))
+        s = k.shot()
+        rx, ry, rw, rh = at["Move to the trash"]
+        amber = sum(near(pixel(s, i, j), ALERT, 40) for i in range(rx, rx + rw) for j in range(ry, ry + rh))
+        check(f"menus: its trash row is in the alert colour ({amber} px)", amber >= 10)
+        n0 = len(b.out)
+        k.move(b, pointer, 900, 200)
+        pointer.click()
+        check("menus: a left click beside it closes it and is no step", has("menu closed", n0) and not has("showing", n0, 0.3),
+              b.out[n0:])
+        n0 = len(b.out)
+        right(300, 300)
+        _, at = rows(n0)
+        k.key("Escape")
+        check("menus: Esc closes it and quits nothing", has("menu closed", n0) and b.proc.poll() is None, b.out[n0:][-3:])
+
+        # the submenu names the folder of a target; an unset one is no row
+        n0 = len(b.out)
+        right(1100, 600)
+        (x, y, w, h), at = rows(n0)
+        check("menus: near the window's corner it stays whole inside the window", x >= 0 and y >= 0 and x + w <= 1280 and y + h <= 720,
+              (x, y, w, h))
+        n0 = len(b.out)
+        mx, my, mw, mh = at.get("Move to", (0, 0, 0, 0))
+        k.move(b, pointer, mx + mw / 2, my + mh / 2)
+        _, at = rows(n0, want="1  _keep")
+        check("menus: Move to lists the set target by its folder's name, then Choose a folder...",
+              "1  _keep" in at and "Choose a folder..." in at and not any("no target" in t for t in at), list(at))
+        n0 = len(b.out)
+        click(at.get("1  _keep", (0, 0, 0, 0)))
+        check("menus: that row moves the picture there", wait_for(lambda: (keep / "a.png").exists(), 3) and has("b.png (1/5)", n0),
+              b.out[n0:])
+
+        # a slideshow's step takes the menu away: a row never acts on a picture that was not clicked
+        n0 = len(b.out)
+        k.key("s")
+        right(300, 300)
+        check("menus: a slideshow's step closes the menu", has("menu closed: another picture", n0, 4), b.out[n0:][-4:])
+        k.key("s")
+        drawing_stopped(b, 0.3, 5)
+
+        # Choose a folder...
+        n0 = len(b.out)
+        name = shown()[0]
+        right(300, 300)
+        _, at = rows(n0)
+        mx, my, mw, mh = at.get("Move to", (0, 0, 0, 0))
+        n0 = len(b.out)
+        k.move(b, pointer, mx + mw / 2, my + mh / 2)
+        _, at = rows(n0, want="Choose a folder...")
+        n0 = len(b.out)
+        click(at.get("Choose a folder...", (0, 0, 0, 0)))
+        ready = has("dialog 'Move to a folder'", n0) and has("dialog path line ready", n0)
+        frames_after(b, len(b.out), 2, 1.2)
+        k.key("ctrl+a")
+        for ch in str(other):
+            k.key({"/": "slash", "-": "minus", "_": "shift+minus", ".": "period"}.get(ch, f"shift+{ch.lower()}" if ch.isupper() else ch))
+        k.key("Return")
+        drawing_stopped(b, 0.3, 3)
+        k.key("Return")
+        check(f"menus: Choose a folder... asks for one and moves {name}.png there", ready and
+              wait_for(lambda: (other / f"{name}.png").exists(), 3), [x for x in b.out[n0:] if "frame ms" not in x][-6:])
+        k.key("u")
+        check("menus: u brings it back", wait_for(lambda: (pics / f"{name}.png").exists(), 3), b.out[-3:])
+
+        # the grid: a right click still marks; ctrl + right click opens the menu, for the marked ones when there are any
+        n0 = len(b.out)
+        k.key("Return")
+        lay, cell = wait_for(lambda: last(b, LAYOUT, n0)), wait_for(lambda: last(b, SETTLED, n0))
+        x0, y0, pitch, cell = int(lay[1]), int(lay[2]), float(lay[4]), int(cell[1])
+        mid = lambda i: (x0 + round(i * pitch) + cell // 2, y0 + cell // 2)  # noqa: E731
+        n0 = len(b.out)
+        right(*mid(1), ctrl=False)
+        check("menus: in the grid a right click marks, no menu", has("marked 1", n0) and not last(b, MENU, n0), b.out[n0:][-3:])
+        n0 = len(b.out)
+        right(*mid(3))
+        _, at = rows(n0)
+        check("menus: ctrl + right click on another cell: Open first, and the move says it takes the marked one",
+              list(at)[:2] == ["Open", "Mark"] and "Move the 1 marked to" in at and "Move the 1 marked to the trash" in at
+              and not has("blik: marked ", n0, 0.1), list(at))
+        n0 = len(b.out)
+        click(at.get("Open", (0, 0, 0, 0)))
+        check("menus: Open shows that picture", wait_for(lambda: shown()[1] == "4/5", 3), b.out[n0:][-3:])
+
+        # the tree's menu: the row of the open folder is the cursor's, in the accent's fill
+        k.key("t")
+        drawing_stopped(b, 0.4, 5)
+        k.key("n")  # its prompt names the folder, so the row is the cursor's
+        k.key("Escape")
+        s = k.shot()
+        n0, at = len(b.out), {}
+        for y in range(70, s.h - 10, 22):
+            right(120, y, ctrl=False)
+            _, at = rows(n0, "tree menu")
+            if at:
+                break
+        want = ["Open", "Open with its folders", "Expand", "1  now _keep", *"23456789", "New folder..."]
+        got = [t.replace("Collapse", "Expand") for t in at]
+        check("menus: the tree's menu has the nine targets as rows of its own, each with the folder it holds",
+              got == want, list(at))
+        n0 = len(b.out)
+        click(at.get("4", (0, 0, 0, 0)))
+        check("menus: a row sets that target", has("target 4 = ", n0), b.out[n0:][-4:])
+        k.stop(b)
+
+        b = k.start("menus-free", MINIMAL + "[mouse]\nclick_navigates = false\n", pics)
+        wait_for(lambda: halves(b))
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        right(300, 300, ctrl=False)
+        _, at = rows(n0)
+        check("menus: with click_navigates = false a plain right click opens it; no target set leaves only Choose a folder...",
+              "Next" in at, b.out[n0:][-3:])
+        n0 = len(b.out)
+        click(at.get("Information", (0, 0, 0, 0)))
+        check("menus: Information shows the i panel", wait_for(lambda: last(b, INFO, n0), 3), b.out[n0:][-3:])
+    finally:
+        pointer.close()
+        for w in [x for x in k.started if x is b]:
+            k.stop(w)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info"), ("waiting", "zoom", "themes", "loupe", "failed", "trash"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus"))
 
 
 def lanes():
