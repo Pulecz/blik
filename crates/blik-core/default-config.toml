@@ -43,6 +43,7 @@
 ##   clip_screen_prev clip_pick clip_pick_same) |
 ##   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 ##   grid_larger grid_smaller (grid mode: the cells' size) | grid_names (the names under them) |
+##   burst_fold (grid mode: every burst in one cell, or all open) burst_swap_marks (the marks inside one burst) |
 ##   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear
 ##   mark_range mark_invert |
 ##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
@@ -196,6 +197,8 @@
 ## invert the marks of the shown list (pictures a filter hides keep theirs)
 # "alt+shift+m" = "mark_range"
 # "ctrl+shift+m" = "mark_invert"
+## T-463: swap the marks inside the shown picture's burst: mark the ones to keep, then this
+# "ctrl+g" = "burst_swap_marks"
 ## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
 ## once); mark every picture less sharp than the shown one
 # "shift+o" = "sort_next"
@@ -205,10 +208,9 @@
 # "ctrl+left" = "group_prev"
 ## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
 # "alt+d" = "mark_dupes_keep_sharpest"
-## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
-## acts on the shown pictures
+## T-462: the filter's bar: stars, labels, kinds and typed words; once more shows all again
 # "ctrl+f" = "filter_bar"
-## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+## T-330: the filter asks for one star more, 1+ to 5+, then for none
 # "alt+f" = "filter_stars"
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
@@ -352,6 +354,8 @@
 # minus = "grid_smaller"
 ## T-514: the names under the pictures, as [grid] name_format says
 # "shift+n" = "grid_names"
+## T-463: every burst (pictures taken right after each other) in one cell, or all open again
+# "alt+g" = "burst_fold"
 # home = "first"
 # g = "first"
 # end = "last"
@@ -374,6 +378,8 @@
 ## invert the marks of the shown list (pictures a filter hides keep theirs)
 # "alt+shift+m" = "mark_range"
 # "ctrl+shift+m" = "mark_invert"
+## T-463: swap the marks inside the shown picture's burst: mark the ones to keep, then this
+# "ctrl+g" = "burst_swap_marks"
 ## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
 ## once); mark every picture less sharp than the shown one
 # "shift+o" = "sort_next"
@@ -385,10 +391,9 @@
 # "alt+d" = "mark_dupes_keep_sharpest"
 ## T-106: the selected picture's info panel, as [info] shows says
 # i = "toggle_info"
-## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
-## acts on the shown pictures
+## T-462: the filter's bar: stars, labels, kinds and typed words; once more shows all again
 # "ctrl+f" = "filter_bar"
-## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
+## T-330: the filter asks for one star more, 1+ to 5+, then for none
 # "alt+f" = "filter_stars"
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
@@ -1024,6 +1029,10 @@
 ## The line (D-422): below the grid the place, the name, the marked ones with their size, the filter and the
 ##   order. false: none. The minimal chrome and full screen show it only while something is marked or
 ##   filtered.
+## The bursts (D-424): three or more pictures taken at most burst_gap_s seconds after each other (default 1,
+##   0 .. 10), in the order by name or by time. "line" (default) joins them with a line and says how many
+##   they are, "folded" starts with one cell for each, "off" looks for none. alt+g folds or opens all.
+##   Without EXIF the file's time counts, the line is dashed then, and more than 50 are a copied folder.
 ## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
 ##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
 ##   per folder, off the window thread. false: no stars, no sidecar read for them.
@@ -1034,6 +1043,8 @@
 # names = false
 # name_format = "{name}"
 # line = true
+# bursts = "line"
+# burst_gap_s = 1
 # stars = true
 
 ## The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one

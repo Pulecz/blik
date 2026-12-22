@@ -357,7 +357,7 @@ fn need(cmd: Command) -> Need {
         | TilesLayoutTo(_) => Need::Tiles,
         ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame => Need::ClipScreens,
         // the grid's other moves step the cursor by the grid's rows in any view
-        GridLarger | GridSmaller | GridNames => Need::Grid,
+        GridLarger | GridSmaller | GridNames | BurstFold => Need::Grid,
         LeaveBook => Need::Book,
         VideoStats => Need::Video,
         GroupNext | GroupPrev => Need::TimeOrder,
@@ -440,6 +440,7 @@ fn need(cmd: Command) -> Need {
         | MarkClear
         | MarkRange
         | MarkInvert
+        | BurstSwapMarks
         | SortNext
         | MarkBelow
         | MarkDupesKeepSharpest

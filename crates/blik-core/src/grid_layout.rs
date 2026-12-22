@@ -143,8 +143,12 @@ pub struct Cell {
 /// Where every cell of a list sits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
+    /// How many cells.
     n: usize,
     kind: Kind,
+    /// The first picture of each cell and the list's end, once pictures share one (a folded burst, T-463); empty
+    /// while every picture has its own.
+    firsts: Vec<usize>,
 }
 
 impl Default for Layout {
@@ -168,13 +172,64 @@ impl Layout {
         Layout {
             n,
             kind: Kind::Even { columns, h },
+            firsts: Vec::new(),
         }
+    }
+
+    /// The same cells, cell `c` for the pictures from `firsts[c]` up to the next cell's; the list's end stands
+    /// last. Every place, row and step is told by pictures all the same.
+    pub fn shared(mut self, firsts: Vec<usize>) -> Layout {
+        debug_assert!(firsts.is_empty() || firsts.len() == self.n + 1);
+        self.firsts = firsts;
+        self
+    }
+
+    /// Whether some cell has more than one picture.
+    pub fn shares(&self) -> bool {
+        !self.firsts.is_empty()
+    }
+
+    /// The cell that shows picture `idx`; the number of cells past the last one.
+    fn cell_of(&self, idx: usize) -> usize {
+        if self.firsts.is_empty() {
+            return idx;
+        }
+        self.firsts.partition_point(|f| *f <= idx).saturating_sub(1)
+    }
+
+    /// The first picture of `cell`; the list's end past the last one.
+    fn first_of(&self, cell: usize) -> usize {
+        if self.firsts.is_empty() {
+            return cell;
+        }
+        self.firsts[cell.min(self.n)]
+    }
+
+    /// All pictures of the cell that shows `idx`.
+    pub fn members(&self, idx: usize) -> Range<usize> {
+        let cell = self.cell_of(idx);
+        self.first_of(cell)..self.first_of(cell + 1)
+    }
+
+    /// The first picture of each cell that shows one of `pictures`.
+    pub fn cells(&self, pictures: Range<usize>) -> impl Iterator<Item = usize> + '_ {
+        let cells = match pictures.is_empty() {
+            true => 0..0,
+            false => self.cell_of(pictures.start)..self.cell_of(pictures.end - 1) + 1,
+        };
+        cells.map(|c| self.first_of(c))
+    }
+
+    /// The picture `by` cells from `idx`'s, stopping at the ends.
+    pub fn beside(&self, idx: usize, by: isize) -> usize {
+        let last = self.n.saturating_sub(1) as isize;
+        self.first_of((self.cell_of(idx) as isize + by).clamp(0, last) as usize)
     }
 
     /// Rows filled across `avail_w`, each picture in its own shape (`ratios`, width over height), about as high
     /// as the folder's cells. From `old`, a layout of the same width and size, everything in
     /// front of the first picture that changed stays, and so do the rows that hold `keep` (what is on
-    /// screen), whatever was read about them since.
+    /// screen), whatever was read about them since. `ratios` has one for each cell; `keep` names pictures.
     pub fn rows(
         ratios: &[f32],
         avail_w: f32,
@@ -217,16 +272,16 @@ impl Layout {
                 out.copy(o, r);
             }
             // on screen, as long as the same pictures are there
-            let keep = keep.start.min(was.len())..keep.end.min(was.len());
+            let keep = o.cell_of(keep.start).min(was.len())..o.cell_of(keep.end).min(was.len());
             if was.len() == ratios.len() && !keep.is_empty() {
-                let (a, b) = (o.row_of(keep.start), o.row_of(keep.end - 1) + 1);
+                let (a, b) = (o.cell_row(keep.start), o.cell_row(keep.end - 1) + 1);
                 if a >= head {
-                    out.fill(&ratios, out.cells.len()..o.row_items(a).start, true);
+                    out.fill(&ratios, out.cells.len()..o.row_cells(a).start, true);
                 }
                 for r in a.max(head)..b {
                     out.copy(o, r);
                 }
-                let held = o.row_items(a).start..out.cells.len();
+                let held = o.row_cells(a).start..out.cells.len();
                 late = used[held.clone()] != was[held.clone()];
                 used[held.clone()].copy_from_slice(&was[held]);
             }
@@ -244,9 +299,11 @@ impl Layout {
                 foot,
                 held: late,
             },
+            firsts: Vec::new(),
         }
     }
 
+    /// How many cells.
     pub fn len(&self) -> usize {
         self.n
     }
@@ -286,9 +343,13 @@ impl Layout {
 
     /// The row that holds picture `idx`.
     pub fn row_of(&self, idx: usize) -> usize {
+        self.cell_row(self.cell_of(idx))
+    }
+
+    fn cell_row(&self, cell: usize) -> usize {
         match &self.kind {
-            Kind::Even { columns, .. } => idx / columns.n,
-            Kind::Rows { rows, .. } => rows.partition_point(|r| r.first <= idx).saturating_sub(1),
+            Kind::Even { columns, .. } => cell / columns.n,
+            Kind::Rows { rows, .. } => rows.partition_point(|r| r.first <= cell).saturating_sub(1),
         }
     }
 
@@ -306,6 +367,11 @@ impl Layout {
 
     /// The pictures of row `row`; empty past the last one.
     pub fn row_items(&self, row: usize) -> Range<usize> {
+        let cells = self.row_cells(row);
+        self.first_of(cells.start)..self.first_of(cells.end)
+    }
+
+    fn row_cells(&self, row: usize) -> Range<usize> {
         match &self.kind {
             Kind::Even { columns, .. } => {
                 (row.saturating_mul(columns.n)).min(self.n)
@@ -328,22 +394,22 @@ impl Layout {
 
     /// Picture `idx`'s cell.
     pub fn place(&self, idx: usize) -> Place {
-        let row = self.row_of(idx);
-        let (y, h) = self.row_place(row);
+        let cell = self.cell_of(idx);
+        let (y, h) = self.row_place(self.cell_row(cell));
         let (x, w) = match &self.kind {
-            Kind::Even { columns, .. } => (columns.x(idx % columns.n), columns.cell),
-            Kind::Rows { cells, .. } => cells.get(idx).copied().unwrap_or((0.0, 0.0)),
+            Kind::Even { columns, .. } => (columns.x(cell % columns.n), columns.cell),
+            Kind::Rows { cells, .. } => cells.get(cell).copied().unwrap_or((0.0, 0.0)),
         };
         Place { x, y, w, h }
     }
 
-    /// The picture whose cell is at a point; None in a wide margin, above the list or past its end.
+    /// The first picture of the cell at a point; None in a wide margin, above the list or past its end.
     pub fn at(&self, x: f32, y: f32) -> Option<usize> {
         if y < 0.0 || y >= self.height() {
             return None;
         }
-        let row = self.row_items(self.row_at(y));
-        match &self.kind {
+        let row = self.row_cells(self.row_at(y));
+        let cell = match &self.kind {
             Kind::Even { columns, .. } => {
                 columns.at(x).map(|c| row.start + c).filter(|i| *i < self.n)
             }
@@ -352,16 +418,17 @@ impl Layout {
                 let (first, last) = (cells[row.start], cells[row.end - 1]);
                 (x >= first.0 - reach && x <= last.0 + last.1 + reach).then(|| self.in_row(row, x))
             }
-        }
+        };
+        cell.map(|c| self.first_of(c))
     }
 
     /// The picture nearest to a point (the zoom's anchor needs one everywhere).
     pub fn near(&self, x: f32, y: f32) -> usize {
-        let row = self.row_items(self.row_at(y));
-        self.in_row(row, x)
+        let row = self.row_cells(self.row_at(y));
+        self.first_of(self.in_row(row, x))
     }
 
-    /// The picture of `row` nearest to `x`.
+    /// The cell of `row` nearest to `x`.
     fn in_row(&self, row: Range<usize>, x: f32) -> usize {
         let i = match &self.kind {
             Kind::Even { columns, .. } => row.start + columns.near(x),
@@ -400,25 +467,26 @@ impl Layout {
     /// The picture `by` rows from `idx`: the same column, in filled rows the one nearest to its middle.
     fn rows_off(&self, idx: usize, by: isize) -> usize {
         let last = self.n.saturating_sub(1);
-        let to = self.row_of(idx) as isize + by;
+        let cell = self.cell_of(idx);
+        let to = self.cell_row(cell) as isize + by;
         if to < 0 {
             return 0;
         }
         if to >= self.row_count() as isize {
-            return last;
+            return self.first_of(last);
         }
-        match &self.kind {
+        self.first_of(match &self.kind {
             Kind::Even { columns, .. } => {
-                (idx as isize + by * columns.n as isize).clamp(0, last as isize) as usize
+                (cell as isize + by * columns.n as isize).clamp(0, last as isize) as usize
             }
             Kind::Rows { cells, .. } => {
                 let middle = |i: usize| cells[i].0 + cells[i].1 / 2.0;
-                let here = middle(idx);
+                let here = middle(cell);
                 let off = |i: &usize| (middle(*i) - here).abs();
-                let row = self.row_items(to as usize);
+                let row = self.row_cells(to as usize);
                 row.min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(last)
             }
-        }
+        })
     }
 }
 
@@ -531,7 +599,7 @@ impl Filler {
         };
         let row = rows[r];
         self.rows.push(Row { y: self.y, ..row });
-        self.cells.extend_from_slice(&cells[old.row_items(r)]);
+        self.cells.extend_from_slice(&cells[old.row_cells(r)]);
         self.y += row.h;
     }
 }
@@ -666,6 +734,57 @@ mod tests {
             assert_eq!(l.height(), last.y + last.h);
             assert_eq!(l.at(10.0, l.height() + 1.0), None);
             assert_eq!(l.at(10.0, -1.0), None);
+        }
+    }
+
+    #[test]
+    fn a_shared_cell_stands_for_all_its_pictures() {
+        // pictures 10 to 21 share a cell, and so do the list's last four
+        let firsts = crate::burst::cell_starts(203, [10..22, 199..203]);
+        let n = firsts.len() - 1;
+        assert_eq!(n, 203 - 11 - 3);
+        for plain in all(n) {
+            let l = plain.clone().shared(firsts.clone());
+            assert_eq!((l.len(), l.height()), (n, plain.height()));
+            let same = |i: usize, cell: usize| assert_eq!(l.place(i), plain.place(cell), "{i}");
+            same(9, 9);
+            (10..22).for_each(|i| same(i, 10));
+            same(22, 11);
+            (199..203).for_each(|i| same(i, n - 1));
+            for i in 0..203 {
+                let first = l.members(i).start;
+                let (x, y) = middle(l.place(i));
+                assert_eq!((l.at(x, y), l.near(x, y)), (Some(first), first), "{i}");
+                assert!(l.row_items(l.row_of(i)).contains(&i), "{i}");
+                assert_eq!(
+                    l.row_of(l.down(i)),
+                    (l.row_of(i) + 1).min(l.row_count() - 1)
+                );
+                assert_eq!(l.up(l.members(i).end - 1), l.up(first));
+            }
+            assert_eq!((l.members(15), l.members(202)), (10..22, 199..203));
+            assert_eq!(
+                (l.beside(9, 1), l.beside(15, 1), l.beside(22, -1)),
+                (10, 22, 10)
+            );
+            assert_eq!(
+                (l.beside(0, -1), l.beside(202, 1), l.beside(202, 0)),
+                (0, 199, 199)
+            );
+            let some: Vec<usize> = l.cells(8..24).collect();
+            assert_eq!(some, [8, 9, 10, 22, 23]);
+            assert_eq!(l.cells(5..5).count(), 0);
+            let rows: Vec<usize> = (0..l.row_count())
+                .flat_map(|r| l.cells(l.row_items(r)))
+                .collect();
+            assert_eq!(rows, firsts[..n]);
+        }
+        // rows kept on screen are told by pictures too
+        let unread = rows(&vec![1.0 / LANDSCAPE; n], 1283.0, 160.0, LANDSCAPE, None).shared(firsts);
+        let new = rows(&mixed(n), 1283.0, 160.0, LANDSCAPE, Some((&unread, 60..80)));
+        assert!(new.held());
+        for i in 60..80 {
+            assert_eq!(unread.place(i).x, new.place(i - 11).x, "{i}");
         }
     }
 

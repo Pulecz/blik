@@ -68,7 +68,11 @@ impl Names {
 
     /// A grid frame: take what was read, ask for the pictures `on_screen` not read yet. Scrolled away, the
     /// read before stops.
-    pub(crate) fn sync(&mut self, on_screen: &[Item], ctx: &egui::Context) {
+    pub(crate) fn sync<'a>(
+        &mut self,
+        on_screen: impl Iterator<Item = &'a Item>,
+        ctx: &egui::Context,
+    ) {
         if !self.on || !self.format.reads_files() {
             return;
         }
@@ -84,7 +88,6 @@ impl Names {
             }
         }
         let unread: Vec<(PathBuf, ItemId)> = on_screen
-            .iter()
             .filter(|it| !self.facts.contains_key(&it.id))
             .filter_map(|it| Some((it.source.path()?.to_path_buf(), it.id)))
             .collect();

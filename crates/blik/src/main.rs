@@ -38,6 +38,7 @@ use blik_core::{
     Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
+mod bursts;
 mod chrome;
 mod cli;
 mod collage;
@@ -264,6 +265,9 @@ enum SortBy {
 /// T-327's capture-time pass and its counts for the plate and the `--verbose` line.
 struct TimeRun {
     pass: blik_core::pass::Pass<Option<blik_core::capture::Captured>>,
+    /// The list's pictures, and how many of their times were known before.
+    total: usize,
+    known: usize,
     started: Instant,
     /// When reads last re-sorted the list (at most every `TIME_RESORT`).
     sorted_at: Instant,
@@ -272,6 +276,13 @@ struct TimeRun {
     exif: usize,
     file_time: usize,
     without: usize,
+}
+
+impl TimeRun {
+    /// The times known, of how many.
+    fn progress(&self) -> (usize, usize) {
+        (self.known + self.pass.done(), self.total)
+    }
 }
 
 /// How often the time pass's reads re-sort the list while it runs, as `SHARP_RESORT`.
@@ -495,7 +506,11 @@ struct App {
     /// capture time (T-327).
     sort_by: SortBy,
     /// T-327: this list's capture times by path (`None`: neither EXIF nor a file time could be read).
-    cap_times: HashMap<PathBuf, Option<blik_core::organize::CaptureDate>>,
+    cap_times: HashMap<PathBuf, Option<blik_core::capture::Captured>>,
+    /// One more whenever a time came in.
+    cap_changes: u64,
+    /// T-463: the grid's bursts, by the same times.
+    bursts: bursts::Bursts,
     /// T-328 (D-341 R5): `[cull] group_gap_s`, and the list's time groups (the first index of each)
     /// while shift+o's time order is on, empty otherwise; set again at each reorder.
     group_gap_s: u32,
@@ -1350,6 +1365,7 @@ impl App {
         let grid_stars = loaded.grid_stars;
         let grid_rows = loaded.grid_rows;
         let grid_line = loaded.grid_line;
+        let bursts = bursts::Bursts::new(loaded.grid_bursts, loaded.grid_burst_gap_s);
         let grid_names = grid_names::Names::new(loaded.grid_names, loaded.grid_name_format);
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
@@ -1585,6 +1601,8 @@ impl App {
             right_ctrl: false,
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
+            cap_changes: 0,
+            bursts,
             group_gap_s,
             group_starts: Vec::new(),
             grid_breaks_said: Vec::new(),
@@ -2670,6 +2688,8 @@ impl App {
         // T-327: the capture times belong to the list too, and T-328's groups with them
         self.cap_pass = None;
         self.cap_times.clear();
+        self.cap_changes += 1;
+        self.bursts.new_list();
         self.group_starts.clear();
         self.cap_note = None;
         // T-200: a new list starts unfiltered; the hidden items named the old one
@@ -3313,7 +3333,7 @@ impl App {
     /// Move the grid cursor to where `to` finds it in the layout (T-512), for the row and page keys.
     fn grid_move(&mut self, to: impl Fn(&blik_core::grid_layout::Layout, usize) -> usize) {
         if let Some(last) = self.playlist.len().checked_sub(1) {
-            self.go(to(&self.grid_layout, self.playlist.cursor()).min(last));
+            self.grid_go(to(&self.grid_layout, self.playlist.cursor()).min(last));
         }
     }
 
@@ -5002,11 +5022,11 @@ impl App {
         self.sort_by = SortBy::Time;
         self.apply_sharp_order();
         self.status = Some(match &self.cap_pass {
-            Some(run) => format!(
-                "order: by time, reading {} / {} ...{skipped}",
-                units::count(run.pass.done(), run.pass.total()),
-                run.pass.total()
-            ),
+            Some(run) => {
+                let (done, total) = run.progress();
+                let done = units::count(done, total);
+                format!("order: by time, reading {done} / {total} ...{skipped}")
+            }
             None => format!(
                 "order: by time{}{skipped}",
                 self.cap_note.as_deref().unwrap_or("")
@@ -5032,6 +5052,7 @@ impl App {
                 it.source
                     .path()
                     .and_then(|p| self.cap_times.get(p).copied().flatten())
+                    .map(|c| c.date)
             })
             .collect();
         self.group_starts = blik_core::capture::group_starts(&times, self.group_gap_s);
@@ -5084,19 +5105,34 @@ impl App {
             .filter_map(|it| it.source.path().map(Path::to_path_buf))
             .collect();
         paths.extend(self.list_filter.aside_paths());
+        // the ones on screen were read for their bursts (T-463)
+        let all = paths.len();
+        let known: Vec<_> = paths.iter().filter_map(|p| self.cap_times.get(p)).collect();
+        let by = |s| known.iter().filter(|c| c.map(|c| c.source) == s).count();
+        let (exif, file_time, without) = (
+            by(Some(blik_core::capture::Source::Exif)),
+            by(Some(blik_core::capture::Source::FileTime)),
+            by(None),
+        );
+        let known = known.len();
+        paths.retain(|p| !self.cap_times.contains_key(p));
         let wake = ctx.clone();
         let pass =
             blik_core::capture::start(paths, self.sharp_workers, move || wake.request_repaint())?;
         let now = Instant::now();
         self.cap_pass = Some(TimeRun {
             pass,
+            known,
+            total: all,
             started: now,
             sorted_at: now,
-            dirty: false,
-            exif: 0,
-            file_time: 0,
-            without: 0,
+            dirty: known > 0,
+            exif,
+            file_time,
+            without,
         });
+        // with nothing left to read no thread wakes the window
+        ctx.request_repaint();
         Ok(())
     }
 
@@ -5115,9 +5151,10 @@ impl App {
                 Some(Source::FileTime) => run.file_time += 1,
                 None => run.without += 1,
             }
-            self.cap_times.insert(r.path, r.got.map(|c| c.date));
+            self.cap_times.insert(r.path, r.got);
             run.dirty = true;
         }
+        self.cap_changes += u64::from(landed);
         let finished = run.pass.finished();
         let by_time = self.sharp_base.is_some() && self.sort_by == SortBy::Time;
         if by_time && run.dirty && (finished || run.sorted_at.elapsed() >= TIME_RESORT) {
@@ -5141,7 +5178,7 @@ impl App {
             if self.verbose {
                 println!(
                     "blik: time pass {} read, {} by EXIF, {} by file time, {} without, {:.0} ms",
-                    run.pass.total(),
+                    run.total,
                     run.exif,
                     run.file_time,
                     run.without,
@@ -5155,10 +5192,10 @@ impl App {
             return;
         }
         if landed && by_time {
+            let (done, total) = run.progress();
             self.status = Some(format!(
-                "order: by time, reading {} / {} ...",
-                units::count(run.pass.done(), run.pass.total()),
-                run.pass.total()
+                "order: by time, reading {} / {total} ...",
+                units::count(done, total)
             ));
         }
         self.cap_pass = Some(run);
@@ -5248,10 +5285,9 @@ impl App {
                 blik_core::sharpness::colour_order(&swatches)
             }
             SortBy::Time => {
-                let times: Vec<Option<blik_core::organize::CaptureDate>> = base
-                    .iter()
-                    .map(|id| path_of(id).and_then(|p| self.cap_times.get(p).copied().flatten()))
-                    .collect();
+                let of = |id| self.cap_times.get(path_of(id)?).copied().flatten();
+                let times: Vec<Option<blik_core::organize::CaptureDate>> =
+                    base.iter().map(|id| of(id).map(|c| c.date)).collect();
                 blik_core::capture::time_order(&times)
             }
         };
@@ -5601,8 +5637,8 @@ impl App {
         match cmd {
             // by a spread while spreads apply (T-180, D-241)
             Command::Next | Command::Prev => self.step_list(cmd, ctx),
-            Command::First => self.go(0),
-            Command::Last => self.go(last),
+            Command::First => self.grid_go(0),
+            Command::Last => self.grid_go(last),
             Command::ScrollPageDown
             | Command::ScrollPageUp
             | Command::ScrollTop
@@ -5968,7 +6004,7 @@ impl App {
             }
             // T-329 (D-341 R1): marks are one bit in memory, no file work, so neither goes into
             // the undo history
-            Command::MarkRange => match self.playlist.mark_range() {
+            Command::MarkRange => match self.mark_range_shown() {
                 Some(added) => {
                     let n = self.playlist.marked_count();
                     self.status = Some(format!("{n} marked ({added} added by the range)"));
@@ -5981,7 +6017,7 @@ impl App {
                 }
             },
             Command::MarkInvert => {
-                self.playlist.invert_marks();
+                self.invert_marks_shown();
                 let n = self.playlist.marked_count();
                 let hidden = self.list_filter.hidden();
                 self.status = Some(if hidden > 0 {
@@ -5996,6 +6032,8 @@ impl App {
             Command::SortNext => self.sort_next(ctx),
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
+            Command::BurstFold => self.burst_fold(ctx),
+            Command::BurstSwapMarks => self.burst_swap_marks(ctx),
             Command::FilterBar => self.filter_bar_key(ctx),
             Command::FilterStars => self.filter_stars(ctx),
             Command::GroupNext => self.group_jump(true),
@@ -6004,6 +6042,8 @@ impl App {
             Command::DateFoldersMarked => self.datefolders_marked(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
+            // a key on a folded burst opens it (T-463); the button goes back to the picture
+            Command::ToggleGrid if self.key_now.is_some() && self.burst_opens(ctx) => {}
             Command::ToggleGrid => match self.book_under_cursor() {
                 Some(book) => self.open_book(book),
                 None => self.toggle_grid(),
@@ -8013,6 +8053,7 @@ impl App {
         self.poll_bulk();
         self.poll_cull(&ctx);
         self.poll_sharpness();
+        self.poll_bursts(&ctx);
         self.poll_filter(&ctx);
         self.poll_folder_watch();
         self.poll_rename();

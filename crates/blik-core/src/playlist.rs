@@ -356,13 +356,18 @@ impl Playlist {
     /// both ends included, either way; the cursor's item becomes the next range's start. Returns how
     /// many items it newly marked, `None` when no item of the list is marked.
     pub fn mark_range(&mut self) -> Option<usize> {
+        self.mark_range_of(|_| true)
+    }
+
+    /// The same for the items that `shows` tells are seen: the rest of a folded burst keeps its marks (T-463).
+    pub fn mark_range_of(&mut self, shows: impl Fn(usize) -> bool) -> Option<usize> {
         self.mark_changes += 1;
         let from = self.mark_anchor()?;
         let to = self.cursor.min(self.items.len().checked_sub(1)?);
         let (lo, hi) = (from.min(to), from.max(to));
         let mut added = 0;
-        for it in &self.items[lo..=hi] {
-            if self.marks.insert(it.id) {
+        for (i, it) in self.items.iter().enumerate().take(hi + 1).skip(lo) {
+            if shows(i) && self.marks.insert(it.id) {
                 added += 1;
             }
         }
@@ -373,8 +378,13 @@ impl Playlist {
     /// Flip the mark of every item in the list (T-329). Items set aside by a filter are not in the
     /// list, so they keep theirs. No range start survives: the next range starts nearest the cursor.
     pub fn invert_marks(&mut self) {
+        self.invert_marks_of(|_| true);
+    }
+
+    /// The same for the items at the places `which` tells.
+    pub fn invert_marks_of(&mut self, which: impl Fn(usize) -> bool) {
         self.mark_changes += 1;
-        for it in &self.items {
+        for (_, it) in self.items.iter().enumerate().filter(|(i, _)| which(*i)) {
             if !self.marks.remove(&it.id) {
                 self.marks.insert(it.id);
             }
@@ -689,6 +699,23 @@ mod tests {
         assert_eq!(marked(&q), vec![0, 1, 3, 4]);
         q.put_back(aside);
         assert!(!q.is_marked(2));
+    }
+
+    #[test]
+    fn a_folded_burst_shows_one_and_a_swap_stays_inside_its_burst() {
+        // items 2 to 5 share a cell that shows 2
+        let mut p = pl(8, 0);
+        p.mark_toggle(0);
+        p.go(7);
+        assert_eq!(p.mark_range_of(|i| !(3..6).contains(&i)), Some(4));
+        assert_eq!(marked(&p), vec![0, 1, 2, 6, 7]);
+        // two to keep, then the others of the burst
+        let mut p = pl(8, 3);
+        p.mark_toggle(3);
+        p.mark_toggle(4);
+        p.mark_toggle(7);
+        p.invert_marks_of(|i| (2..6).contains(&i));
+        assert_eq!(marked(&p), vec![2, 5, 7], "7 is outside and keeps its mark");
     }
 
     #[test]

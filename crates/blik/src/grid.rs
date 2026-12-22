@@ -40,6 +40,8 @@ enum GridClick {
     Mark,
     /// Shift+click (T-329): select the cell and mark from the last marked one to it (alt+shift+m).
     Range,
+    /// A click on a burst's plate (T-463): fold it, or open it.
+    Burst,
     /// Ctrl + right click (T-507): select the cell and open the menu at the pointer.
     Menu(egui::Pos2),
 }
@@ -247,7 +249,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let req_end = layout.row_items(last_row + READAHEAD_ROWS).end;
 
     // Request the read-ahead window (one row above, READAHEAD_ROWS below). set_want is a no-op if unchanged.
-    let want: Vec<(ItemId, Source)> = (tex_start..req_end)
+    // Of a folded burst the one picture its cell shows (T-463).
+    let faces = |of: std::ops::Range<usize>| {
+        let face = |i| crate::bursts::face(&layout, i, cursor);
+        layout.cells(of).map(face).collect::<Vec<usize>>()
+    };
+    let want: Vec<(ItemId, Source)> = faces(tex_start..req_end)
+        .into_iter()
         .filter_map(|idx| {
             app.playlist
                 .items()
@@ -258,30 +266,32 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     app.thumbs.set_want(want, tier);
 
     // Load textures for the visible window, unload everything else (the RSS bound, S1-confirmed).
-    sync_textures(app, ctx, tex_start..tex_end, tier);
+    let loaded = faces(tex_start..tex_end);
+    sync_textures(app, ctx, &loaded, tier);
     // T-512: a folder of RAWs or videos has no header to read; its first thumbnails give the shape
     if !app.grid_shape.known() && app.thumbs.idle() {
-        let items = &app.playlist.items()[tex_start..tex_end];
+        let items = loaded.iter().map(|i| &app.playlist.items()[*i]);
         let in_by_now = |it: &blik_core::playlist::Item| {
             app.grid_tex.contains_key(&it.id) || app.thumbs.error(it.id).is_some()
         };
-        if items.iter().all(in_by_now) {
+        if items.clone().all(in_by_now) {
             let size = |it: &blik_core::playlist::Item| {
                 let [w, h] = app.grid_tex.get(&it.id)?.1.resolution();
                 Some((w as u32, h as u32))
             };
             app.grid_shape
-                .by_thumbnails(items.iter().filter_map(size), app.verbose);
+                .by_thumbnails(items.filter_map(size), app.verbose);
             ctx.request_repaint();
         }
     }
     let on_now = layout.row_items(first_row).start..layout.row_items(last_row).end;
+    let on_faces = faces(on_now.clone());
     let laid = app.grid_laid.map_or(0, |l| l.reads);
     let quiet = if app.grid_painted {
         None
     } else {
         app.grid_shape
-            .quiet(&app.playlist.items()[on_now.clone()], laid)
+            .quiet(on_faces.iter().map(|i| &app.playlist.items()[*i]), laid)
     };
     app.grid_painted = quiet.is_none();
     if let Some(d) = quiet {
@@ -292,8 +302,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if (app.grid_stars || app.grid_names.wants_sidecars()) && !app.list_filter.sidecars_asked() {
         app.start_sidecar_read(ctx);
     }
-    let icons = (tex_start..tex_end).any(|i| {
-        app.playlist.items().get(i).is_some_and(|it| {
+    app.burst_sync(on_now.clone(), ctx);
+    let icons = (loaded.iter().any(|i| {
+        app.playlist.items().get(*i).is_some_and(|it| {
             it.source.is_book()
                 || (app.grid_stars
                     && it
@@ -301,11 +312,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         .path()
                         .is_some_and(|p| app.list_filter.stars(p).is_some()))
         })
-    }) && app.load_icons(ctx);
+    }) || app.bursts.any())
+        && app.load_icons(ctx);
 
     let foot = app.grid_names.foot();
     app.grid_names
-        .sync(&app.playlist.items()[on_now.clone()], ctx);
+        .sync(on_faces.iter().map(|i| &app.playlist.items()[*i]), ctx);
 
     // --- paint only the rows inside the live viewport rect ---
     let mut click: Option<(GridClick, usize)> = None;
@@ -318,6 +330,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
     // the names drawn this frame, for the `--verbose` line
     let mut names: Vec<String> = Vec::new();
+    // each cell's picture, and the width a plate takes in its top-left corner
+    let mut pictures: Vec<(usize, egui::Rect, f32)> = Vec::new();
     // the time group bars drawn this frame (T-328)
     let mut breaks: Vec<usize> = Vec::new();
     #[cfg(feature = "video")]
@@ -358,7 +372,10 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 );
             }
             // A double-click's second press also reports `clicked()`, so test the double first.
-            let action = if resp.double_clicked() {
+            let burst = app.bursts.plate_at(pos).filter(|_| resp.clicked());
+            let action = if burst.is_some() {
+                Some(GridClick::Burst)
+            } else if resp.double_clicked() {
                 Some(GridClick::Open)
             } else if resp.clicked() && shift {
                 Some(GridClick::Range)
@@ -371,7 +388,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             } else {
                 None
             };
-            if let (Some(action), Some(idx)) = (action, idx_at(pos)) {
+            if let (Some(action), Some(idx)) = (action, burst.or_else(|| idx_at(pos))) {
                 click = Some((action, idx));
             }
         }
@@ -380,7 +397,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         if resp.drag_started() {
             let origin = ui.input(|i| i.pointer.press_origin());
             if let Some(idx) = origin.and_then(idx_at) {
-                if let Some(it) = app.playlist.items().get(idx) {
+                let shown = crate::bursts::face(&layout, idx, cursor);
+                if let Some(it) = app.playlist.items().get(shown) {
                     let ids: Vec<ItemId> = if app.playlist.is_marked(it.id) {
                         app.playlist
                             .items()
@@ -400,6 +418,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             ui.scroll_to_rect(cell_at(cursor), None);
         }
         hovered = resp.hover_pos().and_then(idx_at);
+        if resp
+            .hover_pos()
+            .is_some_and(|p| app.bursts.plate_at(p).is_some())
+        {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
         let painter = ui.painter();
         let states = app.palette.states(app.palette.grid_background);
         let (fr, lr) = (
@@ -408,11 +432,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         );
         on_screen = layout.row_items(fr).start..layout.row_items(lr).end;
         if quiet.is_none() {
-            for idx in on_screen.clone() {
-                let at = cell_at(idx);
+            for first in layout.cells(on_screen.clone()) {
+                let at = cell_at(first);
+                let idx = crate::bursts::face(&layout, first, cursor);
                 // T-454: the cell under the pointer lifts off the grid and gets a thin line, inside
                 // the place of the cursor's ring and outside the mark's
-                if hovered == Some(idx) {
+                if hovered == Some(first) {
                     let on = at.shrink(RING_INSET);
                     painter.rect(
                         on,
@@ -422,8 +447,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         egui::StrokeKind::Inside,
                     );
                 }
-                if let Some(plate) = draw_cell(painter, at, foot, idx, cursor, icons, app) {
-                    plates.push((idx, plate));
+                if let Some((shown, stars)) = draw_cell(painter, at, foot, idx, cursor, icons, app)
+                {
+                    plates.extend(stars.map(|r| (idx, r)));
+                    let taken = stars.map_or(0.0, |r| r.max.x - shown.min.x);
+                    pictures.push((first, shown, taken));
                 }
                 // T-514: the name in the cell's foot
                 if let Some(it) = app.playlist.items().get(idx).filter(|_| foot > 0.0) {
@@ -437,16 +465,24 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     names.push(words);
                 }
                 // T-328 (D-341 R5): a bar in the left margin of each time group's first cell
-                if idx > 0 && app.group_starts.binary_search(&idx).is_ok() {
-                    let r = cell_at(idx);
+                if first > 0 && app.group_starts.binary_search(&first).is_ok() {
+                    let r = at;
                     let bar = egui::Rect::from_min_max(
                         egui::pos2(r.min.x, r.min.y + INSET),
                         egui::pos2(r.min.x + INSET * 0.5, r.max.y - INSET),
                     );
                     painter.rect_filled(bar, 1.0, color(app.palette.text));
-                    breaks.push(idx);
+                    breaks.push(first);
                 }
             }
+            app.draw_bursts(
+                painter,
+                &layout,
+                origin,
+                on_screen.clone(),
+                &pictures,
+                icons,
+            );
         }
     });
     app.grid_scroll_y = out.state.clamped_offset().y;
@@ -471,9 +507,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // Apply the click after the paint pass (the closure only reads `app`). The state changed after this
     // frame was painted, so ask for one more frame to show it - one repaint per click, never a spin.
     if let Some((action, idx)) = click {
-        app.go(idx);
+        if !matches!(action, GridClick::Burst) {
+            app.grid_go(idx);
+        }
         match action {
             GridClick::Select => {}
+            GridClick::Burst => app.burst_turn(idx, ctx),
+            GridClick::Open if app.burst_opens(ctx) => {}
             GridClick::Open => app.toggle_grid(),
             GridClick::Mark => app.execute(Command::MarkToggle, ctx),
             GridClick::Range => app.execute(Command::MarkRange, ctx),
@@ -487,6 +527,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     #[cfg(feature = "video")]
     {
         let items = app.playlist.items();
+        // a burst has no video in it, so a cell with one shows its own
         let video_at = |idx: usize| -> Option<std::path::PathBuf> {
             let p = items.get(idx)?.source.path()?;
             // an EDL plays as one video but gets no slideshow (its parts are other files)
@@ -585,6 +626,7 @@ fn on_window(layout: &Layout, idx: usize, origin: egui::Pos2) -> egui::Rect {
 pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bool {
     let (avail_w, avail_h) = (avail_w.clamp(0.0, 10_000.0), avail_h.clamp(0.0, 10_000.0));
     app.grid_shape.sync(&app.playlist, ctx, app.verbose);
+    let folds = app.burst_folds();
     let (side, shape) = (app.grid_zoom.cell(), app.grid_shape.shape());
     let cell = Cell {
         side,
@@ -604,6 +646,7 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
             0
         },
         changes: app.playlist.changes(),
+        folds,
     };
     app.grid_view_h = avail_h;
     let was = app.grid_laid.replace(laid);
@@ -619,28 +662,39 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
     let same = was.is_some_and(|w| {
         (w.avail_w, w.cell.side, w.cell.foot, w.changes) == (avail_w, side, cell.foot, laid.changes)
     });
+    // bursts folded or opened: the same pictures in other cells
+    let refolded = was.is_some_and(|w| w.folds != folds);
     let shown = on(&old);
     app.grid_kept = shown.clone();
     // a picture blik turned gets its new cell at once, around the cursor's
     let edited = app.grid_shape.take_edited();
-    let n = app.playlist.len();
-    app.grid_layout = if app.grid_shape.rows() {
-        let keep = if same && app.grid_painted && !edited {
+    let firsts = app.bursts.firsts().to_vec();
+    let n = match firsts.len() {
+        0 => app.playlist.len(),
+        k => k - 1,
+    };
+    let layout = if app.grid_shape.rows() {
+        let keep = if same && app.grid_painted && !edited && !refolded {
             shown.clone()
         } else {
             0..0
         };
-        let ratios = app.grid_shape.ratios(app.playlist.items());
+        let mut ratios = app.grid_shape.ratios(app.playlist.items());
+        if !firsts.is_empty() {
+            ratios = firsts[..n].iter().map(|i| ratios[*i]).collect();
+        }
         Layout::rows(&ratios, avail_w, cell, Some((&old, keep)))
     } else {
         Layout::even(n, avail_w, cell)
     };
+    app.grid_layout = layout.shared(firsts);
     // not painted yet: nothing to keep in place, the first painted frame starts at the cursor
     let jumps = app.grid_scroll_to_cursor && !app.grid_painted;
     if same && !jumps && !shown.is_empty() {
         let cursor = app.playlist.cursor();
         // rows keep what is on screen: its first cell tells how far everything moved
-        let at = if (app.grid_shape.rows() && !edited) || !shown.contains(&cursor) {
+        let kept = app.grid_shape.rows() && !edited && !refolded;
+        let at = if kept || !shown.contains(&cursor) {
             shown.start
         } else {
             cursor
@@ -659,6 +713,7 @@ pub struct Laid {
     cell: Cell,
     reads: u64,
     changes: u64,
+    folds: u64,
 }
 
 /// `--verbose`: the cell and tier on the first grid frame and after each change, with the step's source,
@@ -703,7 +758,8 @@ fn say_settled(
         let r = on_window(&app.grid_layout, i, corner);
         [r.min.x, r.min.y, r.width(), r.height()].map(|v| v.round() as i32)
     };
-    let places: Vec<[i32; 4]> = on_screen.clone().map(place).collect();
+    let cells: Vec<usize> = app.grid_layout.cells(on_screen.clone()).collect();
+    let places: Vec<[i32; 4]> = cells.iter().map(|i| place(*i)).collect();
     let now = (cell as u32, tier, on_screen.start, places);
     if app.grid_zoom.settled.as_ref() == Some(&now)
         || !app.thumbs.idle()
@@ -711,8 +767,10 @@ fn say_settled(
     {
         return;
     }
-    let shown = on_screen.clone().all(|i| {
-        app.playlist.items().get(i).is_none_or(|it| {
+    let cursor = app.playlist.cursor();
+    let shown = cells.iter().all(|i| {
+        let face = crate::bursts::face(&app.grid_layout, *i, cursor);
+        app.playlist.items().get(face).is_none_or(|it| {
             app.grid_tex.get(&it.id).is_some_and(|(t, _)| *t == tier)
                 || app.thumbs.error(it.id).is_some()
         })
@@ -723,7 +781,7 @@ fn say_settled(
     println!(
         "blik: grid settled, cell {} px, tier {tier}, {} cells on screen, thumbnails decoded {}",
         cell as u32,
-        on_screen.len(),
+        cells.len(),
         app.thumbs.decoded_count()
     );
     // where a suite's pointer finds a cell (T-329): x,y,w,h of each cell on screen, in the window
@@ -806,11 +864,12 @@ fn slideshow_cells(
 /// texture outside the visible window (RAII drop frees the GPU texture). Keyed by stable `ItemId` so a cull
 /// never mis-keys. A cell keeps its other-tier texture until its own tier's thumbnail is in, so a tier change
 /// never flashes the grey placeholder over a cell that had a picture.
-fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>, tier: u32) {
+fn sync_textures(app: &mut App, ctx: &egui::Context, vis: &[usize], tier: u32) {
     // each visible item, with its path when it is a comic book (its page count is read once its cover is in)
     let vis_items: Vec<(ItemId, Option<std::path::PathBuf>)> = vis
+        .iter()
         .filter_map(|idx| {
-            app.playlist.items().get(idx).map(|it| {
+            app.playlist.items().get(*idx).map(|it| {
                 let book = it.source.is_book().then(|| it.source.path()).flatten();
                 (it.id, book.map(std::path::Path::to_path_buf))
             })
@@ -862,9 +921,14 @@ fn waiting_cell(r: egui::Rect, p: &blik_core::config::Palette) -> egui::Mesh {
     m
 }
 
+/// The letters' size on a plate in the corner of a cell of this size.
+pub(crate) fn plate_size(cell: egui::Vec2) -> f32 {
+    (cell.x.min(cell.y) * 0.09).clamp(10.0, 15.0)
+}
+
 /// Paint one grid cell: the aspect-fit thumbnail (or the waiting gradient), a video's play mark or a book's
 /// plate, then a mark ring if marked and a cursor ring if it is the cursor cell. `icons`: the icon font is
-/// live this pass.
+/// live this pass. Returns where the picture is, and the star plate.
 fn draw_cell(
     painter: &egui::Painter,
     cell: egui::Rect,
@@ -873,7 +937,7 @@ fn draw_cell(
     cursor: usize,
     icons: bool,
     app: &App,
-) -> Option<egui::Rect> {
+) -> Option<(egui::Rect, Option<egui::Rect>)> {
     let mut inner = cell.shrink(INSET);
     inner.max.y -= foot;
     let it = app.playlist.items().get(idx)?;
@@ -940,7 +1004,7 @@ fn draw_cell(
     }
     // a comic book: its glyph and page count on a plate in the cover's corner (T-183, D-238)
     if it.source.is_book() {
-        let size = (inner.width().min(inner.height()) * 0.09).clamp(10.0, 15.0);
+        let size = plate_size(inner.size());
         crate::chrome::draw_book_mark(
             painter,
             shown,
@@ -956,7 +1020,7 @@ fn draw_cell(
         .then(|| it.source.path().and_then(|p| app.list_filter.stars(p)))
         .flatten()
         .map(|rating| {
-            let size = (inner.width().min(inner.height()) * 0.09).clamp(10.0, 15.0);
+            let size = plate_size(inner.size());
             crate::chrome::draw_rating_mark(painter, shown, rating, icons, &app.palette, size)
         });
     if app.playlist.is_marked(it.id) {
@@ -975,7 +1039,7 @@ fn draw_cell(
             egui::StrokeKind::Inside,
         );
     }
-    plate
+    Some((shown, plate))
 }
 
 #[cfg(all(test, feature = "video"))]

@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 52] = [
+const GLYPHS: [(&str, &str); 53] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -91,6 +91,7 @@ const GLYPHS: [(&str, &str); 52] = [
     ("text-aa", egui_phosphor::regular::TEXT_AA),
     ("sort-ascending", egui_phosphor::regular::SORT_ASCENDING),
     ("funnel", egui_phosphor::regular::FUNNEL),
+    ("stack", egui_phosphor::regular::STACK),
     (
         "selection-inverse",
         egui_phosphor::regular::SELECTION_INVERSE,
@@ -164,9 +165,9 @@ pub(crate) fn draw_book_mark(
     corner_mark(
         painter,
         shown,
-        false,
+        egui::Align2::RIGHT_BOTTOM,
         ("book", "book"),
-        pages,
+        pages.map(|n| n.to_string()),
         icons,
         palette,
         size,
@@ -187,24 +188,58 @@ pub(crate) fn draw_rating_mark(
     corner_mark(
         painter,
         shown,
-        true,
+        egui::Align2::LEFT_TOP,
         ("star", "rated"),
-        Some(rating as usize),
+        Some(rating.to_string()),
         icons,
         palette,
         size,
     )
 }
 
+/// A burst's plate on its first picture (T-463, D-424), in the top-right corner: the first of `words` that
+/// fits into `room`, else the last. Returns it with the words it took.
+pub(crate) fn draw_burst_mark<'a>(
+    painter: &egui::Painter,
+    shown: egui::Rect,
+    words: &'a [String],
+    room: f32,
+    icons: bool,
+    palette: &blik_core::config::Palette,
+    size: f32,
+) -> (egui::Rect, &'a str) {
+    let font = egui::FontId::proportional(size);
+    // the glyph, its gap, the plate's padding and what keeps it off the corner
+    let beside = size * 2.8;
+    let fits = |w: &&String| {
+        let ink = style::text(palette);
+        let galley = painter.layout_no_wrap((*w).clone(), font.clone(), ink);
+        galley.size().x + beside <= room
+    };
+    let pick = words.iter().find(fits).or(words.last());
+    let pick = pick.map_or("", String::as_str);
+    let plate = corner_mark(
+        painter,
+        shown,
+        egui::Align2::RIGHT_TOP,
+        ("stack", "burst"),
+        Some(pick.to_string()),
+        icons,
+        palette,
+        size,
+    );
+    (plate, pick)
+}
+
 /// The plate of a cell's mark: `glyph` (its icon name, then the word drawn without the icon font)
-/// and then `count`, in the top-left (`top_left`) or the bottom-right corner of `shown`.
+/// and then `count`, in the corner `at` of `shown`.
 #[allow(clippy::too_many_arguments)]
 fn corner_mark(
     painter: &egui::Painter,
     shown: egui::Rect,
-    top_left: bool,
+    at: egui::Align2,
     (icon, word): (&str, &str),
-    count: Option<usize>,
+    count: Option<String>,
     icons: bool,
     palette: &blik_core::config::Palette,
     size: f32,
@@ -218,8 +253,7 @@ fn corner_mark(
         ),
         None => painter.layout_no_wrap(word.to_string(), egui::FontId::proportional(size), ink),
     };
-    let count =
-        count.map(|n| painter.layout_no_wrap(n.to_string(), egui::FontId::proportional(size), ink));
+    let count = count.map(|n| painter.layout_no_wrap(n, egui::FontId::proportional(size), ink));
     let gap = size * 0.35;
     let width = first.size().x + count.as_ref().map_or(0.0, |c| gap + c.size().x);
     let height = count
@@ -228,12 +262,7 @@ fn corner_mark(
     // the plate's padding stays inside the picture, its corner a little off the picture's corner
     let pad = egui::vec2(size * 0.4, size * 0.15);
     let off = egui::vec2(size * 0.3, size * 0.3);
-    let text = if top_left {
-        egui::Rect::from_min_size(shown.left_top() + pad + off, egui::vec2(width, height))
-    } else {
-        let corner = shown.right_bottom() - pad - off;
-        egui::Rect::from_min_max(corner - egui::vec2(width, height), corner)
-    };
+    let text = at.align_size_within_rect(egui::vec2(width, height), shown.shrink2(pad + off));
     let plate = text.expand2(pad);
     painter.rect_filled(plate, 3.0, style::plate(palette));
     let mid = text.center().y;
@@ -575,6 +604,7 @@ impl App {
             Command::ToggleGrid => self.mode == Mode::Grid,
             Command::ToggleTree => self.tree.open,
             Command::GridNames => self.grid_names.on,
+            Command::BurstFold => self.bursts.folded,
             Command::FilterBar => self.filter_bar.typing || self.list_filter.is_on(),
             Command::CompareToggle => self.compare.is_some(),
             Command::CollageToggle => self.collage.is_some(),

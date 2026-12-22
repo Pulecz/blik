@@ -31,7 +31,8 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
 they act on, and the tree's menu with its nine targets); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
-filter by typed words, icons and keys, over the grid and a picture); `crop` (T-508: alt+c before the picture is decoded waits
+filter by typed words, icons and keys, over the grid and a picture); `burst` (T-463: a burst's
+line and plate, folded by click, Enter and alt+g, ctrl+g and a move); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
 `lists` (T-509: the export formats by arrows, click and letter; F2's old and new name, in the grid too and longer than the
 window; the recent folders by digit and click, one of them gone). Prints PASS / FAIL per check, exits non-zero on a FAIL.
@@ -373,7 +374,7 @@ def names(k):
     drawing_stopped(b, 0.3, 5)
     s, bar = k.shot(), buttons()
     check(f"names: the grid's toolbar has its own set ({len(bar)} buttons, T-514)",
-          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar",
+          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar", "burst_fold",
                         "mark_invert", "move_to", "undo", "trash", "toggle_slideshow", "toggle_info", "help"], list(bar))
     check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "cells 160"], line())
     # the line: 24 px of the panel's colour at the bottom, the grid's above it
@@ -546,13 +547,15 @@ def waiting(k):
         row = y0 + 10
         x1 = next((x for x in range(x0 + cell, 2 * cell + 60) if not near(pixel(s, x, row), GRID)), None)
         if check("waiting: the held cell shows as a gradient's top (T-444)", x1 is not None, "no cell found"):
-            top, low = pixel(s, x1 + 60, row), pixel(s, x1 + 60, y0 + cell - 10)
+            # the cell has the folder's shape (T-512): its picture ends where the ground begins
+            tall = next(y for y in range(row, cell + 1) if near(pixel(s, x1 + 60, y), GRID, 2))
+            top, low = pixel(s, x1 + 60, row), pixel(s, x1 + 60, tall - 3)
             check(f"waiting: it goes from light {top} to dark {low}",
                   near(top, blend(GRID, TEXT, 0.14), 4) and near(low, blend(GRID, TEXT, 0.04), 4), f"{top} {low}")
 
             def mark(s):
                 """the lightest pixel in the cell's middle"""
-                cx, cy = x1 + (cell - 12) // 2, y0 + cell // 2
+                cx, cy = x1 + (cell - 12) // 2, y0 + tall // 2
                 return max(pixel(s, cx + dx, cy + dy)[0] for dx in range(-12, 13, 2) for dy in range(-16, 17, 2))
             s = suite_waits.grab_until(k.shot, lambda s: mark(s) > 120, 3)
             check(f"waiting: after its second the cell has its mark ({mark(s)})", mark(s) > 120)
@@ -1502,18 +1505,19 @@ def menus(k):
         click(at.get("Open", (0, 0, 0, 0)))
         check("menus: Open shows that picture", wait_for(lambda: shown()[1] == "4/5", 3), b.out[n0:][-3:])
 
-        # the tree's menu: the row of the open folder is the cursor's, in the accent's fill
+        # the tree's menu, on the row of the open folder once the tree knows that nothing is below it
+        n0 = len(b.out)
         k.key("t")
-        drawing_stopped(b, 0.4, 5)
-        k.key("n")  # its prompt names the folder, so the row is the cursor's
-        k.key("Escape")
-        s = k.shot()
+
+        def open_row():
+            got = [m for x in b.out[n0:] if (m := TREE_ROW.match(x)) and m[10] == "pics"]
+            return got[-1] if got and got[-1][6] == "none" else None
+        row = wait_for(open_row)
         n0, at = len(b.out), {}
-        for y in range(70, s.h - 10, 22):
-            right(120, y, ctrl=False)
+        if row:
+            x, y, w, h = map(int, row.groups()[:4])
+            right(x + w // 2, y + h // 2, ctrl=False)
             _, at = rows(n0, "tree menu")
-            if at:
-                break
         want = ["Open", "Open with its folders", "1  now _keep", *"23456789", "New folder..."]
         check("menus: the tree's menu has the nine targets as rows of its own, each with the folder it holds; no Expand, nothing is below",
               list(at) == want, list(at))
@@ -1701,6 +1705,179 @@ def bar(k):
     k.stop(b)
 
 
+def burst(k):
+    """Bursts (T-463): the line, the plate, folding by click, Enter and alt+g, and the marks inside one."""
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    top = fresh(k.rig, "burst")
+    pics, bad = top / "pics", top / "_bad"
+    for d in (pics, bad):
+        d.mkdir()
+    # 28 pictures, seven in a row: 3 to 7, 12 to 23 and 25 to 27 are bursts, the last by file time; 9 and 10 are only two
+    day, at = 43200, []
+    for n in range(28):
+        at.append(day + 60 * n)
+    for run in (range(2, 7), range(8, 10), range(11, 23), range(24, 27)):
+        for i in run:
+            at[i] = at[run[0]] + (i - run[0]) // 2
+    for i, t in enumerate(at):
+        im = Image.new("RGB", (600, 400), (40 + 6 * i, 90, 200 - 6 * i))
+        clock = f"{t // 3600:02d}:{t // 60 % 60:02d}:{t % 60:02d}"
+        if i >= 23:
+            f = pics / f"P{i + 1:02d}.png"
+            im.save(f)
+            when = time.mktime(time.strptime(f"2026-10-07 {clock}", "%Y-%m-%d %H:%M:%S"))
+            os.utime(f, (when, when))
+        else:
+            exif = Image.Exif()
+            exif.get_ifd(0x8769)[0x9003] = f"2026:10:07 {clock}"  # DateTimeOriginal
+            im.save(pics / f"P{i + 1:02d}.jpg", exif=exif.tobytes())
+    conf = MINIMAL + f'[cull]\narm_on_start = true\n[targets]\n1 = "{bad}"\n'
+    pointer = k.pointer()
+
+    def bursts(b, n0=0):
+        """{what: (kind, words or lines)} of blik's last line on them: "3-7" -> ("line", [(x, y, w)]), "3-7 plate" -> ..."""
+        got = next((x[len("blik: grid bursts: "):] for x in reversed(b.out[n0:]) if x.startswith("blik: grid bursts: ")), "")
+        lines, plates = {}, {}
+        for one in got.split("; "):
+            if m := re.match(r'(\d+-\d+) (plate|folded) "([^"]*)" (-?\d+),(-?\d+),(\d+),(\d+)$', one):
+                plates[m[1]] = (m[2], m[3], tuple(map(int, m.groups()[3:])))
+            elif m := re.match(r"(\d+-\d+) (line|dashed) (.+)$", one):
+                lines[m[1]] = (m[2], [tuple(map(int, p.split(","))) for p in m[3].split()])
+        return lines, plates
+
+    def folded(b, n0=0):
+        return sorted((r for r, p in bursts(b, n0)[1].items() if p[0] == "folded"), key=lambda r: int(r.split("-")[0]))
+
+    def said(b, words, n0=0, t=5):
+        return wait_for(lambda: any(x.startswith(words) for x in b.out[n0:]), t)
+
+    def ringed(b):
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        return [i for i, (x, y, _, h) in grid_places(b.out).items() if near(pixel(s, x + 3, y + h // 2), ACCENT)]
+
+    def amber(s, line):
+        """The share of a line's pixels in the marks' colour."""
+        x, y, w = line
+        return sum(near(pixel(s, x + i, y + 1), MARK, 12) for i in range(w)) / w
+
+    def click(b, at):
+        x, y, w, h = at
+        k.move(b, pointer, x + w // 2, y + h // 2)
+        pointer.click("left")
+
+    try:
+        b = k.start("burst", conf, "--grid", pics)
+        wait_for(lambda: len(bursts(b)[0]) == 3)
+        before = grid_places(b.out)
+        drawing_stopped(b, 0.3, 5)
+        s, (lines, plates) = k.shot(), bursts(b)
+        check("burst: three runs have a line, by EXIF or by the file's time, the pair has none",
+              {r: v[0] for r, v in lines.items()} == {"3-7": "line", "12-23": "line", "25-27": "dashed"}, lines)
+        check("burst: a line goes on in each row its burst has", [len(v[1]) for v in lines.values()] == [1, 3, 1], lines)
+        ends = [(x - before[a][0], before[z][0] + before[z][2] - x - w) for (x, _, w), (a, z) in zip([lines["3-7"][1][0], *lines["12-23"][1]], ((2, 6), (11, 13), (14, 20), (21, 22)))]
+        check("burst: from its first picture's edge to its last one's", ends == [(6, 6)] * 4, ends)
+        full, dashed = [amber(s, p) for v in ("3-7", "12-23") for p in lines[v][1]], amber(s, lines["25-27"][1][0])
+        check(f"burst: whole in the marks' colour, dashed by the file's time ({dashed:.0%})", min(full) > 0.97 and 0.45 < dashed < 0.8, (full, dashed))
+        check("burst: a plate on the first one has the number", {r: p[:2] for r, p in plates.items()} == {
+            "3-7": ("plate", "5"), "12-23": ("plate", "12"), "25-27": ("plate", "3 by file time")}, plates)
+
+        n0 = len(b.out)
+        click(b, plates["12-23"][2])
+        wait_for(lambda: folded(b, n0) == ["12-23"] and len(grid_places(b.out[n0:])) == 17)
+        after = grid_places(b.out)
+        check("burst: a click on the plate folds that one into one cell, and nothing before it moves",
+              folded(b, n0) == ["12-23"] and len(after) == 17 and all(after[i] == before[i] for i in range(12)), (bursts(b, n0), len(after)))
+        for _ in range(11):
+            k.key("Right")
+        was = ringed(b)
+        k.key("Right")
+        check("burst: the arrows take the folded one in one step", was == [11] and ringed(b) == [12], (was, ringed(b)))
+        k.key("Left")
+        n0 = len(b.out)
+        k.key("m")
+        ok = wait_for(lambda: bursts(b, n0)[1].get("12-23", ("", ""))[1] == "12, 1 marked")
+        check("burst: a key acts on the picture in its cell alone, and the plate counts the marked", ok, bursts(b, n0)[1])
+        n0 = len(b.out)
+        k.key("ctrl+g")
+        check("burst: ctrl+g swaps the marks inside it", said(b, "blik: burst marks: 11 of 12", n0), b.out[n0:][-3:])
+        k.key("shift+m")
+        n0 = len(b.out)
+        k.key("Return")
+        ok = wait_for(lambda: "12-23" in bursts(b, n0)[0])
+        check("burst: Enter opens it and stays in the grid", ok and len(wait_for(lambda: len(g := grid_places(b.out[n0:])) == 28 and g) or {}) == 28
+              and not any(x == "blik: grid off" for x in b.out[n0:]), b.out[n0:][-4:])
+
+        # the way a burst is culled: mark the two to keep, swap, move the others away
+        k.key("m")
+        k.key("Right")
+        k.key("m")
+        n0 = len(b.out)
+        k.key("ctrl+g")
+        said(b, "blik: burst marks: 10 of 12", n0)
+        k.key("1")
+        # u is not heard while the move runs, so wait for its end, not for the files
+        gone = said(b, "blik: cull ", n0, 10) and len(list(bad.iterdir())) == 10
+        left = sorted(p.name for p in pics.iterdir())[9:14]
+        check("burst: two marked, ctrl+g and 1 move the other ten away", gone and left == ["P10.jpg", "P11.jpg", "P12.jpg", "P13.jpg", "P24.png"], (len(list(bad.iterdir())), left))
+        n0 = len(b.out)
+        k.key("u")
+        ok = wait_for(lambda: "12-23" in bursts(b, n0)[0], 10)
+        check("burst: u brings them back into one burst", ok and len(list(pics.iterdir())) == 28, bursts(b, n0)[0])
+
+        n0 = len(b.out)
+        k.key("alt+g")
+        wait_for(lambda: len(folded(b, n0)) == 3)
+        drawing_stopped(b, 0.3, 5)
+        n1, at = len(b.out), grid_places(b.out)
+        check("burst: alt+g folds all three", folded(b, n0) == ["3-7", "12-23", "25-27"] and len(at) == 11 and not bursts(b, n0)[0], (bursts(b, n0), len(at)))
+        k.key("Home")
+        k.key("m")
+        k.key("End")
+        n1 = len(b.out)
+        k.key("alt+shift+m")
+        check("burst: a range over folded ones marks the pictures it shows", said(b, "blik: marked 11 (range +10)", n1), b.out[n1:][-3:])
+        k.key("shift+m")
+        n1 = len(b.out)
+        k.key("alt+g")
+        ok = wait_for(lambda: len(bursts(b, n1)[0]) == 3)
+        check("burst: alt+g again opens all", ok and not folded(b, n1), bursts(b, n1))
+        # in the picture too, whose neighbours' times are read for it
+        k.key("Home")
+        for _ in range(3):
+            k.key("Right")
+        k.key("Return")
+        said(b, "blik: grid off")
+        n1 = len(b.out)
+        k.key("ctrl+g")
+        check("burst: ctrl+g works over a picture", said(b, "blik: burst marks: 5 of 5", n1), b.out[n1:][-3:])
+        k.key("shift+m")
+        k.key("Home")
+        n1 = len(b.out)
+        k.key("ctrl+g")
+        check("burst: and says so where there is none", said(b, "blik: alert no burst here", n1), b.out[n1:][-3:])
+        k.stop(b)
+
+        b = k.start("burst-folded", conf + '[grid]\nbursts = "folded"\nshape = "rows"\n', "--grid", pics)
+        wait_for(lambda: len(folded(b)) == 3)
+        drawing_stopped(b, 0.3, 5)
+        check("burst: bursts = \"folded\" starts so, in filled rows too", folded(b) == ["3-7", "12-23", "25-27"] and len(grid_places(b.out)) == 11, (bursts(b), len(grid_places(b.out))))
+        k.stop(b)
+
+        b = k.start("burst-off", conf + '[grid]\nbursts = "off"\n', "--grid", pics)
+        said(b, "blik: grid settled")
+        k.key("alt+g")
+        check("burst: \"off\" draws none and the key says why", said(b, "blik: alert bursts are off") and not any(x.startswith("blik: grid bursts") for x in b.out), b.out[-3:])
+        k.stop(b)
+        b = k.start("burst-size", conf + '[view]\nsort = "size"\n', "--grid", pics)
+        said(b, "blik: grid settled")
+        k.key("alt+g")
+        check("burst: nor does an order by size", said(b, "blik: alert bursts: in the order by name or by time only") and not any(x.startswith("blik: grid bursts") for x in b.out), b.out[-3:])
+        k.stop(b)
+    finally:
+        pointer.close()
+
+
 def tree(k):
     folders = {"2024": 3, "2025/snow": 2, "2025/harvest": 1, "2025/.thumbs": 4, "2026/coast": 4, "2026/garden": 2, "_keep": 1, "_print": 0, "mixed": 0}
 
@@ -1845,10 +2022,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "burst"))
 
 
 def lanes():

@@ -137,6 +137,20 @@ true` starts with them. `[grid] name_format` says what stands there, for example
 `"{date} {time}"`. `{name}` is the whole file name, `{ext}` its ending alone, `{dims}` the size in
 pixels; date and time are when the picture was taken, without EXIF the file's.
 
+**Bursts.** Three or more pictures taken at most a second after each other are joined by an amber
+line, and a plate on the first has their number (`[grid] burst_gap_s` widens the second, up to 10).
+Without EXIF the file's time counts. That is a guess, so the line is dashed and the plate says "by
+file time"; more than 50 such files in a row, or a folder with nothing else in it, were copied and
+get no line. Bursts show in the order by name and by time.
+
+A click on the plate puts the burst into one cell, alt+g does it with all of them; a click, Enter or
+alt+g opens them again. A folded cell shows one of the pictures, and every key acts on that one
+alone. The plate says how many of the others are marked.
+
+To keep two of twelve: m on the two, ctrl+g to swap the marks inside the burst, then 1 moves the
+other ten to the first target. ctrl+g works over a picture too. `[grid] bursts` is `"line"`,
+`"folded"` (one cell each from the start) or `"off"`.
+
 **The line below** has the place in the folder, the name, the marked pictures with their size, and
 at the right the order and the cells' size. In the minimal mode and in full screen it comes only
 while something is marked. `[grid] line = false` takes it away.
@@ -178,7 +192,8 @@ Delete puts a picture in the trash. shift+Delete deletes it for good: **it is th
 undo.**
 
 **Marks.** m marks a picture. With pictures marked, every key above acts on all of them. shift+m
-clears the marks, alt+shift+m marks from the last marked one to here, ctrl+shift+m inverts them.
+clears the marks, alt+shift+m marks from the last marked one to here, ctrl+shift+m inverts them,
+ctrl+g swaps them inside one burst (chapter 4).
 
 **Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again.
 A move, a copy, the trash, a crop and a rename are all undone the same way.
@@ -479,6 +494,8 @@ written. On a video a freed key goes to mpv.
 | `names` | `false` | names under the pictures from the start; `shift+n` switches them |
 | `name_format` | `"{name}"` | what stands there: text with `{name}` `{ext}` `{size}` `{dims}` `{date}` `{time}` `{rating}` `{label}` |
 | `line` | `true` | the line below the grid; the minimal mode and full screen show it only while something is marked |
+| `bursts` | `"line"` | pictures taken right after each other: joined by a `"line"`, `"folded"` into one cell each, or `"off"` |
+| `burst_gap_s` | `1` | the most seconds between two of them, 0 to 10 |
 | `stars` | `true` | the rating from an XMP file in the cell's corner |
 | `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
 
@@ -698,6 +715,7 @@ others say where they hold.
 | `grid_larger` | grid: larger cells | grid: `plus` `equals` |
 | `grid_smaller` | grid: smaller cells | grid: `minus` |
 | `grid_names` | grid: names under the pictures | grid: `shift+n` |
+| `burst_fold` | grid: fold the bursts, or open them | grid: `alt+g` |
 | `sort_next` | order: list, sharpest, colour, time | `shift+o` |
 | `filter_bar` | the filter: stars, labels, kinds and typed words | `ctrl+f` |
 | `filter_stars` | filter: one more star, 1 .. 5 or more, then all | `alt+f` |
@@ -788,6 +806,7 @@ others say where they hold.
 ### cull
 | command | what it does | keys |
 |---|---|---|
+| `burst_swap_marks` | swap the marks inside this burst | `ctrl+g` |
 | `trash` | to the trash | `delete` |
 | `delete_permanent` | delete for good (no undo) | `shift+delete` |
 | `undo` | undo | `u` |

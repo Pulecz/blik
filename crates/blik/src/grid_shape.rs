@@ -247,9 +247,13 @@ impl FolderShape {
     /// How long the grid stays unpainted yet: while the headers are on their way, with rows those of the
     /// pictures `on_screen` too. `laid`: the [`reads`](Self::reads) the layout to be painted knows; a
     /// thumbnail that came with this very frame tells a size as well, for the next one.
-    pub(crate) fn quiet(&self, on_screen: &[Item], laid: u64) -> Option<Duration> {
+    pub(crate) fn quiet<'a>(
+        &self,
+        mut on_screen: impl Iterator<Item = &'a Item>,
+        laid: u64,
+    ) -> Option<Duration> {
         let unread = |it: &Item| !self.ratios.contains_key(&it.id);
-        let waits = self.pass.is_some() && (!self.known || on_screen.iter().any(unread));
+        let waits = self.pass.is_some() && (!self.known || on_screen.any(unread));
         if !waits && (!self.rows || laid == self.reads) {
             return None;
         }

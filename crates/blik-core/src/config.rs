@@ -918,6 +918,10 @@ pub struct LoadedConfig {
     pub grid_name_format: crate::cell_name::Format,
     /// `[grid] line` (default true): the line below the grid.
     pub grid_line: bool,
+    /// `[grid] bursts` (default line; T-463, D-424): how pictures taken right after each other show.
+    pub grid_bursts: crate::burst::Show,
+    /// `[grid] burst_gap_s` (default 1): the most seconds between two of them.
+    pub grid_burst_gap_s: u32,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -1077,6 +1081,8 @@ impl LoadedConfig {
             grid_names: false,
             grid_name_format: crate::cell_name::Format::default(),
             grid_line: true,
+            grid_bursts: crate::burst::Show::Line,
+            grid_burst_gap_s: 1,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -1446,6 +1452,8 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("names", Kind::Bool),
             ("name_format", Kind::Str),
             ("line", Kind::Bool),
+            ("bursts", Kind::Str),
+            ("burst_gap_s", Kind::Int),
         ],
     ),
     ("ipc", &[("server", Kind::Str)]),
@@ -1921,6 +1929,14 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     ) == "rows";
     cfg.grid_names = section_bool(&table, "grid", "names", false, label, w);
     cfg.grid_line = section_bool(&table, "grid", "line", true, label, w);
+    let bursts = ["line", "folded", "off"];
+    cfg.grid_bursts = match section_choice(&table, "grid", "bursts", &bursts, "line", label, w) {
+        "folded" => crate::burst::Show::Folded,
+        "off" => crate::burst::Show::Off,
+        _ => crate::burst::Show::Line,
+    };
+    cfg.grid_burst_gap_s =
+        section_integer(&table, "grid", "burst_gap_s", &(0..=10), 1, label, w) as u32;
     let format = table.get("grid").and_then(|g| g.as_table());
     if let Some(v) = format.and_then(|g| g.get("name_format")) {
         // a value of another kind is said by the check of the known keys
@@ -4726,6 +4742,22 @@ mod tests {
     }
 
     #[test]
+    fn bursts_have_a_line_unless_the_config_says_otherwise() {
+        use crate::burst::Show;
+        let c = parse("", "t");
+        assert_eq!((c.grid_bursts, c.grid_burst_gap_s), (Show::Line, 1));
+        let c = parse("[grid]\nbursts = \"folded\"\nburst_gap_s = 0\n", "t");
+        assert_eq!((c.grid_bursts, c.grid_burst_gap_s), (Show::Folded, 0));
+        assert_eq!(
+            parse("[grid]\nbursts = \"off\"\n", "t").grid_bursts,
+            Show::Off
+        );
+        let bad = parse("[grid]\nbursts = \"on\"\nburst_gap_s = 11\n", "t");
+        assert_eq!((bad.grid_bursts, bad.grid_burst_gap_s), (Show::Line, 1));
+        assert_eq!(bad.warnings.len(), 2, "{:?}", bad.warnings);
+    }
+
+    #[test]
     fn the_tree_starts_at_the_places_the_root_or_the_folder() {
         use crate::tree::Start;
         let c = parse("", "t");
@@ -5422,7 +5454,8 @@ mod tests {
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
          video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \
-         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.names grid.name_format grid.line grid.stars ipc.server \
+         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.names grid.name_format grid.line grid.bursts grid.burst_gap_s \
+         grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
          batch.webp_quality batch.avif_speed batch.jobs batch.metadata batch.export_dir \

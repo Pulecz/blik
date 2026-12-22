@@ -9,6 +9,7 @@ pub mod archive;
 pub mod batch;
 pub mod beside;
 pub mod besteffort;
+pub mod burst;
 pub mod capture;
 pub mod cell_name;
 pub mod check;

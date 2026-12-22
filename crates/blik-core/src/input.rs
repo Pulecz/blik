@@ -263,6 +263,10 @@ pub enum Command {
     MarkRange,
     /// T-329 (D-341 R1): flip every mark of the shown list (a filter's hidden pictures keep theirs).
     MarkInvert,
+    /// T-463 (D-424): the marks inside the shown picture's burst swapped: mark the ones to keep, then this.
+    BurstSwapMarks,
+    /// T-463 (D-424): every burst in one cell, or all open again.
+    BurstFold,
     /// T-164 (D-253): the list's order, then sharpest first (the folder pass measures it), then back.
     SortNext,
     /// T-328 (D-341 R5): the first picture of the next time group (in shift+o's time order).
@@ -273,7 +277,7 @@ pub enum Command {
     MarkBelow,
     /// T-101 (D-271): mark every picture of a near-duplicate group but its sharpest (the pass first).
     MarkDupesKeepSharpest,
-    /// T-200 (D-279): show all -> the rated -> the labelled -> no screenshots -> all.
+    /// T-462 (D-423): the filter's bar: stars, labels, kinds and typed words.
     FilterBar,
     /// T-330 (D-341 R2): the `rated` filter's threshold one star up, 1+ .. 5+ and round; `rated` on.
     FilterStars,
@@ -565,6 +569,8 @@ impl Command {
             Command::GridLarger => "grid_larger",
             Command::GridSmaller => "grid_smaller",
             Command::GridNames => "grid_names",
+            Command::BurstFold => "burst_fold",
+            Command::BurstSwapMarks => "burst_swap_marks",
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
@@ -684,6 +690,7 @@ impl Command {
             | GridLarger
             | GridSmaller
             | GridNames
+            | BurstFold
             | Fit
             | ScaleFit
             | ScaleFill
@@ -742,6 +749,7 @@ impl Command {
             | MarkClear
             | MarkRange
             | MarkInvert
+            | BurstSwapMarks
             | MarkBelow
             | MarkDupesKeepSharpest
             | RenameMarked
@@ -785,6 +793,7 @@ impl Command {
             GridLarger => "grid: larger cells",
             GridSmaller => "grid: smaller cells",
             GridNames => "grid: names under the pictures",
+            BurstFold => "grid: fold the bursts, or open them",
             PanLeft => "pan left",
             PanRight => "pan right",
             PanUp => "pan up",
@@ -885,6 +894,7 @@ impl Command {
             MarkClear => "clear the marks",
             MarkRange => "mark from the last marked to here",
             MarkInvert => "invert the marks",
+            BurstSwapMarks => "swap the marks inside this burst",
             MarkBelow => "mark the less sharp ones",
             MarkDupesKeepSharpest => "mark near duplicates but the sharpest",
             RenameMarked => "rename",
@@ -1076,6 +1086,7 @@ impl Command {
             Command::GridLarger,
             Command::GridSmaller,
             Command::GridNames,
+            Command::BurstFold,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
@@ -1084,6 +1095,7 @@ impl Command {
             Command::MarkClear,
             Command::MarkRange,
             Command::MarkInvert,
+            Command::BurstSwapMarks,
             Command::SortNext,
             Command::GroupNext,
             Command::GroupPrev,
@@ -1327,6 +1339,8 @@ impl FromStr for Command {
             "grid_larger" => Command::GridLarger,
             "grid_smaller" => Command::GridSmaller,
             "grid_names" => Command::GridNames,
+            "burst_fold" => Command::BurstFold,
+            "burst_swap_marks" => Command::BurstSwapMarks,
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
@@ -2033,6 +2047,8 @@ impl Keymap {
             // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
             (as_(Char('m')), MarkRange),
             (cs(Char('m')), MarkInvert),
+            // T-463 (D-424): the marks of this burst swapped
+            (c(Char('g')), BurstSwapMarks),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
@@ -2122,6 +2138,8 @@ impl Keymap {
             (p(Minus), GridSmaller),
             // T-514 (D-422): the names under the pictures
             (s(Char('n')), GridNames),
+            // T-463 (D-424): every burst in one cell
+            (a(Char('g')), BurstFold),
             (p(Home), First),
             (p(Char('g')), First),
             (p(End), Last),
@@ -2165,6 +2183,8 @@ impl Keymap {
             // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
             (as_(Char('m')), MarkRange),
             (cs(Char('m')), MarkInvert),
+            // T-463 (D-424): the marks of this burst swapped
+            (c(Char('g')), BurstSwapMarks),
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
@@ -3280,6 +3300,7 @@ pub(crate) mod tests {
             Command::FilterStars,
             Command::MarkRange,
             Command::MarkInvert,
+            Command::BurstSwapMarks,
             Command::RenameMarked,
             Command::DateFoldersMarked,
             Command::CompareToggle,
@@ -3329,6 +3350,7 @@ pub(crate) mod tests {
             Command::GridLarger,
             Command::GridSmaller,
             Command::GridNames,
+            Command::BurstFold,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,

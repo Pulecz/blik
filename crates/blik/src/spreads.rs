@@ -106,6 +106,11 @@ impl App {
     pub(crate) fn step_target(&self, dir: isize) -> usize {
         let c = self.playlist.cursor();
         let last = self.playlist.len().saturating_sub(1);
+        if self.mode == crate::Mode::Grid && self.grid_layout.shares() {
+            // over a folded burst in one step (T-463)
+            let to = self.grid_layout.beside(c, dir).min(last);
+            return crate::bursts::face(&self.grid_layout, to, c);
+        }
         if !self.spreads_on_screen() {
             return if dir > 0 {
                 (c + 1).min(last)

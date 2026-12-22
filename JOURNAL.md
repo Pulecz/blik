@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0519 | 2026-12-22 | Bursts: a line joins pictures taken right after each other, a click, Enter or alt+g folds them, ctrl+g swaps their marks | (this) | D-433, T-463 |
 | 0518 | 2026-12-22 | The filter's bar: stars, dots, kinds and typed words are one filter, over the grid and a picture | (this) | D-432, T-462 |
 | 0517 | 2026-12-22 | The filter's words: `rating:>=3 -kind:video date:2024..2026`, with "not known yet" as a third answer | (this) | D-423, T-516 |
 | 0516 | 2026-12-22 | The tree starts at your places; arrows, numbers and target digits only where they say something | (this) | D-420, T-515 |
