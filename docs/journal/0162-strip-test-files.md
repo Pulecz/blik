@@ -10,10 +10,10 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer counted your strips: the typical one is 1600 px wide and 10 to 20 times as tall, comic
-pages stacked one under another. Your own strips stay private, so the test strips are built from
-the ten CC0 camera photos, each scaled to 1600x1200 and stacked (`bench/make-sets.py --set
-public-strips`):
+The media library organizer counted your strips: the typical one is 1600 px wide and 10 to 20
+times as tall, comic pages stacked one under another. Your own strips stay private, so the test
+strips are built from the ten CC0 camera photos, each scaled to 1600x1200 and stacked
+(`bench/make-sets.py --set public-strips`):
 - **a:** 5 frames with 40 px white gutters, 1600x6160, PNG: a strip under the 8192 px texture
   limit;
 - **b:** 10 frames with gutters, 1600x12360, JPEG: over the limit;

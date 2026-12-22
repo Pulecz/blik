@@ -3,14 +3,15 @@
 - **Date:** 2026-10-11
 - **Commits:** this commit (code, tests, the acceptance script, docs)
 - **Tier:** 2
-- **Decisions:** D-133 (collage + slideshow), D-138 (the progress bar, a media library organizer's ask), D-141 (the keys)
+- **Decisions:** D-133 (collage + slideshow), D-138 (the progress bar, the media library organizer's
+  ask), D-141 (the keys)
 - **Done when:** T-065 (agreed 2026-10-11, D-133; amended by D-138):
   - each layout has a test: every rectangle inside the screen, none overlapping, each keeping
     its picture's aspect;
   - the settings work;
   - six cells decode at cell size inside `[perf] cache_mb`, and a selftest checks the memory;
   - a headless screenshot proof of each layout and of the fade;
-  - a media library organizer's cursor cell, with `playlist-pos` = the cursor;
+  - The media library organizer's cursor cell, with `playlist-pos` = the cursor;
   - the progress bar near 0 % and near half way, standing still while paused and resuming
     from there, absent with the slideshow off, at `inf` and with `never`;
   - a CPU sample of a slideshow with and without the bar.
@@ -34,8 +35,9 @@
   telling you to close the collage first. You decide about culling inside the collage once
   you have used it (T-072).
 
-**The cursor for a media library organizer.** The cursor is blik's current picture, so a media library organizer's keys act on it, and
-`playlist-pos` follows it with an event on every move, as a media library organizer asked.
+**The cursor for the media library organizer.** The cursor is blik's current picture, so the
+organizer's keys act on it, and `playlist-pos` follows it with an event on every move, as
+the organizer asked.
 
 **The slideshow** (`s`) works in both views:
 - **Collage modes:** in the collage it turns whole pages, the cursor on each page's first
@@ -44,13 +46,13 @@
 - **Speed:** `[` and `]` make it 0.5 s slower or faster, as in mpv.
 - **Shuffle:** shift+s shuffles, each picture once a round.
 - **Pause:** `p` now pauses the slideshow together with an animation. It is the same state a
-  controller's `pause` sets, so a media library organizer sees it.
+  controller's `pause` sets, so the media library organizer sees it.
 - **Resume:** the slideshow continues where it stood instead of starting the picture's time
   again.
 - **Fade:** `slideshow_transition = "fade"` cross-fades (500 ms by default); the default stays
   a cut.
 
-**The progress bar** is a media library organizer's ask, D-138:
+**The progress bar** is the media library organizer's ask, D-138:
 - a 2 px line along the bottom edge fills over each picture's or page's time and stands still
   while paused;
 - by default it shows when blik is windowed, as in your mpv;
@@ -114,10 +116,10 @@
 
 ## The owner's package test (H-54, 2026-10-11)
 The installed 0.6.30 passed the collage test headless (47 of 47). The collage, its keys, the
-slideshow and the line on the owner's photo copy: "y everything is perfect!". a media library organizer's picture
-slideshow showed the line and a media library organizer's keys still worked: "y". One bug, on a media library organizer's side: `n`
-(play this picture's actors) opens mpv, not blik; it went to a media library organizer as a handoff. Tag
-v0.6.30 on dd4e3ce.
+slideshow and the line on the owner's photo copy: "y everything is perfect!". The media
+library organizer's picture slideshow showed the line and the organizer's keys still worked:
+"y". One bug, on the organizer's side: `n` (play this picture's actors) opens mpv, not
+blik; it went to the organizer as a handoff. Tag v0.6.30 on dd4e3ce.
 
 ## How to verify
 `just collage-test` (47), `just ipc-test` (108), `just compare-test` (36), `just url-test` (32),

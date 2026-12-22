@@ -29,7 +29,7 @@ A second alt+d on the same list marks at once, from the numbers already there.
   libjpeg-turbo scale that still covers 512 px); the sharpness plugin and the hash both read that
   copy. The hash uses blik-dhash-v1's arithmetic, but on the small copy, so a file's value can
   differ by a few bits from the one `blik dupes` prints for the full decode; it never leaves the
-  session, so the contract with a media library organizer is not touched.
+  session, so the contract with the media library organizer is not touched.
 - **Union-find.** Grouping "near" pictures is done with a union-find: each picture starts as its
   own group, and every pair close enough joins their groups. `blik dupes` had this inside its
   `find`; it is now `dupes::near_groups`, which both use, so the CLI and the key group alike.

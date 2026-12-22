@@ -3,10 +3,11 @@
 Verdict: PASS
 
 **Run:** 2026-11-24, desktop (this PC). testpc was held by another session (bench_kit hold
-`an IRC summary bot` until 14:30); RUN.md allows this PC. The rig preflight was CHECK ok: load 4.52,
-foreign busy cores 1.16 on the L3 of the pinned core (2), mostly two `a video analysis engine` encoders. Kernel
-7.3.5, libjxl 0.13.0-1, jpegxl-rs 0.16.0 / jpegxl-sys 0.13.0 (blik-core's pins), release
-builds. `run-timing.sh` holds points 3 and 4. Points 1 and 2 are the commands below.
+an IRC summary bot until 14:30); RUN.md allows this PC. The rig preflight was CHECK ok: load
+4.52, foreign busy cores 1.16 on the L3 of the pinned core (2), mostly two encoders of a
+video analysis engine. Kernel 7.3.5, libjxl 0.13.0-1, jpegxl-rs 0.16.0 / jpegxl-sys 0.13.0
+(blik-core's pins), release builds. `run-timing.sh` holds points 3 and 4. Points 1 and 2 are
+the commands below.
 
 ## 1. No libjxl in the host; the same bytes (PASS)
 - `readelf -d host` NEEDED: libgcc_s.so.1, libc.so.6, ld-linux-x86-64.so.2. No libjxl.

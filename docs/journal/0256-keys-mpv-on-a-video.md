@@ -12,12 +12,12 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer opens blik with `--keys=mpv` so its lists answer mpv's keys (D-154). The profile was
-laid over the viewer, grid and compare tables only, so on a video three of blik's own keys
-stayed: Esc quit blik, Enter opened the grid and Delete trashed the file, against the
-profile's rule that Esc never quits and against mpv, where Enter is the next file and DEL
-toggles the on-screen controls. T-194's table found it (journal 0253); the owner ruled it in
-(D-247).
+The media library organizer opens blik with `--keys=mpv` so its lists answer mpv's keys
+(D-154). The profile was laid over the viewer, grid and compare tables only, so on a video
+three of blik's own keys stayed: Esc quit blik, Enter opened the grid and Delete trashed the
+file, against the profile's rule that Esc never quits and against mpv, where Enter is the
+next file and DEL toggles the on-screen controls. T-194's table found it (journal 0253); the
+owner ruled it in (D-247).
 
 The profile now has three video rows, and `apply_profile` lays the video table too. Every
 other key on a video was mpv's already (D-180), so nothing else changes. The cost the owner
@@ -41,9 +41,10 @@ Shift+Enter still open the grid on a picture).
   next picture. Before this change the Esc check fails (Esc quit blik).
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer wants mpv's Enter (next) on its video lists. **Would break if:** a media library organizer
-  binds Enter itself through the socket's `keybind`; that still wins (a controller's keybind
-  comes after the profile, D-154). **DESIGN bet:** D-154, D-247.
+- **Assumed:** the media library organizer wants mpv's Enter (next) on its video lists.
+  **Would break if:** the organizer binds Enter itself through the socket's `keybind`; that
+  still wins (a controller's keybind comes after the profile, D-154). **DESIGN bet:** D-154,
+  D-247.
 
 ## How to verify
 - `PARTS=mpvkeys just video-test`; `cargo test -p blik-core mpv_profile`.

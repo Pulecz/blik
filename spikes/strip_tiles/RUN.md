@@ -4,7 +4,7 @@
 T-114 (D-156, D-177). blik's strip view (T-085) shrinks a strip taller than the GPU's texture
 limit (8192 on wgpu's defaults) until it fits: a 1600 x 32000 strip becomes 410 x 8192, so at
 the width fit every source pixel is stretched about 4x - a blur. 4,792 of the owner's strips
-are at least 8192 px tall (a media library organizer's counts). Before app code:
+are at least 8192 px tall (the media library organizer's counts). Before app code:
 - **Sharpness:** do tiles of at most 8192 rows draw the strip at its full resolution, with no
   line where two tiles meet? The linear filter does not read past a texture's edge, so a seam
   row may come out different; an overlap of one source row, drawn through the UV, should fix it.

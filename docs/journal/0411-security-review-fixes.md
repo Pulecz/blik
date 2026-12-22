@@ -30,11 +30,11 @@ owner picked the batch for 0.6.125 and ruled two of them (D-365, D-366).
   that picture's size with one parser, then the SVG renderer decoded it with its own older copy,
   and the two can read one header differently. Now blik decodes the picture itself under the
   ceiling and hands the renderer a PNG it wrote, so there is one reading.
-- **Redirects and headers (T-374).** `--http-header-fields` (a media library organizer's login or an API key) went on
-  every request, and the http library followed redirects with them to any host, over plain http
-  too. Only `Authorization` and `Cookie` were stripped, by the library. blik now follows
-  redirects itself, up to 5 as before. The headers go only while the scheme, host and port are
-  the first URL's; once a hop leaves, they stay off.
+- **Redirects and headers (T-374).** `--http-header-fields` (the media library organizer's login
+  or an API key) went on every request, and the http library followed redirects with them to any
+  host, over plain http too. Only `Authorization` and `Cookie` were stripped, by the library.
+  blik now follows redirects itself, up to 5 as before. The headers go only while the scheme,
+  host and port are the first URL's; once a hop leaves, they stay off.
 - **The waiting line (T-375).** The "fetching host ..." line cut a URL at `?` or `#` before it
   dropped `user:password@`. A password holding a `?` showed the user and part of the password on
   screen. The login now goes first.

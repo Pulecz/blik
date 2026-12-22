@@ -53,12 +53,12 @@ goes to the layout's big place, as alt+b does (best's first cell, centre's middl
 
 ## Results
 - testpc: tilereorder 4/4; the full video suite 480/480 in 297 s of its 309 s budget.
-- H-168's replay, 2026-11-24, before the release: on view tiles, the kind a media library organizer starts for every
-  list, the mode took no click. A view tile draws its own widgets, and egui gives a click to the
-  last widget made under the pointer; the mode read the area's response, made before the view
-  tiles. In the mode one click sense now goes over the whole area after the view tiles. tilereorder
-  had only plain tiles; its grey tile is now a view tile from a helper. Not shipped: found before
-  0.6.124's package.
+- H-168's replay, 2026-11-24, before the release: on view tiles, the kind the media library
+  organizer starts for every list, the mode took no click. A view tile draws its own widgets, and
+  egui gives a click to the last widget made under the pointer; the mode read the area's response,
+  made before the view tiles. In the mode one click sense now goes over the whole area after the
+  view tiles. tilereorder had only plain tiles; its grey tile is now a view tile from a helper. Not
+  shipped: found before 0.6.124's package.
 - 0.6.124's package (sha256 90874cba..., with `chrome-icons`) on testpc: chrome-test 118/118,
   dialog-test 32/32, ipc-test 266/266, the video suite 488/488 in 293 s of its 309 s budget;
   route-replay `ROUTES=all` 201/201 here, h168's 56 among them.

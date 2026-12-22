@@ -3,10 +3,10 @@
 - **Date:** 2026-12-19
 - **Commits:** this commit (the bench's `--fps`: 258e570)
 - **Tier:** 2 (data only: the two CSVs are over the tier 1 line count)
-- **Decisions:** D-389 (T-417, the organizer's stress test); a Rust GUI study D-072 (f1vrooom's GUI is egui,
-  its feeds play in blik's grid)
+- **Decisions:** D-389 (T-417, the organizer's stress test); the Rust GUI study's D-072 (f1vrooom's GUI is
+  egui, its feeds play in blik's grid)
 - **Done when:** B-97 holds the owner's DP-1 rows by B-96's rule, and the verdict at 8 tiles goes back to
-  a Rust GUI study.
+  the Rust GUI study.
 - **Disk:** two CSVs in bench/results (158 lines); the 50 fps clips in bench/scratch/tile-stress (scratch)
 
 > Plain English for an owner who does not read Rust fluently. Explain the WHY and the
@@ -14,7 +14,7 @@
 
 ## What + why
 T-417 measured how many video tiles one blik window plays smoothly on testpc and laptop (B-96). The owner's
-own screen was left for the owner's go. a Rust GUI study then asked for the case it needs: f1vrooom, the
+own screen was left for the owner's go. The Rust GUI study then asked for the case it needs: f1vrooom, the
 owner's race cockpit, plays about 8 feeds in blik's grid on that screen (DP-1, 3440x1440 at 175 Hz), likely at
 50 fps. With the owner's go and hands off the screen, one run covered both questions: 8, 16, 20, 25 and 30 tiles
 at 30 fps in H.264 and HEVC, then 8 tiles at 50 fps, on the 0.6.138 package. That binary is the installed

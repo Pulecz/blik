@@ -4,7 +4,7 @@
 - **Commits:** the `test: the video suite's slowest parts cut ...` commit
 - **Tier:** 2 (test harness)
 - **Decisions:** D-294 (the suites on testpc, a budget per suite and box), D-231
-- **Done when:** the slowest parts' waits read for cost (tools 54 s, arustiles 53 s, collagevideo
+- **Done when:** the slowest parts' waits read for cost (tools 54 s, ctltiles 53 s, collagevideo
   38 s, keys 34 s, tilebar 27 s), the costs fixed or the budget re-measured on three green runs, as
   the owner rules (the owner: cut first, re-measure only if nothing cuts)
 
@@ -16,7 +16,7 @@ for costs to cut before raising the budget.
 
 The test pauses were not the cost. The five slowest parts hold for about 14 s in all, and each
 pause is a measured window that its check needs. The time went elsewhere:
-- **arustiles** encoded six clips of random noise, up to 1440x2160, afresh on every run. Noise
+- **ctltiles** encoded six clips of random noise, up to 1440x2160, afresh on every run. Noise
   cannot be compressed, so each encode is heavy: one pair took 5.5 s here and about 76 seconds of
   CPU. On testpc, which runs two test rigs at once, that is likely half of the part's 52 s.
 - **tools** checked the contact sheet with 32 ffmpeg runs per codec: 16 seeks into the source and

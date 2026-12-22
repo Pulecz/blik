@@ -22,7 +22,7 @@ That premise was wrong. eframe 0.36.2, published 2026-09-08, carries the fix. Pl
 (startup tuning, which waits on T-017) on 2026-11-02, the session compared the vendored
 `src/native/run.rs` with 0.36.2's from the local cargo registry: the two differ only in blik's
 start stamps and in `std::` -> `core::` paths; the fixed loop ("Don't switch to
-`ControlFlow::Poll` here") is the same code. a Rust GUI study had found the same on
+`ControlFlow::Poll` here") is the same code. The Rust GUI study had found the same on
 2026-10-12 (the egui `0.36.1...0.36.2` compare lists the fix as `c665f9be9d`) and told
 music_player in a handoff the next day; blik never read that handoff, and its ledger kept the
 wrong line for three and a half weeks. Nothing broke: the vendored copy has the same loop. The
@@ -54,7 +54,7 @@ for the other projects is the two sections below.
 - **Assumed:** 0.36.2's other changes since 0.36.1 (std -> core paths, small fixes) change
   nothing blik relies on. **Would break if:** a test or the idle / occluded CPU check in T-017
   shows a difference. **DESIGN bet:** D-212.
-- **Risk:** a Rust GUI study noted that eframe 0.36.2 with its default features pulls
+- **Risk:** the Rust GUI study noted that eframe 0.36.2 with its default features pulls
   `quick-xml 0.38.4` (RUSTSEC-2026-0194) through accesskit. blik turns eframe's default
   features off; T-017 checks `cargo tree -i quick-xml` on both builds.
 
@@ -76,9 +76,9 @@ for the other projects is the two sections below.
   well"):** every owner Rust project on eframe 0.36.1, vendored with PR #8398 or not, can move
   to `eframe = "=0.36.2"` and drop its copy (an unpatched 0.36.1 spins a core on Wayland
   whenever its window is hidden). Known: music_player (`vendor/eframe/UNDA-PATCH.md`, told by
-  a Rust GUI study 2026-10-13, that handoff still unapplied there); chiku is on `=0.36.2`
+  the Rust GUI study 2026-10-13, that handoff still unapplied there); chiku is on `=0.36.2`
   already. The KB's survey of the owner's Rust projects finds the rest.
-- **Evidence:** this entry's "How to verify" diff; a Rust GUI study' handoff to music_player
+- **Evidence:** this entry's "How to verify" diff; the Rust GUI study's handoff to music_player
   of 2026-10-13 (the compare `c665f9be9d`).
 
 ## GUI KB feedback

@@ -19,8 +19,8 @@ name of your own, and a picture shown from a URL could not be saved at all. Now:
 - **File > Save a copy as...** (ctrl+s): the shown picture's bytes, unchanged, under its own name
   (you can change it) in the folder you pick. It never replaces a file: a taken name is refused
   and the picker comes back. `u` puts the copy in the trash, `U` brings it back. A URL picture is
-  fetched again with its login header and saved; a URL without an extension (a media library organizer's
-  `/blob/<hash>`) gets the one its bytes say, e.g. `abc123.png`.
+  fetched again with its login header and saved; a URL without an extension (the media library
+  organizer's `/blob/<hash>`) gets the one its bytes say, e.g. `abc123.png`.
 
 The picker is egui-file-dialog (D-145), drawn inside blik in its dark look. Keys: `/` types a
 folder path (Enter goes there), `~` jumps home, arrows walk, Enter opens, Esc closes it in one

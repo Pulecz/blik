@@ -25,7 +25,8 @@ A/V sync the owner checks on more videos, and it is a bench_kit target. And on t
 blik is a MEDIA viewer, "user can browse folder with mixed pictures and videos and with blik it
 will just work" (their XnViewMP crashed on 9 of 10 folders holding a video); a critique called
 blik "minimal but huge"; the owner's answer is the build features and the PKGBUILD, so a
-minimal build stays possible. Then: "With this working blik can be main player for a media library organizer".
+minimal build stays possible. Then: "With this working blik can be main player for [the media
+library organizer]".
 
 The rulings, from two rounds of questions the same day:
 - **Renderer (D-179):** glow, the default for everyone once a headless check shows pictures are
@@ -34,7 +35,8 @@ The rulings, from two rounds of questions the same day:
   On a video mpv's keys and mouse act at once; blik keeps its file actions. m mutes, Ctrl+M
   marks (the opposite is a config edit). A video plays with sound when riffling lands on it.
   Right at the end of a video goes to the next file. mpv's own OSC and OSD, configured from
-  blik's own mpv folder; a media library organizer passes another folder and profile for its seek-bar previews.
+  blik's own mpv folder; the media library organizer passes another folder and profile for its
+  seek-bar previews.
 - **The pitch (D-181):** a fast culling viewer for pictures and videos.
 - **libmpv and ffmpeg (D-182):** the system mpv package, behind a cargo feature `video`; clip
   cutting later through the ffmpeg program.

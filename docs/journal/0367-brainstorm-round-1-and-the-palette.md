@@ -1,8 +1,8 @@
 # 0367 - Brainstorm round 1 as rows, the command palette designed and ruled
 
 - **Date:** 2026-11-15
-- **Commits:** `bf755cb` (a media library organizer's round 0363), `4eaeef3` (T-326 .. T-335), `79e81a4` (DESIGN
-  36), this entry's commit (the rulings, T-336 .. T-340)
+- **Commits:** `bf755cb` (the media library organizer's round 0363), `4eaeef3` (T-326 ..
+  T-335), `79e81a4` (DESIGN 36), this entry's commit (the rulings, T-336 .. T-340)
 - **Tier:** decide-session (docs only; no code, no build, no suite)
 - **Decisions:** D-330, D-331, D-332, D-333
 - **Done when:** TASKS holds the nine ideas as rows with a done-when each; DESIGN 36 exists
@@ -19,10 +19,10 @@ asked for a design of the sixth, the command palette: "what all commands could w
 
 Three things came out of it.
 
-1. a media library organizer's round 0363 (a report back, no ask): a media library organizer now starts every video list as a view
-   tile (a media library organizer 6371e6cd), all 31 socket commands answered on 0.6.111, and the strip pages are
-   in use (6856 strips read, 3192 with pages). T-255 waits on a media library organizer's own owner test; T-113's
-   row has the numbers.
+1. The media library organizer's round 0363 (a report back, no ask): the organizer now
+   starts every video list as a view tile (the organizer's 6371e6cd), all 31 socket commands
+   answered on 0.6.111, and the strip pages are in use (6856 strips read, 3192 with pages).
+   T-255 waits on the organizer's own owner test; T-113's row has the numbers.
 2. The nine ideas are T-326 .. T-335. Idea 2 was two results and became two rows (sort by
    capture time, time-gap groups). Two ideas turned out mostly built when their code was read:
    ratings (the `i` panel and ctrl+f's `rated` state exist; left are a threshold and the stars

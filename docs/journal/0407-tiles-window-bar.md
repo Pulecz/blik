@@ -23,9 +23,10 @@ a tile: the tiles get the rest of the window. `[video] tiles_bar = "top" | "left
 The reorder mode's button comes with T-365, and the controller's buttons with T-367. Each button's
 tooltip names its words and its key. A screen reader reads the words, not the icon's code point.
 
-Pause all reaches each kind of tile. A plain tile's mpv is paused. A view tile, the kind a media library organizer starts
-for every list, pauses its video or, on pictures, stops its slideshow; play all starts that
-slideshow. While a tile fills the window, the held tiles get the new state when the fill ends.
+Pause all reaches each kind of tile. A plain tile's mpv is paused. A view tile, the kind the media
+library organizer starts for every list, pauses its video or, on pictures, stops its slideshow; play
+all starts that slideshow. While a tile fills the window, the held tiles get the new state when the
+fill ends.
 
 Clip screens show no bar. They have their own transport that keeps every tile on one frame, and a
 bar's pause all would go around it (D-296).
@@ -54,7 +55,8 @@ bar's pause all would go around it (D-296).
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** 36 px off every tiles window is acceptable (D-358's case against). **Would break if:**
-  a media library organizer's saved layouts expect the whole window; `tiles_bar = "off"` gives it back.
+  the media library organizer's saved layouts expect the whole window; `tiles_bar = "off"` gives it
+  back.
 - **Assumed:** play all on a picture view tile starting its slideshow is what "plays every tile"
   means (DESIGN 40.2, 40.4's middle button). **Would break if:** the owner wants play all for videos
   only; then a view on pictures would be left alone.

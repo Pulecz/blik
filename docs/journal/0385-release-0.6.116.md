@@ -29,8 +29,8 @@ so the package stands as built:
 - **plugin-test's TG check read the old line.** T-332 put the command's id first in every
   refusal (D-343), so ctrl+right outside the time order now says `group_next: in the time
   order only ...`. The check still waited for `time groups`. Journal 0384 named the new form,
-  and the a media library organizer handoff carries it. This suite was not run while T-332 was built, so the miss
-  showed only here.
+  and the media library organizer's handoff carries it. This suite was not run while T-332
+  was built, so the miss showed only here.
 - **chrome-test passed every check but took 24 s against its 23 s budget.** T-332 added 20
   palette checks and never measured the suite's time again. The global rule is that a suite's
   budget is measured whenever a part is added, and it was not. desktop's row is now 30 s: this
@@ -53,7 +53,8 @@ so the package stands as built:
 - `scripts/plugin-test.py`: TG waits for `group_next: in the time order only`.
 - `scripts/video-test.py`: `fullscreen_part` waits for the core's `fullscreen` over the socket.
 - `scripts/suite-budgets.txt`: desktop chrome 30.
-- `h161.sh` (gitignored), H-161 in TODO_human.md, `../a media library organizer/image_viewer_organizator_handoff.md`.
+- `h161.sh` (gitignored), H-161 in TODO_human.md, `image_viewer_organizator_handoff.md` in the
+  media library organizer's repo.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** blik's calls thread answers a socket's `get` after any `set` queued before it.

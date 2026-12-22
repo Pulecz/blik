@@ -22,7 +22,8 @@ to four:
 
 Zoom and pan stay linked: every pane follows the active one, as the reference did. The riffle
 skips every held picture. x, shift+x and the blink still act on the active pane and the
-reference. a media library organizer's pairs (`--compare-pairs`) refuse the three keys and keep their two panes.
+reference. The media library organizer's pairs (`--compare-pairs`) refuse the three keys and
+keep their two panes.
 
 ## Concepts explained
 - **A role and a place.** Before, the active picture was always the left pane and the reference

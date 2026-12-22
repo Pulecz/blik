@@ -3,7 +3,8 @@
 - **Date:** 2026-11-07
 - **Commits:** (this commit)
 - **Tier:** 2
-- **Decisions:** D-135 (a media library organizer drives blik over mpv's JSON socket), D-190
+- **Decisions:** D-135 (the media library organizer drives blik over mpv's JSON socket),
+  D-190
 - **Done when (TASKS T-188):** mpv's own property events reach blik's socket for mpv's
   properties (`seeking` at least), a video-test check sees `seeking` true then false on a short
   seek, and video-bench's seek rows on the headless rig are all valid.
@@ -12,11 +13,12 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-A program that watches a property over blik's socket (`observe_property`, a media library organizer and the bench do)
-gets a `property-change` line each time the value changes. blik learns the value by reading it
-once a frame and comparing with the last one sent. A seek that starts and ends between two of
-those reads reads false both times, so blik sent nothing, where mpv sends `seeking` true and then
-false. B-51 lost 6 of blik's seek rows that way: the bench waits for the false.
+A program that watches a property over blik's socket (`observe_property`, the media library
+organizer and the bench do) gets a `property-change` line each time the value changes. blik
+learns the value by reading it once a frame and comparing with the last one sent. A seek that
+starts and ends between two of those reads reads false both times, so blik sent nothing, where
+mpv sends `seeking` true and then false. B-51 lost 6 of blik's seek rows that way: the bench
+waits for the false.
 
 Now libmpv tells blik's video thread itself each time `seeking` turns true, and blik counts those
 starts. At each read, when a seek started since the last read but both reads said false, blik

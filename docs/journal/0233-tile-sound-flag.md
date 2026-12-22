@@ -1,4 +1,4 @@
-# 0233 - The tiles' sound as a flag for a media library organizer (T-176), and the layout's name on the plate (T-177)
+# 0233 - The tiles' sound as a flag for the media library organizer (T-176), and the layout's name on the plate (T-177)
 
 - **Date:** 2026-11-06
 - **Commits:** (this commit); T-177's fix 86c503f; the rulings 9248512
@@ -10,23 +10,24 @@
   for that window, and the helper passes it to the window it starts; a bad value exits 2;
   checked headless: a helper with `--tile-sound=all` gives tiles that stay unmuted over Tab,
   a `mute yes` sent to a tile's socket survives Tab, `--tile-sound=focused` overrides a
-  config `all`; shipped in the next release, and a media library organizer gets a handoff with the version.
+  config `all`; shipped in the next release, and the media library organizer gets a handoff
+  with the version.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer plays a selection as tiles in one blik window (its T-530). For those, the owner wants
-every tile's sound (2026-11-01: "For a media library organizer All tiles, mixed, config to have only one the
-focused tile playing and that is a default"). Before this, only `[video] tile_sound` in
-blik's config could say "all". The owner's own blik reads that same file, so setting it
-there would also change blik's own shift+w tiles, which the ruling keeps at "focused". With
-"focused", blik also re-mutes every tile at each focus move, which undoes a `mute no` that
-a media library organizer sends.
+The media library organizer plays a selection as tiles in one blik window (its T-530). For
+those, the owner wants every tile's sound (2026-11-01: "For [the media library organizer]
+All tiles, mixed, config to have only one the focused tile playing and that is a default").
+Before this, only `[video] tile_sound` in blik's config could say "all". The owner's own
+blik reads that same file, so setting it there would also change blik's own shift+w tiles,
+which the ruling keeps at "focused". With "focused", blik also re-mutes every tile at each
+focus move, which undoes a `mute no` that the organizer sends.
 
-a media library organizer offered two forms: a flag, or a socket property. The owner picked the flag (D-230).
-a media library organizer starts each tile with `blik --tile-into=...`, so it adds `--tile-sound=all` there. The
-first helper starts the window and passes the flag on, as it already does with
-`--mpv-profile`.
+The media library organizer offered two forms: a flag, or a socket property. The owner
+picked the flag (D-230). The organizer starts each tile with `blik --tile-into=...`, so it
+adds `--tile-sound=all` there. The first helper starts the window and passes the flag on, as
+it already does with `--mpv-profile`.
 
 ## How it works
 - `--tile-sound=all` or `--tile-sound all` is read before mpv's `--name=value` flags.
@@ -39,8 +40,8 @@ first helper starts the window and passes the flag on, as it already does with
   form already passed through, since any `--name=value` does. The spaced form needed
   `--tile-sound` in the list of flags whose value is the next word; otherwise `all` would
   have been taken for a file.
-- With `all`, blik never sets a tile's `mute`, so a `set_property mute yes` that a media library organizer sends
-  to one tile's socket stays until a media library organizer changes it.
+- With `all`, blik never sets a tile's `mute`, so a `set_property mute yes` that the media
+  library organizer sends to one tile's socket stays until the organizer changes it.
 - blik-core's `TileSound` got `NAMES` and `from_name`, so the config key and the flag read
   the same two words.
 
@@ -50,9 +51,9 @@ for 1.5 s in the focused tile's corner. A headless screenshot showed the name wa
 small: about 85x14 px. mpv scales its on-screen font to the tile's height (30 points per 720
 lines), and the owner's clip was bright snow. The fix (86c503f) puts `tiles: layout NAME` on
 blik's own status plate, where blik's other feedback appears: dark, and fading after 5 s. A
-set that does not change the layout says nothing, since a media library organizer sends the same layout once per
-tile. The tiles part now waits for the start hint to fade, presses alt+l, and counts bright
-bytes in the plate's strip: 0 before, 915 after.
+set that does not change the layout says nothing, since the media library organizer sends
+the same layout once per tile. The tiles part now waits for the start hint to fade, presses
+alt+l, and counts bright bytes in the plate's strip: 0 before, 915 after.
 
 The first full run of the new check failed once (2579 bright bytes "before"). blik prints
 "status faded" in the frame that drops the line, and the screen shows that frame only on the
@@ -84,8 +85,8 @@ carries it.
   work the same way.
 - **One window, the first helper's flags.** Several helpers can start at once. Only one
   window wins the socket, and its command line is the one its helper built. A later helper's
-  flags never reach a window that is already running, so a media library organizer passes the same flags on every
-  helper.
+  flags never reach a window that is already running, so the media library organizer passes
+  the same flags on every helper.
 
 ## Key files walked
 - `crates/blik/src/main.rs`: `parse_tile_sound`, the `--tile-sound` arms, `tiles_cfg.sound`.
@@ -95,14 +96,14 @@ carries it.
 - `scripts/video-test.py`: the `--tile-sound` checks in `tiles_part` and `tilesock_part`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer passes `--tile-sound=all` on every helper of a selection. **Would break
-  if:** a media library organizer starts one helper without it and that helper wins the window. The window then
-  plays `focused`, and the flag on later helpers does nothing. The handoff tells a media library organizer to
-  pass it on every helper.
-- **Assumed:** a flag that names the window's sound at its start is enough; a media library organizer fixes it
-  once per selection. **Would break if:** a media library organizer wants to switch a running window between all
-  and focused. Then the socket property (D-230's form not taken) is the way, and it is a new
-  row.
+- **Assumed:** the media library organizer passes `--tile-sound=all` on every helper of a
+  selection. **Would break if:** the organizer starts one helper without it and that helper
+  wins the window. The window then plays `focused`, and the flag on later helpers does
+  nothing. The handoff tells the organizer to pass it on every helper.
+- **Assumed:** a flag that names the window's sound at its start is enough; the media
+  library organizer fixes it once per selection. **Would break if:** the organizer wants to
+  switch a running window between all and focused. Then the socket property (D-230's form
+  not taken) is the way, and it is a new row.
 - **Risk:** the plate is 13 px text at the bottom left. If the owner looks only at the
   tiles, a 5 s plate may still go unread. H-98 asks.
 

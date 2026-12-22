@@ -12,13 +12,14 @@
 
 ## What + why
 On the morning of 2026-11-20 the system update brought mpv 0.42, ffmpeg 9.1, mesa 26.3 and libjxl
-0.13. The owner saw a media library organizer's videos open one sway window each, instead of in one blik window, and
-the mpv upgrade looked like the cause. It was not:
+0.13. The owner saw the media library organizer's videos open one sway window each, instead of in
+one blik window, and the mpv upgrade looked like the cause. It was not:
 - blik did not start at all. The dynamic loader refused it before its first line: "error while
   loading shared libraries: libjxl.so.0.12: cannot open shared object file".
-- a media library organizer asks `blik --version` for blik's feature words. A blik that does not answer gets none, and
-  a media library organizer fell back three times per list: a tile, a blik window, then mpv ("blik ipc: exited before its
-  socket appeared" in a media library organizer's log). blik's own error never reached that log.
+- The media library organizer asks `blik --version` for blik's feature words. A blik that does not
+  answer gets none, and the organizer fell back three times per list: a tile, a blik window, then
+  mpv ("blik ipc: exited before its socket appeared" in the organizer's log). blik's own error never
+  reached that log.
 
 The fix of the day is the same source built again against libjxl 0.13 (pkgrel 2, T-345). The owner
 asked for it at once, as a quick release, with the suites after.
@@ -55,8 +56,8 @@ those libraries at their first use (D-214, T-086).
   `cycle pause`). blik hands the right click to mpv, so a right click on a video no longer pauses.
   Ruled as D-337:
   - normal mode follows mpv;
-  - a media library organizer mode (`--keys=mpv`) keeps the pause, and the middle click is the previous picture there
-    (T-346).
+  - The media library organizer's mode (`--keys=mpv`) keeps the pause, and the middle click is
+    the previous picture there (T-346).
 - mpv 8e88661 is inside 0.42, so T-132 (drop D-195's interop pick) can run now.
 - The rest needs the video suite on the rebuilt binary. testpc was updated by the owner the same
   morning, so its packages equal this PC's (mpv 1:0.42.0-3, libjxl 0.13.0-1).
@@ -67,7 +68,8 @@ those libraries at their first use (D-214, T-086).
   would stop the owner's whole `-Syu` until blik is rebuilt).
 - `crates/blik/src/video.rs:3328` - the egui button to mpv button table, where the right click goes
   to mpv as `MBTN_RIGHT`.
-- `../a media library organizer/internal/web/mpv.go:38-44` - a media library organizer's `--version` probe and its fallback.
+- `internal/web/mpv.go:38-44` in the media library organizer's repo - the organizer's
+  `--version` probe and its fallback.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** jpegxl-sys's libjxl 0.12 bindings match libjxl 0.13 for every call blik makes.
@@ -82,4 +84,5 @@ those libraries at their first use (D-214, T-086).
 
 ## How to verify
 - `readelf -d /usr/bin/blik | grep NEEDED` names libjxl.so.0.13; `blik --version` answers.
-- The owner's H-157: in a media library organizer a list of videos opens in one blik window again.
+- The owner's H-157: in the media library organizer a list of videos opens in one blik
+  window again.

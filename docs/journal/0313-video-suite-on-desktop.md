@@ -77,10 +77,11 @@ and the fleet wrapper's missing output from testpc.
 ## H-131, the 0.6.89 package (the owner, 2026-11-13)
 - `/usr/bin/blik` is the built binary (sha256 4799d41aceeba62b...). No empty tiles window beside
   the play (T-251 holds on the owner's desktop).
-- A video played from a media library organizer was broken 3 times of 4, the same video fine in blik alone: T-221 is
-  not fixed. h131's window count read 0 during the play and printed ok (POSTMORTEM 2026-11-13).
-  The owner ran h131 again: 1 tiles window during the play, a broken tile again, no empty window.
-  H-132 repeats the play four times with each play's tile logs digested beside its answer.
+- A video played from the media library organizer was broken 3 times of 4, the same video fine in
+  blik alone: T-221 is not fixed. h131's window count read 0 during the play and printed ok
+  (POSTMORTEM 2026-11-13). The owner ran h131 again: 1 tiles window during the play, a broken
+  tile again, no empty window. H-132 repeats the play four times with each play's tile logs
+  digested beside its answer.
 - `scripts/tile-log-digest.py` reads 0.6.89's `again` lines and GL-state tails (selftest 18/18),
   so H-132's digests carry T-253's new evidence.
 

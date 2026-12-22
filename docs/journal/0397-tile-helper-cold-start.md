@@ -11,18 +11,19 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer reported twice, on 0.6.113's first start after the upgrade, that blik's tile helpers wrote
-nothing and opened no socket within a media library organizer's 12 s wait (and 15 s once). a media library organizer's own reruns on
-bench_kit's headless sway opened the socket in 0.1 s, and 23 new mesa shader-cache entries were
-written in that minute. So the suspect is the first start after an upgrade, when the GPU
-driver's shader cache has nothing for the new binary.
+The media library organizer reported twice, on 0.6.113's first start after the upgrade, that
+blik's tile helpers wrote nothing and opened no socket within the organizer's 12 s wait (and 15
+s once). The organizer's own reruns on bench_kit's headless sway opened the socket in 0.1 s,
+and 23 new mesa shader-cache entries were written in that minute. So the suspect is the first
+start after an upgrade, when the GPU driver's shader cache has nothing for the new binary.
 
-`scripts/tile-coldstart.py` starts one helper the way a media library organizer starts a video list: `--tile-into`
-with no tiles window yet, so the helper starts the window itself, and `--tile-view --keys=mpv
---tile-sound=all --image-display-duration=inf` with its own socket. It times from the helper's
-start to its socket's first answer, and to its video playing. Cold runs get an empty
-`MESA_SHADER_CACHE_DIR` and fresh scratch home folders each; warm runs reuse one shader cache
-that the first warm run filled. The page cache is not dropped, which would need root.
+`scripts/tile-coldstart.py` starts one helper the way the media library organizer starts a
+video list: `--tile-into` with no tiles window yet, so the helper starts the window itself,
+and `--tile-view --keys=mpv --tile-sound=all --image-display-duration=inf` with its own
+socket. It times from the helper's start to its socket's first answer, and to its video
+playing. Cold runs get an empty `MESA_SHADER_CACHE_DIR` and fresh scratch home folders each;
+warm runs reuse one shader cache that the first warm run filled. The page cache is not
+dropped, which would need root.
 
 ## Key files walked
 - `scripts/tile-coldstart.py` (NEW).
@@ -39,12 +40,12 @@ On testpc, on 0.6.119's package, three cold and three warm starts:
 - warm: the socket at 0.123 s, playing at 0.182 s;
 - every cold run filled its empty shader cache with 30 files, so the cold runs were cold.
 
-An empty shader cache costs about 0.1 s once. That is a hundred times short of a media library organizer's 12 s, so it
-is not the cause of the two hangs on 0.6.113's first start. By the row's done-when, T-354 closes
-with the cause unpinned. What this run cannot reach: an empty page cache (blik and its
-libraries read from disk after an upgrade, which needs root to drop), and a media library organizer's own start
-sequence around the helper. If the hang comes back, a media library organizer's log of the helper's first stderr
-lines (a media library organizer T-779) is the next evidence.
+An empty shader cache costs about 0.1 s once. That is a hundred times short of the media library
+organizer's 12 s, so it is not the cause of the two hangs on 0.6.113's first start. By the row's
+done-when, T-354 closes with the cause unpinned. What this run cannot reach: an empty page cache
+(blik and its libraries read from disk after an upgrade, which needs root to drop), and the
+organizer's own start sequence around the helper. If the hang comes back, the organizer's log of
+the helper's first stderr lines (the organizer's T-779) is the next evidence.
 
 ## How to verify
 - `python -I ../bench_kit/tools/fleet.py run testpc --repo . --paths scripts,bench/mpv_ipc.py

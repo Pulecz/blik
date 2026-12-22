@@ -29,8 +29,9 @@ line that keeps it (blik never rewrites your config after the first start).
 The first start with no config file asks once, over the first picture: four choices with a
 small sketch each, picked by 1-4 or a click; Esc keeps `minimal`. The answer writes the full
 commented config template with `[ui] chrome` set, and never replaces a file. It is never asked
-when blik is started with `--config` or by a controller over the socket: a media library organizer starts blik with
-the socket and binds 1-5 for ratings, which the question's 1-4 would swallow.
+when blik is started with `--config` or by a controller over the socket: the media library
+organizer starts blik with the socket and binds 1-5 for ratings, which the question's 1-4
+would swallow.
 
 The owner's answers to H-58: icons "Phosphor"; the switch "Session only"; the done-when
 agreed ("DP-1 is yours then T-062", then "T-062 now please").

@@ -13,12 +13,13 @@
 
 ## What + why
 On 2026-11-20 a libjxl upgrade removed the library file blik 0.6.112 was linked against, and
-blik did not start at all, so a media library organizer opened its lists in mpv (POSTMORTEM 2026-11-20). blik now
-links no libjxl. Its own small library, `libblik_jxl.so`, does, and blik opens it at the first
-JPEG XL picture, as it already opened libmpv at the first video and libarchive at the first
-book. If libjxl moves again, blik starts as always; each JPEG XL picture says "JPEG XL paused:
-libjxl.so.0.13: cannot open shared object file ... (a blik rebuild brings it back)",
-`blik --version` lists `jxl-paused`, and `blik recompress` refuses with the same line (exit 1).
+blik did not start at all, so the media library organizer opened its lists in mpv (POSTMORTEM
+2026-11-20). blik now links no libjxl. Its own small library, `libblik_jxl.so`, does, and blik
+opens it at the first JPEG XL picture, as it already opened libmpv at the first video and
+libarchive at the first book. If libjxl moves again, blik starts as always; each JPEG XL
+picture says "JPEG XL paused: libjxl.so.0.13: cannot open shared object file ... (a blik
+rebuild brings it back)", `blik --version` lists `jxl-paused`, and `blik recompress` refuses
+with the same line (exit 1).
 
 Three crates now:
 - **crates/blik-jxl-abi**: the agreement between blik and the module, plain C types only.

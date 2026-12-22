@@ -21,7 +21,7 @@ rig: 362 s). The split printed by the runner:
 ```
 rigs: 4, then 1 part(s) alone: tiles
   rig 1: ~85 s: fullscreen riffle loadlist slideshow slideshow_video edl tilesock collagevideo
-  rig 2: ~85 s: quiet mpvkeys uosc rotated thumbnames arustiles tilechurn mute signal
+  rig 2: ~85 s: quiet mpvkeys uosc rotated thumbnames ctltiles tilechurn mute signal
   rig 3: ~85 s: keys grid containers tilehttp viewtile logfile tileorder tileinfo
   rig 4: ~84 s: off profile end hint gridshow vulkan tools redraw info tilesize
 ```

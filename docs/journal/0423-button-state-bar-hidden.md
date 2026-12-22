@@ -1,4 +1,4 @@
-# 0423 - a media library organizer round 0374's two: a greyed tile button, the tiles bar hidden at the start
+# 0423 - the media library organizer's round 0374's two: a greyed tile button, the tiles bar hidden at the start
 
 - **Date:** 2026-11-26
 - **Commits:** the `feat: button_state ... --tiles-bar-hidden` commit
@@ -11,9 +11,11 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer asked for two things in round 0374, and the owner ruled "Both in 0.6.131":
-- **A greyed button.** A media already rated five stars needs no "rate up" button. a media library organizer can now
-  grey that button on that one tile, and a click on a greyed button does nothing.
+The media library organizer asked for two things in round 0374, and the owner ruled "Both in
+0.6.131":
+- **A greyed button.** A media already rated five stars needs no "rate up" button. The media
+  library organizer can now grey that button on that one tile, and a click on a greyed button
+  does nothing.
 - **The bar hidden at the start.** The tiles window's bar shows for 3 s at the open, then hides.
   With `--tiles-bar-hidden` the window starts with the bar already away; the pointer at the
   window's edge brings it back, as before.
@@ -53,11 +55,11 @@ a media library organizer asked for two things in round 0374, and the owner rule
 - `scripts/video-test.py` - the tilectl and tilebar checks.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer sends `button_state` at each file and rating change, as D-382 has it.
-  **Would break if:** a media library organizer forgets a change; that tile's button stays grey or lit wrongly until
-  the next send. **DESIGN bet:** D-382.
+- **Assumed:** the media library organizer sends `button_state` at each file and rating change,
+  as D-382 has it. **Would break if:** the organizer forgets a change; that tile's button stays
+  grey or lit wrongly until the next send. **DESIGN bet:** D-382.
 - **Assumed:** the bar may stay hidden until the pointer reaches the edge. **Would break if:** a
-  user never finds it. The flag is per start and a media library organizer's choice.
+  user never finds it. The flag is per start and the media library organizer's choice.
 - **Assumed:** a helper that loads the config before passing the flag sees the same config as
   the window. **Would break if:** the two get different `--config` paths; both get the same
   argument list.

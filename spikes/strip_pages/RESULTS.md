@@ -38,10 +38,11 @@ paused; release build, image 0.25.10. Log: `results/2026-11-11-public-strips.log
   2n puts half its boundaries mid-page and its median falls. One weak seam no longer decides; the
   set of boundaries does.
 
-## Limits (for a media library organizer and a blik feature)
-- The strip must start at a page top and hold pages of one height (stitched scans, a media library organizer's case:
-  "a strip height that is a whole multiple of a common page height"). Case e shows a cut strip
-  finds nothing; the next step would search an offset too (the first page partial).
+## Limits (for the media library organizer and a blik feature)
+- The strip must start at a page top and hold pages of one height (stitched scans, the media
+  library organizer's case: "a strip height that is a whole multiple of a common page height").
+  Case e shows a cut strip finds nothing; the next step would search an offset too (the first
+  page partial).
 - Panels inside a page with gutters at the same height on every page give a standing lattice of
   2n "pages": panels, not pages. Unmeasured: the T-084 set has no inner panels.
 - Webtoons with pages of different heights get no lattice; they fall back to G's runs.

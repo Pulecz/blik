@@ -204,13 +204,13 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
 Drivers beside `bench.py`, each in bench_kit's headless sway or with no display at all, so they
 need no hands-off window; each holds the timed mark and records bench_kit's disturbance monitor.
 - **Part 5, IPC (`bench/ipc_time.py`, `--selftest` = 1 round):** blik against mpv, each started
-  the way a media library organizer starts it (../a media library organizer `internal/mpv/mpv.go`: blik with the socket and
+  the way the media library organizer starts it (its `internal/mpv/mpv.go`: blik with the socket and
   `--image-display-duration=inf`; mpv with the socket, `--idle`, `--force-window`,
   `--keep-open`, `--load-unsafe-playlists` and the same duration) plus `--verbose` for blik and
-  `--no-config` for mpv. A fresh process per round, the order alternating; a media library organizer's four
+  `--no-config` for mpv. A fresh process per round, the order alternating; the organizer's four
   `observe_property` calls, then `loadlist FILE replace` and 5 x `playlist-next` 0.4 s apart,
   over the owner's 10 camera JPEGs of `images/g80-jpeg` (only read). Two clocks, both from the moment the
-  command left the driver (blik never times from a launch line, a media library organizer D-108):
+  command left the driver (blik never times from a launch line, the organizer's D-108):
   - `screen_ms`: the first grim sample of a 96 px region at the output's centre whose mean
     absolute gray difference to the sample before the command exceeds 8. It reads up to one
     capture late; `capture_ms` (about 10 ms headless) is recorded per step;

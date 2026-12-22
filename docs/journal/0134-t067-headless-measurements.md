@@ -10,10 +10,11 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer plays pictures by talking to a viewer over a socket: it starts the viewer, sends the
-playlist (`loadlist`), then `playlist-next` on each key. The owner asked to "hunt every ms" on
-that path. `bench/ipc_time.py` drives blik and mpv exactly as a media library organizer does, in bench_kit's private
-headless desktop, and times each command until the picture is on screen.
+The media library organizer plays pictures by talking to a viewer over a socket: it starts the
+viewer, sends the playlist (`loadlist`), then `playlist-next` on each key. The owner asked to
+"hunt every ms" on that path. `bench/ipc_time.py` drives blik and mpv exactly as the organizer
+does, in bench_kit's private headless desktop, and times each command until the picture is on
+screen.
 
 Two clocks, because neither alone is enough:
 - **The screen:** a screenshot loop over a small square in the middle of the output. The first
@@ -30,7 +31,8 @@ Two clocks, because neither alone is enough:
 - About 2 other cores were busy the whole run (another session's load, not marked). It falls
   on both programs alike; absolute numbers may read a little high.
 
-The table: BENCHMARKS.md, "T-067: a media library organizer's commands to a picture on screen".
+The table: BENCHMARKS.md, "T-067: the media library organizer's commands to a
+picture on screen".
 
 ## Part 2: blik's batch commands against the usual tools
 `bench/cli_batch.py` runs each batch task through bench_kit's `cmdbench` against the tools
@@ -85,8 +87,8 @@ when the next check printed those names.
   **Would break if:** the owner runs magick or vips under `parallel`; then their rows fall.
 - **Assumed:** the same quality number gives comparable files. True for WebP (both libwebp:
   same bytes); false for AVIF (rav1e and libheif scale differently), said in the table.
-- **Assumed:** a media library organizer's argv as read on 2026-10-12. **Would break if:** a media library organizer changes its flags;
-  the driver names its source file.
+- **Assumed:** the media library organizer's argv as read on 2026-10-12. **Would break if:**
+  the organizer changes its flags; the driver names its source file.
 
 ## How to verify
 `python -I bench/cli_batch.py --selftest` (every task once, PASS when every launch is valid);

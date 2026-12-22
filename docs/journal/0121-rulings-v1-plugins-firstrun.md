@@ -26,16 +26,16 @@ You answered H-49 and a round of questions on 2026-10-11. In short:
   `[plugins]`. One PKGBUILD with a `_preset` line at the top.
 - **Privacy (D-130).** Before the public push the history is rewritten. Your photos in the
   tracked proof screenshots, home paths, host names and LAN addresses go, and so do the
-  names a media library organizer and exarch (not public yet). unda, music_player, ds, gui_lessons_learned, the
-  standards and bench_kit may appear.
-- **The order (D-131).** T-061's offline analysis, then IPC for a media library organizer (the socket, then the
-  HTTP source), then the collage and slideshow, then a video spike. After that you pick
-  from: chrome modes, compare, plugins and presets, new measurements, the public picture
-  set, a Windows try-build. The public 1.0 prep comes last. Slow machines run Linux and
-  exarch prepares them.
+  names the media library organizer and exarch (not public yet). unda, music_player, ds,
+  gui_lessons_learned, the standards and bench_kit may appear.
+- **The order (D-131).** T-061's offline analysis, then IPC for the media library organizer
+  (the socket, then the HTTP source), then the collage and slideshow, then a video spike.
+  After that you pick from: chrome modes, compare, plugins and presets, new measurements,
+  the public picture set, a Windows try-build. The public 1.0 prep comes last. Slow machines
+  run Linux and exarch prepares them.
 
 ## Concepts explained
-- **Why blik had an init-only rule.** It came from a packaging standard'
+- **Why blik had an init-only rule.** It came from the packaging standard's
   xdg-config-defaults: a program must run without a config, and a config appears only
   through an explicit `init`. Its three reasons: `package()` runs under makepkg, so a write
   to `$HOME` lands in the build user's home; a read-only or missing `$HOME` makes a

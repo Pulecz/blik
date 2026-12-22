@@ -9,14 +9,14 @@
   video-test`) FAILs on 0.6.62's code and PASSes after the fix (solid two-tone pictures and
   clips in tiles reshaped by a new tile, alt+l and a closed tile; a paused clip in a resized
   viewer); a tile with no frame yet shows black; released as 0.6.63; the owner's rerun of
-  a media library organizer's test and of blik alone shows no garbage.
+  the media library organizer's test and of blik alone shows no garbage.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer's tests on DP-1 (2026-11-06) showed tiles full of blocks: pieces of other tiles'
-pictures, green and magenta noise, grey noise. A tile stayed like that for seconds, then
-came clean. The owner had seen it in blik alone too. Pictures and videos both.
+The media library organizer's tests on DP-1 (2026-11-06) showed tiles full of blocks: pieces
+of other tiles' pictures, green and magenta noise, grey noise. A tile stayed like that for
+seconds, then came clean. The owner had seen it in blik alone too. Pictures and videos both.
 
 Each video tile, and the viewer's video area, is an OpenGL texture that libmpv draws into
 and egui shows. The texture has the size the tile has on screen. The tiles' layout follows
@@ -26,8 +26,9 @@ without any content, and waited for mpv to say "a new frame is ready" before dra
 it. A size change is not a new frame, so mpv said nothing. Until the next frame the screen
 showed whatever the new storage held. On the RX 9070 that is memory blik used a moment
 before: other tiles' pictures, a closed tile's frames, half-decoded video (the green and
-magenta). A picture never gets a next frame, so under a media library organizer's `--image-display-duration=5`
-it kept the garbage for its whole 5 s. A paused video kept it until it played on.
+magenta). A picture never gets a next frame, so under the media library organizer's
+`--image-display-duration=5` it kept the garbage for its whole 5 s. A paused video kept it
+until it played on.
 
 The fix does two things when a texture is new or resized. It clears the texture to black
 at once, so nothing undefined can ever be on screen. Then it asks mpv to draw its current
@@ -79,11 +80,12 @@ black until it arrives (the owner: "Black until frame (Recommended)").
 - The installed package 0.6.63-1: `blik --version` CHECK ok; /usr/bin/blik sha256
   2852f614... is the binary the installed-test ran on (D-228).
 - On DP-1, "any garbage?": blik's tiles window with five tiles added one by one, alt+l three
-  times and q twice: no; a paused clip whose window was resized twice: no; a media library organizer's tiles test
-  as at 20:58 the same day: no. Notes: none. The owner: "H100 done". Tagged v0.6.63; the
-  repo's tmp/ with the a media library organizer screenshots deleted (the owner's ruling).
+  times and q twice: no; a paused clip whose window was resized twice: no; the media library
+  organizer's tiles test as at 20:58 the same day: no. Notes: none. The owner: "H100 done".
+  Tagged v0.6.63; the repo's tmp/ with the organizer screenshots deleted (the owner's
+  ruling).
 
 ## How to verify
 - `PARTS=redraw just video-test` (8 checks, about 15 s).
-- On a screen: the owner's H-100 (h100.sh): blik's own tiles and a paused clip, then a media library organizer's
-  test as on 2026-11-06.
+- On a screen: the owner's H-100 (h100.sh): blik's own tiles and a paused clip, then the
+  media library organizer's test as on 2026-11-06.

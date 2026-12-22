@@ -11,7 +11,7 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-T-382 asked the owner to pick from 51 polish tips that a Rust GUI study gathered from 25 viewers and
+T-382 asked the owner to pick from 51 polish tips that the Rust GUI study gathered from 25 viewers and
 players (the page `t382-pick.html`, H-175). The owner, 2026-12-18: "yes on all B1-1,2,3,4,5,6, so including
 Elevation levels with layered shadows for dialogs; the single-view part superseded by loupe#4, not later";
 "agree with everything in the bar section, all rows that are marked later must become tasks row, same for

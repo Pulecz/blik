@@ -22,9 +22,9 @@ page sits on the right. A book says so in its ComicInfo.xml (`<Manga>Yes</Manga>
 same pass that lists the pages (one more small entry, under 64 KiB), and such a book opens right to
 left: its line says "N pages, right to left", Left goes to the next page and Right back, and a pair
 shows its first page on the right. Only the arrow keys trade: Page Down, a click and the socket's
-playlist-next keep meaning next, so a media library organizer and a mouse user are not turned round. `alt+b` flips the
-order for the list on screen, for a book without the file or a folder of manga pages; a new list
-starts again from its own ComicInfo.xml, so nothing is remembered (D-234).
+playlist-next keep meaning next, so the media library organizer and a mouse user are not turned
+round. `alt+b` flips the order for the list on screen, for a book without the file or a folder of
+manga pages; a new list starts again from its own ComicInfo.xml, so nothing is remembered (D-234).
 
 A ComicInfo.xml that is cut short, names another value or is not text reads as no file at all:
 the book reads left to right and `--verbose` says why.

@@ -15,12 +15,13 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer keeps "marker sessions": ranges cut from several videos, played back to back. mpv plays
-those from an EDL file ("edit decision list"): a text file whose first line is `# mpv EDL v0`
-and whose other lines name a file, a start and a length. mpv treats the whole list as one video
-with one timeline, so `time-pos` 2.0 means two seconds into the session, not into one of its
-files. a media library organizer kept these sessions on mpv because blik had no way to play a part of a file. libmpv,
-which plays blik's videos, already understands EDL files; blik only had to call `.edl` a video.
+The media library organizer keeps "marker sessions": ranges cut from several videos, played back
+to back. mpv plays those from an EDL file ("edit decision list"): a text file whose first line
+is `# mpv EDL v0` and whose other lines name a file, a start and a length. mpv treats the whole
+list as one video with one timeline, so `time-pos` 2.0 means two seconds into the session, not
+into one of its files. The organizer kept these sessions on mpv because blik had no way to play
+a part of a file. libmpv, which plays blik's videos, already understands EDL files; blik only
+had to call `.edl` a video.
 
 The catch is what an EDL may name. mpv opens anything in it: a local file, but also an
 `http://` address, which libmpv would fetch itself, past blik's own network rules (D-134 covers

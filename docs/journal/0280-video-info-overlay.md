@@ -24,8 +24,8 @@ the list, dimensions, container and codec ("MKV, AV1"), file size, modified time
 frame rate, video bitrate, audio codec and channels, the hardware decoder in use ("no" for
 software), and the colour (SDR or HDR, with the transfer and primaries, "HDR hlg bt.2020").
 `[info] video_fields` picks and orders them, as `[info] fields` does for pictures. shift+i turns
-mpv's own stats page on and off. Under `--keys=mpv` (a media library organizer's key set) blik's picture info moves
-from shift+i to i: one key per meaning everywhere.
+mpv's own stats page on and off. Under `--keys=mpv` (the media library organizer's key set) blik's
+picture info moves from shift+i to i: one key per meaning everywhere.
 
 ## Concepts explained
 - **OSD strings.** libmpv can report a property either as a raw value (`29.97002997`) or the way
@@ -58,8 +58,8 @@ from shift+i to i: one key per meaning everywhere.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** libmpv's observed OSD string equals what `${property}` prints. **Would break if:** the
   two use different formatting; the check then FAILs on the numbers, not the overlay.
-- **Assumed:** nobody relied on mpv's 5-second `i` stats in blik. **Would break if:** an a media library organizer user
-  misses it; shift+i (the toggle) still shows the full page.
+- **Assumed:** nobody relied on mpv's 5-second `i` stats in blik. **Would break if:** a media
+  library organizer's user misses it; shift+i (the toggle) still shows the full page.
 - **Assumed:** eleven observed properties cost nothing when the overlay is off. **Would break if:**
   `video-bitrate` events wake the window; they do not (no wake for these ids).
 

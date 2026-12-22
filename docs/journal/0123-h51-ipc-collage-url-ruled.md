@@ -15,10 +15,11 @@ answered: "you write it here and then I decide, terrible approach ... I never wa
 multiple terminals for project just to read what you already wrote". The collage half of the
 same item worked because every choice was written out. So the proposal was written out in
 chat, and you ruled:
-- **IPC (D-132).** blik speaks a subset of mpv's socket protocol, so a media library organizer keeps its socket
-  code. The socket exists only when asked (`--input-ipc-server=PATH`, or `[ipc] server =
-  "auto"`). The done-when is agreed: a Python script drives every command in the headless
-  sway and sees the events in order; two windows never cross; the socket is cleaned up.
+- **IPC (D-132).** blik speaks a subset of mpv's socket protocol, so the media library
+  organizer keeps its socket code. The socket exists only when asked
+  (`--input-ipc-server=PATH`, or `[ipc] server = "auto"`). The done-when is agreed: a Python
+  script drives every command in the headless sway and sees the events in order; two windows
+  never cross; the socket is cleaned up.
 - **Collage (D-133).** Four layouts to start (justified, grid, masonry, featured), more
   later; 6 pictures at once, not settled until you have tried it; transitions off by
   default, a fade of 500 ms you can change (to 1000 ms, say). Culling inside a collage waits
@@ -34,9 +35,9 @@ chat, and you ruled:
 
 ## Concepts explained
 - **Why reuse mpv's protocol.** A protocol is the agreed shape of messages over the socket.
-  a media library organizer already has working code that speaks mpv's shape; if blik speaks the same shape, a media library organizer
-  only changes which program it starts. A protocol of blik's own would mean a second client
-  in a media library organizer.
+  The media library organizer already has working code that speaks mpv's shape; if blik
+  speaks the same shape, the organizer only changes which program it starts. A protocol of
+  blik's own would mean a second client in the organizer.
 - **Why `ureq` and not `reqwest`.** Both download over HTTP. `reqwest` brings the tokio
   async runtime, a large dependency built for servers juggling many connections; blik
   fetches one picture at a time from a worker thread, which a small blocking client does
@@ -49,9 +50,9 @@ chat, and you ruled:
 - `CLAUDE.md` - the hard rule "Owner items are self-contained".
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer's image path needs nothing beyond the mpv subset. **Would break if:**
-  a media library organizer's answer to blik's handoff names a property it relies on (`time-pos`, `loop-file`);
-  the subset grows before T-063's code. **DESIGN bet:** D-132.
+- **Assumed:** the media library organizer's image path needs nothing beyond the mpv subset.
+  **Would break if:** the organizer's answer to blik's handoff names a property it relies on
+  (`time-pos`, `loop-file`); the subset grows before T-063's code. **DESIGN bet:** D-132.
 - **Assumed:** the system's certificate store is what a user expects blik to trust. **Would
   break if:** a self-hosted server with its own certificate authority; then a config key for
   an extra certificate file is a small follow-up. **DESIGN bet:** D-134.

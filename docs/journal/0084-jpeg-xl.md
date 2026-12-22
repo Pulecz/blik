@@ -12,8 +12,8 @@
 ## What + why
 Two things, one format.
 
-**blik opens JPEG XL.** a media library organizer will keep its big PNGs as lossless JPEG XL (its handoff of
-2026-10-07: about 380 GB saved), and blik has to show them.
+**blik opens JPEG XL.** The media library organizer will keep its big PNGs as lossless JPEG
+XL (its handoff of 2026-10-07: about 380 GB saved), and blik has to show them.
 - The decoder is jxl-oxide, written in Rust. libjxl's own Rust binding is GPL, which blik
   does not link (D-068).
 - A file is recognised by its first bytes, so a `.jxl` named `.png` still opens.
@@ -74,9 +74,9 @@ JPEG's own bytes.
 - **Assumed:** jxl-oxide restores every JPEG that cjxl packs. **Would break if:** a camera's
   odd JPEG (the owner's Panasonic MPF trailer) does not come back identical. In that case
   recompress refuses that file, so nothing is lost; h27.sh counts it on the owner's 10 photos.
-- **Assumed:** no colour management is fine for now. **Would break if:** a media library organizer's PNGs carry
-  wide-gamut ICC profiles: they show as dull or oversaturated as they would from the PNG
-  today (v0.9 colour work, T-041).
+- **Assumed:** no colour management is fine for now. **Would break if:** the media library
+  organizer's PNGs carry wide-gamut ICC profiles: they show as dull or oversaturated as they
+  would from the PNG today (v0.9 colour work, T-041).
 - **Assumed:** 3.2 MB is worth it. **Would break if:** the owner rules size first. Then the
   feature leaves the default set; the package keeps it. **DESIGN bet:** D-100.
 - **Assumed:** a first frame is enough for animated JPEG XL. **Would break if:** someone
@@ -110,9 +110,9 @@ JPEG's own bytes.
 - The owner riffled the JPEG XL files in blik: "they do look okay".
 - namcap on the built package: the 4 known warnings. Tagged v0.6.19.
 
-The owner asked whether JPEG XL really beats WebP at the same quality (a media library organizer's decision). a media library organizer's
-sample (196 PNGs, a media library organizer journal 0208) was lossless on both sides - the same pixels - with JXL at
-57.3 % of the bytes and WebP at 67.1 %. But WebP ran at effort 4 of 6 (govips' default) and
-JXL at cjxl's default 7 of 10, so the effort was not equal; WebP at 6 is slower still and
-likely only a few % smaller (UNVERIFIED). For JPEGs WebP has no lossless route at all. Noted
-to a media library organizer (informational handoff).
+The owner asked whether JPEG XL really beats WebP at the same quality (the media library
+organizer's decision). The organizer's sample (196 PNGs, the organizer's journal 0208) was
+lossless on both sides - the same pixels - with JXL at 57.3 % of the bytes and WebP at 67.1 %.
+But WebP ran at effort 4 of 6 (govips' default) and JXL at cjxl's default 7 of 10, so the
+effort was not equal; WebP at 6 is slower still and likely only a few % smaller (UNVERIFIED).
+For JPEGs WebP has no lossless route at all. Noted to the organizer (informational handoff).

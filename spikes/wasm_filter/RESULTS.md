@@ -6,7 +6,7 @@ compile and both copies included (the bar was 3x). A host with the runtime linke
 slower: under 1 ms either way. **wasmi** passes the start bar but not the speed bar (19.7x).
 All three outputs are byte for byte the same (checksum `4ec4dc67cc3e1f48`). Run 2026-10-11 by the
 LLM, headless, bench_kit `cmdbench` n = 5 round-robin, timed mark held, box free (it waited for
-a media library organizer's checks to end); `results/*.csv` with manifests.
+the media library organizer's checks to end); `results/*.csv` with manifests.
 
 ## Numbers (medians, 6000 x 4000 RGBA = 96 MB)
 | | native | wasmtime 49 | wasmi 2 |

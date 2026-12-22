@@ -81,7 +81,8 @@ Results: as above (B-70).
 0.6.82's package (`/usr/bin/blik` sha256 75d81a2d..., the package's binary), h122.sh on three public
 clips: "2 info keys: yes" (i showed blik's panel twice, its lines held the size 18 times; shift+i
 mpv's stats), "3 tile keys: yes" (alt+b 4 times, alt+] 34 share lines, the fill held 2). Tagged
-v0.6.82 on c0bcd56. The notes: "these are all libmpv windows, no blik with i, why? a media library organizer can still play
-sound in all right?" A tile is a bare libmpv core (D-226) and `i` there went to its mpv; i on a tile
-becomes blik's panel (T-231, D-278). Sound in every tile: `--tile-sound=all` or `[video] tile_sound =
-"all"` (D-230). The owner's Tab question (a media library organizer binds Tab on each tile) is T-230 (D-277).
+v0.6.82 on c0bcd56. The notes: "these are all libmpv windows, no blik with i, why? [the media library
+organizer] can still play sound in all right?" A tile is a bare libmpv core (D-226) and `i` there went
+to its mpv; i on a tile becomes blik's panel (T-231, D-278). Sound in every tile: `--tile-sound=all`
+or `[video] tile_sound = "all"` (D-230). The owner's Tab question (the organizer binds Tab on each
+tile) is T-230 (D-277).

@@ -312,7 +312,7 @@ def mean_diff(a, b):
 def osctest(rig, kb, case, config):
     """D-180's input on the glow bridge with --forward: libmpv's own OSC appears on a mouse move at the bottom,
     right click pauses, `.` steps a frame, `l` sets A; with `config` (a scratch COPY of the owner's mpv folder)
-    and profile a media library organizer, uosc and thumbfast load inside libmpv. Returns (name, ok, detail) rows."""
+    and the controller's profile ($MPV_PROFILE), uosc and thumbfast load inside libmpv. Returns (name, ok, detail) rows."""
     from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
     rows = []
     sock = SCRATCH / f"ipc-osc-{case}.sock"
@@ -321,7 +321,7 @@ def osctest(rig, kb, case, config):
     log.unlink(missing_ok=True)
     extra = ["--forward"]
     if config:
-        extra += ["--mpv-config", str(config), "--mpv-profile", "a media library organizer"]
+        extra += ["--mpv-config", str(config), "--mpv-profile", os.environ.get("MPV_PROFILE", "player")]
     env = rig.env_for(f"s22-osc-{case}", fresh=True)
     env["SPIKE_MPV_LOG"] = str(log)
     t0 = time.monotonic()
@@ -426,7 +426,7 @@ def main():
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--keys", action="store_true", help="replay H-74's keys on the GPU bridges, nothing else")
     ap.add_argument("--osc", metavar="MPV_DIR_COPY", help="D-180's input + OSC on glow; a scratch COPY of an mpv "
-                    "config folder for the a media library organizer profile case")
+                    "config folder for the controller's profile case")
     a = ap.parse_args()
     if not SPIKE.exists():
         print(f"no {SPIKE}: build the spike first", file=sys.stderr)
@@ -440,7 +440,7 @@ def main():
         kb = VirtualKeyboard(rig.driver_env())
         failed = 0
         try:
-            for case, config in (("plain", None), ("a media library organizer", Path(a.osc))):
+            for case, config in (("plain", None), ("ctl", Path(a.osc))):
                 for name, ok, detail in osctest(rig, kb, case, config):
                     failed += not ok
                     print(f"{'PASS' if ok else 'FAIL'}  {case}: {name}  ({detail})", flush=True)

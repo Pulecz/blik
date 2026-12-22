@@ -26,11 +26,11 @@ mute, 9 / 0 volume, l A-B loop ...) and the input.conf in blik's mpv folder appl
 Right on a video's last frame goes on to the next file. The first video of a session shows a
 one-line hint.
 
-a media library organizer can now use blik as its player for every list, video-only ones too (the owner, 2026-10-16:
-"With this working blik can be main player for a media library organizer"): `--mpv-config=DIR --mpv-profile=NAME`
-load a media library organizer's mpv folder and its `[a media library organizer]` profile (uosc and thumbfast, the seek-bar previews), and
-blik's mpv JSON socket (T-063) hands everything it does not handle itself to libmpv while a
-video is on screen.
+The media library organizer can now use blik as its player for every list, video-only ones too
+(the owner, 2026-10-16: "With this working blik can be main player for [the media library
+organizer]"): `--mpv-config=DIR --mpv-profile=NAME` load the organizer's mpv folder and its
+`[player]` profile (uosc and thumbfast, the seek-bar previews), and blik's mpv JSON socket
+(T-063) hands everything it does not handle itself to libmpv while a video is on screen.
 
 `just video-test` (51 checks, headless on bench_kit's rig with its private sound):
 - the list of a.jpg, b.mkv, c.jpg holds 3; Right opens the video; it plays on VA-API with
@@ -43,11 +43,12 @@ video is on screen.
   frames on HEVC and AV1 2160p60 and H.264 1080p60; CPU 1.19x-1.41x mpv's (4-5 % of a core;
   one of five runs had AV1 at 1.58x, 4.3 against 2.7 %);
 - `observe_property time-pos` sends a change per frame while the video plays (61 in a second),
-  as a media library organizer's watch progress needs;
-- a media library organizer's `osd-overlay` panel draws over a video as over a picture and goes on `none` (the
-  first build drew blik's IPC text only on pictures: a video returned before it);
-- a media library organizer's flags on a made-up mpv folder: the profile's option, the script the profile adds, the
-  folder's input.conf all reach the video;
+  as the media library organizer's watch progress needs;
+- The media library organizer's `osd-overlay` panel draws over a video as over a picture and
+  goes on `none` (the first build drew blik's IPC text only on pictures: a video returned
+  before it);
+- The media library organizer's flags on a made-up mpv folder: the profile's option, the
+  script the profile adds, the folder's input.conf all reach the video;
 - `[plugins] video = false` lists the two pictures; `renderer = "vulkan"` says a video needs
   glow and stays up.
 
@@ -96,10 +97,11 @@ video is on screen.
   command, `run` and `load-script` included, as it can to mpv. **Would break if:** blik's socket
   is reachable by another user; it is the owner's flag and path. The security audit (T-107)
   reads it. **DESIGN bet:** D-180.
-- **Assumed:** a key profile like `--keys=mpv` (a media library organizer) and `[keys.video]` do not clash.
-  **Would break if:** a media library organizer binds a reserved key to something else; a media library organizer's handoff lists them.
+- **Assumed:** a key profile like `--keys=mpv` (the media library organizer) and
+  `[keys.video]` do not clash. **Would break if:** the organizer binds a reserved key to
+  something else; the organizer's handoff lists them.
 - **Assumed:** uosc and thumbfast work inside blik as in S22's window (18/18, journal 0167).
-  **Would break if:** H-75 shows no previews with a media library organizer's flags.
+  **Would break if:** H-75 shows no previews with the media library organizer's flags.
 
 - **Assumed:** blik's CPU while playing stays within 1.5x mpv's. **Would break if:** the AV1
   4K ratio (1.40, 1.58, 1.41 over three runs, at 4 % of a core) drifts up; the gap is the

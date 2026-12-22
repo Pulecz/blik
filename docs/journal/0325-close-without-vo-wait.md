@@ -80,7 +80,7 @@ gave exactly 31 or 63 ms for every quit, the poll's steps and not the exit.
   old wait was up to 200 ms, but every time a frame was queued).
 
 ## The owner's package test (H-138, 0.6.96, 2026-11-13)
-The batch's three changes in one a media library organizer play (two tiles), read from the tile logs through
+The batch's three changes in one organizer play (two tiles), read from the tile logs through
 `scripts/tile-log-digest.py` and line counts only:
 - Pointer focus (T-271): the outline followed the pointer without a click; a click on a picture
   tile did what it did before (the owner's yes to both).

@@ -1,4 +1,4 @@
-# 0370 - The right click after mpv 0.42: mpv's menu in normal mode, a pause in a media library organizer mode
+# 0370 - The right click after mpv 0.42: mpv's menu in normal mode, a pause in the media library organizer's mode
 
 - **Date:** 2026-11-20
 - **Commits:** this entry's commit (T-346)
@@ -19,10 +19,10 @@ blik hands the mouse buttons on a video to mpv as they are (D-180). Two things c
 So since this morning's update a right click on a video opens mpv's menu and pauses nothing. The owner
 ruled it as D-337:
 - **Normal mode** follows mpv: the menu.
-- **a media library organizer mode** keeps the pause. a media library organizer mode is `--keys=mpv`, which a media library organizer always passes, to the window and
-  to each tile helper. There a right click pauses a video or a tile (`cycle pause`, as mpv 0.41 did) and
-  a picture's slideshow (what space does in that profile). A middle click on a picture is the previous
-  file, because the right button is taken.
+- **The media library organizer's mode** keeps the pause. The organizer's mode is `--keys=mpv`, which
+  the organizer always passes, to the window and to each tile helper. There a right click pauses a video
+  or a tile (`cycle pause`, as mpv 0.41 did) and a picture's slideshow (what space does in that
+  profile). A middle click on a picture is the previous file, because the right button is taken.
 - Pictures in normal mode keep left = next, right = previous (`[mouse] click_navigates`).
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
@@ -33,7 +33,7 @@ ruled it as D-337:
 - **The keymap remembers its profile.** `--keys=mpv` was only a set of key lines laid over the config's
   tables. The mouse needs to know the profile too, so `apply_profile` now records it and `profile()`
   reads it back. A tiles window started by a tile helper inherits `--keys` (`window_args`), so the
-  window that receives the clicks knows a media library organizer mode as well.
+  window that receives the clicks knows the media library organizer's mode as well.
 - **A press, not a release.** mpv's bindings act on the button going down. blik sends `cycle pause` on
   the press and sends no `MBTN_RIGHT` at all, neither down nor up, so mpv never sees half a click.
 
@@ -50,9 +50,10 @@ ruled it as D-337:
   - `tileleave`: a tile's pause under `--keys=mpv`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer starts every blik it drives with `--keys=mpv` (../a media library organizer/internal/mpv/mpv.go:541,
-  `blikArgs`, which `blikTileArgs` appends). **Would break if:** a media library organizer drops the flag for some list; that
-  list's right click would open mpv's menu. **DESIGN bet:** D-337, D-154.
+- **Assumed:** the media library organizer starts every blik it drives with `--keys=mpv`
+  (internal/mpv/mpv.go:541 in the organizer's repo, `blikArgs`, which `blikTileArgs` appends). **Would
+  break if:** the organizer drops the flag for some list; that list's right click would open mpv's menu.
+  **DESIGN bet:** D-337, D-154.
 - **Assumed:** mpv's context menu draws inside blik's libmpv video, since mpv's built-in scripts load
   there. **Would break if:** the `keys` part's menu check FAILs on 0.42; the menu then needs
   `load-select` / `load-context-menu` checked. **DESIGN bet:** D-180.

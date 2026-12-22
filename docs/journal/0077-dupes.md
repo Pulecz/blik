@@ -30,8 +30,9 @@ The default of 4 is measured in the tests on a 1200x800 generated photo:
 4 keeps a gap on both sides. `--threshold 6` and above starts joining burst shots, which is
 grouping, not duplicates.
 
-`--json` writes one line per group for scripts. a media library organizer, the media catalog, has a duplicate
-finder only for videos; it can call this for images (handoff written to ../a media library organizer, 2026-10-07).
+`--json` writes one line per group for scripts. The media library organizer, the media
+catalog, has a duplicate finder only for videos; it can call this for images (handoff written
+to the organizer's repo, 2026-10-07).
 
 ## Concepts explained
 - **Hash, then compare.** A hash turns a whole file into one number. Equal files always give
@@ -66,9 +67,10 @@ finder only for videos; it can call this for images (handoff written to ../a med
 - `make test`: `dupes::tests` (prints the distances with `--nocapture`), `tests/cli_dupes.rs`.
 - Owner (H-24): `blik dupes -r` on a copy set with a duplicate and a resized copy.
 
-## a media library organizer's request (arus_request.md, 2026-10-07, a media library organizer journal 0207) - both asks taken
-a media library organizer keeps 2.6 M of its pictures inside pack files that have no path blik could open. So it
-will compute the same hash itself, in Go, and asked for an exact, fixed definition.
+## The media library organizer's request (its handoff of 2026-10-07, its journal 0207) - both asks taken
+The media library organizer keeps 2.6 M of its pictures inside pack files that have no path
+blik could open. So it will compute the same hash itself, in Go, and asked for an exact,
+fixed definition.
 - **The hash is now a contract: `blik-dhash-v1`** (docs/dhash-v1.md, D-093). The first
   version shrank the picture to 288 px with a resize filter before averaging; that cannot be
   reproduced bit for bit in another language.
@@ -81,7 +83,8 @@ will compute the same hash itself, in Go, and asked for an exact, fixed definiti
     in the test.
 - **`--files-from FILE|-` (`-0` for NUL-separated)** on check, stats and dupes, for long
   lists of selected files.
-- Not taken: nothing; a media library organizer needs no group id and keeps the JSON Lines shape.
+- Not taken: nothing; the media library organizer needs no group id and keeps the JSON Lines
+  shape.
 
 ## Owner test (H-24, 2026-10-07)
 On the h24 copy set, `blik dupes -r` found:

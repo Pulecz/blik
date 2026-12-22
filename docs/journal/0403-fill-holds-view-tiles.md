@@ -16,11 +16,11 @@ other media, which is what we wanted, now it's stopped working, alt+enter on any
 in background which user can't see plays".
 
 A fill (alt+enter or a double click, D-276) shows one tile over the whole window and holds the
-others. In 0.6.82 every tile a media library organizer opened was a plain tile, a bare mpv core, and the hold paused
-those cores. Its comment said what it skipped: "nothing ... for a view tile, which keeps its own
-state". Since a media library organizer 6371e6cd (2026-11-15) a media library organizer opens every list as a view tile, a whole blik view in
-the cell (D-260, D-304). From then on a fill held nothing, and the hidden tiles played on, with
-their sound.
+others. In 0.6.82 every tile the media library organizer opened was a plain tile, a bare mpv core,
+and the hold paused those cores. Its comment said what it skipped: "nothing ... for a view tile,
+which keeps its own state". Since the organizer's 6371e6cd (2026-11-15) the organizer opens every
+list as a view tile, a whole blik view in the cell (D-260, D-304). From then on a fill held
+nothing, and the hidden tiles played on, with their sound.
 
 Now a view tile is held as well:
 - its video pauses (and is muted under `tile_sound = "all"`, as a plain tile is);
@@ -49,8 +49,9 @@ tile playing behind a fill, for one tile's picture beside another's sound.
   `blik: view held video true slideshow false cells 0` at each hold.
 - `crates/blik/src/collage_video.rs` - `CellCores::hold` / `release`: the playing cells pause and
   come back.
-- `scripts/video-test.py` - `tilesize`: tile 3 is now a view tile started as a media library organizer starts it
-  (`--tile-view`), playing and muted by its own socket; the fill must pause it and give it back.
+- `scripts/video-test.py` - `tilesize`: tile 3 is now a view tile started as the media library
+  organizer starts it (`--tile-view`), playing and muted by its own socket; the fill must pause
+  it and give it back.
 
 ## Results on 0.6.123
 - testpc, `PARTS=tilesize` on the dev binary: 5 of 5; on 0.6.122's binary the fill check FAILs, the
@@ -66,8 +67,9 @@ tile playing behind a fill, for one tile's picture beside another's sound.
 - **Assumed:** a collage's cells do not resume on their own while hidden. `collage_video.rs` never
   sets `pause` itself, and the cells' logic runs only when the view is drawn. **Would break if:** a
   cell's core restarts during the fill (a new page); that cell then plays until the fill ends.
-- **Risk:** the regression came from a change in a media library organizer (view tiles for every list), not in blik.
-  blik's suite tested the fill on plain tiles only. Now one of its three tiles is a view tile.
+- **Risk:** the regression came from a change in the media library organizer (view tiles for
+  every list), not in blik. blik's suite tested the fill on plain tiles only. Now one of its
+  three tiles is a view tile.
 
 ## How to verify
 - `PARTS=tilesize` on the dev binary (testpc, through the fleet): the fill check names the view

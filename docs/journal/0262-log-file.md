@@ -13,11 +13,11 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer keeps each blik's stderr since its round 0340, so blik's own warnings and a panic's
-backtrace reach it. libmpv says nothing there: blik starts every core with `terminal=no`.
-When blik crashed inside libmpv (journal 0260), nothing told what libmpv was doing. mpv has an
-option for that, `log-file`: the core writes its own log, in mpv's format, into a file. a media library organizer
-already passes `--log-file` to mpv.
+The media library organizer keeps each blik's stderr since its round 0340, so blik's own
+warnings and a panic's backtrace reach it. libmpv says nothing there: blik starts every core
+with `terminal=no`. When blik crashed inside libmpv (journal 0260), nothing told what libmpv
+was doing. mpv has an option for that, `log-file`: the core writes its own log, in mpv's
+format, into a file. The organizer already passes `--log-file` to mpv.
 
 `--log-file=PATH` (D-255) hands that option to blik's cores, one file per core, because two
 cores writing one file would cut each other's lines:
@@ -28,8 +28,8 @@ cores writing one file would cut each other's lines:
   path) write PATH-tileN, N the tile's number;
 - the grid's video previews (short-lived cores, many at once) never log;
 - blik's own lines stay on stderr;
-- `--version` lists `log-file` after the cargo features, so a media library organizer passes the flag only to a
-  blik that understands it (an older one refuses an unknown flag).
+- `--version` lists `log-file` after the cargo features, so the media library organizer
+  passes the flag only to a blik that understands it (an older one refuses an unknown flag).
 
 mpv opens the file when the core starts and truncates it, so a reused path holds one run.
 
@@ -59,16 +59,17 @@ mpv opens the file when the core starts and truncates it, so a reused path holds
 - the window's tiles 1 and 2 at `window.log-tile1` / `-tile2`, the helper's tile at its own
   `helper.log`, no `window.log`;
 - 9 tiles open, the 10th helper exits 1 with "blik-tile-open: 9 tiles at most" (T-161's cap
-  from a media library organizer's grid template, answered to a media library organizer);
+  from the media library organizer's grid template, answered to the organizer);
 - the grid's preview of a clip wrote no log.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** mpv writes its log promptly enough that the lines before a crash reach the file.
-  **Would break if:** its log thread still held them when the process died; then a media library organizer's next
-  crash report has a log that stops early. UNVERIFIED (a crash cannot be made on purpose here).
+  **Would break if:** its log thread still held them when the process died; then the media
+  library organizer's next crash report has a log that stops early. UNVERIFIED (a crash cannot
+  be made on purpose here).
 - **Assumed:** a grid crash (D-198's kind, fixed) is rare enough to leave the previews
-  unlogged. **Would break if:** a media library organizer reports a crash from a grid core; then they log too, to
-  PATH-gridN. **DESIGN bet:** D-255.
+  unlogged. **Would break if:** the media library organizer reports a crash from a grid
+  core; then they log too, to PATH-gridN. **DESIGN bet:** D-255.
 - **Assumed:** a log of 60-95 KB per core start is small. **Would break if:** a list of many
   short videos in one core (each file adds its tracks and options): one run's file grows by
   tens of KB per file.
@@ -83,7 +84,7 @@ mpv opens the file when the core starts and truncates it, so a reused path holds
   on 0bd88ae.
 - `i` showed the assess line (journal 0259): "sharp 435, mean 117, blown 0.0 %, crushed
   0.0 %, noise 3 / 3 / 3".
-- `blik --tiles` with the owner's own mpv folder and `--mpv-profile=a media library organizer` on two clips:
+- `blik --tiles` with the owner's own mpv folder and `--mpv-profile=player` on two clips:
   thumbnails on both tiles' bars, no crash until the owner closed it (T-202, journal 0261).
 - The script's own count of the thumbnail files said "CHECK FAIL: 0 files". The count was
   wrong, not blik: h110.sh started blik through a shell function in the background, and in a

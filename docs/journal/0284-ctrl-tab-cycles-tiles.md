@@ -11,18 +11,21 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-The owner, at H-122: "tab is used in a media library organizer for displaying a media library organizer IPC information, so the tab switching
-between tile needs alternative key". a media library organizer binds its keys on each tile's own socket (mpv's `keybind`
-command), Tab among them for its info panel, and blik lets a controller's binding win over its own
-tables (T-169). So under a media library organizer, Tab on a tile shows a media library organizer's panel and no longer moves the focus to the
-next tile. Ruled "Add ctrl+Tab": ctrl+Tab moves to the next tile and ctrl+shift+Tab to the previous
-one, in blik's own keys and in `--keys=mpv`; Tab and shift+Tab keep doing it wherever nothing else
-binds them. mpv 0.41 binds no ctrl+Tab, and a media library organizer binds none, so the key reaches blik on every tile.
+The owner, at H-122: "tab is used in [the media library organizer] for displaying [the media library
+organizer]'s IPC information, so the tab switching between tile needs alternative key". The
+organizer binds its keys on each tile's own socket (mpv's `keybind` command), Tab among them for its
+info panel, and blik lets a controller's binding win over its own tables (T-169). So under the
+organizer, Tab on a tile shows the organizer's panel and no longer moves the focus to the next tile.
+Ruled "Add ctrl+Tab": ctrl+Tab moves to the next tile and ctrl+shift+Tab to the previous one, in
+blik's own keys and in `--keys=mpv`; Tab and shift+Tab keep doing it wherever nothing else binds
+them. mpv 0.41 binds no ctrl+Tab, and the organizer binds none, so the key reaches blik on every
+tile.
 
 ## Concepts explained
 - **Who gets a key first.** A key pressed over the tiles goes, in order, to a binding a controller
   made over a socket (`keybind`), then to blik's `[keys.tiles]`, then to the focused tile's mpv. A
-  second key for the same action is how both a media library organizer's Tab and blik's cycling can live in one window.
+  second key for the same action is how both the media library organizer's Tab and blik's cycling
+  can live in one window.
 
 ## Key files walked
 - `crates/blik-core/src/input.rs` - the tiles table (`c(Tab)`, `cs(Tab)`) and the test
@@ -33,8 +36,8 @@ binds them. mpv 0.41 binds no ctrl+Tab, and a media library organizer binds none
 - **Assumed:** sway and winit pass ctrl+Tab to the window. **Would break if:** a desktop takes
   ctrl+Tab for itself; then alt+arrows and a click still move the focus. Checked headless on sway
   in `PARTS=tileinfo` (journal 0285).
-- **Assumed:** a media library organizer never binds ctrl+Tab. **Would break if:** its Settings map gets it; then that bind
-  wins again and the handoff names the clash.
+- **Assumed:** the media library organizer never binds ctrl+Tab. **Would break if:** its Settings map
+  gets it; then that bind wins again and the handoff names the clash.
 
 ## How to verify
 ```

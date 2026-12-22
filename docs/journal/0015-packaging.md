@@ -2,7 +2,7 @@
 
 - Date: 2026-08-27
 - Commits: bd8eabb (core config), 0a3e68f (bin init/notice), this (packaging + docs)
-- Follows: ../a packaging standard (make-dist.md + xdg-config-defaults.md)
+- Follows: the packaging standard (make-dist.md + xdg-config-defaults.md)
 
 ## What + why
 So the owner can install blik and daily-drive it (surface pain points) before v0.2. Two

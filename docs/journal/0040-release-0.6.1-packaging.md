@@ -20,7 +20,7 @@ D-052 now says it outright - a shipped-bug fix gets its bump unasked - and CLAUD
 release line carries that reason.
 
 The owner also asked for the release to go through the /pkgbuild skill (their packaging
-standard, `a packaging standard/make-dist.md`). Ruling the same day: adopt it, with one
+standard, its `make-dist.md`). Ruling the same day: adopt it, with one
 exception - the agent runs `make dist` and namcap only; the owner runs `cd dist && makepkg
 -sircf` (D-032's reason stands: two makepkg runs in one dist/ clobbered each other). The
 audit against the skill found:
@@ -68,4 +68,4 @@ Built with `makepkg -sircf`, AVIF files open in the viewer and the grid. namcap 
 blik-0.6.1-1: no `E:` line; four `W:` lines, all expected - `ld-linux-x86-64.so.2` "unused"
 (the dynamic loader, namcap noise) and wayland / libxkbcommon / vulkan-icd-loader "may not
 be needed" (dlopen'd, answered in the PKGBUILD comment). Tagged v0.6.1. The owner is moving
-tmp_broken_avifs/ to a media library organizer for the essence task.
+tmp_broken_avifs/ to the media library organizer for the essence task.

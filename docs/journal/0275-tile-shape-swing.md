@@ -55,15 +55,15 @@ guess, reshaped every tile, and reshaped them all again when the new file's shap
 first file still starts at 16:9. The video collage reads the same value, so its cells hold their
 shape between files too.
 
-The new part `tilechurn` (scripts/video-test.py) plays four helpers as a media library organizer starts them, each with
-a list of short lit clips: tile 1 one 4:3 clip ten times over, tiles 2 and 3 files of one shape,
-tile 4 files of two shapes in turn. Only tile 4's shape changes, so a tile may reshape once per
-tile 4 file at most:
+The new part `tilechurn` (scripts/video-test.py) plays four helpers as the media library organizer
+starts them, each with a list of short lit clips: tile 1 one 4:3 clip ten times over, tiles 2 and
+3 files of one shape, tile 4 files of two shapes in turn. Only tile 4's shape changes, so a tile
+may reshape once per tile 4 file at most:
 - 0.6.78: tiles reshaped 28 / 18 / 18 / 18 times in 9.2 s, tile 4 opened 6 files: FAIL;
 - the fix: 0 / 0 / 0 / 6: PASS.
 Its other checks PASS on both: every lit sample 1.00, every grim shot of tiles 1-3 lit, no render
 larger than the window. So the dark tile itself still does not reproduce headless; T-221 stays
-open on h118's digest of the owner's next a media library organizer play.
+open on h118's digest of the owner's next organizer play.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the dark tile comes from the size churn (H-112 broke libmpv's drawing with one size
@@ -90,41 +90,45 @@ BLIK=/usr/bin/blik PARTS=tilechurn python -I scripts/video-test.py   # 0.6.78: t
 ## The release (0.6.79)
 The package's check() passed 559 tests; its first build died in check() on a full disk (`/` at
 100 %, blik's build files about 28 G of it, cleaned). installed-test on the package's binary: chrome
-33/33, dialog 31/31, video 224/224 in 337 s (arustiles 59, keys 57, collagevideo 52, tiles 26,
+33/33, dialog 31/31, video 224/224 in 337 s (ctltiles 59, keys 57, collagevideo 52, tiles 26,
 tilechurn 11; tools / rotated / containers skipped by area), still past D-231's 5 minutes. h118's
-scripted and minimal routes replayed on the package with tilechurn's logs as a media library organizer names them:
-CHECK ok both, a `/` in a free-text answer asked again, the planted name in neither log.
+scripted and minimal routes replayed on the package with tilechurn's logs as the media library
+organizer names them: CHECK ok both, a `/` in a free-text answer asked again, the planted name in
+neither log.
 
 ## The owner's play on 0.6.79 (H-118, 2026-11-10)
 v0.6.79 tagged on f5e5fa6 (/usr/bin/blik matched the package, sha256 829f6bfc...). The owner played
-three tiles from a media library organizer and saw the bug on tile 2. The digest (guarded, numbers only):
+three tiles from the media library organizer and saw the bug on tile 2. The digest (guarded,
+numbers only):
 - tiles 2 and 3 kept one render size their whole life: the swing is gone (D-268 holds);
 - tile 2 got no seek: a 640x480 H.264 video on vaapi came up, and 1 s after blik's first draw
-  the tile read lit 0.00; a 1280x720 video later read 0.35 / 0.55 / 0.38; a media library organizer switched its
-  videos with `stop` and `loadfile` and set pause 4 times; libmpv logged two stuck renders.
-So this entry's first assumption broke: the dark tile is not the size churn. Neither is a media library organizer's
-resume seek (`seek AT absolute` on each `file-loaded`, a media library organizer internal/mpv/mpv.go), which this tile
-never got. Next (H-119): the owner's A/B on their screen without a media library organizer, tiles with a media library organizer's mpv
-profile (`--mpv-config=~/.config/mpv --mpv-profile=a media library organizer`: uosc, thumbfast, vaapi), tiles with
-blik's own defaults, and one video at a time with a media library organizer's profile.
+  the tile read lit 0.00; a 1280x720 video later read 0.35 / 0.55 / 0.38; the media library
+  organizer switched its videos with `stop` and `loadfile` and set pause 4 times; libmpv logged
+two stuck renders. So this entry's first assumption broke: the dark tile is not the size churn.
+Neither is the organizer's resume seek (`seek AT absolute` on each `file-loaded`, the organizer's
+internal/mpv/mpv.go), which this tile never got. Next (H-119): the owner's A/B on their screen
+without the organizer, tiles with the organizer's mpv profile (`--mpv-config=~/.config/mpv
+--mpv-profile=player`: uosc, thumbfast, vaapi), tiles with blik's own defaults, and one video at
+a time with the organizer's profile.
 
-## The owner's A/B without a media library organizer (H-119, 2026-11-10)
-The owner ran blik 0.6.79 on two of the videos that broke in a media library organizer, on their own screen, three
-ways (h119.sh; the digest of each run's libmpv logs, numbers and mpv's words only; the paths were
-read at a prompt and never logged, the logs removed at the end):
-- (a) as tiles with a media library organizer's mpv folder and profile (`--mpv-config=~/.config/mpv
-  --mpv-profile=a media library organizer`: uosc, thumbfast, vaapi), the way a media library organizer starts them: no bug seen;
+## The owner's A/B without the media library organizer (H-119, 2026-11-10)
+The owner ran blik 0.6.79 on two of the videos that broke in the media library organizer, on
+their own screen, three ways (h119.sh; the digest of each run's libmpv logs, numbers and mpv's
+words only; the paths were read at a prompt and never logged, the logs removed at the end):
+- (a) as tiles with the media library organizer's mpv folder and profile
+  (`--mpv-config=~/.config/mpv --mpv-profile=player`: uosc, thumbfast, vaapi), the way the
+  organizer starts them: no bug seen;
 - (b) as tiles with blik's own defaults: no bug seen;
-- (c) the first video alone with a media library organizer's profile: no bug seen.
+- (c) the first video alone with the media library organizer's profile: no bug seen.
 Both videos HEVC 640x480 on vaapi; every lit sample 0.86-1.00 in the tiles (c: 0.50-0.53, a
 640x480 picture in a 3436x1383 area, black bars on the sides). So the dark tile needs something
-only a media library organizer adds: its http streams, its `stop` / `loadfile` / pause sequence, or the helper that
-never got a file (asked of a media library organizer).
+only the organizer adds: its http streams, its `stop` / `loadfile` / pause sequence, or the
+helper that never got a file (asked of the organizer).
 
-One lead from the same runs: with a media library organizer's profile libmpv logged "render not being called or stuck"
-41 times in each tile of run a (both tiles in the same two bursts, about 5 s and 28 s after the
-start) and 13 times in run c, each burst with 6 cplayer warnings (their text is not in the
-digest); with blik's defaults (run b) none. H-118's dark tile had 2 of them. T-224.
+One lead from the same runs: with the media library organizer's profile libmpv logged "render not
+being called or stuck" 41 times in each tile of run a (both tiles in the same two bursts, about 5
+s and 28 s after the start) and 13 times in run c, each burst with 6 cplayer warnings (their text
+is not in the digest); with blik's defaults (run b) none. H-118's dark tile had 2 of them. T-224.
 
 The owner's note: "I muted and after clicking seekbar it unmuted". The session first answered
 that this was tile_sound "focused" working as built (in run a a click on the other tile's seekbar

@@ -15,13 +15,14 @@
 
 ## What + why
 The owner ran H-75 on 0.6.43 (h75.log, 2026-10-16). Videos played smoothly with sound in sync,
-mpv's keys and mouse acted like mpv, a media library organizer's uosc bar and thumbfast previews showed with its
-flags, and a media library organizer's `osd-overlay` panel drew over videos. Three things did not work as wanted:
+mpv's keys and mouse acted like mpv, the media library organizer's uosc bar and thumbfast
+previews showed with its flags, and the organizer's `osd-overlay` panel drew over videos.
+Three things did not work as wanted:
 - "> in videos works not in images, it's confusing": `<` `>` were blik's file keys only on a
   video (D-180); on a picture they did nothing.
 - "I didn't see any hint": the status line - the first video's hint, "1 marked", every alert
   - is drawn at the end of blik's picture drawing, and a video returns before it. The same
-  slip as a media library organizer's panels before 67fdcfc.
+  slip as the media library organizer's panels before 67fdcfc.
 - "in grid the previews for the video are X". Reading the grid's code showed worse: each video
   cell read the whole video file into memory before failing.
 

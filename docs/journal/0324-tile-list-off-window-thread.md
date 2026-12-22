@@ -12,32 +12,34 @@
 > the commit's.
 
 ## What + why
-a media library organizer starts each tile with one `loadlist` of about 50000 files. blik read the list and handed every
-file to the tile's mpv with a `loadfile ... append`, one call at a time, each waiting for mpv's core
-to take it, all on the window thread: the thread that draws every tile. For 50000 files that is about
-0.55 s in which the whole tiles window drew nothing; the tile logs showed it as one `render gap` of
-539-586 ms at every start, with vo_libmpv's "not being called or stuck" lines meanwhile (journal 0322).
+The media library organizer starts each tile with one `loadlist` of about 50000 files. blik read the
+list and handed every file to the tile's mpv with a `loadfile ... append`, one call at a time, each
+waiting for mpv's core to take it, all on the window thread: the thread that draws every tile. For
+50000 files that is about 0.55 s in which the whole tiles window drew nothing; the tile logs showed it
+as one `render gap` of 539-586 ms at every start, with vo_libmpv's "not being called or stuck" lines
+meanwhile (journal 0322).
 
 Now the first file is still loaded on the window thread, at once (mpv refusing it is still the
-answer to a media library organizer's `loadlist`), and the rest go in one message to the tile's calls thread
-(`blik-mpv-calls`, D-243), which appends them in order. The window thread goes on drawing; the first
-file plays while the rest are added.
+answer to the media library organizer's `loadlist`), and the rest go in one message to the tile's
+calls thread (`blik-mpv-calls`, D-243), which appends them in order. The window thread goes on
+drawing; the first file plays while the rest are added.
 
-**Order.** Everything else a media library organizer sends on the tile's socket after the `loadlist` (its jump to the
-clicked item, `set_property playlist-pos`; a `get_property playlist-count`) already runs on that same
-calls thread (D-310), one request after the other, so it runs after the last file is in the list,
-as before: a media library organizer's jump waits for the list in both versions. Appending in mpv's core costs about
-11 microseconds a file either way; mpv's own `loadlist` from a list in memory was measured as an
-alternative and took 824 ms for the same 50000 lines, slower, so it was not taken.
+**Order.** Everything else the media library organizer sends on the tile's socket after the
+`loadlist` (its jump to the clicked item, `set_property playlist-pos`; a `get_property
+playlist-count`) already runs on that same calls thread (D-310), one request after the other, so it
+runs after the last file is in the list, as before: the organizer's jump waits for the list in both
+versions. Appending in mpv's core costs about 11 microseconds a file either way; mpv's own `loadlist`
+from a list in memory was measured as an alternative and took 824 ms for the same 50000 lines,
+slower, so it was not taken.
 
-**A list replaced while it loads.** mpv's `loadfile ... replace` clears its playlist. If a media library organizer sends
-a second list while the first one's files are still being appended, the first list's leftovers must
-not end up in the second. Each list gets a number (`list_epoch`) before its first file is loaded;
-the calls thread appends a file only while its list's number is still the current one, and holds a
-lock over each single append, so the new list's replace waits at most for the one append in flight
-(microseconds), and nothing of the old list comes after it. Files added later by `loadfile ...
-append` belong to the list current then, and a later replace drops them too, as mpv's own replace
-would.
+**A list replaced while it loads.** mpv's `loadfile ... replace` clears its playlist. If the media
+library organizer sends a second list while the first one's files are still being appended, the
+first list's leftovers must not end up in the second. Each list gets a number (`list_epoch`) before
+its first file is loaded; the calls thread appends a file only while its list's number is still the
+current one, and holds a lock over each single append, so the new list's replace waits at most for
+the one append in flight (microseconds), and nothing of the old list comes after it. Files added
+later by `loadfile ... append` belong to the list current then, and a later replace drops them too,
+as mpv's own replace would.
 
 **The window thread's other calls on a tile's list, audited.**
 - A tile socket's own lines (`set_property`, `get_property`, `playlist-next`, any mpv command): on
@@ -53,11 +55,11 @@ would.
 - The clip compare's screens and the video collage load one file per tile: no appends.
 
 ## The measurements
-`PARTS=codecswitch` (a media library organizer's launch, a 50000-line list, uosc and thumbfast, 3 plays of 30
-switches), on the dev build: no render gap at the start in any play (before: one of 539-586 ms a
-play). Each play now times its `loadlist` to the first file's picture lit on the screen (90 % of
-its area, from the window's own layout line, since a socket request would wait behind the list),
-and three more plays do the same with a 3-line list:
+`PARTS=codecswitch` (the media library organizer's launch, a 50000-line list, uosc and
+thumbfast, 3 plays of 30 switches), on the dev build: no render gap at the start in any play
+(before: one of 539-586 ms a play). Each play now times its `loadlist` to the first file's
+picture lit on the screen (90 % of its area, from the window's own layout line, since a socket
+request would wait behind the list), and three more plays do the same with a 3-line list:
 - run 1 (the box loaded, load 18): 50000 lines 0.136 / 0.183 / 0.136 s, 3 lines 0.165 / 0.170 s
   and one play with no time (the reason was not printed then; the part now prints the lit share and
   the cells for such a play);
@@ -83,14 +85,14 @@ length no longer shows in the first picture, which is what the done-when asks (a
 - `scripts/video-test.py` - `codecswitch_part`: `run(k, first_only)`, the two T-270 checks.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer's next request after a `loadlist` is happy to wait for the list's files on the
-  calls thread (it waited for the `loadlist`'s reply before). **Would break if:** a media library organizer sends a
-  request that must answer at once during the load (a `get_property` for its info panel): it now
-  waits up to 0.5 s where before it waited for the `loadlist` reply anyway. Not a new wait, a moved
-  one.
-- **Assumed:** a binding pressed during a list's load is rare. **Would break if:** a media library organizer binds its
-  next / previous as blik words and the owner presses it in a list's first half second: a jump past
-  the appended part is refused with an alert.
+- **Assumed:** the media library organizer's next request after a `loadlist` is happy to wait for
+  the list's files on the calls thread (it waited for the `loadlist`'s reply before). **Would break
+  if:** the organizer sends a request that must answer at once during the load (a `get_property`
+  for its info panel): it now waits up to 0.5 s where before it waited for the `loadlist` reply
+  anyway. Not a new wait, a moved one.
+- **Assumed:** a binding pressed during a list's load is rare. **Would break if:** the media
+  library organizer binds its next / previous as blik words and the owner presses it in a list's
+  first half second: a jump past the appended part is refused with an alert.
 - **Assumed:** `files.to_vec()` of 50000 paths on the window thread is cheap (a few ms). **Would
   break if:** lists grow to millions; then the list moves into the message instead of a copy.
 

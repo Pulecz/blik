@@ -25,11 +25,11 @@ returns, blik sets the remembered value, not "no". View tiles do the same. `tile
 still leaves every tile's mute alone.
 
 The owner also saw it with one video alone (run c of H-119). That did not reproduce: on a single
-video, with blik's defaults and with uosc + thumbfast (as a media library organizer's profile adds them), m then a click
-on the seekbar seeks and the video stays muted, on 0.6.79 too. Run c's own log agrees: mpv's
-`mute` changed once in the whole run, by the m. The digest now prints each mute, volume, pause and
-fullscreen change with its time (c04ffb2), so the owner's next play shows when and in which file
-the sound came back, if it does.
+video, with blik's defaults and with uosc + thumbfast (as the media library organizer's profile
+adds them), m then a click on the seekbar seeks and the video stays muted, on 0.6.79 too. Run c's
+own log agrees: mpv's `mute` changed once in the whole run, by the m. The digest now prints each
+mute, volume, pause and fullscreen change with its time (c04ffb2), so the owner's next play shows
+when and in which file the sound came back, if it does.
 
 ## Concepts explained
 - **Mirror, not ask.** The window thread may never wait on a libmpv core (D-243), so blik does not
@@ -73,21 +73,21 @@ on the muted tile: mute no); on the fix 8/8. tiles, tilesock and viewtile 66/66 
 
 ## The release (0.6.80)
 The package's check() passed 560 tests. installed-test on the package's binary: chrome 33/33,
-dialog 31/31, video 307/307 in 469 s (arustiles 61, tools 60, keys 57, collagevideo 53, mute 31;
+dialog 31/31, video 307/307 in 469 s (ctltiles 61, tools 60, keys 57, collagevideo 53, mute 31;
 main.rs's change brought tools and containers back in), past D-231's 5 minutes; the trim waits on
 T-221 as the owner asked (2026-11-10). h120's scripted and minimal routes replayed on the package
-with a stand-in `[a media library organizer]` profile (uosc + thumbfast): CHECK ok both; the tiles' mute read over the
-window socket True / False / True / False along the steps, the single video's True after the
+with a stand-in `[player]` profile (uosc + thumbfast): CHECK ok both; the tiles' mute read over
+the window socket True / False / True / False along the steps, the single video's True after the
 seekbar clicks; a `/` in the notes asked again; no path in either log. The first replay found the
 runs' sockets too long for a deep HOME (SUN_LEN); they sit in `$XDG_RUNTIME_DIR` now.
 
 ## The owner's check (H-120)
-The owner ran h120.sh on the installed 0.6.80 (its sha256 is the package's binary) with a media library organizer's
-mpv folder and profile, on two CC0 clips: "2 own mute held: yes", "3 mute held: yes", notes "no".
-The digest of the tile logs agrees: in the tiles run tile 1's m (`cycle`) at 1.7 s, blik's
-`set mute yes` when the focus left it and again when the focus came back (its own mute given
-back), the second m at 25.9 s, `set mute no` when the focus returned at the end; tile 2 got
-`no` / `yes` as the focus came and went. The single video changed `mute` once, by the m.
-Stuck-render bursts showed between the owner's actions in all three logs (12 to 56 per tile,
+The owner ran h120.sh on the installed 0.6.80 (its sha256 is the package's binary) with the media
+library organizer's mpv folder and profile, on two CC0 clips: "2 own mute held: yes", "3 mute
+held: yes", notes "no". The digest of the tile logs agrees: in the tiles run tile 1's m (`cycle`)
+at 1.7 s, blik's `set mute yes` when the focus left it and again when the focus came back (its
+own mute given back), the second m at 25.9 s, `set mute no` when the focus returned at the end;
+tile 2 got `no` / `yes` as the focus came and went. The single video changed `mute` once, by the
+m. Stuck-render bursts showed between the owner's actions in all three logs (12 to 56 per tile,
 each with mpv's A/V warning), as T-224 reads them a window out of sight (a paused tile logs
 none); nothing was reported. v0.6.80 tagged on 84f01b6.

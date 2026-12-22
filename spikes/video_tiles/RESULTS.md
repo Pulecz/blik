@@ -4,8 +4,9 @@
 clips with sound (H.264, HEVC 10-bit, AV1; 59.94 fps), each its own core and render context,
 drawn as a 3 x 2 grid on 3440x1440, dropped and delayed no frame in 3 runs of 30 s, at 0.74x
 the CPU (13.8 % against 18.6 % of a core, medians) and 0.86x the VRAM (921 against 1077 MB)
-of the same clips in six blik windows placed as a media library organizer places them; every core decoded on vaapi
-and played its sound through PipeWire. The tiles (T-161) may be built.
+of the same clips in six blik windows placed as the media library organizer places them;
+every core decoded on vaapi and played its sound through PipeWire. The tiles (T-161) may be
+built.
 
 ## Where and how
 - 2026-11-06 04:07, desktop (32 threads, RX 9070), mpv 0.41 / libmpv, bench_kit's private
@@ -16,10 +17,11 @@ and played its sound through PipeWire. The tiles (T-161) may be built.
   each run.
 - The spike: `cargo build --release --offline` (zero warnings; its Cargo.lock seeded from
   blik's, as the offline index lacks a Windows-only crate eframe's resolve names).
-- The baseline: /usr/bin/blik 0.6.57 (the installed package), six processes started as a media library organizer
-  starts them (`--input-ipc-server`, `--mpv-config` with `loop-file=inf`, `hwdec=auto-safe`,
-  `mute=no`; `--single`, minimal chrome), each window floated without a border into its cell
-  by pid through swaymsg (a media library organizer's swayTiler, a media library organizer internal/mpv/tile.go).
+- The baseline: /usr/bin/blik 0.6.57 (the installed package), six processes started as the
+  media library organizer starts them (`--input-ipc-server`, `--mpv-config` with
+  `loop-file=inf`, `hwdec=auto-safe`, `mute=no`; `--single`, minimal chrome), each window
+  floated without a border into its cell by pid through swaymsg (the organizer's swayTiler,
+  the organizer's internal/mpv/tile.go).
 - Measured over each core's mpv socket after all six played (position past 0.5 s) plus 2 s:
   `frame-drop-count`, `decoder-frame-drop-count`, `vo-delayed-frame-count` before and after
   30 s; `hwdec-current`, `current-ao`, `mute`; CPU of the processes from /proc; VRAM and GTT

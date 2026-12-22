@@ -1,4 +1,4 @@
-# 0150 - T-080: the mpv key profile, `--keys=mpv`, for lists a media library organizer opens
+# 0150 - T-080: the mpv key profile, `--keys=mpv`, for lists the media library organizer opens
 
 - **Date:** 2026-10-13
 - **Commits:** this commit
@@ -7,19 +7,20 @@
 - **Tag:** v0.6.37 (after H-68)
 - **Done when:** (TASKS T-080) the flag and the profile in blik-core's keymap with unit
   tests, the `?` help shows the profile, a headless IPC test presses the profile's keys and
-  reads playlist-pos / pause / fullscreen back, a release, and a media library organizer's reply handoff with the
-  version.
+  reads playlist-pos / pause / fullscreen back, a release, and the media library organizer's
+  reply handoff with the version.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer opens a list of pictures in blik and a list of videos in mpv. In a media library organizer you asked for one
-set of hands for both: "blik needs specific keyset for a media library organizer, similar to mpv profiles".
-H-67's answer, "where it shows", is the rule:
+The media library organizer opens a list of pictures in blik and a list of videos in mpv. In
+the organizer you asked for one set of hands for both: "blik needs specific keyset for [the
+media library organizer], similar to mpv profiles". H-67's answer, "where it shows", is the
+rule:
 - a key whose mpv action shows on a picture does that action in blik;
-- a key mpv spends on video, audio or subtitles keeps blik's own action. a media library organizer starts blik
-  with `--keys=mpv`. It must check `blik --version` first, because an older blik refuses the
-  flag.
+- a key mpv spends on video, audio or subtitles keeps blik's own action. The media library
+  organizer starts blik with `--keys=mpv`. It must check `blik --version` first, because an
+  older blik refuses the flag.
 
 What the profile changes, and only that:
 - **Moving through the list:** `>` and Enter next, `<` previous, Shift+Home / Shift+End
@@ -30,7 +31,7 @@ What the profile changes, and only that:
 - **Zoom and pan:** Alt+arrows pan in mpv's direction, Alt++ / Alt+- zoom, Alt+Backspace
   fits.
 - **Other keys:** F8 opens the grid. Delete does nothing. Compare's pane link moves to
-  Ctrl+D, because a media library organizer's Shift+D wins there.
+  Ctrl+D, because the media library organizer's Shift+D wins there.
 - **Everything else** (r rotate, d compare, w collage, the arrows, ...) stays blik's.
 
 ## Concepts explained

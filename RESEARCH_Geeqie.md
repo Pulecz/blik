@@ -228,14 +228,14 @@ Validates "central state, originals untouched".
   post-1.0 idea, not a request), REJECT the command palette (blik's key set is small and the
   README lists it).
 
-## 7. Remote control (the a media library organizer/IPC comparison point)
+## 7. Remote control (the comparison point for the media library organizer's IPC)
 - Geeqie's remote control is CLI-flag based on a running instance: `--file <FILE|URL>` (open
   and raise), `--next` / `-n`, `--slideshow` / `-s`, `--tell` (print current file [and
   collection]), `--action <ACTION>`, `--action-list` [src/main.cc:132-133, 154, 179,
   189-190] - commands in, one-shot text out; no event stream.
 - blik: MISSING (IPC/hooks = O-3, POST-1.0). PROPOSED: POST-1.0; when it lands,
-  `--action <name>` over blik's Command vocabulary is the cheap half; the event stream a media library organizer
-  needs (a private note) is the other half.
+  `--action <name>` over blik's Command vocabulary is the cheap half; the event stream the
+  media library organizer needs (a private note) is the other half.
 
 ## Measured on this rig (2026-08-29)
 Calibrate-only row from bench/results/2026-08-29-desktop.md (harness bench/bench.py 4315d80;

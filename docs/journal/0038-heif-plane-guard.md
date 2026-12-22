@@ -30,7 +30,7 @@ PKGBUILD now test with `--features blik/heif`, the feature set the package ships
 POSTMORTEM 2026-10-06 has the four-release story.
 
 The owner's quote "Unsupported image format (Error 3)" is not a blik string; it may come
-from another viewer or a media library organizer. Open question below.
+from another viewer or the media library organizer. Open question below.
 
 ## Concepts explained (Rust)
 - Cargo features: optional parts of a crate, compiled only when asked for (`--features
@@ -70,4 +70,5 @@ from another viewer or a media library organizer. Open question below.
 
 ## Open questions
 - Where does "Unsupported image format (Error 3)" come from? Not blik (no such string in
-  the source); the owner may have seen it in another viewer or in a media library organizer.
+  the source); the owner may have seen it in another viewer or in the media library
+  organizer.

@@ -34,7 +34,8 @@ The owner asked for "multiple batches and multiple versions that don't wait on a
 more tasks closed the better". Read on 2026-11-24:
 - **Rows that wait on nothing.** Of the 43 open rows, 20 can be built now: S35 and T-347, the
   Viewer and files rows, the palette and its five follow-ups, T-351, and the two video S rows.
-  Two new rows are added: T-354 (a media library organizer's offered cold-start measurement) and T-355 (rule 32).
+  Two new rows are added: T-354 (the media library organizer's offered cold-start measurement)
+  and T-355 (rule 32).
 - **T-334, drag a picture out.** winit 0.30.13 has no Wayland data device at all, so per its
   own done-when it waits on winit with T-011.
 - **T-314.** egui-phosphor 0.14.0 is still the newest and still needs egui ^0.36.

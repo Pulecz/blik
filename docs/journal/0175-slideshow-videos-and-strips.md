@@ -6,11 +6,12 @@
 - **Tag:** v0.6.46
 - **Decisions:** D-191 (new: the slideshow walks a strip), D-192 (new: libmpv holds blik's
   neighbours)
-- **Done when:** a media library organizer's three items each have a regression check that fails on 0.6.45 and
-  passes on the build (a media library organizer's handoff 2026-10-17); T-129 and T-100 per their rows.
+- **Done when:** the media library organizer's three items each have a regression check that
+  fails on 0.6.45 and passes on the build (the organizer's handoff 2026-10-17); T-129 and
+  T-100 per their rows.
 
-> Plain English. a media library organizer opens blik with a slideshow interval and a mixed list of pictures and
-> videos. The owner found three slideshow problems in a media library organizer's H-56 with 0.6.45. This entry
+> Plain English. The media library organizer opens blik with a slideshow interval and a mixed list of pictures and
+> videos. The owner found three slideshow problems in the media library organizer's H-56 with 0.6.45. This entry
 > fixes them and adds two small tasks.
 
 ## What + why
@@ -25,7 +26,8 @@
   - Before 0.6.45 the progress bar's 33 ms repaints covered the gap. 0.6.45 hid the bar on
     videos (be9c69e), so this regression is ours (likely; 0.6.44 was not re-run).
   - The new check measured the load 3.95 s after the picture on 0.6.45, with the interval at
-    2 s. a media library organizer uses 5 s, so the window sat for 5 s or until the owner moved the mouse.
+    2 s. The media library organizer uses 5 s, so the window sat for 5 s or until the owner
+    moved the mouse.
   - Fix: while "starting the video" shows, blik asks for the next frame at once.
 - **Item 2, cause:** not reproduced here. These cases all play on 0.6.45:
   - a single video;
@@ -41,7 +43,8 @@
 
 ### 3: a slideshow walks a strip (D-191)
 - **The owner's ask:** a tall strip opened at its top and stayed there until the next
-  picture. The owner tried a step in a media library organizer's lightbox: "90% is too much lower it to 75%".
+  picture. The owner tried a step in the media library organizer's lightbox: "90% is too
+  much lower it to 75%".
 - **Each interval** now scrolls the strip three quarters of the window down, from where it
   stands, so a manual scroll in between is kept.
   - PgDn keeps its own 90 % step (D-177).
@@ -49,10 +52,10 @@
     whole interval like every screen above it.
 - **A picture still decoding holds the slideshow.** blik learns a strip's height only from
   the decode. When the strip opens, its top screen gets a whole interval.
-- **No flash of the old strip.** In a media library organizer the flash came from resetting the view before the
-  next picture was decoded. blik draws a texture only for the current picture's decoded
-  entry, uploaded in the same frame as the move. The old strip is never drawn under the
-  reset view, so nothing was added for it; the check below holds it.
+- **No flash of the old strip.** In the media library organizer the flash came from
+  resetting the view before the next picture was decoded. blik draws a texture only for the
+  current picture's decoded entry, uploaded in the same frame as the move. The old strip is
+  never drawn under the reset view, so nothing was added for it; the check below holds it.
 - **The hover pause and the collage stay as they were.** `slideshow_hover_pause` holds the
   walk the way it holds the timer. The collage has no strip view, so it moves on as before.
 
@@ -131,14 +134,16 @@
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a pause on the video means "pause the slideshow" while a slideshow runs.
   **Would break if:** the owner wants to pause one video and have the slideshow go on after
-  it; then the sync goes. **DESIGN bet:** none (a media library organizer's item 2, the owner's words).
-- **Assumed:** the owner's paused video came from the window's state, not from a media library organizer.
-  **Would break if:** the owner sees a paused video again on 0.6.46; then the cause lives in
-  a media library organizer's IPC or the mpv profile, and the next check runs with `--mpv-profile=a media library organizer`.
+  it; then the sync goes. **DESIGN bet:** none (the media library organizer's item 2, the
+  owner's words).
+- **Assumed:** the owner's paused video came from the window's state, not from the media
+  library organizer. **Would break if:** the owner sees a paused video again on 0.6.46; then
+  the cause lives in the organizer's IPC or the mpv profile, and the next check runs with
+  `--mpv-profile=player`.
 
 - **Assumed:** 75 % per interval suits strips of every height. **Would break if:** the
-  owner wants the share as a setting (a media library organizer T-382 may); then a `[slideshow]` key with 0.75 as
-  its default. **DESIGN bet:** D-191.
+  owner wants the share as a setting (the media library organizer's T-382 may); then a
+  `[slideshow]` key with 0.75 as its default. **DESIGN bet:** D-191.
 
 - **Assumed:** uosc's playlist menu with three entries is acceptable inside blik. **Would
   break if:** the owner wants blik's whole list there; then libmpv gets the whole list, and
@@ -151,7 +156,8 @@
   1.93x and +2.2 points over the 2-point margin. A rerun with the same binary read 3.6 %
   against 2.3 % and passed. The load part plays one file, so D-192's neighbours are not in
   it; the second full run passed 32/32, 29/29, 76/76 and is the record.
-- The owner's H-79 (h79.sh) is the GUI part; the tag waits on it, then a media library organizer's report-back.
+- The owner's H-79 (h79.sh) is the GUI part; the tag waits on it, then the media library
+  organizer's report-back.
 
 ## GUI KB feedback
 Written to the KB directly (gui_lessons_learned dd0efd2): "What a frame shows while it waits
@@ -172,4 +178,5 @@ On the installed 0.6.46 (h79.log): version ok; in a 3 s slideshow the video star
 and played ("video starts: y"); the strip walked a three-quarter screen every 3 s and held
 its bottom ("strip walk: y"), then the next photo came with no flash ("no flash: y"); uosc's
 next and previous inside blik with the owner's own mpv folder ("uosc buttons: y"); `i` showed
-"shake risk: 1/8 s at 50 mm" ("shake line: y"). 0.6.46 is tagged; a media library organizer has the report-back.
+"shake risk: 1/8 s at 50 mm" ("shake line: y"). 0.6.46 is tagged; the media library organizer
+has the report-back.

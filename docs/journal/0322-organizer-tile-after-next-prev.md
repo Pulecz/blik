@@ -1,4 +1,4 @@
-# 0322 - a media library organizer's tile after next / previous: a sample per file, and a repro (T-269)
+# 0322 - the media library organizer's tile after next / previous: a sample per file, and a repro (T-269)
 
 - **Date:** 2026-11-13
 - **Commits:** 2df4732 the lit samples after each file's first frame and the digest's line; (this)
@@ -14,38 +14,40 @@
 > the commit's.
 
 ## What + why
-After h136 (0.6.94) the owner saw a media library organizer's tile bug again: "Rectangles on black" after next or
-previous, in some plays, a different video each time, fine on a second try. a media library organizer starts each
-blik tile with `--log-file`, and since T-221 blik writes into that log the share of three rows of
-the tile's picture that is lit, 1 s and 5 s after each change of the tile's size. The digest
-(`scripts/tile-log-digest.py`, numbers only) of the six logs since the install shows one play
-where a step back onto an H.264 1920x1080 file, right after an AV1 file at the same size, was
-followed by 14 "not being called or stuck" lines from mpv and an audio / video desync within 4 s,
-and the next sample read 0.00 / 0.06 / 0.77 (top, middle, bottom row): a picture mostly black with
-a lit part, which fits what the owner saw. But a next or previous between files of one size
-changes no size, so no sample was planned for that file: the one that caught it was a 5 s sample
-of an earlier size change. The logs cannot tell which file broke, how long, or whether it was a
-dark scene.
+After h136 (0.6.94) the owner saw the media library organizer's tile bug again: "Rectangles on
+black" after next or previous, in some plays, a different video each time, fine on a second try.
+The organizer starts each blik tile with `--log-file`, and since T-221 blik writes into that log
+the share of three rows of the tile's picture that is lit, 1 s and 5 s after each change of the
+tile's size. The digest (`scripts/tile-log-digest.py`, numbers only) of the six logs since the
+install shows one play where a step back onto an H.264 1920x1080 file, right after an AV1 file at
+the same size, was followed by 14 "not being called or stuck" lines from mpv and an audio / video
+desync within 4 s, and the next sample read 0.00 / 0.06 / 0.77 (top, middle, bottom row): a
+picture mostly black with a lit part, which fits what the owner saw. But a next or previous
+between files of one size changes no size, so no sample was planned for that file: the one that
+caught it was a 5 s sample of an earlier size change. The logs cannot tell which file broke, how
+long, or whether it was a dark scene.
 
 So the tile now also samples 1 s and 5 s after each file's first video frame. "The file's first
 frame" is the first render that libmpv marks as a new frame (not a redraw of the old one) after
-libmpv reported the file loaded, whoever asked for it: blik, a media library organizer's socket, or mpv's own `>` key.
-The digest prints each such line with the decoder mpv opened for that file and whether the file
-brought a new video output configuration (`vo new`) or kept the old one (`vo same`), read from
-mpv's own lines around it; blik reads nothing more from the core to write it.
+libmpv reported the file loaded, whoever asked for it: blik, the media library organizer's
+socket, or mpv's own `>` key. The digest prints each such line with the decoder mpv opened for
+that file and whether the file brought a new video output configuration (`vo new`) or kept the
+old one (`vo same`), read from mpv's own lines around it; blik reads nothing more from the core
+to write it.
 
 **A repro, and where it fell short.** The new part `codecswitch` (`PARTS=codecswitch just
-video-test`, by name only) starts a tile the way a media library organizer does: the tiles window, one helper with
-`--tile-into` and `--log-file`, an `[a media library organizer]` profile with vaapi decoding, one `loadlist` of 50000
-lines (a media library organizer's size; the owner's log showed about 50000 `loadfile` lines per play). The list holds
-three generated clips with sound over and over: H.264 1920x1080, AV1 1920x1080 and a portrait AV1
-810x1440, so a step back from AV1 onto H.264 at one size, the owner's broken switch, comes often.
-The part jumps to the middle of the list as a media library organizer jumps to a clicked item, then presses mpv's `>` and
-`<` 30 times at 0.4-1.5 s apart. After each switch the new clip's area on the screen must be at least
-90 % lit within 1.5 s, and every 5th switch three more shots 1 s apart. The owner's plays also load
-uosc and thumbfast (their logs show `load_script`, about 130 `overlay_add` and 1084 `mouse` lines), so
-by default the profile loads both from mpvtender's plugin folder, and the pointer sweeps uosc's
-timeline between switches; a check makes sure thumbfast really drew thumbnails.
+video-test`, by name only) starts a tile the way the media library organizer does: the tiles window,
+one helper with `--tile-into` and `--log-file`, an `[player]` profile with vaapi decoding, one
+`loadlist` of 50000 lines (the organizer's size; the owner's log showed about 50000 `loadfile` lines
+per play). The list holds three generated clips with sound over and over: H.264 1920x1080, AV1
+1920x1080 and a portrait AV1 810x1440, so a step back from AV1 onto H.264 at one size, the owner's
+broken switch, comes often. The part jumps to the middle of the list as the organizer jumps to a
+clicked item, then presses mpv's `>` and `<` 30 times at 0.4-1.5 s apart. After each switch the new
+clip's area on the screen must be at least 90 % lit within 1.5 s, and every 5th switch three more
+shots 1 s apart. The owner's plays also load uosc and thumbfast (their logs show `load_script`, about
+130 `overlay_add` and 1084 `mouse` lines), so by default the profile loads both from mpvtender's
+plugin folder, and the pointer sweeps uosc's timeline between switches; a check makes sure thumbfast
+really drew thumbnails.
 
 On the installed 0.6.94: 90 of 90 switches lit (first frame on the screen 0.066-0.096 s), without
 uosc, with uosc on a pointer that missed the timeline, and with thumbfast drawing 237-263 thumbnails a
@@ -69,11 +71,11 @@ sends the 50000 files to mpv one synchronous call each on the window thread, and
 nothing until the last; the owner's logs show the stuck lines at each start the same way. That is
 T-270, its own row: it delays the first frame, it is not the rectangles.
 
-**The owner's first plays on 0.6.95 (H-137).** Two plays in a media library organizer, no break seen. The tile logs hold
-38 file samples and one render gap: 576 ms at a start, the list load (T-270). Four 1 s file samples
-read dark (0.00 to 0.06 lit) on files the owner saw whole, so a dark sample right after a file's start
-is usually a black opening, not the bug; the 5 s sample, and the owner's word on when it broke, are
-what tell them apart. T-269 waits on the next broken play.
+**The owner's first plays on 0.6.95 (H-137).** Two plays in the media library organizer, no break
+seen. The tile logs hold 38 file samples and one render gap: 576 ms at a start, the list load (T-270).
+Four 1 s file samples read dark (0.00 to 0.06 lit) on files the owner saw whole, so a dark sample
+right after a file's start is usually a black opening, not the bug; the 5 s sample, and the owner's
+word on when it broke, are what tell them apart. T-269 waits on the next broken play.
 
 ## Concepts explained
 - **A small state machine with the time passed in.** `FileNote::step` takes the load count, whether
@@ -101,9 +103,10 @@ what tell them apart. T-269 waits on the next broken play.
 - **Known limit:** three rows of the picture, twice a file. A broken frame that lasts under a second
   between the samples leaves no number.
 - **Assumed:** the repro misses something of the owner's desktop, since it passed 270 of 270. Its
-  differences: real files (long, varied bit rates, 4K AV1), a real screen's refresh, a media library organizer's other
-  commands (`script_message_to`), other windows. **Would break if:** the bug needs one of them; then
-  the owner's next broken play, read through the two new lines, says which half to look in.
+  differences: real files (long, varied bit rates, 4K AV1), a real screen's refresh, the media
+  library organizer's other commands (`script_message_to`), other windows. **Would break if:** the
+  bug needs one of them; then the owner's next broken play, read through the two new lines, says
+  which half to look in.
 - **Assumed:** a gap of 200 ms or more while playing is worth a line. **Would break if:** a hidden
   window on the owner's desktop logs a line per hide; one line per gap, so a long hide is one line.
 

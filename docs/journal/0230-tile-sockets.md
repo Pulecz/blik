@@ -1,4 +1,4 @@
-# 0230 - A socket per video tile, and `blik --tile-into` for a media library organizer (T-169)
+# 0230 - A socket per video tile, and `blik --tile-into` for the media library organizer (T-169)
 
 - **Date:** 2026-11-06
 - **Commits:** (this commit); the ruling 9e69b5b
@@ -13,27 +13,28 @@
   `loadlist` / `loadfile` (through blik's EDL check). A tile that closes sends `shutdown`,
   removes SOCK and ends its helper; a window with no tiles waits and quits at its last tile's
   close. A plain viewer refuses. `PARTS=tilesock just video-test` checks each line headless and
-  prints the helper's memory; a media library organizer is told by handoff; released as 0.6.59.
+  prints the helper's memory; the media library organizer is told by handoff; released as 0.6.59.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer drives every player it starts the same way: it starts a program with a socket path, talks
-to that socket (what plays, where it is, whether its window has the keyboard), and when the
-program exits it books the watch time and lays the other windows out again. With 0.6.58 a list
-of videos could play as tiles in one blik window, but only the focused tile answered the
-window's socket, so a media library organizer could not drive six tiles the way it drives six windows.
+The media library organizer drives every player it starts the same way: it starts a program
+with a socket path, talks to that socket (what plays, where it is, whether its window has the
+keyboard), and when the program exits it books the watch time and lays the other windows out
+again. With 0.6.58 a list of videos could play as tiles in one blik window, but only the
+focused tile answered the window's socket, so the organizer could not drive six tiles the way
+it drives six windows.
 
 The owner picked the form (D-227): a small helper, `blik --tile-into=WINDOW_SOCK
---input-ipc-server=SOCK`, that a media library organizer starts in place of a player. It asks the tiles window for a
-new tile answering on SOCK, starts that window when there is none yet, and then just waits until
-its tile closes. To a media library organizer it looks like a player: a process, a socket, an exit at the end. So
-a media library organizer changes only its launch line.
+--input-ipc-server=SOCK`, that the media library organizer starts in place of a player. It asks
+the tiles window for a new tile answering on SOCK, starts that window when there is none yet,
+and then just waits until its tile closes. To the organizer it looks like a player: a process, a
+socket, an exit at the end. So the organizer changes only its launch line.
 
 blik serves each tile's socket itself. mpv's own socket inside a tile's core was the simpler
 idea, but mpv 0.41 cannot say whether a picture it draws into someone else's window has the
-keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer only counts watch time while
-`focused` is true.
+keyboard (its `vo_libmpv.c` has no focus request), and the media library organizer only
+counts watch time while `focused` is true.
 
 ## What a tile's socket does
 - Everything goes to that tile's mpv (seek, pause, `time-pos`, `playlist-next`, `show-text` ...),
@@ -48,8 +49,8 @@ keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer
   (some 16 ms), so a controller's first `observe_property` / `loadlist` never meets a tile without
   a core.
 - A tile closes by q, by `quit` on its socket, by its core quitting, or by its helper's end (its
-  connection gone, as when a media library organizer kills it). Its socket sends `shutdown` and its file goes; its
-  helper gets `shutdown` on the window's socket and exits 0.
+  connection gone, as when the media library organizer kills it). Its socket sends `shutdown`
+  and its file goes; its helper gets `shutdown` on the window's socket and exits 0.
 - A window a helper started has no files: it waits, drawing nothing (it does not redraw until a
   line comes), and quits at the close of its last tile.
 
@@ -90,15 +91,15 @@ keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer
 ## The owner's package test (H-95, 2026-11-06)
 - The installed package 0.6.59-1 (its /usr/bin/blik sha256 48f565b8... is the binary the
   installed-test ran on, D-228), three CC0 1080p clips, each started by its own `blik --tile-into`
-  a second apart, as a media library organizer will (h95.log): six CHECK ok (the version, three helpers waiting, two
-  after one q, none after the last); one window with three tiles playing, q closed only the
-  outlined tile and the other two filled the room, the window closed with its last tile: three
-  answers yes; notes "n". Tagged v0.6.59.
+  a second apart, as the media library organizer will (h95.log): six CHECK ok (the version, three
+  helpers waiting, two after one q, none after the last); one window with three tiles playing, q
+  closed only the outlined tile and the other two filled the room, the window closed with its last
+  tile: three answers yes; notes "n". Tagged v0.6.59.
 
 ## Concepts explained
 - **A helper process.** A tiny program whose only job is to stand in for something else: here
-  it stands in for a player, so a media library organizer's "a player is a process" stays true while the picture lives
-  in another process's window.
+  it stands in for a player, so the media library organizer's "a player is a process" stays true
+  while the picture lives in another process's window.
 - **A session of its own.** The window a helper starts must outlive that helper and its
   terminal; `setsid` puts it in a new session, so neither the helper's exit nor a Ctrl-C in the
   terminal reaches it (the Rust KB's os-services lesson; the test reads its session id).
@@ -120,11 +121,11 @@ keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer
 - `scripts/video-test.py` - `tilesock_part`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** the tiles window is drawn when a tile is added (a media library organizer starts or reuses it on the
-  screen it is looking at). **Would break if:** the window sits on another workspace: blik runs
-  only its socket logic there, a new tile's core starts in a drawn frame, so that tile's socket
-  answers once the window shows again; a media library organizer would wait on its first reply. A written limit
-  (DESIGN 25).
+- **Assumed:** the tiles window is drawn when a tile is added (the media library organizer
+  starts or reuses it on the screen it is looking at). **Would break if:** the window sits on
+  another workspace: blik runs only its socket logic there, a new tile's core starts in a drawn
+  frame, so that tile's socket answers once the window shows again; the organizer would wait on
+  its first reply. A written limit (DESIGN 25).
 - **Assumed:** 15 MB per helper is fine beside a window of six 1080p tiles. **Would break if:**
   a machine with little memory runs nine; the helper could shrink (it maps the whole blik
   binary).

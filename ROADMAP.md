@@ -24,8 +24,8 @@ first; S29 FAILed both ways, the tiles go on to spike S29b (T-220, D-266).
 D-306 (2026-11-13): before the public release the video side gets no libmpv rewrite, only
 T-257's targeted mpv reading (T-258 in it) and spike S31's step back (T-259); after the release
 the hybrid (T-260's design: blik's own libav + libplacebo path for the compare, the grid's flips
-and the sheets; libmpv keeps the view, the tiles and a media library organizer), then the whole-mpv reading (T-261).
-Every video path speaks mpv's protocol (D-307).
+and the sheets; libmpv keeps the view, the tiles and the media library organizer), then the
+whole-mpv reading (T-261). Every video path speaks mpv's protocol (D-307).
 D-308 / D-309 (2026-11-13): before the release also T-264 (the first video frame) and T-266 (the
 clip compare's frame ring, 512 MiB by default); T-265 (a Mesa report) after it; DESIGN 32 ruled at
 the release.
@@ -243,11 +243,13 @@ stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 
 ### Next (D-131, owner 2026-10-11)
 1. T-061: the probe's refresh groups, offline over the existing results.
-2. IPC for a media library organizer: the control socket (T-063) and plain http:// pictures (T-074) DONE
-   2026-10-11 (journal 0124, D-135); https (T-064) DONE 2026-10-11 (journal 0128).
+2. IPC for the media library organizer: the control socket (T-063) and plain http://
+   pictures (T-074) DONE 2026-10-11 (journal 0124, D-135); https (T-064) DONE 2026-10-11
+   (journal 0128).
 3. Collage and slideshow (T-065): several layouts a key cycles; collage pages, a rolling
    collage, transitions, order and timing control; from the folder or marks, a set over IPC,
-   or an image set; a media library organizer's slideshow progress bar (D-138). DONE 2026-10-11 (journal 0129).
+   or an image set; the media library organizer's slideshow progress bar (D-138). DONE
+   2026-10-11 (journal 0129).
 4. Spike S17 (T-070): a video's first frame as a plugin; an animated preview if cheap.
 5. Spike S19 (T-077, D-139): a WASM pixel filter and its cost; new rows come after the old
    ones (the owner, 2026-10-11).
@@ -271,8 +273,8 @@ so the v1.0 numbers replace the 0.4.1 ones, plus a many-thousand-file folder set
 blik is expected to win) and a decode-isolating metric. Tag on the owner's confirm.
 
 ### post-1.0 - polish + extend
-AMENDED 2026-10-11 (D-127, D-131): the IPC remote-control protocol and the a media library organizer integration
-moved up to "### Next"; "post-1.0" in this file now means later and unordered, since 1.0 is
+AMENDED 2026-10-11 (D-127, D-131): the IPC remote-control protocol and the media library organizer's
+integration moved up to "### Next"; "post-1.0" in this file now means later and unordered, since 1.0 is
 the end (D-127). AMENDED 2026-10-12 (D-151): later, and still before 1.0.
 AMENDED 2026-11-15 (the owner's brainstorm round 1): rows now exist for the folder watch (T-326), sort by
 capture time (T-327), time-gap groups (T-328), mark range / invert (T-329), the rating threshold (T-330),
@@ -286,7 +288,7 @@ from marks); per-image
 view state (O-5; for one session `[view] remember`, T-333, 2026-11-24); info-overlay
 `{token}` templates; the ':' + Ctrl+P command palette; Tier-1
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
-of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
+of the "second instance inheriting memory" idea); the organizer's image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by
 EXIF date; adjacent folder loads (recursive shipped in v0.5.1); inotify watch (built
 2026-11-24, T-326); persistent

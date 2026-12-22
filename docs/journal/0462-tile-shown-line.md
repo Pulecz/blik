@@ -14,12 +14,12 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-The organizer times how long a new tile takes to show its first item (its a media library organizer:B-124) and asked
-for the window's `shown` line (T-418) per tile. A window a helper starts has no stdout, so
-the line travels as an event, `blik-shown`, on the helper's own connection to the window,
-and the helper prints it. `asked` is when the window took the tile's `blik-tile-open` for
-its first item, and the core's `start-file` for each next one; `shown` is the first drawn
-frame of that item.
+The organizer times how long a new tile takes to show its first item (its own
+`organizer:B-124`) and asked for the window's `shown` line (T-418) per tile. A window a helper
+starts has no stdout, so the line travels as an event, `blik-shown`, on the helper's own
+connection to the window, and the helper prints it. `asked` is when the window took the tile's
+`blik-tile-open` for its first item, and the core's `start-file` for each next one; `shown` is
+the first drawn frame of that item.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **Two clocks, one moment each:** libmpv's event thread stamps `START_FILE` in unix ms the
@@ -50,8 +50,8 @@ frame of that item.
   list appended by a socket command the window does not see would name a file by the wrong
   place; the kind falls back to `video` past the list's end.
 - **Left as is:** the first item's `asked` includes the controller's own wait between
-  `blik-tile-open` and its `loadlist` (a media library organizer opens empty, then loads); that is the organizer's
-  real "new tile" time.
+  `blik-tile-open` and its `loadlist` (the media library organizer opens empty, then loads);
+  that is the organizer's real "new tile" time.
 
 ## How to verify
 `PARTS=rowclick,mute python -I scripts/video-test.py`: each rowclick helper's stdout holds

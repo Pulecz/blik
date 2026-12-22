@@ -21,8 +21,8 @@ stops and comes back at the next move. Left to right:
 - maximize, beside another tile: the fill and back (alt+enter);
 - close: closes the tile (q).
 
-A click focuses the tile first, then does what that tile's key does. A view tile, the kind a media library organizer starts
-for every list, runs its own view's commands, as its keys do (D-278).
+A click focuses the tile first, then does what that tile's key does. A view tile, the kind the media
+library organizer starts for every list, runs its own view's commands, as its keys do (D-278).
 
 The row stays out of the way:
 - a narrow tile drops buttons from the left: grid, info, previous / next first, maximize and close

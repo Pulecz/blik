@@ -1,4 +1,4 @@
-# 0416 - a media library organizer's buttons: seek, the big place, close every tile, a more menu, a bar that hides
+# 0416 - the media library organizer's buttons: seek, the big place, close every tile, a more menu, a bar that hides
 
 - **Date:** 2026-11-25
 - **Commits:** one per row, under "Commits by row" below
@@ -11,16 +11,17 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-T-368 asked a media library organizer which actions it would want as buttons on the tiles window. a media library organizer answered
-with 12 (round 0369), and the owner approved all 12 in a media library organizer. Nine of them a media library organizer draws itself
-through `button_add`: blik only had to say where they may go. The other three are blik's own.
-The owner ruled blik's side in two modal batches the same day:
+T-368 asked the media library organizer which actions it would want as buttons on the tiles
+window. The organizer answered with 12 (round 0369), and the owner approved all 12 in the
+organizer. Nine of them the organizer draws itself through `button_add`: blik only had to say
+where they may go. The other three are blik's own. The owner ruled blik's side in two modal
+batches the same day:
 - blik's three: seek back / forward and the big place in a tile's row, and close every tile on
   the bar, which asks first unless a setting says not to;
-- two protocol changes for a media library organizer's: a tile button for video tiles only or picture tiles only,
-  and 12 buttons per place instead of 8;
-- no rank for a controller's buttons ("blik buttons first, a media library organizer keys don't have priority"), so
-  whatever does not fit a row or the bar goes into a more menu;
+- two protocol changes for the media library organizer's: a tile button for video tiles only
+  or picture tiles only, and 12 buttons per place instead of 8;
+- no rank for a controller's buttons ("blik buttons first, [the media library organizer]'s
+  keys don't have priority"), so whatever does not fit a row or the bar goes into a more menu;
 - the tiles bar hides 3 s after the pointer leaves it, drawn over the tiles so nothing
   reshapes, and comes back when the pointer reaches the window's edge.
 
@@ -34,26 +35,26 @@ The owner ruled blik's side in two modal batches the same day:
   tile beside another gains the big place (number-square-one; arrows-out-simple was already
   the bar's grow). Back and forward hand the tile's core its own `LEFT` / `RIGHT` key, the way
   a key on the focused tile does, so they seek mpv's 5 s, or whatever the user's input.conf binds
-  there. a media library organizer asked for 10 s; the button follows the key instead, so the two can never differ.
-  The big place runs alt+b's command on the clicked tile.
-- **T-390** (D-374): the more menu. A tile row used to drop buttons from the left (a media library organizer's first)
-  when the tile was too narrow, and the dropped ones had no mouse way at all. Now the row puts a
-  more button (three dots) first, gives blik's own buttons the room next, then a media library organizer's in the
-  order a media library organizer added them, and lists everything else; a click on the more button opens the list
-  below it, a click on a line runs that button. The bar does the same at its far end, its list
-  opening above a bottom bar. Esc, a press outside the list or the more button again closes it.
-  On the way: a view tile (a whole blik view in a cell) is drawn before the row, and its video
-  forwards every press inside its area to its mpv, so by the code a press on a view tile's row
-  reached its mpv as well. Read in the code, not seen in a run (UNVERIFIED). The presses over the
-  row and over an open list are now taken out of the input while the views draw, as the reorder
-  mode does for every press (T-384).
+  there. The media library organizer asked for 10 s; the button follows the key instead, so the
+  two can never differ. The big place runs alt+b's command on the clicked tile.
+- **T-390** (D-374): the more menu. A tile row used to drop buttons from the left (the media
+  library organizer's first) when the tile was too narrow, and the dropped ones had no mouse way
+  at all. Now the row puts a more button (three dots) first, gives blik's own buttons the room
+  next, then the organizer's in the order the organizer added them, and lists everything else; a
+  click on the more button opens the list below it, a click on a line runs that button. The bar
+  does the same at its far end, its list opening above a bottom bar. Esc, a press outside the
+  list or the more button again closes it. On the way: a view tile (a whole blik view in a cell)
+  is drawn before the row, and its video forwards every press inside its area to its mpv, so by
+  the code a press on a view tile's row reached its mpv as well. Read in the code, not seen in a
+  run (UNVERIFIED). The presses over the row and over an open list are now taken out of the input
+  while the views draw, as the reorder mode does for every press (T-384).
 - **T-388** (D-375): close every tile, a bar button (x-square) and alt+q. With `[video]
   tiles_close_all_confirm = true`, the default the owner asked for, the first press only asks on
   the status plate and lights the button; alt+q or the button again closes every tile, and any
   other key or a press anywhere else keeps them. On a narrow bar, where the button sits in the
   more list, the more button and the list count as the button. The tiles close one by one as q
-  closes them, so the last close does what q on the last tile does: `--tiles` (a media library organizer's window)
-  quits, a window opened by shift+w goes back to the viewer.
+  closes them, so the last close does what q on the last tile does: `--tiles` (the media library
+  organizer's window) quits, a window opened by shift+w goes back to the viewer.
 - **A build fix on the way:** T-389 made the row code read `ButtonPlace` from blik-core's socket
   module, which only a build with `ipc` has; a `video` build without `ipc` stopped compiling,
   the exact break D-366 put `just clippy-features` in the release for. The type now lives in
@@ -81,8 +82,8 @@ The owner ruled blik's side in two modal batches the same day:
   frame. `take_presses_in` moves the presses over the row and the list out of that list while the
   view tiles draw and puts them back after, so the row's own buttons still get them.
 - **One test for "shows a video".** The row's own buttons and the controller's now ask the same
-  helper (`App::tile_shows_video`), so blik's sound button and a media library organizer's marker can never disagree
-  about what a tile shows.
+  helper (`App::tile_shows_video`), so blik's sound button and the media library organizer's
+  marker can never disagree about what a tile shows.
 
 ## Key files walked
 - `crates/blik-core/src/ipc.rs` - `ButtonPlace` (`name`, `in_tile`), `MAX_BUTTONS` - the
@@ -97,9 +98,9 @@ The owner ruled blik's side in two modal batches the same day:
 - **Assumed:** the user's `LEFT` / `RIGHT` in a tile's core still seek. **Would break if:** an
   input.conf binds them to something else; the buttons then do that, as the keys do. **DESIGN
   bet:** D-372.
-- **Assumed:** a plain tile always shows a video. **Would break if:** a media library organizer starts plain tiles
-  on pictures through mpv (its picture tiles are view tiles today); a `tile-picture` button
-  would then never show there. **DESIGN bet:** D-373.
+- **Assumed:** a plain tile always shows a video. **Would break if:** the media library
+  organizer starts plain tiles on pictures through mpv (its picture tiles are view tiles
+  today); a `tile-picture` button would then never show there. **DESIGN bet:** D-373.
 
 - **Assumed:** a list's rect from the last frame covers this frame's presses. **Would break if:**
   the list moves between two frames under a press (it moves only with its row, which does not

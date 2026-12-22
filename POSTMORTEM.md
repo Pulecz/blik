@@ -99,17 +99,18 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
   own parse (CLAUDE.md's "the replay runs each script's exact blik command line" covers the
   start, not the socket lines).
 
-## 2026-11-26 - a media library organizer's rating stars and every emoji in blik's own text drew as boxes since 0.6.103 (short)
-- What failed: in a tiles window from a media library organizer, the Tab panel's rating (U+2605 / U+2606) showed as
-  boxes (the owner, 2026-11-26, on 0.6.129); every emoji or mark blik draws with egui had been a
-  box since 0.6.103.
-- Caught by: the owner, relayed by a media library organizer's handoff (a media library organizer T-834, round 0372).
+## 2026-11-26 - the organizer's rating stars and every emoji in blik's own text drew as boxes since 0.6.103 (short)
+- What failed: in a tiles window from the media library organizer, the Tab panel's rating
+  (U+2605 / U+2606) showed as boxes (the owner, 2026-11-26, on 0.6.129); every emoji or mark
+  blik draws with egui had been a box since 0.6.103.
+- Caught by: the owner, relayed by the media library organizer's handoff (the organizer's
+  T-834, round 0372).
 - Cause: egui 0.37 moved its emoji fonts (NotoEmoji, emoji-icon-font) out of `default_fonts`
   into `monochrome_emoji_fonts`; T-292's port kept `default_fonts` only, and no check asked the
   font set for a symbol. ipc-test sent "3 stars" in words.
 - Fix: the commit "fix(text): egui's emoji fonts back" (D-379): the feature through an
   `egui` line at eframe's exact version; a unit test for the stars; `--verbose` counts the
-  glyphs an IPC text lacks, and ipc-test sends a media library organizer's real stars.
+  glyphs an IPC text lacks, and ipc-test sends the media library organizer's real stars.
 
 ## 2026-11-25 - close every tile's question faded, and a click closed every tile unasked (short)
 - What failed: in 0.6.128's tiles window the "close all 2 tiles? ..." question faded off the plate
@@ -141,23 +142,27 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
   or dist/src at 20 GB or more is cleaned before the build.
 - Lesson: a limit the session must remember is a check in the recipe, not a note.
 
-## 2026-11-20 - blik did not start after libjxl 0.13; a media library organizer fell back to mpv windows (short)
+## 2026-11-20 - blik did not start after libjxl 0.13; the media library organizer fell back to mpv windows (short)
 - What failed: libjxl 0.12.0 -> 0.13.0 (2026-11-20 08:04) removed libjxl.so.0.12, which
   blik 0.6.112-1 links; the dynamic loader stopped blik before its first line (`--version`
-  too). a media library organizer read that as "exited before its socket appeared", fell back tile -> window ->
-  mpv, and opened every list in its own mpv window (one sway window per video).
+  too). The media library organizer read that as "exited before its socket appeared", fell
+  back tile -> window -> mpv, and opened every list in its own mpv window (one sway window
+  per video).
 - Caught by: the owner: "latest mpv changed a lot and all that blik connected to it is simply
-  broken now, a media library organizer functionality with blik is practically broken, new videos open in sway
-  mode". The mpv 0.42 upgrade the same morning looked like the cause; it was not.
+  broken now, [the media library organizer]'s functionality with blik is practically broken,
+  new videos open in sway mode". The mpv 0.42 upgrade the same morning looked like the cause;
+  it was not.
 - Cause: dist/PKGBUILD depends on a bare `libjxl`, so pacman upgraded a 0.x-soname library
   under a package built against the old soname without a word; nothing checked blik's
-  linked sonames against pending upgrades; a media library organizer logged the fallback, not blik's stderr.
+  linked sonames against pending upgrades; the media library organizer logged the fallback,
+  not blik's stderr.
 - Fix: 69e0a89 rebuilds the same source against libjxl 0.13 (0.6.112-2, T-345); the libjxl
   0.12 / 0.13 headers differ by two appended enum values only, so the bindings hold.
 - Lesson: every linked library with a 0.x soname is a start-up risk at each upgrade. A
   watcher compares the linked sonames with pending upgrades before `-Syu` (T-348). Such a
   library goes behind loading at first use, so its feature pauses and blik starts (T-347,
-  D-338). A caller's fallback logs the callee's own error (a media library organizer handoff 2026-11-20).
+  D-338). A caller's fallback logs the callee's own error (the media library organizer's
+  handoff 2026-11-20).
 
 ## 2026-11-15 - a tree shot listed the owner's home folders (short)
 - What failed: T-320's first `tree-states` shot opened a picture under ~ and took
@@ -284,12 +289,12 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
 - Lesson: a repeat series stops when two runs agree; a replay holds only at the keys its check reads,
   on the event it reads.
 
-## 2026-11-13 - plain tiles from a media library organizer broken since H-112's fix covered view tiles only (short)
+## 2026-11-13 - plain tiles from the media library organizer broken since H-112's fix covered view tiles only (short)
 - What failed: a plain tile made its texture at a 16:9 guess before mpv opened the video; libmpv then
   drew it black or in broken lines for good ("only few bottom lines of video show and every few lines
   there is a black bar"), 3 plays of 4 on the owner's desktop, from 2026-11-10 (T-221) to 0.6.89.
-- Caught by: the owner ("I am still getting the 'small tiles bug' when I am launching videos from a media library organizer"),
-  then h132's per-play digests.
+- Caught by: the owner ("I am still getting the 'small tiles bug' when I am launching videos from [the
+  media library organizer]"), then h132's per-play digests.
 - Cause: fdc6741 (H-112, 2026-11-08) stopped view tiles rendering before their area was known; plain
   tiles ran the same sequence (render before the core's real shape) and were left out. The suite's
   lit checks passed whenever the race went the good way, which on the rig it always did.
@@ -298,17 +303,19 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
 - Lesson: a fix for one path of a failure class is checked against every path that runs the same
   sequence; a race is tested by the order its log records, not by whether it was lost this time.
 
-## 2026-11-13 - h131 printed CHECK ok on a count of 0, and the a media library organizer handoff went to a folder a media library organizer never reads (short)
+## 2026-11-13 - h131 printed CHECK ok on a count of 0, and a handoff went to a folder nobody reads (short)
 - What failed: h131.sh counted 0 tiles windows "during the play" and printed `CHECK ok: at most one tiles
-  window (0)`, though a media library organizer had started tile helpers in those minutes; and the 0.6.89 handoff to a media library organizer was
-  written to `~/playground/a media library organizer/` (a folder made for it), not a media library organizer's repo at
-  `~/playground/claude/a media library organizer/`, so a media library organizer's session never saw it.
-- Caught by: the session, reading h131.log after the owner's "h131 done, one video played via a media library organizer is
-  broken again"; the wrong folder while reading a media library organizer's launch code for it.
+  window (0)`, though the media library organizer had started tile helpers in those minutes; and the
+  0.6.89 handoff to the organizer was written to a folder made for it one level above the organizer's
+  repo, so the organizer's session never saw it.
+- Caught by: the session, reading h131.log after the owner's "h131 done, one video played via [the
+  media library organizer] is broken again"; the wrong folder while reading the organizer's launch
+  code for it.
 - Cause: the check's bound was `<= 1`, so 0 (no window up at that moment, or the play not started)
   passed; the handoff path was written from the repo's parent one level too high.
 - Fix: h132.sh notes a play that started no blik tile instead of passing it, and digests each play's
-  own tile logs; the handoff moved into a media library organizer's repo and the stray folder removed (this commit).
+  own tile logs; the handoff moved into the media library organizer's repo and the stray folder
+  removed (this commit).
 - Lesson: a count an owner test checks has a lower bound that proves the thing ran (a count of 0 is a
   NOTE, never ok); a sibling handoff path is `../<sibling>` from this repo's root, checked to be a git
   repo before writing.
@@ -442,16 +449,19 @@ launch per area and the overlapping checks dropped, is T-241 (planned next sessi
 - Lesson: an owner's free-text answer is private data like the files; filter it as such, and ask
   for numbers and words, never for "which one" in a form a path answers.
 
-## 2026-11-10 - T-214 closed "no defect" on a test that never ran a media library organizer's path (short)
+## 2026-11-10 - T-214 closed "no defect" on a test that never ran the media library organizer's path (short)
 - What failed: the owner still sees broken tiles (a few lit rectangles, a bottom strip, black)
-  when a media library organizer plays videos; blik had closed T-214 as no defect on 2026-11-09.
+  when the media library organizer plays videos; blik had closed T-214 as no defect on
+  2026-11-09.
 - Caught by: the owner, 2026-11-10: "I am still getting the 'small tiles bug' when I am launching
-  videos from a media library organizer, the same videos launched in blik itself play fine".
+  videos from [the media library organizer], the same videos launched in blik itself play fine".
 - Cause: H-115 asked what the bug looked like and ran blik's own `w` route; the owner answered
-  "IT ALL LOOKED FINE" without retrying a media library organizer ("I have to import the videos to a media library organizer first"), and
-  that answer closed the row. The headless replay of journal 0271 used landscape clips only.
+  "IT ALL LOOKED FINE" without retrying the media library organizer ("I have to import the
+  videos to [the media library organizer] first"), and that answer closed the row. The headless
+  replay of journal 0271 used landscape clips only.
 - Fix: none yet (not reproduced in 9 variants, journal 0273); the tiles now log their render sizes
-  and lit shares into the libmpv log a media library organizer keeps, so the next occurrence leaves numbers (T-221).
+  and lit shares into the libmpv log the media library organizer keeps, so the next occurrence
+  leaves numbers (T-221).
 - Lesson: "no defect" needs the failing path retried by whoever saw it; an answer about another
   path keeps the row open.
 
@@ -521,9 +531,10 @@ launch per area and the overlapping checks dropped, is T-241 (planned next sessi
 
 ## 2026-11-08 - The tiles shared thumbfast's thumbnail file; a blik window crashed (short)
 - What failed: blik's tiles window (0.6.58 to 0.6.71) ran every tile's thumbfast on one helper
-  socket and one thumbnail file; a blik started with the `[a media library organizer]` profile died with SIGBUS in
-  libmpv's `overlay-add` on 2026-11-07 23:14 (the cause UNVERIFIED, the shape matches).
-- Caught by: a media library organizer, from coredumpctl on the owner's box (its handoff of 2026-11-08, T-710).
+  socket and one thumbnail file; a blik started with the `[player]` profile died with SIGBUS
+  in libmpv's `overlay-add` on 2026-11-07 23:14 (the cause UNVERIFIED, the shape matches).
+- Caught by: the media library organizer, from coredumpctl on the owner's box (its handoff
+  of 2026-11-08, T-710).
 - Cause: mpv scripts assume one player per process and name files by the pid; blik runs one
   libmpv core per tile in one process, and every check ran thumbfast in one core only.
 - Fix: 2caa8da, each core its own `thumbfast-socket` / `thumbfast-thumbnail` (T-202, D-254);
@@ -564,11 +575,11 @@ launch per area and the overlapping checks dropped, is T-241 (planned next sessi
 ## 2026-11-06 - Reshaped video and picture tiles showed the GPU's leftovers (short)
 - What failed: a video tile, a picture tile or the viewer's video area that changed size
   showed blocks of other tiles' pictures and green / magenta noise until mpv's next frame; a
-  picture under a media library organizer's 5 s duration kept it for all 5 s, a paused video until it played on.
-  Shipped since T-116 (d65ce1a, 0.6.43) in the viewer, in tiles since T-161 (0.6.58),
-  pictures in tiles since T-169 (0.6.59).
-- Caught by: the owner, on a media library organizer's tests on DP-1: "both images and videos render with such
-  artefacts, unacceptable, has to be fixed"; seen in blik alone too.
+  picture under the media library organizer's 5 s duration kept it for all 5 s, a paused
+  video until it played on. Shipped since T-116 (d65ce1a, 0.6.43) in the viewer, in tiles
+  since T-161 (0.6.58), pictures in tiles since T-169 (0.6.59).
+- Caught by: the owner, on the media library organizer's tests on DP-1: "both images and
+  videos render with such artefacts, unacceptable, has to be fixed"; seen in blik alone too.
 - Cause: `Video::target` gave a resized texture new storage without content and
   `Video::frame` drew only when mpv reported a new frame, which a resize never is.
 - Fix: (this commit) new storage is cleared to black and drawn at once; `PARTS=redraw just
@@ -811,11 +822,12 @@ launch per area and the overlapping checks dropped, is T-241 (planned next sessi
   only check that its inputs exist; and a measuring run with nothing measured is a failure.
 
 ## 2026-10-17 - a slideshow onto a video showed "starting the video" until input (short)
-- What failed: in a media library organizer's slideshow (`--image-display-duration=5`), a move onto a video left
-  the blue "starting the video" on screen until a mouse move or a key. The video then sat
-  paused.
-- Caught by: the owner, in a media library organizer's H-56 with 0.6.45: "until user moves a mouse or presses a
-  key it stays there, it's not loading anything" (a media library organizer's handoff 2026-10-17).
+- What failed: in the media library organizer's slideshow (`--image-display-duration=5`), a
+  move onto a video left the blue "starting the video" on screen until a mouse move or a
+  key. The video then sat paused.
+- Caught by: the owner, in the media library organizer's H-56 with 0.6.45: "until user moves
+  a mouse or presses a key it stays there, it's not loading anything" (the organizer's
+  handoff 2026-10-17).
 - Cause: the slideshow's tick moves the cursor after the frame's video load has run, and it
   asked for the next frame only after a whole interval. 0.6.45's own fix (be9c69e) hid the
   progress bar on videos, which removed the 33 ms repaints that used to cover this (likely).
@@ -827,10 +839,11 @@ launch per area and the overlapping checks dropped, is T-241 (planned next sessi
   over IPC, and each request woke the window that the bug left asleep.
 
 ## 2026-10-17 - a slideshow in blik cut every video after its picture seconds (short)
-- What failed: a media library organizer starts blik with `--image-display-duration=5`; every video in a list moved
-  on after about 5 s instead of playing to its end.
-- Caught by: the owner, in a media library organizer's H-56: "blik skips video before end on the default playlist
-  timeout, the 4-5s or so. It has to play the full video" (a media library organizer's handoff 2026-10-17).
+- What failed: the media library organizer starts blik with `--image-display-duration=5`;
+  every video in a list moved on after about 5 s instead of playing to its end.
+- Caught by: the owner, in the media library organizer's H-56: "blik skips video before end
+  on the default playlist timeout, the 4-5s or so. It has to play the full video" (the
+  organizer's handoff 2026-10-17).
 - Cause: blik's slideshow timer took mpv's option but ran on every file; mpv applies it to
   pictures only. Videos came in 0.6.43 and no check combined them with a slideshow.
 - Fix: this commit - the timer and its bar hold while a video shows (`video_shown()`); the end

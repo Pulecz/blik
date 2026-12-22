@@ -1,10 +1,10 @@
 # blik-dhash-v1 - the picture fingerprint contract
 
 Status: FIXED (D-093, 2026-10-07). This is the exact definition behind `blik dupes`' near
-duplicates and the `dhash` field of `blik dupes --json`. a media library organizer computes the same hash in Go from
-bytes it holds (arus_request.md, 2026-10-07). A change to ANY step below is a new name
-(`blik-dhash-v2`) next to this one; v1 is never edited in place. Code:
-`crates/blik-core/src/dupes.rs` `dhash`, constant `DHASH_NAME`.
+duplicates and the `dhash` field of `blik dupes --json`. The media library organizer computes
+the same hash in Go from bytes it holds (media_library_organizer_request.md, 2026-10-07). A
+change to ANY step below is a new name (`blik-dhash-v2`) next to this one; v1 is never edited
+in place. Code: `crates/blik-core/src/dupes.rs` `dhash`, constant `DHASH_NAME`.
 
 ## Input
 The first frame of the picture, decoded to 8-bit RGBA with STRAIGHT (non-premultiplied) alpha,

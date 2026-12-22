@@ -64,7 +64,7 @@ After: 340/340 PASS twice, 365 s and 362 s by the clock.
 ```
 part             0.6.85  run 1  run 2
 tools                60     34     32
-arustiles            59     37     38
+ctltiles            59     37     38
 keys                 57     35     35
 collagevideo         52     41     42
 info                 36     22     22
@@ -102,7 +102,7 @@ off                   0      0      0
 parts total         536    364    362
 ```
 What is left is mostly the durations the checks measure (collagevideo's 10 s of six cells and its
-loops, arustiles' and tilechurn's shots over seconds, tilehttp's timed picture changes, playback
+loops, ctltiles' and tilechurn's shots over seconds, tilehttp's timed picture changes, playback
 windows of 1-5 s) and each part's blik starts. 362 s is still past D-290's 150 s: running the parts
 on several rigs at once is T-236, the budget's enforcement T-238.
 

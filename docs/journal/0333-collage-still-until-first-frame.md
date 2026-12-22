@@ -38,7 +38,7 @@ The check: after each key, from the moment every cell is lit until every new cor
 line has come, every shot of the cells must be lit (`a cell whose core starts shows its still
 until the core's first frame, never dark`). The 1 s check stays.
 
-On the fixed release build, collagevideo beside tools, arustiles and keys on four rigs: 129 of
+On the fixed release build, collagevideo beside tools, ctltiles and keys on four rigs: 129 of
 129, three runs; the first frames came before the first shot there, so the stress is the full
 suite's runs on the package (T-241).
 
@@ -61,5 +61,5 @@ suite's runs on the package (T-241).
   still reaches the log.
 
 ## How to verify
-- `BLIK=target/release/blik PARTS=collagevideo,tools,arustiles,keys python -I scripts/video-test.py`:
+- `BLIK=target/release/blik PARTS=collagevideo,tools,ctltiles,keys python -I scripts/video-test.py`:
   both lit checks PASS; the second's detail names each key's new cores and its lowest share.

@@ -11,14 +11,14 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-The owner, 2026-12-18: "all of the lessons for the gui should be reflected in @../a Rust GUI study/ and
+The owner, 2026-12-18: "all of the lessons for the gui should be reflected in [the Rust GUI study] and
 referenced in @../rust_lesson_learned/ too, there are other projects with egui that will heavilly learn from
 these lessons".
 
 The GUI KB (`../gui_lessons_learned`, at `5cadeff`) holds 88 lessons, 45 of them about egui or eframe and 49
 from blik. The framework survey's egui card meets the KB in one bullet; the Rust KB names the GUI KB in one
 line of its README. Each repo takes work its own way:
-- **The framework survey** (`../a Rust GUI study`, a project) takes a `<source>_handoff.md` in its root
+- **The framework survey** (a project of its own) takes a `<source>_handoff.md` in its root
   (rule 24): `image_viewer_organizator_handoff.md` asks for a section of egui lessons in its egui card, the
   same for iced, gpui and gtk-rs, the KB's index in its cross-cutting findings and DECISION.md, and a list
   kept current by a check, not copied once.
@@ -51,5 +51,5 @@ projects learn from them.
   egui without naming it (a winit or glow one); the handoff lists winit and wgpu apart for that reason.
 
 ## How to verify
-`ls ../a Rust GUI study/image_viewer_organizator_handoff.md` exists; in the Rust KB, `make intake` lists
+The study's root holds `image_viewer_organizator_handoff.md`; in the Rust KB, `make intake` lists
 this entry once the gap is closed.

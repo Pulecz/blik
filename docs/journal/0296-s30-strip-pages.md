@@ -4,16 +4,16 @@
 - **Commits:** (this) spikes/strip_pages (RUN.md, RESULTS.md, run.sh, src/main.rs, the log)
 - **Tier:** 3 (spike S30)
 - **Decisions:** none new (D-283 put the spike in 0.6.84; D-177 ordered it after the strip view)
-- **Done when:** RESULTS.md with the right-cut rate and the cost per strip; a media library organizer takes the same
-  boundaries (T-113).
+- **Done when:** RESULTS.md with the right-cut rate and the cost per strip; the media library
+  organizer takes the same boundaries (T-113).
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer asked (2026-10-16) for "some mechanism to detect where each page starts and end" in a tall
-strip of stitched comic pages. The spike tried three ways on the three T-084 test strips (five
-and ten photo frames with white gutters, ten touching) plus a plain photo and a strip cut inside
-its first page.
+The media library organizer asked (2026-10-16) for "some mechanism to detect where each page
+starts and end" in a tall strip of stitched comic pages. The spike tried three ways on the three
+T-084 test strips (five and ten photo frames with white gutters, ten touching) plus a plain
+photo and a strip cut inside its first page.
 
 Looking for white bands alone (what SmartStitch does to find safe cut rows) got 11 of 22: a
 page's own flat sky looks exactly like a gutter. Looking for the row where two unrelated pages
@@ -47,7 +47,7 @@ one, nothing on the photo, in 11-21 ms a strip after decoding.
   has a gutter at the same height: the lattice then reports panels. The test strips have no
   inner panels: unmeasured.
 - **Risk:** the finders were tuned on these five files in this session; 22 of 22 is a fit, not a
-  test on unseen strips. a media library organizer's real strips are the test.
+  test on unseen strips. The media library organizer's real strips are the test.
 
 ## How to verify
 ```
@@ -57,5 +57,6 @@ python -I ../bench_kit/tools/busy.py -- sh spikes/strip_pages/run.sh
 Results (2026-11-11, desktop): spikes/strip_pages/RESULTS.md, the log in its results/.
 
 ## Next
-a media library organizer gets the method step by step with 0.6.84's handoff (a media library organizer mirrors blik's logic). A blik
-feature on it (page keys in the strip view) is not ruled: the owner's call, its own row.
+The media library organizer gets the method step by step with 0.6.84's handoff (the
+organizer mirrors blik's logic). A blik feature on it (page keys in the strip view) is not
+ruled: the owner's call, its own row.

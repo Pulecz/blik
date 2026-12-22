@@ -62,9 +62,9 @@ gives elsewhere.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** mpv's defaults are what a user's video keys do. **Would break if:** the user's own
-  `~/.config/blik/mpv/input.conf` (or a media library organizer's profile, `--mpv-config`) rebinds them; the section
-  then names mpv's defaults, not theirs. Its heading says "its defaults and input.conf" for that.
-  **DESIGN bet:** D-245.
+  `~/.config/blik/mpv/input.conf` (or the media library organizer's profile, `--mpv-config`)
+  rebinds them; the section then names mpv's defaults, not theirs. Its heading says "its defaults
+  and input.conf" for that. **DESIGN bet:** D-245.
 - **Assumed:** a hint per list is not too often. **Would break if:** a user who opens one-video
   folders one after another sees the line each time; `hint = "help"` is the way out.
 - **Assumed:** a list of 100 000 files walks fast enough on a `?` press (one extension check each).

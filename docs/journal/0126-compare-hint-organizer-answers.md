@@ -1,9 +1,9 @@
-# 0126 - compare's hint above the strips; a media library organizer's answers and kit 0.2.7 applied
+# 0126 - compare's hint above the strips; the media library organizer's answers and kit 0.2.7 applied
 
 - **Date:** 2026-10-11
 - **Commits:** this commit
 - **Tier:** 1 (a drawing fix and two handoffs applied)
-- **Decisions:** D-136 (compare), D-133 (collage), a media library organizer:D-105
+- **Decisions:** D-136 (compare), D-133 (collage), the media library organizer's D-105
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -17,10 +17,11 @@ headless shot of the installed 0.6.27 after `d` showed the overlap; the same sho
 shows the hint one line higher. `just compare-test` gained a check for it (36 checks): it
 reads 0 light pixels above the strips on 0.6.27 and passes on the fix.
 
-a media library organizer answered blik's handoff the same evening (a media library organizer 284e3f8, its journal 0221, a media library organizer:D-105):
-- a media library organizer routes picture-only lists to blik when `blik_bin = "blik"` is set in its config
-  (off by default; videos, mixed lists and marker sessions stay on mpv; a blik that does
-  not start within 5 s falls back to mpv);
+The media library organizer answered blik's handoff the same evening (the organizer's
+284e3f8, its journal 0221, the organizer's D-105):
+- The media library organizer routes picture-only lists to blik when `blik_bin = "blik"` is
+  set in its config (off by default; videos, mixed lists and marker sessions stay on mpv; a
+  blik that does not start within 5 s falls back to mpv);
 - it sends `osd-overlay 42 none ""` with an empty fourth argument to hide its panel; blik
   accepts that since 0124 (unit test in `crates/blik-core/src/ipc.rs`), so nothing changes
   on either side;

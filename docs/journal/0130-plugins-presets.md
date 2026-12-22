@@ -19,8 +19,8 @@ came from, for example `blik 0.6.31 (features: turbo avif-out heif libwebp png-s
 http)`. The version is still the second word, so the hNN.sh checks keep working.
 
 **`[plugins] ipc = false`** turns the control socket off. `--input-ipc-server` then exits at
-once with a line saying the config turned it off. a media library organizer falls back to mpv when blik does not
-start, as it does for a build without `ipc`.
+once with a line saying the config turned it off. The media library organizer falls back to
+mpv when blik does not start, as it does for a build without `ipc`.
 
 **`[ipc] server = "auto"`** gives every blik a socket without the flag, at
 `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`, for a script that wants to drive whichever blik is

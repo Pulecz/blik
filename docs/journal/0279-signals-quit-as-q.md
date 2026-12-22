@@ -11,13 +11,13 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-A program that gets SIGTERM (a `kill`, a logout, a media library organizer closing its helpers) and has no handler for
-it ends at once: no cleanup runs. For blik that meant libmpv's cores never shut down, so no mpv
-script got its `shutdown` event. thumbfast starts helper mpv processes and removes them at
-`shutdown`, and after a SIGTERM to a 2-tile blik six helpers and their /tmp files stayed behind
-(journal 0261). mpv itself treats SIGTERM, SIGINT (Ctrl+C) and SIGHUP (the terminal closed) as
-quit. blik now does the same: each of the three signals quits the way q does, every core shuts
-down, and the process exits 0.
+A program that gets SIGTERM (a `kill`, a logout, the media library organizer closing its helpers)
+and has no handler for it ends at once: no cleanup runs. For blik that meant libmpv's cores never
+shut down, so no mpv script got its `shutdown` event. thumbfast starts helper mpv processes and
+removes them at `shutdown`, and after a SIGTERM to a 2-tile blik six helpers and their /tmp files
+stayed behind (journal 0261). mpv itself treats SIGTERM, SIGINT (Ctrl+C) and SIGHUP (the terminal
+closed) as quit. blik now does the same: each of the three signals quits the way q does, every
+core shuts down, and the process exits 0.
 
 Two differences from q: a signal skips the "targets changed: Save / Forget / Stay" prompt (nobody
 is there to answer it, and mpv quits on a signal without asking), and after SIGHUP blik's output

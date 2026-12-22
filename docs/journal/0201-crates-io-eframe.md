@@ -65,7 +65,7 @@ that is what the busy-loop bug was. A pinned version moves only when someone re-
   numbers, and the same vulkan stall.
 - `PARTS=containers just video-test`: 14 of 14 (glow + libmpv on the new eframe).
 - `cargo tree -i quick-xml`: only 0.41.0, through wayland-scanner at build time; no
-  `accesskit_unix` (eframe's default features are off), so a Rust GUI study' RUSTSEC-2026-0194
+  `accesskit_unix` (eframe's default features are off), so the Rust GUI study's RUSTSEC-2026-0194
   path (quick-xml 0.38.4) is not in blik.
 
 ## Found while measuring: T-163
@@ -73,8 +73,8 @@ On vulkan, blik on a hidden workspace leaves a socket question unanswered until 
 again; glow answers. 0.6.53 does the same, so the copy did not cause it and T-017 did not
 fix it. Lead, UNVERIFIED: the question asks for a repaint, the frame's present waits for a
 frame callback the hidden surface never gets (Vulkan's FIFO present on Wayland), and the
-window thread answers sockets. The package's default is glow, so a media library organizer on the package does not
-meet it. T-163 (S) holds it.
+window thread answers sockets. The package's default is glow, so the media library organizer
+on the package does not meet it. T-163 (S) holds it.
 
 ## How to verify
 - `just idle-test` - 13 checks, plus one `KNOWN ... (T-163)` line for vulkan.

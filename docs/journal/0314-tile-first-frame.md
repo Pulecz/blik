@@ -5,10 +5,11 @@
 - **Tier:** 2
 - **Decisions:** D-226 (each tile an mpv core), D-268 (a tile keeps its last shape between files),
   D-260 (view tiles)
-- **Done when:** T-221: `PARTS=arustiles` replays a media library organizer's launch and every tile is lit; the check
-  FAILs on the old build and PASSes on the fix (here: the new order check, and `onetile`'s lit
-  check, both FAIL on 0.6.89 and PASS on this build). T-253: the cause of the dark sample named
-  (the core drew black into the tile's texture; the read was right).
+- **Done when:** T-221: `PARTS=ctltiles` replays the media library organizer's launch and every
+  tile is lit; the check FAILs on the old build and PASSes on the fix (here: the new order
+  check, and `onetile`'s lit check, both FAIL on 0.6.89 and PASS on this build). T-253: the
+  cause of the dark sample named (the core drew black into the tile's texture; the read was
+  right).
 - **Status:** T-221 and T-253 done; 0.6.90 TAGGED (H-133: 4 of 4 plays fine). Why libmpv breaks,
   and the ~200 ms start wait h133 measured, are T-256; a better way to play videos is T-257.
 
@@ -16,20 +17,20 @@
 > the commit's.
 
 ## What + why
-The owner, since 2026-11-10: videos from a media library organizer show broken tiles; the same videos in blik alone are
-fine. h132 (four plays of one portrait HEVC clip, 720x1280 on vaapi) described it: "only few bottom
-lines of video show and every few lines there is a black bar, then from 20% of the video only right
-side shows the video in same line patern, the rest to top is black", 3 plays of 4. The tile logs
-showed blik's own read of the tile's texture at 0.00 lit in every broken tile: the picture really
-was black, so the read (T-253's worry) was right.
+The owner, since 2026-11-10: videos from the media library organizer show broken tiles; the same
+videos in blik alone are fine. h132 (four plays of one portrait HEVC clip, 720x1280 on vaapi)
+described it: "only few bottom lines of video show and every few lines there is a black bar, then
+from 20% of the video only right side shows the video in same line patern, the rest to top is
+black", 3 plays of 4. The tile logs showed blik's own read of the tile's texture at 0.00 lit in
+every broken tile: the picture really was black, so the read (T-253's worry) was right.
 
 A tile draws its video into a texture of its own. Before this change a plain tile made that
 texture at once, at a guessed shape (16:9 of the window), and mpv rendered into it before it had
 opened the video. When mpv reported the video's shape, the texture changed to the clip's cell.
-Run on the headless rig the way a media library organizer starts one video (`onetile`), 0.6.89 drew the tile black in 20
-of 20 fresh windows. Now a plain tile makes no texture and asks mpv for no frame until mpv has
-reported the video's shape. The cell stays black for that moment, and the first frame is drawn at
-the cell's final size. On the same rig: 20 of 20 lit.
+Run on the headless rig the way the media library organizer starts one video (`onetile`), 0.6.89
+drew the tile black in 20 of 20 fresh windows. Now a plain tile makes no texture and asks mpv for
+no frame until mpv has reported the video's shape. The cell stays black for that moment, and the
+first frame is drawn at the cell's final size. On the same rig: 20 of 20 lit.
 
 ## Concepts explained
 - **What the logs ruled out.** The owner's digests first pointed at the reshape: tiles reshaped
@@ -41,7 +42,7 @@ the cell's final size. On the same rig: 20 of 20 lit.
   for view tiles (H-112).
 - **A check on the order, not the outcome.** Whether the old code lost the race depended on
   timing: on the owner's desktop 3 of 4, on the rig always, in the suite never. The new check
-  in `arustiles` and `tilechurn` reads each tile's libmpv log: the tile's first `render WxH (new)`
+  in `ctltiles` and `tilechurn` reads each tile's libmpv log: the tile's first `render WxH (new)`
   must come after mpv's `VO:` line. On 0.6.89 the order is fixed by the code (the texture always
   comes first), so the check FAILs on every run whatever the timing, and costs no extra seconds.
   On 0.6.90 the code fixes only "after the shape", not "after `VO:`": mpv can report the shape
@@ -53,7 +54,7 @@ the cell's final size. On the same rig: 20 of 20 lit.
   None does not call `frame`; the paint already fills a cell with no texture black, and the
   aspect's property event already wakes the window.
 - `scripts/video-test.py` - `render_notes` (the `VO:` time, a texture before it, the gap),
-  `first_frame_check` in `arustiles` and `tilechurn`, the `onetile` part (by name only, as `load`).
+  `first_frame_check` in `ctltiles` and `tilechurn`, the `onetile` part (by name only, as `load`).
 - `scripts/tile-log-digest.py` - reads 0.6.89's `again` and GL-state lines (commit 0bc28ce).
 
 ## Assumptions + risks (the postmortem ledger)
@@ -76,10 +77,10 @@ the cell's final size. On the same rig: 20 of 20 lit.
   measured here.
 
 ## Results (2026-11-13, desktop's headless rig)
-- 0.6.89 (`/usr/bin/blik`), `PARTS=onetile,arustiles,tilechurn`, 99 s, 11/19 PASS:
+- 0.6.89 (`/usr/bin/blik`), `PARTS=onetile,ctltiles,tilechurn`, 99 s, 11/19 PASS:
   - `onetile`: 20 of 20 single-clip windows black (the clip area 3 % lit, blik's samples 0.00),
     the reshape 200-438 ms after `VO:`; in the two-file list the 16:9 clip black in 10 of 10;
-  - the order check FAILed in `arustiles` (both runs) and `tilechurn`; `tilechurn`'s tile 1 also
+  - the order check FAILed in `ctltiles` (both runs) and `tilechurn`; `tilechurn`'s tile 1 also
     FAILed its lit checks (0.00 samples, 11 % on the screen).
 - This build: the same parts 19/19 PASS, 100 s: `onetile` 30 of 30 lit (both files of the
   two-file list), no texture before `VO:` in any tile. `PARTS=tiles,tilesock,viewtile,redraw,
@@ -110,12 +111,13 @@ the cell's final size. On the same rig: 20 of 20 lit.
   read: make the render target and ask for the first frame only once the video's own size (mpv's
   `video-params`) and the view's area are both known; test with a one-video launch in fresh
   windows, many runs, and check the order in libmpv's log, not only lit pixels.
-- a media library organizer's report (handoff round 0363): the owner, asked whether a broken tile from a media library organizer showed
-  since 0.6.90: "None seen". a media library organizer has no check of its own on the `VO:` / `render WxH (new)` order
-  (no a media library organizer code reads either line), so the 2 of 17 early textures change nothing at a media library organizer.
+- The media library organizer's report (handoff round 0363): the owner, asked whether a broken
+  tile from the organizer showed since 0.6.90: "None seen". The organizer has no check of its own
+  on the `VO:` / `render WxH (new)` order (no organizer code reads either line), so the 2 of 17
+  early textures change nothing at the organizer.
 
 ## How to verify
 ```
 PARTS=onetile just video-test
-PARTS=arustiles,tilechurn just video-test
+PARTS=ctltiles,tilechurn just video-test
 ```

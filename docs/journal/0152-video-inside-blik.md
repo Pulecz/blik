@@ -13,7 +13,7 @@
 ## What + why
 You accepted six more plugin ideas (D-163) and raised video again:
 > "MM plugin will be a spike for playing videos in blik, clone mpv, research, maybe fork blik to
-> fully support video to be as universal player for ../a media library organizer. Current blik limitations for video
+> fully support video to be as universal player for [the media library organizer]. Current blik limitations for video
 > are pain points, mpv works well for videos but miserably for images, that's why blik was
 > born. Fight me on this idea."
 
@@ -22,8 +22,8 @@ The session argued against cloning mpv or forking blik into a universal player:
   libplacebo). Picture decoding is the easy part. The hard parts are A/V sync, audio output,
   hardware decoding, HDR, subtitles, exact seeking and frame timing on Wayland.
 - **blik's edge** comes from doing one thing; a universal player gives that up.
-- **D-142 was a day old:** "It's up to a media library organizer to decide if blik encounters video ... Blik's job is
-  done".
+- **D-142 was a day old:** "It's up to [the media library organizer] to decide if blik
+  encounters video ... Blik's job is done".
 
 It proposed three cheaper paths:
 - (a) libmpv drawn inside blik's window;
@@ -64,8 +64,8 @@ into blik's own surface.
   break if:** none does; then D-142 stays, and the fallback is (c).
 - **Assumed:** libmpv's GPL-2.0-or-later licence fits blik's GPL-3.0-or-later (D-159). **Would
   break if:** a needed piece came under other terms (checked in S22).
-- **Assumed:** the four pains are real and lasting. **Would break if:** a media library organizer's lists turn out
-  rarely mixed; the spike measures the player, not that.
+- **Assumed:** the four pains are real and lasting. **Would break if:** the media library
+  organizer's lists turn out rarely mixed; the spike measures the player, not that.
 
 ## GUI KB feedback
 - A house-style point from the owner (2026-10-13): never hand part of one task to a second

@@ -17,8 +17,9 @@
 
 ## What + why
 `blik https://...` now opens pictures over https, the way `http://` has worked since 0124
-for a media library organizer. The pictures stay in memory and are never written to disk, and they are view-only:
-Delete, moves and edits do nothing to them. Three settings come with it:
+for the media library organizer. The pictures stay in memory and are never written to disk,
+and they are view-only: Delete, moves and edits do nothing to them. Three settings come with
+it:
 - `[http] max_mb = 200` caps how big one picture may be;
 - `[plugins] http = false` turns URL pictures off, with a line saying so;
 - a build without the `http` feature refuses URLs the same way.

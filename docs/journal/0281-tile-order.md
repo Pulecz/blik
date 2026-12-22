@@ -20,8 +20,9 @@ first tile, `centre`'s middle the second. Now the order can change:
   focused tile's old place (the two swap). In `grid`, which has no big cell, it is the top left.
 - **alt+shift+left / right / up / down** swap the focused tile with its neighbour that way, so any
   order can be built step by step.
-- On a tile's own socket (a media library organizer's tiles, T-169) `{"command": ["blik", "tile_big"]}` (and the
-  `tile_move_*` words) act on that tile, whichever tile has the focus.
+- On a tile's own socket (the media library organizer's tiles, T-169) `{"command": ["blik",
+  "tile_big"]}` (and the `tile_move_*` words) act on that tile, whichever tile has the
+  focus.
 
 The focus moves with the tile, and a tile keeps everything it had: its video, its socket, its
 sound and its own mute (D-269). Nothing restarts: only the cell each tile draws in changes.
@@ -32,8 +33,8 @@ sound and its own mute (D-269). Nothing restarts: only the cell each tile draws 
   where its new position says. The sound is set again for the focused tile (it has a new
   position), which is how D-269's own mute already works on a focus move.
 - **`blik CMD` on a socket.** blik's sockets already took `["blik", "<command>"]` for any blik
-  command. On a tile's own socket the order commands first move the focus to that tile, so a media library organizer
-  needs no new word and no tile number.
+  command. On a tile's own socket the order commands first move the focus to that tile, so the
+  media library organizer needs no new word and no tile number.
 
 ## Key files walked
 - `crates/blik-core/src/input.rs` - `TileBig`, `TileMoveLeft` .. `TileMoveDown`, their names and keys
@@ -49,8 +50,9 @@ sound and its own mute (D-269). Nothing restarts: only the cell each tile draws 
 - **Assumed:** `best` keeps its pick of grid or big-with-a-strip after a swap (the shapes are the
   same, only the order changes). **Would break if:** tiles of different shapes make `best` pick
   another arrangement after the swap, and the moved tile is no longer the largest.
-- **Assumed:** a media library organizer's tiles send `["blik", "tile_big"]` on the tile's own socket. **Would break
-  if:** a media library organizer wants a window-socket word with a tile number; told by handoff.
+- **Assumed:** the media library organizer's tiles send `["blik", "tile_big"]` on the tile's
+  own socket. **Would break if:** the organizer wants a window-socket word with a tile number;
+  told by handoff.
 
 ## How to verify
 ```

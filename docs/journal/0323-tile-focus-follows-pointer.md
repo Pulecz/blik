@@ -71,9 +71,10 @@ Two older checks moved the pointer over tiles and assumed the focus stayed:
   **Would break if:** it does (sway sends none on a redraw; a compositor that re-sends the place on
   a resize would focus the tile under a still pointer after alt+l). Then the guard becomes a
   distance from the last place.
-- **Assumed:** a media library organizer wants its tiles' focus to follow the pointer too, since the owner drives a media library organizer's
-  tiles with the mouse. **Would break if:** a media library organizer relies on the focus staying where its socket set
-  it; `tile_focus = "click"` gives the old way, and the a media library organizer handoff names the change.
+- **Assumed:** the media library organizer wants its tiles' focus to follow the pointer too, since
+  the owner drives the organizer's tiles with the mouse. **Would break if:** the organizer relies
+  on the focus staying where its socket set it; `tile_focus = "click"` gives the old way, and the
+  organizer's handoff names the change.
 - **Known cost:** a pointer crossing the window on its way elsewhere moves the focus, and the
   sound, through each tile it crosses (D-313's "against").
 

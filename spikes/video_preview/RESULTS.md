@@ -130,10 +130,10 @@ sheets in blik: "yes" (the clip, natural colours, upright, 9 moments in order).
 - The keyframe preview: 8 of 8 frames distinct on every clip but one 1280p clip (3 of 8).
 - The exact preview (frame threads): 39-320 ms per clip, every one under the 1 s bar.
 
-**Closed 2026-10-12 (the owner):** video in blik is a media library organizer's call. a media library organizer keeps lists with videos
-on mpv (a media library organizer D-105); the `blik-video` helper (T-078) is not built. This spike stays the record
-if a media library organizer ever asks for it: libav in a helper process, the stream's colour matrix, keyframes at
-once then exact frames on threads.
+**Closed 2026-10-12 (the owner):** video in blik is the media library organizer's call. The
+organizer keeps lists with videos on mpv (the organizer's D-105); the `blik-video` helper
+(T-078) is not built. This spike stays the record if the organizer ever asks for it: libav in
+a helper process, the stream's colour matrix, keyframes at once then exact frames on threads.
 
 ## What the plugin still has to answer (not measured here)
 - **Rotation:** phone clips carry a rotation (a display matrix); the frame must be turned like

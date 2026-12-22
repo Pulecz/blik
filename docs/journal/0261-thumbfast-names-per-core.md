@@ -14,11 +14,12 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer reported a blik crash (SIGBUS, 2026-11-07) inside libmpv's `overlay-add`, the command an
-mpv script uses to put a picture from a file over the video. thumbfast, the seek-bar
-thumbnail script in the owner's `[a media library organizer]` profile, makes those pictures: it starts a hidden
-helper mpv that writes each thumbnail into a file, and its own core shows that file with
-`overlay-add`. It names the helper's control socket and the file after the process id.
+The media library organizer reported a blik crash (SIGBUS, 2026-11-07) inside libmpv's
+`overlay-add`, the command an mpv script uses to put a picture from a file over the video.
+thumbfast, the seek-bar thumbnail script in the owner's `[player]` profile, makes those
+pictures: it starts a hidden helper mpv that writes each thumbnail into a file, and its own
+core shows that file with `overlay-add`. It names the helper's control socket and the file
+after the process id.
 
 mpv is one player per process, so for mpv the name is unique. blik's tiles window runs one
 libmpv core per tile in one process. Every tile loaded thumbfast, every thumbfast took the
@@ -40,16 +41,17 @@ if the profile's `script-opts=` replaced them, before blik loads the profile's s
 the config or the profile names itself keeps its value. **After the fix**, the same run: two
 helpers, `thumbfast-blik1-<pid>` and `thumbfast-blik2-<pid>`, two output files.
 
-That this was a media library organizer's crash is still not shown (the crash itself needs a hover in two tiles at
-once); the shared file it needs is gone.
+That this was the media library organizer's crash is still not shown (the crash itself needs
+a hover in two tiles at once); the shared file it needs is gone.
 
 **Found on the way (T-204, opened, S).** blik has no handler for SIGTERM: the process ends at
 once, its libmpv cores never shut down, and a script's `shutdown` never runs. thumbfast's
 quits its helper and removes its files, so after a SIGTERM the helpers stay: 6 helper mpvs
 and their /tmp files outlived the 2-tile run (the test removed them by their names, which
 carry the recorded pid). A clean quit leaves none: `quit` over the socket ended blik with rc
-0, 0 helpers and 0 files left. a media library organizer ends a player with `quit` and kills only on its error
-paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 does the same.
+0, 0 helpers and 0 files left. The media library organizer ends a player with `quit` and
+kills only on its error paths, so the leak is rare there; mpv itself treats SIGTERM as quit,
+and T-204 does the same.
 
 ## Concepts explained
 - **`script-opts`:** mpv's one option that carries settings for scripts, `name-key=value`
@@ -74,9 +76,9 @@ paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 d
   thumbfast, a third-party script).
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** the shared file was the SIGBUS. **Would break if:** a media library organizer sees the crash again
-  on 0.6.72 in one-window mode; then libmpv's own log (T-203) is the next lead.
-  **DESIGN bet:** D-254.
+- **Assumed:** the shared file was the SIGBUS. **Would break if:** the media library
+  organizer sees the crash again on 0.6.72 in one-window mode; then libmpv's own log (T-203)
+  is the next lead. **DESIGN bet:** D-254.
 - **Assumed:** a `script-opts=` in mpv.conf (not a profile) is rare: it would replace blik's
   names before the `scripts/` scripts start, and they would share again. Written in D-254.
 - **Assumed:** the owner's thumbfast guardian (mpv_tweaking's `config/thumbfast-helper`, its
@@ -91,8 +93,9 @@ paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 d
 - **The guardian removes blik's per-core files** (mpv_tweaking 97a4b44, mpv_tweaking:D-033
   amended): `config/thumbfast-helper` now also removes `/tmp/thumbfast-blik*-<pid>` and
   `/tmp/thumbfast.out-blik*-<pid>` (and their `.run` / `.bgra` / `.tmp`); its `make
-  config-test` removed 15 own files and kept 4 decoys. Live for a media library organizer at once: the `[a media library organizer]`
-  profile names the wrapper by its absolute path. Nothing to change in blik.
+  config-test` removed 15 own files and kept 4 decoys. Live for the media library organizer
+  at once: the `[player]` profile names the wrapper by its absolute path. Nothing to change
+  in blik.
 - **HDR under blik's render path** (the 2026-10-17 ask, from mpv 0.41's source, nothing
   rendered): blik's libmpv renders through vo=gpu's shaders, not gpu-next's. The likely cause of
   a darker HDR picture is peak detection: vo=gpu drops it quietly (log level v, "Disabling HDR
@@ -100,11 +103,11 @@ paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 d
   and then tone maps from the mastering peak. Their proposal for `~/.config/blik/mpv/mpv.conf`:
   `hdr-compute-peak=yes` (the message then comes as a warning) and nothing else until a
   side-by-side. UNVERIFIED for blik's glow context: T-206 reads it from `--log-file` (D-255).
-- **The `[a media library organizer]` profile inside blik, line by line:** nothing breaks. Two notes: each tile whose
-  seekbar is hovered starts its own thumbfast helper, 55-60 MB while it lives
+- **The `[player]` profile inside blik, line by line:** nothing breaks. Two notes: each tile
+  whose seekbar is hovered starts its own thumbfast helper, 55-60 MB while it lives
   (mpv_tweaking:B-2, the profile's `quit_after_inactivity=60`); uosc's icons need `~~/fonts`,
-  which a blik config folder of its own lacks (a media library organizer passes the owner's `~/.config/mpv`, which has
-  them).
+  which a blik config folder of its own lacks (the media library organizer passes the owner's
+  `~/.config/mpv`, which has them).
 - **A grid plugin for mpv:** none fits (occivink/mpv-gallery-view keeps its thumbnails in
   `~/.cache` and never deletes one, mpv_tweaking:D-009); blik's own grid stays the answer.
 

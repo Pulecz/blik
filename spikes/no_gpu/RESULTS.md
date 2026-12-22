@@ -9,7 +9,8 @@ per zoom step and 170 MB more RSS. `--no-gpu` is an adapter choice, not a second
   175 Hz; kernel 7.2.7; Mesa / vulkan-swrast 26.2.4 (llvmpipe, LLVM 23.1.1).
 - **Software:** blik 0.6.20 release build; egui-wgpu 0.36.1. Set g80-jpeg (16 MP camera JPEG).
 - **Date:** 2026-10-08. The 1-minute load was about 2 during the runs: the owner's programs and
-  a media library organizer services. That is under 0.1 of the 32 threads; it was run with `--force` and noted.
+  the media library organizer's services. That is under 0.1 of the 32 threads; it was run
+  with `--force` and noted.
 - **Runs:** 5 warm runs per mode, idle / occluded / zoom on runs 1-3, 10 zoom steps each.
 - **CSV:** bench/results/2026-10-08-desktop-no-gpu.csv.
 

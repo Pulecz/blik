@@ -69,13 +69,13 @@ green, 323 s of 389 s, the same as the release's run (324 s): the ledger costs n
 268 launches, 734 s of launches added up. This run predates the per-part check count, so the
 checks per suite below are the suites' own PASS counts, and "while up" is the launch-time count.
 - video: 197 launches, 552 s (four rigs and the solo parts; 140 s on the clock), 409 checks. By
-  seconds: arustiles 16 launches 105 s, tilechurn 6 / 63 s, tilehttp 6 / 43 s, viewtile 8 / 38 s,
+  seconds: ctltiles 16 launches 105 s, tilechurn 6 / 63 s, tilehttp 6 / 43 s, viewtile 8 / 38 s,
   tools 3 / 36 s, keys 1 / 34 s, collagevideo 7 / 34 s, tiles 8 / 21 s, info 9 / 19 s (3 of them
   mpv), tilesock 21 / 16 s, containers 16 / 14 s; the other 32 parts 0.1-13 s each.
 - plugin 32 launches, 61 s, 147 checks (1.9 s a launch); ipc 17, 40 s, 266 (2.3 s); dialog 4, 30 s,
   31 (7.5 s); collage 4, 30 s, 59 (7.4 s); chrome 12, 13 s, 33 (1.1 s); compare 2, 8.5 s, 60.
 - Launches up 2 s or more with at most one check while up: 21, 120 s, all in the video suite but
-  one (collage 4.1 s): collagevideo 15.5 / 5.5 / 3.1 s, arustiles seven of 4.0-9.6 s, viewtile four
+  one (collage 4.1 s): collagevideo 15.5 / 5.5 / 3.1 s, ctltiles seven of 4.0-9.6 s, viewtile four
   of about 5.2 s, tilehttp two of 5.1 s, slideshow_video 7.0 s, end 3.3 / 2.1 s, gridshow 2.2 s.
   Some of them may check after the exit; the next run's per-part count tells.
 
@@ -86,13 +86,13 @@ checks per suite below are the suites' own PASS counts, and "while up" is the la
   ranked by the slowest rig's bucket and the solo parts. UNVERIFIED: which bucket was slowest
   (the parent's `rig k, N s since the start` lines; installed-test deletes a green suite's output,
   so the next session runs the suite directly or keeps that output).
-- **Candidates, by seconds.** arustiles (16 launches, 105 s; a media library organizer's launch variants, T-221: one
-  window per variant by design; whether variants that differ by a socket property could share one
-  window is UNVERIFIED); tilechurn (6, 63 s); viewtile and tilehttp (six launches of about 5 s with
-  one check each: likely one wait each for a play to reach a point, UNVERIFIED); collagevideo (15.5
-  s for one check); containers (16 launches for 14 checks: one blik over a list of the 14 files
-  instead of one per file); plugin (32 short launches) and chrome (12); ipc (17 launches for 266
-  checks) and compare (2 for 60) are dense already: leave them.
+- **Candidates, by seconds.** ctltiles (16 launches, 105 s; the media library organizer's launch
+  variants, T-221: one window per variant by design; whether variants that differ by a socket
+  property could share one window is UNVERIFIED); tilechurn (6, 63 s); viewtile and tilehttp (six
+  launches of about 5 s with one check each: likely one wait each for a play to reach a point,
+  UNVERIFIED); collagevideo (15.5 s for one check); containers (16 launches for 14 checks: one blik
+  over a list of the 14 files instead of one per file); plugin (32 short launches) and chrome (12);
+  ipc (17 launches for 266 checks) and compare (2 for 60) are dense already: leave them.
 - **Overlaps** (the same thing checked twice) need the checks' texts side by side; the ledger
   gives counts only. The next session lists them per area from the suites' PASS lines.
 - **Split proposal** (rows of at most L, ids at the next plan's start): (1) M - the video suite's

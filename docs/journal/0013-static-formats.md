@@ -29,7 +29,7 @@ anywhere" story we just fixed by committing vendor/eframe. So the default build 
 - SVG renders correct colors (orange circle on blue: center sampled r=1.0 g=0.65 b=0 =
   orange), so resvg + the premultiplied -> unmultiplied conversion are right.
 - Dispatch sniffs magic (SVG <svg / <?xml; HEIF ftyp brand) so extension-less Sources still
-  route (a media library organizer).
+  route (the media library organizer).
 
 ## Assumptions + risks
 - SVG renders once at intrinsic size; zooming past that is not re-rendered crisp (a later

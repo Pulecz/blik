@@ -39,9 +39,9 @@ replaces the key list for a probe.
 - l, l, l: A set; A and B set (the loop jumps back); both cleared.
 - f, f: the window fullscreen, then back, in both (T-196; before the fix blik's window stayed).
 - **Up (DIFF):** mpv exits 0; blik holds, paused on the last keyframe. The one difference, and by
-  design: a socket makes blik a controller's player (D-244), which holds the last frame as a media library organizer's
-  own mpv (`--keep-open=yes`) does; without a socket blik quits like mpv (T-193's checks in
-  `PARTS=end`).
+  design: a socket makes blik a controller's player (D-244), which holds the last frame as the
+  media library organizer's own mpv (`--keep-open=yes`) does; without a socket blik quits like
+  mpv (T-193's checks in `PARTS=end`).
 - q: both exit 0.
 - A probe outside the agreed list (`PARITY_KEYS=f,f,shift+q`): shift+q (mpv's quit-watch-later)
   exits both with 0; f is in the table now (below).

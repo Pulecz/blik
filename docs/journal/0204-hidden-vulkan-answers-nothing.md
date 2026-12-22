@@ -47,9 +47,9 @@ is glow (D-179), which answers at once, so it stays a written limit (D-215, DESI
   winit 0.30.13 Wayland `is_visible` / `is_minimized` (both `None`).
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** nobody drives a vulkan blik over IPC while it is hidden. **Would break if:** a media library organizer
-  or a user picks vulkan and keeps blik on another workspace; commands then wait for the window.
-  **DESIGN bet:** D-215.
+- **Assumed:** nobody drives a vulkan blik over IPC while it is hidden. **Would break if:** the
+  media library organizer or a user picks vulkan and keeps blik on another workspace; commands
+  then wait for the window. **DESIGN bet:** D-215.
 - **Assumed:** a future eframe keeps this. **Would break if:** eframe learns the Wayland
   suspended state; idle-test's check then fails and the limit is gone.
 

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-14
 - **Commits:** (this) prefetch.rs `Ready::source`, the unit test, url-test's Z checks
 - **Tier:** 2 (the read-ahead cache holds new bytes; a fix that ships)
-- **Decisions:** D-134 (https pictures), D-135 (a media library organizer drives blik)
+- **Decisions:** D-134 (https pictures), D-135 (the media library organizer drives blik)
 - **Done when:** a loopback server counts one GET for an open whose window grows (fit + refit), a
   check in `just url-test`; a file's read stays as it is; `just test` passes
 
@@ -20,8 +20,8 @@ Each decode started by reading its source. For a file that is cheap: the second 
 from the kernel's page cache. For an `https://` picture each read was a new download. h144's
 headless replay showed it: one 9 MB Wikimedia photo was fetched twice per open, and the next
 run within a minute got `HTTP 429` (too many requests). On blik 0.6.101, url-test's new check
-counts 3 GETs for one fit-then-zoom open. a media library organizer's picture tiles (D-232) open URLs too, so every
-tile paid this.
+counts 3 GETs for one fit-then-zoom open. The media library organizer's picture tiles (D-232)
+open URLs too, so every tile paid this.
 
 Now a URL picture's downloaded bytes stay with its entry in the read-ahead cache. A later
 decode of the same entry reads them from memory. The bytes count against `[perf] cache_mb`
@@ -50,8 +50,8 @@ changes on its server fresh.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** one open of a URL may show the bytes of its first download for every decode.
   **Would break if:** a controller expects a zoom to show a newer picture from the same URL
-  without a new `loadfile`. Not checked against a media library organizer (UNVERIFIED); 0.6.102's handoff to a media library organizer
-  names the change. **DESIGN bet:** D-135.
+  without a new `loadfile`. Not checked against the media library organizer (UNVERIFIED);
+  0.6.102's handoff to the organizer names the change. **DESIGN bet:** D-135.
 - **Assumed:** keeping the encoded bytes fits the cache budget. **Would break if:** a URL list
   of large pictures evicts decoded neighbours sooner; the bytes are a fraction of the decoded
   pixels (a 9 MB JPEG decodes to about 57 MB). **DESIGN bet:** D-030.

@@ -21,9 +21,9 @@ quits; blik pauses instead. Two things were behind it, and the second was a surp
    not wrap, so on the last item Next did nothing and the video sat on its last frame. Now, when
    that Next does not move, blik quits the way q does (a running cull lands first; changed number
    targets ask to save), exit 0. Not when a controller started blik (`--input-ipc-server`, which
-   is how a media library organizer drives it: a media library organizer runs mpv itself with `--idle=yes --keep-open=yes`, so it expects the
-   last frame to stay), and never with `at_end = "stay"`. The socket blik opens by itself for
-   plugins (`[ipc] server = "auto"`) is not a controller.
+   is how the media library organizer drives it: the organizer runs mpv itself with `--idle=yes
+   --keep-open=yes`, so it expects the last frame to stay), and never with `at_end = "stay"`. The
+   socket blik opens by itself for plugins (`[ipc] server = "auto"`) is not a controller.
 2. **A seek past the end never reached an end at all.** A headless probe showed it: mpv's Right and
    Up are keyframe seeks, and past the end, under blik's `keep-open`, libmpv lands on the last
    keyframe (27.98 s of a 30.02 s clip), pauses there, and reports `eof-reached` false. It never
@@ -72,8 +72,9 @@ quits; blik pauses instead. Two things were behind it, and the second was a surp
   ends at once. **Would break if:** a clip's keyframes are far apart (a screen recording, 10 s or
   more): that seek then plays up to one keyframe interval before the end acts. A written
   difference, not mpv's way; T-194's comparison lists it.
-- **Assumed:** the controller (a media library organizer) wants mpv's defaults. **Would break if:** a media library organizer needs Right past
-  the end to end the video; then a media library organizer sees what its own mpv does there (the same keep-open pause).
+- **Assumed:** the controller (the media library organizer) wants mpv's defaults. **Would break
+  if:** the organizer needs Right past the end to end the video; then the organizer sees what its
+  own mpv does there (the same keep-open pause).
 - **Risk:** `keep-open-pause=no` is set after the core starts, so it overrides the same option in
   blik's own `~/.config/blik/mpv/mpv.conf` (empty by default); a user who sets it there loses it
   without a controller.

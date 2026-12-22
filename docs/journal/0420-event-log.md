@@ -12,9 +12,10 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-The owner's daily use, mostly through a media library organizer's tiles, is blik's real test, but blik kept no record
-of it. Without `--verbose` it prints only warnings, and with it a line every frame. The owner,
-2026-11-26: "Let's gather logs from my daily usage and keep reading them a.s.a.p."
+The owner's daily use, mostly through the media library organizer's tiles, is blik's real test,
+but blik kept no record of it. Without `--verbose` it prints only warnings, and with it a line
+every frame. The owner, 2026-11-26: "Let's gather logs from my daily usage and keep reading them
+a.s.a.p."
 
 blik now appends one short line per event to `~/.local/state/blik/events.log`:
 - `start`: the window is up;
@@ -43,7 +44,8 @@ says `[log] events = true` (D-380).
 - **O_APPEND, one write a line:**
   - The kernel puts every write on a file opened for appending at the current end.
   - A line under 512 bytes, written in one call, never mixes with another process's line.
-  - a media library organizer runs several bliks at once, and the `pid=` field tells them apart.
+  - The media library organizer runs several bliks at once, and the `pid=` field tells them
+    apart.
 - **The rotation:**
   - At 1 MB the file moves to `events.log.1` and a new one starts.
   - Only the blik whose open file is still the one at that path moves it (same inode).
@@ -80,7 +82,8 @@ says `[log] events = true` (D-380).
     printed);
   - `--selftest` plants a path, a name and a URL in 11 line kinds. A probe that switched off
     either guard made the selftest FAIL (the other still caught the plants).
-  - a media library organizer's crash logs are left out: `~/.local/state/a media library organizer` has no crash folder.
+  - The media library organizer's crash logs are left out: in the organizer's state folder
+    has no crash folder.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the start of the frame that took the key stands for the key's time. **Would break

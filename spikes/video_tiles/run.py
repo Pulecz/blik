@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Spike S27 driver (RUN.md, D-225): six 1080p clips with sound as six tiles in the spike's one glow
-window, against the same clips in six blik windows placed in the same 3 x 2 grid the way a media library organizer places
-them today (floating, no border, by pid; a media library organizer internal/mpv/tile.go), optionally six mpv windows too
-(reported, not judged), inside bench_kit's
+window, against the same clips in six blik windows placed in the same 3 x 2 grid the way the controller
+places them today (floating, no border, by pid; the controller's internal/mpv/tile.go), optionally six
+mpv windows too (reported, not judged), inside bench_kit's
 private headless sway with its private PipeWire (never the owner's screen or sound). Every core is read
 over its own mpv JSON socket: dropped and delayed frames, hardware decode, audio output; the processes'
 CPU from /proc and VRAM from fdinfo (bench_kit's gpumem probe, as bench.py).
@@ -77,8 +77,9 @@ def wait_quiet(limit=120):
 
 
 def blik_argv(i, clip, sock, sound):
-    """One blik as a media library organizer starts it for a video (its socket; mpv options only through `--mpv-config`,
-    a media library organizer internal/mpv/mpv.go blikArgs), the clip alone (`--single`), minimal chrome, looped."""
+    """One blik as the controller starts it for a video (its socket; mpv options only through
+    `--mpv-config`, the controller's internal/mpv/mpv.go blikArgs), the clip alone (`--single`),
+    minimal chrome, looped."""
     d = SCRATCH / "bliks"
     conf = d / "blik.toml"
     conf.write_text('[ui]\nchrome = "minimal"\n')
@@ -100,7 +101,7 @@ def mpv_argv(i, clip, sock, sound):
 def launch(rig, player, clips, sound):
     """The processes and one socket per tile. `tiles`: the spike, one process; `bliks` (the baseline,
     D-225) and `mpv`: one window per clip, each floated without a border into its cell of the same
-    3 x 2 grid the spike draws, by pid, as a media library organizer's swayTiler does."""
+    3 x 2 grid the spike draws, by pid, as the controller's swayTiler does."""
     socks = [SCRATCH / player / f"tile-{i}.sock" for i in range(len(clips))]
     (SCRATCH / player).mkdir(parents=True, exist_ok=True)
     for s in socks:

@@ -281,7 +281,7 @@ is in step but drops frames at 4K; the tiles go on to spike S29b next session (D
 pixop/video-compare read from its source first. 2026-11-10: T-220 delayed (an xstack GPU arm
 added); a media library organizer's tile bug again (T-221): not reproduced in 9 variants of
 a media library organizer's launch (`PARTS=
-arustiles`), so each tile writes its render sizes and lit shares into its libmpv log (journal
+ctltiles`), so each tile writes its render sizes and lit shares into its libmpv log (journal
 0273); the `i` overlay's plugins on two worker lanes, each line when ready (T-210, D-267,
 journal 0274, B-69: 3.0 ms a picture, 99 on 0.6.77) = 0.6.78 TAGGED (H-116). H-116's render
 lines: a tile whose video restarts swings every tile's size, and that tile draws dark (T-222).
@@ -339,7 +339,7 @@ tile's socket is T-252; a reshaped tile's render logged black once in
 `tilechurn` (T-253; T-221 waits on T-251, T-253).
 The video batch, release 1 (journal 0311): a helper-started tiles window quits when its helper dies
 before a tile came (T-251, D-301, `--tile-starter`), `http-header-fields` over a plain window's and a
-view tile's socket (T-252, D-302), `arustiles` on a media library organizer's real launch
+view tile's socket (T-252, D-302), `ctltiles` on a media library organizer's real launch
 (T-221 waits on H-131, T-253),
 a dark tile sample names its GL state (T-253 0 of 20); a view tile's own key binds first (T-254,
 journal 0312; T-255 the grid keys on a video tile waits on a ruling) = 0.6.89.
@@ -581,7 +581,7 @@ the row's icon crossed while muted (T-488, D-406, journal 0464); four suite part
 tile mode name it = 0.6.144 (built 2026-12-22; testpc's suites video 567/567 in 292 s of its
 309 s budget, chrome 118/118, dialog 32/32; h185's routes 19/19 on the package; B-101, B-98's
 click bench on it, asked of bench_kit) = 0.6.144 TAGGED (D-399).
-Fifteen GUI polish rows in one release, from a Rust GUI study polish pages: hover,
+Fifteen GUI polish rows in one release, from the Rust GUI study's polish pages: hover,
 pressed, selected and dividers made from the palette by one rule, trash and delete in the
 alert colour (T-441, T-445, D-407, journal 0470), typed colours refused by clippy (T-470), a
 mid-grey theme and a plate under every line on a picture (T-455, D-408); even grid margins,

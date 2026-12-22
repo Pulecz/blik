@@ -18,7 +18,7 @@ module ran under two runtimes:
 - **wasmi** interprets it.
 
 The test frame was a 24-megapixel picture (96 MB). bench_kit's `cmdbench` timed 5 rounds. The
-run waited until a media library organizer's checks had left the machine free.
+run waited until the media library organizer's checks had left the machine free.
 
 **Results:**
 - **Speed:** native 190 ms; wasmtime 350 ms in all (1.84x), with 13 ms of compiling and 12 ms

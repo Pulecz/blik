@@ -91,11 +91,12 @@ the `ffmpeg` program exactly on every clip (the default formula was up to 3.4 le
 the HD ones). One clip's fast preview showed 3 different frames of 8; the exact preview took
 39-320 ms per clip.
 
-Then the owner ruled the line closed: "It's up to a media library organizer to decide if blik encounters video
-and lets user play the video. Blik's job is done." a media library organizer already keeps every list with a video
-on mpv (a media library organizer D-105), so blik never gets one. T-078, the `blik-video` helper, is closed
-unbuilt; D-142 says so. If a media library organizer ever wants blik to show videos, it asks by handoff, and this
-entry and the spike's RESULTS.md hold what such a helper must do.
+Then the owner ruled the line closed: "It's up to [the media library organizer] to decide if
+blik encounters video and lets user play the video. Blik's job is done." The organizer
+already keeps every list with a video on mpv (the organizer's D-105), so blik never gets one.
+T-078, the `blik-video` helper, is closed unbuilt; D-142 says so. If the organizer ever wants
+blik to show videos, it asks by handoff, and this entry and the spike's RESULTS.md hold what
+such a helper must do.
 
 ## Key files walked
 - `spikes/video_preview/src/main.rs`: the modes `first`, `preview`, `grid` (B) and

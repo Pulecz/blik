@@ -22,11 +22,12 @@ The owner ran H-168 on 0.6.125 and passed it, with two notes.
   context menu (D-337), so a menu opened over the tile. The undo itself only dims one number,
   easy to miss with a menu in the way.
 
-  Why the click reached mpv: a view tile (the kind a media library organizer starts for every list) is a whole blik
-  view drawn inside its cell. Its video does not use egui's click handling. It reads egui's raw
-  list of pointer events for the frame and sends each button and move to libmpv, so uosc and the
-  OSC work inside the tile. The reorder mode's own click area, made after the view tiles, won
-  egui's click (0.6.125's fix in 0408), but the raw list was still there for the view to read.
+  Why the click reached mpv: a view tile (the kind the media library organizer starts for every
+  list) is a whole blik view drawn inside its cell. Its video does not use egui's click
+  handling. It reads egui's raw list of pointer events for the frame and sends each button and
+  move to libmpv, so uosc and the OSC work inside the tile. The reorder mode's own click area,
+  made after the view tiles, won egui's click (0.6.125's fix in 0408), but the raw list was
+  still there for the view to read.
 
   Now, while the mode is on, blik takes the pointer out of egui's input just before the view
   tiles draw and puts it back right after: the frame's pointer events (moves, buttons, the wheel,

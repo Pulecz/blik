@@ -4,17 +4,20 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-156, D-174 (the rule), D-177 (the keys, the order); DESIGN 20
-- **Done when:** the view with unit tests for the rule's test sizes (shared with a media library organizer) and
-  the scroll steps; a headless check on T-084's files; the owner's test
+- **Done when:** the view with unit tests for the rule's test sizes (shared with the media
+  library organizer) and the scroll steps; a headless check on T-084's files; the owner's
+  test
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-You asked, through a media library organizer, for your comic-style strips to open "in 'fit width' mode and
-scrollwheel would move picture down or up and zoom ... ctrl+scrollwheel". Before this, blik
-shrank a 1600x16000 strip until all of it fit the window: a thin column you could not read.
+You asked, through the media library organizer, for your comic-style strips to open "in 'fit
+width' mode and scrollwheel would move picture down or up and zoom ... ctrl+scrollwheel".
+Before this, blik shrank a 1600x16000 strip until all of it fit the window: a thin column
+you could not read.
 
-Now a picture at least three times taller than wide and 3000 px tall (the rule a media library organizer shares):
+Now a picture at least three times taller than wide and 3000 px tall (the rule the media
+library organizer shares):
 - **opens fitted to the window's width, at its top;**
 - **wheel:** scrolls; **Ctrl+wheel:** zooms between a quarter and four times;
 - **PageDown / Space:** a screen less a tenth down, so a line of the last screen stays in
@@ -70,4 +73,4 @@ parallel tests, fixed in c1830b6, POSTMORTEM 2026-10-16); the tarball was rebuil
 commit. h72: version ok; the headless strip-test against the installed blik 14/14; in the
 owner's run, strips opened at their top 11 times, strip keys 31, the photo shown 2;
 "strips: yes" (width, top, the wheel, Ctrl+wheel and the keys), "photo: yes", no note.
-Tagged v0.6.41 on c1830b6. The keys are final for a media library organizer.
+Tagged v0.6.41 on c1830b6. The keys are final for the media library organizer.

@@ -27,13 +27,14 @@ inside a synchronous `get_property time-pos` for the whole wait. In all 12 runs 
 that kind add up to the stuck lines times 200 ms.
 
 The `get_property` came from the bench's own socket client, which asks `time-pos` every 5 ms
-until the video moves, as a media library organizer does. blik answered a socket's request on the window thread by
-asking libmpv and waiting for the answer (D-243 kept it so, "a written limit"). mpv's source
-says why the wait is long: a synchronous get takes the core's dispatch lock (client.c:1059-1062,
-1487), which waits until the core thread is idle (misc/dispatch.c:364-376). At a start the core
-is not idle: it waits for its first frame to be shown (`vo_wait_frame`), and the frame is shown
-only when the window thread renders it. So each side waited for the other until the video
-output's 200 ms timeout broke the circle, and the next poll started it again.
+until the video moves, as the media library organizer does. blik answered a socket's request on
+the window thread by asking libmpv and waiting for the answer (D-243 kept it so, "a written
+limit"). mpv's source says why the wait is long: a synchronous get takes the core's dispatch
+lock (client.c:1059-1062, 1487), which waits until the core thread is idle
+(misc/dispatch.c:364-376). At a start the core is not idle: it waits for its first frame to be
+shown (`vo_wait_frame`), and the frame is shown only when the window thread renders it. So each
+side waited for the other until the video output's 200 ms timeout broke the circle, and the next
+poll started it again.
 
 **The fix (D-310).** What the core answers (`get_property`, `get_property_string`,
 `set_property`, `cycle pause`, any command passed to libmpv) now goes to the core's

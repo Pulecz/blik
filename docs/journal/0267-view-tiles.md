@@ -15,18 +15,18 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-The owner tried a media library organizer's one-window mode and found that a tile was not blik: "this is all wrong,
-why blik-one-window has no features of blik and it's just multilble libmpv players merged in
-one window?" That was the design of D-226: a tile was a bare libmpv player with its own list,
-and a picture in it showed the way mpv shows pictures. a media library organizer sent picture lists there without
-saying what a tile lacks (a media library organizer's own postmortem).
+The owner tried the media library organizer's one-window mode and found that a tile was not
+blik: "this is all wrong, why blik-one-window has no features of blik and it's just multilble
+libmpv players merged in one window?" That was the design of D-226: a tile was a bare libmpv
+player with its own list, and a picture in it showed the way mpv shows pictures. The organizer
+sent picture lists there without saying what a tile lacks (the organizer's own postmortem).
 
 Now a tile can be a whole blik view. `blik --tile-into=WINDOW --tile-view
 --input-ipc-server=OWN FILE ...` asks the tiles window for one. Inside it the pictures are in
 blik's viewer, with zoom, the strip, the grid, marks, the collage and the slideshow, and the
 list's videos play in blik's own libmpv core, as in a blik window. Its socket OWN is that view's
-own blik socket, so a media library organizer drives it exactly as it drives a blik window today. The mpv tiles stay
-for video-only lists; the owner wants blik views on those tried later.
+own blik socket, so the media library organizer drives it exactly as it drives a blik window
+today. The mpv tiles stay for video-only lists; the owner wants blik views on those tried later.
 
 ## Concepts explained
 - **One blik, many views.** blik's whole state (the list, the decoded pictures, the grid's
@@ -95,8 +95,8 @@ for video-only lists; the owner wants blik views on those tried later.
 - **Assumed:** a view's changed targets need no save prompt. **Would break if:** someone sets
   cull targets inside a view tile and expects them kept; they last until the tile closes.
 - **Assumed:** a view tile's `blik-tiles-layout` need not reach the window. **Would break if:**
-  a media library organizer sets the layout on a view tile's socket as it does on an mpv tile's; it then sets it on
-  the window's socket.
+  the media library organizer sets the layout on a view tile's socket as it does on an mpv
+  tile's; it then sets it on the window's socket.
 - **Assumed:** memory scales by cell, not by view (B-67, four views). **Would break if:** nine
   views each open the grid (nine thumbnail pools) or show 100 MP pictures; not measured.
 
@@ -130,10 +130,11 @@ POSTMORTEM 2026-11-08, the count rule fixed in CLAUDE.md). v0.6.75 tagged on c1c
 - By hand: `blik --tiles --input-ipc-server=/tmp/w.sock &`, then `blik --tile-into=/tmp/w.sock
   --tile-view bench/images/public-camera/cc0-camera-0*.jpg`, and a second with a clip.
 
-## Report to a media library organizer
-a media library organizer round 0342 applied (items 1-3; item 4 is T-209, the owner's ruling first) and answered in
-`../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08): the three feature words to gate on,
-how to open a view tile and drive its socket, how blik built it step by step (for a media library organizer to
-mirror), and the limits that may meet a media library organizer's binds (a `keybind` of a tiles key on a view's socket
-never fires; `blik-tiles-layout` goes to the window's socket; a view takes the tiles window's
-key set and config, from the helper that started it).
+## Report to the media library organizer
+The media library organizer's round 0342 applied (items 1-3; item 4 is T-209, the owner's ruling
+first) and answered in `image_viewer_organizator_handoff.md` in the organizer's repo
+(2026-11-08): the three feature words to gate on, how to open a view tile and drive its socket,
+how blik built it step by step (for the organizer to mirror), and the limits that may meet the
+organizer's binds (a `keybind` of a tiles key on a view's socket never fires; `blik-tiles-layout`
+goes to the window's socket; a view takes the tiles window's key set and config, from the helper
+that started it).

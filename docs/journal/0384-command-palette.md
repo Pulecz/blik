@@ -96,8 +96,8 @@ with config ids, so `[keys]` can bind any of them:
   `group_next: in the time order only ...`, and a clip-screen key without screens says
   `clip_pick: clip screens: none open ...`: the id comes first, as for every other refusal.
   Every refusal is now also printed as a `blik: <line>` verbose line. **Would break if:** a
-  controller matched the old plate text (none in the suites; a media library organizer reads no plate text).
-  **DESIGN bet:** D-343.
+  controller matched the old plate text (none in the suites; the media library organizer
+  reads no plate text). **DESIGN bet:** D-343.
 - **Assumed:** a layout pick not in `[collage] layouts` should still act. It joins the
   cycle for the session. **Would break if:** someone leaves a layout out to never see it;
   then the pick still shows it, and only for that session. **DESIGN bet:** D-343.

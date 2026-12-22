@@ -4,20 +4,22 @@
 - **Commits:** (this commit); the spike's code 7167726, its six-blik baseline fe5300e
 - **Tier:** 3 (spike S27)
 - **Decisions:** D-225 (the bar), D-210 (the tiles only on S27's PASS), D-219 (the tiles are
-  the collage), a media library organizer:D-224 (a media library organizer places blik windows on sway)
+  the collage), the media library organizer's D-224 (the organizer places blik windows on
+  sway)
 - **Done when (TASKS T-160, agreed 2026-11-06, D-225):** spikes/video_tiles with RUN.md and
-  RESULTS.md, `Verdict: PASS` or `FAIL` against D-225's bar; the numbers in DESIGN; a media library organizer told
-  by handoff.
+  RESULTS.md, `Verdict: PASS` or `FAIL` against D-225's bar; the numbers in DESIGN; the media
+  library organizer told by handoff.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer wants a list of videos to play side by side in one blik window (a media library organizer T-530; blik T-161,
-"the tiles"). Today a media library organizer starts one blik per video and places the windows on sway itself
-(floating, no border); the owner's note of 2026-11-06: that plays fine, "the issue is the
-organizing of each window in that player". So the question for one window was not "can it
-play" in general but "does one window with six players play as well as the six windows that
-already work". S27 answers that before any app code (D-210).
+The media library organizer wants a list of videos to play side by side in one blik window
+(the organizer's T-530; blik T-161, "the tiles"). Today the organizer starts one blik per
+video and places the windows on sway itself (floating, no border); the owner's note of
+2026-11-06: that plays fine, "the issue is the organizing of each window in that player". So
+the question for one window was not "can it play" in general but "does one window with six
+players play as well as the six windows that already work". S27 answers that before any app
+code (D-210).
 
 The spike is a small program of its own (spikes/video_tiles): one eframe window on OpenGL,
 six libmpv players in it, each with its own render context drawing into a picture of its
@@ -30,8 +32,9 @@ blik's or an mpv's.
   six playing their sound.
 - One window: 0 dropped and 0 delayed frames in every tile; CPU 12.1 / 13.8 / 14.6 % of a core
   (median 13.8); VRAM 901-921 MB; all six playing 0.71-0.74 s after the start.
-- Six blik 0.6.57 windows as a media library organizer places them: 0 dropped, 0 delayed; CPU 17.3 / 18.6 / 21.5 %
-  (median 18.6); VRAM 1069-1142 MB; all six playing 1.0-1.1 s after the start.
+- Six blik 0.6.57 windows as the media library organizer places them: 0 dropped, 0 delayed;
+  CPU 17.3 / 18.6 / 21.5 % (median 18.6); VRAM 1069-1142 MB; all six playing 1.0-1.1 s after
+  the start.
 - So the one window costs 0.74x the CPU and 0.86x the VRAM (bar: at most 1.5x), decodes on
   vaapi in every tile and plays six sounds mixed by PipeWire. PASS on every line of D-225.
 
@@ -59,16 +62,19 @@ one, named `-looped-invalid`.
 - `spikes/video_tiles/src/main.rs` - `Tiles` (six cores and render contexts, the 3 x 2 grid,
   one render per update), `on_update`.
 - `spikes/video_tiles/run.py` - `launch` (the spike, or six bliks / mpvs floated into the grid
-  by pid as a media library organizer does), `one` (one run's numbers), `bar` (D-225's lines).
-- `../a media library organizer/internal/mpv/tile.go` and `mpv.go` (read only) - how a media library organizer places and starts bliks.
+  by pid as the media library organizer does), `one` (one run's numbers), `bar` (D-225's
+  lines).
+- `internal/mpv/tile.go` in the media library organizer's repo and `mpv.go` (read only) - how
+  the organizer places and starts bliks.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** desktop's RX 9070 stands for the owner's boxes. **Would break if:** a slower GPU
   or vaapi-less box (z20, the laptop) drops frames with six tiles; T-161's own test runs on
   the rig, a fleet run would tell.
-- **Assumed:** 1080p is a media library organizer's case. **Would break if:** a media library organizer tiles 4K clips; not measured.
-- **Assumed:** six bliks placed by a media library organizer are the right baseline (the owner's pick). **Would
-  break if:** a media library organizer moves to something else.
+- **Assumed:** 1080p is the media library organizer's case. **Would break if:** the
+  organizer tiles 4K clips; not measured.
+- **Assumed:** six bliks placed by the media library organizer are the right baseline (the
+  owner's pick). **Would break if:** the organizer moves to something else.
 - **Risk:** the window thread renders all six; a long render (34-39 ms, the first one, the
   shaders) on one tile delays the others' next frame. No frame was late in 3 x 30 s.
 

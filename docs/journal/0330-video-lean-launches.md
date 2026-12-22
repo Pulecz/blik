@@ -5,10 +5,10 @@
 - **Tier:** 2
 - **Decisions:** D-314
 - **Done when:** `viewtile`, `tilehttp`, `collagevideo`, `containers` and, where a variant differs
-  only by something set after the start, `arustiles` share launches (a media library organizer's real launch stays as
-  a media library organizer starts it); their checks kept (or drops named); their launches and seconds before / after;
-  `PARTS=viewtile,tilehttp,collagevideo,containers,arustiles just video-test` green on the
-  installed blik.
+  only by something set after the start, `ctltiles` share launches (the media library organizer's
+  real launch stays as the organizer starts it); their checks kept (or drops named); their
+  launches and seconds before / after; `PARTS=viewtile,tilehttp,collagevideo,containers,ctltiles
+  just video-test` green on the installed blik.
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
 > the commit's.
@@ -35,11 +35,11 @@ what its launches are for.
 - **collagevideo: kept.** Its later launches each start with another folder or flag
   (`--tile-sound=all`, three clips, a 2 s clip, a slideshow), and their seconds are waits the
   checks measure (still playing after 5 s, a page that turns only after the clip played once).
-- **arustiles: kept.** Each launch is one of a media library organizer's real launch variants (T-221), which the
-  done-when keeps as a media library organizer starts them.
+- **ctltiles: kept.** Each launch is one of the media library organizer's real launch
+  variants (T-221), which the done-when keeps as the organizer starts them.
 
 After, on the installed 0.6.96, the five parts on four rigs: 69 of 69 PASS, 42 s on the clock;
-launches tilehttp 6, containers 2, viewtile 8, collagevideo 7, arustiles 16 (39 against 53).
+launches tilehttp 6, containers 2, viewtile 8, collagevideo 7, ctltiles 16 (39 against 53).
 
 ## Concepts explained
 - **A launch can be the condition, not the cost.** A test that checks what happens at a start, or
@@ -48,7 +48,7 @@ launches tilehttp 6, containers 2, viewtile 8, collagevideo 7, arustiles 16 (39 
 
 ## Key files walked
 - `scripts/video-test.py` - `containers_part` (`load`, `tools_on`), `tool_checks` (NEW),
-  `viewtile_beside`, `tilehttp_part`, `collagevideo_part`, `arustiles_part`.
+  `viewtile_beside`, `tilehttp_part`, `collagevideo_part`, `ctltiles_part`.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a clip that plays after other clips in one viewer proves what a fresh viewer per
@@ -56,5 +56,5 @@ launches tilehttp 6, containers 2, viewtile 8, collagevideo 7, arustiles 16 (39 
   own path); the grid's launch and the first clip still cover a cold start.
 
 ## How to verify
-- `BLIK=/usr/bin/blik PARTS=viewtile,tilehttp,collagevideo,containers,arustiles python -I
+- `BLIK=/usr/bin/blik PARTS=viewtile,tilehttp,collagevideo,containers,ctltiles python -I
   scripts/video-test.py`: 69 of 69, `launches containers: 2`.

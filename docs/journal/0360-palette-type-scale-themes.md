@@ -153,8 +153,9 @@ headless suites on testpc: all green in 388 s.
   they sit on. **Would break if:** the high-contrast theme (T-310) needs the tree's rows
   brighter; then they become roles in T-310.
 - **Assumed:** the IPC text panels read better nearly opaque (235) than see-through (170).
-  **Would break if:** a media library organizer's `osd-overlay` panels cover the picture it wants seen under
-  them; the alpha is one constant, `PLATE_ALPHA`, shared with every plate.
+  **Would break if:** the media library organizer's `osd-overlay` panels cover the picture
+  it wants seen under them; the alpha is one constant, `PLATE_ALPHA`, shared with every
+  plate.
 - **Assumed:** a refused or missing theme keeps dark with a warning, as every config mistake
   keeps its default. **Would break if:** the owner wants a broken theme to stop blik; the
   warning prints at start in the terminal only.

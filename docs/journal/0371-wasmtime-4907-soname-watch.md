@@ -87,14 +87,14 @@ It runs at each session start (CLAUDE.md), and the owner can run it before `sudo
     waits on its next FAIL.
 - With the wait, `PARTS=uosc` on testpc passed 4/4 on the same package (33 s by the clock).
 - h158's routes, replayed headless on testpc on the package's binary, passed 15/15. Route A follows
-  h158.sh's order; route B uses each feature once in another order, a media library organizer mode first, started on a picture.
-  The checks:
+  h158.sh's order; route B uses each feature once in another order, the media library organizer's mode
+  first, started on a picture. The checks:
   - normal mode: mpv's menu draws over a paused video (a mean pixel difference of 91.8 under the pointer),
     and q quits blik with the menu open;
   - `--keys=mpv`: a right click pauses and resumes the video with no menu;
   - a right click holds c-photo for 10 s of a 6 s slideshow (no d-photo), and a second one resumes it;
   - a middle click goes back to the video.
 - H-158 on the owner's desktop (h158.log run 1, 2026-11-20 12:10): CHECK ok for 0.6.113-1, and all six
-  answers y: mpv's menu in normal mode; a media library organizer mode's video pause, the photo the paused slideshow held, the
-  middle click back; one blik window for an a media library organizer list; a tile's pause. /usr/bin/blik's sha256 is the
-  package's (a910378a...). Tagged v0.6.113.
+  answers y: mpv's menu in normal mode; the media library organizer's mode's video pause, the photo the
+  paused slideshow held, the middle click back; one blik window for a organizer list; a tile's pause.
+  /usr/bin/blik's sha256 is the package's (a910378a...). Tagged v0.6.113.

@@ -40,7 +40,7 @@ at least 90 % lit within 1 s`: after Backspace one playing cell was fully dark (
 after the key. The same check FAILed 1 of 6 runs in journal 0309 and was not reproduced in 0313;
 T-250 closed with the grid's fix and left it unexplained.
 
-Measured since: collagevideo beside the heaviest parts (tools, arustiles, keys on four rigs), six
+Measured since: collagevideo beside the heaviest parts (tools, ctltiles, keys on four rigs), six
 runs, all PASS; the key to every cell lit took 0.12-0.29 s (Backspace 0.12-0.13 s). So the bar is
 not tight: the FAIL is one cell dark eight times longer than usual. A lead from the code, UNVERIFIED:
 a cell shows its core's texture from the moment mpv reports a position (`collage_video_cell`,

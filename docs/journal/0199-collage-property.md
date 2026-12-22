@@ -14,13 +14,14 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer counts how long you look at each picture ("engaged time"). In blik's collage it only saw
-the cursor picture (`playlist-pos`), so five of six pictures on screen counted nothing. The
-owner ruled in a media library organizer (a media library organizer:D-217) that every picture on screen counts, by a share a media library organizer chooses;
-a media library organizer only needs blik to say which pictures those are. blik now answers a new property,
-`blik-collage`: the list positions of the pictures the collage draws, in the order it places
-them, and an empty list when no collage page is up (the single viewer, compare, the grid, or a
-collage cell opened full size).
+The media library organizer counts how long you look at each picture ("engaged time"). In
+blik's collage it only saw the cursor picture (`playlist-pos`), so five of six pictures on
+screen counted nothing. The owner ruled in the organizer (the organizer's D-217) that every
+picture on screen counts, by a share the organizer chooses; the organizer only needs blik to
+say which pictures those are. blik now answers a new property, `blik-collage`: the list
+positions of the pictures the collage draws, in the order it places them, and an empty list
+when no collage page is up (the single viewer, compare, the grid, or a collage cell opened
+full size).
 
 The list is the cells that got a rectangle on the last frame drawn, not the cells blik intends
 to show: a layout that fits fewer cells than the count leaves the rest off screen, and those must
@@ -29,8 +30,9 @@ not count.
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **Observed properties are compared, not pushed:** blik's socket already re-reads every
   observed property once a frame and sends an event only when the value differs from the last
-  one it sent (`ipc_sync`). So the collage code needed no new "tell a media library organizer" calls: a page turn, a
-  rolling cell or a `+` changes the list, and the next frame's comparison sends it.
+  one it sent (`ipc_sync`). So the collage code needed no new "tell [the media library
+  organizer]" calls: a page turn, a rolling cell or a `+` changes the list, and the next
+  frame's comparison sends it.
 - **`#[cfg(feature = "ipc")]`**: the helper exists only in builds with the socket; the minimal
   build would otherwise warn that nothing calls it (zero warnings is the rule).
 - **Read-only:** a `set_property blik-collage` gets mpv's "property unavailable", as
@@ -46,8 +48,9 @@ not count.
 - **Assumed:** last frame's rectangles are what is on screen. **Would break if:** a draw skips
   a cell that has a rectangle (a picture not decoded yet still gets its 3:2 placeholder, so it
   counts while it loads). **DESIGN bet:** D-211.
-- **Assumed:** a media library organizer reads `[]` as "fall back to the cursor". **Would break if:** a media library organizer treats an
-  empty list as "count nothing" in the single viewer; its handoff says it falls back.
+- **Assumed:** the media library organizer reads `[]` as "fall back to the cursor". **Would
+  break if:** the organizer treats an empty list as "count nothing" in the single viewer; its
+  handoff says it falls back.
 - **Risk:** a collage that changes every frame (a fade) would send an event per frame; the list
   holds indexes, not pixels, so a fade does not change it.
 

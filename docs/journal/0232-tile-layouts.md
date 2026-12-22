@@ -4,47 +4,48 @@
 - **Commits:** (this commit); the ruling 247bc79
 - **Tier:** 2
 - **Decisions:** D-229 (the layouts, alt+l, the property), D-226 (the tiles), D-219 (one list looks
-  the same in blik and in a media library organizer)
+  the same in blik and in the media library organizer)
 - **Done when (TASKS T-170, agreed 2026-11-06, D-229):** `blik --tiles=centre|best` and `[video]
   tiles_layout` take two layouts beside grid; alt+l cycles grid -> centre -> best over the open
-  tiles and the focused tile shows the layout's name for a moment; centre and best as a media library organizer's
-  templates, cells sized for 16:9, each video fit inside its cell; pure functions in blik-core
-  `collage` with table tests on a media library organizer's numbers; a property `blik-tiles-layout` on the window's
-  socket and on every tile's socket sets the whole window's layout; the picture collage keeps its
-  four; checked headless; released as 0.6.60 with the owner's look.
+  tiles and the focused tile shows the layout's name for a moment; centre and best as the media
+  library organizer's templates, cells sized for 16:9, each video fit inside its cell; pure
+  functions in blik-core `collage` with table tests on the organizer's numbers; a property
+  `blik-tiles-layout` on the window's socket and on every tile's socket sets the whole window's
+  layout; the picture collage keeps its four; checked headless; released as 0.6.60 with the
+  owner's look.
 
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer lets the owner play a selection as several windows by a template: grid (the default),
-centre (item 2 big in the middle, the others down the sides) and best (the layout whose smallest
-window is biggest; for three 16:9 videos on the 3440x1440 screen, one 2160x1215 and two 1280x720
-beside it). blik's tiles had only grid. Now they have all three, computed the way a media library organizer computes
-them (its `internal/mpv/tile.go`), so a list looks the same in one blik window as in a media library organizer's
-several (D-219).
+The media library organizer lets the owner play a selection as several windows by a template:
+grid (the default), centre (item 2 big in the middle, the others down the sides) and best (the
+layout whose smallest window is biggest; for three 16:9 videos on the 3440x1440 screen, one
+2160x1215 and two 1280x720 beside it). blik's tiles had only grid. Now they have all three,
+computed the way the organizer computes them (its `internal/mpv/tile.go`), so a list looks the
+same in one blik window as in the organizer's several (D-219).
 
 The owner picked two things (D-229): alt+l as the key that cycles them (mpv binds no alt+l, so no
-mpv key is lost inside a tile), and a socket property `blik-tiles-layout`. With the property, a media library organizer
-can set its selection's template from the code it already runs for each player: any tile's socket
-takes the set, and the whole window follows.
+mpv key is lost inside a tile), and a socket property `blik-tiles-layout`. With the property, the
+media library organizer can set its selection's template from the code it already runs for each
+player: any tile's socket takes the set, and the whole window follows.
 
 ## How the two layouts are built
 - **centre:** the side cell is a quarter of the width, or less when the side holds more rows (n /
   2 of them). The middle cell is twice a side cell's width. Tile 1 goes left top, tile 2 in the
   middle (vertically centred), tile 3 right top, then 4 under 1, 5 under 3, and so on. The whole
-  row of columns is centred across the window. a media library organizer stops at 7 windows; blik's tiles go to 9, and
-  8 or 9 simply keep going down the sides (4 a side).
+  row of columns is centred across the window. The media library organizer stops at 7 windows;
+  blik's tiles go to 9, and 8 or 9 simply keep going down the sides (4 a side).
 - **best:** blik tries every grid (1 to n rows, a short last row centred) and, from three tiles,
   "one big on the left, the rest stacked on its right". It keeps the candidate whose smallest video
   is biggest; when two are equal within a square point, the one that covers more of the window
   wins. That tie is what puts three videos into one big and two small: the 2 x 2 grid and the big
   layout both make the small ones 1280x720, and the big layout covers more.
-- **Both** size their cells for 16:9 (`TILE_ASPECT`, a media library organizer's `TileAspect`) and then fit each video
-  inside its cell at its own shape. A portrait phone clip gets a narrow picture in a 16:9 cell, as
-  it gets a black band in a media library organizer's 16:9 windows.
-- blik keeps its 4-point gap between tiles; a media library organizer's windows have none. The table tests run at gap
-  0 and match a media library organizer's numbers within a point (a media library organizer rounds down to whole pixels: 483 where blik
-  computes 483.75).
+- **Both** size their cells for 16:9 (`TILE_ASPECT`, the media library organizer's `TileAspect`)
+  and then fit each video inside its cell at its own shape. A portrait phone clip gets a narrow
+  picture in a 16:9 cell, as it gets a black band in the organizer's 16:9 windows.
+- blik keeps its 4-point gap between tiles; the media library organizer's windows have none. The
+  table tests run at gap 0 and match the organizer's numbers within a point (the organizer's
+  rounds down to whole pixels: 483 where blik computes 483.75).
 
 ## The key and the property
 - alt+l (`[keys.tiles]`, command `tiles_layout`) moves to the next of grid, centre, best. The
@@ -75,7 +76,7 @@ takes the set, and the whole window follows.
 ## Concepts explained
 - **A pure layout function.** Each layout takes the window's size, the videos' shapes and the gap,
   and returns one rectangle per video. It never touches the window, so the table tests can feed it
-  a media library organizer's exact screen and compare numbers.
+  the media library organizer's exact screen and compare numbers.
 - **A tie-break on area.** Two layouts can make their smallest tile exactly as big. "Covers more of
   the screen" then picks the one that wastes less, which is why best for three is not a 2 x 2 grid
   with one empty cell.
@@ -95,13 +96,13 @@ takes the set, and the whole window follows.
   `tilesock_part`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** 16:9 cells fit the owner's and a media library organizer's lists, which are mostly 16:9 videos. **Would
-  break if:** a list is mostly portrait phone clips. Every tile then holds a narrow picture in a
-  wide cell, and grid, which sizes by the videos' own shapes, would be the better choice. The owner
-  can keep grid for those.
-- **Assumed:** a set on one tile's socket changing the whole window is what a media library organizer wants (its template
-  belongs to the selection, not to one player). **Would break if:** two controllers drive one
-  tiles window with different templates: the last set wins.
+- **Assumed:** 16:9 cells fit the owner's and the media library organizer's lists, which are mostly
+  16:9 videos. **Would break if:** a list is mostly portrait phone clips. Every tile then holds a
+  narrow picture in a wide cell, and grid, which sizes by the videos' own shapes, would be the
+  better choice. The owner can keep grid for those.
+- **Assumed:** a set on one tile's socket changing the whole window is what the media library
+  organizer wants (its template belongs to the selection, not to one player). **Would break if:**
+  two controllers drive one tiles window with different templates: the last set wins.
 - **Risk:** the `show-text` name goes to the focused tile's mpv only. While that tile is starting
   (no core yet) nothing shows; the layout still changes. (It broke the other way: the name showed
   but too small to see, T-177.)

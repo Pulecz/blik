@@ -21,7 +21,7 @@
 The owner, 2026-11-08: "let's do that video collage thing now? How silly is it?" Not silly:
 S27 and S28 had measured six 1080p videos in one window with no dropped frame. Until now a
 video in the collage showed as a grey cell. Now each video cell plays, in its own libmpv core,
-drawn into the cell. a media library organizer asked for it (round 0342 item 4, its T-719).
+drawn into the cell. The media library organizer asked for it (round 0342 item 4, its T-719).
 
 The owner's rulings: at most 6 play at once; the sound follows `tile_sound` (the cursor's cell
 only by default, `all` leaves every cell's sound on), and "user hovers over to each tile and
@@ -145,15 +145,16 @@ video keys and not among mpv's (unit test).
 The owner's check (H-115, 2026-11-09, on the 0.6.77 package): `w` on a playing clip opened the
 collage, its cells played 3, CHECK ok; "w on a clip: y".
 
-## Report to a media library organizer
-`../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08, for its T-719):
+## Report to the media library organizer
+`image_viewer_organizator_handoff.md` in the media library organizer's repo (2026-11-08, for
+its T-719):
 - gate on the `video-collage` word;
 - open and close with `{"command":["blik","collage"]}`, checked on the package on a
   videos-only list (three cells played, the cursor's unmuted; again: all three ended); `w` on a
   video is mpv's;
 - the cap, the sound modes and the wheel, Enter and the socket while a cell is full size;
 - the limits: a cell's core is not on the socket; each view tile has its own cap;
-- how blik built it, step by step, for a media library organizer to mirror.
+- how blik built it, step by step, for the media library organizer to mirror.
 
 ## How to verify
 - `PARTS=collagevideo just video-test` (about 50 s).

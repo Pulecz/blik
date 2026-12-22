@@ -65,8 +65,8 @@ anyone sees a frame and returns a frame or a number, and nothing else.
 4. **LUT preview** (pixel): a .cube film look applied while viewing, never saved.
 5. **Exposure hints** (measure): histogram clipping and mean exposure as numbers for the info
    overlay and a "too dark / too bright" filter.
-6. **Duplicate hash variants** (measure): pHash or blockhash beside blik-dhash-v1 (a media library organizer's
-   contract, D-093) for other tools' indexes.
+6. **Duplicate hash variants** (measure): pHash or blockhash beside blik-dhash-v1 (the media
+   library organizer's contract, D-093) for other tools' indexes.
 7. **Watermark preview / fake miniature**: editing; left out (D-003).
 
 ## 5. Three proposals (the owner picks; H-66)

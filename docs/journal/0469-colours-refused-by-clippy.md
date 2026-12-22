@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Commits:** this commit
 - **Tier:** 2
-- **Decisions:** D-324 (one style module); a Rust GUI study:D-074
+- **Decisions:** D-324 (one style module); the Rust GUI study's D-074
 - **Done when:** the colour tier is in `clippy.toml`, `just clippy` clean in both builds, the scan
   test reads `video_tiles/` and `video/`, and a colour typed there fails both.
 

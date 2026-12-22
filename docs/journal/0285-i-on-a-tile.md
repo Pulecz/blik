@@ -26,7 +26,8 @@ own i, as before.
 - **Each tile its own copy of the values.** Every tile's core already reports its eleven info values
   to blik's event thread (journal 0280), so the panel reads the focused tile's copy and never waits
   on a core. The tile's place in its list comes the same way (`playlist-pos`), its name, size and
-  date from the file it plays; a tile that plays a URL (a media library organizer's http tiles) has no size or date line.
+  date from the file it plays; a tile that plays a URL (the media library organizer's http tiles)
+  has no size or date line.
 - **One panel for both.** The tile's panel is the same drawing a picture and a single video use
   (`draw_info_panel`), clipped to the tile's cell, so it looks the same everywhere.
 

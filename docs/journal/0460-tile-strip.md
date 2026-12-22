@@ -21,7 +21,7 @@ look the owner preferred over blik's first 4 pt line (H-183). The first build's 
 at the bottom goes: a vertical slider rises from the sound icon only while the pointer asks
 for it, so the band gets the width. The top row now holds what changes the tile rather than
 its playback (info, the big place, maximize, close) and the controller's own buttons, which
-leaves room for a media library organizer's buttons on smaller tiles.
+leaves room for the media library organizer's buttons on smaller tiles.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **One layout function, pure:** `timeline::layout(rect, video)` returns every part's

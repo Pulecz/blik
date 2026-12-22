@@ -33,7 +33,8 @@ What still only warns:
   out of range;
 - a chord or a command name it does not know;
 - a key an older blik read and this one no longer does. An upgrade must never stop a file that
-  worked (a media library organizer fell back to mpv when blik did not start, POSTMORTEM 2026-11-20).
+  worked (the media library organizer fell back to mpv when blik did not start, POSTMORTEM
+  2026-11-20).
 
 ## Concepts explained
 - **The kind of each key.** Every key blik reads is listed with what it takes: true / false, a

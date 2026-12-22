@@ -82,25 +82,26 @@ level 94 against 55).
 ## Not measured
 - A/V sync (above); audio on a real device.
 - The owner's screen (DP-1), a slower box (z20's integrated GPU), a window narrower than 4K.
-- Interpolation, subtitles, `--keys=mpv` and a media library organizer's keys while a video plays (the app task;
-  mpv's own bindings and the a media library organizer profile are checked in the section below).
+- Interpolation, subtitles, `--keys=mpv` and the media library organizer's keys while a
+  video plays (the app task; mpv's own bindings and the organizer's profile are checked in
+  the section below).
 - An EGL fence instead of `glFinish` for dmabuf.
 
-## mpv's own input, OSC and the a media library organizer profile inside libmpv (2026-10-16, D-180, journal 0169)
+## mpv's own input, OSC and the media library organizer's profile inside libmpv (2026-10-16, D-180, journal 0169)
 Added after H-74, for D-180's design: `--forward` hands every key and mouse event to libmpv's
 input system by mpv's names (`keypress`, `keydown` / `keyup` for buttons, `mouse X Y` in
 framebuffer pixels, WHEEL_UP / DOWN) with `input-default-bindings=yes` and `osc=yes`;
 `--mpv-config DIR` sets `config=yes` + `config-dir`; `--mpv-profile NAME` runs `apply-profile`
 after `mpv_initialize` (a profile exists only once the config is read). `run.py --osc DIR` on
-the glow bridge, headless, the a media library organizer case on a scratch COPY of the owner's mpv folder: 18 of 18
-PASS.
+the glow bridge, headless, the media library organizer case on a scratch COPY of the owner's
+mpv folder: 18 of 18 PASS.
 - **plain** (no config): a mouse move at the bottom draws mpv's OSC into the frame (mean
   difference 38.7 levels in the bottom band); right click pauses and resumes; `.` steps one
   frame (628 -> 629); `l` sets A of the A-B loop; Right seeks 5 s by mpv's own binding; q
   quits.
-- **a media library organizer** (`--mpv-profile a media library organizer`): uosc and thumbfast load inside libmpv; the bottom band shows
-  uosc's timeline with thumbfast's preview of 15 s under the pointer; the built-in OSC stays off
-  (the profile's `osc=no`); the same keys and clicks pass.
+- **The media library organizer** (`--mpv-profile player`): uosc and thumbfast load inside
+  libmpv; the bottom band shows uosc's timeline with thumbfast's preview of 15 s under the
+  pointer; the built-in OSC stays off (the profile's `osc=no`); the same keys and clicks pass.
 - **Found:** mpv loads scripts at start only. A profile applied afterwards sets `scripts-append`
   but nothing loads; the spike loads the scripts the profile added with `load-script` (the
   `scripts` option is a path list, `:` between entries). blik does the same.

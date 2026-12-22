@@ -15,11 +15,12 @@
 > idioms; do NOT restate the commit diff.
 
 ## What + why
-a media library organizer grabs the same frame from a source video and from a video re-encoder's copy as two PNGs, and wants
-to blink and zoom the two, pair after pair (a media library organizer T-526). blik's compare view (`d`) already
-blinks and links zoom, but it riffles the active pane alone past a fixed reference. Now a list
-can open as pairs: the pictures go in as A1 B1 A2 B2 ..., A the reference and B the active
-pane, and next / prev move both panes at once to the next pair.
+The media library organizer grabs the same frame from a source video and from the copy a video
+re-encoder made as two PNGs, and wants to blink and zoom the two, pair after pair (the
+organizer's T-526). blik's compare view (`d`) already blinks and links zoom, but it riffles
+the active pane alone past a fixed reference. Now a list can open as pairs: the pictures go in
+as A1 B1 A2 B2 ..., A the reference and B the active pane, and next / prev move both panes at
+once to the next pair.
 
 How it works, in the order blik does it:
 1. The list is the plain list, in the order given; nothing new is stored but a "pairs" flag on
@@ -59,12 +60,13 @@ How it works, in the order blik does it:
 - `scripts/compare-test.py` (`run_pairs`, 24 checks), `scripts/ipc-test.py` (section P, 15).
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** a media library organizer sends a pair as reference first, copy second. **Would break if:** a media library organizer
-  wants the copy as the reference; `x` swaps, and the side is kept, so a media library organizer may send either
-  order and press `x` once.
-- **Assumed:** a path in the list that is not a picture is rare. **Would break if:** a media library organizer
-  sends a list with a missing file; over the socket the line still becomes an item (it fails
-  to decode on screen) so the pairs stay aligned; on the command line the start is refused.
+- **Assumed:** the media library organizer sends a pair as reference first, copy second.
+  **Would break if:** the organizer wants the copy as the reference; `x` swaps, and the side
+  is kept, so the organizer may send either order and press `x` once.
+- **Assumed:** a path in the list that is not a picture is rare. **Would break if:** the
+  media library organizer sends a list with a missing file; over the socket the line still
+  becomes an item (it fails to decode on screen) so the pairs stay aligned; on the command
+  line the start is refused.
 - **Risk:** `shift+x` ending the pairs could surprise; its status line says so.
 
 ## The test run (2026-11-03)

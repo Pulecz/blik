@@ -26,11 +26,11 @@ timeout is the 200 ms.
 
 blik broke that rule every frame. It asked the core, synchronously, for `playlist-pos` (did uosc
 move to another file?), `eof-reached` (is the video at its end?), the slideshow's `pause`, the
-socket observers' properties (a media library organizer's `time-pos`, the bench's `seeking`), and Left asked for
-`time-pos`; every key and pointer move was a synchronous command. Most frames the core answers at
-once. During a seek it does not: the core is busy resetting the video output, the output is waiting
-for blik's draw, and blik's window thread is waiting for the core's answer. Nobody moves until the
-output gives up after 200 ms.
+socket observers' properties (the media library organizer's `time-pos`, the bench's `seeking`), and
+Left asked for `time-pos`; every key and pointer move was a synchronous command. Most frames the
+core answers at once. During a seek it does not: the core is busy resetting the video output, the
+output is waiting for blik's draw, and blik's window thread is waiting for the core's answer.
+Nobody moves until the output gives up after 200 ms.
 
 The fix keeps the window thread out of every wait on the core:
 - **Values from events.** libmpv can push a property's new value as an event whenever it changes
@@ -38,10 +38,10 @@ The fix keeps the window thread out of every wait on the core:
   seek and the video's shape) now also listens for `playlist-pos`, `eof-reached`, `pause` and
   `time-pos` and writes each into a small shared record (`Mirror`, plain atomic numbers). The
   window thread reads the record: no call into libmpv at all.
-- **A socket's observed properties the same way.** When a media library organizer or the bench observes a property, the
-  first read registers it with libmpv and returns "not heard yet"; from then on the event thread
-  keeps its last value, and the window sends a property-change only once libmpv has said something
-  (never an invented null).
+- **A socket's observed properties the same way.** When the media library organizer or the bench
+  observes a property, the first read registers it with libmpv and returns "not heard yet"; from
+  then on the event thread keeps its last value, and the window sends a property-change only once
+  libmpv has said something (never an invented null).
 - **Commands on their own thread.** Keys, pointer moves, the neighbours blik inserts into libmpv's
   playlist, the tiles' mute switches and the slideshow's pause go to a new thread
   (`blik-mpv-calls`) through a queue; that thread may wait on the core, the window thread never
@@ -114,8 +114,9 @@ The fix keeps the window thread out of every wait on the core:
   a frame: the slideshow's pause and the end of a video are read one event later than before,
   well under a frame on B-64's clips. **DESIGN bet:** D-243.
 - **Assumed:** the socket's synchronous requests are rare inside a seek. **Would break if:** a
-  client sends `seek` while a seek runs (the first B-64 run shows it costs 200 ms). a media library organizer seeks on
-  a key press; a row only if a measure shows it (D-243's written limit).
+  client sends `seek` while a seek runs (the first B-64 run shows it costs 200 ms). The media
+  library organizer seeks on a key press; a row only if a measure shows it (D-243's written
+  limit).
 - **Assumed:** a key handed to the calls thread acts as soon as one sent synchronously. **Would
   break if:** the queue backs up behind a slow command; every command in it was already waiting
   on the same core before.

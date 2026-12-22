@@ -7,7 +7,7 @@
   taken undrawn), D-243 (the window thread never waits on libmpv's core)
 - **Done when:** T-256 (R2 of this plan, ruled by its approval): (a) the break's cause and the
   wait's cause each named with evidence, or UNVERIFIED with what was ruled out; (b) every plain
-  tile lit in `onetile` (N=20), `arustiles`, `tilechurn`; `onetile`'s first frame on the screen at
+  tile lit in `onetile` (N=20), `ctltiles`, `tilechurn`; `onetile`'s first frame on the screen at
   most 50 ms after the view tiles' (0.032 s, journal 0315); the order check replaced by a check on
   the named cause; (c) the owner's hNN on the package: 4 of 4 plays fine.
 - **Status:** done; (c) the owner's h135 on 0.6.92: 4 of 4 plays fine.
@@ -17,10 +17,11 @@
 > the commit's.
 
 ## What + why
-0.6.90 fixed a media library organizer's black tiles by never drawing a plain tile before mpv reported its video's
-shape (journal 0314), without knowing why the earlier draw broke the tile. The owner: "This is
-concerning. Keep the whole mpv investigation as a task." T-256 asked two whys: why the tile went
-black for good, and why every plain tile's first frame came about 200 ms after mpv's `VO:` line.
+0.6.90 fixed the media library organizer's black tiles by never drawing a plain tile before mpv
+reported its video's shape (journal 0314), without knowing why the earlier draw broke the tile.
+The owner: "This is concerning. Keep the whole mpv investigation as a task." T-256 asked two
+whys: why the tile went black for good, and why every plain tile's first frame came about 200 ms
+after mpv's `VO:` line.
 
 Both are now placed. **The wait** is a circle of three waits, read in mpv 0.41.0's source and
 confirmed on the rig. **The break** is one thing blik did, turned on and off alone on the rig: it
@@ -65,7 +66,7 @@ on 0.6.91.
 - `scripts/video-test.py` - `onetile` times the first frame on the screen from the loadlist,
   5 ms apart (`mapped_rect` NEW waits for sway's map), and checks its median against 0.082 s.
   `render_notes` reads `realloc_before_vo`. `no_early_realloc_check` replaces
-  `first_frame_check` (the order check) in `arustiles` and `tilechurn`, and `onetile`'s own check
+  `first_frame_check` (the order check) in `ctltiles` and `tilechurn`, and `onetile`'s own check
   likewise.
 
 ## Assumptions + risks (the postmortem ledger)
@@ -114,8 +115,8 @@ The fix (main, `just bench-build`), `PARTS=onetile ONETILE_RUNS=20`: 5 of 5 chec
 20 and the list runs 10 of 10; no texture reallocated before `VO:`; first frame median 0.077 s
 (0.066-0.085), bar 0.082 s.
 
-The fix, `PARTS=arustiles,tilechurn,tiles,tilesock,viewtile,redraw,viewvideo` (4 rigs): 99 of 100
-checks PASS, among them `no_early_realloc_check` in arustiles and tilechurn. viewvideo's plain tiles
+The fix, `PARTS=ctltiles,tilechurn,tiles,tilesock,viewtile,redraw,viewvideo` (4 rigs): 99 of 100
+checks PASS, among them `no_early_realloc_check` in ctltiles and tilechurn. viewvideo's plain tiles
 now start in 0.078 s (0.270 s on 0.6.90, journal 0315), the undrawn take in 30 of 30, no "stuck"
 at a start (the 21 left all come about 12.5 s in, at close). Ten view tiles took the new-texture
 path. The one FAIL: in pair 1, the view tile on the 1080p60 H.264 clip dropped 72 frames in 10 s,
@@ -131,15 +132,16 @@ both kinds, the first frame median view 0.030 s, plain 0.081 s, CPU view 7.9 %, 
 - The release's suites on 0.6.92's package binary (sha256 d503b973c378c68f..., installed-test's pick
   by area, 4 rigs, 12:01): chrome 33/33 (15 s), dialog 31/31 (31 s), video 394/394 (150 s of 160).
 - The owner's h135 on the installed package (/usr/bin/blik sha256 d503b973c378c68f...): 4 of 4 plays
-  fine. Play 1 started three tiles; the later plays started none (a media library organizer kept the play). The digest
-  shows the undrawn take in the first tile and the new-texture path in the second, both lit 1.00
-  after; one tile's single sample read 0.00 at 5.9 s, which a dark scene also reads (the owner saw
-  every play fine). The many "stuck" lines come at 22-23 s, when the play closed.
+  fine. Play 1 started three tiles; the later plays started none (the media library organizer kept
+  the play). The digest shows the undrawn take in the first tile and the new-texture path in the
+  second, both lit 1.00 after; one tile's single sample read 0.00 at 5.9 s, which a dark scene also
+  reads (the owner saw every play fine). The many "stuck" lines come at 22-23 s, when the play
+  closed.
 - Open tasks after this entry: 17 (T-256 done; T-258 opened; T-144 parked).
 
 ## How to verify
 ```
 PARTS=onetile just video-test
-PARTS=arustiles,tilechurn,tiles,tilesock,viewtile,redraw,viewvideo just video-test
+PARTS=ctltiles,tilechurn,tiles,tilesock,viewtile,redraw,viewvideo just video-test
 cargo test -p blik target_step
 ```

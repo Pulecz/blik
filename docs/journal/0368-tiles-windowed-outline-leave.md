@@ -12,7 +12,8 @@
 > Plain English for an owner who does not read Rust fluently.
 
 ## What + why
-a media library organizer's round 0363 carried three notes from the owner's H-176 run of a media library organizer's view tiles.
+The media library organizer's round 0363 carried three notes from the owner's H-176 run of
+the organizer's view tiles.
 
 1. **The progress lines were gone in a view tile.** A view tile is a whole blik view drawn into
    one cell of the tiles window, and it shares that window's egui context. So when it asked "is
@@ -64,9 +65,9 @@ a media library organizer's round 0363 carried three notes from the owner's H-17
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the H-176 tiles window was fullscreen when the lines were missing (the owner could
-  not say; a media library organizer's log count shows cores that heard `fullscreen=yes`). **Would break if:** the
-  lines also vanish in a windowed tiles window; then this fix is not the cause and the row
-  reopens. **DESIGN bet:** D-334.
+  not say; the media library organizer's log count shows cores that heard `fullscreen=yes`).
+  **Would break if:** the lines also vanish in a windowed tiles window; then this fix is not the
+  cause and the row reopens. **DESIGN bet:** D-334.
 - **Assumed:** a 2 px dark margin round the tiles window is acceptable (the owner ruled it).
   **Would break if:** an edge-to-edge look is wanted; then the outline goes back inside on the
   window's edges only. **DESIGN bet:** D-335.
@@ -85,7 +86,7 @@ a media library organizer's round 0363 carried three notes from the owner's H-17
   `the_outline_hides_after_its_seconds_and_returns_on_a_focus_change_a_key_or_the_pointer`,
   the config test's `tile_outline_secs` cases.
 - `PARTS=tilefs,tileleave just video-test` (the results are under Measured once run).
-- The owner's hand check is a media library organizer's H-177.
+- The owner's hand check is the media library organizer's H-177.
 
 ## Measured
 On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 2164ca0:
@@ -105,13 +106,14 @@ On testpc through the fleet (T-239, D-294), the release build of b9ed17b and 216
 - The 0.6.112 package (d86b12b, sha256 77e2185f...; its binary 2881df8d..., equal to /usr/bin/blik
   after the owner's install): `just installed-test` on testpc green, video 433/433 (265 s), collage
   58/58 + 1/1, dialog 32/32, chrome 51/51; 320 s of the 437 s budget.
-- The owner, 2026-11-16: "h156 done and a media library organizer h-177 is success" (a media library organizer's H-177: two video tiles and a
-  picture tile, the mouse from tile to tile, both lines windowed and fullscreen, f, the outline's
-  timeout). v0.6.112 TAGGED on d86b12b.
-- a media library organizer's info handoff of 2026-11-16 (round 0363): H-177 passed ("new blik installed and h-177
-  works", `pacman -Q blik` 0.6.112-1). The key's name reached a media library organizer after H-177's chat, so whether
-  the owner set `tile_outline_secs` in H-177 is not known: the timeout's proof is `tileleave`'s
-  headless check (1 s) and the timer's unit test, not the owner's eyes.
+- The owner, 2026-11-16: "h156 done and [the media library organizer] h-177 is success" (the
+  organizer's H-177: two video tiles and a picture tile, the mouse from tile to tile, both lines
+  windowed and fullscreen, f, the outline's timeout). v0.6.112 TAGGED on d86b12b.
+- The media library organizer's info handoff of 2026-11-16 (round 0363): H-177 passed ("new blik
+  installed and h-177 works", `pacman -Q blik` 0.6.112-1). The key's name reached the organizer
+  after H-177's chat, so whether the owner set `tile_outline_secs` in H-177 is not known: the
+  timeout's proof is `tileleave`'s headless check (1 s) and the timer's unit test, not the
+  owner's eyes.
 
 ## GUI KB feedback
 - Lesson added (gui_lessons_learned 8a8c9c9, lessons/egui.md "A view drawn inside another
