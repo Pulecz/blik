@@ -4833,8 +4833,16 @@ list, more, the sound with its slider, fullscreen. The rows' order: T-495, T-496
 Built with T-495 (0493): previous, back, pause, forward, next, the band, the sound, fullscreen. Back and forward
 are the Left and Right keys, with their rules at the video's two ends. It shows as a picture's does, near the
 window's bottom, and for 2 s after a key that seeks. A press that starts on it, its release, and the wheel over
-the sound reach no mpv; the wheel over the band is mpv's. Too narrow, back and forward leave first, then
-previous, next, fullscreen, the sound; pause stays. In a view tile it is 24 pt high, without fullscreen, and
+the sound reach no mpv; the wheel over the band is mpv's. Too narrow, its buttons leave for more's list;
+pause stays. In a view tile it is 24 pt high, without fullscreen, and
 the tile's row leaves its buttons out. `--verbose`: `blik: video strip at x,y,w,h; prev at ...; band at ...;
 marks N`, `... plate 00:30  NAME`, `... slider at ...`, `... seek S`, `... volume V`, `... runs NAME`,
 `... hidden`.
+The lists (T-496, 0494; `strip_lists.rs`): audio, subtitles, the files and more, over their buttons, inside
+the video, at most 320 pt wide, 28 pt a line, what plays now amber. Audio and subtitles: off, the tracks (the
+language and the title; the codec at the right), "load a file ...". The files (blik's list) and the chapters
+(in more) filter as you type and take every letter; under the others only Up, Down, Page Up, Page Down, Enter
+and Esc are the list's. A press outside closes it and reaches no mpv. More has first the buttons a narrow
+strip dropped: back, forward, the files, audio, subtitles, previous, next, fullscreen, the sound, in this
+order of leaving. `--verbose`: `blik: video strip list NAME at x,y,w,h; line K at ...; lines N; on K`,
+`... sets sid 2`, `... list closed` (a file's name is never in a line).

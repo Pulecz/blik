@@ -774,6 +774,7 @@ def end(k):
         drawing_stopped(b, 0.35, 5)
         check(f"end: and previous on its first goes back, to the last picture {shown()}", back and near(shown(), inks["a"][2]), b.out[-3:])
         n0 = len(b.out)
+        k.move(b, pointer, 640, 400)  # the part before may have left the pointer at the next place: no motion, no strip
         k.move(b, pointer, 640, 690)
         wait_for(lambda: strip_parts(b, n0), 3)
         at = strip_parts(b, n0)

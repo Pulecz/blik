@@ -354,9 +354,7 @@ impl App {
         let on_picture = view.is_some_and(|v| v.has_picture_strip());
         let bare = view.is_none() && video;
         let strip = bare || on_picture || on_video.is_some();
-        let strip_gone = if let Some(v) = on_video {
-            v.video_strip_gone(r.width())
-        } else if bare {
+        let strip_gone = if bare {
             strip_buttons(video, r.width()).1
         } else if on_picture && !picture_strip::prev_next_fit(r.width(), style::TILE_STRIP) {
             vec![TileButton::Prev, TileButton::Next]

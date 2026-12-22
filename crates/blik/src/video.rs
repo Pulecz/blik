@@ -676,8 +676,10 @@ struct Mirror {
     ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
     /// The `i` overlay's properties (T-211), as `INFO_PROPS`; None while unavailable.
     info: Mutex<[Option<String>; INFO_PROPS.len()]>,
-    /// The properties a socket observes (T-192).
+    /// The properties a socket or blik's strip observes (T-192).
     observed: Mutex<Observed>,
+    /// The file `Call::AddTrack` could not add (T-496), until the window says so.
+    refused: Mutex<Option<String>>,
     /// A tile's list number (T-270): each `load_list` takes the next one before its `loadfile replace`,
     /// and the calls thread appends a list's files only while its number is the current one, holding
     /// the lock over each `loadfile`; mpv's replace clears its playlist, so an older list's files left
@@ -757,6 +759,7 @@ impl Mirror {
             ahead: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
             observed: Mutex::new(Observed::default()),
+            refused: Mutex::new(None),
             list_epoch: Mutex::new(0),
             vo: AtomicU8::new(PAUSE_UNKNOWN),
             close_ack: AtomicBool::new(false),
@@ -1026,6 +1029,8 @@ enum Call {
         epoch: u64,
     },
     Observe(u64, String),
+    /// An audio or a subtitle file, by mpv's command for it (T-496): a refusal is kept for the window.
+    AddTrack(&'static str, String),
     /// A socket request libmpv answers (T-264), answered from the calls thread.
     #[cfg(feature = "ipc")]
     Ask(Ask, Answering),
@@ -1944,6 +1949,7 @@ impl Video {
         let caller = {
             let h = Arc::clone(&handle);
             let m = Arc::clone(&mirror);
+            let ask = ctx.clone();
             std::thread::Builder::new()
                 .name("blik-mpv-calls".into())
                 .spawn(move || {
@@ -1972,6 +1978,15 @@ impl Video {
                                         err(r)
                                     );
                                 }
+                            }
+                            Call::AddTrack(cmd, path) => {
+                                if command(h.0, &[cmd, &path]) < 0 {
+                                    if let Ok(mut r) = m.refused.lock() {
+                                        *r = Some(path);
+                                    }
+                                }
+                                // the window reads the refusal, or the new track, in a frame of its own
+                                ask.request_repaint();
                             }
                             Call::Append { files, mode, epoch } => {
                                 let t0 = std::time::Instant::now();
@@ -2100,6 +2115,18 @@ impl Video {
     /// A libmpv command without waiting (T-192), as a key's binding runs it.
     pub fn command_soon(&self, args: &[&str]) {
         self.call(args);
+    }
+
+    /// Add the audio or subtitle file `path` by mpv's `cmd` and select it (T-496), without waiting.
+    pub fn add_track(&self, cmd: &'static str, path: &str) {
+        if let Some(c) = &self.calls {
+            blik_core::besteffort::send(c, Call::AddTrack(cmd, path.to_owned()));
+        }
+    }
+
+    /// The file mpv could not add, once.
+    pub fn refused_track(&self) -> Option<String> {
+        self.mirror.refused.lock().ok()?.take()
     }
 
     /// Set a property without waiting (T-192): `pause` is known at once to the window thread.

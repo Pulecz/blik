@@ -7978,8 +7978,13 @@ def single_part(rig, kb, ptr):
         f"[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={b}\ntitle={name}\n"
         for a, b, name in ((0, 10, "Start"), (10, 25, "Middle"), (25, 40, "Finish"))))
     clips = [show / "v1.mkv", show / "v2.mkv"]
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(plain), "-i", str(meta), "-map_metadata", "1",
-                    "-map_chapters", "1", "-c", "copy", str(clips[0])], check=True, stdin=subprocess.DEVNULL)
+    srt, other = folder / "in.srt", show / "other.srt"
+    for k, p in enumerate((srt, other)):
+        p.write_text(f"1\n00:00:00,000 --> 00:00:40,000\nline {k}\n")
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(plain), "-i", str(meta), "-i", str(srt),
+                    "-map", "0:v", "-map", "0:a", "-map", "0:a", "-map", "2:s", "-map_metadata", "1", "-map_chapters", "1",
+                    "-c", "copy", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=cze",
+                    "-disposition:s:0", "0", str(clips[0])], check=True, stdin=subprocess.DEVNULL)
     os.link(plain, clips[1])
     relay = folder / "single.lua"
     relay.write_text('mp.register_script_message("send", function() end)\n')
@@ -8049,6 +8054,91 @@ def single_part(rig, kb, ptr):
         wait_for(lambda: strip(w), 3)
         return strip(w) or {}
 
+    def listed(w):
+        """The open list as last drawn: (name, its rect, its first drawn line's number and rect, how many, the one on)."""
+        for x in reversed(w.out):
+            if x == "blik: video strip list closed":
+                return None
+            m = re.match(r"blik: video strip list (\w+) at ([\d,]+); (?:line (\d+) at ([\d,]+); )?lines (\d+); on (\S+)", x)
+            if m:
+                rect = lambda s: tuple(int(v) for v in s.split(",")) if s else none  # noqa: E731
+                return m[1], rect(m[2]), int(m[3] or 0), rect(m[4]), int(m[5]), m[6]
+        return None
+
+    def open_list(w, part, name):
+        """A click on the strip's `part`: the list it opened."""
+        got = show_strip(w)
+        move(w, *middle(got.get(part, none)))
+        click(w)
+        wait_for(lambda: (listed(w) or ("",))[0] == name, 2)
+        return listed(w) or ("", none, 0, none, 0, "")
+
+    def pick(w, ls, k):
+        """A click on line `k` of the list `ls`."""
+        _, _, first, r, _, _ = ls
+        move(w, r[0] + r[2] * 0.4, r[1] + (k - first) * r[3] + r[3] * 0.5)
+        click(w)
+
+    def lists(w, own):
+        """T-496: each list over its button, and what a line does."""
+        own.cmd("set_property", "title", "untouched")
+        ls = open_list(w, "audio", "audio")
+        at = (strip(w) or {}).get("audio", none)
+        pick(w, ls, 2)
+        aid = wait_for(lambda: own.get("aid") == 2, 2)
+        check("single: the audio list stands over its button: off, the two tracks, a file; a click on the second plays it",
+              ls[4] == 4 and ls[5] == "1" and ls[1][1] + ls[1][3] <= at[1] and abs(ls[1][0] + ls[1][2] - at[0] - at[2]) <= 2
+              and aid and listed(w) is None, (ls, at, own.get("aid")))
+        ls = open_list(w, "subs", "subtitles")
+        tap(w, "Down")
+        tap(w, "Return")
+        sid = wait_for(lambda: own.get("sid") == 1, 2)
+        check("single: the subtitle list starts on off; Down and Enter show the track", ls[4] == 3 and ls[5] == "0" and sid,
+              (ls, own.get("sid")))
+        ls = open_list(w, "subs", "subtitles")
+        n0 = len(w.out)
+        pick(w, ls, 2)
+        ready = wait_for(lambda: "blik: dialog path line ready" in w.out[n0:], 3)
+        frames_after(w, len(w.out), 2, 1.2)
+        # the path line is the video's folder; only the subtitle file is listed there
+        kb.tap("Return")
+        kb.tap("Down")
+        kb.tap("Return")
+        sid = wait_for(lambda: own.get("sid") == 2, 3)
+        check("single: load a file ... opens the file dialog on the subtitle files beside the video, and the one picked shows", ready and sid,
+              (own.get("sid"), [x for x in w.out[n0:] if "dialog" in x][-3:]))
+        ls = open_list(w, "more", "more")
+        pick(w, ls, 0)
+        chap = wait_for(lambda: (listed(w) or ("",))[0] == "chapters", 2)
+        on_now, own_chapter = (listed(w) or ("",) * 6)[5], str(own.get("chapter"))
+        for c in "fini":
+            tap(w, c)
+        one = wait_for(lambda: (listed(w) or ("", 0, 0, 0, 0))[4] == 1, 2)
+        tap(w, "Return")
+        there = wait_for(lambda: own.get("chapter") == 2, 2)
+        check("single: more has the chapters, the keys' line on the one that plays; letters filter them, Enter goes to the "
+              "one left", chap and on_now == own_chapter and one and there,
+              (own.get("chapter"), ls))
+        ls = open_list(w, "list", "files")
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        move(w, ww * 0.3, wh * 0.3)
+        click(w)
+        closed = wait_for(lambda: listed(w) is None, 2)
+        check("single: the files' list has the folder's two on the shown one; a press outside closes it, and none of all "
+              "these presses reached mpv", ls[4] == 2 and ls[5] == "0" and closed and own.get("title") == "untouched",
+              (ls, own.get("title")))
+        open_list(w, "list", "files")
+        tap(w, "v")
+        tap(w, "2")
+        wait_for(lambda: (listed(w) or ("", 0, 0, 0, 0))[4] == 1, 2)
+        tap(w, "Return")
+        second = wait_for(lambda: str(own.get("path") or "").endswith("v2.mkv"), 3)
+        shown = own.get("sub-visibility")
+        tap(w, "shift+comma")
+        check("single: letters filter the files and none is mpv's key; Enter plays the one left",
+              second and shown is True and wait_for(lambda: str(own.get("path") or "").endswith("v1.mkv"), 3),
+              (own.get("path"), shown))
+
     # --- the default: mpv's own controls ---
     w, own = start("uosc", "", str(clips[0]))
     try:
@@ -8076,9 +8166,9 @@ def single_part(rig, kb, ptr):
         wait_for(lambda: any(x.endswith("marks 2") for x in w.out), 3)
         check("single: the pointer near the bottom shows the strip: previous, back, pause, forward, next, the sound, "
               "fullscreen and the band between, 32 px high along the window's bottom, a mark per later chapter",
-              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "sound", "full", "band"]
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more", "sound", "full", "band"]
               and all(v[1] + v[3] == wh and v[3] == 32 for v in got.values())
-              and band[0] == 5 * 32 and band[0] + band[2] == sound[0] == ww - 64
+              and band[0] == 5 * 32 and band[0] + band[2] == got["audio"][0] and sound[0] == ww - 64
               and any(x.endswith("marks 2") for x in w.out), (got, ww, wh))
         # the plate, then the press at the same place
         dur = own.get("duration") or 0.0
@@ -8145,7 +8235,8 @@ def single_part(rig, kb, ptr):
         gone = wait_for(lambda: strip(w) is None, 4)
         check("single: the strip hides once the pointer rests off it, and a seek by key shows it for as long", hid and came
               and gone, w.out[n0:][-4:])
-        # the folder's end
+        lists(w, own)
+        # next
         got = show_strip(w)
         n0 = len(w.out)
         move(w, *middle(got.get("next", none)))
@@ -8175,7 +8266,7 @@ def single_part(rig, kb, ptr):
     w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
     Ipc(win, timeout=10).close()
     h = Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg, f"--input-ipc-server={sock}",
-              str(clips[0])], env)
+              *map(str, clips)], env)
     wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
     own = Ipc(sock, timeout=10)
     try:
@@ -8191,10 +8282,18 @@ def single_part(rig, kb, ptr):
         muted = wait_for(lambda: own.get("mute") is True, 2)
         check("single: a view tile's video has the strip 24 px high without fullscreen, its row leaves those buttons out, "
               "and a click on the sound mutes the tile you hear",
-              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "sound", "band"]
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more", "sound", "band"]
               and got["strip"][3] == 24 and "close" in names
               and not {"prev", "back", "pause", "forward", "next", "sound"} & set(names) and muted,
               (got, names, own.get("mute")))
+        ls = open_list(w, "list", "files")
+        inside = r[0] <= ls[1][0] and ls[1][0] + ls[1][2] <= r[0] + r[2] and ls[1][1] >= r[1]
+        tap(w, "v")
+        tap(w, "2")
+        wait_for(lambda: (listed(w) or ("", 0, 0, 0, 0))[4] == 1, 2)
+        tap(w, "Return")
+        check("single: a view tile's list stays inside the tile and takes its letters", inside
+              and wait_for(lambda: str(own.get("path") or "").endswith("v2.mkv"), 3), (ls, r, own.get("path")))
     finally:
         own.close()
         w.stop()

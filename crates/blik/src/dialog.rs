@@ -22,6 +22,9 @@ pub(crate) enum Purpose {
     Open,
     OpenFolder,
     Save(Source),
+    /// An audio or a subtitle file for the video (T-496).
+    #[cfg(feature = "video")]
+    Track(crate::strip_lists::TrackKind),
 }
 
 pub(crate) struct Dialog {
@@ -225,6 +228,25 @@ impl App {
                 (Purpose::Save(source), dir, Some(name), "Save a copy as")
             }
         };
+        if self.verbose {
+            println!("blik: dialog {} in {}", cmd.name(), dir.display());
+        }
+        self.put_up_dialog(purpose, dir, name, title);
+    }
+
+    /// The picker for a file with an audio or a subtitle track, in the video's folder.
+    #[cfg(feature = "video")]
+    pub(crate) fn open_track_dialog(&mut self, kind: crate::strip_lists::TrackKind) {
+        let shown = self.playlist.current().and_then(|it| it.source.path());
+        let dir = shown.and_then(parent_of).unwrap_or_else(pictures_dir);
+        let title = kind.dialog().0;
+        if self.verbose {
+            println!("blik: dialog '{title}' in {}", dir.display());
+        }
+        self.put_up_dialog(Purpose::Track(kind), dir, None, title);
+    }
+
+    fn put_up_dialog(&mut self, purpose: Purpose, dir: PathBuf, name: Option<String>, title: &str) {
         // T-312: the side list is blik's "Folders"; its paths are not canonicalized (a stat, which
         // waits on a dead mount), the dialog's own paths are, as before
         let home = std::env::var_os("HOME")
@@ -261,12 +283,16 @@ impl App {
             Purpose::Open => picker.pick_file(),
             Purpose::OpenFolder => picker.pick_directory(),
             Purpose::Save(_) => picker.save_file(),
+            #[cfg(feature = "video")]
+            Purpose::Track(kind) => {
+                let (_, name, endings) = kind.dialog();
+                picker = picker
+                    .add_file_filter_extensions(name, endings)
+                    .default_file_filter(name);
+                picker.pick_file();
+            }
         }
-        if self.verbose {
-            println!("blik: dialog {} in {}", cmd.name(), dir.display());
-        }
-        let path_line_pending =
-            self.picker_path_line && matches!(purpose, Purpose::Open | Purpose::OpenFolder);
+        let path_line_pending = self.picker_path_line && !matches!(purpose, Purpose::Save(_));
         self.dialog = Some(Dialog {
             picker,
             purpose,
@@ -339,6 +365,8 @@ impl App {
                 }
             }
             Purpose::Save(source) => self.start_save(source, path, ctx),
+            #[cfg(feature = "video")]
+            Purpose::Track(kind) => self.load_track(kind, &path),
         }
     }
 

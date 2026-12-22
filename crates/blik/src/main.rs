@@ -66,6 +66,8 @@ mod signals;
 mod single_strip;
 mod spreads;
 mod stats_ui;
+#[cfg(feature = "video")]
+mod strip_lists;
 mod strip_parts;
 mod style;
 #[cfg(all(feature = "ipc", feature = "video"))]
@@ -2082,12 +2084,25 @@ impl App {
             || self.shrink_prompt.is_some()
             || self.dialog.is_some()
             || self.palette_box.is_some()
+            || self.strip_types()
+    }
+
+    /// A list of the video's strip takes letters (T-496).
+    fn strip_types(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.strip_list_typed();
+        #[cfg(not(feature = "video"))]
+        false
     }
 
     /// A prompt, picker, chooser or the help is up and takes every key (the key loop's gate): a view
     /// tile then gets every key, the tiles' own included (T-208).
     #[cfg_attr(not(feature = "video"), allow(dead_code))]
     pub(crate) fn owns_keys(&self) -> bool {
+        #[cfg(feature = "video")]
+        if self.strip_list_open() {
+            return true;
+        }
         self.prompt_open()
             || self.exit_dialog
             || self.crop.is_some()
@@ -7823,8 +7838,14 @@ impl App {
                 || self.dialog.is_some()
                 || rename_owned_keys
                 || fix_owned_keys
+                || self.strip_types()
             {
                 break;
+            }
+            // an open list of the video's strip moves, picks and closes by its own keys (T-496)
+            #[cfg(feature = "video")]
+            if self.strip_list_takes(&chord) {
+                continue;
             }
             self.key_now = Some(chord);
             if !repeat {

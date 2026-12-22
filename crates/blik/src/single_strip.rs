@@ -14,12 +14,13 @@ use eframe::egui;
 use blik_core::input::{Key, KeyChord, Mods};
 use blik_core::{units, Command};
 
-use crate::glyph::{glyph_button, Look};
+use crate::glyph::{glyph_button, glyph_face, Look};
+use crate::strip_lists::{List, Menu};
 use crate::strip_parts::{
     column, draw_band, draw_slider, draw_time_plate, px, time_at, track, volume_at, volume_stepped,
     wake_zone, wheel_steps, Wake,
 };
-use crate::video_tiles::buttons::{sound_face, SoundClick, TileButton};
+use crate::video_tiles::buttons::{sound_face, SoundClick};
 use crate::{chrome, style, App, Host};
 
 /// An area lower than this has no strip.
@@ -35,6 +36,10 @@ pub(crate) enum Part {
     Pause,
     Forward,
     Next,
+    Audio,
+    Subs,
+    List,
+    More,
     Sound,
     Full,
 }
@@ -46,15 +51,26 @@ const LEFT: [Part; 5] = [
     Part::Forward,
     Part::Next,
 ];
-const RIGHT: [Part; 2] = [Part::Sound, Part::Full];
-/// Who leaves a strip too narrow for its band, first to last; pause stays.
-const LEAVE: [Part; 6] = [
+const RIGHT: [Part; 6] = [
+    Part::Audio,
+    Part::Subs,
+    Part::List,
+    Part::More,
+    Part::Sound,
+    Part::Full,
+];
+/// Who leaves a strip too narrow for its band, first to last, into more's list; pause stays.
+const LEAVE: [Part; 10] = [
     Part::Back,
     Part::Forward,
+    Part::List,
+    Part::Audio,
+    Part::Subs,
     Part::Prev,
     Part::Next,
     Part::Full,
     Part::Sound,
+    Part::More,
 ];
 
 impl Part {
@@ -65,21 +81,40 @@ impl Part {
             Part::Pause => "pause",
             Part::Forward => "forward",
             Part::Next => "next",
+            Part::Audio => "audio",
+            Part::Subs => "subs",
+            Part::List => "list",
+            Part::More => "more",
             Part::Sound => "sound",
             Part::Full => "full",
         }
     }
 
-    /// The button that stands for it in a view tile's row.
-    fn in_the_row(self) -> Option<TileButton> {
+    /// Its words in more's list, where the strip has no room for it.
+    pub(crate) fn words(self) -> &'static str {
         match self {
-            Part::Prev => Some(TileButton::Prev),
-            Part::Back => Some(TileButton::Back),
-            Part::Pause => Some(TileButton::Pause),
-            Part::Forward => Some(TileButton::Forward),
-            Part::Next => Some(TileButton::Next),
-            Part::Sound => Some(TileButton::Sound),
-            Part::Full => None,
+            Part::Prev => "previous",
+            Part::Back => "back",
+            Part::Pause => "pause",
+            Part::Forward => "forward",
+            Part::Next => "next",
+            Part::Audio => "audio ...",
+            Part::Subs => "subtitles ...",
+            Part::List => "files ...",
+            Part::More => "more",
+            Part::Sound => "mute",
+            Part::Full => "fullscreen",
+        }
+    }
+
+    /// The list it opens.
+    fn list(self) -> Option<List> {
+        match self {
+            Part::Audio => Some(List::Audio),
+            Part::Subs => Some(List::Subs),
+            Part::List => Some(List::Files),
+            Part::More => Some(List::More),
+            _ => None,
         }
     }
 }
@@ -157,6 +192,10 @@ pub(crate) struct VideoStrip {
     /// The pointer's place of the last seek, and of the last volume, of a press still held.
     seek_at: Option<f32>,
     volume_at: Option<f32>,
+    /// The parts the last frame had no room for.
+    gone: Vec<Part>,
+    /// The open list (`strip_lists`).
+    pub(crate) menu: Option<Menu>,
     /// A view tile's sound button: what the window says a click does, and that one came.
     pub(crate) sound: Option<SoundClick>,
     pub(crate) sound_clicked: bool,
@@ -170,11 +209,12 @@ pub(crate) struct VideoStrip {
 
 impl VideoStrip {
     /// Whether a button event at `p` is the strip's: a press where the last frame drew it (egui gives a
-    /// press to what it saw there), and the release of such a press wherever it comes.
+    /// press to what it saw there), any press while a list is open (one outside closes it and does nothing
+    /// else), and the release of such a press wherever it comes.
     pub(crate) fn takes(&mut self, p: egui::Pos2, pressed: bool) -> bool {
         if pressed {
             let on = |r: Option<egui::Rect>| r.is_some_and(|r| r.contains(p));
-            self.pressed = on(self.rect) || on(self.column);
+            self.pressed = on(self.rect) || on(self.column) || self.menu.is_some();
             return self.pressed;
         }
         std::mem::take(&mut self.pressed)
@@ -219,19 +259,20 @@ impl App {
         self.vid_strip.has && self.video_shown().is_some()
     }
 
-    /// The tile buttons a view tile's strip has no room for at `width`: its row's more list has them.
-    pub(crate) fn video_strip_gone(&self, width: f32) -> Vec<TileButton> {
-        let r = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, LEAST));
-        let gone = layout(r, style::TILE_STRIP, true).gone;
-        gone.into_iter().filter_map(Part::in_the_row).collect()
-    }
-
     /// The strip's parts this frame in the video's area `rect`, or None while it is hidden or not blik's.
     pub(crate) fn video_strip_layout(
         &mut self,
         ctx: &egui::Context,
         rect: egui::Rect,
     ) -> Option<Layout> {
+        if let Some(path) = self
+            .video
+            .as_ref()
+            .and_then(crate::video::Video::refused_track)
+        {
+            let name = path.rsplit('/').next().unwrap_or(&path);
+            self.alert(format!("no track in {name} that mpv can read"));
+        }
         let window = self.host == Host::Window;
         self.vid_strip.has = self.single_ui == blik_core::config::SingleUi::Blik
             && self.video.is_some()
@@ -260,7 +301,7 @@ impl App {
             }
         }
         let held = s.seek_at.is_some() || s.volume_at.is_some() || s.pressed;
-        let held = held && ctx.input(|i| i.pointer.any_down());
+        let held = s.menu.is_some() || held && ctx.input(|i| i.pointer.any_down());
         let raised = s.column;
         let on = |p: egui::Pos2| at.strip.contains(p) || raised.is_some_and(|c| c.contains(p));
         let zone = ready.then(|| wake_zone(rect, window));
@@ -276,10 +317,12 @@ impl App {
         Some(at)
     }
 
-    /// Whether the wheel at `p` is the sound's.
+    /// Whether the wheel at `p` is the sound's or the open list's.
     pub(crate) fn video_strip_wheel(&self, at: &Layout, p: egui::Pos2) -> bool {
         let sound = |(b, r): &(Part, egui::Rect)| *b == Part::Sound && r.contains(p);
-        at.buttons.iter().any(sound) || self.vid_strip.column.is_some_and(|c| c.contains(p))
+        let menu = self.vid_strip.menu.as_ref().and_then(|m| m.rect);
+        let on = |r: Option<egui::Rect>| r.is_some_and(|r| r.contains(p));
+        at.buttons.iter().any(sound) || on(self.vid_strip.column) || on(menu)
     }
 
     /// Draw the strip over the video and do what is pressed on it.
@@ -309,10 +352,12 @@ impl App {
         let s = &mut self.vid_strip;
         let hover = ctx.input(|i| i.pointer.hover_pos());
         let (playing, muted) = (v.paused() == Some(false), v.muted() == Some(true));
-        let look = Look {
+        let open = s.menu.as_ref().map(|m| m.from);
+        let look = |part| Look {
             rest: None,
             bar: true,
-            lit: false,
+            // its list is open
+            lit: open == Some(part),
             off: false,
             ink: None,
         };
@@ -326,6 +371,10 @@ impl App {
                 Part::Pause => ("play", "play", "play"),
                 Part::Forward => ("fast-forward", ">>", "forward (Right)"),
                 Part::Next => ("caret-right", ">", "next"),
+                Part::Audio => ("music-note", "aud", "audio tracks"),
+                Part::Subs => ("subtitles", "sub", "subtitles"),
+                Part::List => ("list", "list", "the files"),
+                Part::More => ("dots-three", "...", "more"),
                 Part::Sound => {
                     let (i, w) = sound_face(s.sound.unwrap_or(SoundClick::Toggle), muted);
                     (i, "sound", w)
@@ -334,7 +383,14 @@ impl App {
                 Part::Full => ("corners-out", "full", "fullscreen"),
             };
             let face = chrome::face(name, short, icons, icon);
-            if glyph_button(ui, rect, salt.with(part.name()), face, words, look).clicked() {
+            let id = salt.with(part.name());
+            // no tooltip over an open list
+            let button = if open.is_some() {
+                glyph_face(ui, rect, id, face, words, look(part))
+            } else {
+                glyph_button(ui, rect, id, face, words, look(part))
+            };
+            if button.clicked() {
                 run = Some(part);
             }
             over_sound |= part == Part::Sound && hover.is_some_and(|p| rect.contains(p));
@@ -345,6 +401,7 @@ impl App {
             .column
             .filter(|_| over_sound || kept || s.volume_at.is_some());
         s.rect = Some(at.strip);
+        s.gone.clone_from(&at.gone);
         // the band: a press or a drag seeks, once per pointer place
         let band = ui.interact(at.band, salt.with("band"), egui::Sense::click_and_drag());
         let duration = v.duration().filter(|d| *d > 0.0);
@@ -392,6 +449,10 @@ impl App {
         }
         // --- what it shows ---
         let list = chapters(v.observed("chapter-list").as_ref());
+        // asked for with the strip: the first answer takes a moment, and a list opens on what is on
+        for name in ["track-list", "chapter"] {
+            v.observed(name);
+        }
         let marks: Vec<f64> = list.iter().map(|c| c.time).filter(|t| *t > 0.0).collect();
         let narrow = area.width() < style::TILE_NARROW;
         draw_band(&painter, at.band, v.time_pos(), duration, &marks, narrow);
@@ -425,10 +486,20 @@ impl App {
             }
             self.video_strip_run(part, ctx);
         }
+        self.strip_list_ui(ctx, area, at);
+    }
+
+    /// The button a list of `part` stands above: its own, or more's while the strip has no room for it.
+    fn strip_list_from(&self, part: Part) -> Part {
+        if self.vid_strip.gone.contains(&part) {
+            Part::More
+        } else {
+            part
+        }
     }
 
     /// A click on `part`: what its key does.
-    fn video_strip_run(&mut self, part: Part, ctx: &egui::Context) {
+    pub(crate) fn video_strip_run(&mut self, part: Part, ctx: &egui::Context) {
         match part {
             Part::Prev => self.execute(Command::Prev, ctx),
             Part::Next => self.execute(Command::Next, ctx),
@@ -445,6 +516,11 @@ impl App {
                     if let Some(v) = self.video.as_ref() {
                         v.key(name);
                     }
+                }
+            }
+            Part::Audio | Part::Subs | Part::List | Part::More => {
+                if let Some(list) = part.list() {
+                    self.strip_list_press(list, self.strip_list_from(part));
                 }
             }
             Part::Pause => {
@@ -498,18 +574,21 @@ mod tests {
         let at = layout(r, side, false);
         assert_eq!(
             names(&at),
-            ["prev", "back", "pause", "forward", "next", "sound", "full"]
+            [
+                "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more",
+                "sound", "full"
+            ]
         );
         assert_eq!(at.strip, r.with_min_y(r.max.y - side));
         assert_eq!(at.band.min.x, r.min.x + 5.0 * side);
-        assert_eq!(at.band.max.x, r.max.x - 2.0 * side);
+        assert_eq!(at.band.max.x, r.max.x - 6.0 * side);
         assert!(at.gone.is_empty());
         // the same place as on a picture's strip
         let picture = crate::picture_strip::layout(r, side);
         assert_eq!(at.buttons[4].1, picture.buttons[2].1);
         // the slider stands over the sound icon
         let c = at.column.expect("720 is high enough");
-        let sound = at.buttons[5].1;
+        let sound = at.buttons[9].1;
         assert_eq!(
             (c.min.x, c.max.x, c.max.y),
             (sound.min.x, sound.max.x, sound.min.y)
@@ -522,7 +601,11 @@ mod tests {
         let side = style::VIEW_STRIP;
         assert_eq!(
             names(&layout(area(479.0, 300.0), side, false)),
-            ["prev", "pause", "next", "sound", "full"]
+            ["prev", "pause", "next", "audio", "subs", "list", "more", "sound", "full"]
+        );
+        assert_eq!(
+            names(&layout(area(380.0, 300.0), side, false)),
+            ["prev", "pause", "next", "more", "sound", "full"]
         );
         for w in [60.0, 170.0, 230.0, 300.0, 400.0, 480.0, 3440.0] {
             let at = layout(area(w, 300.0), side, false);
@@ -531,7 +614,7 @@ mod tests {
                 at.band.width() >= 5.0 * side || names(&at) == ["pause"],
                 "{w}"
             );
-            assert_eq!(at.gone.len() + at.buttons.len(), 7, "{w}");
+            assert_eq!(at.gone.len() + at.buttons.len(), 11, "{w}");
         }
         // a view tile: fullscreen is the row's, and too low an area raises no slider
         let tile = layout(area(640.0, 60.0), style::TILE_STRIP, true);
@@ -549,6 +632,9 @@ mod tests {
         assert!(s.takes(on, true));
         assert!(s.takes(off, false), "a drag's release off the strip");
         assert!(!s.takes(off, true) && !s.takes(on, false));
+        // an open list: a press outside closes it and is not mpv's
+        s.menu = Some(Menu::new(List::Subs, Part::Subs, None));
+        assert!(s.takes(off, true) && s.takes(off, false));
     }
 
     #[test]
