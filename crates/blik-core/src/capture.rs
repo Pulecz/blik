@@ -3,11 +3,9 @@
 //! slow mount never holds the window thread.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
 
 use crate::organize::{self, CaptureDate};
+use crate::pass::Pass;
 
 /// Where a capture time came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,111 +101,20 @@ pub fn group_of(starts: &[usize], len: usize, at: usize) -> Option<(usize, usize
     Some((g, starts[g], end - starts[g]))
 }
 
-/// One file the pass read.
-#[derive(Debug)]
-pub struct Read {
-    pub path: PathBuf,
-    pub captured: Option<Captured>,
-}
-
-/// The time pass: `workers` threads read the files of `paths` in order and send each as it is read.
-/// Dropping it (a new list) stops the workers after the file each is on.
-pub struct Pass {
-    rx: Receiver<Read>,
-    cancel: Arc<AtomicBool>,
-    total: usize,
-    done: usize,
-}
-
-impl Pass {
-    /// Start reading `paths` on `workers` threads (at least one). `wake` runs after each file.
-    pub fn start(
-        paths: Vec<PathBuf>,
-        workers: usize,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> std::io::Result<Pass> {
-        let (tx, rx) = channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let total = paths.len();
-        let paths = Arc::new(paths);
-        let next = Arc::new(AtomicUsize::new(0));
-        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
-        for _ in 0..workers.clamp(1, total.max(1)) {
-            let (stop, paths, next, wake, tx) = (
-                cancel.clone(),
-                paths.clone(),
-                next.clone(),
-                wake.clone(),
-                tx.clone(),
-            );
-            std::thread::Builder::new()
-                .name("blik-captime".into())
-                .spawn(move || work(&paths, &next, &stop, &tx, &*wake))?;
-        }
-        Ok(Pass {
-            rx,
-            cancel,
-            total,
-            done: 0,
-        })
-    }
-
-    /// The files read since the last call.
-    pub fn take(&mut self) -> Vec<Read> {
-        let got: Vec<Read> = self.rx.try_iter().collect();
-        self.done += got.len();
-        got
-    }
-
-    pub fn done(&self) -> usize {
-        self.done
-    }
-
-    pub fn total(&self) -> usize {
-        self.total
-    }
-
-    pub fn finished(&self) -> bool {
-        self.done >= self.total
-    }
-}
-
-impl Drop for Pass {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
-}
-
-fn work(
-    paths: &[PathBuf],
-    next: &AtomicUsize,
-    stop: &AtomicBool,
-    tx: &Sender<Read>,
-    wake: &dyn Fn(),
-) {
-    while !stop.load(Ordering::Relaxed) {
-        let i = next.fetch_add(1, Ordering::Relaxed);
-        let Some(path) = paths.get(i) else {
-            return;
-        };
-        let captured = read(path);
-        if tx
-            .send(Read {
-                path: path.clone(),
-                captured,
-            })
-            .is_err()
-        {
-            return;
-        }
-        wake();
-    }
+/// Read the times of `paths` on `workers` threads; `wake` runs after each file.
+pub fn start(
+    paths: Vec<PathBuf>,
+    workers: usize,
+    wake: impl Fn() + Send + Sync + 'static,
+) -> std::io::Result<Pass<Option<Captured>>> {
+    Pass::start("blik-captime", paths, workers, read, wake)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::encode::{self, Format, Meta, Settings};
+    use std::sync::mpsc::channel;
     use std::time::{Duration, Instant};
 
     fn date(y: u16, mo: u8, d: u8, h: u8, mi: u8, s: u8) -> CaptureDate {
@@ -408,7 +315,7 @@ mod tests {
         paths.push(d.join("missing.jpg"));
         // each read wakes this thread, as it repaints the window in the app
         let (woke, wakes) = channel();
-        let mut pass = Pass::start(paths.clone(), 3, move || {
+        let mut pass = start(paths.clone(), 3, move || {
             let _ = woke.send(());
         })
         .unwrap();
@@ -431,12 +338,9 @@ mod tests {
             .iter()
             .find(|r| r.path.ends_with("missing.jpg"))
             .unwrap();
-        assert_eq!(missing.captured, None);
+        assert_eq!(missing.got, None);
         let first = got.iter().find(|r| r.path.ends_with("00.jpg")).unwrap();
-        assert_eq!(
-            first.captured.map(|c| c.date),
-            Some(date(2026, 1, 1, 0, 0, 59))
-        );
+        assert_eq!(first.got.map(|c| c.date), Some(date(2026, 1, 1, 0, 0, 59)));
         crate::testutil::remove_tree(&d);
     }
 }

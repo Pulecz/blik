@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0513 | 2026-12-22 | The grid's cells take the folder's shape; one layout answers drawing, clicks and keys | (this) | D-421, T-512 |
 | 0512 | 2026-12-22 | A crash with several videos starting their sound at once: libXau's one unlocked buffer | (this) | D-431, T-522 |
 | 0511 | 2026-12-22 | Icons on the rows at the Open dialog's side, each row on one line | (this) | D-427, T-521 |
 | 0510 | 2026-12-22 | Four limits for files made to cost much, and a web address's login stays out of the title (auditer's four findings) | (this) | D-430, T-517, T-518, T-519, T-520 |

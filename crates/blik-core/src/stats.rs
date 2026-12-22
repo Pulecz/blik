@@ -268,14 +268,14 @@ fn rational(e: &exif::Exif, tag: exif::Tag) -> Option<f64> {
 }
 
 #[cfg(feature = "heif")]
-fn heif_dims(path: &Path) -> Option<(u32, u32)> {
+pub(crate) fn heif_dims(path: &Path) -> Option<(u32, u32)> {
     let ctx = libheif_rs::HeifContext::read_from_file(path.to_str()?).ok()?;
     let h = ctx.primary_image_handle().ok()?;
     Some((h.width(), h.height()))
 }
 
 #[cfg(not(feature = "heif"))]
-fn heif_dims(_: &Path) -> Option<(u32, u32)> {
+pub(crate) fn heif_dims(_: &Path) -> Option<(u32, u32)> {
     None
 }
 

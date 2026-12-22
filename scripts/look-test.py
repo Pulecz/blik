@@ -7,7 +7,9 @@ screen - with the kit's virtual keyboard and pointer, on pictures made here:
   python -I scripts/look-test.py            (LOOK=zoom,margins runs those parts only)
 
 Parts: `margins` (T-442: the grid's left and right margin equal at three window widths, the columns where
-the `grid layout` line says they are); `hover` (T-454: the cell under the pointer lifted, its neighbour
+the `grid layout` line says they are); `cells` (T-512: the cells of a folder of landscapes, of
+portraits, of both, of drawings no header tells the shape of; the cursor's cell on screen when the shape comes,
+and down goes to the one below); `hover` (T-454: the cell under the pointer lifted, its neighbour
 not); `trash` (T-445: the toolbar's trash in the alert colour, undo beside it not); `waiting` (T-450,
 T-444: a picture a loopback server holds back shows nothing for a second, then its line, with no frame
 drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradient, then its mark);
@@ -52,7 +54,7 @@ ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Screen = ct.check, ct.wait_for, ct.Blik, ct.Screen
 suite_waits = ct.suite_waits
-from suite_waits import FRAME_MS, drawing_stopped, frames_after, hold  # noqa: E402 (compare-test put scripts/ on the path)
+from suite_waits import FRAME_MS, drawing_stopped, frames_after, grid_places, hold  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 LANE = os.environ.get("LOOK_LANE", "")  # set by `lanes` in the runs it starts: a folder and a rig of their own
@@ -212,17 +214,17 @@ def margins(k):
         n0 = 0 if w == 1280 else len(b.out)
         if n0:
             mode(w, h)
-        lay = wait_for(lambda: last(b, LAYOUT, n0))
-        cell = last(b, SETTLED, n0)
-        if not (lay and cell):
+        cells = wait_for(lambda: grid_places(b.out[n0:]))
+        lay = last(b, LAYOUT, n0)
+        if not (lay and cells):
             check(f"margins at {w} px: the grid's layout line", False, b.out[-3:])
             continue
         drawing_stopped(b, 0.3, 5)
         s = k.shot()
-        x0, y0, n, pitch, cell = int(lay[1]), int(lay[2]), int(lay[3]), float(lay[4]), int(cell[1])
-        lefts = [x0 + round(i * pitch) for i in range(n)]
+        n, (x0, y0, cell, tall) = int(lay[3]), cells[0]
+        lefts = [cells[i][0] for i in range(n)]
         right = s.w - (lefts[-1] + cell)
-        mid = y0 + cell // 2
+        mid = y0 + tall // 2
         shown = all(near(pixel(s, x + cell // 2, mid), (200, 40, 40)) for x in lefts)
         gaps = all(near(pixel(s, a + cell + (b0 - a - cell) // 2, mid), GRID) for a, b0 in zip(lefts, lefts[1:]))
         check(f"margins at {s.w} px: {n} columns, {x0} px left and {right} px right, each column where the line says (T-442)",
@@ -231,23 +233,72 @@ def margins(k):
     k.stop(b)
 
 
+def cells(k):
+    def folder(name, *sizes):
+        d = fresh(k.rig, f"cells-{name}")
+        for n, (w, h) in enumerate(sizes):
+            if name == "drawings":
+                (d / f"{n:04d}.svg").write_text(
+                    f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="#c82828"/></svg>')
+            else:
+                picture(d / f"{n:04d}.png", (w, h))
+        return d
+    wide, tall = (400, 300), (300, 400)
+    for name, sizes, cell, by in (
+            ("landscapes", [wide] * 60, (160, 123), "headers"), ("portraits", [tall] * 60, (123, 160), "headers"),
+            ("both", [wide, tall] * 30, (160, 160), "headers"), ("drawings", [(400, 240)] * 12, (160, 101), "thumbnails")):
+        d = folder(name, *sizes)
+        start = d / "0045.png" if name == "landscapes" else d
+        b = k.start(f"cells-{name}", MINIMAL, "--grid", start)
+        at = wait_for(lambda b=b: grid_places(b.out)) or {}
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        said = [x for x in b.out if x.startswith("blik: grid shape ")]
+        check(f"cells: {name}: every cell is {cell[0]} x {cell[1]}, by the {by} (T-512)",
+              at and {p[2:] for p in at.values()} == {cell} and len(said) == 1 and by in said[0], f"{said} {at}")
+        if name != "both":
+            x, y, w, h = next(p for p in at.values() if p[1] >= 0 and p[1] + p[3] <= s.h)
+            corners = [pixel(s, i, j) for i in (x + 8, x + w - 9) for j in (y + 8, y + h - 9)]
+            check(f"cells: {name}: the picture fills its cell to the padding", all(near(c, (200, 40, 40)) for c in corners), corners)
+
+        def ringed():
+            shot = k.shot()
+            # a cell cut by the window's edge has its ring where its middle is on screen
+            return [i for i, (x, y, _, h) in grid_places(b.out).items()
+                    if 0 <= y + h // 2 < shot.h and near(pixel(shot, x + 3, y + h // 2), ACCENT)]
+        if name == "landscapes":
+            cols = int(last(b, LAYOUT)[3])
+            check("cells: the picture blik started on is on screen, with the cursor on it", ringed() == [45], f"{ringed()} of {sorted(at)}")
+            for key, to in (("Up", 45 - cols), ("Down", 45)):
+                n0 = len(b.out)
+                k.key(key)
+                frames_after(b, n0, 1, 2)
+                drawing_stopped(b, 0.3, 5)
+                now = ringed()
+                check(f"cells: {key} goes to the cell {'above' if key == 'Up' else 'below'}", now == [to], f"{now} for {to}, {cols} columns")
+        k.stop(b)
+
+
 def hover(k):
     d = many(k.rig, "hover", 6)
     b = k.start("hover", MINIMAL, "--grid", d)
-    lay, cell = wait_for(lambda: last(b, LAYOUT)), last(b, SETTLED)
-    x0, y0, pitch, cell = int(lay[1]), int(lay[2]), float(lay[4]), int(cell[1])
+    cells = wait_for(lambda: grid_places(b.out))
     pointer = k.pointer()
     try:
-        # above the picture, inside the cell: a 3:2 picture leaves a band there
+        # above the picture, inside the cell and its thin line: the padding (the cell has the picture's shape, T-512)
         def band(s, i):
-            return pixel(s, x0 + round(i * pitch) + cell // 2, y0 + 12)
-        k.move(b, pointer, x0 + round(2 * pitch) + cell // 2, y0 + cell // 2)
+            return pixel(s, mid(i)[0], cells[i][1] + 4)
+
+        def mid(i):
+            x, y, w, h = cells[i]
+            return x + w // 2, y + h // 2
+        k.move(b, pointer, *mid(2))
         drawing_stopped(b, 0.3, 5)
         s = k.shot()
         want = blend(GRID, TEXT, 0.17)
         check(f"hover: the cell under the pointer is lifted ({band(s, 2)}), the one beside it is the grid (T-454)",
               near(band(s, 2), want) and near(band(s, 3), GRID), f"want {want} and {GRID}, got {band(s, 3)}")
-        k.move(b, pointer, x0 + round(3 * pitch) + cell // 2, y0 + cell // 2)
+        k.move(b, pointer, *mid(3))
         drawing_stopped(b, 0.3, 5)
         s = k.shot()
         check("hover: it goes with the pointer", near(band(s, 3), want) and near(band(s, 2), GRID),
@@ -1265,9 +1316,8 @@ def menus(k):
         # the grid: a right click still marks; ctrl + right click opens the menu, for the marked ones when there are any
         n0 = len(b.out)
         k.key("Return")
-        lay, cell = wait_for(lambda: last(b, LAYOUT, n0)), wait_for(lambda: last(b, SETTLED, n0))
-        x0, y0, pitch, cell = int(lay[1]), int(lay[2]), float(lay[4]), int(cell[1])
-        mid = lambda i: (x0 + round(i * pitch) + cell // 2, y0 + cell // 2)  # noqa: E731
+        cells = wait_for(lambda: grid_places(b.out[n0:]))
+        mid = lambda i: (cells[i][0] + cells[i][2] // 2, cells[i][1] + cells[i][3] // 2)  # noqa: E731
         n0 = len(b.out)
         right(*mid(1), ctrl=False)
         check("menus: in the grid a right click marks, no menu", has("marked 1", n0) and not last(b, MENU, n0), b.out[n0:][-3:])
@@ -1319,10 +1369,10 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
+PARTS = {f.__name__: f for f in (margins, cells, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash"), ("waiting", "zoom", "loupe", "failed", "menus", "lists"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists"))
 
 
 def lanes():

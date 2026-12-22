@@ -125,18 +125,15 @@ class Run:
 
     def grid_click(self, cell_index, shift):
         """a click (shift held or not) on a grid cell, placed from blik's own layout lines"""
-        lay = next((m.groups() for line in reversed(self.b.out) if (m := LAYOUT.match(line))), None)
-        cell = next((int(m.group(1)) for line in reversed(self.b.out) if (m := SETTLED.match(line))), None)
-        if not (lay and cell):
+        x, y, w, h = ct.suite_waits.grid_places(self.b.out).get(cell_index, (0, 0, 0, 0))
+        if not w:
             return False
         from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
-        x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
         screen = Screen(self.drv)
         pointer = VirtualPointer(self.drv)
         try:
-            col, row = cell_index % cols, cell_index // cols
             n1 = len(self.b.out)
-            pointer.move_to(screen.x + x0 + round(col * pitch) + cell // 2, screen.y + y0 + row * cell + cell // 2)
+            pointer.move_to(screen.x + x + w // 2, screen.y + y + h // 2)
             ct.suite_waits.frames_after(self.b, n1, 2, 0.45)  # the window ran a frame after the motion
             if not self.focus():
                 raise RuntimeError("blik is not focused - the click not sent")
@@ -2098,11 +2095,11 @@ def route_h186(rig, kb, ptr, env, order, tag):
             n0 = len(b.out)
             if step == "hover":
                 s = Screen(drv)
-                lay = next(m for x in reversed(b.out) if (m := LAYOUT.match(x)))
-                cell = float(lay.group(4))
+                cells = suite_waits.grid_places(b.out)
                 for i in range(3):
                     f0 = len(b.out)
-                    ptr.move_to(int(s.x + int(lay.group(1)) + cell * (i + 0.5)), int(s.y + int(lay.group(2)) + cell / 2))
+                    x, y, w, h = cells[i]
+                    ptr.move_to(s.x + x + w // 2, s.y + y + h // 2)
                     suite_waits.frames_after(b, f0, 1, 1.0)
                 ok, why = b.proc.poll() is None, b.out[-3:]
             elif step == "open":

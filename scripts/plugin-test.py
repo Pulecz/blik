@@ -1249,8 +1249,6 @@ def stars_cases(rig, kb, drv):
         xmp_sidecar(folder / f"r{r}.png", rating=r)
     xmp_sidecar(folder / "x.png", rating=-1)
     plate_re = re.compile(r"(\d+) at (-?\d+),(-?\d+),(\d+),(\d+)")
-    layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
-    cell_re = re.compile(r"blik: grid settled, cell (\d+) px")
 
     def start(name, stars, *args):
         env = rig.env_for(f"blik-{name}", fresh=True)
@@ -1308,14 +1306,12 @@ def stars_cases(rig, kb, drv):
         try:
             if not up(name, b):
                 continue
-            lay = wait_for(lambda: next((m.groups() for ln in b.out if (m := layout_re.match(ln))), None), 15)
-            cell = next((int(m.group(1)) for ln in b.out if (m := cell_re.match(ln))), None)
-            if not check(f"{name}: the grid settled with its layout ({lay}, cell {cell})", bool(lay and cell)):
+            cells = wait_for(lambda: suite_waits.grid_places(b.out), 15)
+            if not check(f"{name}: the grid settled and says where its cells are", bool(cells), str(b.out[-3:])):
                 continue
-            x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
 
             def corner(i):
-                return x0 + round((i % cols) * pitch), y0 + (i // cols) * cell
+                return cells[i][:2]
             if stars == "true":
                 said = wait_for(lambda: next((ln for ln in b.out
                                               if ln.startswith(f"blik: grid stars on 5 cells ({mark})")), None), 10)
@@ -1460,20 +1456,17 @@ def time_cases(rig, kb, drv):
               got == "blik: grid group bars on 2 cells: 5 7", str(got))
         # on screen: the bar is the theme's text colour in the cell's left margin (crates/blik/src/grid.rs,
         # INSET / 2 wide), where a cell without one shows the grid's background
-        lay_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
-        cell_re = re.compile(r"blik: grid settled, cell (\d+) px")
-        lay = wait_for(lambda: next((m.groups() for ln in b.out if (m := lay_re.match(ln))), None), 15)
-        cell = wait_for(lambda: next((int(m.group(1)) for ln in b.out if (m := cell_re.match(ln))), None), 15)
-        if not check(f"TG: the grid settled with its layout ({lay}, cell {cell})", bool(lay and cell)):
+        cells = wait_for(lambda: suite_waits.grid_places(b.out), 15)
+        if not check("TG: the grid settled and says where its cells are", bool(cells), str(b.out[-3:])):
             return
-        x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
         shot = SCRATCH / "TG-shot.png"
         subprocess.run(["grim", str(shot)], env=drv, check=True)
         img = Image.open(shot).convert("RGB")
         shot.unlink()
 
         def margin(i):
-            r, g, bl = img.getpixel((x0 + round((i % cols) * pitch) + 1, y0 + (i // cols) * cell + cell // 2))
+            x, y, _, h = cells[i]
+            r, g, bl = img.getpixel((x + 1, y + h // 2))
             return (r * 299 + g * 587 + bl * 114) // 1000
         lit = {i + 1: margin(i) for i in range(7)}
         check(f"TG: on screen the margins of cells 5 and 7 are lit, the others dark (luma {lit})",

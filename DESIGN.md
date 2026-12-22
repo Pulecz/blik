@@ -4939,7 +4939,8 @@ header's targets line goes. `[tree] count_below` (off) lets a closed folder coun
   counts as the folder's shape; what is on screen never moves when it is read.
 
 The arithmetic is `blik_core::grid_layout`, tested without a window; drawing, clicks, up / down and the zoom's
-anchor all ask it.
+anchor all ask it. `folder` built, journal 0513: the headers of the first 50 (`sizes.rs`, `grid_shape.rs`), the first
+thumbnails where no header tells; no cell is painted in the first 100 ms of the reading.
 
 46.3 Names, the line, the toolbar (D-422, T-514). Names are off; `shift+n` shows them, `[grid] names = true` starts with
 them. `[grid] name_format` = `{name}` with `{ext} {size} {dims} {date} {time} {rating} {label}`; one line, cut at its

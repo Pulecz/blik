@@ -180,6 +180,11 @@ pub(crate) fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
         .ok()
 }
 
+/// A raster file's width and height from its first bytes, by the decoder that would take them (T-512).
+pub(crate) fn file_size(head: &[u8]) -> Option<(u32, u32)> {
+    native_size(head).or_else(|| header_size(head))
+}
+
 /// The size the C decoder that takes these bytes reads from them (T-299): libwebp for a WebP,
 /// libjpeg-turbo for a JPEG; `None` for anything else or a header it refuses.
 fn native_size(bytes: &[u8]) -> Option<(u32, u32)> {

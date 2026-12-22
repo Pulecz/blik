@@ -30,6 +30,7 @@ pub mod events;
 pub mod exif;
 pub mod fileops;
 pub mod filter;
+pub mod grid_layout;
 #[cfg(feature = "heif")]
 mod heif_tiles;
 pub mod history;
@@ -48,6 +49,7 @@ pub mod open_with;
 pub mod organize;
 pub mod pack;
 pub mod palette;
+pub mod pass;
 pub mod playlist;
 pub mod plugin;
 #[cfg(feature = "wasm")]
@@ -61,6 +63,7 @@ pub mod scan;
 pub mod session;
 pub mod sharpness;
 pub mod sheet;
+pub mod sizes;
 pub mod slideshow;
 pub mod source;
 pub mod spread;

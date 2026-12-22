@@ -53,6 +53,7 @@ mod fit;
 mod folder_watch;
 mod glyph;
 mod grid;
+mod grid_shape;
 mod held_keys;
 mod info_panel;
 mod info_view;
@@ -258,7 +259,7 @@ enum SortBy {
 
 /// T-327's capture-time pass and its counts for the plate and the `--verbose` line.
 struct TimeRun {
-    pass: blik_core::capture::Pass,
+    pass: blik_core::pass::Pass<Option<blik_core::capture::Captured>>,
     started: Instant,
     /// When reads last re-sorted the list (at most every `TIME_RESORT`).
     sorted_at: Instant,
@@ -819,10 +820,13 @@ struct App {
     /// A comic book's page count by item, kept once its cover is read (T-183: the mark's count; a frame
     /// never stats the file for it).
     book_pages: HashMap<ItemId, usize>,
-    /// Grid geometry from the last grid frame: columns and fully-visible rows. `execute()` resolves the
-    /// grid row/page nav commands against these (blik-core cannot know the runtime column count).
-    grid_cols: usize,
-    grid_vis_rows: usize,
+    /// Where the grid's cells are (D-421) and the height they are seen through, from the last grid frame:
+    /// `execute()` resolves the row and page keys against them.
+    grid_layout: blik_core::grid_layout::Layout,
+    grid_view_h: f32,
+    /// The folder's shape for its cells, and the one the layout has.
+    grid_shape: grid_shape::FolderShape,
+    grid_laid_shape: f32,
     /// Set when a keyboard move changed the grid cursor, so the next grid frame scrolls it into view. Not
     /// set by a mouse-wheel scroll, so the wheel never fights the cursor.
     grid_scroll_to_cursor: bool,
@@ -1737,9 +1741,12 @@ impl App {
             grid_scroll_y: 0.0,
             grid_tex: HashMap::new(),
             book_pages: HashMap::new(),
-            grid_cols: 0,
-            grid_vis_rows: 1,
-            grid_scroll_to_cursor: false,
+            grid_layout: blik_core::grid_layout::Layout::default(),
+            grid_view_h: 0.0,
+            grid_shape: grid_shape::FolderShape::new(),
+            grid_laid_shape: 1.0,
+            // `--grid` on one picture of a long list: that picture is on screen
+            grid_scroll_to_cursor: start_grid,
             grid_zoom: grid::Zoom::new(grid_cell),
             cur_dir,
             sort,
@@ -2597,6 +2604,7 @@ impl App {
         self.tex_key = None;
         self.title_text.clear();
         self.history.detach_all();
+        self.grid_shape.new_list();
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
         self.book_return = None;
@@ -3256,14 +3264,11 @@ impl App {
         }
     }
 
-    /// Move the grid cursor by `delta` cells (clamped to the list), for the grid row/page nav commands.
-    fn grid_move(&mut self, delta: isize) {
-        let len = self.playlist.len() as isize;
-        if len == 0 {
-            return;
+    /// Move the grid cursor to where `to` finds it in the layout (T-512), for the row and page keys.
+    fn grid_move(&mut self, to: impl Fn(&blik_core::grid_layout::Layout, usize) -> usize) {
+        if let Some(last) = self.playlist.len().checked_sub(1) {
+            self.go(to(&self.grid_layout, self.playlist.cursor()).min(last));
         }
-        let next = (self.playlist.cursor() as isize + delta).clamp(0, len - 1) as usize;
-        self.go(next);
     }
 
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
@@ -5026,9 +5031,8 @@ impl App {
             .collect();
         paths.extend(self.list_filter.aside_paths());
         let wake = ctx.clone();
-        let pass = blik_core::capture::Pass::start(paths, self.sharp_workers, move || {
-            wake.request_repaint()
-        })?;
+        let pass =
+            blik_core::capture::start(paths, self.sharp_workers, move || wake.request_repaint())?;
         let now = Instant::now();
         self.cap_pass = Some(TimeRun {
             pass,
@@ -5052,12 +5056,12 @@ impl App {
         let got = run.pass.take();
         let landed = !got.is_empty();
         for r in got {
-            match r.captured.map(|c| c.source) {
+            match r.got.map(|c| c.source) {
                 Some(Source::Exif) => run.exif += 1,
                 Some(Source::FileTime) => run.file_time += 1,
                 None => run.without += 1,
             }
-            self.cap_times.insert(r.path, r.captured.map(|c| c.date));
+            self.cap_times.insert(r.path, r.got.map(|c| c.date));
             run.dirty = true;
         }
         let finished = run.pass.finished();
@@ -5816,15 +5820,15 @@ impl App {
             Command::PanDown => self.view.pan_by(0.0, PAN_STEP),
             Command::ScaleCycleNext => self.view.cycle_mode(),
             Command::ScaleCyclePrev => self.view.cycle_mode_rev(),
-            Command::GridUp => self.grid_move(-(self.grid_cols.max(1) as isize)),
-            Command::GridDown => self.grid_move(self.grid_cols.max(1) as isize),
+            Command::GridUp => self.grid_move(|l, i| l.up(i)),
+            Command::GridDown => self.grid_move(|l, i| l.down(i)),
             Command::GridPageUp => {
-                let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
-                self.grid_move(-page);
+                let h = self.grid_view_h;
+                self.grid_move(|l, i| l.page(i, h, false));
             }
             Command::GridPageDown => {
-                let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
-                self.grid_move(page);
+                let h = self.grid_view_h;
+                self.grid_move(|l, i| l.page(i, h, true));
             }
             Command::GridLarger | Command::GridSmaller => {
                 let larger = cmd == Command::GridLarger;
@@ -5834,13 +5838,8 @@ impl App {
                 }
                 // the cursor's cell keeps its top where it is; the next frame scrolls it into view
                 // if the larger cells pushed it out
-                let anchor = grid::anchor_at(
-                    self.playlist.cursor(),
-                    0.0,
-                    self.grid_cols,
-                    self.grid_zoom.cell(),
-                    self.grid_scroll_y,
-                );
+                let at = self.playlist.cursor();
+                let anchor = grid::anchor_at(&self.grid_layout, at, 0.0, self.grid_scroll_y);
                 if self.grid_zoom.step(larger, anchor, "key") {
                     self.grid_scroll_to_cursor = true;
                     self.status = Some(format!("cells {} px", self.grid_zoom.cell()));
@@ -7352,16 +7351,13 @@ impl App {
         }
 
         // --- grid geometry BEFORE the key loop, so a row/page move on the first grid frame (or right after a
-        // resize) already knows the column count; the grid paints later this frame at the same size.
+        // resize) already knows the rows; the grid paints later this frame at the same size.
         if self.mode == Mode::Grid {
-            if let Some((cols, vis_rows)) = grid::geometry(
+            let (w, h) = (
                 ui.available_width() - self.tree.last_width,
                 ui.available_height(),
-                self.grid_zoom.cell(),
-            ) {
-                self.grid_cols = cols;
-                self.grid_vis_rows = vis_rows;
-            }
+            );
+            grid::lay(self, w, h, &ctx);
         }
 
         // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the

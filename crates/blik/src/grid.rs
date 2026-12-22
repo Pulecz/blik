@@ -12,7 +12,7 @@
 //! The thumbnails themselves decode off-thread in [`blik_core::Thumbnailer`] (the CPU-side byte-budget bound).
 //! G3 adds the keyboard cursor (the grid cursor IS the playlist cursor), cursor + mark highlights, and cull
 //! from the grid (the same `cull::` functions as the viewer). Row/page nav is resolved in `main.rs` against
-//! the column count from [`geometry`]. v0.4.1 adds the mouse: click selects a cell, double-click opens it in
+//! the grid's [`Layout`] (D-421: the cells have the folder's shape, `grid_shape.rs`). v0.4.1 adds the mouse: click selects a cell, double-click opens it in
 //! the viewer, right-click toggles its mark, ctrl + right click opens the menu (T-507; the same commands the
 //! keys run - the mouse is never required).
 //! T-307 (D-324) sizes the cells: `[grid] cell` at start, + / = / - and ctrl+wheel (a pinch too) for the
@@ -23,6 +23,7 @@ use std::collections::HashSet;
 
 use eframe::egui;
 
+use blik_core::grid_layout::{Layout, INSET, SCROLLBAR_W};
 use blik_core::{Command, ItemId, Source};
 
 use crate::tree::DragPayload;
@@ -43,82 +44,21 @@ enum GridClick {
     Menu(egui::Pos2),
 }
 
-/// One step of the cell's side (D-324).
+/// One step of the cell's longer side (D-324).
 const CELL_STEP: f32 = 1.25;
 /// One ctrl+wheel notch is egui's zoom factor exp(40 / 200) (its line scroll speed times its scroll zoom
 /// speed): a step per notch, half a notch's worth takes it; a pinch adds up the same way.
 const NOTCH_LN: f32 = 0.2;
 /// A wheel or pinch sum left this long is dropped, so a gesture's rest never starts the next one's step.
 const ZOOM_IDLE_S: f64 = 0.5;
-/// Reserve for the vertical scrollbar so the last column is not clipped.
-const SCROLLBAR_W: f32 = 16.0;
-/// Padding inside each cell around the thumbnail.
-const INSET: f32 = 6.0;
 /// The cursor's ring and the hovered cell's ground, this far inside the cell.
 const RING_INSET: f32 = 2.0;
 /// Rows of thumbnails to decode below the visible window, for a smooth downward scroll.
-const READAHEAD_ROWS: isize = 3;
+const READAHEAD_ROWS: usize = 3;
 /// Hard cap on the visible-row span used for bookkeeping. The S1 spike's headline bug: deriving the request
 /// window from raw egui geometry let an occluded/maximized frame report a huge height and balloon the decode
 /// set (inflight 0 -> ~196 at "rest", ~10fps). Bounding by a fixed ROW count makes that impossible.
-const MAX_VIS_ROWS: isize = 40;
-
-/// The most a gap between two columns grows to, as a share of the cell: a grid of two or three large
-/// columns keeps the rest at its sides instead of tearing the columns apart.
-const GAP_MOST: f32 = 0.25;
-
-/// Where the grid's columns sit (T-442): the width left over by whole cells goes into the gaps between
-/// them, the same margin at both sides. The scroll bar draws in the right one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Columns {
-    pub n: usize,
-    cell: f32,
-    left: f32,
-    pitch: f32,
-}
-
-impl Columns {
-    /// As many whole columns of `cell` as `avail_w` holds beside the scroll bar's reserve.
-    pub fn new(avail_w: f32, cell: f32) -> Columns {
-        let n = (((avail_w - SCROLLBAR_W) / cell).floor() as usize).max(1);
-        Columns::of(avail_w, n, cell)
-    }
-
-    /// `n` columns of `cell` across `avail_w`.
-    fn of(avail_w: f32, n: usize, cell: f32) -> Columns {
-        let n = n.max(1);
-        let gaps = (n - 1) as f32;
-        let spare = (avail_w - SCROLLBAR_W - n as f32 * cell).max(0.0);
-        let gap = if n > 1 {
-            (spare / gaps).min(cell * GAP_MOST)
-        } else {
-            0.0
-        };
-        Columns {
-            n,
-            cell,
-            left: ((avail_w - n as f32 * cell - gaps * gap) / 2.0).max(0.0),
-            pitch: cell + gap,
-        }
-    }
-
-    /// Column `col`'s left edge, on a whole point: a thumbnail between two would blur.
-    fn x(&self, col: usize) -> f32 {
-        (self.left + col as f32 * self.pitch).round()
-    }
-
-    /// The column at `x`: a gap's halves are its neighbours', and as much of a margin is the outer
-    /// column's; None further out.
-    fn at(&self, x: f32) -> Option<usize> {
-        let reach = ((self.pitch - self.cell) / 2.0).max(SCROLLBAR_W / 2.0);
-        let last = self.x(self.n - 1) + self.cell;
-        if x < self.x(0) - reach || x > last + reach {
-            return None;
-        }
-        let col = (x - self.left + (self.pitch - self.cell) / 2.0) / self.pitch;
-        Some((col.max(0.0) as usize).min(self.n - 1))
-    }
-}
+const MAX_VIS_ROWS: usize = 40;
 
 /// Where a grid frame puts its scroll offset after the cell changed: the cell `idx`, `frac` of a cell
 /// down from its top, stays `view_y` points below the grid's top (as far as the list's ends allow).
@@ -129,24 +69,27 @@ pub struct Anchor {
     view_y: f32,
 }
 
-/// The anchor that keeps the point `frac` down `idx`'s cell where it is now, from the last frame's
-/// geometry (`cols`, `cell`, `scroll_y`).
-pub fn anchor_at(idx: usize, frac: f32, cols: usize, cell: f32, scroll_y: f32) -> Anchor {
-    let row = (idx / cols.max(1)) as f32;
+/// The anchor that keeps the point `frac` down `idx`'s cell where it is now in `layout`, `scroll_y` down.
+pub fn anchor_at(layout: &Layout, idx: usize, frac: f32, scroll_y: f32) -> Anchor {
     Anchor {
         idx,
         frac,
-        view_y: (row + frac) * cell - scroll_y,
+        view_y: anchor_y(layout, idx, frac) - scroll_y,
     }
 }
 
-/// The scroll offset that puts `a` back in place with `cols` columns of `cell`, inside `0..=max_off`.
-fn anchored_offset(a: Anchor, cols: usize, cell: f32, max_off: f32) -> f32 {
-    let row = (a.idx / cols.max(1)) as f32;
-    ((row + a.frac) * cell - a.view_y).clamp(0.0, max_off.max(0.0))
+/// How far down the list the point `frac` down `idx`'s cell is.
+fn anchor_y(layout: &Layout, idx: usize, frac: f32) -> f32 {
+    let at = layout.place(idx);
+    at.y + frac * at.h
 }
 
-/// The cell's side for `k` steps from `start` (x1.25 each), inside `[grid] cell`'s range: k steps up
+/// The scroll offset that puts `a` back in place in `layout`, inside `0..=max_off`.
+fn anchored_offset(a: Anchor, layout: &Layout, max_off: f32) -> f32 {
+    (anchor_y(layout, a.idx, a.frac) - a.view_y).clamp(0.0, max_off.max(0.0))
+}
+
+/// The cell's longer side for `k` steps from `start` (x1.25 each), inside `[grid] cell`'s range: k steps up
 /// and k down come back to `start` exactly.
 pub fn cell_for(start: f32, k: i32) -> f32 {
     let r = &blik_core::config::GRID_CELL_RANGE;
@@ -167,9 +110,10 @@ pub struct Zoom {
     /// ctrl+wheel and pinch as a sum of log zoom factors, and when it last moved (egui's input time).
     acc: f32,
     acc_t: f64,
-    /// The last `--verbose` lines' states: the cell and tier, and the settled cell, tier and cells on screen.
+    /// The last `--verbose` lines' states: the cell and tier, and the settled cell, tier, first cell on screen
+    /// and the places of all of them.
     said: Option<(u32, u32)>,
-    settled: Option<(u32, u32, usize, usize)>,
+    settled: Option<(u32, u32, usize, Vec<[i32; 4]>)>,
 }
 
 impl Zoom {
@@ -186,7 +130,7 @@ impl Zoom {
         }
     }
 
-    /// The cell's side in points now.
+    /// The cell's longer side in points now.
     pub fn cell(&self) -> f32 {
         cell_for(self.start, self.k)
     }
@@ -254,14 +198,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if let Some(p) = pointer.filter(|p| full.contains(*p) && factor != 1.0) {
         let steps = app.grid_zoom.wheel(factor, t);
         if steps != 0 {
-            let (cols, cell) = (app.grid_cols.max(1), app.grid_zoom.cell());
             let y = p.y - full.min.y + app.grid_scroll_y;
-            let col = Columns::of(full.width(), cols, cell)
-                .at(p.x - full.min.x)
-                .unwrap_or(if p.x < full.center().x { 0 } else { cols - 1 });
-            let idx = ((y / cell) as usize * cols + col).min(n - 1);
-            let frac = y / cell - (idx / cols) as f32;
-            let anchor = anchor_at(idx, frac, cols, cell, app.grid_scroll_y);
+            let idx = app.grid_layout.near(p.x - full.min.x, y).min(n - 1);
+            let at = app.grid_layout.place(idx);
+            let frac = (y - at.y) / at.h.max(1.0);
+            let anchor = anchor_at(&app.grid_layout, idx, frac, app.grid_scroll_y);
             for _ in 0..steps.unsigned_abs() {
                 app.grid_zoom.step(steps > 0, anchor, "wheel");
             }
@@ -271,36 +212,32 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let tier = blik_core::thumbs::tier_for(cell * ctx.pixels_per_point());
 
     let avail_w = ui.available_width().clamp(0.0, 10_000.0);
-    // Occlusion / zero-size guard: never compute a window from a degenerate frame.
-    let Some((cols, vis_rows)) = geometry(avail_w, ui.available_height(), cell) else {
+    // Occlusion / zero-size guard: never compute a window from a degenerate frame. `ui()` lays the grid out
+    // BEFORE the key loop too, so a row move on the very first grid frame already knows the rows.
+    if !lay(app, avail_w, ui.available_height(), ctx) {
         return;
-    };
-    let columns = Columns::new(avail_w, cell);
-    let rows = n.div_ceil(cols);
-    let total_h = rows as f32 * cell;
-    let vis_rows = vis_rows as isize;
+    }
+    let layout = std::mem::take(&mut app.grid_layout);
+    let view_h = app.grid_view_h;
     // the cell changed: its anchor cell back where it was on screen, from this frame on
     let anchor = app.grid_zoom.anchor.take();
     let set_offset = anchor.map(|a| {
-        let off = anchored_offset(a, cols, cell, total_h - ui.available_height());
+        let off = anchored_offset(a, &layout, layout.height() - view_h);
         app.grid_scroll_y = off;
         off
     });
 
-    // Hand the geometry back so execute() can resolve the row/page nav commands against it. (`ui()` also
-    // refreshes it BEFORE the key loop, so a row move on the very first grid frame already knows the columns.)
-    app.grid_cols = cols;
-    app.grid_vis_rows = vis_rows as usize;
     let cursor = app.playlist.cursor();
     let scroll_to_cursor = app.grid_scroll_to_cursor;
 
     // --- bookkeeping window from last frame's scroll offset (drives thumb requests + textures) ---
-    let first_row = (app.grid_scroll_y / cell).floor() as isize;
-    let last_row = first_row + vis_rows;
-    let clampidx = |row: isize| -> usize { (row.max(0) as usize).saturating_mul(cols).min(n) };
-    let tex_start = clampidx(first_row - 1);
-    let tex_end = clampidx(last_row + 1);
-    let req_end = clampidx(last_row + READAHEAD_ROWS);
+    let first_row = layout.row_at(app.grid_scroll_y);
+    let last_row = layout
+        .row_at(app.grid_scroll_y + view_h)
+        .min(first_row + MAX_VIS_ROWS);
+    let tex_start = layout.row_items(first_row.saturating_sub(1)).start;
+    let tex_end = layout.row_items(last_row + 1).end;
+    let req_end = layout.row_items(last_row + READAHEAD_ROWS).end;
 
     // Request the read-ahead window (one row above, READAHEAD_ROWS below). set_want is a no-op if unchanged.
     let want: Vec<(ItemId, Source)> = (tex_start..req_end)
@@ -315,6 +252,26 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 
     // Load textures for the visible window, unload everything else (the RSS bound, S1-confirmed).
     sync_textures(app, ctx, tex_start..tex_end, tier);
+    // T-512: a folder of RAWs or videos has no header to read; its first thumbnails give the shape
+    if !app.grid_shape.known() && app.thumbs.idle() {
+        let items = &app.playlist.items()[tex_start..tex_end];
+        let in_by_now = |it: &blik_core::playlist::Item| {
+            app.grid_tex.contains_key(&it.id) || app.thumbs.error(it.id).is_some()
+        };
+        if items.iter().all(in_by_now) {
+            let size = |it: &blik_core::playlist::Item| {
+                let [w, h] = app.grid_tex.get(&it.id)?.1.resolution();
+                Some((w as u32, h as u32))
+            };
+            app.grid_shape
+                .by_thumbnails(items.iter().filter_map(size), app.verbose);
+            ctx.request_repaint();
+        }
+    }
+    let quiet = app.grid_shape.quiet();
+    if let Some(d) = quiet {
+        ctx.request_repaint_after(d);
+    }
     // A comic book in view: the icon font joins egui's at the first one (T-183; live from the next pass).
     // T-330: the stars need the sidecars, read once per list off the window thread
     if app.grid_stars && !app.list_filter.sidecars_asked() {
@@ -336,8 +293,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     // the cell under the pointer and the cells on screen, for the keyframe slideshows (T-139)
     let mut hovered: Option<usize> = None;
     let mut on_screen = 0..0;
-    // cell 0's corner in the window (above it once scrolled), for the `--verbose` layout line (T-329)
-    let mut first_cell = egui::Pos2::ZERO;
+    // the list's corner in the window (above it once scrolled), for the `--verbose` layout lines (T-329)
+    let mut corner = egui::Pos2::ZERO;
     // the star plates drawn this frame (T-330), for the `--verbose` line
     let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
     // the time group bars drawn this frame (T-328)
@@ -352,30 +309,14 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         // CLICK | DRAG (not `click_and_drag()`, which adds FOCUSABLE): a cell selects on click and is
         // a drag source for the tree's folders; egui decides click vs drag after 6 pt / 0.8 s.
         let (area, resp) = ui.allocate_exact_size(
-            egui::vec2(avail_w - SCROLLBAR_W / 2.0, total_h),
+            egui::vec2(avail_w - SCROLLBAR_W / 2.0, layout.height()),
             egui::Sense::CLICK | egui::Sense::DRAG,
         );
         let origin = area.min;
-        first_cell = origin + egui::vec2(columns.x(0), 0.0);
-        let cell_at = |idx: usize| -> egui::Rect {
-            let (row, col) = (idx / cols, idx % cols);
-            egui::Rect::from_min_size(
-                origin + egui::vec2(columns.x(col), row as f32 * cell),
-                egui::vec2(cell, cell),
-            )
-        };
+        corner = origin;
+        let cell_at = |idx: usize| on_window(&layout, idx, origin);
         // Mouse: the cell under the pointer (None in a wide margin or past the end).
-        let idx_at = |pos: egui::Pos2| -> Option<usize> {
-            let rel = pos - origin;
-            if rel.y < 0.0 {
-                return None;
-            }
-            let row = (rel.y / cell) as usize;
-            columns
-                .at(rel.x)
-                .map(|col| row * cols + col)
-                .filter(|&idx| idx < n)
-        };
+        let idx_at = |pos: egui::Pos2| layout.at(pos.x - origin.x, pos.y - origin.y);
         // The modifiers at the press (T-360, D-355): `clicked()` comes at the release, and a
         // shift let go with the button (or just before it) must still make the range.
         if let Some(mods) = ui.input(|i| primary_press_mods(&i.events)) {
@@ -440,15 +381,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         hovered = resp.hover_pos().and_then(idx_at);
         let painter = ui.painter();
         let states = app.palette.states(app.palette.grid_background);
-        let fr = (viewport.min.y / cell).floor().max(0.0) as usize;
-        let lr = ((viewport.max.y / cell).ceil() as usize).min(rows);
-        on_screen = (fr * cols).min(n)..(lr * cols).min(n);
-        for row in fr..lr {
-            for c in 0..cols {
-                let idx = row * cols + c;
-                if idx >= n {
-                    break;
-                }
+        let (fr, lr) = (
+            layout.row_at(viewport.min.y),
+            layout.row_at(viewport.max.y - 0.01),
+        );
+        on_screen = layout.row_items(fr).start..layout.row_items(lr).end;
+        if quiet.is_none() {
+            for idx in on_screen.clone() {
                 let at = cell_at(idx);
                 // T-454: the cell under the pointer lifts off the grid and gets a thin line, inside
                 // the place of the cursor's ring and outside the mark's
@@ -479,10 +418,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         }
     });
     app.grid_scroll_y = out.state.clamped_offset().y;
+    app.grid_layout = layout;
     app.grid_scroll_to_cursor = false;
     if app.verbose {
-        say_zoom(app, cell, tier, anchor, cols, t0);
-        say_settled(app, cell, tier, on_screen.clone(), (first_cell, columns));
+        say_zoom(app, cell, tier, anchor, t0);
+        say_settled(app, cell, tier, on_screen.clone(), corner);
         say_stars(app, &plates, icons);
         if breaks != app.grid_breaks_said {
             let each: Vec<String> = breaks.iter().map(|i| (i + 1).to_string()).collect();
@@ -597,32 +537,47 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
 }
 
-/// Grid geometry for a viewport of `avail_w` x `avail_h` points with cells of `cell`: (columns, visible
-/// rows). `None` when the frame is degenerate (occluded / smaller than one cell), so no request window is
-/// ever computed from it. Rows are capped at `MAX_VIS_ROWS` (the S1 spike's lesson: never trust raw egui
-/// geometry for a window).
-pub fn geometry(avail_w: f32, avail_h: f32, cell: f32) -> Option<(usize, usize)> {
-    let avail_w = avail_w.clamp(0.0, 10_000.0);
-    let avail_h = avail_h.clamp(0.0, 10_000.0);
-    if avail_w < cell || avail_h < cell {
-        return None;
+/// Picture `idx`'s cell in the window, the list's corner at `origin`.
+fn on_window(layout: &Layout, idx: usize, origin: egui::Pos2) -> egui::Rect {
+    let p = layout.place(idx);
+    egui::Rect::from_min_size(origin + egui::vec2(p.x, p.y), egui::vec2(p.w, p.h))
+}
+
+/// Lay the grid out over `avail_w` x `avail_h` points, for the frame's drawing and its row and page keys.
+/// False when the frame is degenerate (occluded / smaller than one cell), so no request window is ever
+/// computed from it (the S1 spike's lesson: never trust raw egui geometry for a window). When the folder's
+/// shape comes in, the cursor's cell keeps its place on screen, or the first one shown.
+pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bool {
+    let (avail_w, avail_h) = (avail_w.clamp(0.0, 10_000.0), avail_h.clamp(0.0, 10_000.0));
+    app.grid_shape.sync(app.playlist.items(), ctx, app.verbose);
+    let (side, shape) = (app.grid_zoom.cell(), app.grid_shape.shape());
+    let (w, h) = blik_core::grid_layout::cell_size(side, shape);
+    if avail_w < w || avail_h < h {
+        return false;
     }
-    let cols = Columns::new(avail_w, cell).n;
-    let vis_rows = ((avail_h / cell).ceil() as isize).clamp(1, MAX_VIS_ROWS) as usize;
-    Some((cols, vis_rows))
+    let layout = Layout::even(app.playlist.len(), avail_w, side, shape);
+    if shape != app.grid_laid_shape && !app.grid_layout.is_empty() {
+        let (old, top) = (&app.grid_layout, app.grid_scroll_y);
+        let at = old.place(app.playlist.cursor().min(old.len() - 1));
+        let shown = at.y + at.h > top && at.y < top + app.grid_view_h;
+        let idx = if shown {
+            app.playlist.cursor().min(old.len() - 1)
+        } else {
+            old.row_items(old.row_at(top)).start
+        };
+        let anchor = anchor_at(old, idx, 0.0, top);
+        app.grid_zoom.anchor.get_or_insert(anchor);
+    }
+    app.grid_laid_shape = shape;
+    app.grid_layout = layout;
+    app.grid_view_h = avail_h;
+    true
 }
 
 /// `--verbose`: the cell and tier on the first grid frame and after each change, with the step's source,
 /// where its anchor cell sits on screen before and after (the same unless a list end held it), and the
 /// frame's own time (the grid's part of it).
-fn say_zoom(
-    app: &mut App,
-    cell: f32,
-    tier: u32,
-    anchor: Option<Anchor>,
-    cols: usize,
-    t0: std::time::Instant,
-) {
+fn say_zoom(app: &mut App, cell: f32, tier: u32, anchor: Option<Anchor>, t0: std::time::Instant) {
     let now = (cell as u32, tier);
     if app.grid_zoom.said == Some(now) {
         return;
@@ -630,8 +585,7 @@ fn say_zoom(
     app.grid_zoom.said = Some(now);
     let by = app.grid_zoom.by.take().unwrap_or("start");
     let at = anchor.map_or(String::new(), |a| {
-        let row = (a.idx / cols.max(1)) as f32;
-        let after = (row + a.frac) * cell - app.grid_scroll_y;
+        let after = anchor_y(&app.grid_layout, a.idx, a.frac) - app.grid_scroll_y;
         format!(", anchor cell {} at y={:.0} -> {after:.0}", a.idx, a.view_y)
     });
     println!(
@@ -641,18 +595,24 @@ fn say_zoom(
     );
 }
 
-/// `--verbose`: once every cell on screen shows its thumbnail at the tier (or failed) and the pool has
+/// `--verbose`: once the folder's shape is known, every cell on screen shows its thumbnail at the tier (or failed) and the pool has
 /// nothing left to decode for its window, the cell, the tier, the cells on screen and the pool's decodes
-/// so far; again when any of the first three moves. A zoom inside a tier adds no decode.
+/// so far; again when a cell on screen moves. A zoom inside a tier adds no decode.
 fn say_settled(
     app: &mut App,
     cell: f32,
     tier: u32,
     on_screen: std::ops::Range<usize>,
-    (first_cell, columns): (egui::Pos2, Columns),
+    corner: egui::Pos2,
 ) {
-    let now = (cell as u32, tier, on_screen.start, on_screen.end);
-    if app.grid_zoom.settled == Some(now) || !app.thumbs.idle() {
+    let place = |i: usize| {
+        let r = on_window(&app.grid_layout, i, corner);
+        [r.min.x, r.min.y, r.width(), r.height()].map(|v| v.round() as i32)
+    };
+    let places: Vec<[i32; 4]> = on_screen.clone().map(place).collect();
+    let now = (cell as u32, tier, on_screen.start, places);
+    if app.grid_zoom.settled.as_ref() == Some(&now) || !app.thumbs.idle() || !app.grid_shape.known()
+    {
         return;
     }
     let shown = on_screen.clone().all(|i| {
@@ -664,19 +624,31 @@ fn say_settled(
     if !shown {
         return;
     }
-    app.grid_zoom.settled = Some(now);
     println!(
         "blik: grid settled, cell {} px, tier {tier}, {} cells on screen, thumbnails decoded {}",
-        now.0,
+        cell as u32,
         on_screen.len(),
         app.thumbs.decoded_count()
     );
-    // where a suite's pointer finds a cell (T-329): cell i's corner is first + (i % columns) times the
-    // pitch, rounded, and (i / columns) times the cell down
+    // where a suite's pointer finds a cell (T-329): x,y,w,h of each cell on screen, in the window
+    if let Some(columns) = app.grid_layout.columns() {
+        let first = on_window(&app.grid_layout, 0, corner).min;
+        println!(
+            "blik: grid layout first cell at {:.0},{:.0}, {} columns, pitch {:.3}",
+            first.x, first.y, columns.n, columns.pitch
+        );
+    }
+    let each: Vec<String> = now
+        .3
+        .iter()
+        .map(|[x, y, w, h]| format!("{x},{y},{w},{h}"))
+        .collect();
     println!(
-        "blik: grid layout first cell at {:.0},{:.0}, {} columns, pitch {:.3}",
-        first_cell.x, first_cell.y, columns.n, columns.pitch
+        "blik: grid places from {}: {}",
+        on_screen.start,
+        each.join(" ")
     );
+    app.grid_zoom.settled = Some(now);
 }
 
 /// `--verbose`: the cells that show a star plate, where, and whether it is the glyph or the word (the
@@ -960,70 +932,6 @@ fn primary_press_mods(events: &[egui::Event]) -> Option<egui::Modifiers> {
 }
 
 #[cfg(test)]
-mod column_tests {
-    use super::{Columns, SCROLLBAR_W};
-
-    /// Each column's left edge and the margins at the two sides.
-    fn laid(avail: f32, cell: f32) -> (Columns, Vec<f32>, f32, f32) {
-        let c = Columns::new(avail, cell);
-        let xs: Vec<f32> = (0..c.n).map(|i| c.x(i)).collect();
-        let right = avail - (xs[c.n - 1] + cell);
-        (c, xs.clone(), xs[0], right)
-    }
-
-    #[test]
-    fn the_leftover_width_goes_into_the_gaps() {
-        for avail in [1280.0_f32, 1366.0, 1919.0, 1920.0, 3440.0, 700.0, 333.0] {
-            for cell in [96.0_f32, 160.0, 200.0, 313.0, 512.0] {
-                if avail < cell {
-                    continue;
-                }
-                let (c, xs, left, right) = laid(avail, cell);
-                let at = format!("{avail} / {cell}: {xs:?}");
-                // the count is what it was: whole cells beside the scroll bar's reserve
-                let was = (((avail - SCROLLBAR_W) / cell).floor() as usize).max(1);
-                assert_eq!(c.n, was, "{at}");
-                assert!((left - right).abs() <= 1.0, "{left} {right} at {at}");
-                // no cell under another, no gap over a quarter of one, every gap within a point
-                for w in xs.windows(2) {
-                    let gap = w[1] - w[0] - cell;
-                    assert!((0.0..=cell / 4.0 + 1.0).contains(&gap), "{gap} at {at}");
-                    assert!((w[1] - w[0] - c.pitch).abs() <= 1.0, "{at}");
-                }
-                if c.n > 4 {
-                    assert!((left - SCROLLBAR_W / 2.0).abs() <= 1.0, "flush: {at}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_pointer_finds_its_column_and_the_gaps_belong_to_their_neighbours() {
-        let (c, xs, ..) = laid(1280.0, 160.0);
-        assert_eq!(c.n, 7);
-        for (i, x) in xs.iter().enumerate() {
-            for inside in [0.0, 80.0, 159.0] {
-                assert_eq!(c.at(x + inside), Some(i), "{x} + {inside}");
-            }
-        }
-        // the first gap, 24 points wide: its left half is column 0's, its right half column 1's
-        let gap = c.pitch - 160.0;
-        assert!(gap > 20.0, "{gap}");
-        assert_eq!(c.at(xs[0] + 160.0 + gap * 0.4), Some(0));
-        assert_eq!(c.at(xs[0] + 160.0 + gap * 0.6), Some(1));
-        // the window's edges are the outer columns'
-        assert_eq!(c.at(0.0), Some(0));
-        assert_eq!(c.at(1279.0), Some(6));
-        // two large columns keep wide margins, and a click far out is no cell
-        let wide = Columns::new(1500.0, 512.0);
-        assert_eq!(wide.n, 2);
-        assert_eq!(wide.at(1.0), None);
-        assert_eq!(wide.at(1499.0), None);
-        assert_eq!(wide.at(wide.x(1) + 1.0), Some(1));
-    }
-}
-
-#[cfg(test)]
 mod press_tests {
     use super::primary_press_mods;
     use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
@@ -1073,6 +981,12 @@ mod press_tests {
 #[cfg(test)]
 mod zoom_tests {
     use super::{anchor_at, anchored_offset, cell_for, Zoom, NOTCH_LN};
+    use blik_core::grid_layout::Layout;
+
+    /// 1000 square cells of `side`.
+    fn square(avail_w: f32, side: f32) -> Layout {
+        Layout::even(1000, avail_w, side, 1.0)
+    }
 
     #[test]
     fn steps_go_by_a_quarter_and_come_back_to_the_start() {
@@ -1081,7 +995,7 @@ mod zoom_tests {
         assert_eq!(cell_for(160.0, -1), 128.0);
         assert_eq!(cell_for(160.0, -3), 96.0, "the range's bottom holds");
         let mut z = Zoom::new(160);
-        let a = anchor_at(0, 0.0, 1, 160.0, 0.0);
+        let a = anchor_at(&square(200.0, 160.0), 0, 0.0, 0.0);
         for _ in 0..3 {
             assert!(z.step(true, a, "key"));
         }
@@ -1093,7 +1007,7 @@ mod zoom_tests {
 
     #[test]
     fn a_step_at_either_end_changes_nothing() {
-        let a = anchor_at(0, 0.0, 1, 512.0, 0.0);
+        let a = anchor_at(&square(600.0, 512.0), 0, 0.0, 0.0);
         let mut z = Zoom::new(512);
         assert!(!z.step(true, a, "key"), "512 is the top");
         assert!(z.step(false, a, "key"));
@@ -1104,18 +1018,21 @@ mod zoom_tests {
     #[test]
     fn the_anchor_cell_stays_where_it_was_on_screen() {
         // cell 57 of a 21-column grid at 160, its top 30 % shown 412 px below the grid's top
-        let (cols, cell, scroll) = (21, 160.0, 100.0);
-        let a = anchor_at(57, 0.3, cols, cell, scroll);
+        let (old, new) = (square(3440.0, 160.0), square(3440.0, 200.0));
+        assert_eq!((old.row_of(57), new.row_of(57)), (2, 3));
+        let a = anchor_at(&old, 57, 0.3, 100.0);
         assert!((a.view_y - ((2.0 + 0.3) * 160.0 - 100.0)).abs() < 1e-3);
-        // after the step: 17 columns of 200
-        let off = anchored_offset(a, 17, 200.0, 10_000.0);
-        let after = (57.0_f32 / 17.0).floor().mul_add(200.0, 0.3 * 200.0) - off;
+        let off = anchored_offset(a, &new, 10_000.0);
+        let after = 3.0_f32.mul_add(200.0, 0.3 * 200.0) - off;
         assert!((after - a.view_y).abs() < 1e-3, "{after} vs {}", a.view_y);
+        // the folder's shape comes in: the same cell, the same place
+        let off = anchored_offset(a, &Layout::even(1000, 3440.0, 160.0, 0.75), 10_000.0);
+        assert!((2.0_f32.mul_add(123.0, 0.3 * 123.0) - off - a.view_y).abs() < 1e-3);
         // at the list's top the offset stops at 0 (the top row is never cut)
-        let top = anchor_at(0, 0.0, cols, cell, 0.0);
-        assert_eq!(anchored_offset(top, 17, 200.0, 10_000.0), 0.0);
+        let top = anchor_at(&old, 0, 0.0, 0.0);
+        assert_eq!(anchored_offset(top, &new, 10_000.0), 0.0);
         // and never past the end
-        assert_eq!(anchored_offset(a, 17, 200.0, 50.0), 50.0);
+        assert_eq!(anchored_offset(a, &new, 50.0), 50.0);
     }
 
     #[test]

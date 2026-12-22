@@ -419,7 +419,7 @@ written. On a video a freed key goes to mpv.
 ### [grid]
 | key | default | what it does |
 |---|---|---|
-| `cell` | `160` | the side of a cell at the start, 96 to 512 |
+| `cell` | `160` | a cell's longer side at the start, 96 to 512; the cells have the folder's shape |
 | `stars` | `true` | the rating from an XMP file in the cell's corner |
 | `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
 

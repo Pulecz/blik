@@ -66,7 +66,7 @@ ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc, Screen = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen
 suite_waits = ct.suite_waits
-from suite_waits import frames_after, hold  # noqa: E402 (compare-test put scripts/ on the path)
+from suite_waits import frames_after, grid_places, hold  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 BLIK_OLD = Path(os.environ.get("BLIK_OLD", "/usr/bin/blik"))
@@ -656,22 +656,18 @@ def run(rig, kb):
               f"{names(target)} {b.out[-3:]}")
         # the grid: m on the cursor's cell (a), shift+click on c, 1 moves a, b and c
         n0 = len(b.out)
-        layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
-        settled_re = re.compile(r"blik: grid settled, cell (\d+) px")
         key("Return", focus)
-        lay = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := layout_re.match(line))), None), 15)
-        cell = next((int(m.group(1)) for line in b.out[n0:] if (m := settled_re.match(line))), None)
-        ok = bool(lay and cell) and at(0) and said("m", "blik: marked 1")
+        cells = wait_for(lambda: grid_places(b.out[n0:]), 15)
+        ok = bool(cells) and at(0) and said("m", "blik: marked 1")
         shifted = None
         if ok:
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
-            x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
+            x, y, w, h = cells[2]  # c.png
             screen = Screen(drv)
             pointer = VirtualPointer(drv)
             try:
-                col, row = 2 % cols, 2 // cols  # cell 2, c.png
                 n1 = len(b.out)
-                pointer.move_to(screen.x + x0 + round(col * pitch) + cell // 2, screen.y + y0 + row * cell + cell // 2)
+                pointer.move_to(screen.x + x + w // 2, screen.y + y + h // 2)
                 frames_after(b, n1, 2, 0.45)  # the window ran a frame after the motion, as `click` waits
                 n1 = len(b.out)
                 if not focus():
@@ -688,7 +684,7 @@ def run(rig, kb):
         # T-360 (D-355): blik's own line names the shift it saw at the press and at the release
         seen = [ln for ln in b.out if ln.startswith("blik: grid click shift")][-1:]
         print(f"NOTE  T-360 {seen}", flush=True)
-        check("in the grid shift+click on c marks a .. c", bool(ok), f"{lay} {cell} shifted {shifted} {seen} {b.out[-3:]}")
+        check("in the grid shift+click on c marks a .. c", bool(ok), f"{cells} shifted {shifted} {seen} {b.out[-3:]}")
         key("1", focus)
         moved = wait_for(lambda: names(marks) == ["d.png", "e.png"], 10)
         check("1 then moves a, b and c; d and e stay", bool(moved), f"{names(marks)} {names(target)}")

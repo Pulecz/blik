@@ -153,6 +153,17 @@ def never(pred, secs, why):
     return not pred()
 
 
+PLACES = re.compile(r"blik: grid places from (\d+): (.+)$")
+
+
+def grid_places(lines):
+    """{index: (x, y, w, h)} of the grid's cells on screen, from blik's last `grid places` line; {} before one"""
+    m = next((m for x in reversed(lines) if (m := PLACES.match(x))), None)
+    if m is None:
+        return {}
+    return {int(m[1]) + i: tuple(map(int, p.split(","))) for i, p in enumerate(m[2].split())}
+
+
 def sleep_guard(src):
     """Every sleep in a suite's source `src` and every `hold` or `never` whose reason is not a 'measured: ...'
     literal, as 'line N: what'. A suite has no sleep of its own: its waits are this module's."""
