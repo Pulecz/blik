@@ -253,7 +253,7 @@ def shots(m):
         ]
         # T-475: both UIs' tile controls under the pointer, the same window and profile but tile_ui
         row = (r"blik: tile \d+ buttons ", "blik: tile buttons hidden")
-        line = (r"blik: tile \d+ timeline at ", "blik: tile timeline hidden")
+        line = (r"blik: tile \d+ strip ", "blik: tile strip hidden")
         two = ["--tiles", f"--mpv-config={m['mpv']}", "--mpv-profile=shots-uosc", *map(str, m["clips"][:2])]
         ui = MIN + '[video]\ntiles_bar = "off"\ntile_ui = '
         out.append(("tile-controls-blik", ui + '"blik"\n', two, [], ("hover", len(m["clips"][:2]), [row, line])))
