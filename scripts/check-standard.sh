@@ -76,7 +76,7 @@ STANDARD_GLOBAL=${XDG_CONFIG_HOME:-${HOME:-}/.config}/llm_slop_rules/config.toml
 STANDARD_GLOBAL_OLD=${XDG_CONFIG_HOME:-${HOME:-}/.config}/llm_vibecoding_standard/config.toml # before llm_slop_rules
 [ -f "$STANDARD_GLOBAL" ] || [ ! -f "$STANDARD_GLOBAL_OLD" ] || STANDARD_GLOBAL=$STANDARD_GLOBAL_OLD
 # The highest rule number of README (the selftest holds them equal); [rules] adopted takes 1 to it.
-RULES_MAX=44
+RULES_MAX=45
 settings() { # settings <sh|list|get> [section.key]
     r=; [ -f standard.toml ] && r=standard.toml
     g=; [ -f "$STANDARD_GLOBAL" ] && g=$STANDARD_GLOBAL
@@ -364,6 +364,7 @@ TYPO=$S_docs_typography
 # it), a scope-ladder `vX.Y` that no tag reaches (a tag reaches every step at or below it) and TASKS
 # never names. Walkthroughs (rule 38, 2.21.0): DESIGN.md's `| W-n | <status> |` rows, counted passed,
 # ready to walk (`ready`, `walking H-n`, or a wait whose every T-nnn and H-n is done) and waiting;
+# a `dropped` row is left out (2.35.0: a walk nobody asked for, its id kept for the text citing it);
 # any other word is unread and listed.
 if [ "${1:-}" = --progress ]; then
     # The close block's settings (2.22.0, [close], [leftovers], [tmpfs]), first so that a repo
@@ -404,6 +405,7 @@ if [ "${1:-}" = --progress ]; then
             if ($0 ~ /^## /) { ladder = ($0 ~ /^## +Scope ladder/); next }
             if ($2 ~ /^ *W-[0-9]+ *$/) {
                 x = $2; gsub(/ /, "", x); s = $3; gsub(/^ +| +$/, "", s)
+                if (tolower(s) ~ /^dropped/) next
                 if (!(x in wstat)) worder[++nwk] = x
                 wstat[x] = s; next }
             if (ladder) {
@@ -1036,8 +1038,8 @@ if [ -s "$list" ]; then
         fail "kill by process name or pattern (above); rule 25: kill only a pid you recorded, or its process group"
     fi
 fi
-rm -f "$list" "$out"
 fi # check 11
+rm -f "$list" "$out"  # outside check 11 (2.35.0): a repo without rule 25 left both in TMPDIR at every run
 
 # 10. An answered one-shot request is deleted in the ruling commit (README "<consumer>_request.md";
 # owner 2026-10-07: "answered requests should be removed", 1,800 lines piled up in a week).

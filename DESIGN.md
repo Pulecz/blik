@@ -951,12 +951,12 @@ mattered:
   the numbers.
 
 ## Walkthroughs
-Groups of features the owner walks by hand in about an hour each, on test copies (standard rule
-38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` / `passed YYYY-MM-DD` /
-`failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs (rule 4's steps: the action first, the
-text to type alone in a fenced block, "you should see:") and its pass line go below the table.
-None is filed yet: blik's owner checks are the per-release hNN scripts (D-096, D-353); the
-first group is written when the owner asks where the whole stands.
+Groups of features the owner asked to walk by hand, on test copies (standard rule 38, 2.35.0:
+the owner's to ask for, never offered). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` /
+`passed YYYY-MM-DD` / `failed YYYY-MM-DD, waits on T-nnn, ...` / `dropped YYYY-MM-DD (D-nnn)`. Each
+group's jobs (rule 4's steps: the action first, the text to type alone in a fenced block, "you
+should see:") and its pass line go below the table.
+None was asked for yet: blik's owner checks are the per-release hNN scripts (D-096, D-353).
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 
