@@ -25,14 +25,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-193** (2026-12-22, D-412 to D-414, D-417; T-492, T-493, T-483, T-458, T-461) Install 0.6.146 and
-  try pictures by hand: whether the strip, the darker grey, the end of a folder and the loupe are
-  right for you. About 3 minutes, one blik, eight actions.
+- **H-193** (2026-12-22, D-412 to D-414, D-417; T-492, T-493, T-483, T-458, T-461) Install 0.6.147 (it
+  holds 0.6.146's changes too) and try pictures by hand: whether the strip, the darker grey, the end
+  of a folder and the loupe are right for you. About 3 minutes, one blik, eight actions.
   1. Install the package:
      ```sh
-     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.146-1-x86_64.pkg.tar.zst
+     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.147-1-x86_64.pkg.tar.zst
      ```
-     you should see: `upgrading blik` with 0.6.145-1 -> 0.6.146-1.
+     you should see: `upgrading blik` with 0.6.145-1 -> 0.6.147-1 (0.6.146-1 if you installed that one).
   2. Run the script; it prints each action and asks four questions at the end:
      ```sh
      cd ~/playground/claude/image_viewer_organizator && sh h187-pictures.sh
@@ -40,6 +40,22 @@ Report back "done", plus anything that looked wrong.
      you should see: eight `CHECK ok` lines, then the questions.
   Report back: "done", and in words what you would change (the script logs the answers itself).
   Done when: h187.log holds the four answers; each `n` becomes a row.
+- **H-194** (2026-12-22, D-415; T-495 to T-498) With 0.6.147 installed (H-193's step 1): the same video
+  in blik's own controls and in uosc, side by side, and the pick of the default. About 3 minutes, six
+  actions.
+  1. Run the script; it prints each action, closes both windows itself and asks three questions:
+     ```sh
+     cd ~/playground/claude/image_viewer_organizator && sh h188-single.sh
+     ```
+     you should see: six `CHECK ok` lines, then the questions.
+  The last question is a decision: which one a video alone in the window has by default.
+  - `b`, blik's strip: pictures and videos have one bar. Against it: your mpv scripts (uosc, thumbfast,
+    any other) do not run then, and it is a day old where uosc is years old.
+  - `u`, uosc, as today. Against it: a picture and the video after it keep two different bars.
+  My pick: `u` for this release, `b` once you have used it for a week (`[video] single_ui = "blik"` in
+  config.toml).
+  Report back: "done", and in words what you would change.
+  Done when: h188.log holds the three answers; a `b` flips the default in the next release.
 - **H-192** (2026-12-22, D-401, D-418; T-499, T-500, T-462, T-463) Pick rounds 4 and 5 on the
   canvas: a private page (pages "Round 4: grid and tree" and
   "Round 5: the rest"; private to you). Nothing of it is built; the grid's release waits on it.
