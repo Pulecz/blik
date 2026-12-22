@@ -2247,6 +2247,139 @@ def route_h187(rig, kb, ptr, env, order, tag):
         b.stop()
 
 
+def route_h188(rig, ptr, env, order, tag):
+    """h188-single.sh: a video alone in the window, blik's strip left, uosc right, the script's own configs and
+    window places; `order` names its steps: "band" (the pointer along the time), "wheel" (over the speaker),
+    "files" (the list, its second line), "sound" (the music note, the line under the amber one), "right" (along
+    uosc's timeline, then a click halfway). The script's own counts are read at the end."""
+    run = SCRATCH / "rig" / "h188" / tag[0]
+    if run.exists():
+        rig.scratch_rmtree(run)
+    for d in ("videos", "mpv-L", "mpv-R"):
+        (run / d).mkdir(parents=True)
+    vids = ROOT / "bench" / "images" / "public-videos-2"
+    names = {"1-chapters.mkv": "chapters", "2-two-sounds.mkv": "2audio", "3-subtitles.mkv": "srt"}
+    for name, clip in names.items():
+        (run / "videos" / name).symlink_to(vids / f"vhd-gull-rain-{clip}.mkv")
+    plug = Path.home() / ".local" / "share" / "mpvtender" / "plugins"
+    (run / "mpv-L" / "mpv.conf").write_text("[h188]\nloop-file=inf\nvolume=40\n")
+    (run / "mpv-R" / "mpv.conf").write_text(
+        f"[h188]\nloop-file=inf\nmute=yes\nosc=no\nscripts-append={plug / 'uosc' / 'src' / 'uosc'}\n"
+        f"scripts-append={plug / 'thumbfast' / 'thumbfast.lua'}\n")
+    drv = rig.driver_env()
+    wins = {}
+    try:
+        for s, ui in (("L", "blik"), ("R", "uosc")):
+            (run / f"{s}.toml").write_text(f'[ui]\nchrome = "minimal"\n\n[video]\nsingle_ui = "{ui}"\n')
+            wins[s] = Blik(env, "--config", f"{s}.toml", f"--mpv-config=mpv-{s}", "--mpv-profile=h188",
+                           *(f"videos/{n}" for n in names), cwd=run)
+            up = wait_for(lambda s=s: any("shown index=0 kind=video" in x for x in wins[s].out), 20)
+            check(f"H188 {tag}: the {'left' if s == 'L' else 'right'} window plays the first video", bool(up), wins[s].out[-3:])
+            if not up:
+                return
+        left, right = wins["L"], wins["R"]
+        out = json.loads(subprocess.run(["swaymsg", "-t", "get_outputs"], env=drv, capture_output=True, text=True,
+                                        check=True).stdout)[0]["rect"]
+        ww, hh = out["width"] // 2 - 15, out["height"] - 240
+        def rect(b):
+            tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                             check=True).stdout)
+            nodes = [tree]
+            while nodes:
+                n = nodes.pop()
+                if n.get("pid") == b.proc.pid:
+                    r, w = n["rect"], n["window_rect"]
+                    return r["x"] + w["x"], r["y"] + w["y"], w["width"], w["height"]
+                nodes += n["nodes"] + n["floating_nodes"]
+            raise RuntimeError("H188: no such window")
+        for b, x in ((left, 10), (right, ww + 20)):
+            # as the script does: again until sway has the width
+            def placed_at(b=b, x=x):
+                subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set {ww} {hh}, "
+                                f"move position {x} 10"], env=drv, capture_output=True, check=True)
+                return wait_for(lambda: abs(rect(b)[2] - ww) < 12, 0.3)
+            placed = wait_for(placed_at, 5)
+            check(f"H188 {tag}: the script's place for the {'left' if b is left else 'right'} window", placed, rect(b))
+
+        def to(b, x, y):
+            wx, wy, _, _ = rect(b)
+            f0 = len(b.out)
+            ptr.move_to(int(wx + x), int(wy + y))
+            suite_waits.frames_after(b, f0, 1, 1.0)
+
+        def said(b, n0, pattern, timeout=4):
+            return wait_for(lambda: next((m for x in b.out[n0:] if (m := re.search(pattern, x))), None), timeout)
+
+        def part(name):
+            """A part of the left strip as last drawn, the pointer over the window's bottom first."""
+            _, _, w, h = rect(left)
+            to(left, w * 0.45, h - 60)
+            to(left, w * 0.5, h - 60)
+            m = said(left, 0, r"video strip at ")
+            line = next((x for x in reversed(left.out) if x.startswith("blik: video strip at ")), "") if m else ""
+            at = re.search(rf"; {name} at (\d+),(\d+),(\d+),(\d+)", line)
+            return tuple(int(v) for v in at.groups()) if at else (0, 0, 0, 0)
+
+        def list_line(k):
+            """The middle of line `k` of the open list."""
+            m = [m for x in left.out if (m := re.match(
+                r"blik: video strip list .*; line (\d+) at (\d+),(\d+),(\d+),(\d+); lines \d+; on (\S+)", x))][-1]
+            first, x, y, w, h = (int(v) for v in m.groups()[:5])
+            k = int(m[6]) + 1 if k == "under" else k
+            return x + w * 0.4, y + (k - first + 0.5) * h
+        for step in order:
+            b = right if step == "right" else left
+            n0 = len(b.out)
+            if step == "band":
+                x, y, w, h = part("band")
+                for share in (0.1, 0.3, 0.5, 0.7, 0.9):
+                    to(left, x + w * share, y + h / 2)
+                ok = said(left, n0, r"strip plate .*, frame at ")
+            elif step == "wheel":
+                x, y, w, h = part("sound")
+                to(left, x + w / 2, y + h / 2)
+                ptr.scroll(-1)
+                ok = said(left, n0, r"video strip volume 45")
+            elif step == "files":
+                x, y, w, h = part("list")
+                to(left, x + w / 2, y + h / 2)
+                ptr.click("left")
+                ok = said(left, n0, r"strip list files .*lines 3; on ")
+                if ok:
+                    to(left, *list_line(1))
+                    ptr.click("left")
+                    ok = said(left, n0, r"shown index=1 kind=video")
+            elif step == "sound":
+                x, y, w, h = part("audio")
+                to(left, x + w / 2, y + h / 2)
+                ptr.click("left")
+                ok = said(left, n0, r"strip list audio .*lines 4; on 1")
+                if ok:
+                    to(left, *list_line("under"))
+                    ptr.click("left")
+                    ok = said(left, n0, r"video strip sets aid 2")
+            else:
+                _, _, w, h = rect(right)
+                for share in (0.2, 0.4, 0.5):
+                    to(right, w * share, h - 14)
+                n0 = len(right.out)
+                ok = None
+                for k in range(4):  # as a hand does while uosc is still starting: again until the video jumps
+                    to(right, w * 0.5 + k, h - 14)
+                    ptr.click("left")
+                    ok = said(right, n0, r"vpass seek ", 1)
+                    if ok:
+                        break
+            check(f"H188 {tag} {step}", bool(ok), [x for x in b.out[n0:] if "frame unix" not in x][-4:])
+        script = (ROOT / "h188-single.sh").read_text()
+        for s, rx, what in re.findall(r'''count "\$run/([LR]).out" '([^']+)' "([^"]+)"''', script):
+            n = sum(1 for x in wins[s].out if re.search(rx, x))
+            check(f"H188 {tag}: the script's count: {what} ({n})", n >= 1)
+    finally:
+        for b in wins.values():
+            b.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2255,7 +2388,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2373,6 +2506,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h187"):
             route_h187(rig, kb, ptr, env, ["colon", "strip", "band", "card", "on", "panel", "lens", "off", "quit"], "script")
             route_h187(rig, kb, ptr, env, ["panel", "lens", "off", "card", "on", "strip", "colon", "quit"], "other")
+        # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h188"):
+            route_h188(rig, ptr, env, ["band", "wheel", "files", "sound", "right"], "script")
+            route_h188(rig, ptr, env, ["right", "files", "sound", "wheel", "band"], "other")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
