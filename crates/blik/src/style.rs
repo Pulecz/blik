@@ -115,6 +115,26 @@ pub fn plate_on([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, PLATE_ALPHA)
 }
 
+/// Words on a plate (D-150, T-455): anchored at `at` by `anchor`, the plate a little wider than they
+/// are. Returns the plate's rectangle. A line over a picture or on the canvas goes through here, so
+/// it reads in every theme, the mid-grey one included.
+pub fn plated(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+    words: impl ToString,
+    font: FontId,
+    ink: Color32,
+    p: &Palette,
+) -> egui::Rect {
+    let galley = painter.layout_no_wrap(words.to_string(), font, ink);
+    let rect = anchor.anchor_size(at, galley.size());
+    let on = rect.expand2(egui::vec2(6.0, 3.0));
+    painter.rect_filled(on, 3.0, plate(p));
+    painter.galley(rect.min, galley, ink);
+    on
+}
+
 /// The compare strips' plate.
 pub const STRIP_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);
 /// The IPC text panels' plate.
@@ -163,8 +183,6 @@ pub const RING_TRACK: Color32 = Color32::from_rgba_premultiplied(64, 64, 64, 64)
 #[cfg(feature = "video")]
 pub const ANSWER_PLATE: Color32 = Color32::from_black_alpha(235);
 
-/// The 1 px shadow under a badge's text, readable over any picture.
-pub const SHADOW: Color32 = Color32::from_black_alpha(200);
 /// The crop's outside, dimmed.
 pub const CROP_DIM: Color32 = Color32::from_black_alpha(120);
 /// The reorder mode's dim over each tile, under its big place number (T-365, D-359).

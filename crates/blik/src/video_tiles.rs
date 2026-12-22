@@ -2541,12 +2541,14 @@ impl App {
             None
         };
         if let Some(text) = waiting {
-            painter.text(
+            crate::style::plated(
+                &painter,
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 text,
                 crate::style::prop(crate::style::LARGE),
                 accent,
+                &self.palette,
             );
         }
         // a starting tile draws in the next frame; a window waiting for its first tile sleeps (the

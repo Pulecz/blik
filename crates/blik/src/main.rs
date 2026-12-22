@@ -3684,12 +3684,14 @@ impl App {
                     println!("blik: video text starting");
                     self.video_text_said = true;
                 }
-                painter.text(
+                style::plated(
+                    painter,
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     why,
                     style::prop(style::LARGE),
                     color(self.palette.accent),
+                    &self.palette,
                 );
             }
         }
@@ -3761,13 +3763,15 @@ impl App {
             } else {
                 style::text(&self.palette)
             };
-            let galley = painter.layout_no_wrap(msg.clone(), style::mono(style::BODY), color);
-            let at = area.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN);
-            let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
-            let [r, g, b] = self.palette.panel_background;
-            let plate = rect.expand2(egui::vec2(6.0, 3.0));
-            painter.rect_filled(plate, 3.0, plate_fill([r, g, b]));
-            painter.galley(rect.min, galley, color);
+            let plate = style::plated(
+                painter,
+                area.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN),
+                egui::Align2::LEFT_BOTTOM,
+                msg,
+                style::mono(style::BODY),
+                color,
+                &self.palette,
+            );
             // a running video tool's share done: a bar along the plate's bottom edge (D-200)
             if let Some(f) = self.status_progress(msg) {
                 let bar = egui::Rect::from_min_size(
@@ -8499,12 +8503,14 @@ impl App {
                             );
                         }
                     }
-                    painter.text(
+                    style::plated(
+                        painter,
                         sel.left_top() - egui::vec2(0.0, 8.0),
                         egui::Align2::LEFT_BOTTOM,
                         format!("{}x{}", r.w, r.h),
                         style::prop(style::BODY),
                         accent,
+                        &self.palette,
                     );
                 }
             }
@@ -8531,12 +8537,14 @@ impl App {
                 // T-313: a URL picture says "fetching" until the worker has its bytes
                 None => {
                     let bytes_in = cur_id.is_some_and(|id| self.prefetch.fetched(id));
-                    painter.text(
+                    style::plated(
+                        painter,
                         view_rect.center(),
                         egui::Align2::CENTER_CENTER,
                         src.waiting_line(bytes_in, &self.position_text()),
                         style::prop(style::LARGE),
                         style::dim_text(&self.palette),
+                        &self.palette,
                     );
                 }
             }
@@ -8544,12 +8552,14 @@ impl App {
             // The list is empty: an image-less folder, everything culled, or a filter hid it (T-303).
             let line = self.empty_list_line();
             self.say_empty_line(&line);
-            painter.text(
+            style::plated(
+                painter,
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 line,
                 style::prop(style::LARGE),
                 style::dim_text(&self.palette),
+                &self.palette,
             );
         }
 
@@ -8831,21 +8841,20 @@ impl App {
                 .or_else(|| f.colour.as_ref().and_then(blik_core::colour::Colour::note))
         });
         if let Some(msg) = note {
-            let lift = if self.status.is_some() { 20.0 } else { 0.0 };
-            let at = overlay.left_bottom() + egui::vec2(10.0, -10.0 - lift);
-            painter.text(
-                at + egui::vec2(1.0, 1.0),
-                egui::Align2::LEFT_BOTTOM,
-                &msg,
-                style::mono(style::BODY),
-                style::SHADOW,
-            );
-            painter.text(
-                at,
+            // above the status line's plate, a step apart
+            let lift = if self.status.is_some() {
+                7.0 * style::STEP
+            } else {
+                0.0
+            };
+            style::plated(
+                painter,
+                overlay.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN - lift),
                 egui::Align2::LEFT_BOTTOM,
                 &msg,
                 style::mono(style::BODY),
                 style::NOTE,
+                &self.palette,
             );
         }
 
@@ -8859,59 +8868,40 @@ impl App {
             );
         }
         if marked_count > 0 {
-            let at = overlay.right_bottom() + egui::vec2(-10.0, -10.0);
-            let msg = format!("{marked_count} marked");
-            painter.text(
-                at + egui::vec2(1.0, 1.0),
+            style::plated(
+                painter,
+                overlay.right_bottom() - egui::vec2(style::MARGIN, style::MARGIN),
                 egui::Align2::RIGHT_BOTTOM,
-                &msg,
-                style::mono(style::BODY),
-                style::SHADOW,
-            );
-            painter.text(
-                at,
-                egui::Align2::RIGHT_BOTTOM,
-                &msg,
+                format!("{marked_count} marked"),
                 style::mono(style::BODY),
                 color(self.palette.mark),
+                &self.palette,
             );
         }
 
         // --- cull-armed badge (top-center): the 1-9 keys are live and will move files ---
         if self.cull_armed {
-            let at = rect.center_top() + egui::vec2(0.0, 12.0);
-            painter.text(
-                at + egui::vec2(1.0, 1.0),
-                egui::Align2::CENTER_TOP,
-                "CULL ARMED",
-                style::mono(style::BODY),
-                style::SHADOW,
-            );
-            painter.text(
-                at,
+            style::plated(
+                painter,
+                rect.center_top() + egui::vec2(0.0, 12.0),
                 egui::Align2::CENTER_TOP,
                 "CULL ARMED",
                 style::mono(style::BODY),
                 color(self.palette.armed),
+                &self.palette,
             );
         }
 
         // --- slideshow badge (bottom-center; none for a controller's mpv-style slideshow) ---
         if self.slideshow && !self.slideshow_quiet {
-            let at = overlay.center_bottom() + egui::vec2(0.0, -10.0);
-            painter.text(
-                at + egui::vec2(1.0, 1.0),
-                egui::Align2::CENTER_BOTTOM,
-                "SLIDESHOW",
-                style::mono(style::BODY),
-                style::SHADOW,
-            );
-            painter.text(
-                at,
+            style::plated(
+                painter,
+                overlay.center_bottom() - egui::vec2(0.0, style::MARGIN),
                 egui::Align2::CENTER_BOTTOM,
                 "SLIDESHOW",
                 style::mono(style::BODY),
                 color(self.palette.ok),
+                &self.palette,
             );
         }
 
@@ -9099,7 +9089,7 @@ fn draw_histogram(
     };
     let h = if res.is_ok() { 96.0 } else { 34.0 };
     let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
-    painter.rect_filled(panel, 4.0, plate_fill(plate));
+    painter.rect_filled(panel, 4.0, style::plate_on(plate));
     match res {
         Ok(hist) => {
             let peak = hist.peak().max(1) as f32;
@@ -9169,7 +9159,7 @@ fn draw_swatches(
         34.0
     };
     let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
-    painter.rect_filled(panel, 4.0, plate_fill(plate));
+    painter.rect_filled(panel, 4.0, style::plate_on(plate));
     match res {
         Ok(swatches) => {
             for (k, s) in swatches.iter().enumerate() {
@@ -9205,13 +9195,6 @@ fn draw_swatches(
         }
     }
     panel
-}
-
-/// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
-/// `ls -h` / `du`). Exact bytes below 1 KiB.
-/// A plate's fill: the palette's panel colour at the plates' alpha (style.rs, T-309).
-fn plate_fill(rgb: [u8; 3]) -> egui::Color32 {
-    style::plate_on(rgb)
 }
 
 /// The `i` panel's narrowest width: the histogram's 255 bins and the five swatches under it fit.
@@ -9359,6 +9342,8 @@ fn video_info_text(
     lines
 }
 
+/// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
+/// `ls -h` / `du`). Exact bytes below 1 KiB.
 fn human_bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut f = n as f64;

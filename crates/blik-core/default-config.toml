@@ -59,7 +59,8 @@
 ##   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
 ##   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
 ##   tiles_layout_grid tiles_layout_centre tiles_layout_best |
-##   theme_dark theme_black theme_high_contrast (a shipped theme for the session; [colors] stays over it) |
+##   theme_dark theme_black theme_grey theme_high_contrast (a shipped theme for the session; [colors] stays
+##   over it) |
 ##   colour_management_toggle tile_sound_focused tile_sound_all ([view] / [video] below, for the session) |
 ##   stats_report (blik stats's report of the marked, else the list, on a plate) |
 ##   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
@@ -847,8 +848,9 @@
 ##   line ready: type or paste a folder or a picture's path and press Enter (blik is keyboard first).
 ##   false = the picker's own look: the path shows as buttons, a small edit icon (or `/`) opens the line.
 ## theme (T-310, default "dark"): the whole palette, menus and dialogs included. Shipped: "dark" (these
-##   colours), "black" (black canvas, grid, panel and plates, for OLED screens) and "high-contrast"
-##   (white text, bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
+##   colours), "black" (black canvas, grid, panel and plates, for OLED screens), "grey" (a neutral mid
+##   grey around the picture and in the grid, for judging colour) and "high-contrast" (white text,
+##   bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
 ##   role of [colors] below as "#rrggbb" and nothing else (a missing role or an unknown key refuses
 ##   the theme with its line, and blik keeps dark); a file named like a shipped theme comes first.
 ##   [colors] keys set single roles on top of the theme.

@@ -34,17 +34,24 @@ impl OrderPick {
 pub enum ThemePick {
     Dark,
     Black,
+    Grey,
     HighContrast,
 }
 
 impl ThemePick {
-    pub const ALL: [ThemePick; 3] = [ThemePick::Dark, ThemePick::Black, ThemePick::HighContrast];
+    pub const ALL: [ThemePick; 4] = [
+        ThemePick::Dark,
+        ThemePick::Black,
+        ThemePick::Grey,
+        ThemePick::HighContrast,
+    ];
 
     /// The shipped theme's name (`[ui] theme`).
     pub fn theme(self) -> &'static str {
         match self {
             ThemePick::Dark => "dark",
             ThemePick::Black => "black",
+            ThemePick::Grey => "grey",
             ThemePick::HighContrast => "high-contrast",
         }
     }
@@ -639,6 +646,7 @@ impl Command {
             Command::Theme(t) => match t {
                 ThemePick::Dark => "theme_dark",
                 ThemePick::Black => "theme_black",
+                ThemePick::Grey => "theme_grey",
                 ThemePick::HighContrast => "theme_high_contrast",
             },
             Command::ColourManagementToggle => "colour_management_toggle",
@@ -930,6 +938,7 @@ impl Command {
             Theme(t) => match t {
                 ThemePick::Dark => "theme: dark",
                 ThemePick::Black => "theme: black",
+                ThemePick::Grey => "theme: grey",
                 ThemePick::HighContrast => "theme: high contrast",
             },
             ColourManagementToggle => "colour management (embedded profiles to sRGB)",
@@ -1111,6 +1120,7 @@ impl Command {
             Command::FilterTo(crate::filter::ListFilter::NoScreenshots),
             Command::Theme(ThemePick::Dark),
             Command::Theme(ThemePick::Black),
+            Command::Theme(ThemePick::Grey),
             Command::Theme(ThemePick::HighContrast),
             Command::ColourManagementToggle,
             Command::StatsReport,
@@ -1358,6 +1368,7 @@ impl FromStr for Command {
             "filter_no_screenshots" => Command::FilterTo(crate::filter::ListFilter::NoScreenshots),
             "theme_dark" => Command::Theme(ThemePick::Dark),
             "theme_black" => Command::Theme(ThemePick::Black),
+            "theme_grey" => Command::Theme(ThemePick::Grey),
             "theme_high_contrast" => Command::Theme(ThemePick::HighContrast),
             "colour_management_toggle" => Command::ColourManagementToggle,
             "stats_report" => Command::StatsReport,

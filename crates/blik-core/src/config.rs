@@ -370,6 +370,28 @@ const PRESSED_SHARE: f32 = 0.24;
 const SELECTED_SHARE: f32 = 0.3;
 const DIVIDER_SHARE: f32 = 0.17;
 
+/// The least contrast of the line around what the pointer is on.
+const EDGE_FLOOR: f64 = 3.0;
+
+/// WCAG's relative luminance of an sRGB colour.
+fn luminance(rgb: [u8; 3]) -> f64 {
+    let lin = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
+}
+
+/// WCAG's contrast ratio of two colours, 1 (the same) to 21 (black on white).
+pub fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 /// `ground` moved toward `ink` by `share` (0 .. 1), channel by channel.
 pub fn blend(ground: [u8; 3], ink: [u8; 3], share: f32) -> [u8; 3] {
     let mut out = ground;
@@ -382,10 +404,18 @@ pub fn blend(ground: [u8; 3], ink: [u8; 3], share: f32) -> [u8; 3] {
 impl Palette {
     /// The states of a control that sits on `ground` (T-441).
     pub fn states(&self, ground: [u8; 3]) -> States {
+        // on a mid grey the line's share falls short of 3:1, so it goes further toward the text
+        let mut hover_edge = blend(ground, self.text, HOVER_EDGE_SHARE);
+        for further in [0.7, 0.8, 0.9, 1.0] {
+            if contrast(ground, hover_edge) >= EDGE_FLOOR {
+                break;
+            }
+            hover_edge = blend(ground, self.text, further);
+        }
         States {
             rest: blend(ground, self.text, REST_SHARE),
             hover: blend(ground, self.text, HOVER_SHARE),
-            hover_edge: blend(ground, self.text, HOVER_EDGE_SHARE),
+            hover_edge,
             pressed: blend(ground, self.text, PRESSED_SHARE),
             selected: blend(ground, self.accent, SELECTED_SHARE),
             divider: blend(ground, self.text, DIVIDER_SHARE),
@@ -416,10 +446,12 @@ impl Palette {
 }
 
 /// The shipped themes (T-310, D-324), built into the binary: `dark` (today's colours, the default),
-/// `black` (for OLED screens) and `high-contrast` (7:1 or more against a plate).
-pub const THEMES: [(&str, &str); 3] = [
+/// `black` (for OLED screens), `grey` (a neutral mid grey around the picture, T-455) and
+/// `high-contrast` (7:1 or more against a plate).
+pub const THEMES: [(&str, &str); 4] = [
     ("dark", include_str!("../themes/dark.toml")),
     ("black", include_str!("../themes/black.toml")),
+    ("grey", include_str!("../themes/grey.toml")),
     (
         "high-contrast",
         include_str!("../themes/high-contrast.toml"),
@@ -3919,24 +3951,6 @@ mod tests {
         );
     }
 
-    /// WCAG's relative luminance of an sRGB colour.
-    fn luminance(rgb: [u8; 3]) -> f64 {
-        let lin = |c: u8| {
-            let c = f64::from(c) / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
-    }
-
-    fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
-
     #[test]
     fn every_shipped_theme_is_complete_and_dark_is_the_default() {
         for (name, text) in THEMES {
@@ -4005,39 +4019,75 @@ mod tests {
             let p = parse_theme(text, name).unwrap();
             // words: the high-contrast theme's own promise is 7:1
             let words = if name == "high-contrast" { 7.0 } else { 4.5 };
-            for (on, ground) in [
-                ("the panel", p.panel_background),
-                ("the grid", p.grid_background),
+            let panel = p.panel_background;
+            let s = p.states(panel);
+            for (state, fill) in [
+                ("rest", s.rest),
+                ("hover", s.hover),
+                ("pressed", s.pressed),
+                ("selected", s.selected),
             ] {
-                let s = p.states(ground);
-                for (state, fill) in [
-                    ("rest", s.rest),
-                    ("hover", s.hover),
-                    ("pressed", s.pressed),
-                    ("selected", s.selected),
-                ] {
-                    let r = contrast(p.text, fill);
-                    assert!(r >= words, "{name}: text on {state} on {on}: {r:.2}:1");
-                    let r = contrast(p.alert, fill);
-                    assert!(r >= 4.5, "{name}: alert on {state} on {on}: {r:.2}:1");
-                }
-                // each fill a visible step from the one before it, the selected one from the ground
-                for (step, a, b, least) in [
-                    ("rest from the ground", ground, s.rest, 1.2),
-                    ("hover from rest", s.rest, s.hover, 1.15),
-                    ("pressed from hover", s.hover, s.pressed, 1.25),
-                    ("selected from the ground", ground, s.selected, 1.4),
-                    ("the divider from the ground", ground, s.divider, 1.4),
-                    // the line around a hovered button carries the state where a fill is faint
-                    ("the hover line from the ground", ground, s.hover_edge, 3.0),
-                ] {
-                    let r = contrast(a, b);
-                    assert!(
-                        r >= least,
-                        "{name}: {step} on {on}: {r:.2}:1 (least {least})"
-                    );
-                }
+                let r = contrast(p.text, fill);
+                assert!(r >= words, "{name}: text on {state}: {r:.2}:1");
+                let r = contrast(p.alert, fill);
+                assert!(r >= 4.5, "{name}: alert on {state}: {r:.2}:1");
             }
+            // on the grid only a cell lifts and gets its line; no words sit there
+            let grid = p.grid_background;
+            let cell = p.states(grid);
+            for (step, a, b, least) in [
+                ("rest from the panel", panel, s.rest, 1.2),
+                ("hover from rest", s.rest, s.hover, 1.15),
+                ("pressed from hover", s.hover, s.pressed, 1.25),
+                ("selected from the panel", panel, s.selected, 1.4),
+                ("the divider from the panel", panel, s.divider, 1.4),
+                ("the hover line from the panel", panel, s.hover_edge, 3.0),
+                ("a hovered cell from the grid", grid, cell.hover, 1.2),
+                ("its line from the grid", grid, cell.hover_edge, 3.0),
+            ] {
+                let r = contrast(a, b);
+                assert!(r >= least, "{name}: {step}: {r:.2}:1 (least {least})");
+            }
+        }
+    }
+
+    /// T-455: every word blik writes sits on a plate or on the panel, at 7:1; the rings sit on the
+    /// grey itself, at 3:1.
+    #[test]
+    fn the_grey_theme_reads_on_its_plates_and_rings_its_cells() {
+        let text = THEMES.iter().find(|(n, _)| *n == "grey").unwrap().1;
+        let p = parse_theme(text, "grey").unwrap();
+        for g in [p.background, p.grid_background] {
+            assert_eq!((g[0], g[1]), (g[1], g[2]), "a neutral grey");
+            for (role, ring) in [("accent", p.accent), ("mark", p.mark)] {
+                let r = contrast(ring, g);
+                assert!(r >= 3.0, "{role}'s ring on the grey: {r:.2}:1");
+            }
+        }
+        // a plate at its alpha 235 over a white picture: the lightest a plate gets
+        let over_white = p
+            .panel_background
+            .map(|c| ((u32::from(c) * 235 + 255 * 20) / 255) as u8);
+        for (role, ink) in [
+            ("text", p.text),
+            ("dim_text", p.dim_text),
+            ("accent", p.accent),
+            ("mark", p.mark),
+            ("alert", p.alert),
+            ("ok", p.ok),
+            ("armed", p.armed),
+        ] {
+            let r = contrast(ink, over_white);
+            assert!(r >= 7.0, "{role} on its plate over white: {r:.2}:1");
+        }
+        for (role, ink) in [
+            ("faint_text", p.faint_text),
+            ("tree_other_fs", p.tree_other_fs),
+            ("tree_unreadable", p.tree_unreadable),
+            ("tree_gone", p.tree_gone),
+        ] {
+            let r = contrast(ink, p.panel_background);
+            assert!(r >= 7.0, "{role} on the panel: {r:.2}:1");
         }
     }
 
@@ -5122,7 +5172,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(picks.len(), 4 + 4 + 4 + 3 + 3);
+        assert_eq!(picks.len(), 4 + 4 + 4 + 3 + 4);
         let keys = "abcdefghijklmnopqrstuvwxyz";
         let mut text = String::from("[keys.viewer]\n");
         for (c, k) in picks.iter().zip(keys.chars()) {

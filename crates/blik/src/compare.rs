@@ -473,12 +473,14 @@ impl App {
                 Some(e) => format!("reference: {e}"),
                 None => "decoding the reference ...".to_string(),
             };
-            painter.text(
+            style::plated(
+                painter,
                 ref_cell.0.center(),
                 egui::Align2::CENTER_CENTER,
                 msg,
                 style::prop(style::LARGE),
                 style::dim_text(&self.palette),
+                &self.palette,
             );
         }
         // --- the strips ---
@@ -553,12 +555,14 @@ impl App {
                         Some(e) => format!("pane {}: {e}", i + 3),
                         None => "decoding ...".to_string(),
                     };
-                    painter.text(
+                    style::plated(
+                        painter,
                         cell.0.center(),
                         egui::Align2::CENTER_CENTER,
                         msg,
                         style::prop(style::LARGE),
                         style::dim_text(&self.palette),
+                        &self.palette,
                     );
                 }
             }

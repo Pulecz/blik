@@ -174,12 +174,14 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if n == 0 {
         let line = app.empty_list_line();
         app.say_empty_line(&line);
-        bg.text(
+        style::plated(
+            &bg,
             full.center(),
             egui::Align2::CENTER_CENTER,
             line,
             style::prop(style::LARGE),
             style::dim_text(&app.palette),
+            &app.palette,
         );
         return;
     }
@@ -451,12 +453,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 
     // --- HUD (on top): cursor position or cull status bottom-left, marked count bottom-right ---
     let painter = ui.painter();
+    let line = |at: egui::Pos2, anchor: egui::Align2, words: &str, ink: egui::Color32| {
+        let font = style::mono(style::BODY);
+        style::plated(painter, at, anchor, words, font, ink, &app.palette);
+    };
     let status = app
         .status
         .clone()
         .unwrap_or_else(|| format!("{} / {}", cursor + 1, n));
-    shadow_text(
-        painter,
+    line(
         full.left_bottom() + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
         &status,
@@ -464,8 +469,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     );
     let marked = app.playlist.marked_count();
     if marked > 0 {
-        shadow_text(
-            painter,
+        line(
             full.right_bottom() + egui::vec2(-10.0, -10.0),
             egui::Align2::RIGHT_BOTTOM,
             &format!("{marked} marked"),
@@ -473,8 +477,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         );
     }
     if app.cull_armed {
-        shadow_text(
-            painter,
+        line(
             full.center_top() + egui::vec2(0.0, 12.0),
             egui::Align2::CENTER_TOP,
             "CULL ARMED",
@@ -482,8 +485,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         );
     }
     if app.slideshow {
-        shadow_text(
-            painter,
+        line(
             full.center_bottom() + egui::vec2(0.0, -10.0),
             egui::Align2::CENTER_BOTTOM,
             "SLIDESHOW",
@@ -776,25 +778,6 @@ fn draw_cell(
         );
     }
     plate
-}
-
-/// Draw `text` with a 1px black shadow for legibility over any thumbnail (matches the viewer's HUD style).
-fn shadow_text(
-    painter: &egui::Painter,
-    at: egui::Pos2,
-    anchor: egui::Align2,
-    text: &str,
-    color: egui::Color32,
-) {
-    let font = style::mono(style::BODY);
-    painter.text(
-        at + egui::vec2(1.0, 1.0),
-        anchor,
-        text,
-        font.clone(),
-        style::SHADOW,
-    );
-    painter.text(at, anchor, text, font, color);
 }
 
 #[cfg(all(test, feature = "video"))]
