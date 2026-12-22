@@ -2169,7 +2169,7 @@ def route_h185(rig, ptr, env, order, tag):
     h168_clips(run, "tone", 2)
     (run / "ts.toml").write_text('[ui]\nchrome = "minimal"\n')
     w = Blik(env, "--config", "ts.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)
-    helpers, own = [], []
+    helpers = []
     try:
         up = wait_for(lambda: (run / "w.sock").is_socket(), 15)
         for k in (1, 2):
@@ -2222,8 +2222,6 @@ def route_h185(rig, ptr, env, order, tag):
                   ((own[0].get("mute"), own[1].get("mute")),
                    [x for x in w.out[n0:] if x.startswith("blik: tile") and " at " not in x][-6:]))
     finally:
-        for o in own:
-            o.close()
         for h in helpers:
             h.stop()
         w.stop()

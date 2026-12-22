@@ -1821,7 +1821,8 @@ def progressbar_part(rig):
                         "-frames:v", "1", str(g)], check=True, stdin=subprocess.DEVNULL)
     clip = folder / "v.mkv"
     sound_clip(clip, "1280x720", secs=20)
-    cfg = str(config("progressbar", '\n[video]\nat_end = "stay"\n' + GREY_BG))
+    # T-476: a video tile's uosc bar is this part's subject, uosc's tile mode named (until T-477)
+    cfg = str(config("progressbar", '\n[video]\nat_end = "stay"\ntile_ui = "uosc"\n' + GREY_BG))
     has_uosc = UOSC.is_dir()
     mpv = folder / "mpv-uosc"
     mpv.mkdir()
@@ -3125,7 +3126,9 @@ def thumbnames_part(rig):
 
     def run(profile):
         out.unlink(missing_ok=True)
-        b = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(config("thumbnames")),
+        # T-476: the tile cores' scripts (thumbfast) are this part's subject, uosc's tile mode named (until T-477)
+        b = Proc([str(BLIK), "--verbose", "--tiles", "--config",
+                  str(config("thumbnames", '\n[video]\ntile_ui = "uosc"\n')),
                   f"--mpv-config={mpv}", f"--mpv-profile={profile}"] + [str(n) for n in names],
                  rig.env_for("blik-video-thumbnames", fresh=True))
         try:
@@ -6440,7 +6443,8 @@ def signal_part(rig):
                    '  if f then f:write("shutdown\\n") f:close() end\n'
                    'end)\n')
     (mpv / "mpv.conf").write_text(f"[t204]\nscripts-append={lua}\n")
-    cfg = str(config("signal", '\n[video]\nat_end = "stay"\n'))
+    # T-476: the tile cores run the profile's script, so uosc's tile mode is named (a bare core loads none)
+    cfg = str(config("signal", '\n[video]\nat_end = "stay"\ntile_ui = "uosc"\n'))
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         for f in folder.glob("shut-*.txt"):
             f.unlink()
@@ -7492,7 +7496,9 @@ def tilebuttons_part(rig, kb, ptr):
                         "-frames:v", "1", str(pic)], check=True, stdin=subprocess.DEVNULL)
         pics.append(pic)
     env = rig.env_for("blik-video-tilebuttons", fresh=True)
-    cfg = str(config("tilebuttons", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\ntile_sound = "all"\n'))
+    # T-476: the full row (previous .. sound at the top) is uosc's tile mode's, named until T-477
+    cfg = str(config("tilebuttons", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\ntile_sound = "all"\n'
+                                    'tile_ui = "uosc"\n'))
     win = folder / "w.sock"
     socks = [folder / "t1.sock", folder / "t2.sock"]
     w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
@@ -7959,11 +7965,11 @@ def t369_part(rig, kb, ptr):
         check("t369: a word naming no button is said on stderr", said, w.out[n0:][-3:])
         # T-488 (D-406): the row's sound at the tile's top-right (the owner's case, uosc's mode) mutes the tile
         # you hear, a second click unmutes it
+        # the row's line is printed when it changes, so it may come before this move (a tile that does not move)
         r = tile_rects(w)[2][0]
-        n0 = len(w.out)
         move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
-        wait_for(lambda: any(re.match(r"blik: tile \d+ buttons .*sound at ", x) for x in w.out[n0:]), 3)
-        row = next((x for x in reversed(w.out[n0:]) if re.match(r"blik: tile \d+ buttons .*sound at ", x)), "")
+        wait_for(lambda: any(re.match(r"blik: tile \d+ buttons .*sound at ", x) for x in w.out), 3)
+        row = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ buttons .*sound at ", x)), "")
         at = re.search(r"sound at ([\d.]+),([\d.]+),([\d.]+),([\d.]+)", row)
         heard = own.get("mute")
         muted = unmuted = False
