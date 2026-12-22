@@ -2,11 +2,16 @@
 //! that belong to no theme (the checkerboard, the histogram's channels, the first-run sketches, the
 //! tree's row states), the type scale, the plates' alphas and the spacing steps. Every paint site in
 //! crates/blik/src reads its colours and sizes from here: `tests::no_typed_style_outside_this_module`
-//! fails on a `Color32::from_*`, a `FontId::*` or a `RichText` size with a number anywhere else.
+//! fails on a `Color32::from_*`, a `FontId::*` or a `RichText` size with a number anywhere else, and
+//! clippy.toml's list refuses every colour constructor outside this file (T-470).
 //!
 //! T-309's first commit named the values blik drew with (the ui-shots set pixel-equal); its second
 //! folded the sizes 12, 14 and 15 into the scale's 11 / 13 / 18 and the plates' alphas into 235
 //! (D-324).
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the one module where a colour is made from numbers"
+)]
 
 use blik_core::config::Palette;
 use eframe::egui::{self, Color32, FontId};
@@ -272,8 +277,55 @@ mod tests {
     use std::path::Path;
 
     /// A call that types a colour or a font size: its opening up to its name's end; the scan then
-    /// skips to the call's `(` (every `Color32::from_*` constructor, each `FontId` one).
-    const TYPED: [&str; 3] = ["Color32::from_", "FontId::", ".size("];
+    /// skips to the call's `(` (every `Color32`, `Rgba` and `Hsva` constructor, each `FontId` one).
+    const TYPED: [&str; 5] = [
+        "Color32::from_",
+        "Rgba::from_",
+        "Hsva::",
+        "FontId::",
+        ".size(",
+    ];
+
+    /// `src` with each test module's lines blanked, the numbering kept: a test builds colours to
+    /// compare against. A module starts at its `#[cfg(...test...)]` line and ends at the `}` in
+    /// column 0.
+    fn without_tests(src: &str) -> String {
+        let lines: Vec<&str> = src.lines().collect();
+        let mut out = String::new();
+        let mut inside = false;
+        for (n, line) in lines.iter().enumerate() {
+            // the item under the attribute, past any further attribute
+            let next = lines[n + 1..]
+                .iter()
+                .find(|l| !l.starts_with("#["))
+                .copied()
+                .unwrap_or("");
+            if line.starts_with("#[cfg(") && line.contains("test") && next.starts_with("mod ") {
+                inside = true;
+            }
+            if !inside {
+                out.push_str(line);
+            }
+            out.push('\n');
+            if inside && *line == "}" {
+                inside = false;
+            }
+        }
+        out
+    }
+
+    /// Every `.rs` file under `dir`, its folders too (T-470: `video_tiles/` and `video/` were never
+    /// read before).
+    fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).expect("a source folder") {
+            let p = e.expect("entry").path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
 
     /// The places in `src` where a typed call takes a number as its first argument, as `line: text`.
     fn typed_numbers(src: &str) -> Vec<String> {
@@ -324,33 +376,39 @@ mod tests {
             1
         );
         assert_eq!(typed_numbers("egui::FontId::new(13.0, family)").len(), 1);
+        assert_eq!(typed_numbers("egui::Rgba::from_gray(0.4)").len(), 1);
+        assert_eq!(typed_numbers("Hsva::new(0.4, 0.45, 0.42, 1.0)").len(), 1);
+        let src = "fn a() {}\n#[cfg(all(test, unix))]\nmod tests {\n    Color32::from_gray(1);\n}\nColor32::from_gray(2);\n";
+        assert_eq!(
+            typed_numbers(&without_tests(src)),
+            vec!["6: Color32::from_gray(2);"],
+            "a test module's colours are left out, the lines after it are not"
+        );
     }
 
     #[test]
     fn no_typed_style_outside_this_module() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files: Vec<_> = std::fs::read_dir(&src)
-            .expect("crates/blik/src")
-            .map(|e| e.expect("entry").path())
-            .filter(|p| p.extension().is_some_and(|x| x == "rs"))
-            .collect();
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
         files.sort();
-        assert!(
-            files.len() > 10,
-            "{} files in {}",
-            files.len(),
-            src.display()
-        );
+        for folder in ["video", "video_tiles"] {
+            assert!(
+                files.iter().any(|f| f.starts_with(src.join(folder))),
+                "no file of {folder}/ among the {} read",
+                files.len()
+            );
+        }
         let mut found = Vec::new();
         for f in files {
             if f.file_name().is_some_and(|n| n == "style.rs") {
                 continue;
             }
             let text = std::fs::read_to_string(&f).expect("read");
-            for hit in typed_numbers(&text) {
+            for hit in typed_numbers(&without_tests(&text)) {
                 found.push(format!(
                     "{}:{hit}",
-                    f.file_name().unwrap().to_string_lossy()
+                    f.strip_prefix(&src).unwrap_or(&f).display()
                 ));
             }
         }

@@ -3962,7 +3962,8 @@ Each with its shot (bench/scratch/ui-shots/<size>/<name>.png) and the code, or U
   today's sizes with no pixel moved (D-324).
 - **Colours and themes:** a palette of named roles (background, panel, plate, text, dim
   text, accent, focus, alert, ok) in one module; every paint site reads it; one plate alpha;
-  a test fails on a colour typed elsewhere. Named (T-309 part 1, journal 0360):
+  a test fails on a colour typed elsewhere, and clippy refuses every colour constructor
+  outside that module (T-470, `clippy.toml`). Named (T-309 part 1, journal 0360):
   `crates/blik/src/style.rs` holds the sizes, alphas and fixed colours, the palette grows
   `text`, `dim_text`, `ok` and `armed`, the ui-shots set pixel-equal; then the sizes 11 / 13 /
   18 and every plate at alpha 235 (part 2). Themes are then whole

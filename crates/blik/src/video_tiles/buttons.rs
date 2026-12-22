@@ -830,6 +830,7 @@ impl App {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // colours to compare against
 mod tests {
     use super::*;
     use TileButton::*;
