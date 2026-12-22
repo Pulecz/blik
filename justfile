@@ -219,7 +219,6 @@ bench-decode:
 bench-test:
     python -I bench/compare.py --selftest
     python -I bench/bench.py --selftest-squares
-    python -I bench/bench.py --selftest-border
     python -I bench/bench.py --selftest-grab
     python -I bench/bench.py --selftest-riffle-lines
     python -I bench/bench.py --selftest-viewer-spec

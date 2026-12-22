@@ -119,17 +119,6 @@ def sway_json(kind):
     return json.loads(kit_window.swaymsg("-t", kind))
 
 
-def prev_border(config):
-    """The `default_border` a sway config sets (the last line wins), else sway's own default, `normal`
-    (sway(5)). D-122 puts it back after a batch on the owner's sway."""
-    val = "normal"
-    for line in config.splitlines():
-        words = line.split("#", 1)[0].split()
-        if words[:1] == ["default_border"] and len(words) > 1:
-            val = " ".join(words[1:])
-    return val
-
-
 def blocks(gray, n=12):
     h, w = gray.shape
     return gray[: h - h % n, : w - w % n].reshape(h // n, n, w // n, n).mean(axis=(1, 3))
@@ -2342,22 +2331,9 @@ def selftest_riffle_lines():
     return 1 if bad else 0
 
 
-def selftest_border():
-    """D-122's restore value, no sway needed: none set = normal, the last line wins, comments ignored."""
-    cases = [("", "normal"), ("font pango:monospace 12\n", "normal"),
-             ("default_border pixel 2\n# default_border none\n", "pixel 2"),
-             ("default_border none\ndefault_border normal  # back\n", "normal"),
-             ("  default_border none\n", "none"), ("default_floating_border none\n", "normal")]
-    bad = [(c, want, prev_border(c)) for c, want in cases if prev_border(c) != want]
-    print(f"border selftest: {'ok' if not bad else f'FAIL {bad}'} ({len(cases)} cases)")
-    return 1 if bad else 0
-
-
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest-squares"]:
         sys.exit(selftest_squares())
-    if sys.argv[1:] == ["--selftest-border"]:
-        sys.exit(selftest_border())
     if sys.argv[1:] == ["--selftest-grab"]:
         sys.exit(selftest_grab())
     if sys.argv[1:] == ["--selftest-viewer-spec"]:
