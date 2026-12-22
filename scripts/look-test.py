@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
@@ -1321,7 +1322,7 @@ def menus(k):
 PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus", "lists"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash"), ("waiting", "zoom", "loupe", "failed", "menus", "lists"))
 
 
 def lanes():
@@ -1368,16 +1369,19 @@ def main():
     rig = kit_rig.Rig(f"blik-look{LANE}", SCRATCH / "rig")
     rig.up(gui=True, mode="1280x720")
     kb = look = None
+    took = []  # each part's seconds, what HALVES is balanced by
     try:
         kb = VirtualKeyboard(rig.driver_env())
         look = Look(rig, kb)
         for name in wanted:
+            t0 = time.monotonic()
             try:
                 PARTS[name](look)
             except Exception as e:  # noqa: BLE001 - reported as a FAIL, the next part still runs
                 check(f"{name} ran to its end", False, f"{type(e).__name__}: {e}")
                 for b in list(look.started):
                     look.stop(b)
+            took.append(f"{name} {time.monotonic() - t0:.1f}")
     finally:
         for b in list(look.started if look else []):
             look.stop(b)
@@ -1387,6 +1391,7 @@ def main():
     results = ct.RESULTS
     bad = [n for n, ok in results if not ok]
     ct.launch_ledger.report("look")
+    print(f"look parts, seconds: {', '.join(took)}")
     print(f"\n{len(results) - len(bad)}/{len(results)} checks PASS" + (f"; FAIL: {len(bad)}" if bad else ""))
     return 1 if bad else 0
 

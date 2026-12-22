@@ -2247,6 +2247,131 @@ def route_h187(rig, kb, ptr, env, order, tag):
         b.stop()
 
 
+def route_h189(rig, kb, ptr, env, order, tag):
+    """h189-screens.sh: ten public pictures, `order` naming the script's steps: "info" (i twice), "menu" (ctrl +
+    right click), "crop" (alt+c and a drag), "formats" (alt+x), "names" (F2), "open" (ctrl+o, Enter, Down twice),
+    "compare" (d), each left with Esc, "quit" (q). Nothing in the folder may have changed at the end; the
+    script's own counts are read then."""
+    run = SCRATCH / "rig" / "h189" / tag[0]
+    if run.exists():
+        rig.scratch_rmtree(run)
+    for name in ("pictures", "coast", "garden", "state/blik"):
+        (run / name).mkdir(parents=True)
+    for p in sorted(CAM.glob("*.jpg")):
+        shutil.copy(p, run / "pictures" / p.name)
+    (run / "look.toml").write_text('[ui]\nchrome = "minimal"\n')
+    (run / "state/blik/recent.toml").write_text(f'dirs = ["{run / "coast"}", "{run / "garden"}"]\n')
+    before = sorted((p.name, p.stat().st_size) for p in (run / "pictures").iterdir())
+    b = Blik(dict(env, XDG_STATE_HOME=str(run / "state")), "--config", "look.toml", "pictures", cwd=run)
+    drv = rig.driver_env()
+
+    def key(k):
+        if not cht.blik_focused(drv):
+            raise RuntimeError(f"H189: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def said(n0, pattern, timeout=5):
+        return wait_for(lambda: next((m for x in b.out[n0:] if (m := re.match(pattern, x))), None), timeout)
+
+    def still():
+        suite_waits.drawing_stopped(b, 0.35, 5)
+    try:
+        up = wait_for(lambda: any(DRAWN.match(x) for x in b.out), 20) and wait_for(lambda: cht.blik_focused(drv), 10)
+        check(f"H189 {tag}: the first of ten pictures is drawn", bool(up), b.out[-3:])
+        if not up:
+            return
+        for step in order:
+            still()
+            n0 = len(b.out)
+            s = Screen(drv)
+            if step == "info":
+                key("i")
+                ok = said(n0, r"blik: picture info: ")
+                still()
+                key("i")
+            elif step == "menu":
+                ptr.move_to(int(s.x + s.w * 0.5), int(s.y + s.h * 0.4))
+                suite_waits.frames_after(b, n0, 1, 1.0)
+                with kb.held("ctrl"):
+                    ptr.click("right")
+                    ok = said(n0, r"blik: menu at ")
+                key("Escape")
+            elif step == "crop":
+                key("alt+c")
+                said(n0, r"blik: crop on")
+                ptr.drag(int(s.x + s.w * 0.3), int(s.y + s.h * 0.3), int(s.x + s.w * 0.6), int(s.y + s.h * 0.6))
+                ok = said(n0, r"blik: crop line: crop; \d+ x \d+; ")
+                key("Escape")
+            elif step == "formats":
+                key("alt+x")
+                ok = said(n0, r"blik: list Copy in another format: ")
+                key("Escape")
+            elif step == "names":
+                key("F2")
+                ok = said(n0, r"blik: rename line \S+ \| \[\d+_\d+_\]\S+ \| Enter renames 1 picture ")
+                key("Escape")
+            elif step == "open":
+                key("ctrl+o")
+                said(n0, r"blik: dialog path line ready")
+                still()
+                key("Return")
+                still()
+                key("Down")
+                key("Down")
+                ok = said(n0, r"blik: dialog preview \S+: picture at .*; \d+ x \d+, [\d.]+ MiB; 20") \
+                    and any(x == "blik: dialog recent: coast, garden" for x in b.out[n0:])
+                key("Escape")
+            elif step == "compare":
+                key("d")
+                ok = said(n0, r"blik: compare strip at .*: active ")
+                key("Escape")
+            else:
+                key("q")
+                ok = wait_for(lambda: b.proc.poll() is not None, 5)
+            check(f"H189 {tag} {step}", bool(ok), [x for x in b.out[n0:] if " frame " not in x][-4:])
+        after = sorted((p.name, p.stat().st_size) for p in (run / "pictures").iterdir())
+        check(f"H189 {tag}: no file changed, none added", after == before, after)
+        script = (ROOT / "h189-screens.sh").read_text()
+        for rx, what, least in re.findall(r"""count "\$run/step.out" '([^']+)' "([^"]+)"(?: (\d+))?""", script):
+            n = sum(1 for x in b.out if re.search(rx, x))
+            check(f"H189 {tag}: the script's count: {what} ({n})", n >= int(least or 1))
+    finally:
+        b.stop()
+
+
+def route_h189_first(rig, kb, picks, tag):
+    """h189-first.sh: a blik that never ran, `picks` tried with their digits, Enter keeps the last one, q quits.
+    The config is written into the run's own folder and nowhere else."""
+    run = SCRATCH / "rig" / "h189-first" / tag[0]
+    if run.exists():
+        rig.scratch_rmtree(run)
+    for name in ("config", "state", "pictures"):
+        (run / name).mkdir(parents=True)
+    for p in sorted(CAM.glob("*.jpg")):
+        shutil.copy(p, run / "pictures" / p.name)
+    env = dict(rig.env_for("blik-h189-first", fresh=True), BLIK_CONFIG_HOME=str(run / "config"), XDG_STATE_HOME=str(run / "state"))
+    b = Blik(env, "pictures", cwd=run)
+    drv = rig.driver_env()
+    names = {"1": "minimal", "2": "menus", "3": "toolbar", "4": "full"}
+    try:
+        up = wait_for(lambda: "blik: first-run: asking the chrome mode" in b.out, 20) and wait_for(lambda: cht.blik_focused(drv), 10)
+        check(f"H189 first {tag}: the question is up", bool(up), b.out[-3:])
+        if not up:
+            return
+        for k in (*picks, "Return", "q"):
+            suite_waits.drawing_stopped(b, 0.35, 5)
+            if not cht.blik_focused(drv):
+                raise RuntimeError(f"H189 first: blik is not focused - {k} not sent")
+            n0 = len(b.out)
+            kb.tap(k)
+            want = f"blik: first-run: showing {names[k]}" if k in names else f"blik: first-run: chrome {names[picks[-1]]} written"
+            ok = wait_for(lambda: b.proc.poll() is not None, 5) if k == "q" else wait_for(lambda: want in b.out[n0:], 5)
+            check(f"H189 first {tag} {k}", bool(ok), b.out[-3:])
+        check(f"H189 first {tag}: the config is in the run's folder", (run / "config" / "config.toml").is_file())
+    finally:
+        b.stop()
+
+
 def route_h188(rig, ptr, env, order, tag):
     """h188-single.sh: a video alone in the window, blik's strip left, uosc right, the script's own configs and
     window places; `order` names its steps: "band" (the pointer along the time), "wheel" (over the speaker),
@@ -2512,6 +2637,11 @@ def main():
             route_h187(rig, kb, ptr, env, ["colon", "strip", "band", "card", "on", "panel", "lens", "off", "quit"], "script")
             route_h187(rig, kb, ptr, env, ["panel", "lens", "off", "card", "on", "strip", "colon", "quit"], "other")
         # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h189"):
+            route_h189(rig, kb, ptr, env, ["info", "menu", "crop", "formats", "names", "open", "compare", "quit"], "script")
+            route_h189(rig, kb, ptr, env, ["compare", "open", "names", "formats", "crop", "menu", "info", "quit"], "other")
+            route_h189_first(rig, kb, ("2", "3", "4"), "script")
+            route_h189_first(rig, kb, ("4", "1"), "other")
         if os.environ.get("ROUTES", "all") in ("all", "h188"):
             route_h188(rig, ptr, env, ["band", "wheel", "files", "sound", "right"], "script")
             route_h188(rig, ptr, env, ["right", "files", "sound", "wheel", "band"], "other")

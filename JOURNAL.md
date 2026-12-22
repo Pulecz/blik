@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0509 | 2026-12-22 | h189, the owner's scripts for 0.6.148, replayed; the Open dialog listed the open folder as a recent one when blik was started with a short path | (this) | D-353, D-427, T-510 |
 | 0508 | 2026-12-22 | The video suite paid 39 s for waits that never saw their line and passed; a wait that runs out says so now | (this) | D-290, T-503 |
 | 0507 | 2026-12-22 | Compare's active strip under an accent line, a plus on what is larger; every line over a picture in the text font | (this) | D-428, T-511 |
 | 0506 | 2026-12-22 | The Open dialog shows the highlighted picture with its size and date, and the last three folders at its side | (this) | D-427, T-510 |

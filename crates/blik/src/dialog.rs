@@ -308,7 +308,9 @@ impl App {
         let recent = if self.tree.recent_max == 0 {
             Vec::new()
         } else {
-            side_recent(&blik_core::recent::load(), &dir)
+            // `blik pictures` shows a folder by its relative path; the recent ones are absolute
+            let here = std::path::absolute(&dir).unwrap_or_else(|_| dir.clone());
+            side_recent(&blik_core::recent::load(), &here)
         };
         if self.verbose && !recent.is_empty() {
             let names: Vec<&str> = recent.iter().map(|(n, _)| n.as_str()).collect();
