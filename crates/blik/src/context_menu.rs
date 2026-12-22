@@ -173,7 +173,7 @@ impl App {
                 }
                 self.execute(cmd, ctx);
             }
-            Some(Pick::Folder(copy)) => self.open_send_dialog(copy),
+            Some(Pick::Folder(copy)) => self.open_send_dialog(copy, ctx),
             None => {}
         }
     }

@@ -5711,7 +5711,9 @@ impl App {
                     .to_string(),
                 );
             }
-            Command::OpenFile | Command::OpenFolder | Command::SaveCopy => self.open_dialog(cmd),
+            Command::OpenFile | Command::OpenFolder | Command::SaveCopy => {
+                self.open_dialog(cmd, ctx)
+            }
             Command::SetChrome(c) => self.set_chrome(c),
             Command::MenuBar => self.toggle_menu_bar(ctx),
             Command::Help => {

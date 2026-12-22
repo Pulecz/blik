@@ -25,21 +25,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-196** (2026-12-22, T-504 to T-511) 0.6.148: install it, then look at the redrawn screens and the first-start
-  question; a test cannot say whether they look right. The replay of both scripts passed on the package.
-  1. Install:
-     ```
-     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.148-1-x86_64.pkg.tar.zst
-     ```
-  2. The redrawn screens, 8 actions in one blik, then four questions:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && sh h189-screens.sh
-     ```
-  3. The first-start question, 3 actions, then one question; your own config is not touched:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && sh h189-first.sh
-     ```
-  Report back "done" and anything that looked wrong; the session reads `h189.log`.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

@@ -130,6 +130,30 @@ fn mounted_folders(mounts: &str, home: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The side rows' icons (T-521), from the font and in the style of the list's own: a house, a picture, a
+/// disk, a folder. The picker draws a row as one text, so the icon is the start of it.
+const HOME_ICON: char = '\u{1F3E0}';
+const PICTURES_ICON: char = '\u{1F5BC}';
+const DISK_ICON: char = '\u{1F5B4}';
+const FOLDER_ICON: char = '\u{1F5C0}';
+
+/// The widest a side row's text gets, in points: the picker's side list takes 250 at most, about 16 of them empty
+/// at each end.
+const SIDE_TEXT: f32 = 216.0;
+
+/// The icon of the side list's row for `path`.
+fn side_icon(path: &Path, home: &Path, pictures: Option<&Path>, mounts: &[PathBuf]) -> char {
+    if path == home {
+        HOME_ICON
+    } else if pictures == Some(path) {
+        PICTURES_ICON
+    } else if mounts.iter().any(|m| m == path) {
+        DISK_ICON
+    } else {
+        FOLDER_ICON
+    }
+}
+
 /// The picker's side list (T-312): home, the pictures folder when there is one, the mounted folders,
 /// each by its last path part (with its parent's when two share one).
 fn side_folders(
@@ -211,7 +235,7 @@ fn parent_of(p: &Path) -> Option<PathBuf> {
 
 impl App {
     /// ctrl+o / ctrl+shift+o / ctrl+s: the picker for that purpose.
-    pub(crate) fn open_dialog(&mut self, cmd: Command) {
+    pub(crate) fn open_dialog(&mut self, cmd: Command, ctx: &egui::Context) {
         if self.dialog.is_some() {
             return;
         }
@@ -253,11 +277,11 @@ impl App {
         if self.verbose {
             println!("blik: dialog {} in {}", cmd.name(), dir.display());
         }
-        self.put_up_dialog(purpose, dir, name, title);
+        self.put_up_dialog(purpose, dir, name, title, ctx);
     }
 
     /// The right-click menu's "Choose a folder...": where the marked pictures go, else the one it is on.
-    pub(crate) fn open_send_dialog(&mut self, copy: bool) {
+    pub(crate) fn open_send_dialog(&mut self, copy: bool, ctx: &egui::Context) {
         let ids = self.cull_ids();
         if self.dialog.is_some() || ids.is_empty() || !self.cull_gate() {
             return;
@@ -277,22 +301,33 @@ impl App {
         if self.verbose {
             println!("blik: dialog '{title}' in {}", dir.display());
         }
-        self.put_up_dialog(Purpose::Send { copy, ids }, dir, None, &title);
+        self.put_up_dialog(Purpose::Send { copy, ids }, dir, None, &title, ctx);
     }
 
     /// The picker for a file with an audio or a subtitle track, in the video's folder.
     #[cfg(feature = "video")]
-    pub(crate) fn open_track_dialog(&mut self, kind: crate::strip_lists::TrackKind) {
+    pub(crate) fn open_track_dialog(
+        &mut self,
+        kind: crate::strip_lists::TrackKind,
+        ctx: &egui::Context,
+    ) {
         let shown = self.playlist.current().and_then(|it| it.source.path());
         let dir = shown.and_then(parent_of).unwrap_or_else(pictures_dir);
         let title = kind.dialog().0;
         if self.verbose {
             println!("blik: dialog '{title}' in {}", dir.display());
         }
-        self.put_up_dialog(Purpose::Track(kind), dir, None, title);
+        self.put_up_dialog(Purpose::Track(kind), dir, None, title, ctx);
     }
 
-    fn put_up_dialog(&mut self, purpose: Purpose, dir: PathBuf, name: Option<String>, title: &str) {
+    fn put_up_dialog(
+        &mut self,
+        purpose: Purpose,
+        dir: PathBuf,
+        name: Option<String>,
+        title: &str,
+        ctx: &egui::Context,
+    ) {
         // T-312: the side list is blik's "Folders"; its paths are not canonicalized (a stat, which
         // waits on a dead mount), the dialog's own paths are, as before
         let home = std::env::var_os("HOME")
@@ -300,7 +335,8 @@ impl App {
             .unwrap_or_else(|| PathBuf::from("/"));
         let pictures = Some(pictures_dir()).filter(|p| *p != home);
         let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-        let folders = side_folders(&home, pictures, &mounted_folders(&mounts, &home));
+        let mounts = mounted_folders(&mounts, &home);
+        let folders = side_folders(&home, pictures.clone(), &mounts);
         if self.verbose {
             let names: Vec<&str> = folders.iter().map(|(n, _)| n.as_str()).collect();
             println!("blik: dialog folders: {}", names.join(", "));
@@ -334,11 +370,21 @@ impl App {
             .show_devices(false)
             .show_removable_devices(false)
             .canonicalize_paths(false);
+        let font = egui::TextStyle::Button.resolve(&ctx.global_style());
+        let width = |s: &str| {
+            let laid = |f: &mut egui::epaint::text::FontsView<'_>| {
+                f.layout_no_wrap(s.into(), font.clone(), egui::Color32::WHITE)
+            };
+            ctx.fonts_mut(laid).size().x
+        };
         for (heading, list) in [("Recent", &recent), ("Folders", &folders)] {
             if !list.is_empty() {
                 picker = picker.add_quick_access(heading, |s| {
                     for (name, path) in list {
-                        s.add_path(name, path.clone());
+                        let icon = side_icon(path, &home, pictures.as_deref(), &mounts);
+                        let room = SIDE_TEXT - width(&format!("{icon}  "));
+                        let name = crate::fit::fit_middle(name, room, &width);
+                        s.add_path(&format!("{icon}  {name}"), path.clone());
                     }
                 });
             }
@@ -424,10 +470,15 @@ impl App {
                 println!("blik: dialog path line ready");
             }
         }
+        // T-521: the side list takes the width of its longest row, up to the picker's 250 points, instead of
+        // breaking an icon and a disk's name over two lines; the picker has no setting for either
+        let wrap = ctx.global_style().wrap_mode;
+        ctx.global_style_mut(|s| s.wrap_mode = Some(egui::TextWrapMode::Extend));
         match (&mut d.preview, &mut self.preview_pool) {
             (Some(preview), Some(pool)) => {
                 let (palette, verbose) = (&self.palette, self.verbose);
                 d.picker.update_with_right_panel_ui(ctx, &mut |ui, picker| {
+                    ui.style_mut().wrap_mode = wrap;
                     let entry = picker.selected_entry().filter(|e| e.is_file());
                     preview.show(ui, entry.map(|e| e.as_path()), pool, palette, verbose);
                 });
@@ -436,6 +487,7 @@ impl App {
                 d.picker.update(ctx);
             }
         }
+        ctx.global_style_mut(|s| s.wrap_mode = wrap);
         let picked = match d.picker.state() {
             DialogState::Open => return,
             DialogState::Picked(p) => Some(p.clone()),
@@ -508,7 +560,7 @@ impl App {
                 .to_string_lossy()
                 .into_owned();
             self.last_save_dir = parent_of(&dest);
-            self.open_dialog(Command::SaveCopy);
+            self.open_dialog(Command::SaveCopy, ctx);
             self.alert(format!("{name} exists - pick another name"));
             return;
         }
@@ -565,7 +617,9 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{mounted_folders, side_folders};
+    use super::{mounted_folders, side_folders, side_icon};
+    use super::{DISK_ICON, FOLDER_ICON, HOME_ICON, PICTURES_ICON};
+    use eframe::egui;
     use std::path::{Path, PathBuf};
 
     const MOUNTS: &str = "\
@@ -581,6 +635,28 @@ gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
 /dev/sdd1 /media/old/photos ext4 rw 0 0
 /dev/sdc1 /mnt/backup/photos ext4 rw 0 0
 ";
+
+    /// T-521: each kind of side row has its own icon, and the fonts hold it (egui draws a missing one as a box).
+    #[test]
+    fn a_side_row_has_the_icon_of_its_kind() {
+        let home = Path::new("/home/user");
+        let pictures = Path::new("/home/user/Pictures");
+        let mounts = mounted_folders(MOUNTS, home);
+        let icons = ["/home/user", "/home/user/Pictures", "/home/user/nas", "/p/holiday"]
+            .map(|p| side_icon(Path::new(p), home, Some(pictures), &mounts));
+        assert_eq!(icons, [HOME_ICON, PICTURES_ICON, DISK_ICON, FOLDER_ICON]);
+        let ctx = egui::Context::default();
+        // one pass loads the fonts; its texture upload has no renderer here
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let font = egui::FontId::proportional(14.0);
+        for c in icons {
+            assert!(
+                ctx.fonts_mut(|f| f.has_glyph(&font, c)),
+                "no glyph for {c:?}"
+            );
+        }
+    }
 
     #[test]
     fn only_the_users_mounts_none_of_the_systems() {

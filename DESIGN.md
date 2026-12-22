@@ -4905,7 +4905,8 @@ Built, journal 0505 (`list_box.rs`); "Open with..." is drawn by the same list.
 
 45.6 The Open dialog (D-427, T-510). The recent folders at the side, a preview at the right from the grid's
 thumbnails. The preview comes when it is there; the list never waits for it.
-Built, journal 0506 (`dialog_preview.rs`); in a window at least 900 points wide.
+Built, journal 0506 (`dialog_preview.rs`); in a window at least 900 points wide. Every side row has the icon of its
+kind (home, pictures, disk, folder) and stays on one line; a longer name is cut in its middle (T-521, journal 0511).
 
 45.7 Compare and collage (D-428, T-511). The strips take the panel's colour; the active side has a 2 px accent
 line, the larger value a plus and full ink; the line names x, b, z and ?. The collage stays, its font follows.

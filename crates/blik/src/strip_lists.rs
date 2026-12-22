@@ -679,7 +679,7 @@ impl App {
                 Some(i) => self.go(i),
                 None => self.alert("that file left the list".to_string()),
             },
-            Do::Load(kind) => self.open_track_dialog(kind),
+            Do::Load(kind) => self.open_track_dialog(kind, ctx),
             Do::LoopList => self.vid_strip.loop_list = !self.vid_strip.loop_list,
             Do::Shuffle => {
                 let seed = std::time::SystemTime::now()
