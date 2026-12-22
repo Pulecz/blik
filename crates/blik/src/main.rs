@@ -10772,6 +10772,29 @@ fn pwd_follows_cwd() {
     }
 }
 
+/// T-522 (D-431): libXau keeps the X authority file's name in one buffer of the process and frees and writes it
+/// with no lock (`XauFileName`), and every PulseAudio client asks for it as it starts. Video cores starting
+/// side by side with PulseAudio as their sound wrote that name into freed memory, and blik died. With
+/// `XAUTHORITY` set libXau answers from the environment and leaves the buffer alone, so blik sets it to the
+/// name libXau would make itself. Runs in `main` before any thread.
+fn name_x_authority() {
+    let var = |k: &str| std::env::var_os(k);
+    if let Some(file) = x_authority(var("XAUTHORITY"), var("HOME")) {
+        std::env::set_var("XAUTHORITY", file);
+    }
+}
+
+/// The authority file to name: none when the user names one (an empty name too) or there is no home.
+fn x_authority(
+    named: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    match (named, home) {
+        (None, Some(home)) if !home.is_empty() => Some(Path::new(&home).join(".Xauthority")),
+        _ => None,
+    }
+}
+
 /// Pin glibc's mmap threshold at 1 MiB so every decoded frame, fit copy and texture staging copy is its
 /// own mapping that `free` returns to the kernel at once. Left dynamic, glibc raises the threshold to the
 /// size of the last freed mapping (up to 32 MiB), after which the ~11 MB fit copies come from the thread
@@ -10841,6 +10864,7 @@ pub(crate) fn open_files() -> Option<(u64, u64)> {
 
 fn main() -> eframe::Result<()> {
     pwd_follows_cwd();
+    name_x_authority();
     pin_malloc_mmap_threshold();
     raise_open_files();
     let started = Instant::now();
@@ -11822,6 +11846,26 @@ fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
 mod tests {
 
     /// T-501: a flag `--help` lists and a command it names are in MANUAL.md.
+    /// T-522: libXau's own answer, named ahead of it; what the user named stays.
+    #[test]
+    fn the_x_authority_file_is_named_only_when_nobody_did() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        let file = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(
+            x_authority(None, os("/home/user")),
+            file("/home/user/.Xauthority")
+        );
+        assert_eq!(x_authority(None, os("/")), file("/.Xauthority"));
+        for (named, home) in [
+            (os("/run/x"), os("/home/user")),
+            (os(""), os("/home/user")),
+            (None, None),
+            (None, os("")),
+        ] {
+            assert_eq!(x_authority(named, home), None);
+        }
+    }
+
     #[test]
     fn the_manual_names_every_flag_and_command_of_the_help() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../MANUAL.md");
