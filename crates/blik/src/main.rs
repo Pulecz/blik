@@ -824,9 +824,13 @@ struct App {
     /// `execute()` resolves the row and page keys against them.
     grid_layout: blik_core::grid_layout::Layout,
     grid_view_h: f32,
-    /// The folder's shape for its cells, and the one the layout has.
+    /// The folder's shape for its cells, and what the layout was worked out from.
     grid_shape: grid_shape::FolderShape,
-    grid_laid_shape: f32,
+    grid_laid: Option<grid::Laid>,
+    /// Whether the last grid frame painted its cells (not while the first sizes are read).
+    grid_painted: bool,
+    /// The pictures on screen when the layout was last worked out.
+    grid_kept: std::ops::Range<usize>,
     /// Set when a keyboard move changed the grid cursor, so the next grid frame scrolls it into view. Not
     /// set by a mouse-wheel scroll, so the wheel never fights the cursor.
     grid_scroll_to_cursor: bool,
@@ -1325,6 +1329,7 @@ impl App {
         let grid_slideshow = loaded.grid_video_slideshow;
         let grid_cell = loaded.grid_cell;
         let grid_stars = loaded.grid_stars;
+        let grid_rows = loaded.grid_rows;
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
             count: loaded.video_tiles,
@@ -1743,8 +1748,10 @@ impl App {
             book_pages: HashMap::new(),
             grid_layout: blik_core::grid_layout::Layout::default(),
             grid_view_h: 0.0,
-            grid_shape: grid_shape::FolderShape::new(),
-            grid_laid_shape: 1.0,
+            grid_shape: grid_shape::FolderShape::new(grid_rows),
+            grid_laid: None,
+            grid_painted: false,
+            grid_kept: 0..0,
             // `--grid` on one picture of a long list: that picture is on screen
             grid_scroll_to_cursor: start_grid,
             grid_zoom: grid::Zoom::new(grid_cell),
@@ -2605,6 +2612,7 @@ impl App {
         self.title_text.clear();
         self.history.detach_all();
         self.grid_shape.new_list();
+        self.grid_painted = false;
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
         self.book_return = None;
@@ -4651,6 +4659,10 @@ impl App {
         };
         if self.mode == Mode::Viewer {
             self.on_current_changed();
+        } else {
+            // the grid opens where the viewer has gone meanwhile
+            self.grid_scroll_to_cursor = true;
+            self.grid_painted = false;
         }
         // For headless key checks (the mpv profile's F8 / Shift+Enter, D-155).
         if self.verbose {

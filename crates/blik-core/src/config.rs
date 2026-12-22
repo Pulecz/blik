@@ -904,6 +904,9 @@ pub struct LoadedConfig {
     /// `[grid] stars` (default true; T-330, D-341 R2): a cell with a sidecar rating of 1 .. 5
     /// shows a star and the number.
     pub grid_stars: bool,
+    /// `[grid] shape` (default folder; T-512, T-513, D-421): `rows` fills each row to the edge with every
+    /// picture in its own shape; `folder` gives all cells the folder's.
+    pub grid_rows: bool,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -1057,6 +1060,7 @@ impl LoadedConfig {
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
+            grid_rows: false,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -1420,6 +1424,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("video_slideshow", Kind::Str),
             ("cell", Kind::Int),
             ("stars", Kind::Bool),
+            ("shape", Kind::Str),
         ],
     ),
     ("ipc", &[("server", Kind::Str)]),
@@ -1877,6 +1882,15 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     );
     cfg.grid_stars = section_bool(&table, "grid", "stars", true, label, w);
+    cfg.grid_rows = section_choice(
+        &table,
+        "grid",
+        "shape",
+        &["folder", "rows"],
+        "folder",
+        label,
+        w,
+    ) == "rows";
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -4651,6 +4665,17 @@ mod tests {
     }
 
     #[test]
+    fn grid_shape_is_the_folders_or_rows() {
+        assert!(!parse("", "t").grid_rows);
+        for (v, rows) in [("folder", false), ("rows", true)] {
+            let c = parse(&format!("[grid]\nshape = \"{v}\"\n"), "t");
+            assert_eq!((c.grid_rows, c.warnings.len()), (rows, 0), "{v}");
+        }
+        let c = parse("[grid]\nshape = \"square\"\n", "t");
+        assert!(!c.grid_rows && c.warnings.len() == 1, "{:?}", c.warnings);
+    }
+
+    #[test]
     fn grid_cell_holds_its_range_and_names_the_line() {
         assert_eq!(parse("", "t").grid_cell, DEFAULT_GRID_CELL);
         for n in [96, 200, 512] {
@@ -5315,7 +5340,7 @@ mod tests {
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
          video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \
-         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.stars ipc.server \
+         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
          batch.webp_quality batch.avif_speed batch.jobs batch.metadata batch.export_dir \

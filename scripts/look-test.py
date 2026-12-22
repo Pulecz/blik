@@ -9,7 +9,8 @@ screen - with the kit's virtual keyboard and pointer, on pictures made here:
 Parts: `margins` (T-442: the grid's left and right margin equal at three window widths, the columns where
 the `grid layout` line says they are); `cells` (T-512: the cells of a folder of landscapes, of
 portraits, of both, of drawings no header tells the shape of; the cursor's cell on screen when the shape comes,
-and down goes to the one below); `hover` (T-454: the cell under the pointer lifted, its neighbour
+and down goes to the one below); `rows` (T-513: `shape = "rows"`: each row filled to the
+edge, each picture its own shape and whole, Up to the nearest above); `hover` (T-454: the cell under the pointer lifted, its neighbour
 not); `trash` (T-445: the toolbar's trash in the alert colour, undo beside it not); `waiting` (T-450,
 T-444: a picture a loopback server holds back shows nothing for a second, then its line, with no frame
 drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradient, then its mark);
@@ -277,6 +278,58 @@ def cells(k):
                 now = ringed()
                 check(f"cells: {key} goes to the cell {'above' if key == 'Up' else 'below'}", now == [to], f"{now} for {to}, {cols} columns")
         k.stop(b)
+
+
+def rows(k):
+    from PIL import Image, ImageDraw  # noqa: PLC0415 (only the test needs it)
+    d = fresh(k.rig, "rows")
+    sizes = [(600, 400), (400, 300), (300, 400), (400, 400), (640, 360), (360, 640), (1600, 400)]
+    sizes = [sizes[(i * 5 + i // 7) % 7] for i in range(150)]
+    for n, (w, h) in enumerate(sizes):
+        im = Image.new("RGB", (w, h), (200, 40, 40))
+        ImageDraw.Draw(im).rectangle((0, 0, w - 1, h - 1), outline=(40, 40, 220), width=max(w, h) // 25)
+        im.save(d / f"{n:04d}.png")
+    b = k.start("rows", MINIMAL + '[grid]\nshape = "rows"\n', "--grid", d / "0070.png")
+    at = wait_for(lambda: grid_places(b.out)) or {}
+    drawing_stopped(b, 0.3, 5)
+    s = k.shot()
+
+    def lines(at):
+        out = {}
+        for i, p in at.items():
+            out.setdefault(p[1], []).append((i, p))
+        return list(out.values())
+    said = [x for x in b.out if x.startswith(("blik: grid shape", "blik: grid sizes", "blik: grid layout"))]
+    check(f"rows: every row ends at the scroll bar's place ({len(lines(at))} rows, T-513)",
+          len(lines(at)) > 3 and all(r[-1][1][0] + r[-1][1][2] == s.w - 16 for r in lines(at)), f"{said} {at}")
+    check("rows: every picture has its own shape", at and all(
+        abs((w - 12) / (h - 12) / min(2.5, sizes[i][0] / sizes[i][1]) - 1) < 0.06 for i, (_, _, w, h) in at.items()), at)
+    whole = {i: p for i, p in at.items() if p[1] >= 0 and p[1] + p[3] <= s.h and sizes[i][0] < 1600}
+    edges = {i: [pixel(s, *q) for q in ((x + 8, y + h // 2), (x + w - 9, y + h // 2), (x + w // 2, y + 8), (x + w // 2, y + h - 9))]
+             for i, (x, y, w, h) in whole.items()}
+    bad = {i: e for i, e in edges.items() if not all(near(c, (40, 40, 220), 60) for c in e)}
+    check(f"rows: nothing is cut, {len(edges)} pictures show their frame on all four sides", len(edges) > 10 and not bad, bad)
+
+    def ringed():
+        shot = k.shot()
+        return [i for i, (x, y, _, h) in grid_places(b.out).items()
+                if 0 <= y + h // 2 < shot.h and near(pixel(shot, x + 3, y + h // 2), ACCENT)]
+    check("rows: the picture blik started on has the cursor", ringed() == [70], f"{ringed()} of {sorted(at)}")
+    n0 = len(b.out)
+    k.key("Up")
+    frames_after(b, n0, 1, 2)
+    drawing_stopped(b, 0.3, 5)
+    now, middle = ringed(), at[70][0] + at[70][2] / 2
+    above = [r for r in lines(grid_places(b.out)) if r[-1][0] < 70]
+    want = min(above[-1], key=lambda c: abs(c[1][0] + c[1][2] / 2 - middle))[0] if above else None
+    check("rows: Up goes to the nearest cell above", now == [want], f"{now} for {want}")
+    n0 = len(b.out)
+    for key in ("Return", "End", "Return"):  # the viewer, its last picture, the grid
+        k.key(key)
+        drawing_stopped(b, 0.3, 5)
+    at = grid_places(b.out[n0:])
+    check("rows: back from the viewer the grid is where the viewer went", ringed() == [149] and 149 in at, f"{ringed()} of {sorted(at)}")
+    k.stop(b)
 
 
 def hover(k):
@@ -1369,10 +1422,10 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, cells, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
+PARTS = {f.__name__: f for f in (margins, cells, rows, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows"))
 
 
 def lanes():

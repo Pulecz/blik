@@ -420,6 +420,7 @@ written. On a video a freed key goes to mpv.
 | key | default | what it does |
 |---|---|---|
 | `cell` | `160` | a cell's longer side at the start, 96 to 512; the cells have the folder's shape |
+| `shape` | `"folder"` | the cells' shape: `"folder"`, all alike by the folder's pictures, or `"rows"`, each its own and every row filled |
 | `stars` | `true` | the rating from an XMP file in the cell's corner |
 | `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
 

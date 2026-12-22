@@ -1001,16 +1001,20 @@
 ## The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
 ##   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the
 ##   one under the mouse pointer, "both" of them, or "off" (every video keeps its one grid frame).
-## The cell (T-307, D-324): its side in points at start, 96 .. 512 (default 160). In the grid + / =
+## The cell (T-307, D-324): its longer side in points at start, 96 .. 512 (default 160). In the grid + / =
 ##   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
 ##   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
 ##   and 512 px above that.
+## The shape (D-421): "folder" (default) gives every cell the folder's shape, the mean of its first 50
+##   pictures; another shape is fitted into it, never cut. "rows" fills each row to the edge, every picture
+##   in its own shape.
 ## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
 ##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
 ##   per folder, off the window thread. false: no stars, no sidecar read for them.
 # [grid]
 # video_slideshow = "selected"
 # cell = 160
+# shape = "folder"
 # stars = true
 
 ## The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one

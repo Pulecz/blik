@@ -6,31 +6,40 @@ use std::path::Path;
 
 use crate::check::Kind;
 
-/// Where a photo's size nearly always is, its EXIF with the small preview included.
-const FIRST: u64 = 64 << 10;
-/// A photo with a large colour profile or maker's block keeps it further in.
-const FURTHER: u64 = 1 << 20;
+/// How far into a file its size is looked for, one read after the other: half the JPEGs have it in the first
+/// 4 KB, nearly all in 64 KB (a camera's EXIF with its small preview), the rest behind a large colour profile or
+/// maker's block. On a network mount 4 KB take a third of the time of 64.
+const STEPS: [usize; 3] = [4 << 10, 64 << 10, 1 << 20];
 
 /// Width and height of the picture at `path`, turned as its EXIF says. `None` when its first bytes do not
 /// tell (a RAW, a video, a drawing) or it cannot be read.
 pub fn shown_size(path: &Path) -> Option<(u32, u32)> {
     let mut file = std::fs::File::open(path).ok()?;
-    let mut head = Vec::new();
-    file.by_ref().take(FIRST).read_to_end(&mut head).ok()?;
+    let mut head = Vec::with_capacity(STEPS[0]);
+    let mut read_to = |head: &mut Vec<u8>, upto: usize| {
+        let more = upto.saturating_sub(head.len());
+        file.by_ref().take(more as u64).read_to_end(head).ok()
+    };
+    read_to(&mut head, STEPS[0])?;
     let ext = path.extension().and_then(|e| e.to_str());
     match crate::check::sniff(ext.map(str::to_ascii_lowercase).as_deref(), &head)? {
         Kind::Svg => return None,
         // libheif reads the file itself and gives the size already turned
         Kind::Heif => return crate::stats::heif_dims(path),
-        _ => {}
-    }
-    let size = match crate::decode::file_size(&head) {
-        Some(size) => size,
-        None if head.len() as u64 == FIRST => {
-            file.take(FURTHER - FIRST).read_to_end(&mut head).ok()?;
-            crate::decode::file_size(&head)?
+        // its EXIF stands before its size: what tells the size tells the turn
+        Kind::Jpeg => {}
+        _ => {
+            read_to(&mut head, STEPS[1])?;
         }
-        None => return None,
+    }
+    let size = loop {
+        if let Some(size) = crate::decode::file_size(&head) {
+            break size;
+        }
+        let next = STEPS.into_iter().find(|s| *s > head.len())?;
+        if read_to(&mut head, next)? == 0 {
+            return None;
+        }
     };
     let turned = matches!(crate::exif::read_orientation_bytes(&head), Some(5..=8));
     Some(if turned { (size.1, size.0) } else { size })

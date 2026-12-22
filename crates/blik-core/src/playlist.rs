@@ -41,6 +41,8 @@ pub struct Playlist {
     /// How many times [`replace`](Self::replace) swapped the list: the folder watch (T-326)
     /// follows the list it started on and stops when another one comes, by any path.
     generation: u64,
+    /// One more at every change of which items the list holds or of their order.
+    changes: u64,
 }
 
 impl Playlist {
@@ -67,6 +69,7 @@ impl Playlist {
             marks: HashSet::new(),
             anchor: None,
             generation: 0,
+            changes: 0,
         }
     }
 
@@ -75,11 +78,18 @@ impl Playlist {
         self.generation
     }
 
+    /// A number that differs whenever the items or their order do (T-513), so what is worked out from the
+    /// whole list is worked out once.
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
     /// Swap in a new list (a folder change from the tree, v0.5): fresh ids continue from `next_id` (never
     /// back to 0), the cursor starts at `start` (clamped), marks are cleared - they named the old items.
     /// The caller drops its id-keyed caches and undo record (a restore into a different list would desync
     /// it, R-8) and re-centres prefetch.
     pub fn replace(&mut self, sources: impl IntoIterator<Item = Source>, start: usize) {
+        self.changes += 1;
         self.generation += 1;
         let mut next_id = self.next_id;
         self.items = sources
@@ -149,6 +159,7 @@ impl Playlist {
     /// leaves out keeps its place after the named ones, in the list's order (a picture that arrived
     /// while the order was being made).
     pub fn reorder(&mut self, ids: &[ItemId]) {
+        self.changes += 1;
         let shown = self.current_id();
         let mut rest: Vec<Option<Item>> = std::mem::take(&mut self.items)
             .into_iter()
@@ -178,6 +189,7 @@ impl Playlist {
     /// what you are looking at); a removal AT the cursor lets the next item slide in (DESIGN's "then
     /// advances"); clamped at the end.
     pub fn remove(&mut self, idx: usize) -> Option<(usize, Item)> {
+        self.changes += 1;
         if idx >= self.items.len() {
             return None;
         }
@@ -196,6 +208,7 @@ impl Playlist {
     /// image stays current: an insert at or before the cursor shifts the cursor up with it. A caller that
     /// wants to SHOW the restored item calls [`go`](Self::go) with the landing index.
     pub fn insert(&mut self, idx: usize, item: Item) -> usize {
+        self.changes += 1;
         let had_items = !self.items.is_empty();
         let landing = idx.min(self.items.len());
         self.items.insert(landing, item);
@@ -208,6 +221,7 @@ impl Playlist {
     /// Insert a NEW image (a fresh id) at `idx` (clamped to the end) and show it; returns its id. Used
     /// for a file blik itself made next to the current one (the `[open_with]` edit copy, T-021).
     pub fn insert_new(&mut self, idx: usize, source: Source) -> ItemId {
+        self.changes += 1;
         let id = self.next_id;
         self.next_id += 1;
         let landing = self.insert(idx, Item { id, source });
@@ -218,6 +232,7 @@ impl Playlist {
     /// Insert a NEW image (a fresh id) at `idx` (clamped to the end) without showing it; the shown
     /// image stays (on an empty list the new one is shown). Used by the folder watch (T-326).
     pub fn insert_fresh(&mut self, idx: usize, source: Source) -> ItemId {
+        self.changes += 1;
         let id = self.next_id;
         self.next_id += 1;
         self.insert(idx, Item { id, source });
@@ -227,6 +242,7 @@ impl Playlist {
     /// Append NEW images at the end (fresh ids). The shown image stays; on an empty list the cursor
     /// (0) lands on the first of them. Used by IPC `loadlist ... append` / `loadfile ... append` (T-063).
     pub fn append(&mut self, sources: impl IntoIterator<Item = Source>) {
+        self.changes += 1;
         for source in sources {
             let id = self.next_id;
             self.next_id += 1;
@@ -238,6 +254,7 @@ impl Playlist {
     /// for callers: the id-keyed decode caches do not see this - `forget(id)` on them, then `set_want`, or a
     /// stale (or stale-FAILED) decode stays attached to the id.
     pub fn set_source(&mut self, id: ItemId, source: Source) {
+        self.changes += 1;
         if let Some(it) = self.items.iter_mut().find(|it| it.id == id) {
             it.source = source;
         }
@@ -247,6 +264,7 @@ impl Playlist {
     /// whether it was marked, in list order. The shown item stays shown when it stays; when it
     /// leaves, the next item that stays takes its place (the last one at the end).
     pub fn set_aside(&mut self, hide: &HashSet<ItemId>) -> Vec<(Item, bool)> {
+        self.changes += 1;
         let shown = self.current_id();
         let cursor = self.cursor;
         let mut kept = Vec::with_capacity(self.items.len());
@@ -274,6 +292,7 @@ impl Playlist {
     /// Put items set aside back at the end, with their marks; the shown item stays. The caller
     /// orders the list after (`reorder`).
     pub fn put_back(&mut self, items: Vec<(Item, bool)>) {
+        self.changes += 1;
         for (it, marked) in items {
             if marked {
                 self.marks.insert(it.id);
@@ -683,6 +702,40 @@ mod tests {
         p.next();
         p.remove(0);
         assert_eq!(p.cursor(), 0);
+    }
+
+    #[test]
+    fn every_change_of_the_items_counts_and_a_move_of_the_cursor_does_not() {
+        let file = |n: &str| Source::File(PathBuf::from(n));
+        let mut pl = Playlist::new(["a", "b", "c"].map(file), 0);
+        let mut last = pl.changes();
+        let mut changed = |pl: &Playlist, what: &str| {
+            assert_ne!(pl.changes(), last, "{what}");
+            last = pl.changes();
+        };
+        pl.append([file("d")]);
+        changed(&pl, "append");
+        let (at, item) = pl.remove(1).unwrap();
+        changed(&pl, "remove");
+        pl.insert(at, item);
+        changed(&pl, "insert");
+        let id = pl.insert_new(0, file("e"));
+        changed(&pl, "insert_new");
+        pl.set_source(id, file("f"));
+        changed(&pl, "set_source");
+        let ids: Vec<ItemId> = pl.items().iter().rev().map(|i| i.id).collect();
+        pl.reorder(&ids);
+        changed(&pl, "reorder");
+        let aside = pl.set_aside(&HashSet::from([id]));
+        changed(&pl, "set_aside");
+        pl.put_back(aside);
+        changed(&pl, "put_back");
+        pl.replace([file("g")], 0);
+        changed(&pl, "replace");
+        let was = pl.changes();
+        pl.next();
+        pl.mark_toggle(id);
+        assert_eq!(pl.changes(), was);
     }
 
     #[test]

@@ -12,10 +12,11 @@ pub const INSET: f32 = 6.0;
 /// The most a gap between two columns grows to, as a share of the cell: a grid of two or three large
 /// columns keeps the rest at its sides instead of tearing the columns apart.
 const GAP_MOST: f32 = 0.25;
-/// A folder's shape and a cell's in a filled row stay inside these (height over width): a panorama or a long
-/// screenshot is fitted into its cell, else its cell would be a line.
+/// A folder's shape stays inside these (height over width), and a cell's in a filled row inside the others (width
+/// over height): a panorama or a long screenshot is fitted into its cell. Its own cell would be a line, or
+/// longer than its thumbnail.
 const SHAPE: (f32, f32) = (0.5, 2.0);
-const RATIO: (f32, f32) = (0.33, 4.0);
+const RATIO: (f32, f32) = (0.4, 2.5);
 /// A short row of a closed part is drawn at most this much taller than the others.
 const TALLEST: f32 = 1.6;
 
@@ -124,6 +125,8 @@ enum Kind {
         ratios: Vec<f32>,
         width: f32,
         target: f32,
+        /// Rows were kept though a size in them is known better now.
+        held: bool,
     },
 }
 
@@ -185,6 +188,7 @@ impl Layout {
             _ => None,
         });
         let mut used = ratios.clone();
+        let mut late = false;
         if let Some((o, rows, was, keep)) = same {
             let changed = was.iter().zip(&ratios).position(|(a, b)| a != b);
             let changed = changed.unwrap_or(was.len().min(ratios.len()));
@@ -206,6 +210,7 @@ impl Layout {
                     out.copy(o, r);
                 }
                 let held = o.row_items(a).start..out.cells.len();
+                late = used[held.clone()] != was[held.clone()];
                 used[held.clone()].copy_from_slice(&was[held]);
             }
         }
@@ -219,12 +224,19 @@ impl Layout {
                 ratios: used,
                 width,
                 target,
+                held: late,
             },
         }
     }
 
     pub fn len(&self) -> usize {
         self.n
+    }
+
+    /// Whether rows were kept for being on screen though a size in them is known better by now: to be laid
+    /// out again once they are off it.
+    pub fn held(&self) -> bool {
+        matches!(self.kind, Kind::Rows { held: true, .. })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -664,7 +676,7 @@ mod tests {
                     let p = l.place(i);
                     let got = (p.w - 2.0 * INSET) / (p.h - 2.0 * INSET);
                     assert!(
-                        (got / ratios[i] - 1.0).abs() < 0.05,
+                        (got / ratios[i].min(RATIO.1) - 1.0).abs() < 0.05,
                         "{i}: {got} for {}",
                         ratios[i]
                     );
@@ -702,6 +714,26 @@ mod tests {
                 }
                 l = new;
             }
+        }
+    }
+
+    #[test]
+    fn rows_kept_unread_get_their_shapes_once_they_are_off_screen() {
+        let known = mixed(300);
+        let lay = |r: &[f32], old| Layout::rows(r, 1283.0, 160.0, LANDSCAPE, old);
+        let unread = lay(&[1.0 / LANDSCAPE; 300], None);
+        assert!(!unread.held());
+        let kept = lay(&known, Some((&unread, 100..130)));
+        assert!(kept.held());
+        // still there: still kept
+        assert!(lay(&known, Some((&kept, 100..130))).held());
+        // scrolled away: every row has its pictures' own shapes
+        let after = lay(&known, Some((&kept, 200..230)));
+        assert!(!after.held());
+        for (i, ratio) in known.iter().enumerate().take(130).skip(100) {
+            let p = after.place(i);
+            let got = (p.w - 2.0 * INSET) / (p.h - 2.0 * INSET);
+            assert!((got / ratio.min(RATIO.1) - 1.0).abs() < 0.05, "{i}: {got}");
         }
     }
 

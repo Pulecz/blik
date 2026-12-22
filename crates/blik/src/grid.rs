@@ -221,11 +221,17 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let view_h = app.grid_view_h;
     // the cell changed: its anchor cell back where it was on screen, from this frame on
     let anchor = app.grid_zoom.anchor.take();
-    let set_offset = anchor.map(|a| {
-        let off = anchored_offset(a, &layout, layout.height() - view_h);
+    let mut set_offset = anchor.map(|a| anchored_offset(a, &layout, layout.height() - view_h));
+    // before the first painted frame the cursor's cell comes into view at once: egui's own way there is an
+    // animation, over rows whose sizes nobody asked for yet
+    if app.grid_scroll_to_cursor && !app.grid_painted {
+        let at = layout.place(app.playlist.cursor());
+        let off = set_offset.unwrap_or(app.grid_scroll_y);
+        set_offset = Some(off.max(at.y + at.h - view_h).min(at.y).max(0.0));
+    }
+    if let Some(off) = set_offset {
         app.grid_scroll_y = off;
-        off
-    });
+    }
 
     let cursor = app.playlist.cursor();
     let scroll_to_cursor = app.grid_scroll_to_cursor;
@@ -268,7 +274,14 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             ctx.request_repaint();
         }
     }
-    let quiet = app.grid_shape.quiet();
+    let on_now = layout.row_items(first_row).start..layout.row_items(last_row).end;
+    let laid = app.grid_laid.map_or(0, |l| l.reads);
+    let quiet = if app.grid_painted {
+        None
+    } else {
+        app.grid_shape.quiet(&app.playlist.items()[on_now], laid)
+    };
+    app.grid_painted = quiet.is_none();
     if let Some(d) = quiet {
         ctx.request_repaint_after(d);
     }
@@ -419,7 +432,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     });
     app.grid_scroll_y = out.state.clamped_offset().y;
     app.grid_layout = layout;
-    app.grid_scroll_to_cursor = false;
+    app.grid_scroll_to_cursor &= quiet.is_some();
     if app.verbose {
         say_zoom(app, cell, tier, anchor, t0);
         say_settled(app, cell, tier, on_screen.clone(), corner);
@@ -549,29 +562,74 @@ fn on_window(layout: &Layout, idx: usize, origin: egui::Pos2) -> egui::Rect {
 /// shape comes in, the cursor's cell keeps its place on screen, or the first one shown.
 pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bool {
     let (avail_w, avail_h) = (avail_w.clamp(0.0, 10_000.0), avail_h.clamp(0.0, 10_000.0));
-    app.grid_shape.sync(app.playlist.items(), ctx, app.verbose);
+    app.grid_shape.sync(&app.playlist, ctx, app.verbose);
     let (side, shape) = (app.grid_zoom.cell(), app.grid_shape.shape());
     let (w, h) = blik_core::grid_layout::cell_size(side, shape);
     if avail_w < w || avail_h < h {
         return false;
     }
-    let layout = Layout::even(app.playlist.len(), avail_w, side, shape);
-    if shape != app.grid_laid_shape && !app.grid_layout.is_empty() {
-        let (old, top) = (&app.grid_layout, app.grid_scroll_y);
-        let at = old.place(app.playlist.cursor().min(old.len() - 1));
-        let shown = at.y + at.h > top && at.y < top + app.grid_view_h;
-        let idx = if shown {
-            app.playlist.cursor().min(old.len() - 1)
+    let laid = Laid {
+        avail_w,
+        side,
+        shape,
+        reads: if app.grid_shape.rows() {
+            app.grid_shape.reads()
         } else {
-            old.row_items(old.row_at(top)).start
-        };
-        let anchor = anchor_at(old, idx, 0.0, top);
-        app.grid_zoom.anchor.get_or_insert(anchor);
-    }
-    app.grid_laid_shape = shape;
-    app.grid_layout = layout;
+            0
+        },
+        changes: app.playlist.changes(),
+    };
     app.grid_view_h = avail_h;
+    let was = app.grid_laid.replace(laid);
+    let top = app.grid_scroll_y;
+    let on =
+        |l: &Layout| l.row_items(l.row_at(top)).start..l.row_items(l.row_at(top + avail_h)).end;
+    let moved = || app.grid_layout.held() && on(&app.grid_layout) != app.grid_kept;
+    if was == Some(laid) && !moved() {
+        return true;
+    }
+    let old = std::mem::take(&mut app.grid_layout);
+    // the same pictures in the same window: what is on screen stays there
+    let same = was.is_some_and(|w| (w.avail_w, w.side, w.changes) == (avail_w, side, laid.changes));
+    let shown = on(&old);
+    app.grid_kept = shown.clone();
+    let n = app.playlist.len();
+    app.grid_layout = if app.grid_shape.rows() {
+        let keep = if same && app.grid_painted {
+            shown.clone()
+        } else {
+            0..0
+        };
+        let ratios = app.grid_shape.ratios(app.playlist.items());
+        Layout::rows(&ratios, avail_w, side, shape, Some((&old, keep)))
+    } else {
+        Layout::even(n, avail_w, side, shape)
+    };
+    // not painted yet: nothing to keep in place, the first painted frame starts at the cursor
+    let jumps = app.grid_scroll_to_cursor && !app.grid_painted;
+    if same && !jumps && !shown.is_empty() {
+        let cursor = app.playlist.cursor();
+        // rows keep what is on screen: its first cell tells how far everything moved
+        let at = if app.grid_shape.rows() || !shown.contains(&cursor) {
+            shown.start
+        } else {
+            cursor
+        };
+        app.grid_zoom
+            .anchor
+            .get_or_insert(anchor_at(&old, at, 0.0, top));
+    }
     true
+}
+
+/// What the layout was worked out from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Laid {
+    avail_w: f32,
+    side: f32,
+    shape: f32,
+    reads: u64,
+    changes: u64,
 }
 
 /// `--verbose`: the cell and tier on the first grid frame and after each change, with the step's source,
@@ -605,13 +663,22 @@ fn say_settled(
     on_screen: std::ops::Range<usize>,
     corner: egui::Pos2,
 ) {
+    // the shape came with this frame's thumbnails: the next frame lays the cells out by it
+    if app
+        .grid_laid
+        .is_none_or(|l| l.shape != app.grid_shape.shape())
+    {
+        return;
+    }
     let place = |i: usize| {
         let r = on_window(&app.grid_layout, i, corner);
         [r.min.x, r.min.y, r.width(), r.height()].map(|v| v.round() as i32)
     };
     let places: Vec<[i32; 4]> = on_screen.clone().map(place).collect();
     let now = (cell as u32, tier, on_screen.start, places);
-    if app.grid_zoom.settled.as_ref() == Some(&now) || !app.thumbs.idle() || !app.grid_shape.known()
+    if app.grid_zoom.settled.as_ref() == Some(&now)
+        || !app.thumbs.idle()
+        || !app.grid_shape.all_read()
     {
         return;
     }
@@ -636,6 +703,11 @@ fn say_settled(
         println!(
             "blik: grid layout first cell at {:.0},{:.0}, {} columns, pitch {:.3}",
             first.x, first.y, columns.n, columns.pitch
+        );
+    } else {
+        println!(
+            "blik: grid layout {} rows filled",
+            app.grid_layout.row_count()
         );
     }
     let each: Vec<String> = now
@@ -728,6 +800,7 @@ fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>
             );
             let tex = ctx.load_texture(format!("thumb{id}"), color, egui::TextureOptions::LINEAR);
             app.grid_tex.insert(id, (tier, tex));
+            app.grid_shape.thumbnail(id, thumb.width, thumb.height);
             // A `--grid` start: the first thumbnail on screen is the first paint.
             app.note_first_paint(None);
             // T-183: a book's thumbnail is its cover, read with its page count; kept per item, so no

@@ -960,6 +960,7 @@ impl App {
                 self.tex_key = None;
                 self.history.detach_all();
                 self.grid_shape.new_list();
+                self.grid_painted = false;
                 self.grid_scroll_y = 0.0;
                 self.grid_scroll_to_cursor = true;
                 self.on_current_changed();
