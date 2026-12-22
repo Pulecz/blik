@@ -14,7 +14,8 @@ drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradien
 `failed` (T-459, T-443: a broken file's two buttons, the box on `i` with its shadow, c copies the error,
 a click on Reload reads again, F5 opens the file once it is whole); `zoom` (T-452: a key x1.5, its
 repeats x1.1, a wheel's detent x1.3, a stretch past 20 screen pixels a pixel and back to it, 16 px at
-the other end, a double click to 2.5x and back). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+the other end, a double click to 2.5x and back); `keys` (T-492: `:`, `?` and `+` typed fast, shift up
+before the key, work each time, and shift+1 copies to target 1). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -113,6 +114,16 @@ class Look:
         if not self.focused():
             raise RuntimeError(f"blik is not focused - {name} not sent")
         self.kb.tap(name, **kw)
+
+    def key_shift_first(self, name):
+        """shift+`name` as fast fingers type it: shift comes up before the key does."""
+        from bench_kit.vkbd import CODES, MODS  # noqa: PLC0415
+        if not self.focused():
+            raise RuntimeError(f"blik is not focused - shift+{name} not sent")
+        with self.kb.held("shift"):
+            self.kb._key(CODES[name], True)
+        self.kb._key(CODES[name], False)
+        self.kb.roundtrip()
 
     def pointer(self):
         from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
@@ -431,7 +442,43 @@ def zoom(k):
     k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom)}
+def keys(k):
+    d, to = fresh(k.rig, "keys"), fresh(k.rig, "keys-target")
+    picture(d / "a.png", (900, 600))
+    b = k.start("keys", MINIMAL + f'[cull]\narm_on_start = true\n[targets]\n1 = "{to}"\n', d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+
+    def lines(what, since=0):
+        return [x for x in b.out[since:] if x.startswith(what)]
+    for name, key, opened in ((":", "semicolon", "blik: palette opens in"), ("?", "slash", "blik: help viewer")):
+        for turn in ("first", "second", "third"):
+            n0 = len(b.out)
+            k.key_shift_first(key)
+            check(f"keys: {name} typed fast opens its window, the {turn} time (T-492)",
+                  wait_for(lambda: lines(opened, n0), 1.5), b.out[n0:][-3:])
+            drawing_stopped(b, 0.2, 5)
+            k.key("Escape")
+            drawing_stopped(b, 0.2, 5)
+            if b.proc.poll() is not None:  # Escape met no window, so it quit blik
+                b = k.start("keys", (SCRATCH / "keys.toml").read_text(), d)
+                drawing_stopped(b, 0.3, 5)
+    was = halves(b)[-1]
+    for turn in ("first", "second"):
+        n0 = len(b.out)
+        k.key_shift_first("equal")
+        wait_for(lambda: halves(b, n0), 1.5)
+        drawing_stopped(b, 0.3, 5)
+        got = (halves(b, n0) or [0])[-1]
+        check(f"keys: + typed fast is a full step, the {turn} time (x{got / was:.3f})", abs(got / was - 1.5) < 0.01, got)
+        was = got or was
+    k.key("shift+1")
+    check("keys: shift+1 copies the picture to target 1", wait_for(lambda: (to / "a.png").exists(), 3), b.out[-3:])
+    check("keys: and leaves it where it is", (d / "a.png").exists())
+    k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys)}
 
 
 def main():

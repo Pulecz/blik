@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0483 | 2026-12-22 | A sign typed with shift answers every press, shift+1 copies to target 1 | (this) | T-492 |
 | 0482 | 2026-12-22 | Canvas rounds 4 and 5: the grid with the tree in the four modes, and every part never drawn | (this) | D-401, D-418 |
 | 0481 | 2026-12-22 | The shot set gets the grid with the tree in the four chrome modes, a menu, crop, the format chooser | (this) | D-418 |
 | 0480 | 2026-12-22 | The picks of round 3: the strip on pictures, a folder's end, the loupe, the single video; the plan of 0.6.146 and 0.6.147 | (this) | D-412 to D-418 |

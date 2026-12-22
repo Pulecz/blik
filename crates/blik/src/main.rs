@@ -49,6 +49,7 @@ mod dialog;
 mod fit;
 mod folder_watch;
 mod grid;
+mod held_keys;
 mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
@@ -844,6 +845,8 @@ struct App {
     shown_ask: Option<ShownAsk>,
     /// T-486 (D-405): a view tile's `shown` lines for the window to send to its helper.
     shown_queue: Vec<Shown>,
+    /// T-492: the keys that are down, by their place on the keyboard.
+    held_keys: held_keys::HeldKeys,
     /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
     quit_at: Option<Instant>,
     /// T-399: the process's first `shown` line was written (it counts from main()).
@@ -1736,6 +1739,7 @@ impl App {
             ev_shown: None,
             shown_ask: None,
             shown_queue: Vec::new(),
+            held_keys: held_keys::HeldKeys::default(),
             quit_at: None,
             ev_first_shown: false,
             max_tex,
@@ -7191,6 +7195,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Before egui reads the frame's events: a key keeps the name it went down with (T-492).
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.held_keys.rename(&mut raw_input.events);
+    }
+
     /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         let quit_at = *self.quit_at.get_or_insert_with(Instant::now);
