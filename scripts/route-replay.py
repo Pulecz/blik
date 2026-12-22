@@ -907,7 +907,8 @@ def route_h167_satty(rig, kb, env):
 
 def route_h167_fill(rig, kb, env):
     """h167-fill.sh's starts from its run folder: `blik --verbose --config fill.toml --tiles
-    --input-ipc-server=w.sock`, then three view tiles as a media library organizer starts them, `blik --tile-into=w.sock --tile-view
+    --input-ipc-server=w.sock`, then three view tiles as the controller starts them, `blik --tile-into=w.sock
+    --tile-view
     --config fill.toml --input-ipc-server=tN.sock clips/tone-N.mkv`, one at a time; alt+Return fills, the other
     two are held (their videos paused), alt+Return again gives them back, q quits (T-363)"""
     run = SCRATCH / "rig" / "h167" / "fill"
@@ -1325,9 +1326,10 @@ def route_h171_bar(rig, kb, ptr, env, steps, tag, label="H171"):
             h.stop()
 
 
-# h173-stars.sh's helper, written into its run folder as panel.py: a media library organizer's toast (show-text) and Tab panel
-# (osd-overlay ass-events, id 42) with its rating, U+2605 filled and U+2606 empty stars, on a tile's socket
-# (T-392); the same text here and in the script. argv: the socket, then the order (`toast,panel`)
+# h173-stars.sh's helper, written into its run folder as panel.py: the controller's toast (show-text) and
+# Tab panel (osd-overlay ass-events, id 42) with its rating, U+2605 filled and U+2606 empty stars, on a
+# tile's socket (T-392); the same text here and in the script. argv: the socket, then the order
+# (`toast,panel`)
 H173_PANEL = r"""import json
 import socket
 import sys
@@ -1393,9 +1395,9 @@ def route_h173_bar(rig, kb, ptr, env, steps, tag):
 
 
 def route_h173_stars(rig, kb, ptr, env, order, tag):
-    """h173-stars.sh: one view tile with a tone, then `python -I panel.py t1.sock ORDER` (a media library organizer's toast and
-    panel with stars); each draws with no glyph missing (`blik: show-text glyphs missing 0 ...`, T-392); q
-    quits."""
+    """h173-stars.sh: one view tile with a tone, then `python -I panel.py t1.sock ORDER` (the controller's
+    toast and panel with stars); each draws with no glyph missing (`blik: show-text glyphs missing 0 ...`,
+    T-392); q quits."""
     run = SCRATCH / "rig" / "h173" / f"stars-{tag[0]}"
     if run.exists():
         rig.scratch_rmtree(run)

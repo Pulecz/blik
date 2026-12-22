@@ -1,8 +1,8 @@
 //! The more menu (T-390, DESIGN 40.9, D-374): a tile row or the bar that cannot draw every button ends
 //! with a more button; a click on it opens a list of the hidden buttons, one line each (its icon and its
 //! label), and a click on a line runs that button. Esc or a press outside closes the list. The owner,
-//! 2026-11-25: "blik buttons first, a media library organizer keys don't have priority, so some kind of drop down menu if the
-//! buttons won't fit".
+//! 2026-11-25: "blik buttons first, [the controller's] keys don't have priority, so some kind of drop down
+//! menu if the buttons won't fit".
 
 use eframe::egui;
 

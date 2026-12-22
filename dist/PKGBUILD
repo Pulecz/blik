@@ -44,8 +44,8 @@ options=('!debug' '!lto')
 #   libwebp   WebP through the system libwebp: still pictures read (T-083), lossy output
 #   png-squeeze  `blik optimize` for PNG (oxipng on the system libdeflate, +0.3 MB)
 #   jxl       JPEG XL viewing + `blik recompress` through the system libjxl (T-105; its cjxl too)
-#   ipc       `--input-ipc-server`: mpv's JSON socket, so a media library organizer (or a script) drives blik (serde_json)
-#   http      http:// and https:// pictures in memory (a media library organizer's /blob URLs; ureq + rustls with ring, C)
+#   ipc       `--input-ipc-server`: mpv's JSON socket, so a controller or a script drives blik (serde_json)
+#   http      http:// and https:// pictures in memory (a controller's /blob URLs; ureq + rustls with ring, C)
 #   chrome-icons  the toolbar's icons ([ui] chrome; the Phosphor icon font, +0.5 MB; words without it)
 #   wasm      WASM plugins, the histogram in the `i` overlay first (wasmtime, +11.3 MB; the build
 #             compiles blik's plugins with rust-wasm, a makedepend)

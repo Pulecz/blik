@@ -204,7 +204,8 @@ fn press_target(
 /// `blik-tile-open` options for the tile it asked for; never another tile's.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OwnFlags {
-    /// `--http-header-fields`: sent with every URL the tile's core loads (a media library organizer's credential).
+    /// `--http-header-fields`: sent with every URL the tile's core loads (the controller's
+    /// credential).
     pub(crate) headers: std::sync::Arc<[(String, String)]>,
     /// `--image-display-duration`: `Some(None)` = inf, `None` = mpv's default.
     pub(crate) duration: Option<Option<f32>>,
@@ -502,8 +503,8 @@ impl OutlineTimer {
 }
 
 /// T-251: the helper that started a tiles window, watched until it ends. A window it started
-/// outlives it (a session of its own), so a helper killed before its tile opened (a media library organizer's 5 s kill)
-/// left a window waiting, empty, for good. Its end is an event (a pidfd), never a timer.
+/// outlives it (a session of its own), so a helper killed before its tile opened (the controller's
+/// 5 s kill) left a window waiting, empty, for good. Its end is an event (a pidfd), never a timer.
 struct Starter {
     pid: u32,
     gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -720,7 +721,7 @@ impl Tiles {
     /// Lay the tiles out by `layout` from the next frame. Returns the status plate's line when the
     /// layout changed (T-177): the plate (D-150), not the focused tile's mpv `show-text`, which on
     /// the owner's screen was a 14 px corner text for 1.5 s over a bright clip and went unseen (H-97).
-    /// A set to the layout already shown says nothing (a media library organizer sets it once per tile).
+    /// A set to the layout already shown says nothing (the controller sets it once per tile).
     pub(crate) fn set_layout(&mut self, layout: Layout, verbose: bool) -> Option<String> {
         let had_share = self.share.take().is_some();
         if layout == self.layout && !had_share {
@@ -909,7 +910,7 @@ impl Tiles {
 
     /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill, keeping what it
     /// had; nothing under `tile_fill = "play"`. A view tile holds its own video, slideshow and collage
-    /// cells (T-363: since a media library organizer starts every list as a view tile, a fill held nothing).
+    /// cells (T-363: since the controller starts every list as a view tile, a fill held nothing).
     fn hold(&mut self, i: usize) {
         let (pauses, all) = (self.fill_pauses, self.sound_all);
         let Some(tile) = self.tiles.get_mut(i) else {
@@ -1313,8 +1314,8 @@ impl App {
     }
 
     /// Open `files` (videos) as tiles: N = least of the files, `[video] tiles` and 9, the files dealt
-    /// over them as a media library organizer deals (tile k plays k, k + N, ...). The cores start in the next frame. An EDL
-    /// blik's check refuses never reaches libmpv (D-211).
+    /// over them as the controller deals (tile k plays k, k + N, ...). The cores start in the next
+    /// frame. An EDL blik's check refuses never reaches libmpv (D-211).
     pub(crate) fn tiles_open(&mut self, files: Vec<String>, from_viewer: bool) {
         let total = files.len();
         let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
@@ -2469,7 +2470,7 @@ impl App {
         }
         // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
         // gives a click to the last widget made under the pointer, so `resp` (made before them) never
-        // saw a click on a view tile, the kind a media library organizer starts for every list
+        // saw a click on a view tile, the kind the controller starts for every list
         let reorder_id = egui::Id::unique("blik-tiles-reorder");
         let reorder_resp = t
             .reorder
@@ -2963,8 +2964,8 @@ mod socket {
             owner: Option<u64>,
             ctx: &egui::Context,
         ) -> Result<Value, String> {
-            // the tile's own header fields, never the window's (D-232: a media library organizer revokes a credential
-            // at its player's end); its socket's URLs carry the same
+            // the tile's own header fields, never the window's (D-232: the controller revokes a
+            // credential at its player's end); its socket's URLs carry the same
             let view_wanted = flags.view;
             let own = OwnFlags {
                 headers: Arc::from(flags.headers),

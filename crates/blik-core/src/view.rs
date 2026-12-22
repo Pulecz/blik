@@ -74,8 +74,9 @@ pub fn fit_scale(img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
     base_scale(ScaleMode::Fit, img_w, img_h, area_w, area_h)
 }
 
-/// blik-strip-v1 (D-156, D-174), shared with a media library organizer: a picture is a tall strip when, on its displayed
-/// size and in integers, `height >= 3 * width` and `height >= 3000`. No width = never a strip.
+/// blik-strip-v1 (D-156, D-174), shared with the controller: a picture is a tall strip when, on its
+/// displayed size and in integers, `height >= 3 * width` and `height >= 3000`. No width = never a
+/// strip.
 pub fn is_strip(width: u32, height: u32) -> bool {
     width > 0 && u64::from(height) >= 3 * u64::from(width) && height >= 3000
 }
@@ -722,7 +723,8 @@ mod tests {
         assert!(!v.rotation_swaps_axes());
     }
 
-    /// The shared test sizes of blik-strip-v1 (D-174, TASKS T-085), the same table a media library organizer runs.
+    /// The shared test sizes of blik-strip-v1 (D-174, TASKS T-085), the same table the controller
+    /// runs.
     #[test]
     fn strip_rule_matches_the_shared_table() {
         let table = [

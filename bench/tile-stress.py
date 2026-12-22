@@ -340,7 +340,7 @@ def main():
     ap.add_argument("--secs", type=float, default=20.0)
     # D-393's check past 1024 open files: small clips hold a tile's files without saturating the decoder
     ap.add_argument("--clip-size", default="1920x1080", help="the clips' WxH (1080p by default)")
-    # a Rust GUI study' ask for f1vrooom (2026-12-19): race feeds are likely 50 fps (UNVERIFIED there)
+    # the Rust GUI study's ask for f1vrooom (2026-12-19): race feeds are likely 50 fps (UNVERIFIED there)
     ap.add_argument("--fps", type=int, default=FPS, help="the clips' frame rate (30 by default)")
     # past about 56 tiles a tile's socket took over 30 s to answer even with 320x180 clips (testpc 2026-12-18)
     ap.add_argument("--start-s", type=float, default=START_S, help="seconds one tile may take to start")

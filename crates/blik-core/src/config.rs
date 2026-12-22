@@ -1,5 +1,5 @@
 //! Config loading + XDG path resolution, `init`, and the pacnew-style upgrade notice.
-//! Follows a packaging standard/xdg-config-defaults.md:
+//! Follows the packaging standard's xdg-config-defaults.md:
 //! - three-layer resolution: `BLIK_CONFIG_HOME` (names the dir) > `XDG_CONFIG_HOME`/blik > `~/.config/blik`;
 //! - the tool runs fully with NO config file (built-in defaults apply in-process);
 //! - a user config is created by an explicit `init`, or once by the GUI's first-run question (D-126,
@@ -2950,7 +2950,7 @@ fn video_at_end_from_toml(
 pub enum TileSound {
     /// Only the tile with the keyboard focus (the default).
     Focused,
-    /// Every tile, mixed (a media library organizer's setting).
+    /// Every tile, mixed (the controller's setting).
     All,
 }
 

@@ -241,14 +241,14 @@ mod tests {
     #[test]
     fn the_window_takes_the_helpers_flags_but_not_its_tile() {
         let w = Path::new("/run/w.sock");
-        // a media library organizer's form: its socket, its key profile, mpv folder and tile sound go along; the socket
-        // stays the tile's
+        // The controller's form: its socket, its key profile, mpv folder and tile sound go along;
+        // the socket stays the tile's
         assert_eq!(
             window_args(
-                &words("--tile-into=/run/w.sock --input-ipc-server=/run/t1.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer --tile-sound=all"),
+                &words("--tile-into=/run/w.sock --input-ipc-server=/run/t1.sock --keys=mpv --mpv-config=/m --mpv-profile=player --tile-sound=all"),
                 w
             ),
-            words("--tiles --input-ipc-server=/run/w.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer --tile-sound=all")
+            words("--tiles --input-ipc-server=/run/w.sock --keys=mpv --mpv-config=/m --mpv-profile=player --tile-sound=all")
         );
         // the spaced forms, a config file and --no-gpu; files and --verbose stay out
         assert_eq!(

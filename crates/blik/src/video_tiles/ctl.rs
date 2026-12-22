@@ -1,7 +1,7 @@
 //! A controller's own buttons (T-367, DESIGN 40.5, D-361) and the tiles' order on the window's socket
-//! (D-362). A controller (a media library organizer) adds a button with `["blik", "button_add", ID, PLACE, ICON, LABEL,
+//! (D-362). A controller adds a button with `["blik", "button_add", ID, PLACE, ICON, LABEL,
 //! MESSAGE]`; a click sends MESSAGE's words back as mpv's `client-message` event: a bar button's on
-//! the window's socket, a tile button's on that tile's own socket, where a media library organizer already reads its key
+//! the window's socket, a tile button's on that tile's own socket, where it already reads its key
 //! bindings' `script-message`.
 
 use std::collections::{BTreeMap, BTreeSet};

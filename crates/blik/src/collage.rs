@@ -64,7 +64,7 @@ impl App {
 
     /// The playlist indexes the collage page draws, in placement order: the cells that got a
     /// rectangle last frame (a layout may fit fewer). Empty without a page on screen (T-158, D-211:
-    /// the `blik-collage` property a media library organizer shares engaged time over).
+    /// the `blik-collage` property the controller shares engaged time over).
     #[cfg(feature = "ipc")]
     pub(crate) fn collage_indexes(&self) -> Vec<usize> {
         let Some(c) = self.collage.as_ref().filter(|c| !c.zoomed) else {

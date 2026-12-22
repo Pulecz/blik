@@ -553,7 +553,7 @@ pub struct GlSetup {
 }
 
 /// Where the mpv config comes from (D-180): blik's own folder by default, or a controller's
-/// (`--mpv-config DIR --mpv-profile NAME`, a media library organizer's uosc + thumbfast profile).
+/// (`--mpv-config DIR --mpv-profile NAME`, the controller's uosc + thumbfast profile).
 #[derive(Debug, Clone, Default)]
 pub struct MpvConfig {
     pub dir: Option<PathBuf>,
@@ -3704,7 +3704,7 @@ static CORES: AtomicUsize = AtomicUsize::new(0);
 /// thumbfast's `socket` and `thumbnail` for core `n` (D-254). mpv runs one core per process, and
 /// thumbfast names its helper's socket and its thumbnail file by the pid (it appends it to these),
 /// which every core of a blik shares: without these the tiles' helpers wrote one file, and one
-/// rewrote it under another core's `overlay-add` (a media library organizer's SIGBUS, journal 0261).
+/// rewrote it under another core's `overlay-add` (the controller's SIGBUS, journal 0261).
 fn thumbfast_names(n: usize) -> [String; 2] {
     [
         format!("thumbfast-socket=/tmp/thumbfast-blik{n}-"),

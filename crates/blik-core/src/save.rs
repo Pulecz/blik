@@ -25,8 +25,8 @@ pub fn default_name(label: &str) -> String {
     }
 }
 
-/// `dest` as given when it has an extension; else with the one the bytes say (an a media library organizer `/blob/<hash>`
-/// URL has none). Unknown bytes leave the name as typed.
+/// `dest` as given when it has an extension; else with the one the bytes say (a controller
+/// `/blob/<hash>` URL has none). Unknown bytes leave the name as typed.
 pub fn with_extension(dest: &Path, bytes: &[u8]) -> PathBuf {
     if dest.extension().is_some() {
         return dest.to_path_buf();

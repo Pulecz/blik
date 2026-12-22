@@ -1,10 +1,11 @@
 #!/usr/bin/env python
-"""T-354 (R12): a tile helper's first start, cold and warm, against a media library organizer's 12 s socket wait.
+"""T-354 (R12): a tile helper's first start, cold and warm, against the controller's 12 s
+socket wait.
 
-a media library organizer round 0364 / 0365: on 0.6.113's first start after the upgrade the tile helpers twice wrote nothing and
-started no core within 12 s and 15 s. This starts one helper the way a media library organizer starts a video list (`--tile-into`
-with no tiles window yet, so the helper starts it; `--tile-view --keys=mpv --tile-sound=all
---image-display-duration=inf`, its own socket) on bench_kit's headless sway, and times from the helper's
+The media library organizer's round 0364 / 0365: on 0.6.113's first start after the upgrade the tile
+helpers twice wrote nothing and started no core within 12 s and 15 s. This starts one helper the way the
+controller starts a video list (`--tile-into` with no tiles window yet, so the helper starts it;
+`--tile-view --keys=mpv --tile-sound=all --image-display-duration=inf`, its own socket) on bench_kit's headless sway, and times from the helper's
 start to its socket answering and to its video playing (`time-pos` past 0 on that socket).
 
 Cold: an empty `MESA_SHADER_CACHE_DIR` and fresh scratch XDG dirs for every run. Warm: the same start with
@@ -38,7 +39,7 @@ BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolu
 CLIP = ROOT / "bench" / "scratch" / "s22" / "clips" / "h264-1080p60.mkv"
 SCRATCH = ROOT / "bench" / "scratch" / "coldstart"
 RUNS = int(os.environ.get("RUNS", "3"))
-BAR = 12.0  # a media library organizer's socket wait
+BAR = 12.0  # the controller's socket wait
 
 
 def one(rig, k, cache, label):
@@ -135,7 +136,7 @@ def main():
         print(f"{label}: socket median {med(socks)} (max {max(socks, default=0):.3f}), playing median "
               f"{med(plays)} (max {max(plays, default=0):.3f}), misses {len(rows) - len(plays)} of {len(rows)}")
         ok = ok and len(socks) == len(rows) and max(socks) < BAR
-    print(f"{'PASS' if ok else 'FAIL'}  every socket within a media library organizer's {BAR:.0f} s")
+    print(f"{'PASS' if ok else 'FAIL'}  every socket within the controller's {BAR:.0f} s")
     return 0 if ok else 1
 
 

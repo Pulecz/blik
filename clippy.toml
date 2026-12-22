@@ -1,5 +1,5 @@
 # T-470 (DESIGN 35.2): a colour made from numbers is refused outside crates/blik/src/style.rs. The colour tier of
-# a Rust GUI study' polish/look-enforcement.md section 1 (its D-074; each path checked to fire on egui 0.38.1).
+# the Rust GUI study's polish/look-enforcement.md section 1 (its D-074; each path checked to fire on egui 0.38.1).
 # clippy resolves the path, so a renamed import is caught; style.rs's scan test sees what clippy cannot, a size.
 disallowed-methods = [
     { path = "egui::Modal::new", reason = "a dialog goes through style::modal, which gives it its level's shadow (T-443)" },

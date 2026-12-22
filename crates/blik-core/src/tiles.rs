@@ -39,7 +39,8 @@ pub enum ButtonPlace {
     /// Each tile's button row (the window's socket: every tile with a socket of its own; a tile's
     /// socket: that tile only).
     Tile,
-    /// A tile's row, only while the tile shows a video (D-373: a media library organizer's marker, watch later).
+    /// A tile's row, only while the tile shows a video (D-373: the controller's marker, watch
+    /// later).
     TileVideo,
     /// A tile's row, only while the tile shows a picture (D-373).
     TilePicture,
@@ -82,7 +83,7 @@ pub fn room(open: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// The files dealt over `tiles` tiles in turn, as a media library organizer deals a selection over its windows (its
+/// The files dealt over `tiles` tiles in turn, as the controller deals a selection over its windows (its
 /// `Deal`): tile k plays files k, k + tiles, k + 2 tiles, ... (indexes into the files, in order).
 /// Never more tiles than files; empty when either is zero.
 pub fn deal(files: usize, tiles: usize) -> Vec<Vec<usize>> {
@@ -190,9 +191,9 @@ mod tests {
     }
 
     #[test]
-    fn deal_matches_arus_deal() {
-        // a media library organizer journal 0318: ten videos in seven windows, window 1 plays 1 and 8, window 2 plays 2 and
-        // 9, window 3 plays 3 and 10, windows 4 to 7 one each
+    fn deal_matches_the_controllers_deal() {
+        // The media library organizer's journal 0318: ten videos in seven windows, window 1 plays 1
+        // and 8, window 2 plays 2 and 9, window 3 plays 3 and 10, windows 4 to 7 one each
         assert_eq!(
             deal(10, 7),
             vec![

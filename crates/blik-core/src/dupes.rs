@@ -102,8 +102,8 @@ impl Report {
     }
 }
 
-/// The name of the hash definition below (docs/dhash-v1.md, the contract a media library organizer computes too). Any
-/// change to a step is a new name, never a silent edit.
+/// The name of the hash definition below (docs/dhash-v1.md, the contract the controller computes
+/// too). Any change to a step is a new name, never a silent edit.
 pub const DHASH_NAME: &str = "blik-dhash-v1";
 
 /// blik-dhash-v1 of a decoded, upright (EXIF orientation applied) RGBA8 picture. Integer-exact:

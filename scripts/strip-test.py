@@ -202,9 +202,9 @@ def window_height(drv, pid):
 
 
 def run_slideshow(rig):
-    """D-191 (a media library organizer's handoff 2026-10-17): a slideshow walks a strip, 75 % of the window an interval, with no
-    input. The bottom gets a whole interval, then the next picture shows, and no line of the old strip comes
-    between its bottom and the next picture."""
+    """D-191 (the media library organizer's handoff 2026-10-17): a slideshow walks a strip, 75 % of the
+    window an interval, with no input. The bottom gets a whole interval, then the next picture shows, and no
+    line of the old strip comes between its bottom and the next picture."""
     drv = rig.driver_env()
     env = rig.env_for("blik-strip-slide", fresh=True)
     conf = SCRATCH / "slide.toml"

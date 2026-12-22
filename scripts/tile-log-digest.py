@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""T-222: what each blik tile's video did, from the libmpv logs a media library organizer keeps, as numbers only.
+"""T-222: what each blik tile's video did, from the libmpv logs a controller keeps, as numbers only.
 
-a media library organizer starts each blik tile with `--log-file`; the logs sit in ~/.local/state/a media library organizer/players as
+The controller starts each blik tile with `--log-file`; the logs sit in one folder of its own as
 `YYYYMMDD-HHMMSS-N-blik-tile.mpv.log`. They hold the owner's file names and URLs, so this prints
 only what mpv itself writes in fixed places: times, sizes, codec and pixel format names, module
 tags, command and property names, end codes, and blik's own `blik: render` lines. No message text
@@ -12,9 +12,9 @@ lowercase name of at most 24 characters (a codec, pixel format, command, propert
 a path, a URL, a capital letter, a dot outside a number stops it. `--selftest` plants a name and
 a URL in every message the digest reads and checks that neither is printed.
 
-usage: python -I scripts/tile-log-digest.py [--last N] [--dir DIR] | --files LOG... | --selftest
+usage: python -I scripts/tile-log-digest.py --dir DIR [--last N] | --files LOG... | --selftest
   --last N     the newest N tile logs (default 13), numbered oldest first as h116 numbered them
-  --dir DIR    another folder of logs (default ~/.local/state/a media library organizer/players)
+  --dir DIR    the folder of the controller's logs
   --files LOG  these logs, in this order (blik's own `--log-file=X` writes X and X-tileN, D-255)
 """
 
@@ -231,7 +231,7 @@ def fold(events):
 
 
 def start_of(name):
-    """The log's start in seconds of the day, from a media library organizer's file name, or None."""
+    """The log's start in seconds of the day, from the controller's file name, or None."""
     m = NAME.match(name)
     if not m:
         return None
@@ -247,7 +247,7 @@ SELFTEST_LOG = """\
 [   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Three.mkv", flags="append"]
 [   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Four.mkv", flags="append"]
 [   0.003][v][cplayer] Set property: path=/home/user/Planted Name One.mkv -> 1
-[   0.003][v][cplayer] Set property: user-data/a media library organizer/title="Planted Name One" -> 1
+[   0.003][v][cplayer] Set property: user-data/player/title="Planted Name One" -> 1
 [   0.004][v][cplayer] Set property: mute -> 1
 [   0.004][v][cplayer] Set property: mute=no -> 1
 [   0.004][v][cplayer] Set property: volume=Planted -> 1
@@ -332,7 +332,7 @@ def selftest():
         ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
         ("a run of one event folded into one line", "cmd loadfile , 3 times" in out),
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
-         and "path 1" in out and "user_data_arus_title 1" in out),
+         and "path 1" in out and "user_data_player_title 1" in out),
         ("the error modules, a bad one as ?", "error ffmpeg" in out and "error ?" in out),
         ("mpv's A/V desync warning by name, its next line as the module",
          "warning av desync" in out and "av desync 1" in out and "warning cplayer" in out),
@@ -363,13 +363,15 @@ def selftest():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--last", type=int, default=13)
-    ap.add_argument("--dir", default=str(Path.home() / ".local/state/a media library organizer/players"))
+    ap.add_argument("--dir")
     ap.add_argument("--max-events", type=int, default=400)
     ap.add_argument("--files", nargs="+")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
+    if not a.files and not a.dir:
+        ap.error("--dir DIR or --files LOG...: which logs?")
     run(a.dir, a.last, a.max_events, a.files)
 
 

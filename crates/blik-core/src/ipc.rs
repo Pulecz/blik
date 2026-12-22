@@ -53,7 +53,7 @@ impl LoadMode {
 }
 
 /// The properties blik knows. Any other name may be observed (it stays null, as an unavailable property
-/// does in mpv - a media library organizer observes `time-pos`) but not set or read.
+/// does in mpv - the controller observes `time-pos`) but not set or read.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Prop {
     PlaylistPos,
@@ -888,7 +888,7 @@ pub fn playlist_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Split an input.conf command line (`script-message a media library organizer rate 1`, `show-text "a b" 500`) into words:
+/// Split an input.conf command line (`script-message ctl rate 1`, `show-text "a b" 500`) into words:
 /// whitespace separated, double quotes group, a backslash escapes inside quotes.
 pub fn split_words(s: &str) -> Vec<Value> {
     let mut out = Vec::new();
@@ -974,7 +974,7 @@ mod tests {
     }
 
     #[test]
-    fn requests_parse_with_their_ids_and_arus_shapes() {
+    fn requests_parse_with_their_ids_and_a_controllers_shapes() {
         let r =
             parse_request(r#"{"command":["observe_property",2,"playlist-pos"],"request_id":7}"#);
         assert_eq!(r.id, 7);
@@ -1073,10 +1073,10 @@ mod tests {
             Ok(IpcCommand::OsdOverlay { id: 42, text: None })
         );
         assert_eq!(
-            cmd(r#"{"command":["keybind","Tab","script-message a media library organizer info"]}"#),
+            cmd(r#"{"command":["keybind","Tab","script-message ctl info"]}"#),
             Ok(IpcCommand::KeyBind {
                 key: KeyChord::plain(Key::Tab),
-                cmd: "script-message a media library organizer info".into()
+                cmd: "script-message ctl info".into()
             })
         );
         assert_eq!(cmd(r#"{"command":["quit"]}"#), Ok(IpcCommand::Quit));
@@ -1241,7 +1241,8 @@ mod tests {
             SetProp::parse("force-media-title", &json!("keep 3/40: a.jpg")),
             Ok(SetProp::ForceMediaTitle("keep 3/40: a.jpg".into()))
         );
-        // Observing an unknown name is fine (it stays null); time-pos is what a media library organizer observes.
+        // Observing an unknown name is fine (it stays null); time-pos is what the controller
+        // observes.
         assert_eq!(
             cmd(r#"{"command":["observe_property",1,"time-pos"]}"#),
             Ok(IpcCommand::Observe {
@@ -1268,14 +1269,14 @@ mod tests {
             json!({"event": "property-change", "id": 1, "name": "time-pos"})
         );
         let e: Value = serde_json::from_str(&event_client_message(&[
-            "a media library organizer".into(),
+            "ctl".into(),
             "rate".into(),
             "3".into(),
         ]))
         .unwrap();
         assert_eq!(
             e,
-            json!({"event": "client-message", "args": ["a media library organizer", "rate", "3"]})
+            json!({"event": "client-message", "args": ["ctl", "rate", "3"]})
         );
         assert_eq!(event_shutdown(), r#"{"event":"shutdown"}"#);
         // One line each: a newline inside would break the framing.
@@ -1337,10 +1338,10 @@ mod tests {
             vec!["http://h/blob/1".to_string(), "/p/a.jpg".to_string()]
         );
         assert_eq!(
-            split_words(r#"script-message a media library organizer rate 1"#),
+            split_words(r#"script-message ctl rate 1"#),
             vec![
                 json!("script-message"),
-                json!("a media library organizer"),
+                json!("ctl"),
                 json!("rate"),
                 json!("1")
             ]
@@ -1363,11 +1364,8 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_command(&split_words("script-message a media library organizer info")),
-            Ok(IpcCommand::ScriptMessage(vec![
-                "a media library organizer".into(),
-                "info".into()
-            ]))
+            parse_command(&split_words("script-message ctl info")),
+            Ok(IpcCommand::ScriptMessage(vec!["ctl".into(), "info".into()]))
         );
     }
 
@@ -1424,26 +1422,26 @@ mod tests {
     fn button_add_takes_id_place_icon_label_message_and_refuses_the_rest() {
         let words = |s: &[&str]| s.iter().map(|w| w.to_string()).collect::<Vec<_>>();
         let sent = words(&[
-            "a media library organizer-n",
+            "ctl-n",
             "tile",
             "U+E3D4",
             "New tile with this actor",
-            "a media library organizer new-tile",
+            "ctl new-tile",
         ]);
         assert_eq!(
             cmd(
-                r#"{"command":["blik","button_add","a media library organizer-n","tile","U+E3D4","New tile with this actor","a media library organizer new-tile"]}"#
+                r#"{"command":["blik","button_add","ctl-n","tile","U+E3D4","New tile with this actor","ctl new-tile"]}"#
             ),
             Ok(IpcCommand::ButtonAdd(sent.clone()))
         );
         assert_eq!(
             CtlButton::parse(&sent),
             Ok(CtlButton {
-                id: "a media library organizer-n".into(),
+                id: "ctl-n".into(),
                 place: ButtonPlace::Tile,
                 icon: '\u{e3d4}',
                 label: "New tile with this actor".into(),
-                message: vec!["a media library organizer".into(), "new-tile".into()],
+                message: vec!["ctl".into(), "new-tile".into()],
                 keep: false,
                 slow: None,
             })
@@ -1455,53 +1453,53 @@ mod tests {
         let mut wrong = sent.clone();
         wrong.push("stay".into());
         assert!(CtlButton::parse(&wrong).is_err());
-        assert!(CtlButton::parse(&words(&["b", "bar", "U+E316", "x", "a media library organizer x", "keep"])).is_err());
+        assert!(CtlButton::parse(&words(&["b", "bar", "U+E316", "x", "ctl x", "keep"])).is_err());
         let mut seven = kept.clone();
         seven.push("keep".into());
         assert!(CtlButton::parse(&seven).is_err());
         assert_eq!(
-            cmd(r#"{"command":["blik","button_remove","a media library organizer-n"]}"#),
-            Ok(IpcCommand::ButtonRemove("a media library organizer-n".into()))
+            cmd(r#"{"command":["blik","button_remove","ctl-n"]}"#),
+            Ok(IpcCommand::ButtonRemove("ctl-n".into()))
         );
         // T-402 (D-382): off / on, nothing else
         assert_eq!(
-            cmd(r#"{"command":["blik","button_state","a media library organizer-up","off"]}"#),
+            cmd(r#"{"command":["blik","button_state","ctl-up","off"]}"#),
             Ok(IpcCommand::ButtonState {
-                id: "a media library organizer-up".into(),
+                id: "ctl-up".into(),
                 state: ButtonSet::Off
             })
         );
         assert_eq!(
-            cmd(r#"{"command":["blik","button_state","a media library organizer-up","on"]}"#),
+            cmd(r#"{"command":["blik","button_state","ctl-up","on"]}"#),
             Ok(IpcCommand::ButtonState {
-                id: "a media library organizer-up".into(),
+                id: "ctl-up".into(),
                 state: ButtonSet::On
             })
         );
         for bad in [
-            r#"{"command":["blik","button_state","a media library organizer-up","grey"]}"#,
-            r#"{"command":["blik","button_state","a media library organizer-up"]}"#,
-            r#"{"command":["blik","button_state","a media library organizer-up","off","x"]}"#,
+            r#"{"command":["blik","button_state","ctl-up","grey"]}"#,
+            r#"{"command":["blik","button_state","ctl-up"]}"#,
+            r#"{"command":["blik","button_state","ctl-up","off","x"]}"#,
         ] {
             assert!(cmd(bad).is_err(), "{bad}");
         }
         // T-481 (D-404): lit / unlit beside off / on, each refusal with its reason after mpv's word
         assert_eq!(
-            cmd(r#"{"command":["blik","button_state","a media library organizer-up","lit"]}"#),
+            cmd(r#"{"command":["blik","button_state","ctl-up","lit"]}"#),
             Ok(IpcCommand::ButtonState {
-                id: "a media library organizer-up".into(),
+                id: "ctl-up".into(),
                 state: ButtonSet::Lit
             })
         );
         assert_eq!(
-            cmd(r#"{"command":["blik","button_state","a media library organizer-up","unlit"]}"#),
+            cmd(r#"{"command":["blik","button_state","ctl-up","unlit"]}"#),
             Ok(IpcCommand::ButtonState {
-                id: "a media library organizer-up".into(),
+                id: "ctl-up".into(),
                 state: ButtonSet::Unlit
             })
         );
         assert_eq!(
-            cmd(r#"{"command":["blik","button_state","a media library organizer-up","grey"]}"#),
+            cmd(r#"{"command":["blik","button_state","ctl-up","grey"]}"#),
             Err("invalid parameter: button_state: 'grey' is not off, on, lit or unlit".into())
         );
     }
@@ -1509,7 +1507,7 @@ mod tests {
     #[test]
     fn button_add_takes_its_flags_in_any_order_each_once() {
         let words = |s: &[&str]| s.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        let base = ["a media library organizer-n", "tile", "U+E3D4", "New tile", "a media library organizer new-tile"];
+        let base = ["ctl-n", "tile", "U+E3D4", "New tile", "ctl new-tile"];
         let with = |flags: &[&str]| {
             let mut w = words(&base);
             w.extend(words(flags));
@@ -1542,7 +1540,7 @@ mod tests {
             Err("button_add: a word after MESSAGE is keep, slow or slow=N, got 'stay'".into())
         );
         // a bar button rings too; it keeps every button without `keep`
-        let bar = ["b", "bar", "U+E316", "x", "a media library organizer x", "slow=5"];
+        let bar = ["b", "bar", "U+E316", "x", "ctl x", "slow=5"];
         assert_eq!(CtlButton::parse(&words(&bar)).map(|b| b.slow), Ok(Some(5)));
         assert!(CtlButton::parse(&words(&["b", "bar", "U+E316", "x"])).is_err());
     }
@@ -1563,17 +1561,17 @@ mod tests {
     #[test]
     fn button_done_takes_an_id_a_text_and_fail_last() {
         assert_eq!(
-            cmd(r#"{"command":["blik","button_done","a media library organizer-up","rating 4"]}"#),
+            cmd(r#"{"command":["blik","button_done","ctl-up","rating 4"]}"#),
             Ok(IpcCommand::ButtonDone {
-                id: "a media library organizer-up".into(),
+                id: "ctl-up".into(),
                 text: "rating 4".into(),
                 fail: false
             })
         );
         assert_eq!(
-            cmd(r#"{"command":["blik","button_done","a media library organizer-n","no actor","fail"]}"#),
+            cmd(r#"{"command":["blik","button_done","ctl-n","no actor","fail"]}"#),
             Ok(IpcCommand::ButtonDone {
-                id: "a media library organizer-n".into(),
+                id: "ctl-n".into(),
                 text: "no actor".into(),
                 fail: true
             })
@@ -1613,7 +1611,7 @@ mod tests {
             ("tile", ButtonPlace::Tile, true, true),
             ("bar", ButtonPlace::Bar, false, false),
         ] {
-            let b = CtlButton::parse(&words(&["m", word, "U+E316", "marker (c)", "a media library organizer marker"]))
+            let b = CtlButton::parse(&words(&["m", word, "U+E316", "marker (c)", "ctl marker"]))
                 .unwrap();
             assert_eq!(b.place, place);
             assert_eq!(b.place.name(), word);

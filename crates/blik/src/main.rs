@@ -608,7 +608,7 @@ struct App {
     forced_title: Option<String>,
     /// IPC `pause` (mpv's): holds the slideshow and the animation, across item changes.
     paused: bool,
-    /// IPC `loop-file inf` (mpv's): the slideshow does not leave the current item (a media library organizer's GIFs: a media library organizer
+    /// IPC `loop-file inf` (mpv's): the slideshow does not leave the current item (a controller's GIFs: it
     /// decides when they move on).
     loop_hold: bool,
     /// The slideshow runs by mpv's `image-display-duration` (the flag or IPC): no badge, never wraps,
@@ -635,8 +635,9 @@ struct App {
     #[cfg(feature = "video")]
     vid_strip: single_strip::VideoStrip,
     /// Started with `--input-ipc-server` (D-244): a controller drives blik, so the last item's video
-    /// holds its last frame (as a media library organizer runs mpv with `--idle=yes --keep-open=yes`); without one blik
-    /// quits there, as `mpv --no-config` does. The `[ipc] server = "auto"` socket is no controller.
+    /// holds its last frame (as the controller runs mpv with `--idle=yes --keep-open=yes`); without
+    /// one blik quits there, as `mpv --no-config` does. The `[ipc] server = "auto"` socket is no
+    /// controller.
     controlled: bool,
     /// `[grid] video_slideshow` (T-139, D-224): which grid cells cycle a video's keyframes.
     #[cfg(feature = "video")]
@@ -3551,7 +3552,7 @@ impl App {
                     // D-244: under keep-open, mpv's keyframe seek past the end (Right, Up) lands on
                     // the last keyframe paused, with eof-reached false, so no end ever comes; with
                     // keep-open-pause=no the tail plays to the real end and the end rule acts. A
-                    // controller keeps mpv's default, as a media library organizer runs mpv itself (keep-open=yes).
+                    // controller keeps mpv's default, as it runs mpv itself (keep-open=yes).
                     if !self.controlled {
                         let r = v.set("keep-open-pause", "no");
                         if self.verbose {
@@ -3582,11 +3583,12 @@ impl App {
             self.video_tex = None;
             return;
         };
-        // A slideshow has one pause, mpv's way (a media library organizer's handoff 2026-10-17): a video it reaches plays
-        // unless the slideshow is paused (libmpv's `pause` outlives a loadfile), and a pause made on
-        // the video (space, a click, IPC) is the slideshow's. Not at the end: keep-open pauses there.
-        // T-353: uosc's prev / next pressed before blik's neighbours were in loaded the folder's
-        // file in the core itself: blik's list goes to it, or blik's own file plays again
+        // A slideshow has one pause, mpv's way (the media library organizer's handoff 2026-10-17): a
+        // video it reaches plays unless the slideshow is paused (libmpv's `pause` outlives a
+        // loadfile), and a pause made on the video (space, a click, IPC) is the slideshow's. Not at
+        // the end: keep-open pauses there. T-353: uosc's prev / next pressed before blik's neighbours
+        // were in loaded the folder's file in the core itself: blik's list goes to it, or blik's own
+        // file plays again
         if let Some(to) = v.strayed() {
             let at = self
                 .playlist
@@ -3898,7 +3900,8 @@ impl App {
                     .map(|(_, why)| format!("cannot open: {why}"));
                 // A move onto the video after this frame's `video_frame` (the slideshow's tick, a
                 // command) loads it in the next frame: ask for it now, never wait for input
-                // (a media library organizer's handoff 2026-10-17: the text stayed until a mouse move).
+                // (the media library organizer's handoff 2026-10-17: the text stayed until a mouse
+                // move).
                 if self.video_err.is_none() && refused.is_none() {
                     ctx.request_repaint();
                 }
@@ -4068,8 +4071,9 @@ impl App {
     }
 
     /// `--verbose`: how many of an IPC text's characters blik's text font cannot draw (a box on
-    /// screen), and the first of them as a code point, never the text itself (T-392: a media library organizer's U+2605 /
-    /// U+2606 drew as boxes from eframe 0.37 until its emoji fonts came back, D-379).
+    /// screen), and the first of them as a code point, never the text itself (T-392: the
+    /// controller's U+2605 / U+2606 drew as boxes from eframe 0.37 until its emoji fonts came back,
+    /// D-379).
     #[cfg(feature = "ipc")]
     fn log_missing_glyphs(&self, ctx: &egui::Context, what: &str, text: &str) {
         if !self.verbose {
@@ -4092,7 +4096,8 @@ impl App {
     }
 
     /// IPC text (T-063): `show-text`, then the `osd-overlay` panels, from `top` down at the left of
-    /// `rect`. Over a picture and over a video alike (a media library organizer's panel stays on a video, T-116).
+    /// `rect`. Over a picture and over a video alike (the controller's panel stays on a video,
+    /// T-116).
     fn draw_ipc_text(&mut self, painter: &egui::Painter, rect: egui::Rect, mut top: f32) {
         if self
             .osd_text
@@ -7955,7 +7960,8 @@ impl App {
             }
         }
         // mpv's image-display-duration counts on pictures only: a video plays to its end, where D-184's
-        // end rule moves on, and the next picture gets its full interval (a media library organizer's handoff 2026-10-17).
+        // end rule moves on, and the next picture gets its full interval (the media library organizer's
+        // handoff 2026-10-17).
         if self.slideshow && !self.loop_hold && self.video_shown().is_none() {
             let interval = self.slide_interval();
             if self.slide_timer.due(now, interval) {
@@ -10645,7 +10651,8 @@ struct MpvFlags {
     headers: Vec<(String, String)>,
     /// `--mpv-config=DIR`: the mpv folder videos read (mpv.conf, input.conf, scripts/; D-180).
     mpv_config: Option<PathBuf>,
-    /// `--mpv-profile=NAME`: a profile of that config applied to videos (a media library organizer's uosc + thumbfast).
+    /// `--mpv-profile=NAME`: a profile of that config applied to videos (the controller's uosc +
+    /// thumbfast).
     mpv_profile: Option<String>,
     /// `--log-file=PATH` (T-203, D-255): libmpv's own log of the video core.
     log_file: Option<PathBuf>,
@@ -11374,7 +11381,7 @@ fn main() -> eframe::Result<()> {
 
     // The first-run question (T-062, D-125, D-126): an interactive GUI start with no config file. Never
     // with `--config` (a script names its file), never when a controller drives blik over the socket
-    // (a media library organizer binds 1-5), never from a selftest or a CLI subcommand (they exit above).
+    // (the controller binds 1-5), never from a selftest or a CLI subcommand (they exit above).
     let ask_chrome = config_path.is_none()
         && mpv.ipc.is_none()
         && blik_core::config::config_file().is_some_and(|f| !f.exists());
@@ -12009,8 +12016,8 @@ mod tests {
         assert!(super::shown_line(0, "picture", 50, 40).ends_with(" ms=0"));
     }
 
-    /// T-392 (D-379): blik's text font draws a media library organizer's rating stars, U+2605 / U+2606, and the marks
-    /// egui's emoji fonts carry (U+2714); egui 0.37 left them out of `default_fonts`.
+    /// T-392 (D-379): blik's text font draws the controller's rating stars, U+2605 / U+2606, and
+    /// the marks egui's emoji fonts carry (U+2714); egui 0.37 left them out of `default_fonts`.
     #[test]
     fn text_font_has_the_stars() {
         let ctx = egui::Context::default();

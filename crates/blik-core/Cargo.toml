@@ -66,9 +66,9 @@ moxcms = "=0.8.1"
 blik-jxl-abi = { path = "../blik-jxl-abi", optional = true }
 # T-063 (D-132, D-135): the IPC socket's JSON lines (mpv's protocol). Values only, no derive.
 serde_json = { version = "1", optional = true }
-# T-074 (D-135) plain http:// pictures (a media library organizer's /blob URLs), T-064 (D-134) https: rustls with the
-# ring provider (ring compiles C and assembly; checked under makepkg's lto, journal 0128) and the
-# system's certificates through rustls-platform-verifier (no bundled root list).
+# T-074 (D-135) plain http:// pictures (the controller's /blob URLs), T-064 (D-134) https: rustls
+# with the ring provider (ring compiles C and assembly; checked under makepkg's lto, journal 0128)
+# and the system's certificates through rustls-platform-verifier (no bundled root list).
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 # T-090 (D-143, D-160, D-167, spike S19): the WASM plugin runtime, Cranelift-compiled, no WASI;

@@ -11,8 +11,8 @@ pub const GAP: f32 = 4.0;
 /// The aspect ratio assumed for a picture whose size is not known yet (a camera's 3:2).
 pub const UNKNOWN_ASPECT: f32 = 1.5;
 
-/// The shape the video tiles' `centre` and `best` cells are made for (a media library organizer's `TileAspect`, D-229): most
-/// videos are 16:9; another shape is fit inside its cell.
+/// The shape the video tiles' `centre` and `best` cells are made for (the controller's `TileAspect`,
+/// D-229): most videos are 16:9; another shape is fit inside its cell.
 pub const TILE_ASPECT: f32 = 16.0 / 9.0;
 
 /// A collage layout (the `v` key cycles `[collage] layouts`; alt+l the tiles', D-229).
@@ -26,11 +26,11 @@ pub enum Layout {
     Masonry,
     /// One large picture plus a strip of the next ones.
     Featured,
-    /// Video tiles (T-170, D-229, a media library organizer's template): #2 in the middle at twice a side's width, #1 left top,
-    /// #3 right top, then down the sides.
+    /// Video tiles (T-170, D-229, the controller's template): #2 in the middle at twice a side's width, #1
+    /// left top, #3 right top, then down the sides.
     Centre,
-    /// Video tiles (T-170, D-229, a media library organizer's `TileLayout`): of the grids and one big with the rest stacked
-    /// beside it, the layout whose smallest tile is biggest.
+    /// Video tiles (T-170, D-229, the controller's `TileLayout`): of the grids and one big with the
+    /// rest stacked beside it, the layout whose smallest tile is biggest.
     Best,
 }
 
@@ -306,10 +306,11 @@ fn fit_cells(cells: &[Pane], aspects: &[f32]) -> Vec<Pane> {
         .collect()
 }
 
-/// `centre` (D-229, a media library organizer's `centreLayout`): the second tile in the middle at twice a side tile's width,
-/// vertically centred; the first at the left top, the third at the right top, then down the sides in
-/// turn (4 under 1, 5 under 3, 6 under 4, ...). A side cell is a quarter of the width, or less when its
-/// column holds more rows; the whole is centred across the area. Cells are 16:9 ([`TILE_ASPECT`]).
+/// `centre` (D-229, the controller's `centreLayout`): the second tile in the middle at twice a side
+/// tile's width, vertically centred; the first at the left top, the third at the right top, then down
+/// the sides in turn (4 under 1, 5 under 3, 6 under 4, ...). A side cell is a quarter of the width, or
+/// less when its column holds more rows; the whole is centred across the area. Cells are 16:9
+/// ([`TILE_ASPECT`]).
 fn centre(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
     let n = aspects.len();
     if n == 1 {
@@ -349,7 +350,7 @@ fn centre(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
 }
 
 /// `rows` rows of equal 16:9 cells, `ceil(n / rows)` a row, a shorter last row centred; `None` when a row
-/// would be empty (a media library organizer's `gridLayout`).
+/// would be empty (the controller's `gridLayout`).
 fn tile_grid(area: Pane, n: usize, rows: usize, gap: f32) -> Option<Vec<Pane>> {
     let cols = n.div_ceil(rows);
     if (rows - 1) * cols >= n {
@@ -378,7 +379,8 @@ fn tile_grid(area: Pane, n: usize, rows: usize, gap: f32) -> Option<Vec<Pane>> {
 }
 
 /// One big 16:9 cell on the left and the other n - 1 stacked on its right, each as tall as the area
-/// allows; `None` when the big one would not be wider than the small ones (a media library organizer's `bigLayout`).
+/// allows; `None` when the big one would not be wider than the small ones (the controller's
+/// `bigLayout`).
 fn tile_big(area: Pane, n: usize, gap: f32) -> Option<Vec<Pane>> {
     let k = n - 1;
     let (sw, sh) = fit_size(
@@ -397,9 +399,9 @@ fn tile_big(area: Pane, n: usize, gap: f32) -> Option<Vec<Pane>> {
     Some(cells)
 }
 
-/// `best` (D-229, a media library organizer's `TileLayout`): of the grids (1 to n rows) and, from three tiles, the one big
-/// with the rest stacked beside it, the layout whose smallest video is biggest; on a tie (within a
-/// square point) the one that covers the most. The first tile takes the big place.
+/// `best` (D-229, the controller's `TileLayout`): of the grids (1 to n rows) and, from three tiles,
+/// the one big with the rest stacked beside it, the layout whose smallest video is biggest; on a tie
+/// (within a square point) the one that covers the most. The first tile takes the big place.
 fn best_tiles(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
     let n = aspects.len();
     let smallest = |r: &[Pane]| r.iter().map(|p| p.w * p.h).fold(f32::INFINITY, f32::min);
@@ -645,7 +647,8 @@ mod tests {
         assert_eq!(Layout::Masonry.next_tile_layout(), Layout::Grid);
     }
 
-    /// a media library organizer's screen and its windows' shape, no gap: its own table tests' numbers (`internal/mpv/tile.go`).
+    /// The controller's screen and its windows' shape, no gap: its own table tests' numbers
+    /// (`internal/mpv/tile.go`).
     const WIDE: Pane = Pane {
         x: 0.0,
         y: 0.0,
@@ -657,7 +660,7 @@ mod tests {
         vec![TILE_ASPECT; n]
     }
 
-    /// x, y, w, h within a point of the expected (a media library organizer floors to whole pixels).
+    /// x, y, w, h within a point of the expected (the controller floors to whole pixels).
     fn near(r: Pane, x: f32, y: f32, w: f32, h: f32) {
         assert!(
             (r.x - x).abs() <= 1.0
@@ -669,8 +672,9 @@ mod tests {
     }
 
     #[test]
-    fn best_matches_arus_one_big_and_two_stacked() {
-        // three 16:9 on 3440x1440: one 2160x1215 and two 1280x720 beside it (a media library organizer D-224)
+    fn best_matches_the_controllers_one_big_and_two_stacked() {
+        // three 16:9 on 3440x1440: one 2160x1215 and two 1280x720 beside it (the media library
+        // organizer's D-224)
         let r = layout(Layout::Best, WIDE, &hd(3), 0.0);
         near(r[0], 0.0, 112.5, 2160.0, 1215.0);
         near(r[1], 2160.0, 0.0, 1280.0, 720.0);
@@ -691,8 +695,8 @@ mod tests {
     }
 
     #[test]
-    fn centre_matches_arus_numbers() {
-        // three: 860x483, 1720x967, 860x483 (a media library organizer T-586, whole pixels)
+    fn centre_matches_the_controllers_numbers() {
+        // three: 860x483, 1720x967, 860x483 (the media library organizer's T-586, whole pixels)
         let r = layout(Layout::Centre, WIDE, &hd(3), 0.0);
         near(r[0], 0.0, 0.0, 860.0, 483.75);
         near(r[1], 860.0, 236.25, 1720.0, 967.5);

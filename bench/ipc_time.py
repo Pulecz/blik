@@ -1,20 +1,21 @@
 #!/usr/bin/env python
-"""T-067 part 5 (D-131, D-139): how fast a viewer answers a media library organizer over its IPC socket, blik against
-mpv, each driven the way a media library organizer drives it (../a media library organizer internal/mpv/mpv.go, read 2026-10-12).
+"""T-067 part 5 (D-131, D-139): how fast a viewer answers a controller over its IPC socket, blik against
+mpv, each driven the way the media library organizer drives it (its internal/mpv/mpv.go, read 2026-10-12).
 
   python -I bench/ipc_time.py [--rounds N] [--nexts K] [--selftest]
 
 Both run in bench_kit's private headless sway (never the owner's screen), one at a time, a fresh
 process per round, alternating which goes first. Per round and viewer:
-  1. start it idle with a media library organizer's argv (blik: the socket and --image-display-duration=inf; mpv: the
-     socket, --idle, --force-window, --keep-open, --load-unsafe-playlists, the same duration),
-     plus --verbose for blik and --no-config for mpv (no owner config in a bench);
-  2. once its window maps: observe time-pos / playlist-pos / focused / pause as a media library organizer does;
-  3. `loadlist PLAYLIST replace` (a media library organizer writes the playlist to a file) -> the first picture shown;
+  1. start it idle with the controller's argv (blik: the socket and --image-display-duration=inf;
+     mpv: the socket, --idle, --force-window, --keep-open, --load-unsafe-playlists, the same
+     duration), plus --verbose for blik and --no-config for mpv (no owner config in a bench);
+  2. once its window maps: observe time-pos / playlist-pos / focused / pause as the controller does;
+  3. `loadlist PLAYLIST replace` (the controller writes the playlist to a file) -> the first
+     picture shown;
   4. `playlist-next`, K times, 0.4 s apart -> each next picture shown;
   5. `quit`; a viewer still alive after 5 s is killed by its recorded pid.
 "Shown" is measured two ways, both from the moment the command left this process (blik's own
-clock starts at `loadlist` received, never at a launch line: a media library organizer D-108):
+clock starts at `loadlist` received, never at a launch line: the media library organizer's D-108):
   - screen_ms: the first grim sample of a 96 px region at the output's centre that differs from
     the sample before the command (mean absolute difference > 8 gray levels). Its resolution is the
     probe's capture time (`capture_ms`, recorded per step), so it reads up to one capture late;

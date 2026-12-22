@@ -917,7 +917,8 @@ mod tests {
 
     #[test]
     fn kept_buttons_stay_after_blik_s_own_go_and_leave_last_added_first() {
-        // a media library organizer's n (0) and info (1) kept, a marker (2) not; a picture view tile's row of blik's
+        // The controller's n (0) and info (1) kept, a marker (2) not; a picture view tile's row of
+        // blik's
         let blik = tile_buttons(true, false, 2, false);
         let kept = [true, true, false];
         let mut all = vec![Ctl(0), Ctl(1), Ctl(2)];

@@ -340,7 +340,8 @@ def keys_part(rig, kb, ptr):
               ipc.get("pause"))
         ipc.cmd("seek", 10, "absolute+exact")
         wait_for(lambda: abs((ipc.get("time-pos") or 0) - 10) < 0.2, 1.2)
-        # a media library organizer observes time-pos (its watch progress): property-change events follow the video
+        # The controller observes time-pos (its watch progress): property-change events follow the
+        # video
         ipc.cmd("set_property", "pause", False)
         ipc.cmd("observe_property", 7, "time-pos")
         v0 = len(b.lines("blik: vframe "))
@@ -477,8 +478,9 @@ def keys_part(rig, kb, ptr):
         again = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Enter to the grid and back plays the video again", again, b.out[-3:])
         wait_for(lambda: ipc.get("time-pos") is not None, 8)
-        # a media library organizer's osd-overlay panel (its rating line) shows over a video as over a picture; the panel
-        # is small in the region: 2.8 with it, 0.0 without (0.6.43 before the fix drew none)
+        # The controller's osd-overlay panel (its rating line) shows over a video as over a picture;
+        # the panel is small in the region: 2.8 with it, 0.0 without (0.6.43 before the fix drew
+        # none)
         ipc.cmd("set_property", "pause", True)
         wait_for(lambda: ipc.get("pause") is True, 1.2)
         wx, wy, _, _ = window_rect(drv, b.proc.pid)
@@ -488,7 +490,7 @@ def keys_part(rig, kb, ptr):
         shown = differ(before, pixels_until(drv, panel, lambda g: differ(before, g) > 1.0, 1.5))
         ipc.cmd("osd-overlay", 42, "none", "")
         gone = differ(before, pixels_until(drv, panel, lambda g: differ(before, g) < 0.5, 1.5))
-        check("osd-overlay (a media library organizer's panel) draws over the video and goes", shown > 1.0 and gone < 0.5,
+        check("osd-overlay (the controller's panel) draws over the video and goes", shown > 1.0 and gone < 0.5,
               f"with {shown:.1f}, after none {gone:.1f}")
         ipc.cmd("set_property", "pause", False)
         # this part runs with at_end = "stay" (mpv's Up seeks past the end); the end there holds the
@@ -642,8 +644,9 @@ def off_part(rig):
 
 
 def profile_part(rig, kb):
-    """`--mpv-config=DIR --mpv-profile=NAME` (a media library organizer's flags): the folder's input.conf, the profile's
-    options and the script the profile adds all reach the video (a made-up folder, not the owner's)."""
+    """`--mpv-config=DIR --mpv-profile=NAME` (the controller's flags): the folder's input.conf, the
+    profile's options and the script the profile adds all reach the video (a made-up folder, not the
+    owner's)."""
     mix = make_mix()
     mpv = SCRATCH / "mpv-dir"
     shutil.rmtree(mpv, ignore_errors=True)
@@ -738,11 +741,11 @@ def riffle_part(rig, kb):
 
 
 def loadlist_part(rig):
-    """a media library organizer's way in (T-063): blik started empty on a socket, the list by `loadlist` - a /blob-like
+    """The controller's way in (T-063): blik started empty on a socket, the list by `loadlist` - a /blob-like
     picture path, a local video, a picture - and `playlist-pos` onto the video plays it; a one-shot socket
     client reads libmpv's answer (T-408); then a relative video from a start whose PWD is not its cwd (T-407)."""
     mix = make_mix()
-    lst = SCRATCH / "a media library organizer.list"
+    lst = SCRATCH / "ctl.list"
     lst.write_text("".join(f"{mix / n}\n" for n in ("a-photo.jpg", "b-clip.mkv", "c-photo.jpg")))
     sock = SCRATCH / "loadlist.sock"
     sock.unlink(missing_ok=True)
@@ -1253,7 +1256,8 @@ def fullscreen_part(rig, kb):
 def mpvkeys_part(rig, kb, ptr):
     """T-195 (D-247): `--keys=mpv` reaches a video too. Delete reaches mpv (nothing trashed), mpv's f fullscreens
     the window (T-196), Esc leaves fullscreen and blik runs on, Enter shows the next file (not the grid). The mouse
-    in a media library organizer mode (D-337): a right click pauses the video and the slideshow, a middle click is the previous file."""
+    in the controller's mode (D-337): a right click pauses the video and the slideshow, a middle click is the
+    previous file."""
     drv = rig.driver_env()
     mix = make_mix()
     sock = SCRATCH / "blik-mpvkeys.sock"
@@ -1469,9 +1473,9 @@ def vulkan_part(rig):
 
 
 def slideshow_part(rig):
-    """mpv's image-display-duration counts on pictures only (a media library organizer's handoff 2026-10-17: a media library organizer starts blik with
-    `--image-display-duration=5` and every video moved on after 5 s): a picture moves on after its seconds,
-    a video plays on past them."""
+    """mpv's image-display-duration counts on pictures only (the media library organizer's handoff
+    2026-10-17: the controller starts blik with `--image-display-duration=5` and every video moved on after 5
+    s): a picture moves on after its seconds, a video plays on past them."""
     mix = make_mix()
     sock = SCRATCH / "slideshow.sock"
     sock.unlink(missing_ok=True)
@@ -1494,10 +1498,10 @@ def slideshow_part(rig):
 
 
 def slideshow_video_part(rig):
-    """a media library organizer's handoff 2026-10-17, items 1 + 2: a slideshow move onto a video loads it, draws it and plays it
-    with no input at all. Nothing touches the window or its socket until the checks, because any IPC request
-    wakes the window and hides a missing repaint (slideshow_part polls, so it passed on 0.6.45). A slideshow
-    paused before the move keeps the video paused."""
+    """The media library organizer's handoff 2026-10-17, items 1 + 2: a slideshow move onto a video loads
+    it, draws it and plays it with no input at all. Nothing touches the window or its socket until the
+    checks, because any IPC request wakes the window and hides a missing repaint (slideshow_part polls, so
+    it passed on 0.6.45). A slideshow paused before the move keeps the video paused."""
     mix = make_mix()
     sock = SCRATCH / "slidevideo.sock"
     sock.unlink(missing_ok=True)
@@ -1647,11 +1651,11 @@ def stray_checks(rig):
 
 
 def uosc_part(rig):
-    """T-129: uosc's prev / next buttons inside blik (a media library organizer's `[a media library organizer]` profile shows them). A scratch mpv folder
-    whose profile adds uosc the way mpv_tweaking's does (read from mpvtender's plugin folder, never the owner's
-    mpv config); each button runs `script-binding uosc/<name>`, sent here over IPC as the click would. Then
-    T-353's checks: the core's own load before blik's neighbours (`stray_checks`, no uosc needed), and uosc's
-    next at the first `time-pos`."""
+    """T-129: uosc's prev / next buttons inside blik (the controller's `[player]` profile shows them). A
+    scratch mpv folder whose profile adds uosc the way mpv_tweaking's does (read from mpvtender's plugin
+    folder, never the owner's mpv config); each button runs `script-binding uosc/<name>`, sent here over IPC as
+    the click would. Then T-353's checks: the core's own load before blik's neighbours (`stray_checks`, no uosc
+    needed), and uosc's next at the first `time-pos`."""
     stray_checks(rig)
     if not UOSC.is_dir():
         print(f"NOTE  uosc part skipped, its checks not run: no {UOSC} (T-244)", flush=True)
@@ -2379,7 +2383,7 @@ def tiles_part(rig, kb, ptr):
         check("every tile draws its first video frame (T-318)",
               wait_for(lambda: len(tiles_drawn(b)) == 6, 15), tiles_drawn(b))
         files = [int(re.search(r"up, (\d+) files", x).group(1)) for x in ups]
-        check("the 8 files are dealt as a media library organizer deals: tiles 1 and 2 hold 2, tiles 3-6 hold 1",
+        check("the 8 files are dealt as the controller deals: tiles 1 and 2 hold 2, tiles 3-6 hold 1",
               files == [2, 2, 1, 1, 1, 1], files)
         mutes = [x.rsplit(" ", 1)[-1] for x in ups]
         check('tile_sound "focused": only tile 1 starts unmuted', mutes == ["no"] + ["yes"] * 5, mutes)
@@ -2933,7 +2937,7 @@ def tilesock_part(rig, kb):
         check("q on the focused tile (4) closes it and its helper exits 0",
               code4 == 0 and not socks[3].exists() and w.proc.poll() is None, (code4, tile_rects(w)))
         # a helper SIGKILLed by its recorded pid (no handler runs): the window reads its connection's end,
-        # and its tile closes as on SIGTERM (a media library organizer's slow-start kill, handoff of 2026-11-12)
+        # and its tile closes as on SIGTERM (the controller's slow-start kill, handoff of 2026-11-12)
         h6 = helper(6, clips[1])
         t6 = dial(socks[5])
         wait_for(lambda: t6.get("path"), 8)
@@ -3014,8 +3018,9 @@ def tilesock_part(rig, kb):
             os.kill(pid, signal.SIGTERM)
 
     # T-251: a helper SIGKILLed by its recorded pid as soon as it has forked the window it starts, before
-    # its tile opens (a media library organizer's kill of a helper slow to show its socket): that window had no tile and will
-    # get none, so it quits, within 1 s of the later of the helper's end and its own socket's start
+    # its tile opens (the controller's kill of a helper slow to show its socket): that window had no tile
+    # and will get none, so it quits, within 1 s of the later of the helper's end and its own socket's
+    # start
     win4 = folder / "w4.sock"
     own4 = folder / "k1.sock"
     k1 = Proc([str(BLIK), f"--tile-into={win4}", "--config", cfg, f"--input-ipc-server={own4}", str(clips[0])],
@@ -3365,9 +3370,10 @@ def viewtile_part(rig, kb, ptr):
         uncol = wait_for(lambda: not v1.get("blik-collage"), 3)
         check("w opens the collage in the focused view (its socket's blik-collage), w again closes it",
               col and uncol, v1.get("blik-collage"))
-        # T-254 (a media library organizer round 0353): a key bound on the focused view tile's socket runs its bind there, over
-        # [keys.tiles]: a media library organizer's Tab shows its info panel and the focus stays; ctrl+Tab still cycles
-        v1.cmd("keybind", "Tab", "script-message a media library organizer info")
+        # T-254 (the media library organizer's round 0353): a key bound on the focused view tile's socket
+        # runs its bind there, over [keys.tiles]: the controller's Tab shows its info panel and the focus
+        # stays; ctrl+Tab still cycles
+        v1.cmd("keybind", "Tab", "script-message ctl info")
         t0 = time.monotonic()
         tap("Tab")
         msg = v1.event_after(t0, "client-message", 3)
@@ -3377,8 +3383,8 @@ def viewtile_part(rig, kb, ptr):
         check("T-254: a Tab bound on the focused view tile's socket runs its bind (the message on that socket) "
               "and the focus stays; ctrl+Tab still cycles the tiles",
               msg is not None and not moved_off and cycled, (msg, moved_off, cycled))
-        # the overlay a media library organizer draws for that panel, over a view tile's socket, inside that tile only: tile 2's
-        # corner changes (its clip paused), tile 1's corner (the window's) does not
+        # the overlay the controller draws for that panel, over a view tile's socket, inside that tile
+        # only: tile 2's corner changes (its clip paused), tile 1's corner (the window's) does not
         v2.cmd("set_property", "pause", True)
         wait_for(lambda: v2.get("pause") is True, 2)
         wx, wy, _, _ = window_rect(drv, w.proc.pid)
@@ -3522,12 +3528,12 @@ def palette_part(rig, kb):
 
 
 def tilefs_part(rig, kb):
-    """T-341 (D-334), T-342 (D-335), a media library organizer round 0363: a tile is windowed for its progress lines and its
-    core. In a fullscreen tiles window a bare tile's core and a view tile's core read `fullscreen` false
-    (uosc's `progress=windowed` bar shows there), a picture view tile's slideshow line is drawn along its
-    cell's bottom edge with the focus outline on it, and that outline sits outside the cell (its bottom 2
-    rows hold no accent pixel, the row under it does); mpv's f on a bare tile and on a view tile's clip
-    toggles the tiles window and the core stays windowed."""
+    """T-341 (D-334), T-342 (D-335), the media library organizer's round 0363: a tile is windowed for its
+    progress lines and its core. In a fullscreen tiles window a bare tile's core and a view tile's core
+    read `fullscreen` false (uosc's `progress=windowed` bar shows there), a picture view tile's slideshow
+    line is drawn along its cell's bottom edge with the focus outline on it, and that outline sits
+    outside the cell (its bottom 2 rows hold no accent pixel, the row under it does); mpv's f on a bare
+    tile and on a view tile's clip toggles the tiles window and the core stays windowed."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilefs"
     shutil.rmtree(folder, ignore_errors=True)
@@ -3636,11 +3642,11 @@ def tilefs_part(rig, kb):
 
 
 def tileleave_part(rig, kb, ptr):
-    """T-343, T-344 (D-336), a media library organizer round 0363: the tile the pointer leaves hears that the mouse left (mpv's
-    MOUSE_LEAVE, so uosc and the OSC hide their bars there): with the pointer on tile 1 its core's
-    `mouse-pos` hovers, on tile 2 tile 1's does not and tile 2's does, out of the window (onto a neighbour
-    window) neither does. `[video] tile_outline_secs = 1`: the outline hides after 1 s of a still pointer
-    and comes back with the next move."""
+    """T-343, T-344 (D-336), the media library organizer's round 0363: the tile the pointer leaves hears
+    that the mouse left (mpv's MOUSE_LEAVE, so uosc and the OSC hide their bars there): with the pointer
+    on tile 1 its core's `mouse-pos` hovers, on tile 2 tile 1's does not and tile 2's does, out of the
+    window (onto a neighbour window) neither does. `[video] tile_outline_secs = 1`: the outline hides
+    after 1 s of a still pointer and comes back with the next move."""
     drv = rig.driver_env()
     folder = SCRATCH / "tileleave"
     shutil.rmtree(folder, ignore_errors=True)
@@ -3705,8 +3711,8 @@ def tileleave_part(rig, kb, ptr):
         shown = wait_for(lambda: len(w.lines("blik: tile outline shown")) > n_shown, 3)
         check("tile_outline_secs = 1: the outline hides after 1 s of a still pointer, the next move shows it "
               "(T-344)", hidden and shown, w.lines("blik: tile outline")[-3:])
-        # D-337: the tiles window runs `--keys=mpv` (a media library organizer's), so a right click on a tile is its core's pause,
-        # never mpv 0.42's context menu
+        # D-337: the tiles window runs `--keys=mpv` (the controller's), so a right click on a tile is its
+        # core's pause, never mpv 0.42's context menu
         if not has_focus(drv, w):
             raise RuntimeError("blik is not focused - right click not sent")
         ptr.click("right")
@@ -3738,8 +3744,8 @@ def viewtile_beside(rig, folder, env, cfg, pics, ptr):
     (its cell not yet known) and libmpv drew broken frames for good after: a few lit rectangles, the
     rest black. Four shots of the clip's cell 1 s apart, each at least 90 % lit (the CC0 AV1 aerial of
     the owner's test when present: night, so "lit" is any channel over 12). Then T-352 (D-337): a right
-    click on that view tile's video, `--keys=mpv` as a media library organizer starts it, pauses it and the next resumes it,
-    and mpv 0.42's context menu never opens."""
+    click on that view tile's video, `--keys=mpv` as the controller starts it, pauses it and the next
+    resumes it, and mpv 0.42's context menu never opens."""
     drv = rig.driver_env()
     av1 = bench_sets.SETS / "public-videos-1" / "vhd-leningradskaya-aerial-av1.mkv"
     if av1.exists():
@@ -4617,12 +4623,13 @@ def viewmem_part(rig):
 
 def tilehttp_part(rig, kb):
     """T-178, D-232: each tile its own header fields and duration. A local HTTP server answers a picture
-    only to a token it holds (a media library organizer's /blob/ URLs and its per-player credential, a media library organizer D-166) and logs the
-    token of each request. Two helpers on two tokens: each tile's requests carry only its own; after
-    helper 1 ends and its token is revoked, tile 2 loads a new URL on its own; a helper with no header
-    sends none (refused). Tile 1's `--image-display-duration=inf` holds picture 1 while tile 2's own 1 s
-    moves on, and a tile with none keeps mpv's default (5 s); `loop-file inf` set on a tile's socket keeps
-    a GIF on entry 1. T-252: the header set over a view tile's and a plain window's socket instead."""
+    only to a token it holds (the controller's /blob/ URLs and its per-player credential, the media
+    library organizer's D-166) and logs the token of each request. Two helpers on two tokens: each tile's
+    requests carry only its own; after helper 1 ends and its token is revoked, tile 2 loads a new URL on
+    its own; a helper with no header sends none (refused). Tile 1's `--image-display-duration=inf` holds
+    picture 1 while tile 2's own 1 s moves on, and a tile with none keeps mpv's default (5 s); `loop-file
+    inf` set on a tile's socket keeps a GIF on entry 1. T-252: the header set over a view tile's and a
+    plain window's socket instead."""
     import http.server
     import threading
 
@@ -4713,7 +4720,8 @@ def tilehttp_part(rig, kb):
               pos1 == 0 and moved2 and t1.get("playlist-count") == 2,
               (pos1, moved2, [(k, t1.get(k), t2.get(k)) for k in ("playlist-pos", "image-display-duration", "pause",
                                                                   "eof-reached", "time-pos", "duration")]))
-        # helper 1 ends (quit on its tile), its token revoked as a media library organizer does; tile 2 loads a new URL on its own
+        # helper 1 ends (quit on its tile), its token revoked as the controller does; tile 2 loads a new URL
+        # on its own
         t1.cmd("quit")
         code1 = exit_code(h1.proc, 5)
         with lock:
@@ -4751,9 +4759,10 @@ def tilehttp_part(rig, kb):
         check("set_property loop-file inf on a tile's socket keeps a 1 s GIF on entry 1 over 2.5 s; off, it moves on",
               r_loop.get("error") == "success" and started and pos_held == 0 and moved4,
               (r_loop, started, pos_held, t4.get("playlist-pos")))
-        # T-252 (a media library organizer T-753, the credential off argv): `set_property http-header-fields` before the first
-        # loadlist on a view tile's socket and a plain window's; the next http:// read carries it, and the
-        # value shows in no argv and no blik line (the detail prints statuses only)
+        # T-252 (the media library organizer's T-753, the credential off argv): `set_property
+        # http-header-fields` before the first loadlist on a view tile's socket and a plain window's; the
+        # next http:// read carries it, and the value shows in no argv and no blik line (the detail prints
+        # statuses only)
         sock_tok = f"Bearer tok-s{os.getpid()}"
         with lock:
             valid.add(sock_tok)
@@ -4796,7 +4805,7 @@ def tilehttp_part(rig, kb):
 
 
 # The owner's three clips of 2026-11-08 (portrait, vaapi nv12; the H-115 digest).
-ARUS_SIZES = ("1440x2160", "1176x1764", "1248x1664")
+CTL_SIZES = ("1440x2160", "1176x1764", "1248x1664")
 
 
 def cached_clip(path, argv):
@@ -4899,36 +4908,36 @@ def no_early_realloc_check(logs, what):
            "VO to the first size change, ms": [n_["gap"] for n_ in notes]})
 
 
-def arustiles_part(rig, kb):
-    """T-221: the owner's tiles from a media library organizer showed "Few lit rectangles, or only bottom 20px of video playing
-    or whole tile black" (2026-11-10), the look of H-112's view tile, on PLAIN tiles. a media library organizer's launch
-    (a media library organizer internal/mpv/mpv.go blikTileArgs, blikArgs, the open sequence): three helpers within 0.15 s with
-    no file, each `--tile-into=WIN --tile-sound=all --input-ipc-server=OWN --image-display-duration=inf
-    --keys=mpv`, then one `loadlist ... replace` on each tile's socket of a local `.pl` file holding the
-    clip's local path (a media library organizer's handoff of 2026-11-12: videos go as paths, pictures as http:// /blob/
-    URLs in view tiles, `arustiles_view`, whose server answers 0.3 s late with Range as Go's
-    ServeContent), then `blik-tiles-layout best`. a media library organizer kills a helper whose socket is not there in
-    5 s and retries into a new window: in the first combination the first helper, into a window of
-    its own, is SIGKILLed at its fork, and no window of its may stay beside the tiles (T-251). A
+def ctltiles_part(rig, kb):
+    """T-221: the owner's tiles from the controller showed "Few lit rectangles, or only bottom 20px of video
+    playing or whole tile black" (2026-11-10), the look of H-112's view tile, on PLAIN tiles. The
+    controller's launch (its internal/mpv/mpv.go blikTileArgs, blikArgs, the open sequence): three helpers
+    within 0.15 s with no file, each `--tile-into=WIN --tile-sound=all --input-ipc-server=OWN
+    --image-display-duration=inf --keys=mpv`, then one `loadlist ... replace` on each tile's socket of a
+    local `.pl` file holding the clip's local path (the media library organizer's handoff of 2026-11-12: videos go as paths, pictures
+    as http:// /blob/ URLs in view tiles, `ctltiles_view`, whose server answers 0.3 s late with Range as
+    Go's ServeContent), then `blik-tiles-layout best`. The controller kills a helper whose socket is not
+    there in 5 s and retries into a new window: in the first combination the first helper, into a window
+    of its own, is SIGKILLed at its fork, and no window of its may stay beside the tiles (T-251). A
     plain blik beside halves
-    the screen (the owner's browser), then closes (a media library organizer's retile). The window is started here with the
-    helpers' flags and --verbose, so its lines give the cells; a helper starts it the same way otherwise.
-    Portrait clips at the owner's three sizes, H.264 and HEVC, with and without an mpv profile. Each
-    tile's clip area, four shots 1 s apart with the neighbour and four after it closes, at least 90 % lit
-    (journal 0271's variants were landscape; H-112's broken cells read 0.03-0.05)."""
+    the screen (the owner's browser), then closes (the controller's retile). The window is started here
+    with the helpers' flags and --verbose, so its lines give the cells; a helper starts it the same way
+    otherwise. Portrait clips at the owner's three sizes, H.264 and HEVC, with and without an mpv
+    profile. Each tile's clip area, four shots 1 s apart with the neighbour and four after it closes, at
+    least 90 % lit (journal 0271's variants were landscape; H-112's broken cells read 0.03-0.05)."""
     import http.server
     import threading
 
     drv = rig.driver_env()
-    folder = SCRATCH / "arustiles"
+    folder = SCRATCH / "ctltiles"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     for codec in ("h264", "hevc"):
-        for k, size in enumerate(ARUS_SIZES, 1):
+        for k, size in enumerate(CTL_SIZES, 1):
             lit_clip(folder / f"{codec}-{k}.mkv", size, codec)
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
-    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    (mpvdir / "mpv.conf").write_text("[player]\nhwdec=vaapi\n")
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802 - the stdlib's name
@@ -4939,7 +4948,7 @@ def arustiles_part(rig, kb):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            hold(0.3, "measured: a media library organizer's blob answers a moment later than a local file (simulated)")
+            hold(0.3, "measured: the controller's blob answers a moment later than a local file (simulated)")
             data = path.read_bytes()
             rng = re.match(r"bytes=(\d+)-(\d*)$", self.headers.get("Range", ""))
             try:
@@ -4967,7 +4976,7 @@ def arustiles_part(rig, kb):
     base = f"http://127.0.0.1:{server.server_address[1]}/"
     pic = folder / "beside.jpg"
     os.link(PICS / "cc0-camera-01.jpg", pic)
-    cfg = str(config("arustiles"))
+    cfg = str(config("ctltiles"))
 
     def lit_row(w, cells):
         x, y, _, _ = window_rect(drv, w.proc.pid)
@@ -4989,15 +4998,15 @@ def arustiles_part(rig, kb):
         return out
 
     # two of the four by default (D-231's 5 minutes; all four read the same on 0.6.77 and 0.6.78):
-    # H.264 without a profile and HEVC with vaapi; ARUS_ALL=1 runs all four
+    # H.264 without a profile and HEVC with vaapi; CTL_ALL=1 runs all four
     combos = ([(c, p) for c in ("h264", "hevc") for p in (False, True)]
-              if os.environ.get("ARUS_ALL") == "1" else [("h264", False), ("hevc", True)])
+              if os.environ.get("CTL_ALL") == "1" else [("h264", False), ("hevc", True)])
     try:
         for codec, profile in combos:
-            env = rig.env_for(f"blik-video-arustiles-{codec}-{int(profile)}", fresh=True)
+            env = rig.env_for(f"blik-video-ctltiles-{codec}-{int(profile)}", fresh=True)
             flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
             if profile:
-                flags += [f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+                flags += [f"--mpv-config={mpvdir}", "--mpv-profile=player"]
             win = folder / f"w-{codec}-{int(profile)}.sock"
             socks = [folder / f"t{k}-{codec}-{int(profile)}.sock" for k in (1, 2, 3)]
             procs, ipcs = [], []
@@ -5007,8 +5016,8 @@ def arustiles_part(rig, kb):
                 wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
                 win0 = folder / f"w0-{codec}-{int(profile)}.sock"
                 if (codec, profile) == combos[0]:
-                    # a media library organizer's slow-start kill: the play's first helper starts its window, dies before its
-                    # tile opens, and the retry goes into a new window (`win`, below)
+                    # The controller's slow-start kill: the play's first helper starts its window, dies
+                    # before its tile opens, and the retry goes into a new window (`win`, below)
                     k0 = Proc([str(BLIK), f"--tile-into={win0}", f"--input-ipc-server={folder / 'k0.sock'}",
                                *flags], env)
                     procs.append(k0)
@@ -5022,7 +5031,7 @@ def arustiles_part(rig, kb):
                 for k in (1, 2, 3):
                     procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}",
                                        f"--log-file={logs[k - 1]}", *flags], env))
-                    hold(0.05, "measured: a media library organizer's launch, its tiles started 50 ms apart")
+                    hold(0.05, "measured: the controller's launch, its tiles started 50 ms apart")
                 for k in (1, 2, 3):
                     wait_for(lambda: socks[k - 1].exists(), 10)
                     ip = Ipc(socks[k - 1], timeout=10)
@@ -5036,16 +5045,16 @@ def arustiles_part(rig, kb):
                 up = wait_for(lambda: len(tile_rects(w)[2]) == 3 and tile_layout(w) == "best"
                               and all((ip.get("time-pos") or 0) > 0.5 for ip in ipcs), 20)
                 sizes = [ipcs[k].get("width") for k in range(3)]
-                cells = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                cells = list(zip(tile_rects(w)[2], CTL_SIZES))
                 beside = shots(w, cells) if up else []
                 laid = tile_rects(w)[2]
                 n.stop()
                 wait_for(lambda: tile_rects(w)[2] != laid, 6)  # the retile once the window beside is gone
-                cells2 = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                cells2 = list(zip(tile_rects(w)[2], CTL_SIZES))
                 alone = shots(w, cells2) if up else []
                 _, _, ww, wh = window_rect(drv, w.proc.pid)
-                name = f"{codec}, {'the a media library organizer profile (hwdec=vaapi)' if profile else 'no profile'}"
-                check(f"a media library organizer's launch, portrait {codec} clips as local paths, a window beside: every tile's "
+                name = f"{codec}, {'the controller profile (hwdec=vaapi)' if profile else 'no profile'}"
+                check(f"the controller's launch, portrait {codec} clips as local paths, a window beside: every tile's "
                       f"clip area at least 90 % lit on four shots ({name})",
                       up and len(beside) == 4 and min(min(r) for r in beside) >= 0.9,
                       (up, sizes, [tuple(int(v) for v in c) for c, _ in cells], beside))
@@ -5054,7 +5063,7 @@ def arustiles_part(rig, kb):
                       (f"{ww}x{wh}", [tuple(int(v) for v in c) for c, _ in cells2], alone))
                 if (codec, profile) == combos[0]:
                     left = own_window_pids(win0)
-                    check("T-221, T-251: the helper a media library organizer killed before its tile opened left no tiles window "
+                    check("T-221, T-251: the helper the controller killed before its tile opened left no tiles window "
                           "beside the play (an empty one reads as a black tile)", not left, left)
                 hw = [ip.get("hwdec-current") for ip in ipcs]
                 print(f"      hwdec-current per tile: {hw}", flush=True)
@@ -5079,21 +5088,21 @@ def arustiles_part(rig, kb):
                 # a window 0.6.88 left: its pid, proven this run's own by its scratch socket path
                 for pid in own_window_pids(win0):
                     os.kill(pid, signal.SIGTERM)
-        arustiles_view(rig, folder, base, cfg, pic)
+        ctltiles_view(rig, folder, base, cfg, pic)
     finally:
         server.shutdown()
 
 
 def onetile_part(rig, kb):
-    """T-221 (h132): the owner's broken video from a media library organizer, one portrait HEVC clip (720x1280, vaapi nv12) in
-    a tiles window its helper starts, a media library organizer's way: `--tile-into` with a media library organizer's flags and `--log-file`, one
-    `loadlist ... replace` of a local `.pl`, the a media library organizer profile with hwdec=vaapi. The owner saw "only few
-    bottom lines of video show ... the rest to top is black" in 3 plays of 4, fine in blik alone; the
-    tile logs put it on the reshape from the 16:9 guess to the clip's cell: 1-3 ms after mpv's VO line
-    lit, 12-24 ms black for good; T-256 put it on a texture reallocated before VO (journal 0316).
-    ONETILE_RUNS fresh windows (default 20): the clip area at least 90 % lit on four shots and in blik's
-    own lit samples, no texture reallocated before VO, the first frame on the screen within 50 ms of
-    D-304's view tiles (median). Then ONETILE_RUNS
+    """T-221 (h132): the owner's broken video from the controller, one portrait HEVC clip (720x1280,
+    vaapi nv12) in a tiles window its helper starts, the controller's way: `--tile-into` with the
+    controller's flags and `--log-file`, one `loadlist ... replace` of a local `.pl`, the controller's
+    profile with hwdec=vaapi. The owner saw "only few bottom lines of video show ... the rest to top is
+    black" in 3 plays of 4, fine in blik alone; the tile logs put it on the reshape from the 16:9 guess
+    to the clip's cell: 1-3 ms after mpv's VO line lit, 12-24 ms black for good; T-256 put it on a
+    texture reallocated before VO (journal 0316). ONETILE_RUNS fresh windows (default 20): the clip area
+    at least 90 % lit on four shots and in blik's own lit samples, no texture reallocated before VO, the
+    first frame on the screen within 50 ms of D-304's view tiles (median). Then ONETILE_RUNS
     // 2 runs of a two-file list, 1280x720 then 720x1280 (the held 16:9 shape, then the portrait's):
     the second clip's area after its reshape. By name only (PARTS=onetile), about 4 s a run."""
     drv = rig.driver_env()
@@ -5106,11 +5115,11 @@ def onetile_part(rig, kb):
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
     # ONETILE_HWDEC=no takes libmpv's vaapi interop out of the trigger (T-258), as CHURN_HWDEC does for
-    # tilechurn; a media library organizer's profile is vaapi, and a profile's hwdec wins over blik's own option
-    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={os.environ.get('ONETILE_HWDEC', 'vaapi')}\n")
+    # tilechurn; the controller's profile is vaapi, and a profile's hwdec wins over blik's own option
+    (mpvdir / "mpv.conf").write_text(f"[player]\nhwdec={os.environ.get('ONETILE_HWDEC', 'vaapi')}\n")
     cfg = str(config("onetile"))
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
-             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+             f"--mpv-config={mpvdir}", "--mpv-profile=player"]
     n = int(os.environ.get("ONETILE_RUNS", "20"))
 
     def run(k, files):
@@ -5182,7 +5191,7 @@ def onetile_part(rig, kb):
           f"{firsts[len(firsts) // 2] if firsts else None} s, {firsts[:1] + firsts[-1:]} s (D-304's view tiles: "
           f"0.032 s)", flush=True)
     bad = [k for k, r in enumerate(one, 1) if dark(r)]
-    check(f"T-221: a media library organizer's launch, one portrait HEVC 720x1280 clip on vaapi, {n} fresh windows: the clip area "
+    check(f"T-221: the controller's launch, one portrait HEVC 720x1280 clip on vaapi, {n} fresh windows: the clip area "
           f"at least 90 % lit on four shots and in blik's lit samples, in every run",
           not bad, {"dark runs": bad, "gap ms, dark": [one[k - 1][1]["gap"] for k in bad],
                     "gap ms, lit": [r[1]["gap"] for k, r in enumerate(one, 1) if k not in bad]})
@@ -5218,22 +5227,23 @@ THUMBFAST = Path(os.environ.get("BLIK_THUMBFAST", Path.home() / ".local" / "shar
 
 
 def codecswitch_part(rig, kb, ptr):
-    """T-269: a media library organizer's plain tile showed "Rectangles on black" after next / previous on 0.6.94, in some plays,
-    a different video each time. One play's log: a `playlist_prev` onto an H.264 1920x1080 file after an AV1
-    one at the same size, then 14 `not being called or stuck` lines, an A/V desync and a 0.00 / 0.06 / 0.77
-    lit sample. a media library organizer's launch as `arustiles` (the window started with the helpers' flags and --verbose, one
-    `--tile-into` helper with `--log-file`, the a media library organizer profile with hwdec=vaapi, one `loadlist ... replace`),
-    a list of CODECSWITCH_LIST lines (default 50000, a media library organizer's size; the three clips of CODECSWITCH_CLIPS, with
-    sound, over and over), then CODECSWITCH_SWITCHES switches (default 30) by mpv's `>` / `<` keys (the
-    owner's next / previous reach mpv as `keypress`) at 0.4-1.5 s, in CODECSWITCH_RUNS fresh windows
-    (default 3). After each switch the new clip's area at least 90 % lit on the screen within 1.5 s; every
-    5th switch three more shots 1 s apart. CODECSWITCH_HWDEC=no takes the vaapi interop out. The owner's
-    plays load uosc and thumbfast (their logs: `load_script`, `overlay_add`, `subprocess`) and move the
-    pointer (1084 `mouse` lines in one play): the profile loads both from mpvtender's plugin folder and
-    the pointer sweeps the timeline between switches; CODECSWITCH_OSC=0 leaves both out. T-270: each play
-    times its `loadlist` to the first file's picture lit on the screen, as do three more plays of a 3-line
-    list, and its tile log holds no render gap before the jump (the list's files go to the core off the
-    window thread). By name only (PARTS=codecswitch), about 1 min a run."""
+    """T-269: the controller's plain tile showed "Rectangles on black" after next / previous on 0.6.94, in
+    some plays, a different video each time. One play's log: a `playlist_prev` onto an H.264 1920x1080 file
+    after an AV1 one at the same size, then 14 `not being called or stuck` lines, an A/V desync and a 0.00 /
+    0.06 / 0.77 lit sample. The controller's launch as `ctltiles` (the window started with the helpers'
+    flags and --verbose, one `--tile-into` helper with `--log-file`, the controller's profile with
+    hwdec=vaapi, one `loadlist ... replace`), a list of CODECSWITCH_LIST lines (default 50000, the
+    controller's size; the three clips of CODECSWITCH_CLIPS, with sound, over and over), then
+    CODECSWITCH_SWITCHES switches (default 30) by mpv's `>` / `<` keys (the owner's next / previous reach
+    mpv as `keypress`) at 0.4-1.5 s, in CODECSWITCH_RUNS fresh windows (default 3). After each switch the
+    new clip's area at least 90 % lit on the screen within 1.5 s; every 5th switch three more shots 1 s
+    apart. CODECSWITCH_HWDEC=no takes the vaapi interop out. The owner's plays load uosc and thumbfast
+    (their logs: `load_script`, `overlay_add`, `subprocess`) and move the pointer (1084 `mouse` lines in one
+    play): the profile loads both from mpvtender's plugin folder and the pointer sweeps the timeline between
+    switches; CODECSWITCH_OSC=0 leaves both out. T-270: each play times its `loadlist` to the first file's
+    picture lit on the screen, as do three more plays of a 3-line list, and its tile log holds no render gap
+    before the jump (the list's files go to the core off the window thread). By name only
+    (PARTS=codecswitch), about 1 min a run."""
     import random
 
     drv = rig.driver_env()
@@ -5249,11 +5259,11 @@ def codecswitch_part(rig, kb, ptr):
     if osc and not (UOSC.is_dir() and THUMBFAST.is_file()):
         print(f"NOTE  codecswitch runs without uosc and thumbfast: no {UOSC} or {THUMBFAST} (T-244)", flush=True)
         osc = False
-    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={hwdec}\n"
+    (mpvdir / "mpv.conf").write_text(f"[player]\nhwdec={hwdec}\n"
                                      + (f"osc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n" if osc else ""))
     cfg = str(config("codecswitch", UOSC_UI))
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
-             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+             f"--mpv-config={mpvdir}", "--mpv-profile=player"]
     lines = int(os.environ.get("CODECSWITCH_LIST", "50000"))
     switches = int(os.environ.get("CODECSWITCH_SWITCHES", "30"))
     runs = int(os.environ.get("CODECSWITCH_RUNS", "3"))
@@ -5313,8 +5323,8 @@ def codecswitch_part(rig, kb, ptr):
                 return rows, None, hw, True, 0, [], None, first
             if not wait_for(lambda: ip.get("playlist-count") == lines, 30):
                 return rows, None, hw, False, 0, [], None, first
-            # a media library organizer's jump to the clicked item (`set_property playlist-pos`): an H.264 one mid-list, so each `<`
-            # and `>` has an item (mpv's `playlist-prev` is weak: none before the list's start)
+            # The controller's jump to the clicked item (`set_property playlist-pos`): an H.264 one mid-list,
+            # so each `<` and `>` has an item (mpv's `playlist-prev` is weak: none before the list's start)
             start = lines // 2 // len(names) * len(names)
             ip.cmd("set_property", "playlist-pos", start)
             if not wait_for(lambda: ip.get("playlist-pos") == start and (ip.get("time-pos") or 0) > 0.3, 15):
@@ -5409,7 +5419,7 @@ def codecswitch_part(rig, kb, ptr):
     every = [r for rows, *_ in plays for r in rows]
     bad = [(k, i, a, b, lit, shots) for k, (rows, *_) in enumerate(plays, 1)
            for i, (a, b, lit, shots) in enumerate(rows, 1) if lit is None or (shots and min(shots) < 0.9)]
-    check(f"T-269: a media library organizer's launch, a {lines}-line list of H.264 / AV1 / portrait AV1 clips with sound "
+    check(f"T-269: the controller's launch, a {lines}-line list of H.264 / AV1 / portrait AV1 clips with sound "
           f"(hwdec={hwdec}{', uosc + thumbfast, the pointer on the timeline' if osc else ''}), {runs} plays of {switches} switches by > / <: each new clip's area at least 90 % lit "
           f"within 1.5 s, and on three shots every 5th switch",
           len(every) == runs * switches and not bad,
@@ -5451,9 +5461,9 @@ VIEWVIDEO_CLIPS = (("p1.mkv", "720x1280", "hevc", 30), ("w2.mkv", "1920x1080", "
 
 
 def viewvideo_part(rig, kb):
-    """T-255 (D-304): a media library organizer starts a video-only list as view tiles (`--tile-view`), whose blik view opens its
+    """T-255 (D-304): the controller starts a video-only list as view tiles (`--tile-view`), whose blik view opens its
     grid on a video, in place of plain tiles. Measured first, against plain tiles of the same lists in the
-    same setup: a tiles window with a media library organizer's profile (hwdec=vaapi) and keys, three helpers each sent one
+    same setup: a tiles window with the controller's profile (hwdec=vaapi) and keys, three helpers each sent one
     `loadlist ... replace` (a portrait HEVC 720x1280, a 1920x1080 60 fps H.264, a portrait HEVC), fresh
     windows, VIEWVIDEO_RUNS of each kind (default 10), alternating. Per tile: the seconds from its loadlist
     to its clip area 90 % lit on the screen, four shots of the three tiles, the drops over 10 s on its socket;
@@ -5469,7 +5479,7 @@ def viewvideo_part(rig, kb):
         lit_clip(folder / name, size, codec, secs=20, rate=rate)
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
-    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    (mpvdir / "mpv.conf").write_text("[player]\nhwdec=vaapi\n")
     cfg = str(config("viewvideo"))
     n = int(os.environ.get("VIEWVIDEO_RUNS", "10"))
 
@@ -5483,7 +5493,7 @@ def viewvideo_part(rig, kb):
         env = rig.env_for(f"blik-video-viewvideo-{k}-{'view' if view else 'plain'}", fresh=True)
         win = folder / f"w{k}{'v' if view else 'p'}.sock"
         w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--tile-sound=all", "--config", cfg,
-                  f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer", f"--input-ipc-server={win}"], env)
+                  f"--mpv-config={mpvdir}", "--mpv-profile=player", f"--input-ipc-server={win}"], env)
         procs, ipcs = [w], []
         out = {"first": [], "shots": [], "drops": [], "cpu": None, "notes": [], "grid": None}
         try:
@@ -5650,8 +5660,8 @@ def sound_clip(path, size, secs=40, rate=30, picture="testsrc2"):
 
 def mute_part(rig, kb, ptr):
     """T-223 (D-269): a mute set with m holds. One video: m, then a click on the seekbar (mpv's OSC, or uosc
-    with thumbfast as a media library organizer's profile adds them, from mpvtender's folder) seeks and leaves it muted. Two tiles
-    (`tile_sound = "focused"`): the muted tile stays muted through a seekbar click, the other tile gets the
+    with thumbfast as the controller's profile adds them, from mpvtender's folder) seeks and leaves it muted. Two
+    tiles (`tile_sound = "focused"`): the muted tile stays muted through a seekbar click, the other tile gets the
     sound when a click focuses it, and the muted tile is still muted when the focus comes back (0.6.79 gave
     it the sound); m again there gives it back, and it keeps the sound through the next focus move. T-488: the
     tile's sound button (the strip's, or the row's under uosc's mode) mutes the tile you hear, and unmutes tile 1
@@ -5667,7 +5677,7 @@ def mute_part(rig, kb, ptr):
     if UOSC.is_dir() and THUMBFAST.is_file():
         mpv = folder / "mpv"
         mpv.mkdir()
-        (mpv / "mpv.conf").write_text(f"[a media library organizer]\nosc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n")
+        (mpv / "mpv.conf").write_text(f"[player]\nosc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n")
         profiles.append("uosc")
     else:
         print(f"NOTE  mute with uosc + thumbfast skipped, its checks not run: no {UOSC} or {THUMBFAST} (T-244)",
@@ -5678,7 +5688,7 @@ def mute_part(rig, kb, ptr):
             sock = folder / f"{shape}-{prof}.sock"
             argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}"]
             if prof == "uosc":
-                argv += [f"--mpv-config={folder / 'mpv'}", "--mpv-profile=a media library organizer"]
+                argv += [f"--mpv-config={folder / 'mpv'}", "--mpv-profile=player"]
             argv += ["--tiles", str(a), str(b)] if shape == "tiles" else [str(a)]
             b_ = Proc(argv, rig.env_for(f"blik-video-mute-{shape}-{prof}", fresh=True))
             ipc = None
@@ -5824,12 +5834,12 @@ def tilechurn_part(rig, kb):
     """T-222: H-116's tile logs showed four tiles swinging in step between two sizes, dozens of times,
     and the tile swinging between 4:3 and 16:9 drew dark (lit 0.02 for over 5 s, 0.33 / 0.64 / 0.69).
     `video-params/aspect` is unavailable between files and while a video starts again; the layout then
-    gives that tile 16:9 and reshapes every tile, and again at the real shape. a media library organizer's lists hold several
-    files, journal 0273's one long clip each. Here four helpers as a media library organizer starts them (vaapi profile, a
-    window beside, `best`), each with a local `.pl` list of short lit clips (CHURN_TILES): only tile
-    4's shape changes, so each tile may reshape once per tile 4 file change and no more; every lit
-    sample of each tile's log at least 0.9; three of four grim shots of tiles 1-3 at least 0.9 lit;
-    no render size beyond the window."""
+    gives that tile 16:9 and reshapes every tile, and again at the real shape. The controller's lists
+    hold several files, journal 0273's one long clip each. Here four helpers as the controller starts
+    them (vaapi profile, a window beside, `best`), each with a local `.pl` list of short lit clips
+    (CHURN_TILES): only tile 4's shape changes, so each tile may reshape once per tile 4 file change and
+    no more; every lit sample of each tile's log at least 0.9; three of four grim shots of tiles 1-3 at
+    least 0.9 lit; no render size beyond the window."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilechurn"
     shutil.rmtree(folder, ignore_errors=True)
@@ -5845,14 +5855,15 @@ def tilechurn_part(rig, kb):
         lists.append([str(clips[i % len(clips)]) for i in range(files)])
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
-    # CHURN_HWDEC=no tells libmpv's vaapi path from its software one (T-253); a media library organizer's profile is vaapi
-    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={os.environ.get('CHURN_HWDEC', 'vaapi')}\n")
+    # CHURN_HWDEC=no tells libmpv's vaapi path from its software one (T-253); the controller's
+    # profile is vaapi
+    (mpvdir / "mpv.conf").write_text(f"[player]\nhwdec={os.environ.get('CHURN_HWDEC', 'vaapi')}\n")
     pic = folder / "beside.jpg"
     os.link(PICS / "cc0-camera-01.jpg", pic)
     cfg = str(config("tilechurn"))
     env = rig.env_for("blik-video-tilechurn", fresh=True)
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
-             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+             f"--mpv-config={mpvdir}", "--mpv-profile=player"]
     win = folder / "w.sock"
     socks = [folder / f"t{k}.sock" for k in range(1, 5)]
     logs = [folder / f"t{k}.mpv.log" for k in range(1, 5)]
@@ -5868,7 +5879,7 @@ def tilechurn_part(rig, kb):
             starts.append(time.monotonic())
             procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k]}",
                                f"--log-file={logs[k]}", *flags], env))
-            hold(0.05, "measured: a media library organizer's launch, its tiles started 50 ms apart")
+            hold(0.05, "measured: the controller's launch, its tiles started 50 ms apart")
         for k in range(4):
             wait_for(lambda: socks[k].exists(), 10)
             ip = Ipc(socks[k], timeout=10)
@@ -5934,14 +5945,15 @@ def tilechurn_part(rig, kb):
             pr.stop()
 
 
-def arustiles_view(rig, folder, base, cfg, pic):
-    """T-221, the view tile: a media library organizer sends a list holding a picture as a `--tile-view` helper (a media library organizer D-338,
-    D-339), a whole blik view with its own core. H-112's fix (fdc6741) keeps that core from rendering
-    until its cell is known, but a later reshape is a size change too: here the view tile joins first
-    with its portrait clip (then a picture), the two plain tiles join after it, and the window beside
-    closes. Its clip's area, four shots after each reshape, at least 90 % lit."""
+def ctltiles_view(rig, folder, base, cfg, pic):
+    """T-221, the view tile: the controller sends a list holding a picture as a `--tile-view` helper
+    (the media library organizer's D-338, D-339), a whole blik view with its own core. H-112's fix
+    (fdc6741) keeps that core from rendering until its cell is known, but a later reshape is a size
+    change too: here the view tile joins first with its portrait clip (then a picture), the two plain
+    tiles join after it, and the window beside closes. Its clip's area, four shots after each reshape,
+    at least 90 % lit."""
     drv = rig.driver_env()
-    env = rig.env_for("blik-video-arustiles-view", fresh=True)
+    env = rig.env_for("blik-video-ctltiles-view", fresh=True)
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
     win = folder / "wv.sock"
     socks = [folder / f"tv{k}.sock" for k in (1, 2, 3)]
@@ -5950,7 +5962,7 @@ def arustiles_view(rig, folder, base, cfg, pic):
     def view_cell(w):
         """The view tile's clip area: its cell (tile 1) fitted to the clip."""
         rects = tile_rects(w)[2]
-        return (rects[0], ARUS_SIZES[0]) if rects else None
+        return (rects[0], CTL_SIZES[0]) if rects else None
 
     def lit_now(w):
         c = view_cell(w)
@@ -5981,7 +5993,8 @@ def arustiles_view(rig, folder, base, cfg, pic):
         w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
         procs.append(w)
         wait_for(lambda: win.exists(), 5)
-        # the view tile first: its list a portrait clip, then a picture (a media library organizer's `.pl` of http URLs)
+        # the view tile first: its list a portrait clip, then a picture (the controller's `.pl` of
+        # http URLs)
         procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", f"--input-ipc-server={socks[0]}",
                            *flags], env))
         wait_for(lambda: socks[0].exists(), 10)
@@ -6013,7 +6026,7 @@ def arustiles_view(rig, folder, base, cfg, pic):
         wait_for(lambda: tile_rects(w)[2] != laid, 6)  # the retile once the window beside is gone
         retiled = lit4(w)
         rects = [tuple(int(c) for c in r) for r in tile_rects(w)[2]]
-        check("a media library organizer's view tile (a portrait clip, then a picture): its clip at least 90 % lit alone, after two "
+        check("the controller's view tile (a portrait clip, then a picture): its clip at least 90 % lit alone, after two "
               "plain tiles join, and after the window beside closes (H-112's look after a later reshape)",
               up1 and up3 and len(alone) == len(three) == len(retiled) == 4
               and min(alone + three + retiled) >= 0.9, (up1, up3, rects, alone, three, retiled))
@@ -6065,10 +6078,11 @@ def halves_shown(drv, rect, left, right):
 
 def redraw_part(rig, kb, ptr):
     """T-179: a tile or the viewer's video area whose size changes is drawn again at once, never left
-    with the GPU's leftovers until mpv's next frame (a media library organizer's picture tiles held garbage for their 5 s,
-    2026-11-06). Two two-tone pictures as helpers' tiles with `--image-display-duration=inf` (they never
-    get a new frame), reshaped by a clip a helper adds, alt+l twice and that clip's tile quitting; a paused
-    clip in the viewer, its window resized twice. Each state: >= 95 % of each half its own colour."""
+    with the GPU's leftovers until mpv's next frame (the controller's picture tiles held garbage for their
+    5 s, 2026-11-06). Two two-tone pictures as helpers' tiles with `--image-display-duration=inf` (they
+    never get a new frame), reshaped by a clip a helper adds, alt+l twice and that clip's tile quitting; a
+    paused clip in the viewer, its window resized twice. Each state: >= 95 % of each half its own
+    colour."""
     folder = SCRATCH / "redraw"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -6084,7 +6098,8 @@ def redraw_part(rig, kb, ptr):
     procs = []
 
     def helper(k, *args):
-        """A tile through the helper, as a media library organizer adds its pictures (`--tiles` itself takes videos only)."""
+        """A tile through the helper, as the controller adds its pictures (`--tiles` itself takes videos
+        only)."""
         procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
                            f"--input-ipc-server={socks[k - 1]}", *args], env))
 
@@ -7024,9 +7039,9 @@ def tilesize_part(rig, kb):
     alt+enter again gives each its own pause and mute back (a tile the user paused stays paused, one the user muted
     stays muted); alt+] makes the focused tile the big one beside a column of the rest and steps its share 50 ..
     80 % (no further), alt+[ steps back to the layout, alt+l from a share returns to the layout it left;
-    `["blik", "tile_grow"]` on a tile's own socket makes that tile the big one. Tile 3 is a view tile, as a media library organizer
-    starts every list since its 6371e6cd (`--tile-view`): the fill holds its video too (T-363; 0.6.122's hold
-    skipped view tiles, so it played on behind the fill)."""
+    `["blik", "tile_grow"]` on a tile's own socket makes that tile the big one. Tile 3 is a view tile, as the
+    controller starts every list since its 6371e6cd (`--tile-view`): the fill holds its video too (T-363; 0.6.122's
+    hold skipped view tiles, so it played on behind the fill)."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilesize"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7235,38 +7250,38 @@ def tilectl_part(rig, kb, ptr):
         wait_for(lambda: (own[0].get("time-pos") or -1) > 0.5, 20)
         wait_for(lambda: has_focus(drv, w), 10)
         # the bar's button, its click on the window's socket only
-        added = err(wipc, "blik", "button_add", "b1", "bar", "U+E2F6", "Bar one", "a media library organizer bar-one")
+        added = err(wipc, "blik", "button_add", "b1", "bar", "U+E2F6", "Bar one", "ctl bar-one")
         shown = wait_for(lambda: "ctl:b1" in bar(), 3)
         wx, wy, _, _ = window_rect(drv, w.proc.pid)
         clicked = False
         if shown:
             bx, by, bw, bh = bar()["ctl:b1"]
             click_at(wx + bx + bw // 2, wy + by + bh // 2)
-            clicked = wait_for(lambda: ["a media library organizer", "bar-one"] in messages(wipc), 2)
+            clicked = wait_for(lambda: ["ctl", "bar-one"] in messages(wipc), 2)
         far = shown and bar()["ctl:b1"][0] > max(v[0] for k, v in bar().items() if not k.startswith("ctl:"))
         check("tilectl: a bar button from the window's socket shows at the bar's far end, its click a client-message "
               "on the window's socket only", added == "success" and shown and far and clicked
               and not messages(own[0]) and not messages(own[1]),
               (added, bar().get("ctl:b1"), messages(wipc), messages(own[0]), messages(own[1])))
         # a tile's own button, its click on that tile's socket only
-        added = err(own[0], "blik", "button_add", "t1", "tile", "U+E3D4", "Tile one", "a media library organizer tile-one")
+        added = err(own[0], "blik", "button_add", "t1", "tile", "U+E3D4", "Tile one", "ctl tile-one")
         ok = added == "success" and press_row("ctl:t1", 0)
         first = row() is not None and list(row()[1])[0] == "ctl:t1"
-        got = wait_for(lambda: ["a media library organizer", "tile-one"] in messages(own[0]), 2)
+        got = wait_for(lambda: ["ctl", "tile-one"] in messages(own[0]), 2)
         check("tilectl: a tile button from a tile's socket shows first in its row, its click a client-message on that "
-              "tile's socket only", ok and first and got and messages(wipc) == [["a media library organizer", "bar-one"]]
+              "tile's socket only", ok and first and got and messages(wipc) == [["ctl", "bar-one"]]
               and not messages(own[1]), (added, row(), messages(wipc), messages(own[0]), messages(own[1])))
         # the window's tile button: every tile with a socket, the view tile's click on its own socket
-        added = err(wipc, "blik", "button_add", "all", "tile", "U+E3D0", "Every tile", "a media library organizer every")
+        added = err(wipc, "blik", "button_add", "all", "tile", "U+E3D0", "Every tile", "ctl every")
         ok = added == "success" and press_row("ctl:all", 1)
-        got = wait_for(lambda: ["a media library organizer", "every"] in messages(own[1]), 2)
-        on_plain = press_row("ctl:all", 0) and wait_for(lambda: ["a media library organizer", "every"] in messages(own[0]), 2)
+        got = wait_for(lambda: ["ctl", "every"] in messages(own[1]), 2)
+        on_plain = press_row("ctl:all", 0) and wait_for(lambda: ["ctl", "every"] in messages(own[0]), 2)
         check("tilectl: a tile button from the window's socket shows in every tile, its click on the view tile a "
               "client-message on the view tile's socket", ok and got and on_plain
-              and ["a media library organizer", "every"] not in messages(wipc), (added, messages(own[0]), messages(own[1])))
+              and ["ctl", "every"] not in messages(wipc), (added, messages(own[0]), messages(own[1])))
         # D-373: a tile-video button in the video tile's row only, a tile-picture one in the picture tile's only
-        kinds = (err(wipc, "blik", "button_add", "tv", "tile-video", "U+E316", "Marker (c)", "a media library organizer marker"),
-                 err(wipc, "blik", "button_add", "tp", "tile-picture", "U+E46A", "Rate (1)", "a media library organizer rate"))
+        kinds = (err(wipc, "blik", "button_add", "tv", "tile-video", "U+E316", "Marker (c)", "ctl marker"),
+                 err(wipc, "blik", "button_add", "tp", "tile-picture", "U+E46A", "Rate (1)", "ctl rate"))
 
         def row_on(k, plain):
             """Tile k's row names once shown: the plain video tile's holds its own ctl:t1, the view tile's not."""
@@ -7300,7 +7315,7 @@ def tilectl_part(rig, kb, ptr):
               state == "success" and pressed and greyed and silent and other_lit,
               (state, pressed, greyed, len(messages(own[0])) - before, w.lines("blik: tile ")[-3:]))
         state_on = err(own[0], "blik", "button_state", "t1", "on")
-        lit = press_row("ctl:t1", 0) and wait_for(lambda: messages(own[0]).count(["a media library organizer", "tile-one"]) >= 2, 2)
+        lit = press_row("ctl:t1", 0) and wait_for(lambda: messages(own[0]).count(["ctl", "tile-one"]) >= 2, 2)
         unknown = err(own[0], "blik", "button_state", "nobody", "off")
         window_sock = err(wipc, "blik", "button_state", "all", "off")
         view_outer = err(own[1], "blik", "button_state", "all", "off")
@@ -7316,11 +7331,11 @@ def tilectl_part(rig, kb, ptr):
         # about 0.8 s after the first), a click meanwhile sends
         # nothing, the wait ends in "no answer", a late answer replaces it; an instant one's answer, `fail`
         n0 = len(w.out)
-        added = err(own[0], "blik", "button_add", "s1", "tile", "U+E3D4", "Slow one", "a media library organizer slow-one", "slow=2")
-        before = messages(own[0]).count(["a media library organizer", "slow-one"])
+        added = err(own[0], "blik", "button_add", "s1", "tile", "U+E3D4", "Slow one", "ctl slow-one", "slow=2")
+        before = messages(own[0]).count(["ctl", "slow-one"])
         rang = press_row("ctl:s1", 0) and wait_for(
             lambda: any(re.match(r"blik: tile \d+ ring s1 start$", x) for x in w.out[n0:]), 2)
-        sent_one = wait_for(lambda: messages(own[0]).count(["a media library organizer", "slow-one"]) == before + 1, 2)
+        sent_one = wait_for(lambda: messages(own[0]).count(["ctl", "slow-one"]) == before + 1, 2)
         again = press_row("ctl:s1", 0) and wait_for(
             lambda: any(re.match(r"blik: tile \d+ ring s1 still waits$", x) for x in w.out[n0:]), 2)
         timed_out = wait_for(lambda: any(re.match(r"blik: tile \d+ ring s1 timeout$", x) for x in w.out[n0:]), 3)
@@ -7331,7 +7346,7 @@ def tilectl_part(rig, kb, ptr):
         check("tilectl: a slow button rings, a click meanwhile sends nothing, its wait ends in \"no answer\" and a late "
               "button_done replaces it (T-481)", added == "success" and rang and sent_one and again and timed_out
               and no_answer and late == "success" and late_plate
-              and messages(own[0]).count(["a media library organizer", "slow-one"]) == before + 1,
+              and messages(own[0]).count(["ctl", "slow-one"]) == before + 1,
               (added, rang, sent_one, again, timed_out, no_answer, late, [x for x in w.out[n0:] if " s1" in x][-6:]))
         n0 = len(w.out)
         rang = press_row("ctl:s1", 0) and wait_for(
@@ -7379,8 +7394,8 @@ def tilectl_part(rig, kb, ptr):
             "done for no button": err(own[0], "blik", "button_done", "nobody", "x"),
             "a text of 61": err(own[0], "blik", "button_done", "t1", "x" * 61),
             "a word not fail": err(own[0], "blik", "button_done", "t1", "x", "warn"),
-            "slow=0": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "a media library organizer s2", "slow=0"),
-            "keep twice": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "a media library organizer s2", "keep", "keep"),
+            "slow=0": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "ctl s2", "slow=0"),
+            "keep twice": err(own[0], "blik", "button_add", "s2", "tile", "U+E3D4", "S", "ctl s2", "keep", "keep"),
             "a state not a word": err(own[0], "blik", "button_state", "t1", "grey"),
         }
         check("tilectl: the answers' refusals say their reason after \"invalid parameter\" (T-481, D-404); --version "
@@ -7396,7 +7411,7 @@ def tilectl_part(rig, kb, ptr):
             "remove unknown": err(wipc, "blik", "button_remove", "nobody"),
         }
         for k in range(2, 13):
-            err(wipc, "blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}")
+            err(wipc, "blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"ctl bar-{k}")
         refused["a thirteenth bar button"] = err(wipc, "blik", "button_add", "b13", "bar", "U+E2F6", "Bar 13", "x")
         if "chrome-icons" in version:
             refused["U+F8FF, not in the font"] = err(wipc, "blik", "button_add", "x", "bar", "U+F8FF", "X", "x")
@@ -7658,7 +7673,7 @@ def tilebuttons_part(rig, kb, ptr):
         check("tilebuttons: big gives the picture tile the first place, as alt+b", ok and big,
               w.lines("blik: tile 2 to place "))
         # T-390 (D-374): a row too wide for its tile, the rest in the more list
-        added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"a media library organizer c{k}").get("error")
+        added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"ctl c{k}").get("error")
                  for k in range(1, 13)]
         was = window_rect(drv, w.proc.pid)[2:]
         subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 520 700"], env=drv,
@@ -7703,7 +7718,7 @@ def tilebuttons_part(rig, kb, ptr):
                 raise RuntimeError("tilebuttons: blik is not focused - the list's line not clicked")
             ptr.click("left")
             last_click[0] = time.monotonic()
-            msg = ["a media library organizer", target.split(":", 1)[1]]
+            msg = ["ctl", target.split(":", 1)[1]]
 
             def sent():
                 with own[0].lock:
@@ -7716,7 +7731,7 @@ def tilebuttons_part(rig, kb, ptr):
         # (the `i` info button first) went to the list; a 4th kept one is refused (c9 .. c12 go first, so the
         # 12-button limit cannot be what refuses it)
         gone = [ipcs[0].cmd("blik", "button_remove", f"c{k}").get("error") for k in range(9, 13)]
-        kept_add = [ipcs[0].cmd("blik", "button_add", f"k{k}", "tile", "U+E4D0", f"Kept {k}", f"a media library organizer k{k}",
+        kept_add = [ipcs[0].cmd("blik", "button_add", f"k{k}", "tile", "U+E4D0", f"Kept {k}", f"ctl k{k}",
                                 "keep").get("error") for k in (1, 2, 3, 4)]
         removed = ipcs[0].cmd("blik", "button_remove", "k3").get("error")
         if not has_focus(drv, w):
@@ -8780,13 +8795,13 @@ def firstrow_part(rig, kb, ptr):
 
 
 def tilebar_part(rig, kb, ptr):
-    """T-364 (D-358, DESIGN 40.2): the tiles window's bar. Three tiles from helpers, the third a view tile as a media library organizer
-    starts them: the bar is a strip of its own at the bottom (`[video] tiles_bar` default), its eight buttons
-    inside it and no tile under it; a click on each runs its command: centre / best / grid set the layout (the
-    lit one follows), pause all pauses every tile (the view tile's video too) and plays them again, sound flips
-    `tile_sound` between "focused" and "all", grow / shrink step the focused tile's share, fullscreen toggles the
-    window; with `tile_outline_secs = 1` the outline stays while the pointer rests on the bar. Then 12 controller
-    bar buttons and the window floated to 700x600 (T-390, D-374): blik's buttons stay, the controller's
+    """T-364 (D-358, DESIGN 40.2): the tiles window's bar. Three tiles from helpers, the third a view tile as the
+    controller starts them: the bar is a strip of its own at the bottom (`[video] tiles_bar` default), its eight
+    buttons inside it and no tile under it; a click on each runs its command: centre / best / grid set the layout
+    (the lit one follows), pause all pauses every tile (the view tile's video too) and plays them again, sound
+    flips `tile_sound` between "focused" and "all", grow / shrink step the focused tile's share, fullscreen
+    toggles the window; with `tile_outline_secs = 1` the outline stays while the pointer rests on the bar. Then 12
+    controller bar buttons and the window floated to 700x600 (T-390, D-374): blik's buttons stay, the controller's
     first-added next, a more button at the far end; its list holds the rest, and a click on a line sends that
     button's message on the window's socket. `tiles_bar = "top"` puts it at the top, `"off"` leaves none. Close
     every tile (T-388, D-375): a click asks (`tiles close all asked`), the question still up 6.5 s later (no
@@ -8914,7 +8929,7 @@ def tilebar_part(rig, kb, ptr):
         check("tilebar: the focus outline stays while the pointer rests on the bar (tile_outline_secs = 1)",
               stays, w.out[n0:][-3:])
         # T-390 (D-374): a bar too narrow for every button: blik's first, the controller's next, the rest listed
-        added = [ipcs[0].cmd("blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"a media library organizer bar-{k}").get("error")
+        added = [ipcs[0].cmd("blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"ctl bar-{k}").get("error")
                  for k in range(1, 13)]
         was = window_rect(drv, w.proc.pid)[2:]
         subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 700 600"], env=drv,
@@ -8950,7 +8965,7 @@ def tilebar_part(rig, kb, ptr):
 
             def bar_12():
                 with ipcs[0].lock:
-                    return ["a media library organizer", "bar-12"] in [e.get("args") for _, e in ipcs[0].timed
+                    return ["ctl", "bar-12"] in [e.get("args") for _, e in ipcs[0].timed
                                                  if e.get("event") == "client-message"]
             sent = wait_for(bar_12, 2)
         via = "blik: tiles bar click ctl:b12 (more)" in w.out[n0:]
@@ -9124,9 +9139,9 @@ def tilereorder_part(rig, kb, ptr):
     clicks): the screen shows blue, red, grey, green and blik says `tiles order 3,1,4,2`. alt+o turns it on
     again: clicks on 2 and 4, a right click undoes 4, then 1 and 3: order 2,1,3,4. alt+o, a click, a right
     click on the grey tile undoes it, Esc: the order unchanged. The grey tile is a view tile from a helper, as
-    a media library organizer starts every list: a view tile's own widgets took the clicks the mode reads until H-168's replay
-    found it, and its video passed every click in the mode to its mpv, whose right click opened mpv 0.42's
-    context menu (T-384, H-168): no `video mouse MBTN_...` line may come while the mode is on."""
+    the controller starts every list: a view tile's own widgets took the clicks the mode reads until H-168's
+    replay found it, and its video passed every click in the mode to its mpv, whose right click opened mpv
+    0.42's context menu (T-384, H-168): no `video mouse MBTN_...` line may come while the mode is on."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilereorder"
     shutil.rmtree(folder, ignore_errors=True)
@@ -9249,10 +9264,10 @@ def tilereorder_part(rig, kb, ptr):
 
 def tileinfo_part(rig, kb):
     """T-230 (D-277) and T-231 (D-278). Three tiles from helpers (each its own socket), clips of three sizes so a
-    tile's info names it: ctrl+Tab and ctrl+shift+Tab move the focus; with a media library organizer's way of binding Tab on every tile's
-    socket (`keybind Tab ...`) Tab runs the bind and moves nothing, ctrl+Tab still moves the focus; i shows blik's
-    panel for the focused tile, its lines equal `mpv --no-config`'s for that clip, and they follow a focus move;
-    shift+i turns mpv's stats page on and off on the focused tile."""
+    tile's info names it: ctrl+Tab and ctrl+shift+Tab move the focus; with the controller's way of binding Tab on
+    every tile's socket (`keybind Tab ...`) Tab runs the bind and moves nothing, ctrl+Tab still moves the focus; i
+    shows blik's panel for the focused tile, its lines equal `mpv --no-config`'s for that clip, and they follow a
+    focus move; shift+i turns mpv's stats page on and off on the focused tile."""
     drv = rig.driver_env()
     folder = SCRATCH / "tileinfo"
     shutil.rmtree(folder, ignore_errors=True)
@@ -9303,7 +9318,8 @@ def tileinfo_part(rig, kb):
         tap("ctrl+shift+Tab")
         back = wait_for(lambda: focus() == 1, 3)
         check("tileinfo: ctrl+Tab moves the focus to the next tile, ctrl+shift+Tab back", nxt and back, focus())
-        # a media library organizer binds Tab on every tile's own socket (its info panel); here the bind pauses that tile
+        # The controller binds Tab on every tile's own socket (its info panel); here the bind pauses
+        # that tile
         binds = [o.cmd("keybind", "Tab", "set pause yes").get("error") for o in own]  # the reply: bound
         if binds != ["success"] * 3:
             print(f"      keybind replies: {binds}", flush=True)
@@ -10429,11 +10445,11 @@ def clipzoom_part(rig, kb, ptr):
 
 
 def firstframe_part(rig):
-    """T-264, D-310: a socket client polling `time-pos` from the start (as a media library organizer and the bench do) no longer
-    holds the view's video. Before, its `get_property` waited on the window thread for mpv's core, which held
-    the answer until a frame was shown, a frame only that thread renders: vo_libmpv's 200 ms timeout broke it
-    one to three times a start (0.6.92: 13 waits in 10 starts here, B-75). Judged per start, from the launch to
-    `time-pos` moving on the socket: no `not being called or stuck` in libmpv's log before a `print-text`
+    """T-264, D-310: a socket client polling `time-pos` from the start (as the controller and the bench do) no
+    longer holds the view's video. Before, its `get_property` waited on the window thread for mpv's core, which
+    held the answer until a frame was shown, a frame only that thread renders: vo_libmpv's 200 ms timeout broke
+    it one to three times a start (0.6.92: 13 waits in 10 starts here, B-75). Judged per start, from the launch
+    to `time-pos` moving on the socket: no `not being called or stuck` in libmpv's log before a `print-text`
     sent the moment it moved (the start's end in the log's own clock; the quit after it is T-267's), and the
     median launch-to-moving time at most mpv's own (`--vo=gpu` on OpenGL, the same clip and poll) + 50 ms,
     B-74's measure. T-267: no stuck line either from the socket's `quit` to the exit (blik's close freed the
@@ -10556,7 +10572,7 @@ PART_AREAS = {
     "logfile": [_VIDEO, "crates/blik/src/cli.rs", "crates/blik-core/src/tiles.rs"],
     "firstframe": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
     "redraw": _TILES,
-    "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
+    "ctltiles": _TILES + ["crates/blik/src/ipc.rs"],
     "onetile": _TILES,
     "codecswitch": _TILES + ["crates/blik/src/ipc.rs"],
     "viewvideo": _TILES + [_MAIN],
@@ -10605,7 +10621,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
-              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
+              "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
               "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
@@ -11011,7 +11027,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
                 "edl": 4, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
                 "tileleave": 2, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
-                "arustiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
+                "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
                 "collagevideo": 23, "collageload": 6, "blackheal": 15, "darkopen": 13, "clipscreens": 2,
@@ -11196,7 +11212,7 @@ def main():
                  "logfile": lambda: logfile_part(rig),
                  "firstframe": lambda: firstframe_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
-                 "arustiles": lambda: arustiles_part(rig, kb),
+                 "ctltiles": lambda: ctltiles_part(rig, kb),
                  "onetile": lambda: onetile_part(rig, kb),
                  "codecswitch": lambda: codecswitch_part(rig, kb, ptr),
                  "viewvideo": lambda: viewvideo_part(rig, kb),

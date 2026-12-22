@@ -221,7 +221,8 @@ def public_formats(d):
 
 def public_strips(d):
     """T-084 (D-156, D-174, D-177): comic-style tall strips from the CC0 camera frames, 1600 px wide
-    (the owner's typical strip, a media library organizer's counts), each frame 1600x1200, stacked top to bottom:
+    (the owner's typical strip, the controller's counts), each frame 1600x1200, stacked top to
+    bottom:
     - a: 5 frames with 40 px white gutters, 1600x6160 PNG (a strip under the 8192 px texture limit);
     - b: 10 frames with gutters, 1600x12360 JPEG (over the limit);
     - c: 10 frames touching, 1600x12000 JPEG (no gutter: T-113's hard case);

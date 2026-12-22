@@ -2,7 +2,7 @@
 """T-063 / T-074 acceptance test: blik's mpv-style IPC socket and its http:// pictures.
 
 Runs blik (target/release/blik) in bench_kit's private headless sway - its own Wayland socket on
-the GPU, never the owner's screen - and drives it the way a media library organizer drives mpv:
+the GPU, never the owner's screen - and drives it the way the controller drives mpv:
 
   python -I scripts/ipc-test.py            (or: just ipc-test)
 
@@ -343,7 +343,7 @@ def run(rig, kb):
         return b
 
     try:
-        # ---- window A: an idle start, driven like a media library organizer drives mpv ----
+        # ---- window A: an idle start, driven like the controller drives mpv ----
         sock_a = rt / "blik-a.sock"
         a = start(sock_a, "--image-display-duration=inf", f"--http-header-fields=Authorization: {TOKEN}")
         check("A: the socket appears (idle start, nothing named)", wait_for(lambda: sock_a.exists()))
@@ -402,7 +402,8 @@ def run(rig, kb):
         ca.ok("A: set_property pause false", "set_property", "pause", False)
         check("A: pause -> event false", ca.prop("pause", False, m))
 
-        # The slideshow: mpv's image-display-duration; loop-file inf holds it (a media library organizer's GIF rule).
+        # The slideshow: mpv's image-display-duration; loop-file inf holds it (the controller's GIF
+        # rule).
         m = ca.mark()
         ca.ok("A: image-display-duration 1", "set_property", "image-display-duration", 1)
         check("A: the slideshow moves on by itself (2 -> 3)", ca.prop("playlist-pos", 3, m, timeout=4))
@@ -424,15 +425,16 @@ def run(rig, kb):
               wait_for(lambda: any(t == "keep 3/40: a.jpg" for t, _ in sway_title(drv))), str(sway_title(drv)))
         ca.ok("A: force-media-title cleared", "set_property", "force-media-title", "")
         ca.ok("A: show-text", "show-text", "playing 3 of someone", 4000)
-        # T-392 (D-379): a media library organizer's rating, U+2605 filled and U+2606 empty stars, in its toast and its panel;
-        # from eframe 0.37 (0.6.103) to 0.6.129 blik's text font had no glyph for either (boxes)
+        # T-392 (D-379): the controller's rating, U+2605 filled and U+2606 empty stars, in its toast and
+        # its panel; from eframe 0.37 (0.6.103) to 0.6.129 blik's text font had no glyph for either
+        # (boxes)
         stars = "\u2605\u2605\u2605\u2606\u2606"
         n0 = len(a.out)
         ca.ok("A: show-text with stars", "show-text", "Title  " + stars, 4000)
         ca.ok("A: osd-overlay ass-events", "osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N" + stars + " 3.5")
         glyphs = lambda: [x for x in a.out[n0:] if " glyphs missing " in x]  # noqa: E731
         wait_for(lambda: len(glyphs()) >= 2, 3)
-        check("A: show-text and osd-overlay draw a media library organizer's stars (no glyph missing)",
+        check("A: show-text and osd-overlay draw the controller's stars (no glyph missing)",
               len(glyphs()) >= 2 and all(" glyphs missing 0 " in x for x in glyphs()), glyphs())
         ca.ok("A: osd-overlay none", "osd-overlay", 42, "none", "")
         ca.ok("A: blik toggle_info", "blik", "toggle_info")
@@ -445,11 +447,12 @@ def run(rig, kb):
         r = ca.cmd("set_property", "playlist-count", 3)
         check("A: a read-only property refuses", r.get("error") == "property unavailable", json.dumps(r))
 
-        # Keys: a media library organizer's keybind -> script-message comes back as a client-message, in order after a next.
-        ca.ok("A: keybind j", "keybind", "j", "script-message a media library organizer ocount")
-        ca.ok("A: keybind Tab", "keybind", "Tab", "script-message a media library organizer info")
-        ca.ok("A: keybind B (shift+b)", "keybind", "B", "script-message a media library organizer shiftb")
-        ca.ok("A: keybind 1 (over blik's own cull key)", "keybind", "1", "script-message a media library organizer rate 1")
+        # Keys: the controller's keybind -> script-message comes back as a client-message, in order
+        # after a next.
+        ca.ok("A: keybind j", "keybind", "j", "script-message ctl ocount")
+        ca.ok("A: keybind Tab", "keybind", "Tab", "script-message ctl info")
+        ca.ok("A: keybind B (shift+b)", "keybind", "B", "script-message ctl shiftb")
+        ca.ok("A: keybind 1 (over blik's own cull key)", "keybind", "1", "script-message ctl rate 1")
         if not check("A: focus guard before keys", ca.cmd("get_property", "focused").get("data") is True):
             raise RuntimeError("blik A is not focused - no key sent")
         m = ca.mark()
@@ -459,14 +462,14 @@ def run(rig, kb):
         kb.tap("shift+b")
         kb.tap("1")
         got = [ca.event(lambda e, w=w: e.get("event") == "client-message" and e.get("args") == w, m)
-               for w in (["a media library organizer", "ocount"], ["a media library organizer", "info"], ["a media library organizer", "shiftb"], ["a media library organizer", "rate", "1"])]
+               for w in (["ctl", "ocount"], ["ctl", "info"], ["ctl", "shiftb"], ["ctl", "rate", "1"])]
         check("A: each bound key sent its client-message", all(got), str(ca.events[m:]))
         with ca.lock:
             seq = [e for e in ca.events[m:] if e.get("event") == "client-message"
                    or (e.get("event") == "property-change" and e.get("name") == "playlist-pos")]
         check("A: events in order: playlist-pos change, then the key messages",
               len(seq) >= 5 and seq[0].get("name") == "playlist-pos"
-              and [e.get("args") for e in seq[1:5]] == [["a media library organizer", "ocount"], ["a media library organizer", "info"], ["a media library organizer", "shiftb"], ["a media library organizer", "rate", "1"]],
+              and [e.get("args") for e in seq[1:5]] == [["ctl", "ocount"], ["ctl", "info"], ["ctl", "shiftb"], ["ctl", "rate", "1"]],
               str(seq))
         ca.ok("A: keybind n -> playlist-next (a non-message command)", "keybind", "n", "playlist-next")
         m = ca.mark()
@@ -500,7 +503,7 @@ def run(rig, kb):
               and any("in use" in line for line in live.err) and cb.cmd("get_property", "playlist-count").get("data") == 2,
               str(live.err))
 
-        # ---- T-159 (D-217): loadlist ... compare-pairs, a media library organizer's source / copy frame pairs ----
+        # ---- T-159 (D-217): loadlist ... compare-pairs, the controller's source / copy pairs ----
         sock_p = rt / "blik-p.sock"
         pw = start(sock_p)
         cp = Client(sock_p)

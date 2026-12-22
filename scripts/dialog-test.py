@@ -15,7 +15,7 @@ open_folder_recursive = false` (D-146), and a folder over `[advanced] open_folde
 the list kept (D-148); ctrl+s saves the shown picture's bytes unchanged under its own name into a typed
 folder, the list and the shown picture unchanged; the same name again is refused by the picker (it
 comes back) and nothing is overwritten; `u` sends the copy to the trash and `U` brings it back; a
-URL picture behind a login header (an a media library organizer-like `/blob/<hash>`, no extension) saves its bytes as
+URL picture behind a login header (a controller-like `/blob/<hash>`, no extension) saves its bytes as
 `<hash>.png` into Pictures; blik's keys do nothing while the picker is up; a comic book's path opens
 the book and alt+Up then loads its folder at it (T-182, D-237). Prints PASS / FAIL per
 check and exits non-zero on any FAIL.

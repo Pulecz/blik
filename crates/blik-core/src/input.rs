@@ -1726,7 +1726,7 @@ impl Mode {
 /// A built-in key profile, laid over the keymap after the config (`--keys=NAME`, T-080, D-154).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyProfile {
-    /// mpv's keys for the same actions, for a list a controller such as a media library organizer opens: a key whose
+    /// mpv's keys for the same actions, for a list a controller opens: a key whose
     /// mpv action shows on a picture does it; a key mpv spends on video, audio or subtitles keeps
     /// blik's action.
     Mpv,
@@ -1849,8 +1849,9 @@ pub enum MouseButton {
 }
 
 /// What a click on a picture does (D-337). Normal mode: middle = fit; with `[mouse]
-/// click_navigates`, left = next and right = prev. `--keys=mpv` (a media library organizer mode): right always pauses the
-/// slideshow (what space does there) and middle is the previous picture, since right is taken.
+/// click_navigates`, left = next and right = prev. `--keys=mpv` (the controller's mode): right
+/// always pauses the slideshow (what space does there) and middle is the previous picture, since
+/// right is taken.
 pub fn picture_click(
     profile: Option<KeyProfile>,
     navigates: bool,
@@ -2390,7 +2391,7 @@ impl Keymap {
         let tiles: HashMap<KeyChord, Command> = [
             (p(Tab), TileNext),
             (s(Tab), TilePrev),
-            // a controller may bind Tab on a tile (a media library organizer's info panel); mpv 0.41 binds no Ctrl+Tab (D-277)
+            // a controller may bind Tab on a tile (its info panel); mpv 0.41 binds no Ctrl+Tab (D-277)
             (c(Tab), TileNext),
             (cs(Tab), TilePrev),
             (a(Left), TileLeft),
@@ -2759,7 +2760,7 @@ pub(crate) mod tests {
                 },
             )
         };
-        // D-277: Ctrl+Tab cycles too, in both key sets (a media library organizer binds Tab on a tile)
+        // D-277: Ctrl+Tab cycles too, in both key sets (the controller binds Tab on a tile)
         assert_eq!(look(ctrl(false)), Some(Command::TileNext));
         assert_eq!(look(ctrl(true)), Some(Command::TilePrev));
         let mut mpv = Keymap::defaults();
@@ -3923,7 +3924,8 @@ pub(crate) mod tests {
     }
 
     /// A config written before 0.6.74 says `escape = "quit"` in `[keys.tiles]`; the mpv profile, laid
-    /// over it, still keeps Esc off quit (T-207, D-259: a media library organizer's helpers read the owner's config).
+    /// over it, still keeps Esc off quit (T-207, D-259: the controller's helpers read the owner's
+    /// config).
     #[test]
     fn the_mpv_profile_keeps_esc_off_quit_over_an_old_tiles_table() {
         let ch = |s: &str| s.parse::<KeyChord>().unwrap();
@@ -3951,7 +3953,7 @@ pub(crate) mod tests {
         assert_eq!(picture_click(None, false, Middle), Some(Command::Fit));
         assert_eq!(picture_click(None, true, Back), None);
         assert!(!video_click_pauses(None, Right));
-        // a media library organizer mode (D-337): right always pauses, middle is the previous picture
+        // The controller's mode (D-337): right always pauses, middle is the previous picture
         assert_eq!(picture_click(mpv, true, Left), Some(Command::Next));
         assert_eq!(picture_click(mpv, true, Right), Some(Command::TogglePlay));
         assert_eq!(picture_click(mpv, false, Right), Some(Command::TogglePlay));

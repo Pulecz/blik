@@ -154,7 +154,7 @@ ascii-check:
         echo "non-ASCII found (see above)"; exit 1
     else echo "ASCII clean"; fi
 
-# --- packaging (a packaging standard: stage into dist/, print pacman commands) ---
+# --- packaging (the packaging standard: stage into dist/, print pacman commands) ---
 
 # stage the committed tree into dist/<pkg>-<ver>.tar.gz (ALLOW_DIRTY=1: uncommitted)
 dist: _check-pkgver

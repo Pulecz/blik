@@ -1,8 +1,9 @@
-//! The decode INPUT abstraction (DESIGN.md section 4). blik must NOT assume a filesystem path: a media library organizer's
-//! packed images are `/blob/<blake3>` HTTP URLs needing an `Authorization: Bearer` header, and stdin /
-//! raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: `http://`; T-064, D-134: `https://`;
-//! fetched into memory, never written to disk) and `Archive` (a page of a comic archive, T-086, DESIGN 26:
-//! read into memory from the book, never written to disk) are wired; bytes and stdin are the declared seam.
+//! The decode INPUT abstraction (DESIGN.md section 4). blik must NOT assume a filesystem path: the
+//! controller's packed images are `/blob/<blake3>` HTTP URLs needing an `Authorization: Bearer` header, and
+//! stdin / raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: `http://`; T-064, D-134:
+//! `https://`; fetched into memory, never written to disk) and `Archive` (a page of a comic archive, T-086,
+//! DESIGN 26: read into memory from the book, never written to disk) are wired; bytes and stdin are the
+//! declared seam.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -167,7 +168,8 @@ pub enum Source {
     /// An `http://` or `https://` picture (T-074, T-064): read into memory on each read, never written to
     /// disk; the viewer's read-ahead keeps the bytes with the picture's cache entry, so its refit and
     /// full-size decodes fetch no second time (T-297, prefetch.rs `Ready::source`). `headers` are
-    /// the `--http-header-fields` (an `Authorization` for a media library organizer's `/blob` URLs), shared by every URL.
+    /// the `--http-header-fields` (an `Authorization` for the controller's `/blob` URLs), shared by every
+    /// URL.
     Url {
         url: String,
         headers: Arc<[(String, String)]>,
@@ -262,7 +264,7 @@ impl Source {
     }
 
     /// The lowercase file extension, if any - a hint for decode-backend dispatch (decode sniffs the
-    /// bytes too, so an a media library organizer `/blob/<hash>` URL with none decodes all the same).
+    /// bytes too, so a controller `/blob/<hash>` URL with none decodes all the same).
     pub fn ext(&self) -> Option<String> {
         match self {
             Source::File(p) => p
@@ -396,8 +398,9 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
     use std::time::Duration;
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     // One agent for the process, made on the first URL (a local-file start never sets up TLS): its
-    // connection pool keeps loopback connections to a media library organizer open. https verifies against the system's
-    // certificates (rustls-platform-verifier; `SSL_CERT_FILE` / `SSL_CERT_DIR` override them).
+    // connection pool keeps loopback connections to the controller open. https verifies against the
+    // system's certificates (rustls-platform-verifier; `SSL_CERT_FILE` / `SSL_CERT_DIR` override
+    // them).
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     let agent = AGENT.get_or_init(|| {
         let tls = TlsConfig::builder()

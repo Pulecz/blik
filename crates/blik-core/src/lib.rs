@@ -108,7 +108,7 @@ pub use tree::{Nav, NavEffect, Row, RowKind, Tree};
 pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
 
 /// The complete shipped default configuration - also the `blik init` payload and the upgrade-notice
-/// template (a packaging standard/xdg-config-defaults.md). blik runs identically with no config file.
+/// template (the packaging standard's xdg-config-defaults.md). blik runs identically with no config file.
 pub const DEFAULT_CONFIG: &str = include_str!("../default-config.toml");
 
 /// A decoded image held in memory: 8-bit RGBA pixels plus dimensions.

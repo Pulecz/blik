@@ -379,7 +379,7 @@ impl App {
     /// its family can be drawn this pass (from the pass after it was added).
     /// T-419: a second call in the pass that added it answered true while the family was not bound
     /// yet, so `button_add`'s glyph check (egui 0.37 `has_glyph`: false for an unbound family)
-    /// refused every button after the first of a burst (a media library organizer's log, 2026-12-07).
+    /// refused every button after the first of a burst (the controller's log, 2026-12-07).
     pub(crate) fn load_icons(&mut self, ctx: &egui::Context) -> bool {
         let pass = ctx.cumulative_pass_nr();
         if let Some(added) = self.icons_pass {
