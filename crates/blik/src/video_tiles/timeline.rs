@@ -25,6 +25,7 @@ use super::buttons::{
 };
 use super::PLATE_PAD;
 use crate::{chrome, style, App};
+use blik_core::units;
 
 /// The band's least width: past it previous and next leave the strip.
 pub(crate) const BAND_LEAST: f32 = 20.0 * style::STEP;
@@ -135,8 +136,8 @@ pub(crate) fn volume_stepped(v: f64, up: bool) -> f64 {
 pub(crate) fn band_times(at: f64, duration: f64) -> (String, String) {
     let at = at.clamp(0.0, duration.max(0.0));
     (
-        crate::clock(at),
-        format!("-{}", crate::clock(duration.max(0.0) - at)),
+        units::clock(at),
+        format!("-{}", units::clock(duration.max(0.0) - at)),
     )
 }
 
@@ -404,7 +405,7 @@ impl App {
                 at.band.y_range(),
                 egui::Stroke::new(1.0, style::BAND_POINTER),
             );
-            let text = crate::clock(time_at(p.x, at.band, d));
+            let text = units::clock(time_at(p.x, at.band, d));
             let galley = painter.layout_no_wrap(text, style::prop(style::BODY), style::OSD_TEXT);
             let size = galley.size() + 2.0 * PLATE_PAD;
             let x = (p.x - size.x / 2.0).clamp(r.min.x, (r.max.x - size.x).max(r.min.x));

@@ -279,7 +279,7 @@ impl App {
                     .and_then(|f: &Facts| f.dims)
                     .map(|(w, h)| format!("{w} x {h} px")),
                 InfoField::Format => Some(crate::format_line(&src, None)),
-                InfoField::Size => meta.as_ref().map(|m| crate::human_bytes(m.len())),
+                InfoField::Size => meta.as_ref().map(|m| blik_core::units::bytes(m.len())),
                 InfoField::MTime => meta
                     .as_ref()
                     .and_then(|m| m.modified().ok())

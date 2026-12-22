@@ -32,7 +32,7 @@ use blik_core::batch;
 use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
 use blik_core::history::{Action, History, Redo};
 use blik_core::{
-    base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths,
+    base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, units,
     write_crop_undoable, write_transform_undoable, Command, CropRect, EditOp, EditOptions, ItemId,
     Key, KeyChord, KeyProfile, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher,
     ScaleMode, SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
@@ -1009,7 +1009,7 @@ struct App {
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
     first_run_pick: blik_core::chrome::Chrome,
     /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
-    /// progress line (" ...") stays until replaced; every other line fades after `STATUS_FADE`.
+    /// progress line (" ...") stays until replaced; every other line fades after `stays_for` it.
     status_alert: bool,
     /// The line on screen is an alert (D-150: drawn amber); set when the line settles.
     status_alert_shown: bool,
@@ -1086,12 +1086,19 @@ struct ViewSeed {
     video_setup: Option<video::GlSetup>,
 }
 
-/// How long an information line stays on the status line (H-59: "it stayed on for too long").
-const STATUS_FADE: Duration = Duration::from_secs(5);
+/// How long an information line stays on the status line (T-451; H-59: "it stayed on for too long"):
+/// a quarter of a second a word and half a second more, never under 1.5 s. A path's parts are words.
+fn stays_for(line: &str) -> Duration {
+    let words = line
+        .split(|c: char| c.is_whitespace() || c == '/')
+        .filter(|w| w.contains(char::is_alphanumeric))
+        .count() as u64;
+    Duration::from_millis((250 * words + 500).max(1500))
+}
 
-/// The time left before an information line fades, or None once it is due.
-fn fade_left(age: Duration) -> Option<Duration> {
-    STATUS_FADE.checked_sub(age).filter(|d| !d.is_zero())
+/// The time left before the information line `line` fades, or None once it is due.
+fn fade_left(line: &str, age: Duration) -> Option<Duration> {
+    stays_for(line).checked_sub(age).filter(|d| !d.is_zero())
 }
 
 /// Where alt+Up goes from inside a comic book (T-182, D-237): the folder list the book was opened
@@ -1877,7 +1884,7 @@ impl App {
             match f {
                 F::Name => src.as_ref().map(|s| s.label()),
                 F::Index => Some(position.clone()),
-                F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
+                F::Size => meta.as_ref().map(|m| units::bytes(m.len())),
                 F::MTime => meta
                     .as_ref()
                     .and_then(|m| m.modified().ok())
@@ -2209,7 +2216,7 @@ impl App {
                     let done = format!(
                         "copied {} ({mime}, {}) to the clipboard",
                         path.file_name().unwrap_or_default().to_string_lossy(),
-                        human_bytes(bytes.len() as u64)
+                        units::bytes(bytes.len() as u64)
                     );
                     (blik_core::clipboard::argv(&template, mime), bytes, done)
                 } else {
@@ -4947,7 +4954,7 @@ impl App {
         self.status = Some(match &self.cap_pass {
             Some(run) => format!(
                 "order: by time, reading {} / {} ...{skipped}",
-                run.pass.done(),
+                units::count(run.pass.done(), run.pass.total()),
                 run.pass.total()
             ),
             None => format!(
@@ -5101,7 +5108,7 @@ impl App {
         if landed && by_time {
             self.status = Some(format!(
                 "order: by time, reading {} / {} ...",
-                run.pass.done(),
+                units::count(run.pass.done(), run.pass.total()),
                 run.pass.total()
             ));
         }
@@ -5451,7 +5458,7 @@ impl App {
         self.status_alert = true;
     }
 
-    /// End of frame: start a new line's clock, fade an information line after `STATUS_FADE` (one
+    /// End of frame: start a new line's clock, fade an information line after `stays_for` it (one
     /// repaint wake at the fade, so an idle window draws nothing in between).
     fn settle_status(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -5474,10 +5481,10 @@ impl App {
                 }
             }
         }
-        if self.status.is_none() || self.status_sticky {
+        let Some(line) = self.status.as_deref().filter(|_| !self.status_sticky) else {
             return;
-        }
-        match fade_left(now.duration_since(self.status_since)) {
+        };
+        match fade_left(line, now.duration_since(self.status_since)) {
             Some(left) => ctx.request_repaint_after(left),
             None => {
                 self.status = None;
@@ -8714,7 +8721,7 @@ impl App {
                             .as_ref()
                             .and_then(|f| f.colour.as_ref())
                             .map(blik_core::colour::Colour::line),
-                        F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
+                        F::Size => meta.as_ref().map(|m| units::bytes(m.len())),
                         F::MTime => meta
                             .as_ref()
                             .and_then(|m| m.modified().ok())
@@ -8872,7 +8879,7 @@ impl App {
                 painter,
                 overlay.right_bottom() - egui::vec2(style::MARGIN, style::MARGIN),
                 egui::Align2::RIGHT_BOTTOM,
-                format!("{marked_count} marked"),
+                format!("{} marked", units::count(marked_count, self.playlist.len())),
                 style::mono(style::BODY),
                 color(self.palette.mark),
                 &self.palette,
@@ -9249,18 +9256,6 @@ fn draw_info_panel(
     panel
 }
 
-/// Seconds as mpv's OSD writes a time: `H:MM:SS` from an hour, else `MM:SS`.
-#[cfg_attr(not(feature = "video"), allow(dead_code))]
-fn clock(secs: f64) -> String {
-    let t = secs.max(0.0).floor() as u64;
-    let (h, m, s) = (t / 3600, t / 60 % 60, t % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m:02}:{s:02}")
-    }
-}
-
 /// The container's name from libmpv's `file-format` (T-229): the demuxer's name list
 /// (`mov,mp4,m4a,3gp,3g2,mj2` for an MP4) gives the entry that matches the file's extension `ext`
 /// (lower case), else its first; a single name stays as it is.
@@ -9305,8 +9300,8 @@ fn video_info_text(
                 (!parts.is_empty()).then(|| parts.join(", "))
             }
             F::Time => time.0.map(|t| match time.1 {
-                Some(d) => format!("{} / {}", clock(t), clock(d)),
-                None => clock(t),
+                Some(d) => format!("{} / {}", units::clock(t), units::clock(d)),
+                None => units::clock(t),
             }),
             F::Fps => get("container-fps").map(|f| format!("{f} fps")),
             F::Bitrate => get("video-bitrate").map(|b| format!("video {b}")),
@@ -9340,23 +9335,6 @@ fn video_info_text(
         }
     }
     lines
-}
-
-/// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
-/// `ls -h` / `du`). Exact bytes below 1 KiB.
-fn human_bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut f = n as f64;
-    let mut i = 0;
-    while f >= 1024.0 && i < UNITS.len() - 1 {
-        f /= 1024.0;
-        i += 1;
-    }
-    if i == 0 {
-        format!("{n} B")
-    } else {
-        format!("{f:.1} {}", UNITS[i])
-    }
 }
 
 /// Format a modification time as `YYYY-MM-DD HH:MM:SS UTC` (no timezone/locale dependency, no extra crate).
@@ -12119,14 +12097,22 @@ mod tests {
     }
 
     #[test]
-    fn an_information_line_fades_after_five_seconds() {
-        assert_eq!(fade_left(Duration::ZERO), Some(STATUS_FADE));
+    fn an_information_line_stays_by_its_length() {
+        let ms = Duration::from_millis;
+        assert_eq!(stays_for(""), ms(1500));
+        assert_eq!(stays_for("theme: grey"), ms(1500), "two words: the least");
+        assert_eq!(stays_for("one two three four five six"), ms(2000));
+        // a path's parts are words, a lone dash is none
         assert_eq!(
-            fade_left(Duration::from_secs(2)),
-            Some(Duration::from_secs(3))
+            stays_for("moved a.jpg to /home/user/pictures/2026 - u undoes"),
+            ms(2750)
         );
-        assert_eq!(fade_left(STATUS_FADE), None);
-        assert_eq!(fade_left(Duration::from_secs(60)), None);
+        assert_eq!(stays_for(&"word ".repeat(30)), ms(8000));
+        let line = "one two three four five six";
+        assert_eq!(fade_left(line, ms(0)), Some(ms(2000)));
+        assert_eq!(fade_left(line, ms(1500)), Some(ms(500)));
+        assert_eq!(fade_left(line, ms(2000)), None);
+        assert_eq!(fade_left(line, ms(60_000)), None);
     }
 
     #[test]
@@ -12299,14 +12285,6 @@ mod tests {
         // a single name stays (an MKV's is "mkv"; matroska's list names it so)
         assert_eq!(container_name("mkv", Some("webm")), "mkv");
         assert_eq!(container_name("", Some("mp4")), "");
-    }
-
-    #[test]
-    fn human_bytes_is_1024_based_and_says_so() {
-        assert_eq!(human_bytes(512), "512 B");
-        assert_eq!(human_bytes(1024), "1.0 KiB");
-        assert_eq!(human_bytes(1_048_576), "1.0 MiB");
-        assert_eq!(human_bytes(3 * 1024 * 1024 + 400 * 1024), "3.4 MiB");
     }
 
     #[test]

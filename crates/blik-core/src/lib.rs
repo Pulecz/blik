@@ -70,6 +70,7 @@ pub mod thumb_cache;
 pub mod thumbs;
 pub mod tiles;
 pub mod tree;
+pub mod units;
 pub mod videotools;
 pub mod view;
 pub mod watch;

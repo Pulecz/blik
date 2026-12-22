@@ -85,7 +85,7 @@ impl Report {
             exact.len(),
             if exact.len() == 1 { "" } else { "s" },
             if extra == 1 { "y" } else { "ies" },
-            human_bytes(reclaim),
+            crate::units::bytes(reclaim),
             near.len(),
             if near.len() == 1 { "" } else { "s" },
         );
@@ -99,15 +99,6 @@ impl Report {
             s.push_str(&format!(", {} unreadable", self.unreadable));
         }
         s
-    }
-}
-
-fn human_bytes(b: u64) -> String {
-    match b {
-        b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / (1u64 << 30) as f64),
-        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
-        b if b >= 1 << 10 => format!("{:.1} KB", b as f64 / (1u64 << 10) as f64),
-        b => format!("{b} B"),
     }
 }
 

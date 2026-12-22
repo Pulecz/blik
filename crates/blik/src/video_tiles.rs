@@ -1221,7 +1221,7 @@ impl App {
                             .map_or_else(|| s.clone(), |x| x.to_string_lossy().into_owned())
                     }),
                     F::Index => Some(position.clone()),
-                    F::Size => meta.as_ref().map(|m| crate::human_bytes(m.len())),
+                    F::Size => meta.as_ref().map(|m| blik_core::units::bytes(m.len())),
                     F::MTime => meta
                         .as_ref()
                         .and_then(|m| m.modified().ok())

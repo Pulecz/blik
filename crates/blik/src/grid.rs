@@ -537,7 +537,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let status = app
         .status
         .clone()
-        .unwrap_or_else(|| format!("{} / {}", cursor + 1, n));
+        .unwrap_or_else(|| format!("{} / {}", blik_core::units::count(cursor + 1, n), n));
     line(
         full.left_bottom() + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
@@ -549,7 +549,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         line(
             full.right_bottom() + egui::vec2(-10.0, -10.0),
             egui::Align2::RIGHT_BOTTOM,
-            &format!("{marked} marked"),
+            &format!("{} marked", blik_core::units::count(marked, n)),
             color(app.palette.mark),
         );
     }

@@ -7,7 +7,7 @@ use eframe::egui;
 use blik_core::compare::{self, Compare, Pane};
 use blik_core::{base_scale, Command, ItemId, Mode};
 
-use crate::{color, draw_image_quad, human_bytes, style, texture_of, App};
+use crate::{color, draw_image_quad, style, texture_of, App};
 
 /// Points of the one-line strip under each pane.
 pub(crate) const STRIP_H: f32 = 22.0;
@@ -682,7 +682,7 @@ impl App {
         }
         if let Some(b) = bytes {
             add(
-                format!("{}   ", human_bytes(b)),
+                format!("{}   ", blik_core::units::bytes(b)),
                 if lit.1 { accent } else { plain },
             );
         }

@@ -328,7 +328,7 @@ def run(rig, kb):
         ipc_cmd(ipc, "blik", "chrome_minimal")
         check("chrome_minimal: no bars", wait_for(lambda: chrome_line(b, since) == ("minimal", "hidden", "hidden")))
         faded = len(b.out)
-        check("its information line fades after 5 s (H-59)",
+        check("its information line fades (H-59; by its length, T-451)",
               wait_for(lambda: "blik: status faded" in b.out[faded:], 8.0))
         since = len(b.out)
         key("F10", guard)

@@ -202,8 +202,8 @@ pub fn info_line(field: crate::InfoField, f: &Facts) -> Option<String> {
         t.strip_suffix(".0").map_or(t.clone(), str::to_string)
     };
     match field {
-        F::Camera => f.camera.clone(),
-        F::Lens => f.lens.clone(),
+        F::Camera => f.camera.as_deref().map(crate::units::value),
+        F::Lens => f.lens.as_deref().map(crate::units::value),
         F::Exposure => f.exposure.map(|(n, d)| {
             let secs = f64::from(n) / f64::from(d);
             if secs >= 0.3 {
