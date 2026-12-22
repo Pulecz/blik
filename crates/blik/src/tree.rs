@@ -1,55 +1,29 @@
 //! The folder-tree side panel (DESIGN sec 5 "Folder TREE side panel"; spike S6 PASS, journal 0025).
 //!
 //! Fresh production code lifting the spike's patterns (spike code is never promoted):
-//! - The model lives in blik-core (`blik_core::Tree`: lazy, path-keyed, pure nav); this file only paints
-//!   the flattened rows and turns clicks / keys into model calls.
+//! - The model lives in blik-core (`blik_core::Tree`: lazy, path-keyed, pure nav); this file holds the panel's
+//!   state, its keys and its two prompts, `tree_rows.rs` paints the flattened rows and takes the clicks.
 //! - `egui::Panel::left(..).show(ui, ..)` inside the vendored fork's root `Ui` (there is no `SidePanel` in
 //!   egui 0.36); `CentralPanel` takes the remainder in `main.rs`.
-//! - Rows are virtualized with `ScrollArea::show_rows` and `item_spacing.y = 0` (else the hit-test rects
-//!   drift one spacing per row); each row is a stable, NON-focusable `ui.interact` id keyed by its path
-//!   (egui's own Tab traversal would otherwise contest the app's Tab).
-//! - Interactions are RECORDED inside the paint closure (which only borrows `App` immutably through the
-//!   rows) and applied after it, like the grid's click handling.
 //! - The per-folder counts come from `blik_core::counts::Counter`: the visible folder rows are handed to
 //!   it every frame; an unchanged list is a no-op, so a still tree costs no wakeups (D-010).
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use eframe::egui;
 
 use blik_core::counts::Counter;
-use blik_core::tree::key_of;
-use blik_core::{fileops, ItemId, Nav, Row, RowKind, Tree};
+use blik_core::tree::{mount_points, Start};
+use blik_core::{fileops, places, ItemId, Nav, NavEffect, Row, Tree};
 
 use crate::list_box::{Line, ListBox};
-use crate::{color, style, App};
+use crate::{style, App};
 
-/// Hovering a collapsed folder with a drag for this long expands it (spring-load), so a drop can reach a
-/// folder that is not yet visible. One `request_repaint_after`, never a per-frame poll.
-const SPRING_MS: u64 = 700;
-
-/// Row height in points.
-const ROW_H: f32 = 20.0;
-/// Indent per tree depth, in points.
-const INDENT: f32 = 14.0;
-/// Width of the expand caret zone at the start of a row: a click there toggles instead of loading.
-const CARET_W: f32 = 14.0;
-/// Lines the fixed-height header takes (the loaded folder + the targets); it must never wrap, or every
-/// row below shifts (spike gotcha 9).
-const HEADER_LINES: f32 = 2.0;
 /// Background count workers: two is plenty (115k folders/s in the spike) and bounds a busy network share.
 const COUNT_WORKERS: usize = 2;
-/// Scroll by bar + wheel only: egui's default drag-scroll is `OnTouch`; pinned to Never so a touch screen
-/// can never turn a future dnd source drag into a kinetic scroll.
-const SCROLL_NO_DRAG: egui::containers::scroll_area::ScrollSource =
-    egui::containers::scroll_area::ScrollSource {
-        scroll_bar: true,
-        drag: egui::containers::scroll_area::DragScroll::Never,
-        mouse_wheel: true,
-    };
-
 /// Which side of the window owns the keyboard: the tree panel or the content (viewer / grid).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -80,37 +54,21 @@ const GONE: &str = "not there now";
 /// The one-line "new folder" prompt.
 struct Prompt {
     parent: PathBuf,
+    /// The place `parent`'s row lies in.
+    place: usize,
     text: String,
     first_frame: bool,
-}
-
-/// What a mouse interaction on a row asks for; applied after the paint pass.
-enum RowAction {
-    Cursor(String),
-    /// Load a folder (the bool = with its subfolders).
-    Load(PathBuf, bool),
-    ToggleExpand(PathBuf),
-    SetTarget(u8, PathBuf),
-    NewFolder(PathBuf),
-    /// Images dropped on a folder row (shift held = copy).
-    Drop {
-        dir: PathBuf,
-        ids: Vec<ItemId>,
-        copy: bool,
-    },
-    /// A drag is hovering this row: start or check its spring-load timer.
-    SpringHover(String),
-    /// A cut name's whole name shows on hover (T-308): said once in `--verbose`.
-    Tooltip(String),
 }
 
 /// The panel's state: the model, its flattened rows, the counts pool, and the UI bookkeeping.
 pub struct Panel {
     pub model: Tree,
-    rows: Vec<Row>,
+    pub(crate) rows: Vec<Row>,
     rows_dirty: bool,
-    counts: Counter,
+    pub(crate) counts: Counter,
     pub counts_on: bool,
+    /// `[tree] count_below` (D-420).
+    pub(crate) count_below: bool,
     /// Whether the panel is shown. Showing it takes the focus; hiding it hands the focus back.
     pub open: bool,
     /// Starting width in points (`[tree] width`); egui remembers a drag-resize for the session.
@@ -120,45 +78,57 @@ pub struct Panel {
     pub last_width: f32,
     pub focus: Focus,
     /// A row index to scroll into view once (set by keyboard moves and reveals).
-    pending_scroll: Option<usize>,
+    pub(crate) pending_scroll: Option<usize>,
     /// The row range painted last frame: page size for PageUp/PageDown, and the "already visible" test.
-    last_range: Range<usize>,
+    pub(crate) last_range: Range<usize>,
     /// The folder the panel last revealed, so reopening on the same folder costs nothing.
     revealed: Option<PathBuf>,
     /// The "new folder" prompt, while it is up. It is the ONLY text input in blik: while it is open the
     /// app leaves egui's widget focus alone and passes no keys to the keymap.
     prompt: Option<Prompt>,
     /// The row key a drag has been hovering, and since when (the spring-load timer).
-    spring: Option<(String, Instant)>,
+    pub(crate) spring: Option<(String, Instant)>,
     /// The recent-folders picker, while it is up.
     recent: Option<RecentPicker>,
     /// `[tree] recent`: how many folders to remember (0 = off, never written).
     pub recent_max: usize,
-    verbose: bool,
+    pub(crate) verbose: bool,
     /// `--verbose`: each cut name's place last said (said again when it moves, T-319), and the last
     /// tooltip said (T-308).
-    cut_said: std::collections::HashMap<String, (i64, i64)>,
-    tip_said: Option<String>,
+    pub(crate) cut_said: std::collections::HashMap<String, (i64, i64)>,
+    pub(crate) tip_said: Option<String>,
+    /// `--verbose`: the header and the rows last said.
+    pub(crate) rows_said: Vec<String>,
+}
+
+/// `[tree]` as the panel takes it.
+pub struct Settings {
+    pub start: Start,
+    pub counts: bool,
+    pub count_below: bool,
+    pub show_hidden: bool,
+    pub width: usize,
+    pub recent: usize,
 }
 
 impl Panel {
     pub fn new(
         wake: impl Fn() + Send + Clone + 'static,
-        counts_on: bool,
-        show_hidden: bool,
-        width: usize,
+        settings: Settings,
         verbose: bool,
     ) -> Self {
-        let mut model = Tree::whole_filesystem();
-        model.show_hidden = show_hidden;
+        // the places are read when the panel shows: until then nothing of them is needed
+        let mut model = Tree::new(settings.start, Vec::new(), HashSet::new());
+        model.show_hidden = settings.show_hidden;
         Panel {
             model,
             rows: Vec::new(),
             rows_dirty: true,
             counts: Counter::new(wake, COUNT_WORKERS),
-            counts_on,
+            counts_on: settings.counts,
+            count_below: settings.count_below,
             open: false,
-            width: width as f32,
+            width: settings.width as f32,
             last_width: 0.0,
             focus: Focus::Content,
             pending_scroll: None,
@@ -167,10 +137,11 @@ impl Panel {
             prompt: None,
             spring: None,
             recent: None,
-            recent_max: 0,
+            recent_max: settings.recent,
             verbose,
             cut_said: std::collections::HashMap::new(),
             tip_said: None,
+            rows_said: Vec::new(),
         }
     }
 
@@ -234,13 +205,25 @@ impl Panel {
         None
     }
 
-    /// Open the "new folder" prompt for a folder under `parent`.
-    pub fn open_prompt(&mut self, parent: PathBuf) {
+    /// Open the "new folder" prompt for a folder under `parent`, whose row lies in `place`.
+    pub fn open_prompt(&mut self, parent: PathBuf, place: usize) {
         self.prompt = Some(Prompt {
             parent,
+            place,
             text: String::new(),
             first_frame: true,
         });
+    }
+
+    /// The same for the folder under the cursor.
+    pub fn open_prompt_here(&mut self) {
+        let row = self.model.cursor_index(&self.rows).map(|i| &self.rows[i]);
+        if let Some((dir, place)) = row
+            .filter(|r| r.is_dir())
+            .map(|r| (r.path.clone(), r.place))
+        {
+            self.open_prompt(dir, place);
+        }
     }
 
     pub fn focused(&self) -> bool {
@@ -251,6 +234,14 @@ impl Panel {
     pub fn show(&mut self, dir: &Path) {
         self.open = true;
         self.focus = Focus::Tree;
+        // a stick plugged in since is a place too
+        let mounts = mount_points();
+        let places = match self.model.start() {
+            Start::Places => places::system(&mounts),
+            Start::Root | Start::Folder => Vec::new(),
+        };
+        self.counts.set_mounts(mounts.clone());
+        self.model.set_places(places, mounts);
         self.reveal(dir);
     }
 
@@ -285,8 +276,11 @@ impl Panel {
 
     /// Expand every ancestor of `dir` and put the cursor on it (N synchronous readdirs, N = depth; the
     /// spike measured under 1 ms locally, 39 ms cold over sshfs). Cached: a second reveal of the same
-    /// folder reads nothing.
+    /// folder reads nothing. Nothing at all while the panel is hidden: `show` reveals.
     pub fn reveal(&mut self, dir: &Path) {
+        if !self.open {
+            return;
+        }
         let t = Instant::now();
         let reads = self.model.reveal(dir);
         self.rows_dirty = true;
@@ -314,12 +308,33 @@ impl Panel {
             self.rebuild_rows();
         }
         let effect = self.model.apply(nav, &self.rows);
+        self.took(effect);
+        self.pending_scroll = self.model.cursor_index(&self.rows);
+    }
+
+    /// Say what was read, and the rows anew when they changed.
+    fn took(&mut self, effect: NavEffect) {
         if let (true, Some(dir)) = (self.verbose, &effect.loaded) {
             println!("blik: tree readdir {}", dir.display());
         }
         if effect.dirty {
             self.rebuild_rows();
         }
+    }
+
+    /// Open or close `row`'s branch.
+    pub(crate) fn toggle_row(&mut self, row: &Row) {
+        let effect = self.model.toggle(row);
+        self.took(effect);
+        if self.model.start() == Start::Folder {
+            self.pending_scroll = self.model.cursor_index(&self.rows);
+        }
+    }
+
+    /// `[tree] start = "folder"`: the folders one level up.
+    pub(crate) fn up(&mut self) {
+        let effect = self.model.up();
+        self.took(effect);
         self.pending_scroll = self.model.cursor_index(&self.rows);
     }
 
@@ -346,334 +361,20 @@ impl Panel {
         self.rows_dirty = false;
     }
 
-    fn toggle_expand(&mut self, dir: &Path) {
-        if self.model.is_expanded(dir) {
-            self.model.collapse(dir);
-        } else if self.model.expand(dir) && self.verbose {
-            println!("blik: tree readdir {}", dir.display());
+    /// The rows as the model has them.
+    pub(crate) fn fresh_rows(&mut self) {
+        if self.rows_dirty {
+            self.rebuild_rows();
         }
-        self.rows_dirty = true;
     }
 }
 
-/// `n=<last two path components>` per set slot: short, so the header never wraps.
-fn targets_summary(targets: &[Option<PathBuf>; 9]) -> String {
-    let parts: Vec<String> = targets
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            t.as_ref()
-                .map(|p| format!("{}={}", i + 1, short_path(p, 2)))
-        })
-        .collect();
-    if parts.is_empty() {
-        "targets: none (digits set them here)".to_string()
-    } else {
-        format!("targets: {}", parts.join("  "))
-    }
-}
-
-/// The last `n` components of `p`, joined with `/`.
-fn last_name(p: &Path) -> String {
+/// A folder's own name, `/` for the root.
+pub(crate) fn last_name(p: &Path) -> String {
     p.file_name().map_or_else(
         || p.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
-}
-
-fn short_path(p: &Path, n: usize) -> String {
-    let tail: Vec<String> = p
-        .components()
-        .rev()
-        .take(n)
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    tail.into_iter().rev().collect::<Vec<_>>().join("/")
-}
-
-/// Paint the panel for this frame and apply what the mouse asked for.
-/// The scroll offset that shows row `i` of `rows` at 40 % of a view `view_h` tall, never past the list's
-/// end (T-319): egui clamps an offset past the end only on the next frame, so a short tree drew its first
-/// frame scrolled too far and then jumped (255 px on testpc's 39 rows).
-fn reveal_offset(i: usize, rows: usize, view_h: f32) -> f32 {
-    let (i, rows) = (i as f32, rows as f32);
-    let end = (rows * ROW_H - view_h).max(0.0);
-    (i * ROW_H - view_h * 0.4).clamp(0.0, end)
-}
-
-pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
-    if app.tree.rows_dirty {
-        app.tree.rebuild_rows();
-    }
-    let focused = app.tree.focused();
-    let accent = if focused {
-        color(app.palette.accent)
-    } else {
-        style::faint_text(&app.palette)
-    };
-    // --- fixed-height header: the loaded folder and the target slots ---
-    let header_h = HEADER_LINES * ROW_H;
-    let (header, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), header_h),
-        egui::Sense::empty(),
-    );
-    let painter = ui.painter();
-    let font = style::prop(style::BODY);
-    painter.text(
-        header.left_top() + egui::vec2(4.0, ROW_H * 0.5),
-        egui::Align2::LEFT_CENTER,
-        format!(
-            "{}{}",
-            short_path(&app.cur_dir, 2),
-            if focused { "  [tree]" } else { "" }
-        ),
-        font.clone(),
-        accent,
-    );
-    painter.text(
-        header.left_top() + egui::vec2(4.0, ROW_H * 1.5),
-        egui::Align2::LEFT_CENTER,
-        targets_summary(&app.targets),
-        style::prop(style::SMALL),
-        color(app.palette.mark),
-    );
-    ui.separator();
-
-    // --- rows ---
-    let rows = std::mem::take(&mut app.tree.rows);
-    let mut actions: Vec<RowAction> = Vec::new();
-    let pending = app.tree.pending_scroll.take();
-    let last_range = app.tree.last_range.clone();
-    let view_h = ui.available_height();
-    let mut painted_range = 0..0;
-    // the rows whose name was cut this frame: the whole name and where the cut one is (T-308)
-    let mut cut_rows: Vec<(String, egui::Pos2)> = Vec::new();
-    {
-        let this: &App = app;
-        let cursor_key = this.tree.model.cursor.as_deref();
-        let mut area = egui::ScrollArea::vertical()
-            .id_salt("tree_rows")
-            .auto_shrink(false)
-            .scroll_source(SCROLL_NO_DRAG);
-        // One-shot scroll when the wanted row was not painted last frame; a wanted row that WAS painted
-        // scrolls in place below (no jump for a one-row move at the edge).
-        if let Some(i) = pending {
-            if !last_range.contains(&i) {
-                area = area.vertical_scroll_offset(reveal_offset(i, rows.len(), view_h));
-            }
-        }
-        ui.spacing_mut().item_spacing.y = 0.0;
-        area.show_rows(ui, ROW_H, rows.len(), |ui, range| {
-            painted_range = range.clone();
-            let w = ui.available_width();
-            for i in range {
-                let row = &rows[i];
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, ROW_H), egui::Sense::empty());
-                let resp = ui.interact(
-                    rect,
-                    egui::Id::unique(&row.key),
-                    egui::Sense::CLICK | egui::Sense::DRAG,
-                );
-                if pending == Some(i) && last_range.contains(&i) {
-                    ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
-                }
-                let is_cursor = cursor_key == Some(row.key.as_str());
-                let is_loaded = row.is_dir() && row.path == this.cur_dir;
-                // `hovered()` is false during a drag: the payload hover is the drop-highlight test.
-                let hover_drop = row.is_dir() && resp.dnd_hover_payload::<DragPayload>().is_some();
-                let cut = draw_row(
-                    ui.painter(),
-                    rect,
-                    row,
-                    this,
-                    focused,
-                    is_cursor,
-                    is_loaded,
-                    hover_drop,
-                    resp.hovered(),
-                );
-                // T-308: a cut name's whole name on hover
-                let resp = match cut {
-                    Some((whole, at)) => {
-                        cut_rows.push((whole.clone(), at));
-                        resp.on_hover_ui(|ui| {
-                            ui.label(&whole);
-                            actions.push(RowAction::Tooltip(whole.clone()));
-                        })
-                    }
-                    None => resp,
-                };
-                // --- interactions (recorded, applied after the closure) ---
-                let caret_zone = rect.left() + 4.0 + row.depth as f32 * INDENT + CARET_W;
-                if resp.double_clicked() {
-                    if row.is_dir() {
-                        actions.push(RowAction::ToggleExpand(row.path.clone()));
-                    }
-                } else if resp.clicked() {
-                    actions.push(RowAction::Cursor(row.key.clone()));
-                    if row.is_dir() {
-                        let on_caret = resp
-                            .interact_pointer_pos()
-                            .is_some_and(|p| p.x < caret_zone);
-                        if on_caret {
-                            actions.push(RowAction::ToggleExpand(row.path.clone()));
-                        } else {
-                            actions.push(RowAction::Load(row.path.clone(), false));
-                        }
-                    }
-                }
-                if resp.secondary_clicked() {
-                    actions.push(RowAction::Cursor(row.key.clone()));
-                }
-                if row.is_dir() {
-                    // The menu closure runs only while the menu is open; it records like the clicks do.
-                    let path = row.path.clone();
-                    let expanded = row.expanded();
-                    resp.context_menu(|ui| {
-                        use crate::context_menu::TreePick as P;
-                        let Some(pick) = this.tree_menu_rows(ui, &path, expanded) else {
-                            return;
-                        };
-                        let path = path.clone();
-                        actions.push(match pick {
-                            P::Open => RowAction::Load(path, false),
-                            P::OpenAll => RowAction::Load(path, true),
-                            P::Toggle => RowAction::ToggleExpand(path),
-                            P::Target(n) => RowAction::SetTarget(n, path),
-                            P::NewFolder => RowAction::NewFolder(path),
-                        });
-                    });
-                    if hover_drop {
-                        actions.push(RowAction::SpringHover(row.key.clone()));
-                    }
-                    // `dnd_release_payload` CONSUMES the payload: the first row that takes it wins.
-                    if let Some(payload) = resp.dnd_release_payload::<DragPayload>() {
-                        let copy = ui.input(|i| i.modifiers.shift);
-                        actions.push(RowAction::Drop {
-                            dir: row.path.clone(),
-                            ids: payload.ids.clone(),
-                            copy,
-                        });
-                    }
-                }
-            }
-        });
-    }
-    app.tree.rows = rows;
-    app.tree.last_range = painted_range.clone();
-    if app.tree.verbose {
-        let ppp = ctx.pixels_per_point();
-        for (whole, at) in cut_rows {
-            let at = ((at.x * ppp).round() as i64, (at.y * ppp).round() as i64);
-            if app.tree.cut_said.get(&whole) != Some(&at) {
-                println!("blik: tree name cut: {whole} at {},{}", at.0, at.1);
-                app.tree.cut_said.insert(whole, at);
-            }
-        }
-    }
-
-    // --- counts: the visible folder rows (never another filesystem), in view order; a no-op when unchanged
-    if app.tree.counts_on {
-        let want: Vec<PathBuf> = app.tree.rows[painted_range]
-            .iter()
-            .filter(|r| r.is_dir() && !r.other_fs())
-            .map(|r| r.path.clone())
-            .collect();
-        app.tree.counts.set_want(want);
-    }
-
-    // --- apply the recorded actions (one repaint per action, never a spin) ---
-    let mut repaint = false;
-    for action in actions {
-        repaint = true;
-        match action {
-            RowAction::Cursor(key) => {
-                app.tree.model.cursor = Some(key);
-                app.tree.focus = Focus::Tree;
-            }
-            RowAction::Load(dir, recursive) => app.open_folder(dir, recursive),
-            RowAction::ToggleExpand(dir) => app.tree.toggle_expand(&dir),
-            RowAction::SetTarget(n, dir) => app.set_target(n, dir),
-            RowAction::NewFolder(parent) => app.tree.open_prompt(parent),
-            RowAction::Drop { dir, ids, copy } => {
-                app.tree.spring = None;
-                app.drop_onto(&dir, &ids, copy, ctx);
-            }
-            RowAction::SpringHover(key) => {
-                repaint = false; // the timer below schedules exactly the wake it needs
-                spring_hover(app, ctx, key);
-            }
-            RowAction::Tooltip(whole) => {
-                repaint = false; // egui draws its own tooltip; this only says it once
-                if app.tree.verbose && app.tree.tip_said.as_ref() != Some(&whole) {
-                    println!("blik: tree tooltip: {whole}");
-                    app.tree.tip_said = Some(whole);
-                }
-            }
-        }
-    }
-    if app.tree.rows_dirty {
-        app.tree.rebuild_rows();
-    }
-    if repaint {
-        ctx.request_repaint();
-    }
-}
-
-/// Spring-load: a drag hovering a collapsed folder for `SPRING_MS` expands it. The timer is one
-/// `request_repaint_after` for the remaining time, never a per-frame poll (idle stays 0 after the drop).
-fn spring_hover(app: &mut App, ctx: &egui::Context, key: String) {
-    let wait = Duration::from_millis(SPRING_MS);
-    match &app.tree.spring {
-        Some((k, since)) if *k == key => {
-            let elapsed = since.elapsed();
-            if elapsed >= wait {
-                let dir = app
-                    .tree
-                    .rows
-                    .iter()
-                    .find(|r| r.key == key && r.is_dir() && !r.expanded())
-                    .map(|r| r.path.clone());
-                if let Some(dir) = dir {
-                    app.tree.toggle_expand(&dir);
-                    if app.tree.verbose {
-                        println!("blik: tree spring-expand {}", dir.display());
-                    }
-                }
-                app.tree.spring = None;
-                ctx.request_repaint();
-            } else {
-                ctx.request_repaint_after(wait - elapsed);
-            }
-        }
-        _ => {
-            app.tree.spring = Some((key, Instant::now()));
-            ctx.request_repaint_after(wait);
-        }
-    }
-}
-
-/// The "N images" label that follows the pointer during a drag (on the tooltip layer, above panels).
-pub fn draw_drag_ghost(ctx: &egui::Context) {
-    if !egui::DragAndDrop::has_payload_of_type::<DragPayload>(ctx) {
-        return;
-    }
-    let Some(pos) = ctx.pointer_hover_pos() else {
-        return;
-    };
-    let n = egui::DragAndDrop::payload::<DragPayload>(ctx)
-        .map(|p| p.ids.len())
-        .unwrap_or(0);
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Tooltip,
-        egui::Id::unique("dnd_ghost"),
-    ));
-    let text = format!("{n} image{}", if n == 1 { "" } else { "s" });
-    let anchor = pos + egui::vec2(14.0, 14.0);
-    let galley = painter.layout_no_wrap(text, style::prop(style::BODY), egui::Color32::WHITE);
-    let rect = egui::Rect::from_min_size(anchor, galley.size() + egui::vec2(12.0, 6.0));
-    painter.rect_filled(rect, 4.0, style::DRAG_PLATE);
-    painter.galley(anchor + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);
 }
 
 /// The recent-folders modal. Keys are handled in `main.rs` (raw chords -> `Panel::recent_key`); here
@@ -757,8 +458,7 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
         match fileops::make_dir(&prompt.parent, &prompt.text) {
             Ok(path) => {
                 app.tree.refresh_dir(&prompt.parent);
-                app.tree.model.expand(&prompt.parent);
-                app.tree.model.cursor = Some(key_of(&path));
+                app.tree.model.reveal_in(prompt.place, &path);
                 app.tree.rows_dirty = true;
                 app.tree.rebuild_rows();
                 app.tree.pending_scroll = app.tree.model.cursor_index(&app.tree.rows);
@@ -777,137 +477,4 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
         app.tree.prompt = Some(prompt);
     }
     ctx.request_repaint();
-}
-
-/// Paint one row: cursor frame, loaded / hover background, caret, name (+ ` ~` symlink, ` [fs]` mount),
-/// the image count right-aligned; an unreadable row in red.
-#[allow(clippy::too_many_arguments)]
-fn draw_row(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    row: &Row,
-    app: &App,
-    tree_focused: bool,
-    is_cursor: bool,
-    is_loaded: bool,
-    hover_drop: bool,
-    hovered: bool,
-) -> Option<(String, egui::Pos2)> {
-    let states = app.palette.states(app.palette.panel_background);
-    if hover_drop {
-        painter.rect_filled(rect, 0.0, style::TREE_DROP);
-    } else if is_loaded {
-        painter.rect_filled(rect, 0.0, color(states.selected));
-    } else if hovered {
-        painter.rect_filled(rect, 0.0, color(states.hover));
-    }
-    if is_cursor {
-        let stroke = if tree_focused {
-            color(app.palette.accent)
-        } else {
-            color(app.palette.tree_cursor_idle)
-        };
-        painter.rect_stroke(
-            rect.shrink(0.5),
-            0.0,
-            egui::Stroke::new(1.0, stroke),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let x = rect.left() + 4.0 + row.depth as f32 * INDENT;
-    let font = style::prop(style::BODY);
-    match &row.kind {
-        RowKind::Dir {
-            symlink,
-            other_fs,
-            expanded,
-        } => {
-            painter.text(
-                egui::pos2(x, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                if *expanded { "v" } else { ">" },
-                font.clone(),
-                style::TREE_CARET,
-            );
-            let mut label = row.name.clone();
-            if *symlink {
-                label.push_str(" ~");
-            }
-            if *other_fs {
-                label.push_str(" [fs]");
-            }
-            let color = if *other_fs {
-                color(app.palette.tree_other_fs)
-            } else {
-                style::TREE_ROW
-            };
-            // the count first: the name ends before it (T-308)
-            let mut right = rect.right() - 6.0;
-            if app.tree.counts_on && !*other_fs {
-                let text = match app.tree.counts.get(&row.path) {
-                    Some(Ok(c)) => c.images.to_string(),
-                    Some(Err(_)) => "!".to_string(),
-                    None => "..".to_string(),
-                };
-                let count = painter.text(
-                    egui::pos2(right, rect.center().y),
-                    egui::Align2::RIGHT_CENTER,
-                    text,
-                    style::prop(style::SMALL),
-                    style::faint_text(&app.palette),
-                );
-                right = count.min.x - 6.0;
-            }
-            name_in(painter, rect, x + CARET_W, right, label, font, color)
-        }
-        RowKind::Unreadable(_) => name_in(
-            painter,
-            rect,
-            x + CARET_W,
-            rect.right() - 6.0,
-            row.name.clone(),
-            font,
-            color(app.palette.tree_unreadable),
-        ),
-    }
-}
-
-/// A row's name from `left`, ending in `...` where it would pass `right` (T-308); returns the whole
-/// name and where the cut one is drawn when it was cut.
-fn name_in(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    left: f32,
-    right: f32,
-    name: String,
-    font: egui::FontId,
-    color: egui::Color32,
-) -> Option<(String, egui::Pos2)> {
-    let width_of = |s: &str| {
-        painter
-            .layout_no_wrap(s.to_owned(), font.clone(), color)
-            .size()
-            .x
-    };
-    let shown = crate::fit::fit_end(&name, (right - left).max(0.0), &width_of);
-    let at = egui::pos2(left, rect.center().y);
-    let drawn = painter.text(at, egui::Align2::LEFT_CENTER, &shown, font.clone(), color);
-    (shown != name).then(|| (name, drawn.center()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_reveal_never_scrolls_past_the_lists_end() {
-        // testpc's tree (T-319): 39 rows of 20 px in a 670 px view, the loaded folder row 32; 40 % of the
-        // view above it would be 372 px, past the end at 110
-        assert!((reveal_offset(32, 39, 670.0) - 110.0).abs() < 1e-3);
-        // a long tree: the row at 40 % of the view
-        assert!((reveal_offset(100, 400, 670.0) - (2000.0 - 268.0)).abs() < 1e-3);
-        // near the top, and a tree shorter than its view: no scroll
-        assert!(reveal_offset(3, 400, 670.0).abs() < 1e-3);
-        assert!(reveal_offset(10, 12, 670.0).abs() < 1e-3);
-    }
 }

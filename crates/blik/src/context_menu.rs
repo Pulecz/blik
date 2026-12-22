@@ -285,7 +285,7 @@ impl App {
         &self,
         ui: &mut egui::Ui,
         dir: &Path,
-        expanded: bool,
+        branch: Option<bool>,
     ) -> Option<TreePick> {
         let keys = crate::key_texts(&self.keymap, blik_core::input::Mode::Tree);
         let key = |c: Command| keys.get(c.name()).map_or("", String::as_str);
@@ -314,11 +314,14 @@ impl App {
         );
         let k = key(Command::TreeOpenRecursive);
         row(ui, open_all, k, false, TreePick::OpenAll);
-        let (words, k) = match expanded {
-            true => ("Collapse", key(Command::TreeCollapse)),
-            false => ("Expand", key(Command::TreeExpand)),
-        };
-        row(ui, words.into(), k, false, TreePick::Toggle);
+        // a folder without folders has no branch
+        if let Some(open) = branch {
+            let (words, k) = match open {
+                true => ("Collapse", key(Command::TreeCollapse)),
+                false => ("Expand", key(Command::TreeExpand)),
+            };
+            row(ui, words.into(), k, false, TreePick::Toggle);
+        }
         ui.separator();
         ui.label(egui::RichText::new("Make it a target").size(style::SMALL));
         for n in 1..=9u8 {

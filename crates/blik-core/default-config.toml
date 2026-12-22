@@ -542,7 +542,7 @@
 # "shift+9" = "copy_to_9"
 
 ## Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
-## content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
+## content underneath). Each folder is read when you open its branch; where it starts is [tree] start.
 ## j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
 ## space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
 ## TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
@@ -734,7 +734,7 @@
 # group_gap_s = 3
 
 ## Folder tree panel (`t`). The defaults apply with this section absent.
-##   counts: show the number of images in each visible folder (counted in the background, one folder at a
+##   counts: show how many files opening each visible folder would list (counted in the background, one folder at a
 ##     time, only for the rows on screen; never for a folder on another filesystem). Set false on a slow
 ##     network share if the counting keeps it busy.
 ##   show_hidden: list dot-folders (`.` toggles this at runtime).
@@ -743,12 +743,19 @@
 ##     images in it shows the panel regardless, so you can pick another.
 ##   recent: how many recently opened folders to remember in $XDG_STATE_HOME/blik/recent.toml (0 .. 100;
 ##     0 = remember nothing and never write that file). `r` in the tree, ctrl+r elsewhere, opens the list.
+##   start: what the first rows are. "places" = the place that holds the open folder (Pictures, home or its
+##     disk), open, and every other place as one row below; its last, Computer, opens the whole file system.
+##     "root" = one tree from /. "folder" = only the folders beside the open one; the path above them goes up.
+##   count_below: a closed folder without pictures of its own says how many lie below it. It reads every
+##     folder below, never into another disk; slow on a network share.
 # [tree]
 # counts = true
 # show_hidden = false
 # width = 300
 # open_on_start = false
 # recent = 20
+# start = "places"
+# count_below = false
 
 ## Resume (v0.8): blik remembers where you were in $XDG_STATE_HOME/blik/session.toml.
 ##   resume: bare `blik` (no file or folder) reopens the last folder at the last image; `blik DIR`
@@ -780,14 +787,14 @@
 ## that is not a hex color warns and keeps the theme's.
 ##   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
 ##   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
-##   mark: marked images (rings, the marked count) and the tree's targets line.
+##   mark: marked images (rings, the marked count) and a target's number in the tree.
 ##   alert: a failure or refusal on the status line (it stays until your next key); information lines
 ##     are in text. Both sit on a dark plate, so they read over any picture.
 ##   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
 ##   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
 ##   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
 ##   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
-##   tree_other_fs: a folder on another file system in the tree.   tree_unreadable: a folder the
+##   tree_other_fs: a disk's mark in the tree.   tree_unreadable: a folder the
 ##     tree cannot read.   tree_gone: a recent folder that is gone (the r list).
 ##   tree_cursor_idle: the tree cursor's frame while the tree is not focused.
 # [colors]

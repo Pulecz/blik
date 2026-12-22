@@ -779,6 +779,10 @@ pub struct LoadedConfig {
     pub tree_width: usize,
     pub tree_open_on_start: bool,
     pub tree_recent: usize,
+    /// `[tree] start` and `count_below` (T-515, D-420): what the first rows are, and whether a closed folder
+    /// without pictures says how many lie below it.
+    pub tree_start: crate::tree::Start,
+    pub tree_count_below: bool,
     /// `[session]` (T-012, D-088): resume where the viewer was (bare `blik` = the last folder + file,
     /// `blik DIR` = DIR's last file) and how many folders to remember; `resume = false` reads and
     /// writes no session file.
@@ -1022,6 +1026,8 @@ impl LoadedConfig {
             tree_width: DEFAULT_TREE_WIDTH,
             tree_open_on_start: false,
             tree_recent: DEFAULT_TREE_RECENT,
+            tree_start: crate::tree::Start::default(),
+            tree_count_below: false,
             session_resume: true,
             session_remember: DEFAULT_SESSION_REMEMBER,
             files_watch: true,
@@ -1352,6 +1358,8 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("width", Kind::Int),
             ("open_on_start", Kind::Bool),
             ("recent", Kind::Int),
+            ("start", Kind::Str),
+            ("count_below", Kind::Bool),
         ],
     ),
     (
@@ -1685,6 +1693,13 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     );
     cfg.tree_open_on_start = section_bool(&table, "tree", "open_on_start", false, label, w);
+    let starts = &["places", "root", "folder"];
+    cfg.tree_start = match section_choice(&table, "tree", "start", starts, "places", label, w) {
+        "root" => crate::tree::Start::Root,
+        "folder" => crate::tree::Start::Folder,
+        _ => crate::tree::Start::Places,
+    };
+    cfg.tree_count_below = section_bool(&table, "tree", "count_below", false, label, w);
     cfg.tree_recent = section_integer(
         &table,
         "tree",
@@ -4711,6 +4726,27 @@ mod tests {
     }
 
     #[test]
+    fn the_tree_starts_at_the_places_the_root_or_the_folder() {
+        use crate::tree::Start;
+        let c = parse("", "t");
+        assert_eq!((c.tree_start, c.tree_count_below), (Start::Places, false));
+        for (v, start) in [
+            ("places", Start::Places),
+            ("root", Start::Root),
+            ("folder", Start::Folder),
+        ] {
+            let c = parse(
+                &format!("[tree]\nstart = \"{v}\"\ncount_below = true\n"),
+                "t",
+            );
+            assert_eq!((c.tree_start, c.warnings.len()), (start, 0), "{v}");
+            assert!(c.tree_count_below);
+        }
+        let c = parse("[tree]\nstart = \"home\"\n", "t");
+        assert_eq!((c.tree_start, c.warnings.len()), (Start::Places, 1));
+    }
+
+    #[test]
     fn grid_shape_is_the_folders_or_rows() {
         assert!(!parse("", "t").grid_rows);
         for (v, rows) in [("folder", false), ("rows", true)] {
@@ -5374,7 +5410,7 @@ mod tests {
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields info.shows mouse.click_navigates tree.counts \
-         tree.show_hidden tree.width tree.open_on_start tree.recent session.resume \
+         tree.show_hidden tree.width tree.open_on_start tree.recent tree.start tree.count_below session.resume \
          session.remember files.watch log.events advanced.open_folder_limit \
          advanced.jpeg_scaled_first_paint edit.rotate_keeps_mtime edit.jpeg_lossy_fallback \
          edit.jpeg_fallback_quality edit.crop_aspect_ratios edit.crop_thirds edit.undo edit.undo_memory_mb \

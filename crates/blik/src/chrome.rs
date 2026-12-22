@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 45] = [
+const GLYPHS: [(&str, &str); 49] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -96,6 +96,11 @@ const GLYPHS: [(&str, &str); 45] = [
         egui_phosphor::regular::SELECTION_INVERSE,
     ),
     ("folder", egui_phosphor::regular::FOLDER),
+    // the folder tree (T-515)
+    ("caret-down", egui_phosphor::regular::CARET_DOWN),
+    ("house", egui_phosphor::regular::HOUSE),
+    ("hard-drive", egui_phosphor::regular::HARD_DRIVE),
+    ("arrow-left", egui_phosphor::regular::ARROW_LEFT),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -118,6 +123,26 @@ pub(crate) fn face(name: &str, words: &str, icons: bool, size: f32) -> egui::Ric
             .family(egui::FontFamily::Name(ICON_FAMILY.into())),
         None => egui::RichText::new(words),
     }
+}
+
+/// The icon `name` at `size` with its middle at `at`, or `word` without the icon font. Whether anything was drawn.
+pub(crate) fn paint_icon(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    name: &str,
+    word: &str,
+    size: f32,
+    ink: egui::Color32,
+    icons: bool,
+) -> bool {
+    let (text, family) = match glyph(name).filter(|_| icons) {
+        Some(g) => (g, egui::FontFamily::Name(ICON_FAMILY.into())),
+        None if word.is_empty() => return false,
+        None => (word, egui::FontFamily::Proportional),
+    };
+    let font = egui::FontId::new(size, family);
+    painter.text(at, egui::Align2::CENTER_CENTER, text, font, ink);
+    true
 }
 
 /// A comic book's mark (T-183, D-238): a dark plate (D-150's) in the bottom-right corner of `shown`, the

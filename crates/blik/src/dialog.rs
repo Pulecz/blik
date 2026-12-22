@@ -9,8 +9,10 @@ use std::sync::{mpsc, Arc};
 
 use blik_core::history::Action;
 use blik_core::input::Command;
+use blik_core::places::{self, Kind};
 use blik_core::save::{self, Saved};
 use blik_core::source::Source;
+use blik_core::tree::mount_points;
 use eframe::egui;
 use egui_file_dialog::{
     DialogState, Disks, FileDialog, FileSystem, Metadata, NativeFileSystem, UserDirectories,
@@ -47,15 +49,8 @@ pub(crate) type SaveRx = mpsc::Receiver<Result<Saved, String>>;
 
 /// Pictures, else home: where a URL picture's copy goes first.
 fn pictures_dir() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"));
-    let pictures = home.join("Pictures");
-    if pictures.is_dir() {
-        pictures
-    } else {
-        home
-    }
+    let home = places::home();
+    places::pictures(&home, &mount_points()).unwrap_or(home)
 }
 
 /// T-312: the system's file system as the picker's own, with no disks. egui-file-dialog reads its
@@ -96,40 +91,6 @@ impl FileSystem for NoDisks {
     }
 }
 
-/// `/proc/self/mounts`' mount point field: a space, a tab, a line break and a backslash come as
-/// `\040`, `\011`, `\012` and `\134`.
-fn unescape_mount(field: &str) -> String {
-    field
-        .replace("\\040", " ")
-        .replace("\\011", "\t")
-        .replace("\\012", "\n")
-        .replace("\\134", "\\")
-}
-
-/// The folders mounted where a user mounts them (T-312): under /mnt, /media, /run/media, or in
-/// `home` outside a hidden folder (an sshfs at ~/nas); never the system's own mounts. From the
-/// mount table's text, so no mount is touched (a dead one would hang a `stat`).
-fn mounted_folders(mounts: &str, home: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = mounts
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(1))
-        .map(|f| PathBuf::from(unescape_mount(f)))
-        .filter(|p| {
-            let under = |root: &str| p.starts_with(root) && p != Path::new(root);
-            let in_home = p.strip_prefix(home).is_ok_and(|rest| {
-                rest.components().next().is_some()
-                    && !rest
-                        .components()
-                        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
-            });
-            under("/mnt") || under("/media") || under("/run/media") || in_home
-        })
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
 /// The side rows' icons (T-521), from the font and in the style of the list's own: a house, a picture, a
 /// disk, a folder. The picker draws a row as one text, so the icon is the start of it.
 const HOME_ICON: char = '\u{1F3E0}';
@@ -141,60 +102,24 @@ const FOLDER_ICON: char = '\u{1F5C0}';
 /// at each end.
 const SIDE_TEXT: f32 = 216.0;
 
-/// The icon of the side list's row for `path`.
-fn side_icon(path: &Path, home: &Path, pictures: Option<&Path>, mounts: &[PathBuf]) -> char {
-    if path == home {
-        HOME_ICON
-    } else if pictures == Some(path) {
-        PICTURES_ICON
-    } else if mounts.iter().any(|m| m == path) {
-        DISK_ICON
-    } else {
-        FOLDER_ICON
-    }
-}
+/// A side row's name, its folder, and what place it is.
+type SideRow = (String, PathBuf, Option<Kind>);
 
-/// The picker's side list (T-312): home, the pictures folder when there is one, the mounted folders,
-/// each by its last path part (with its parent's when two share one).
-fn side_folders(
-    home: &Path,
-    pictures: Option<PathBuf>,
-    mounts: &[PathBuf],
-) -> Vec<(String, PathBuf)> {
-    let mut out = vec![("Home".to_string(), home.to_path_buf())];
-    if let Some(p) = pictures {
-        out.push(("Pictures".to_string(), p));
+/// The icon of a side row: a place's own, a folder's for a recent one.
+fn side_icon(place: Option<Kind>) -> char {
+    match place {
+        Some(Kind::Home) => HOME_ICON,
+        Some(Kind::Pictures) => PICTURES_ICON,
+        Some(Kind::Disk) => DISK_ICON,
+        Some(Kind::Computer) | None => FOLDER_ICON,
     }
-    out.extend(named(mounts));
-    out
 }
 
 /// The side list's recent folders (T-510): the last three but `here`, where the dialog opens. They are not
 /// looked at, as nothing in this list is: a dead mount would hold the window.
 fn side_recent(recent: &[PathBuf], here: &Path) -> Vec<(String, PathBuf)> {
     let other = recent.iter().filter(|d| *d != here).take(3);
-    named(&other.cloned().collect::<Vec<_>>())
-}
-
-/// Each folder by its last path part, with its parent's when two share one.
-fn named(folders: &[PathBuf]) -> Vec<(String, PathBuf)> {
-    let mut out = Vec::new();
-    let last = |p: &Path| {
-        p.file_name().map_or_else(
-            || p.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        )
-    };
-    for m in folders {
-        let name = last(m);
-        let shared = folders.iter().filter(|o| last(o) == name).count() > 1;
-        let name = match (shared, m.parent()) {
-            (true, Some(parent)) => format!("{}/{name}", last(parent)),
-            _ => name,
-        };
-        out.push((name, m.clone()));
-    }
-    out
+    places::named(&other.cloned().collect::<Vec<_>>())
 }
 
 /// The picker joins a typed name onto its folder, `~` and all: `~/Desktop/x.jpg` typed in the name
@@ -330,15 +255,11 @@ impl App {
     ) {
         // T-312: the side list is blik's "Folders"; its paths are not canonicalized (a stat, which
         // waits on a dead mount), the dialog's own paths are, as before
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/"));
-        let pictures = Some(pictures_dir()).filter(|p| *p != home);
-        let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-        let mounts = mounted_folders(&mounts, &home);
-        let folders = side_folders(&home, pictures.clone(), &mounts);
+        let mut folders = places::system(&mount_points());
+        // the picker has a way to / of its own
+        folders.retain(|p| p.kind != Kind::Computer);
         if self.verbose {
-            let names: Vec<&str> = folders.iter().map(|(n, _)| n.as_str()).collect();
+            let names: Vec<&str> = folders.iter().map(|p| p.name.as_str()).collect();
             println!("blik: dialog folders: {}", names.join(", "));
         }
         let recent = if self.tree.recent_max == 0 {
@@ -377,11 +298,15 @@ impl App {
             };
             ctx.fonts_mut(laid).size().x
         };
-        for (heading, list) in [("Recent", &recent), ("Folders", &folders)] {
+        let recent = recent.into_iter().map(|(n, p)| (n, p, None)).collect();
+        let folders = folders.into_iter();
+        let folders = folders.map(|p| (p.name, p.path, Some(p.kind))).collect();
+        let lists: [(&str, Vec<SideRow>); 2] = [("Recent", recent), ("Folders", folders)];
+        for (heading, list) in &lists {
             if !list.is_empty() {
                 picker = picker.add_quick_access(heading, |s| {
-                    for (name, path) in list {
-                        let icon = side_icon(path, &home, pictures.as_deref(), &mounts);
+                    for (name, path, kind) in list {
+                        let icon = side_icon(*kind);
                         let room = SIDE_TEXT - width(&format!("{icon}  "));
                         let name = crate::fit::fit_middle(name, room, &width);
                         s.add_path(&format!("{icon}  {name}"), path.clone());
@@ -617,33 +542,19 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{mounted_folders, side_folders, side_icon};
-    use super::{DISK_ICON, FOLDER_ICON, HOME_ICON, PICTURES_ICON};
     use eframe::egui;
     use std::path::{Path, PathBuf};
-
-    const MOUNTS: &str = "\
-/dev/nvme0n1p2 / ext4 rw,relatime 0 0
-proc /proc proc rw 0 0
-tmpfs /run/user/1000 tmpfs rw 0 0
-portal /run/user/1000/doc fuse.portal rw 0 0
-/dev/nvme0n1p1 /boot vfat rw 0 0
-user@nas:/photos /home/user/nas fuse.sshfs rw 0 0
-gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
-/dev/sdb1 /run/media/u/CARD\\040A vfat rw 0 0
-/dev/sdc1 /mnt/backup/photos ext4 rw 0 0
-/dev/sdd1 /media/old/photos ext4 rw 0 0
-/dev/sdc1 /mnt/backup/photos ext4 rw 0 0
-";
 
     /// T-521: each kind of side row has its own icon, and the fonts hold it (egui draws a missing one as a box).
     #[test]
     fn a_side_row_has_the_icon_of_its_kind() {
-        let home = Path::new("/home/user");
-        let pictures = Path::new("/home/user/Pictures");
-        let mounts = mounted_folders(MOUNTS, home);
-        let icons = ["/home/user", "/home/user/Pictures", "/home/user/nas", "/p/holiday"]
-            .map(|p| side_icon(Path::new(p), home, Some(pictures), &mounts));
+        let kinds = [
+            Some(Kind::Home),
+            Some(Kind::Pictures),
+            Some(Kind::Disk),
+            None,
+        ];
+        let icons = kinds.map(side_icon);
         assert_eq!(icons, [HOME_ICON, PICTURES_ICON, DISK_ICON, FOLDER_ICON]);
         let ctx = egui::Context::default();
         // one pass loads the fonts; its texture upload has no renderer here
@@ -659,41 +570,7 @@ gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
     }
 
     #[test]
-    fn only_the_users_mounts_none_of_the_systems() {
-        let got = mounted_folders(MOUNTS, Path::new("/home/user"));
-        let want: Vec<PathBuf> = [
-            "/home/user/nas",
-            "/media/old/photos",
-            "/mnt/backup/photos",
-            "/run/media/u/CARD A",
-        ]
-        .iter()
-        .map(PathBuf::from)
-        .collect();
-        assert_eq!(got, want);
-    }
-
-    #[test]
-    fn the_side_list_names_each_by_its_last_part() {
-        let mounts = mounted_folders(MOUNTS, Path::new("/home/user"));
-        let got = side_folders(
-            Path::new("/home/user"),
-            Some(PathBuf::from("/home/user/Pictures")),
-            &mounts,
-        );
-        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "Home",
-                "Pictures",
-                "nas",
-                "old/photos",
-                "backup/photos",
-                "CARD A"
-            ]
-        );
-        // no pictures folder: home and the mounts
+    fn the_side_list_has_three_recent_folders_not_the_one_it_opens_in() {
         let dirs = ["/p/2026/a", "/p/2025/a", "/p/here", "/p/b", "/p/c"].map(PathBuf::from);
         let names: Vec<String> = side_recent(&dirs, Path::new("/p/here"))
             .into_iter()
@@ -704,8 +581,6 @@ gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
             ["2026/a", "2025/a", "b"],
             "three, not the one it opens in"
         );
-        let got = side_folders(Path::new("/home/user"), None, &[]);
-        assert_eq!(got, [("Home".to_string(), PathBuf::from("/home/user"))]);
     }
     use super::*;
 

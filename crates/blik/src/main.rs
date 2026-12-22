@@ -81,6 +81,7 @@ mod style;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
 mod tree;
+mod tree_rows;
 #[cfg(feature = "video")]
 mod video;
 #[cfg(feature = "video")]
@@ -1367,6 +1368,21 @@ impl App {
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
+        let mut tree_panel = tree::Panel::new(
+            {
+                let ctx = seed.ctx.clone();
+                move || ctx.request_repaint()
+            },
+            tree::Settings {
+                start: loaded.tree_start,
+                counts: loaded.tree_counts,
+                count_below: loaded.tree_count_below,
+                show_hidden: loaded.tree_show_hidden,
+                width: loaded.tree_width,
+                recent: loaded.tree_recent,
+            },
+            verbose,
+        );
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
         let thumb_cache = loaded.perf_thumb_cache;
@@ -1435,17 +1451,6 @@ impl App {
         let video_info_fields = loaded.video_info_fields.clone();
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
-        let mut tree_panel = tree::Panel::new(
-            {
-                let ctx = seed.ctx.clone();
-                move || ctx.request_repaint()
-            },
-            loaded.tree_counts,
-            loaded.tree_show_hidden,
-            loaded.tree_width,
-            verbose,
-        );
-        tree_panel.recent_max = loaded.tree_recent;
         // A view tile has no tree and is no folder of the recent list (T-208, D-260).
         if host == Host::Window {
             // A folder with no images shows the panel regardless: the tree is how the user leaves it.
@@ -6028,9 +6033,7 @@ impl App {
                 }
             }
             Command::TreeNewFolder => {
-                if let Some(dir) = self.tree.cursor_dir() {
-                    self.tree.open_prompt(dir);
-                }
+                self.tree.open_prompt_here();
             }
             Command::TreeToggleHidden => self.tree.toggle_hidden(),
             Command::TreeToggleCounts => {
@@ -7962,7 +7965,7 @@ impl App {
                         .fill(color(self.palette.panel_background))
                         .inner_margin(egui::Margin::same(4)),
                 )
-                .show(ui, |ui| tree::draw(self, ui, &ctx));
+                .show(ui, |ui| tree_rows::draw(self, ui, &ctx));
             self.tree.last_width = inner.response.rect.width();
             if pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
                 self.tree.focus = Focus::Tree;
@@ -7974,7 +7977,7 @@ impl App {
         if tree_shown && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
             self.tree.focus = Focus::Content;
         }
-        tree::draw_drag_ghost(&ctx);
+        tree_rows::draw_drag_ghost(&ctx);
         self.show_context_menu(&ctx);
         tree::show_prompt(self, &ctx);
         tree::show_recent(self, &ctx);

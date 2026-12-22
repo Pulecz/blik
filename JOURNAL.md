@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0516 | 2026-12-22 | The tree starts at your places; arrows, numbers and target digits only where they say something | (this) | D-420, T-515 |
 | 0515 | 2026-12-22 | Names under the grid's pictures, a line below them, a toolbar of the grid's own | (this) | D-422, T-514 |
 | 0514 | 2026-12-22 | Grid rows filled to the edge; the sizes of a large folder read in a third of the time | (this) | D-421, T-513 |
 | 0513 | 2026-12-22 | The grid's cells take the folder's shape; one layout answers drawing, clicks and keys | (this) | D-421, T-512 |

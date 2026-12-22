@@ -4929,6 +4929,9 @@ Drawn on the private canvas, page "Round 4: grid and tree". All of it goes into 
 Rows in all three: 24 px high (20 before), arrows as icons, no zeros, a disk's mark on another disk, the open folder's
 name and count in the header. A target's number stands on its folder in the marks' colour, and the
 header's targets line goes. `[tree] count_below` (off) lets a closed folder count what lies below it, never into a mount.
+Built, journal 0516: `places.rs` (the list, the Open dialog's too), `tree.rs` (what is open is kept by place and path: one
+folder can have two rows), `tree_rows.rs` (the drawing). A folder opened from its row moves no row; `folder` has the set
+targets as rows at the bottom. A count is what opening the folder lists.
 
 46.2 The cells (D-421, T-512, T-513). `[grid] shape`:
 - `folder` (default): every cell has the folder's shape, the geometric mean of the first 50 pictures' height over

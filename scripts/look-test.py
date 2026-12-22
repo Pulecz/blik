@@ -30,7 +30,7 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
-they act on, and the tree's menu with its nine targets); `crop` (T-508: alt+c before the picture is decoded waits
+they act on, and the tree's menu with its nine targets); `tree` (T-515: its three starts, arrows, numbers, targets); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
 `lists` (T-509: the export formats by arrows, click and letter; F2's old and new name, in the grid too and longer than the
 window; the recent folders by digit and click, one of them gone). Prints PASS / FAIL per check, exits non-zero on a FAIL.
@@ -74,6 +74,7 @@ MINIMAL = '[ui]\nchrome = "minimal"\n'
 LIST = re.compile(r"blik: list ([^:]+): (.+)$")
 LIST_LINE = re.compile(r"(\*?\S?) (.+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 ACCENT = (0x54, 0xa0, 0xf0)
+MARK = (0xf0, 0xc0, 0x40)
 MENU = re.compile(r"blik: (menu|tree menu) at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
 
 
@@ -1512,10 +1513,9 @@ def menus(k):
             _, at = rows(n0, "tree menu")
             if at:
                 break
-        want = ["Open", "Open with its folders", "Expand", "1  now _keep", *"23456789", "New folder..."]
-        got = [t.replace("Collapse", "Expand") for t in at]
-        check("menus: the tree's menu has the nine targets as rows of its own, each with the folder it holds",
-              got == want, list(at))
+        want = ["Open", "Open with its folders", "1  now _keep", *"23456789", "New folder..."]
+        check("menus: the tree's menu has the nine targets as rows of its own, each with the folder it holds; no Expand, nothing is below",
+              list(at) == want, list(at))
         n0 = len(b.out)
         click(at.get("4", (0, 0, 0, 0)))
         check("menus: a row sets that target", has("target 4 = ", n0), b.out[n0:][-4:])
@@ -1538,10 +1538,157 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
+TREE_ROW = re.compile(r"blik: tree row at (-?\d+),(-?\d+),(\d+),(\d+): depth=(\d+) arrow=(\w+) icon=(\S*) target=(\S*) count=(\S*) name=(.+)$")
+
+
+def tree(k):
+    folders = {"2024": 3, "2025/snow": 2, "2025/harvest": 1, "2025/.thumbs": 4, "2026/coast": 4, "2026/garden": 2, "_keep": 1, "_print": 0, "mixed": 0}
+
+    def home(env):
+        pics = Path(env["HOME"]) / "Pictures"
+        for name, n in folders.items():
+            (pics / name).mkdir(parents=True)
+            for i in range(n):
+                picture(pics / name / f"{i}.png")
+        for name in ("clip.mp4", "raw.cr2", "raw.jpg", "alone.dng", "notes.txt"):
+            (pics / "mixed" / name).write_bytes(b"")
+        (Path(env["HOME"]) / "docs").mkdir()
+
+    def begin(start, more=""):
+        pics = Path(k.rig.env_for(f"blik-look-tree-{start}", fresh=True)["HOME"]) / "Pictures"
+        conf = (f'[ui]\nchrome = "minimal"\n[cull]\narm_on_start = true\n[tree]\nstart = "{start}"\nopen_on_start = true\n{more}'
+                f'[targets]\n1 = "{pics}/_keep"\n2 = "{pics}/_print"\n4 = "{pics}/_keep"\n')
+        return k.start(f"tree-{start}", conf, "--grid", pics / "2026" / "coast", before=home), pics
+
+    def drawn(b, n0=0):
+        """The header last said and its rows: name -> (place, depth, arrow, icon, targets, count). This box's disks are left out."""
+        head = next((i for i in range(len(b.out) - 1, n0 - 1, -1) if b.out[i].startswith("blik: tree head ")), None)
+        if head is None:
+            return "", []
+        got = [m for x in b.out[head:] if (m := TREE_ROW.match(x))]
+        return b.out[head][len("blik: tree head "):], [
+            (m[10], tuple(map(int, m.groups()[:4])), int(m[5]), m[6], m[7], m[8], m[9]) for m in got if (m[7], m[5]) != ("hard-drive", "0")]
+
+    def when(b, want, n0=0):
+        """What is drawn once `want(header, rows)` holds, or after 5 s."""
+        wait_for(lambda: want(*drawn(b, n0)), 5)
+        return drawn(b, n0)
+
+    def names(rows):
+        return [r[0] for r in rows]
+
+    pointer = k.pointer()
+
+    def click(b, at, dx=None):
+        x, y, w, h = at
+        k.move(b, pointer, x + (w // 2 if dx is None else dx), y + h // 2)
+        pointer.click("left")
+
+    try:
+        b, _ = begin("places")
+        head, rows = when(b, lambda _, r: {"1", "3"} <= {x[6] for x in r if x[0] in ("_keep", "mixed")})
+        by = {r[0]: r[1:] for r in rows}
+        want = ["Pictures", "2024", "2025", "2026", "coast", "garden", "_keep", "_print", "mixed", "Home", "Computer"]
+        check("tree: places: the pictures are open down to the open folder, every other place is one row (T-515)",
+              names(rows) == want and [r[2] for r in rows] == [0, 1, 1, 1, 2, 2, 1, 1, 1, 0, 0], rows)
+        check("tree: the header has the open folder, how many and where", head == "coast | 4 pictures in Pictures / 2026", head)
+        arrows = {r[0]: r[3] for r in rows if r[3] != "none"}
+        check("tree: an arrow stands only where a branch can open",
+              arrows == {"Pictures": "open", "2025": "closed", "2026": "open", "Home": "closed", "Computer": "closed"}, arrows)
+        counts = {r[0]: r[6] for r in rows if r[6]}
+        check("tree: a number only where there is one; a video, a lone RAW and a RAW with its JPEG count as the list has them",
+              counts == {"2024": "3", "coast": "4", "garden": "2", "_keep": "1", "mixed": "3"}, counts)
+        digits = {r[0]: r[5] for r in rows if r[5]}
+        check("tree: a target folder has its digits", digits == {"_keep": "1+4", "_print": "2"}, digits)
+        icons = {r[0]: r[4] for r in rows if r[4]}
+        check("tree: the places have their icons", icons == {"Pictures": "image", "Home": "house", "Computer": "folder"}, icons)
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+
+        def plate(name):
+            """The mark's colour along the row, 5 px below its top: above the words, on the plate."""
+            x, y, w, _ = by[name][0]
+            return sum(near(pixel(s, i, y + 5), MARK, 12) for i in range(x, x + w))
+        check(f"tree: the digits stand on a plate in the marks' colour ({plate('_keep')} px)", plate("_keep") >= 16 and not plate("2024"),
+              (plate("_keep"), plate("2024")))
+        check("tree: rows are 24 px high", {r[1][3] for r in rows} == {24}, rows[:2])
+
+        # the arrow opens a branch and loads nothing; a folder clicked there opens and no row moves
+        n0 = len(b.out)
+        click(b, by["2025"][0], dx=28)
+        head, rows = when(b, lambda _, r: "snow" in names(r), n0)
+        check("tree: a click on the arrow opens the branch, dot-folders left out, and loads no folder",
+              names(rows)[2:5] == ["2025", "harvest", "snow"] and not any(x.startswith("blik: load_dir") for x in b.out[n0:]), names(rows))
+        n0, snow = len(b.out), rows[4][1]
+        click(b, snow)
+        head, rows = when(b, lambda h, _: h.startswith("snow"), n0)
+        check("tree: a click on a folder opens it and its row stays under the pointer",
+              head == "snow | 2 pictures in Pictures / 2025" and rows[4][:2] == ("snow", snow), (head, snow, rows))
+
+        # home below it: the pictures are in there once more, closed
+        n0 = len(b.out)
+        click(b, {r[0]: r[1] for r in rows}["Home"], dx=14)
+        head, rows = when(b, lambda _, r: "docs" in names(r), n0)
+        at = names(rows).index("Home")
+        check("tree: Home opened below shows its folders, the pictures in it closed",
+              [(r[0], r[3]) for r in rows[at:at + 3]] == [("Home", "open"), ("docs", "none"), ("Pictures", "closed")], rows[at:])
+        n0, docs = len(b.out), rows[at + 1][1]
+        click(b, docs)
+        head, rows = when(b, lambda h, _: h.startswith("docs"), n0)
+        check("tree: a folder in it opens in place", rows and rows[at + 1][:2] == ("docs", docs), (head, rows))
+        # hidden and shown again: the same rows; then a folder no row shows brings its place to the top
+        for key in ("t", "t"):
+            n0 = len(b.out)
+            k.key(key)
+            drawing_stopped(b, 0.3, 5)
+        check("tree: hidden and shown again it has the same rows", [r[:4] for r in drawn(b)[1]] == [r[:4] for r in rows], drawn(b))
+        k.stop(b)
+
+        b, _ = begin("root", "count_below = true\n")
+        head, rows = when(b, lambda _, r: any(x[0] == "2025" and x[6] for x in r) and any(x[0] == "2024" and x[6] for x in r))
+        by = {r[0]: r[1:] for r in rows}
+        check("tree: count_below: a closed folder without pictures says how many lie below, dot-folders left out",
+              by["2025"][5] == "3-below" and by["2026"][5] == "" and by["2024"][5] == "3", (by["2025"], by["2026"], by["2024"]))
+        n0, depth = len(b.out), by["coast"][1]
+        k.key("Home")
+        head, rows = when(b, lambda _, r: r and r[0][0] == "/", n0)
+        check(f"tree: root: one tree from /, the open folder {depth} steps in; the key Home goes to /",
+              rows and rows[0][0] == "/" and depth > 4 and not any(r[4] in ("house", "image") for r in rows), rows[:2])
+        k.stop(b)
+
+        b, pics = begin("folder")
+        head, rows = when(b, lambda _, r: any(x[0] == "_keep" and x[6] for x in r))
+        check("tree: folder: the neighbours of the open one, and the targets at the bottom",
+              head.startswith("Pictures / 2026 | at ") and names(rows) == ["coast", "garden", "_keep", "_print", "_keep"]
+              and rows[2][1][1] > rows[1][1][1] + 300, (head, rows))
+        n0 = len(b.out)
+        click(b, tuple(map(int, head.split(" at ")[1].split(","))))
+        head, rows = when(b, lambda _, r: "2024" in names(r), n0)
+        check("tree: folder: a click on the way up lists the folders above",
+              names(rows)[:6] == ["2024", "2025", "2026", "_keep", "_print", "mixed"], (head, names(rows)))
+        n0 = len(b.out)
+        k.key("k")
+        k.key("l")
+        head, rows = when(b, lambda _, r: "snow" in names(r), n0)
+        check("tree: folder: l goes into the folder under the cursor",
+              head.startswith("Pictures / 2025 |") and names(rows)[:2] == ["harvest", "snow"], (head, names(rows)))
+        drawing_stopped(b, 0.3, 5)
+        cell, drop = grid_places(b.out)[0], next(r[1] for r in rows if r[5] == "2")
+        k.move(b, pointer, cell[0] + cell[2] // 2, cell[1] + cell[3] // 2)
+        with pointer.held("left"):
+            k.move(b, pointer, cell[0] + 20, cell[1] + 40)
+            k.move(b, pointer, drop[0] + 60, drop[1] + 12)
+        check("tree: folder: a picture dropped on a target at the bottom goes there",
+              wait_for(lambda: (pics / "_print" / "0.png").exists(), 3), b.out[-4:])
+        k.stop(b)
+    finally:
+        pointer.close()
+
+
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names"))
 
 
 def lanes():

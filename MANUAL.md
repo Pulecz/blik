@@ -143,16 +143,28 @@ comes only while something is marked or filtered. `[grid] line = false` takes it
 
 ## 5. The folder tree
 
-t shows the tree at the left: the whole file system, each folder read when you open it. Tab moves
-the keyboard between the tree and the pictures.
+t shows the tree at the left, each folder read when you open it. Tab moves the keyboard between the
+tree and the pictures. The top has the open folder, how many pictures it has and where it lies.
+
+Where the tree starts is `[tree] start`:
+
+- `"places"`: the place that holds the open folder comes first, open: Pictures, Home, or its disk. Every
+  other place is one row below. The last one, Computer, has every folder of the machine.
+- `"root"`: one tree from /.
+- `"folder"`: only the folders beside the open one. A click on the line at the top, or h, goes up; l goes
+  into a folder. The targets are rows at the bottom.
+
+An arrow stands where a folder has folders in it, a number where it has pictures. A disk has a mark of
+its own and no number. With `[tree] count_below = true` a closed folder without pictures says how many
+lie below it, for example "128 below"; that reads every folder below, which is slow on a network disk.
 
 In the tree: j and k move, l opens a branch, h closes it, Enter loads the folder, shift+Enter loads
 it with its subfolders, n makes a new folder, `.` shows the hidden ones, c the counts, r the folders
 you had open lately (ctrl+r from anywhere; 1 to 9 opens one). A right click on a folder has the same as a menu, with
 your nine targets and the folder each holds now: a click on one gives it this folder instead.
 
-**A digit in the tree** makes that folder the target of that digit (chapter 6). The line at the top
-of the tree lists the targets.
+**A digit in the tree** makes that folder the target of that digit (chapter 6). The digit then stands
+on the folder's row.
 
 ## 6. Sorting into folders: marks, targets, trash, undo
 
@@ -354,7 +366,7 @@ One colour alone goes under `[colors]` in the config file, over any theme:
 | `faint_text` | second lines, and the tree without the keyboard |
 | `ok` | the slideshow's plate |
 | `armed` | the CULL ARMED plate |
-| `tree_other_fs` | a folder on another disk |
+| `tree_other_fs` | the mark of a folder on another disk |
 | `tree_unreadable` | a folder that cannot be read |
 | `tree_gone` | a recent folder that is gone |
 | `tree_cursor_idle` | the tree's cursor without the keyboard |
@@ -423,7 +435,9 @@ written. On a video a freed key goes to mpv.
 ### [tree]
 | key | default | what it does |
 |---|---|---|
+| `start` | `"places"` | the first rows: `"places"`, `"root"` or `"folder"` (chapter 5) |
 | `counts` | `true` | the number of pictures beside each folder on screen |
+| `count_below` | `false` | a closed folder without pictures says how many lie below it |
 | `show_hidden` | `false` | folders that start with a dot |
 | `width` | `300` | the tree's width at the start, 160 to 2000 |
 | `open_on_start` | `false` | the tree shows from the start |
