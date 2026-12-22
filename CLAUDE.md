@@ -21,7 +21,7 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 **Status (2026-12-22):** 0.6.145 TAGGED: fifteen GUI polish rows (states by one rule, the grey theme,
 the grid, the late waiting line, Reload, shadows, zoom steps; D-407 to D-411, journals 0469 to 0478)
 and the pixel suite `look`. Canvas round 3 is picked (D-412 to D-418, DESIGN 44): the build is T-492 to
-T-498; the grid's rows wait on canvas round 4 (T-499), T-476 / T-477 on bench_kit's B-101. The organizer has 0.6.145's handoff.
+T-498; the grid's rows wait on canvas round 4 (T-499). The organizer has 0.6.145's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
