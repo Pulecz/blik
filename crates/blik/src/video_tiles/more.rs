@@ -66,52 +66,52 @@ pub(crate) fn draw(
         .pivot(pivot)
         .constrain(true)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .show(ui, |ui| {
-                    ui.set_max_width(WIDTH);
-                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                        let mut picked = None;
-                        let mut lines = Vec::with_capacity(items.len());
-                        for (k, it) in items.iter().enumerate() {
-                            let mut job = egui::text::LayoutJob::default();
-                            let inked = |t: egui::RichText| match it.ink {
-                                Some(c) => t.color(c),
-                                None => t,
-                            };
-                            inked(it.face.clone()).append_to(
-                                &mut job,
-                                ui.style(),
-                                egui::FontSelection::Default,
-                                egui::Align::Center,
-                            );
-                            inked(egui::RichText::new(format!("  {}", it.label))).append_to(
-                                &mut job,
-                                ui.style(),
-                                egui::FontSelection::Default,
-                                egui::Align::Center,
-                            );
-                            let resp = ui.add_enabled(
-                                !it.off,
-                                egui::Button::new(job)
-                                    .frame(false)
-                                    .wrap_mode(egui::TextWrapMode::Truncate)
-                                    .min_size(egui::vec2(0.0, style::TILES_BAR_BUTTON)),
-                            );
-                            let label = it.label.clone();
-                            let enabled = !it.off;
-                            resp.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label)
-                            });
-                            if resp.clicked() {
-                                picked = Some(k);
-                            }
-                            lines.push((it.name.clone(), resp.rect));
+            let front = crate::style::list_frame(ui);
+            crate::style::floating(ui, crate::style::Level::Menu, front, |ui| {
+                ui.set_max_width(WIDTH);
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                    let mut picked = None;
+                    let mut lines = Vec::with_capacity(items.len());
+                    for (k, it) in items.iter().enumerate() {
+                        let mut job = egui::text::LayoutJob::default();
+                        let inked = |t: egui::RichText| match it.ink {
+                            Some(c) => t.color(c),
+                            None => t,
+                        };
+                        inked(it.face.clone()).append_to(
+                            &mut job,
+                            ui.style(),
+                            egui::FontSelection::Default,
+                            egui::Align::Center,
+                        );
+                        inked(egui::RichText::new(format!("  {}", it.label))).append_to(
+                            &mut job,
+                            ui.style(),
+                            egui::FontSelection::Default,
+                            egui::Align::Center,
+                        );
+                        let resp = ui.add_enabled(
+                            !it.off,
+                            egui::Button::new(job)
+                                .frame(false)
+                                .wrap_mode(egui::TextWrapMode::Truncate)
+                                .min_size(egui::vec2(0.0, style::TILES_BAR_BUTTON)),
+                        );
+                        let label = it.label.clone();
+                        let enabled = !it.off;
+                        resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label)
+                        });
+                        if resp.clicked() {
+                            picked = Some(k);
                         }
-                        (picked, lines)
-                    })
-                    .inner
+                        lines.push((it.name.clone(), resp.rect));
+                    }
+                    (picked, lines)
                 })
                 .inner
+            })
+            .inner
         });
     let rect = shown.response.rect;
     let (picked, lines) = shown.inner;

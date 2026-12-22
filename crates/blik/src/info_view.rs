@@ -15,6 +15,10 @@ use crate::App;
 impl App {
     /// `i`: on a picture short -> full -> off; on a video and the tiles on / off (D-274, D-278).
     pub(crate) fn toggle_info(&mut self) {
+        // T-459: a picture that cannot open has no facts to show; its box says why
+        if self.open_failure() {
+            return;
+        }
         let picture = self.video_shown().is_none() && !self.tiles_on();
         let level = if picture {
             match (self.show_info, self.info_full) {

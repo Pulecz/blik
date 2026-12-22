@@ -470,18 +470,22 @@ impl App {
             }
         } else {
             let msg = match self.prefetch.error(reference) {
-                Some(e) => format!("reference: {e}"),
-                None => "decoding the reference ...".to_string(),
+                Some(e) => Some(format!("reference: {e}")),
+                None => {
+                    (self.waits.note(reference)).then(|| "decoding the reference ...".to_string())
+                }
             };
-            style::plated(
-                painter,
-                ref_cell.0.center(),
-                egui::Align2::CENTER_CENTER,
-                msg,
-                style::prop(style::LARGE),
-                style::dim_text(&self.palette),
-                &self.palette,
-            );
+            if let Some(msg) = msg {
+                style::plated(
+                    painter,
+                    ref_cell.0.center(),
+                    egui::Align2::CENTER_CENTER,
+                    msg,
+                    style::prop(style::LARGE),
+                    style::dim_text(&self.palette),
+                    &self.palette,
+                );
+            }
         }
         // --- the strips ---
         let act_id = self.playlist.current_id();
@@ -552,18 +556,20 @@ impl App {
                 (Some(tex), Some(d)) => self.draw_ref(painter, &tex, d, &view, cell.0, id),
                 _ => {
                     let msg = match self.prefetch.error(id) {
-                        Some(e) => format!("pane {}: {e}", i + 3),
-                        None => "decoding ...".to_string(),
+                        Some(e) => Some(format!("pane {}: {e}", i + 3)),
+                        None => (self.waits.note(id)).then(|| "decoding ...".to_string()),
                     };
-                    style::plated(
-                        painter,
-                        cell.0.center(),
-                        egui::Align2::CENTER_CENTER,
-                        msg,
-                        style::prop(style::LARGE),
-                        style::dim_text(&self.palette),
-                        &self.palette,
-                    );
+                    if let Some(msg) = msg {
+                        style::plated(
+                            painter,
+                            cell.0.center(),
+                            egui::Align2::CENTER_CENTER,
+                            msg,
+                            style::prop(style::LARGE),
+                            style::dim_text(&self.palette),
+                            &self.palette,
+                        );
+                    }
                 }
             }
             let f = self.facts(id);

@@ -241,6 +241,8 @@ def shots(m):
         ("open-dialog", MIN, [first], ["ctrl+o"], "quiet"),
         ("cull-plate", cull_cfg, [str(m["cull"] / "pics" / "cc0-camera-01.jpg")], ["1"], "quiet"),
         ("alert-cannot-open", MIN, [str(m["alert"] / "damaged.jpg")], [], "quiet"),
+        # T-459: its box (More information)
+        ("alert-more-information", MIN, [str(m["alert"] / "damaged.jpg")], ["i"], "quiet"),
         ("strip", MIN, [str(m["strip"] / "tall-strip.png")], [], "quiet"),
         ("book", MIN, [str(m["book"])], [], "quiet"),
         ("book-spread", MIN, [str(m["book"])], ["b"], "quiet"),

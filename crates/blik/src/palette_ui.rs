@@ -352,8 +352,10 @@ impl App {
         let mut text_changed = false;
         let mut clicked: Option<usize> = None;
         // one box per mode, as the help keeps
-        let modal =
-            egui::Modal::new(self.ui_id("command_palette").with(b.mode.name())).show(ctx, |ui| {
+        let modal = style::modal(
+            ctx,
+            self.ui_id("command_palette").with(b.mode.name()),
+            |ui| {
                 sizing = ui.is_sizing_pass();
                 ui.set_width(width);
                 let out = egui::TextEdit::singleline(&mut b.query)
@@ -449,9 +451,11 @@ impl App {
                             }
                         }
                         // the file rows' cap (T-336, R7): one line for the rest, never selected
-                        let more = b.files.as_ref().and_then(|f| f.for_query(&b.query)).map_or(0, |a| {
-                            a.hits.total - a.hits.shown.len()
-                        });
+                        let more = b
+                            .files
+                            .as_ref()
+                            .and_then(|f| f.for_query(&b.query))
+                            .map_or(0, |a| a.hits.total - a.hits.shown.len());
                         if more > 0 {
                             let (rect, _) = ui.allocate_exact_size(
                                 egui::vec2(ui.available_width(), row_h),
@@ -480,7 +484,9 @@ impl App {
                     .files
                     .as_ref()
                     .and_then(|f| f.for_query(&b.query))
-                    .map_or(String::new(), |a| format!(", {} of {} files", a.hits.total, f_len(&b)));
+                    .map_or(String::new(), |a| {
+                        format!(", {} of {} files", a.hits.total, f_len(&b))
+                    });
                 ui.label(
                     egui::RichText::new(format!(
                         "{} of {} commands{files} - Up / Down pick, Enter runs, a click too, Esc closes",
@@ -489,7 +495,8 @@ impl App {
                     ))
                     .color(visuals.weak_text_color()),
                 );
-            });
+            },
+        );
         // the match for a new query: off the keys' path, on the 200-odd rows in microseconds
         if b.matched.as_deref() != Some(b.query.as_str()) {
             let started = Instant::now();

@@ -67,6 +67,7 @@ mod tree;
 mod video;
 #[cfg(feature = "video")]
 mod video_tiles;
+mod waits;
 
 use tree::Focus;
 
@@ -108,6 +109,12 @@ fn format_line(src: &Source, dims: Option<(u32, u32)>) -> String {
 fn video_path(src: &Source) -> Option<&Path> {
     src.path()
         .filter(|p| cfg!(feature = "video") && blik_core::scan::is_video(p))
+}
+
+/// What goes to the clipboard: a file's bytes, or words with the line that says so.
+enum Copied {
+    File(PathBuf),
+    Words { text: String, done: String },
 }
 
 /// The prefetch radius the budget allows around `id`: sized by the CURRENT entry's decoded bytes when it
@@ -805,6 +812,10 @@ struct App {
     verbose_id: Option<ItemId>,
     /// The picture whose "cannot open" line went to the status plate last (T-302).
     alerted_fail: Option<ItemId>,
+    /// T-459: what a picture that cannot open has on screen beside its line.
+    fail: notice::FailUi,
+    /// T-450: what is not on screen yet, and since when.
+    waits: waits::Waits,
     /// The empty list's line `--verbose` said last (T-303).
     empty_said: Option<String>,
     /// The last picture whose full frame `--verbose` reported (T-081: it can follow a scaled one).
@@ -1703,6 +1714,8 @@ impl App {
             verbose,
             verbose_id: None,
             alerted_fail: None,
+            fail: notice::FailUi::default(),
+            waits: waits::Waits::default(),
             empty_said: None,
             verbose_full_id: None,
             want_pending: true,
@@ -2024,6 +2037,7 @@ impl App {
             || self.tree.recent_open()
             || self.rename_waits()
             || self.fix_confirm.is_some()
+            || self.failure_up()
     }
 
     /// The slideshow waits for a video cell's one full play (T-209, D-262); never without videos.
@@ -2187,6 +2201,29 @@ impl App {
         }
     }
 
+    /// F5 (T-459): the shown picture from the disk again, its cached decode and thumbnail dropped.
+    fn reload_shown(&mut self) {
+        let Some((id, video, name)) = self
+            .playlist
+            .current()
+            .map(|it| (it.id, video_path(&it.source).is_some(), it.source.label()))
+        else {
+            self.alert("reload: no picture here");
+            return;
+        };
+        if video {
+            self.alert("reload: a picture only, a video reads its file as it plays");
+            return;
+        }
+        self.after_disk_edit(id);
+        (self.alerted_fail, self.verbose_id) = (None, None);
+        (self.info_facts, self.xmp) = (None, None);
+        self.status = Some(format!("read again: {name}"));
+        if self.verbose {
+            println!("blik: reload {name}");
+        }
+    }
+
     /// ctrl+c / ctrl+shift+c (T-008, D-081): pipe the shown file (or its path) into the clipboard
     /// command; how it ended lands in the status line once the helper thread reports.
     fn copy_to_clipboard(&mut self, image: bool) {
@@ -2199,30 +2236,38 @@ impl App {
             self.alert("nothing to copy".to_string());
             return;
         };
-        // The read runs on the helper thread too (T-049): a big file on a slow card must not
-        // stall the window.
-        let template = if image {
-            self.clipboard_image.clone()
+        if image {
+            self.copy_out(Copied::File(path));
         } else {
-            self.clipboard_text.clone()
+            let text = path.display().to_string();
+            let done = format!("copied the path {text}");
+            self.copy_out(Copied::Words { text, done });
+        }
+    }
+
+    /// Pipe a file or words into the clipboard command, on its helper thread. The read runs there too
+    /// (T-049): a big file on a slow card must not stall the window.
+    fn copy_out(&mut self, what: Copied) {
+        let template = match &what {
+            Copied::File(_) => self.clipboard_image.clone(),
+            Copied::Words { .. } => self.clipboard_text.clone(),
         };
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let copy = || -> Result<String, String> {
-                let (argv, bytes, done) = if image {
-                    let bytes = std::fs::read(&path)
-                        .map_err(|e| format!("read {}: {e}", path.display()))?;
-                    let mime = blik_core::clipboard::mime_of(&bytes);
-                    let done = format!(
-                        "copied {} ({mime}, {}) to the clipboard",
-                        path.file_name().unwrap_or_default().to_string_lossy(),
-                        units::bytes(bytes.len() as u64)
-                    );
-                    (blik_core::clipboard::argv(&template, mime), bytes, done)
-                } else {
-                    let text = path.display().to_string();
-                    let done = format!("copied the path {text}");
-                    (template, text.into_bytes(), done)
+                let (argv, bytes, done) = match what {
+                    Copied::File(path) => {
+                        let bytes = std::fs::read(&path)
+                            .map_err(|e| format!("read {}: {e}", path.display()))?;
+                        let mime = blik_core::clipboard::mime_of(&bytes);
+                        let done = format!(
+                            "copied {} ({mime}, {}) to the clipboard",
+                            path.file_name().unwrap_or_default().to_string_lossy(),
+                            units::bytes(bytes.len() as u64)
+                        );
+                        (blik_core::clipboard::argv(&template, mime), bytes, done)
+                    }
+                    Copied::Words { text, done } => (template, text.into_bytes(), done),
                 };
                 match blik_core::clipboard::copy(&argv, bytes)?.recv() {
                     Ok(result) => result.map(|()| done),
@@ -2438,7 +2483,7 @@ impl App {
         let mut forget = false;
         let mut stay = false;
         let targets = self.targets.clone();
-        let modal = egui::Modal::new(self.ui_id("exit_prompt")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("exit_prompt"), |ui| {
             ui.heading("Cull targets changed this session");
             for (i, t) in targets.iter().enumerate() {
                 if let Some(p) = t {
@@ -4182,7 +4227,7 @@ impl App {
         let fallback = self.jpeg_lossy_fallback;
         let quality = self.jpeg_fallback_quality;
         let (mut all, mut only, mut cancel) = (false, false, false);
-        let modal = egui::Modal::new(self.ui_id("bulk_prompt")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("bulk_prompt"), |ui| {
             ui.heading(format!(
                 "{} {} images",
                 bulk_verb(p.op),
@@ -5660,6 +5705,7 @@ impl App {
             Command::CopyImage | Command::CopyPath => {
                 self.copy_to_clipboard(cmd == Command::CopyImage)
             }
+            Command::Reload => self.reload_shown(),
             Command::OpenWithMenu => {
                 if self.playlist.current().is_some() {
                     self.open_menu = Some(blik_core::open_with::menu(&self.open_with));
@@ -6507,7 +6553,7 @@ impl App {
             (Some(a), Some(b)) => format!("A-B: {a:.1} s - {b:.1} s (c C w g use it)"),
             _ => format!("A-B not set: {}", blik_core::videotools::NEED_AB),
         };
-        let modal = egui::Modal::new(self.ui_id("video_chooser")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("video_chooser"), |ui| {
             ui.heading(format!("Video tools: {file}"));
             ui.label(ab);
             ui.label(blik_core::videotools::CHOOSER_HINT);
@@ -6537,7 +6583,7 @@ impl App {
         let n = self.playlist.action_targets().len();
         let mut done = false;
         let mut submit = false;
-        let modal = egui::Modal::new(self.ui_id("shrink_prompt")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("shrink_prompt"), |ui| {
             ui.heading(format!(
                 "Shrink {n} image{} into the export folder",
                 if n == 1 { "" } else { "s" }
@@ -6644,7 +6690,7 @@ impl App {
         let id = self.ui_id("key_help").with(mode.name());
         #[cfg(feature = "video")]
         let id = id.with(self.help_video);
-        let modal = egui::Modal::new(id).show(ctx, |ui| {
+        let modal = style::modal(ctx, id, |ui| {
             sizing = ui.is_sizing_pass();
             ui.heading(format!(
                 "Keys - {} (config: [keys.{}])",
@@ -7042,7 +7088,7 @@ impl App {
             return;
         };
         let mut picked: Option<usize> = None;
-        let modal = egui::Modal::new(self.ui_id("open_with_menu")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("open_with_menu"), |ui| {
             ui.heading("Open with...");
             for (i, e) in entries.iter().enumerate() {
                 let Some(key) = blik_core::open_with::pick_key(i) else {
@@ -7077,7 +7123,7 @@ impl App {
             return;
         }
         let n = self.playlist.action_targets().len();
-        let modal = egui::Modal::new(self.ui_id("convert_chooser")).show(ctx, |ui| {
+        let modal = style::modal(ctx, self.ui_id("convert_chooser"), |ui| {
             ui.heading(format!(
                 "Convert {n} image{} into the export folder",
                 if n == 1 { "" } else { "s" }
@@ -7172,6 +7218,7 @@ impl App {
     pub(crate) fn frame_ui(&mut self, ui: &mut egui::Ui, frame: Option<&mut eframe::Frame>) {
         let window = self.host == Host::Window;
         self.frame_start = Instant::now();
+        self.waits.begin(self.frame_start);
         let ctx = ui.ctx().clone();
         self.note_ask();
         // A video's frame, drawn into its texture before anything else paints (T-116); then the tiles'
@@ -7456,6 +7503,11 @@ impl App {
         {
             self.close_stats();
         }
+        // T-459: so does the box on a picture that cannot open.
+        let fail_owned_keys = self.failure_up();
+        if fail_owned_keys && !self.exit_dialog {
+            self.failure_keys(&chords, &ctx);
+        }
         // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
         // the picking key cannot fall through to the command loop in the same frame).
         // The bulk rotate prompt too (T-046): Enter all, s lossless only, Esc cancel.
@@ -7616,6 +7668,8 @@ impl App {
                 || self.help.is_some()
                 || stats_owned_keys
                 || self.stats_shown()
+                || fail_owned_keys
+                || self.failure_up()
                 || first_run_owned_keys
                 || self.first_run
                 || self.dialog.is_some()
@@ -7831,6 +7885,7 @@ impl App {
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
         self.show_stats(&ctx);
+        self.show_failure(&ctx);
         self.show_palette(&ctx);
         self.show_first_run(&ctx);
         self.show_dialog(&ctx);
@@ -7856,6 +7911,9 @@ impl App {
         #[cfg(feature = "ipc")]
         self.ipc_sync_all(&ctx);
         self.settle_status(&ctx);
+        if let Some(left) = self.waits.wake() {
+            ctx.request_repaint_after(left);
+        }
     }
 }
 
@@ -8286,6 +8344,8 @@ impl App {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, color(self.palette.background));
 
+        // T-459: the shown picture cannot open, and the window is its own
+        let mut fail_here = false;
         // the active picture stays inside its pane while comparing
         let clipped = painter.with_clip_rect(view_rect);
         if let Some(r) = &collage_rects {
@@ -8529,7 +8589,8 @@ impl App {
                     self.verbose_id = cur_id;
                 }
             }
-            // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
+            // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint:
+            // the late line's one wake is `Waits::wake`'s.
             match err {
                 // T-302: a failed picture's line goes on the amber plate (D-150), raised again when the
                 // plate is empty (a key that cleared it, a line that faded), never in the middle
@@ -8540,19 +8601,16 @@ impl App {
                         self.alert(line);
                         ctx.request_repaint();
                     }
+                    fail_here = cells.is_none();
                 }
                 // T-313: a URL picture says "fetching" until the worker has its bytes
                 None => {
-                    let bytes_in = cur_id.is_some_and(|id| self.prefetch.fetched(id));
-                    style::plated(
-                        painter,
-                        view_rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        src.waiting_line(bytes_in, &self.position_text()),
-                        style::prop(style::LARGE),
-                        style::dim_text(&self.palette),
-                        &self.palette,
-                    );
+                    if cur_id.is_some_and(|id| self.waits.note(id)) {
+                        let bytes_in = cur_id.is_some_and(|id| self.prefetch.fetched(id));
+                        let line = src.waiting_line(bytes_in, &self.position_text());
+                        let at = style::waiting(painter, view_rect.center(), &line, &self.palette);
+                        self.say_waiting(cur_id, &line, at, ctx.pixels_per_point());
+                    }
                 }
             }
         } else {
@@ -8830,6 +8888,9 @@ impl App {
         };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
         self.draw_status_line(painter, overlay);
+        if fail_here {
+            self.fail_buttons(&ctx, overlay);
+        }
 
         // --- colour management (T-052): `--verbose` names what it did for each shown picture ---
         if let (Some(id), Some(c)) = (cur_id, frames.as_ref().and_then(|f| f.colour.as_ref())) {

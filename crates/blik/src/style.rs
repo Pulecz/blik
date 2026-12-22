@@ -53,6 +53,9 @@ pub fn apply_visuals(style: &mut egui::Style, p: &Palette) {
     v.panel_fill = panel;
     v.window_fill = panel;
     v.window_stroke.color = divider;
+    // egui's own menus and combo lists take one layer: the wide one
+    v.popup_shadow = Level::Menu.shadows()[0];
+    v.window_shadow = Level::Dialog.shadows()[0];
     v.hyperlink_color = color(p.accent);
     v.warn_fg_color = alert(p);
     v.selection.bg_fill = color(s.selected);
@@ -74,6 +77,73 @@ pub fn apply_visuals(style: &mut egui::Style, p: &Palette) {
         state.bg_stroke.color = edge;
         state.fg_stroke.color = text(p);
     }
+}
+
+// --- elevation (T-443, D-410) ---
+
+/// How far a surface floats over the window: its shadow follows from it. A line on its plate
+/// (`plated`), a panel and a bar lie flat and have none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Level {
+    /// A list that belongs to what it opened from: a more list, the floating menu bar.
+    Menu,
+    /// A box in the middle of the window that owns the keyboard.
+    Dialog,
+}
+
+impl Level {
+    /// The shadow's layers, the wide soft one first, the close one that draws the edge second.
+    pub const fn shadows(self) -> [egui::Shadow; 2] {
+        const fn layer(down: i8, blur: u8, black: u8) -> egui::Shadow {
+            egui::Shadow {
+                offset: [0, down],
+                blur,
+                spread: 0,
+                color: Color32::from_black_alpha(black),
+            }
+        }
+        match self {
+            Level::Menu => [layer(6, 16, 70), layer(1, 4, 90)],
+            Level::Dialog => [layer(18, 48, 110), layer(3, 10, 110)],
+        }
+    }
+}
+
+/// `content` in a box that floats at `level` with both layers of its shadow. `front` is the box
+/// itself (its fill, edge and margins), its own shadow replaced.
+pub fn floating<R>(
+    ui: &mut egui::Ui,
+    level: Level,
+    front: egui::Frame,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let [wide, close] = level.shadows();
+    let r = egui::Frame::new()
+        .corner_radius(front.corner_radius)
+        .shadow(wide)
+        .show(ui, |ui| front.shadow(close).show(ui, content).inner);
+    egui::InnerResponse::new(r.inner, r.response)
+}
+
+/// A dialog: `content` in the middle of the window over a dimmed ground, at `Level::Dialog`. Every
+/// box that owns the keyboard goes through here (clippy.toml refuses `egui::Modal::new` elsewhere).
+pub fn modal<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::ModalResponse<R> {
+    egui::Modal::new(id)
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            let front = egui::Frame::popup(ui.style());
+            floating(ui, Level::Dialog, front, content).inner
+        })
+}
+
+/// The frame of a list at `Level::Menu` (`floating` gives it its shadow): a tile's more list.
+#[cfg(feature = "video")]
+pub fn list_frame(ui: &egui::Ui) -> egui::Frame {
+    egui::Frame::popup(ui.style())
 }
 
 // --- the type scale (points at scale 1.0) ---
@@ -133,6 +203,55 @@ pub fn plated(
     painter.rect_filled(on, 3.0, plate(p));
     painter.galley(rect.min, galley, ink);
     on
+}
+
+/// What a picture on its way shows after its silent second (T-450): an hourglass and `words` on a
+/// plate. It is still, so a waiting window draws no frames.
+pub fn waiting(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    words: impl ToString,
+    p: &Palette,
+) -> egui::Rect {
+    let ink = dim_text(p);
+    let galley = painter.layout_no_wrap(words.to_string(), prop(LARGE), ink);
+    let mark = egui::vec2(LARGE * 0.6, LARGE * 0.9);
+    let gap = 10.0;
+    let size = egui::vec2(mark.x + gap + galley.size().x, galley.size().y);
+    let rect = egui::Align2::CENTER_CENTER.anchor_size(at, size);
+    let on = rect.expand2(egui::vec2(8.0, 4.0));
+    painter.rect_filled(on, 3.0, plate(p));
+    hourglass(
+        painter,
+        egui::pos2(rect.min.x + mark.x / 2.0, rect.center().y),
+        mark,
+        ink,
+    );
+    painter.galley(rect.min + egui::vec2(mark.x + gap, 0.0), galley, ink);
+    on
+}
+
+/// An hourglass of `size` around `c`: two triangles that meet in the middle, a bar above and below.
+pub fn hourglass(painter: &egui::Painter, c: egui::Pos2, size: egui::Vec2, ink: Color32) {
+    let (w, h) = (size.x / 2.0, size.y / 2.0);
+    for up in [-1.0, 1.0] {
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                c,
+                c + egui::vec2(-w * 0.8, up * h * 0.85),
+                c + egui::vec2(w * 0.8, up * h * 0.85),
+            ],
+            ink,
+            egui::Stroke::NONE,
+        ));
+        painter.line_segment(
+            [
+                c + egui::vec2(-w, up * h * 0.95),
+                c + egui::vec2(w, up * h * 0.95),
+            ],
+            egui::Stroke::new((h * 0.16).max(1.0), ink),
+        );
+    }
 }
 
 /// The compare strips' plate.
@@ -354,6 +473,20 @@ mod tests {
                 assert_eq!(a.bg_stroke.width, b.bg_stroke.width, "{name}");
                 assert_eq!(a.corner_radius, b.corner_radius, "{name}");
             }
+        }
+    }
+
+    /// T-443: a dialog floats higher than a list (its shadow falls further and spreads wider), and each
+    /// has a wide layer under a close one.
+    #[test]
+    fn a_dialog_s_shadow_is_deeper_than_a_list_s() {
+        let (menu, dialog) = (Level::Menu.shadows(), Level::Dialog.shadows());
+        for [wide, close] in [menu, dialog] {
+            assert!(wide.blur > close.blur && wide.offset[1] > close.offset[1]);
+        }
+        for (m, d) in menu.iter().zip(&dialog) {
+            assert!(d.blur > m.blur && d.offset[1] > m.offset[1]);
+            assert!(d.color.a() > m.color.a());
         }
     }
 

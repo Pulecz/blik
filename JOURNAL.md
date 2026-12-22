@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0474 | 2026-12-22 | The late loading line, Reload and More information, shadows by level (T-450, T-459, T-443) | (this) | D-410 |
 | 0473 | 2026-12-22 | One form for sizes, times and counts; a status line stays by its length (T-446, T-451, T-453) | (this) | D-409 |
 | 0472 | 2026-12-22 | The grid: even margins, a gradient while a cell waits, a hover (T-442, T-444, T-454) | (this) | D-407 |
 | 0471 | 2026-12-22 | A grey theme for judging colour; every line on a plate (T-455) | (this) | D-408 |

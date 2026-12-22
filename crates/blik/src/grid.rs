@@ -748,6 +748,9 @@ fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>
             if let Some(n) = book.and_then(|b| blik_core::archive::page_count(&b)) {
                 app.book_pages.insert(id, n);
             }
+        } else if !app.grid_tex.contains_key(&id) && app.thumbs.error(id).is_none() {
+            // T-450: an empty cell; its mark comes after the silent second
+            app.waits.note(id);
         }
     }
 }
@@ -819,6 +822,15 @@ fn draw_cell(
         painter.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
     } else {
         painter.add(waiting_cell(inner, &app.palette));
+        if app.waits.shows(it.id) {
+            let h = inner.width().min(inner.height()) * 0.2;
+            style::hourglass(
+                painter,
+                inner.center(),
+                egui::vec2(h * 0.66, h),
+                style::dim_text(&app.palette),
+            );
+        }
     }
     // a video: a small play mark in the corner (D-186), on its frame or on the placeholder
     if it.source.path().is_some_and(blik_core::scan::is_video) {

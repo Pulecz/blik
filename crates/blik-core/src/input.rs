@@ -339,6 +339,8 @@ pub enum Command {
     /// (T-008, D-081).
     CopyImage,
     CopyPath,
+    /// Read the shown picture from the disk again and decode it (T-459).
+    Reload,
     /// The "Open with..." chooser: the `[open_with]` entries, then the desktop's image apps, then
     /// the default app (T-021, D-089).
     OpenWithMenu,
@@ -606,6 +608,7 @@ impl Command {
             Command::FullscreenOff => "fullscreen_off",
             Command::CopyImage => "copy_image",
             Command::CopyPath => "copy_path",
+            Command::Reload => "reload",
             Command::Help => "help",
             Command::SetChrome(c) => match c {
                 crate::chrome::Chrome::Minimal => "chrome_minimal",
@@ -711,6 +714,7 @@ impl Command {
             | FilterTo(_)
             | Theme(_)
             | ColourManagementToggle
+            | Reload
             | StatsReport => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode | ComparePin | CompareUnpin | CompareNextPane => {
@@ -895,6 +899,7 @@ impl Command {
             VideoTools => "video tools: cut, frames",
             CopyImage => "copy the picture",
             CopyPath => "copy its path",
+            Reload => "read the picture again",
             SaveCopy => "save a copy as...",
             OpenWithMenu => "open with...",
             OpenWith(n) => return format!("open with entry {n}"),
@@ -1103,6 +1108,7 @@ impl Command {
             Command::FullscreenOff,
             Command::CopyImage,
             Command::CopyPath,
+            Command::Reload,
             Command::OpenWithMenu,
             Command::Help,
             Command::MenuBar,
@@ -1351,6 +1357,7 @@ impl FromStr for Command {
             "fullscreen_off" => Command::FullscreenOff,
             "copy_image" => Command::CopyImage,
             "copy_path" => Command::CopyPath,
+            "reload" => Command::Reload,
             "open_with" => Command::OpenWithMenu,
             "help" => Command::Help,
             "menu_bar" => Command::MenuBar,
@@ -2016,6 +2023,8 @@ impl Keymap {
             (c(Char('f')), FilterNext),
             (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
+            // T-459: the shown picture from the disk again
+            (p(F(5)), Reload),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
@@ -2144,6 +2153,8 @@ impl Keymap {
             (c(Char('f')), FilterNext),
             (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
+            // T-459: the shown picture from the disk again
+            (p(F(5)), Reload),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
             // T-106 (D-282): the selected picture's panel, short -> full -> off
@@ -3266,6 +3277,7 @@ mod tests {
             Command::FullscreenOff,
             Command::CopyImage,
             Command::CopyPath,
+            Command::Reload,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,

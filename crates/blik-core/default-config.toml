@@ -52,6 +52,7 @@
 ##   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
 ##   optimize_marked strip_marked orient_marked recompress_marked (copies into [batch] export_dir; Enter) |
 ##   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
+##   reload (the shown picture from the disk again) |
 ##   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 ##   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
 ##   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
@@ -210,6 +211,8 @@
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
 # f2 = "rename_marked"
+## T-459: read the shown picture from the disk again
+# f5 = "reload"
 ## c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
 # c = "toggle_cull_arm"
 
@@ -386,6 +389,7 @@
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
 # f2 = "rename_marked"
+# f5 = "reload"
 # c = "toggle_cull_arm"
 # "1" = "move_to_1"
 # "2" = "move_to_2"

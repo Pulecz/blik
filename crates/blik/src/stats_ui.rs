@@ -11,7 +11,7 @@ use eframe::egui;
 
 use blik_core::stats;
 
-use crate::App;
+use crate::{style, App};
 
 /// The plate while it is wanted.
 pub(crate) enum StatsPlate {
@@ -142,7 +142,7 @@ impl App {
         let width = (ctx.content_rect().width() * 0.8).min(720.0);
         let list_h = ctx.content_rect().height() * 0.6;
         let mut sizing = false;
-        let modal = egui::Modal::new(id).show(ctx, |ui| {
+        let modal = style::modal(ctx, id, |ui| {
             sizing = ui.is_sizing_pass();
             ui.set_width(width);
             ui.heading(heading.as_str());

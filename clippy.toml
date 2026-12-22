@@ -2,6 +2,9 @@
 # a Rust GUI study' polish/look-enforcement.md section 1 (its D-074; each path checked to fire on egui 0.38.1).
 # clippy resolves the path, so a renamed import is caught; style.rs's scan test sees what clippy cannot, a size.
 disallowed-methods = [
+    { path = "egui::Modal::new", reason = "a dialog goes through style::modal, which gives it its level's shadow (T-443)" },
+    { path = "egui::Frame::popup", reason = "a floating list goes through style::floating with its level (T-443)" },
+    { path = "egui::Frame::window", reason = "a floating box goes through style::floating with its level (T-443)" },
     { path = "egui::Color32::from_rgb", reason = "a colour comes from the look module's roles, never from numbers" },
     { path = "egui::Color32::from_rgb_additive", reason = "a colour comes from the look module's roles, never from numbers" },
     { path = "egui::Color32::from_rgba_premultiplied", reason = "a colour comes from the look module's roles, never from numbers" },

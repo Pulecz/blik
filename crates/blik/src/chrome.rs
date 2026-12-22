@@ -272,15 +272,14 @@ impl App {
                 .order(egui::Order::Foreground)
                 .default_width(1.0)
                 .show(ctx, |ui| {
-                    float_frame
-                        .show(ui, |ui| {
-                            egui::MenuBar::new().ui(ui, |ui| {
-                                self.menus(ui, fullscreen, &mut picked);
-                                titles_end = ui.cursor().min.x - ui.spacing().item_spacing.x;
-                            });
-                        })
-                        .response
-                        .rect
+                    style::floating(ui, style::Level::Menu, float_frame, |ui| {
+                        egui::MenuBar::new().ui(ui, |ui| {
+                            self.menus(ui, fullscreen, &mut picked);
+                            titles_end = ui.cursor().min.x - ui.spacing().item_spacing.x;
+                        });
+                    })
+                    .response
+                    .rect
                 })
                 .inner;
             float = Some(Float {
@@ -580,7 +579,7 @@ impl App {
         }
         let mut preview = None;
         let mut ok = false;
-        let modal = egui::Modal::new(egui::Id::unique("first_run")).show(ctx, |ui| {
+        let modal = style::modal(ctx, egui::Id::unique("first_run"), |ui| {
             ui.heading("How should blik look?");
             ui.label("Asked once. View > Chrome or [ui] chrome in the config changes it later.");
             ui.add_space(6.0);

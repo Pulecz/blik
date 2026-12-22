@@ -420,6 +420,7 @@ fn need(cmd: Command) -> Need {
         | FullscreenOff
         | CopyImage
         | CopyPath
+        | Reload
         | OpenWithMenu
         | OpenWith(_)
         | Help

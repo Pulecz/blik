@@ -695,7 +695,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
             )
         })
         .collect();
-    let modal = egui::Modal::new(egui::Id::unique("recent_dirs")).show(ctx, |ui| {
+    let modal = style::modal(ctx, egui::Id::unique("recent_dirs"), |ui| {
         ui.heading("Recent folders");
         ui.label("j/k move   Enter = open   Esc = close");
         for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
@@ -737,7 +737,7 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
     };
     let mut done = false;
     let mut create = false;
-    let modal = egui::Modal::new(egui::Id::unique("new_folder")).show(ctx, |ui| {
+    let modal = style::modal(ctx, egui::Id::unique("new_folder"), |ui| {
         ui.label(format!("New folder in {}", prompt.parent.display()));
         let out = egui::TextEdit::singleline(&mut prompt.text)
             .hint_text("name")
