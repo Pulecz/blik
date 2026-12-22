@@ -250,6 +250,10 @@ idle-test: bench-build
 chrome-test: bench-build
     python -I scripts/chrome-test.py
 
+# the look on a real window: margins, hover, the waiting line, a broken file, zoom steps (T-441 .. T-459)
+look-test: bench-build
+    python -I scripts/look-test.py
+
 # T-079: Open, Open folder and Save a copy as through the picker, in the kit's private headless sway
 dialog-test: bench-build
     python -I scripts/dialog-test.py

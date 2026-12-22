@@ -102,7 +102,7 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   side"); h176's replay read the curve another way and passed where the owner's run FAILed
   (POSTMORTEM 2026-11-27).
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
-  are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
+  are `just installed-test` (chrome, dialog, look, video on video changes, D-249; once per
   version), which the AGENT runs on the packaged binary it built, alongside the owner's test
   (D-297: the package and the hNN.sh go to the owner at once; the suites gate only the tag),
   never the owner (owner 2026-10-17: "I don't want to wait 300s when I have to
@@ -329,7 +329,7 @@ file in the KB's root: the KB pulls it with `make intake`.
   gate also `just clippy-features` (each feature alone, 38 s, D-366). Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
 - One run per suite (D-258): the headless suites (plugin, ipc, compare, collage, video, chrome,
-  dialog) run once per release, on the packaged binary through `just installed-test`, which
+  dialog, look) run once per release, on the packaged binary through `just installed-test`, which
   picks the suites whose area changed since the last tag (`DRY=1` prints the pick); not also on
   the dev build. A suite run while a feature is built (its own new cases) is part of the build,
   not a release check. Reason: the owner, 2026-11-08: "every release, 20 minutes of tests,

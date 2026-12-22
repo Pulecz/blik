@@ -66,7 +66,7 @@ if [ -d "$plugins/uosc/src/uosc" ]; then
 fi
 [ -f "$plugins/thumbfast/thumbfast.lua" ] \
     && args+=(--ship "$plugins/thumbfast/thumbfast.lua=$R/bench/plugins/thumbfast.lua") && shipped=$(( shipped + 1 ))
-for k in BUDGET VIDEO PARTS BARS PALETTE_BENCH START_BENCH START_RUNS CV_HWDEC REPEAT; do
+for k in BUDGET VIDEO PARTS LOOK BARS PALETTE_BENCH START_BENCH START_RUNS CV_HWDEC REPEAT; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
 log=bench/scratch/installed-test-$host.log

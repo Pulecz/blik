@@ -18,6 +18,7 @@
 # after (T-276, D-314, scripts/suite-lanes.py; LANES=N sets the lanes), with their phase's own budget.
 # PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked; nor with
 # PALETTE_BENCH or START_BENCH, whose chrome-test runs its bench only.
+# LOOK=a,b runs those parts of look-test only (no pass is marked).
 # BARS=name=ms sets a speed bar for the run (D-295, scripts/speed-bars.txt; the watched failure).
 # usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
 #   [BUDGET=N] [PARTS=a,b] [BARS=name=ms] sh scripts/installed-test.sh [BLIK]
@@ -35,7 +36,7 @@ v=$("$blik" --version | awk '{print $2}')
 mark="bench/scratch/installed-test-$v.ok"
 mkdir -p bench/scratch
 # D-258: each headless suite runs once per release, here on the packaged binary, when the release
-# touched its area (files changed since the last tag before this version); chrome and dialog always
+# touched its area (files changed since the last tag before this version); chrome, dialog and look always
 # (under a minute). SUITES="a b" forces a list; VIDEO=1 / VIDEO=0 force the video part (D-249).
 tag=$(git describe --tags --abbrev=0 --exclude="v$v" 2>/dev/null || true)
 area() {
@@ -81,7 +82,7 @@ if [ -n "$SUITES" ]; then
     suites="$SUITES"
     echo "suites: $suites (SUITES)"
 else
-    suites="chrome dialog"
+    suites="chrome dialog look"
     for s in video plugin ipc compare collage; do
         case "$s:${VIDEO:-auto}" in
             video:1|video:all) suites="$suites video"; echo "video part: runs (VIDEO=$VIDEO)"; continue ;;
@@ -120,7 +121,7 @@ if [ -n "$DRY" ]; then
 fi
 # a run of some video parts, or of a bench, is no release's pass: it reads no mark and writes none (a
 # START_BENCH run on 2026-12-18 marked 0.6.134's chrome as passed, and the next run was skipped)
-if [ -n "$PARTS$PALETTE_BENCH$START_BENCH" ]; then
+if [ -n "$PARTS$PALETTE_BENCH$START_BENCH$LOOK" ]; then
     mark=bench/scratch/installed-test-parts.ok
     rm -f "$mark" "$mark.suites"
 fi
@@ -229,5 +230,5 @@ if [ "$fail" = 0 ]; then
         rm -f "bench/scratch/installed-test-$t.out" "bench/scratch/installed-test-$t-timed.out"
     done
 fi
-rm -rf bench/scratch/chrome bench/scratch/dialog
+rm -rf bench/scratch/chrome bench/scratch/dialog bench/scratch/look
 exit "$fail"

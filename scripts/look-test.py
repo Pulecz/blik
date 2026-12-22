@@ -1,0 +1,475 @@
+#!/usr/bin/env python
+"""The look on a real window (T-441 to T-459, D-407 to D-411): what a unit test cannot see.
+
+Runs blik (BLIK, default target/release/blik) in bench_kit's private headless sway - never the owner's
+screen - with the kit's virtual keyboard and pointer, on pictures made here:
+
+  python -I scripts/look-test.py            (LOOK=zoom,margins runs those parts only)
+
+Parts: `margins` (T-442: the grid's left and right margin equal at three window widths, the columns where
+the `grid layout` line says they are); `hover` (T-454: the cell under the pointer lifted, its neighbour
+not); `trash` (T-445: the toolbar's trash in the alert colour, undo beside it not); `waiting` (T-450,
+T-444: a picture a loopback server holds back shows nothing for a second, then its line, with no frame
+drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradient, then its mark);
+`failed` (T-459, T-443: a broken file's two buttons, the box on `i` with its shadow, c copies the error,
+a click on Reload reads again, F5 opens the file once it is whole); `zoom` (T-452: a key x1.5, its
+repeats x1.1, a wheel's detent x1.3, a stretch past 20 screen pixels a pixel and back to it, 16 px at
+the other end, a double click to 2.5x and back). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+
+Every blik is started here and stopped by its recorded pid; the rig stops what it started.
+"""
+import http.server
+import importlib.util
+import io
+import os
+import re
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
+_spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).with_name("compare-test.py"))
+ct = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ct)
+check, wait_for, Blik, Screen = ct.check, ct.wait_for, ct.Blik, ct.Screen
+suite_waits = ct.suite_waits
+from suite_waits import FRAME_MS, drawing_stopped, frames_after, hold  # noqa: E402 (compare-test put scripts/ on the path)
+
+ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
+SCRATCH = ROOT / "bench" / "scratch" / "look"
+ct.SCRATCH = SCRATCH
+DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
+LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
+SETTLED = re.compile(r"blik: grid settled, cell (\d+) px")
+BUTTONS = re.compile(r"blik: cannot open: reload (\d+),(\d+),(\d+),(\d+); toggle_info (\d+),(\d+),(\d+),(\d+)$")
+BOX = re.compile(r"blik: failure box at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
+TOOL = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+# the dark theme's roles the checks compare with (crates/blik-core/themes/dark.toml)
+GRID, TEXT, ALERT = (0x16, 0x16, 0x1a), (0xeb, 0xeb, 0xeb), (0xff, 0xb0, 0x00)
+MINIMAL = '[ui]\nchrome = "minimal"\n'
+
+
+def blend(ground, ink, share):
+    """blik-core's `config::blend`: `ground` moved toward `ink`."""
+    return tuple(round(g + (i - g) * share) for g, i in zip(ground, ink))
+
+
+def near(a, b, by=3):
+    return all(abs(x - y) <= by for x, y in zip(a, b))
+
+
+class Held(http.server.BaseHTTPRequestHandler):
+    """`/held-N.png` waits for `free[N]`; `/late.png` takes 0.4 s; every other path answers at once."""
+    body = b""
+    free = {}
+
+    def do_GET(self):
+        name = self.path.rsplit("/", 1)[-1]
+        if name in Held.free:
+            Held.free[name].wait(20)
+        elif name == "late.png":
+            hold(0.4, "measured: a read of 0.4 s, under the silent second")
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(Held.body)))
+            self.end_headers()
+            self.wfile.write(Held.body)
+        except OSError:
+            pass  # blik went away while the picture was held
+
+    def log_message(self, *a):
+        pass
+
+
+class Look:
+    """What each part needs: the rig, its keyboard, a way to start a blik and to stop it."""
+
+    def __init__(self, rig, kb):
+        self.rig, self.kb, self.drv = rig, kb, rig.driver_env()
+        self.started = []
+
+    def start(self, name, text, *args):
+        conf = SCRATCH / f"{name}.toml"
+        conf.write_text(text)
+        b = Blik(self.rig.env_for(f"blik-look-{name}", fresh=True), "--config", str(conf), *map(str, args))
+        self.started.append(b)
+        wait_for(lambda: any(FRAME_MS.match(x) for x in b.out))
+        wait_for(self.focused)
+        return b
+
+    def stop(self, b):
+        b.stop()
+        self.started.remove(b)
+
+    def focused(self):
+        try:
+            return bool(Screen(self.drv).focused)
+        except IndexError:  # no blik window yet
+            return False
+
+    def key(self, name, **kw):
+        if not self.focused():
+            raise RuntimeError(f"blik is not focused - {name} not sent")
+        self.kb.tap(name, **kw)
+
+    def pointer(self):
+        from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+        return VirtualPointer(self.drv)
+
+    def shot(self):
+        s = Screen(self.drv)
+        s.grab()
+        return s
+
+    def move(self, b, pointer, x, y):
+        """The pointer at window pixel `x`,`y`, the window's frame after it begun."""
+        s = Screen(self.drv)
+        n0 = len(b.out)
+        pointer.move_to(s.x + round(x), s.y + round(y))
+        frames_after(b, n0, 2, 0.45)
+
+
+def pixel(s, x, y):
+    return s.img.getpixel((s.x + round(x), s.y + round(y)))
+
+
+def last(b, rx, since=0):
+    return next((m for x in reversed(b.out[since:]) if (m := rx.match(x))), None)
+
+
+def picture(path, size=(600, 400), rgb=(200, 40, 40)):
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    Image.new("RGB", size, rgb).save(path)
+    return path
+
+
+def fresh(rig, name):
+    d = SCRATCH / "rig" / name
+    if d.exists():
+        rig.scratch_rmtree(d)
+    d.mkdir(parents=True)
+    return d
+
+
+def many(rig, name, n):
+    """`n` pictures in one folder, hard links to one file."""
+    d = fresh(rig, name)
+    seed = picture(d / "0000.png")
+    for i in range(1, n):
+        os.link(seed, d / f"{i:04d}.png")
+    return d
+
+
+def margins(k):
+    d = many(k.rig, "margins", 200)
+    b = k.start("margins", MINIMAL, "--grid", d)
+    out = subprocess.run(["swaymsg", "-t", "get_outputs"], env=k.drv, capture_output=True, text=True, check=True).stdout
+    output = re.search(r'"name": "([^"]+)"', out).group(1)
+    for w, h in ((1280, 720), (1130, 700), (930, 700)):
+        n0 = 0 if w == 1280 else len(b.out)
+        if n0:
+            subprocess.run(["swaymsg", "output", output, "mode", "--custom", f"{w}x{h}"], env=k.drv, check=True,
+                           capture_output=True)
+        lay = wait_for(lambda: last(b, LAYOUT, n0))
+        cell = last(b, SETTLED, n0)
+        if not (lay and cell):
+            check(f"margins at {w} px: the grid's layout line", False, b.out[-3:])
+            continue
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        x0, y0, n, pitch, cell = int(lay[1]), int(lay[2]), int(lay[3]), float(lay[4]), int(cell[1])
+        lefts = [x0 + round(i * pitch) for i in range(n)]
+        right = s.w - (lefts[-1] + cell)
+        mid = y0 + cell // 2
+        shown = all(near(pixel(s, x + cell // 2, mid), (200, 40, 40)) for x in lefts)
+        gaps = all(near(pixel(s, a + cell + (b0 - a - cell) // 2, mid), GRID) for a, b0 in zip(lefts, lefts[1:]))
+        check(f"margins at {s.w} px: {n} columns, {x0} px left and {right} px right, each column where the line says (T-442)",
+              s.w == w and abs(x0 - right) <= 1 and shown and gaps, f"{lay[0]} shown {shown} gaps {gaps}")
+    subprocess.run(["swaymsg", "output", output, "mode", "--custom", "1280x720"], env=k.drv, check=True, capture_output=True)
+    k.stop(b)
+
+
+def hover(k):
+    d = many(k.rig, "hover", 6)
+    b = k.start("hover", MINIMAL, "--grid", d)
+    lay, cell = wait_for(lambda: last(b, LAYOUT)), last(b, SETTLED)
+    x0, y0, pitch, cell = int(lay[1]), int(lay[2]), float(lay[4]), int(cell[1])
+    pointer = k.pointer()
+    try:
+        # above the picture, inside the cell: a 3:2 picture leaves a band there
+        def band(s, i):
+            return pixel(s, x0 + round(i * pitch) + cell // 2, y0 + 12)
+        k.move(b, pointer, x0 + round(2 * pitch) + cell // 2, y0 + cell // 2)
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        want = blend(GRID, TEXT, 0.17)
+        check(f"hover: the cell under the pointer is lifted ({band(s, 2)}), the one beside it is the grid (T-454)",
+              near(band(s, 2), want) and near(band(s, 3), GRID), f"want {want} and {GRID}, got {band(s, 3)}")
+        k.move(b, pointer, x0 + round(3 * pitch) + cell // 2, y0 + cell // 2)
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        check("hover: it goes with the pointer", near(band(s, 3), want) and near(band(s, 2), GRID),
+              f"{band(s, 2)} {band(s, 3)}")
+    finally:
+        pointer.close()
+    k.stop(b)
+
+
+def trash(k):
+    d = fresh(k.rig, "trash")
+    picture(d / "a.png")
+    b = k.start("trash", '[ui]\nchrome = "toolbar"\n', d)
+    tools = wait_for(lambda: (lambda t: t if {"trash", "undo"} <= set(t) else None)(
+        {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out if (m := TOOL.match(x))}))
+    drawing_stopped(b, 0.3, 5)
+    s = k.shot()
+
+    def amber(name):
+        x, y, w, h = tools[name]
+        return sum(near(pixel(s, i, j), ALERT, 40) for i in range(x, x + w) for j in range(y, y + h))
+    check(f"trash: the toolbar's trash is in the alert colour ({amber('trash')} px), undo is not (T-445)",
+          amber("trash") >= 10 and amber("undo") == 0, f"undo {amber('undo')}")
+    k.stop(b)
+
+
+def frame_ms(b, at):
+    """The unix ms of the frame that wrote output line `at`."""
+    return next(int(m.group(1)) for x in reversed(b.out[:at]) if (m := FRAME_MS.match(x)))
+
+
+def waiting(k):
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    body = io.BytesIO()
+    Image.new("RGB", (600, 400), (40, 200, 40)).save(body, "PNG")
+    Held.body = body.getvalue()
+    Held.free = {f"held-{n}.png": threading.Event() for n in (1, 2)}
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Held)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+
+    def said(b, since=0):
+        return next((i for i, x in enumerate(b.out) if i >= since and x.startswith("blik: waiting line of item ")), None)
+    try:
+        b = k.start("waiting", MINIMAL, f"{url}/held-1.png", f"{url}/late.png")
+        at = wait_for(lambda: said(b), 5)
+        first = next(int(m.group(1)) for x in b.out if (m := FRAME_MS.match(x)))
+        after = frame_ms(b, at) - first if at is not None else -1
+        check(f"waiting: a held picture says nothing for a second, then its line ({after} ms) (T-450)",
+              950 <= after <= 1500 and b.out[at].endswith("fetching 1 of 2 from 127.0.0.1 ..."), b.out[-2:])
+        drawing_stopped(b, 0.3, 3)
+        n0 = len(b.out)
+        hold(1.0, "measured: a second in which the standing line may draw no frame")
+        drawn = sum(1 for x in b.out[n0:] if FRAME_MS.match(x))
+        check("waiting: the line stands without a frame loop", drawn == 0, f"{drawn} frames in 1 s")
+        Held.free["held-1.png"].set()
+        check("waiting: the picture replaces the line when it comes", wait_for(lambda: last(b, DRAWN, n0)), b.out[-2:])
+        k.stop(b)
+
+        b = k.start("late", MINIMAL, f"{url}/late.png")
+        came = wait_for(lambda: last(b, DRAWN))
+        check("waiting: a picture that takes 0.4 s never shows the line", bool(came) and said(b) is None, b.out[-2:])
+        k.stop(b)
+
+        # the grid: the held cell is the second one, the first one's thumbnail tells where the cells are
+        d = fresh(k.rig, "waiting")
+        picture(d / "a.png")
+        b = k.start("cells", MINIMAL, "--grid", d / "a.png", f"{url}/held-2.png")
+        drawing_stopped(b, 0.3, 5)
+        s = suite_waits.grab_until(k.shot, lambda s: s.img.getpixel((s.x + 88, s.y + 88)) != GRID, 5)
+        x0, y0, cell = 8, 4, 160
+        # the second column: the first cell pixel right of the first cell that is not the grid's ground
+        row = y0 + 10
+        x1 = next((x for x in range(x0 + cell, 2 * cell + 60) if not near(pixel(s, x, row), GRID)), None)
+        if check("waiting: the held cell shows as a gradient's top (T-444)", x1 is not None, "no cell found"):
+            top, low = pixel(s, x1 + 60, row), pixel(s, x1 + 60, y0 + cell - 10)
+            check(f"waiting: it goes from light {top} to dark {low}",
+                  near(top, blend(GRID, TEXT, 0.14), 4) and near(low, blend(GRID, TEXT, 0.04), 4), f"{top} {low}")
+
+            def mark(s):
+                """the lightest pixel in the cell's middle"""
+                cx, cy = x1 + (cell - 12) // 2, y0 + cell // 2
+                return max(pixel(s, cx + dx, cy + dy)[0] for dx in range(-12, 13, 2) for dy in range(-16, 17, 2))
+            s = suite_waits.grab_until(k.shot, lambda s: mark(s) > 120, 3)
+            check(f"waiting: after its second the cell has its mark ({mark(s)})", mark(s) > 120)
+            Held.free["held-2.png"].set()
+            s = suite_waits.grab_until(k.shot, lambda s: near(pixel(s, x1 + 70, y0 + cell // 2), (40, 200, 40)), 5)
+            check("waiting: the thumbnail replaces it", near(pixel(s, x1 + 70, y0 + cell // 2), (40, 200, 40)),
+                  pixel(s, x1 + 70, y0 + cell // 2))
+        k.stop(b)
+    finally:
+        for e in Held.free.values():
+            e.set()
+        server.shutdown()
+        server.server_close()
+
+
+def failed(k):
+    d = fresh(k.rig, "failed")
+    broken = d / "damaged.jpg"
+    broken.write_bytes(b"\xff\xd8\xff\xe0" + bytes(64))
+    copied = SCRATCH / "copied.txt"
+    copied.unlink(missing_ok=True)
+    b = k.start("failed", f'[ui]\nchrome = "minimal"\ntheme = "grey"\n[clipboard]\ntext_command = ["tee", "{copied}"]\n', broken)
+    drawing_stopped(b, 0.3, 5)
+    at = last(b, BUTTONS)
+    if not check("failed: a broken file has Reload and More information above its line (T-459)", at, b.out[-3:]):
+        k.stop(b)
+        return
+    s = k.shot()
+    n0 = len(b.out)
+    k.key("i")
+    wait_for(lambda: last(b, BOX, n0))
+    drawing_stopped(b, 0.3, 5)
+    box = last(b, BOX, n0)
+    if check("failed: i opens the box with the decoder's error", box and "decode error" in box[5], b.out[-3:]):
+        s = k.shot()
+        x, y, w, h = map(int, box.groups()[:4])
+        far = pixel(s, x + w // 2, y + h + 150)[1]
+        below, left, right = (pixel(s, *p)[1] for p in ((x + w // 2, y + h + 5), (x - 5, y + h // 2), (x + w + 5, y + h // 2)))
+        check(f"failed: the box floats: darker under it ({below}) and at both sides ({left}, {right}) than the ground ({far}) (T-443)",
+              below < far - 15 and left < far - 8 and right < far - 8 and abs(left - right) <= 2)
+        k.key("c")
+        text = wait_for(lambda: copied.exists() and copied.read_text())
+        check("failed: c copies the place and the whole error",
+              bool(text) and text.startswith(f"{broken}\n") and "decode error" in text, repr(text))
+        n0 = len(b.out)
+        k.key("Escape")
+        check("failed: Esc closes the box and blik keeps running",
+              wait_for(lambda: last(b, BUTTONS, n0)) and b.proc.poll() is None, b.out[-3:])
+    pointer = k.pointer()
+    try:
+        x, y, w, h = map(int, at.groups()[:4])
+        k.move(b, pointer, x + w // 2, y + h // 2)
+        n0 = len(b.out)
+        pointer.click()
+        again = wait_for(lambda: any(x.startswith("blik: alert cannot open: damaged.jpg") for x in b.out[n0:]))
+        check("failed: a click on Reload reads the file again, still broken",
+              again and "blik: reload damaged.jpg" in b.out[n0:], b.out[n0:][-4:])
+    finally:
+        pointer.close()
+    picture(d / "whole.jpg", rgb=(40, 40, 200))
+    (d / "whole.jpg").replace(broken)
+    n0 = len(b.out)
+    k.key("F5")
+    shown = wait_for(lambda: last(b, DRAWN, n0))
+    drawing_stopped(b, 0.3, 5)
+    s = k.shot()
+    mid = pixel(s, s.w // 2, s.h // 2)
+    check("failed: F5 opens the file once it is whole", bool(shown) and near(mid, (40, 40, 200), 6), f"{mid} {b.out[-3:]}")
+    k.stop(b)
+
+
+def halves(b, since=0):
+    """The drawn picture's half widths since line `since`."""
+    return [int(m[3]) for x in b.out[since:] if (m := DRAWN.match(x))]
+
+
+def zoom(k):
+    d = fresh(k.rig, "zoom")
+    picture(d / "a.png", (900, 600))
+    b = k.start("zoom", MINIMAL + "[mouse]\nclick_navigates = false\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    fit = halves(b)[-1]
+
+    def after(do):
+        """The half widths `do` led to, the last one the still picture's."""
+        n0 = len(b.out)
+        do()
+        wait_for(lambda: halves(b, n0))
+        drawing_stopped(b, 0.3, 5)
+        return halves(b, n0) or [0]
+    got = after(lambda: k.key("equal"))
+    check(f"zoom: one press of = is x{got[-1] / fit:.3f} (T-452)", abs(got[-1] / fit - 1.5) < 0.01, f"{fit} {got}")
+    was = got[-1]
+    got = after(lambda: k.key("minus"))
+    check(f"zoom: - goes back (x{got[-1] / was:.3f})", abs(got[-1] - fit) <= 1, f"{fit} {got}")
+    got = after(lambda: k.key("equal", hold=0.75))
+    steps = [b0 / a for a, b0 in zip([fit, *got], got)]
+    check(f"zoom: a held = is x{steps[0]:.3f}, then x1.1 a repeat ({len(steps) - 1} of them)",
+          abs(steps[0] - 1.5) < 0.01 and len(steps) >= 3 and all(abs(x - 1.1) < 0.01 for x in steps[1:3]), steps)
+    after(lambda: k.key("f"))
+    pointer = k.pointer()
+    try:
+        k.move(b, pointer, 700, 300)
+        got = after(lambda: pointer.scroll(-1))
+        check(f"zoom: a wheel's detent is x{got[-1] / fit:.3f}", abs(got[-1] / fit - 1.3) < 0.01, f"{fit} {got}")
+        got = after(lambda: pointer.scroll(1))
+        check(f"zoom: a detent back is fit again ({got[-1]} of {fit})", abs(got[-1] - fit) <= 1, f"{fit} {got}")
+        # the limits: 20 screen pixels a picture pixel, 16 px of the short side
+        got = after(lambda: [k.key("equal") for _ in range(9)])
+        most = 900 * 20 / 2
+        check(f"zoom: in stops at 20 px a pixel ({got[-1]}), stretched past it on the way ({max(got)})",
+              abs(got[-1] - most) <= 1 and most * 1.02 < max(got) <= most * 2.01, f"{most} {got[-6:]}")
+        after(lambda: k.key("f"))
+        got = after(lambda: [k.key("minus") for _ in range(12)])
+        least = 16 * 1.5 / 2
+        check(f"zoom: out stops at 16 px of the short side ({got[-1]} of half the long one)",
+              abs(got[-1] - least) <= 1 and min(got) < least, f"{least} {got[-6:]}")
+        after(lambda: k.key("f"))
+
+        def double():
+            pointer.click(hold=0.02)
+            pointer.click(hold=0.02)
+        got = after(double)
+        check(f"zoom: a double click is x{got[-1] / fit:.3f} with click_navigates off", abs(got[-1] / fit - 2.5) < 0.01,
+              f"{fit} {got}")
+        got = after(double)
+        check("zoom: a second one is fit again", got[-1] == fit, f"{fit} {got}")
+    finally:
+        pointer.close()
+    k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom)}
+
+
+def main():
+    ct.launch_ledger.part("look")
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
+    if not BLIK.exists():
+        print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
+        return 2
+    wanted = [p for p in os.environ.get("LOOK", "").split(",") if p] or list(PARTS)
+    if unknown := [p for p in wanted if p not in PARTS]:
+        print(f"LOOK: no part {', '.join(unknown)}; the parts: {', '.join(PARTS)}", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    import bench_kit  # noqa: PLC0415
+    bench_kit.require("0.4")  # vkbd.VirtualPointer
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-look", SCRATCH / "rig")
+    rig.up(gui=True, mode="1280x720")
+    kb = look = None
+    try:
+        kb = VirtualKeyboard(rig.driver_env())
+        look = Look(rig, kb)
+        for name in wanted:
+            try:
+                PARTS[name](look)
+            except Exception as e:  # noqa: BLE001 - reported as a FAIL, the next part still runs
+                check(f"{name} ran to its end", False, f"{type(e).__name__}: {e}")
+                for b in list(look.started):
+                    look.stop(b)
+    finally:
+        for b in list(look.started if look else []):
+            look.stop(b)
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    results = ct.RESULTS
+    bad = [n for n, ok in results if not ok]
+    ct.launch_ledger.report("look")
+    print(f"\n{len(results) - len(bad)}/{len(results)} checks PASS" + (f"; FAIL: {len(bad)}" if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
