@@ -57,6 +57,7 @@ pub mod plugin;
 #[cfg(feature = "wasm")]
 pub mod plugin_jobs;
 pub mod prefetch;
+pub mod query;
 pub mod raw;
 pub mod recent;
 pub mod recompress;

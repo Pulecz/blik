@@ -4966,13 +4966,14 @@ has them:
 | `rating:>=3`, `rating:2..4` | stars, 0 to 5 |
 | `label:red\|blue` | the XMP label |
 | `format:png` | the file type |
-| `kind:raw` | picture, video, raw, gif, screenshot |
+| `kind:raw` | picture, video, raw, gif, screenshot, book |
 | `date:2026-10`, `date:2024..2026` | the day it was taken |
 | `size:>5mb`, `res:>=1080`, `orient:portrait` | size on disk, the smaller side, the shape |
 | `marked:yes` | the marks |
 | `-WORD`, `a\|b` | not; one of them |
 
-Words stand beside each other as "and". One that cannot be read filters nothing and says why.
+Words stand beside each other as "and". One that cannot be read filters nothing and says why. `has:label`, `no:rating`: it
+has any, it has none. Built as `query.rs`, journal 0517: what a file does not tell yet is "not known", and it is shown.
 
 46.5 Bursts (D-424, T-463). A burst is a run of at least 3 neighbours in the list, each at most `[grid] burst_gap_s`
 (1) seconds after the one before, in the name order and the time order. By EXIF's DateTimeOriginal; a picture without
