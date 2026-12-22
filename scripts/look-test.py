@@ -167,11 +167,14 @@ def margins(k):
     b = k.start("margins", MINIMAL, "--grid", d)
     out = subprocess.run(["swaymsg", "-t", "get_outputs"], env=k.drv, capture_output=True, text=True, check=True).stdout
     output = re.search(r'"name": "([^"]+)"', out).group(1)
+
+    def mode(w, h):
+        # one argument: swaymsg would take --custom for its own option
+        subprocess.run(["swaymsg", f"output {output} mode --custom {w}x{h}"], env=k.drv, check=True, capture_output=True)
     for w, h in ((1280, 720), (1130, 700), (930, 700)):
         n0 = 0 if w == 1280 else len(b.out)
         if n0:
-            subprocess.run(["swaymsg", "output", output, "mode", "--custom", f"{w}x{h}"], env=k.drv, check=True,
-                           capture_output=True)
+            mode(w, h)
         lay = wait_for(lambda: last(b, LAYOUT, n0))
         cell = last(b, SETTLED, n0)
         if not (lay and cell):
@@ -187,7 +190,7 @@ def margins(k):
         gaps = all(near(pixel(s, a + cell + (b0 - a - cell) // 2, mid), GRID) for a, b0 in zip(lefts, lefts[1:]))
         check(f"margins at {s.w} px: {n} columns, {x0} px left and {right} px right, each column where the line says (T-442)",
               s.w == w and abs(x0 - right) <= 1 and shown and gaps, f"{lay[0]} shown {shown} gaps {gaps}")
-    subprocess.run(["swaymsg", "output", output, "mode", "--custom", "1280x720"], env=k.drv, check=True, capture_output=True)
+    mode(1280, 720)
     k.stop(b)
 
 
@@ -258,7 +261,7 @@ def waiting(k):
         first = next(int(m.group(1)) for x in b.out if (m := FRAME_MS.match(x)))
         after = frame_ms(b, at) - first if at is not None else -1
         check(f"waiting: a held picture says nothing for a second, then its line ({after} ms) (T-450)",
-              950 <= after <= 1500 and b.out[at].endswith("fetching 1 of 2 from 127.0.0.1 ..."), b.out[-2:])
+              950 <= after <= 1500 and b.out[at].endswith(f"fetching 1/2 from {url.removeprefix('http://')} ..."), b.out[-2:])
         drawing_stopped(b, 0.3, 3)
         n0 = len(b.out)
         hold(1.0, "measured: a second in which the standing line may draw no frame")
@@ -279,7 +282,7 @@ def waiting(k):
         b = k.start("cells", MINIMAL, "--grid", d / "a.png", f"{url}/held-2.png")
         drawing_stopped(b, 0.3, 5)
         s = suite_waits.grab_until(k.shot, lambda s: s.img.getpixel((s.x + 88, s.y + 88)) != GRID, 5)
-        x0, y0, cell = 8, 4, 160
+        x0, y0, cell = 8, 0, 160
         # the second column: the first cell pixel right of the first cell that is not the grid's ground
         row = y0 + 10
         x1 = next((x for x in range(x0 + cell, 2 * cell + 60) if not near(pixel(s, x, row), GRID)), None)
