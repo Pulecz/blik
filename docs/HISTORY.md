@@ -613,3 +613,12 @@ pointer without thumbfast (T-498, B-102, journal 0496); the end-of-folder card o
 video 583/586 in 318 s of its 309 s budget, ipc 287, chrome 118, look 79, compare 78, collage 61,
 dialog 32; the 3 fails were checks that held only on the bench build, corrected in 71579b4 and
 passed on the package, 39/39; h188's routes 26/26, h187's 32/32) = 0.6.147 TAGGED (D-399).
+blik's strip as a single video's default, with a line when mpv scripts stay out (T-504, D-419);
+`[view] strip_height` (T-505, journal 0501); the screens of canvas round 5 (D-425 to D-429, DESIGN 45):
+the info panel (journal 0502), the right-click menu and the first-start question (0503), crop (0504),
+convert, rename and recent folders (0505), the Open dialog's recent folders and preview (0506), compare
+(0507); the video suite's waits (T-503, journal 0508); auditer's four findings (T-517 to T-520, D-430,
+journal 0510) = 0.6.148 (built 2026-12-22; testpc's suites on the package look 128, plugin 174, collage
+61, ipc 287, chrome 119, dialog 36, compare 80, video 568/570 in 277 s: blik died once as six tiles
+started, a fault of libXau that is older than this release, fixed for 0.6.149 (T-522, journal 0512); that
+part again on the package 6 of 6; h189's routes 47/47; the owner's h189 all yes) = 0.6.148 TAGGED (D-399).
