@@ -154,11 +154,12 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.6.147"
+version = "0.6.148"
 dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
  "filetime",
+ "flate2",
  "image",
  "kamadak-exif",
  "libc",
@@ -190,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "blik-jxl"
-version = "0.6.147"
+version = "0.6.148"
 dependencies = [
  "blik-jxl-abi",
  "jpegxl-rs",
@@ -199,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "blik-jxl-abi"
-version = "0.6.147"
+version = "0.6.148"
 
 [[package]]
 name = "block-buffer"
