@@ -46,21 +46,59 @@ impl Format {
     }
 }
 
-/// The GUI convert chooser (alt+x, D-070): its keys and the line that explains them.
-pub const CHOOSER_HINT: &str =
-    "convert to:  j jpeg   p png   w webp   W webp lossless   a avif   (Esc cancels)";
+/// A line of the GUI convert chooser (alt+x, D-070, D-427): its key as shown (`W` = shift+w), the format,
+/// whether WebP is lossless, its name, and what it is good for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    pub key: char,
+    pub format: Format,
+    pub lossless: bool,
+    pub name: &'static str,
+    pub words: &'static str,
+}
 
-/// What a chooser key picks: the format and whether WebP is lossless (`W` = shift+w). `None` for any
-/// other key.
-pub fn chooser_pick(key: char, shift: bool) -> Option<(Format, bool)> {
-    match (key, shift) {
-        ('j', false) => Some((Format::Jpeg, false)),
-        ('p', false) => Some((Format::Png, false)),
-        ('w', false) => Some((Format::Webp, false)),
-        ('w', true) => Some((Format::Webp, true)),
-        ('a', false) => Some((Format::Avif, false)),
-        _ => None,
+const fn choice(
+    key: char,
+    (format, lossless): (Format, bool),
+    name: &'static str,
+    words: &'static str,
+) -> Choice {
+    Choice {
+        key,
+        format,
+        lossless,
+        name,
+        words,
     }
+}
+
+pub const CHOICES: [Choice; 5] = [
+    choice(
+        'j',
+        (Format::Jpeg, false),
+        "JPEG",
+        "photos, opens everywhere",
+    ),
+    choice('p', (Format::Png, false), "PNG", "every pixel kept, large"),
+    choice('w', (Format::Webp, false), "WebP", "smaller than JPEG"),
+    choice(
+        'W',
+        (Format::Webp, true),
+        "WebP lossless",
+        "every pixel kept",
+    ),
+    choice(
+        'a',
+        (Format::Avif, false),
+        "AVIF",
+        "smallest, slow to write",
+    ),
+];
+
+/// The line of [`CHOICES`] a key picks; `None` for any other key.
+pub fn chooser_pick(key: char, shift: bool) -> Option<usize> {
+    let key = if shift { key.to_ascii_uppercase() } else { key };
+    CHOICES.iter().position(|c| c.key == key)
 }
 
 impl std::str::FromStr for Format {
@@ -546,11 +584,15 @@ mod tests {
 
     #[test]
     fn chooser_keys_pick_the_four_formats_and_nothing_else() {
-        assert_eq!(chooser_pick('j', false), Some((Format::Jpeg, false)));
-        assert_eq!(chooser_pick('p', false), Some((Format::Png, false)));
-        assert_eq!(chooser_pick('w', false), Some((Format::Webp, false)));
-        assert_eq!(chooser_pick('w', true), Some((Format::Webp, true)));
-        assert_eq!(chooser_pick('a', false), Some((Format::Avif, false)));
+        let pick = |key, shift| {
+            let c = CHOICES[chooser_pick(key, shift)?];
+            Some((c.format, c.lossless))
+        };
+        assert_eq!(pick('j', false), Some((Format::Jpeg, false)));
+        assert_eq!(pick('p', false), Some((Format::Png, false)));
+        assert_eq!(pick('w', false), Some((Format::Webp, false)));
+        assert_eq!(pick('w', true), Some((Format::Webp, true)));
+        assert_eq!(pick('a', false), Some((Format::Avif, false)));
         for c in ['q', 'x', 's', 'J', '1'] {
             assert_eq!(chooser_pick(c, false), None, "{c}");
         }
@@ -559,16 +601,6 @@ mod tests {
             None,
             "only W has a shifted meaning"
         );
-        for f in [
-            "j jpeg",
-            "p png",
-            "w webp",
-            "W webp lossless",
-            "a avif",
-            "Esc",
-        ] {
-            assert!(CHOOSER_HINT.contains(f), "{f}");
-        }
     }
 
     #[test]

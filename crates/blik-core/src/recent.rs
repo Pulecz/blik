@@ -7,6 +7,36 @@ use std::path::{Path, PathBuf};
 
 use crate::config::state_dir;
 
+/// Where a folder is, for the dim words after its name (D-427): the folders above it, from the disk's own
+/// name for one mounted under /mnt, /media or /run/media, from `home` for one in it.
+pub fn place(dir: &Path, home: &Path) -> String {
+    let Some(above) = dir.parent() else {
+        return String::new();
+    };
+    let names = |p: &Path| -> Vec<String> {
+        p.components()
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect()
+    };
+    if let Ok(rest) = above.strip_prefix(home) {
+        let mut out = vec!["home".to_string()];
+        out.extend(names(rest));
+        return out.join(" / ");
+    }
+    let all = names(above);
+    let skip = match all.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["run", "media", _, _, ..] => 3,
+        ["mnt" | "media", _, ..] => 1,
+        _ => 0,
+    };
+    if all.is_empty() {
+        "/".to_string()
+    } else {
+        all[skip..].join(" / ")
+    }
+}
+
 /// `<state dir>/recent.toml`.
 pub fn recent_file() -> Option<PathBuf> {
     state_dir().map(|d| d.join("recent.toml"))
@@ -78,6 +108,21 @@ fn save_to(file: &Path, dirs: &[PathBuf]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_s_place_starts_at_its_disk_or_at_home() {
+        let of = |p: &str| place(Path::new(p), Path::new("/home/user"));
+        assert_eq!(of("/mnt/nas/Pictures/2026/Coast"), "nas / Pictures / 2026");
+        assert_eq!(of("/run/media/u/CARD/DCIM/100_PANA"), "CARD / DCIM");
+        assert_eq!(of("/media/old/scans"), "old");
+        assert_eq!(of("/home/user/Pictures/2024"), "home / Pictures");
+        assert_eq!(of("/home/user/Pictures"), "home");
+        assert_eq!(of("/srv/photos/x"), "srv / photos");
+        // the disk itself, and what stands in the root
+        assert_eq!(of("/mnt/nas"), "mnt");
+        assert_eq!(of("/data"), "/");
+        assert_eq!(of("/"), "");
+    }
 
     #[test]
     fn push_dedupes_fronts_caps_and_roundtrips() {

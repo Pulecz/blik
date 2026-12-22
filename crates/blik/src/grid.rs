@@ -549,12 +549,14 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         .status
         .clone()
         .unwrap_or_else(|| format!("{} / {}", blik_core::units::count(cursor + 1, n), n));
-    line(
-        full.left_bottom() + egui::vec2(10.0, -10.0),
-        egui::Align2::LEFT_BOTTOM,
-        &status,
-        style::text(&app.palette),
-    );
+    if !app.draw_rename(painter, full) {
+        line(
+            full.left_bottom() + egui::vec2(10.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            &status,
+            style::text(&app.palette),
+        );
+    }
     let marked = app.playlist.marked_count();
     if marked > 0 {
         line(

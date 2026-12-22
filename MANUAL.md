@@ -134,7 +134,7 @@ the keyboard between the tree and the pictures.
 
 In the tree: j and k move, l opens a branch, h closes it, Enter loads the folder, shift+Enter loads
 it with its subfolders, n makes a new folder, `.` shows the hidden ones, c the counts, r the folders
-you had open lately (ctrl+r from anywhere). A right click on a folder has the same as a menu, with
+you had open lately (ctrl+r from anywhere; 1 to 9 opens one). A right click on a folder has the same as a menu, with
 your nine targets and the folder each holds now: a click on one gives it this folder instead.
 
 **A digit in the tree** makes that folder the target of that digit (chapter 6). The line at the top
@@ -172,7 +172,7 @@ Targets set in the tree are kept only when you say so: on quitting, blik asks Sa
 | alt+r, alt+shift+r | turn it right, left |
 | alt+h, alt+v | flip it left to right, upside down |
 | alt+c | crop: drag a frame, Enter writes, Esc cancels |
-| F2 | rename by capture date (`[organize] rename_pattern`); Enter does it |
+| F2 | rename by capture date (`[organize] rename_pattern`): the old name over the new one; Enter does it |
 
 A JPEG is turned and cropped without loss. One whose size does not allow it says so first, and the
 same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and HEIC are refused,
@@ -188,7 +188,7 @@ starts by itself when it comes; Esc ends that wait.
 | key or command | what it writes |
 |---|---|
 | alt+s, alt+shift+s | a smaller copy; the second asks for the size |
-| alt+x | another format: j JPEG, p PNG, w WebP, shift+w lossless WebP, a AVIF |
+| alt+x | another format, from a list: j JPEG, p PNG, w WebP, shift+w lossless WebP, a AVIF, or a click |
 | `optimize_marked` | the same pixels in fewer bytes |
 | `strip_marked` | without metadata |
 | `orient_marked` | turned upright by the camera's tag |

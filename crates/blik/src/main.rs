@@ -57,6 +57,7 @@ mod info_panel;
 mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
+mod list_box;
 mod list_end;
 mod list_filter;
 mod loupe;
@@ -82,6 +83,7 @@ mod video;
 mod video_tiles;
 mod waits;
 
+use list_box::{Line, ListBox};
 use tree::Focus;
 
 /// A palette entry (RGB bytes from blik-core's `[colors]`) as an egui color (style.rs, T-309).
@@ -888,7 +890,7 @@ struct App {
     /// The previous frame's start, for the `--verbose` frame line (T-187).
     frame_prev_start: Option<Instant>,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
-    convert_chooser: bool,
+    convert_chooser: Option<usize>,
     /// alt+x on a video: the video tools chooser is up and owns the keyboard (D-197).
     #[cfg(feature = "video")]
     video_chooser: bool,
@@ -1767,7 +1769,7 @@ impl App {
             signalled: false,
             frame_start: Instant::now(),
             frame_prev_start: None,
-            convert_chooser: false,
+            convert_chooser: None,
             #[cfg(feature = "video")]
             video_chooser: false,
             #[cfg(feature = "video")]
@@ -2038,7 +2040,7 @@ impl App {
         self.prompt_open()
             || self.exit_dialog
             || self.crop.is_some()
-            || self.convert_chooser
+            || self.convert_chooser.is_some()
             || self.video_chooser_up()
             || self.open_menu.is_some()
             || self.bulk_prompt.is_some()
@@ -3942,6 +3944,9 @@ impl App {
     /// warning, the first video's hint. Over a picture and over a video alike (T-124: a video
     /// returned before it, so the hint never showed).
     fn draw_status_line(&self, painter: &egui::Painter, area: egui::Rect) {
+        if self.draw_rename(painter, area) {
+            return;
+        }
         if let Some(msg) = &self.status {
             // D-150: on a dark plate, readable over any picture; a failure or refusal in amber. A line
             // set this frame has not settled yet, so its own flag decides until it has.
@@ -5756,8 +5761,7 @@ impl App {
                 if self.export.is_some() {
                     self.alert("an export is still running".to_string());
                 } else {
-                    self.convert_chooser = true;
-                    self.alert(blik_core::encode::CHOOSER_HINT.to_string());
+                    self.convert_chooser = Some(0);
                 }
             }
             Command::VideoTools => self.open_video_tools(),
@@ -7039,27 +7043,38 @@ impl App {
         let Some(entries) = &self.open_menu else {
             return;
         };
-        let mut picked: Option<usize> = None;
-        let modal = style::modal(ctx, self.ui_id("open_with_menu"), |ui| {
-            ui.heading("Open with...");
-            for (i, e) in entries.iter().enumerate() {
-                let Some(key) = blik_core::open_with::pick_key(i) else {
-                    break;
-                };
-                let copy = match e.copy {
-                    blik_core::open_with::EditCopy::Off => "",
-                    blik_core::open_with::EditCopy::Same => "  (on a copy)",
-                    blik_core::open_with::EditCopy::Png => "  (on a PNG copy)",
-                };
-                if ui.button(format!("{key}  {}{copy}", e.name)).clicked() {
-                    picked = Some(i);
-                }
-            }
-            ui.label("1-9 / a-z pick, Esc closes");
-        });
+        let lines: Vec<Line> = entries
+            .iter()
+            .enumerate()
+            .map_while(|(i, e)| {
+                use blik_core::open_with::EditCopy;
+                Some(Line {
+                    key: blik_core::open_with::pick_key(i)?.to_string(),
+                    name: e.name.clone(),
+                    words: match e.copy {
+                        EditCopy::Off => "",
+                        EditCopy::Same => "on a copy",
+                        EditCopy::Png => "on a PNG copy",
+                    }
+                    .to_string(),
+                    ..Line::default()
+                })
+            })
+            .collect();
+        let list = ListBox {
+            id: self.ui_id("open_with_menu"),
+            title: "Open with...",
+            lines: &lines,
+            on: usize::MAX,
+            names_w: None,
+            moved: false,
+            below: "A click or its key opens it, Esc closes",
+            width: 360.0,
+        };
+        let (picked, close) = list.show(ctx, &self.palette, self.verbose);
         if let Some(i) = picked {
             self.pick_open_with(i, ctx);
-        } else if modal.should_close() {
+        } else if close {
             self.open_menu = None;
         }
     }
@@ -7070,21 +7085,61 @@ impl App {
         }
     }
 
+    /// alt+x (CONV-A, D-427): a line per format, by click, its letter, or the arrows and Enter; below them
+    /// where the copies go.
     fn show_convert_chooser(&mut self, ctx: &egui::Context) {
-        if !self.convert_chooser {
+        let Some(on) = self.convert_chooser else {
             return;
-        }
+        };
+        let lines: Vec<Line> = blik_core::encode::CHOICES
+            .iter()
+            .map(|c| {
+                let off =
+                    c.format == blik_core::encode::Format::Avif && !blik_core::encode::AVIF_OUT;
+                Line {
+                    key: c.key.to_string(),
+                    name: c.name.to_string(),
+                    words: c.words.to_string(),
+                    right: if off { "not in this build" } else { "" }.to_string(),
+                    off,
+                }
+            })
+            .collect();
         let n = self.playlist.action_targets().len();
-        let modal = style::modal(ctx, self.ui_id("convert_chooser"), |ui| {
-            ui.heading(format!(
-                "Convert {n} image{} into the export folder",
-                if n == 1 { "" } else { "s" }
-            ));
-            ui.label(blik_core::encode::CHOOSER_HINT);
-        });
-        if modal.should_close() {
-            self.convert_chooser = false;
+        let (s, beside) = if n == 1 { ("", "it") } else { ("s", "them") };
+        let to = self.batch_cfg.export_dir.trim();
+        let to = match (to, to.starts_with(['/', '~'])) {
+            ("", _) => format!("export/, beside {beside}"),
+            (to, true) => to.to_string(),
+            (to, false) => format!("{}/, beside {beside}", to.trim_end_matches('/')),
+        };
+        let list = ListBox {
+            id: self.ui_id("convert_chooser"),
+            title: "Copy in another format",
+            lines: &lines,
+            on,
+            names_w: Some(120.0),
+            moved: false,
+            below: &format!("{n} picture{s} into {to}"),
+            width: 360.0,
+        };
+        let (picked, close) = list.show(ctx, &self.palette, self.verbose);
+        if let Some(i) = picked {
+            self.pick_format(i, ctx);
+        } else if close {
+            self.convert_chooser = None;
             self.status = Some("convert cancelled".to_string());
+        }
+    }
+
+    /// The convert chooser's line `i`.
+    fn pick_format(&mut self, i: usize, ctx: &egui::Context) {
+        let c = blik_core::encode::CHOICES[i];
+        self.convert_chooser = None;
+        if c.format == blik_core::encode::Format::Avif && !blik_core::encode::AVIF_OUT {
+            self.alert(blik_core::encode::NOTE_NO_AVIF.to_string());
+        } else {
+            self.start_export(batch::Op::Convert, Some(c.format), c.lossless, ctx);
         }
     }
 }
@@ -7506,10 +7561,10 @@ impl App {
                 }
             }
         }
-        let chooser_owned_keys = self.convert_chooser || self.video_chooser_up();
+        let chooser_owned_keys = self.convert_chooser.is_some() || self.video_chooser_up();
         if chooser_owned_keys && !self.exit_dialog {
             for (chord, repeat) in &chords {
-                if *repeat || !(self.convert_chooser || self.video_chooser_up()) {
+                if *repeat || !(self.convert_chooser.is_some() || self.video_chooser_up()) {
                     continue;
                 }
                 #[cfg(feature = "video")]
@@ -7518,21 +7573,26 @@ impl App {
                     continue;
                 }
                 match chord.key {
+                    Key::Up | Key::Down => {
+                        let last = blik_core::encode::CHOICES.len() - 1;
+                        let step = |i: usize| match chord.key {
+                            Key::Up => i.saturating_sub(1),
+                            _ => (i + 1).min(last),
+                        };
+                        self.convert_chooser = self.convert_chooser.map(step);
+                    }
+                    Key::Enter => {
+                        if let Some(i) = self.convert_chooser {
+                            self.pick_format(i, &ctx);
+                        }
+                    }
                     Key::Esc => {
-                        self.convert_chooser = false;
+                        self.convert_chooser = None;
                         self.status = Some("convert cancelled".to_string());
                     }
                     Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
-                        if let Some((f, lossless)) =
-                            blik_core::encode::chooser_pick(c, chord.mods.shift)
-                        {
-                            self.convert_chooser = false;
-                            if f == blik_core::encode::Format::Avif && !blik_core::encode::AVIF_OUT
-                            {
-                                self.alert(blik_core::encode::NOTE_NO_AVIF.to_string());
-                            } else {
-                                self.start_export(batch::Op::Convert, Some(f), lossless, &ctx);
-                            }
+                        if let Some(i) = blik_core::encode::chooser_pick(c, chord.mods.shift) {
+                            self.pick_format(i, &ctx);
                         }
                     }
                     _ => {}
@@ -7615,7 +7675,7 @@ impl App {
                 || crop_owned_keys
                 || self.crop.is_some()
                 || chooser_owned_keys
-                || self.convert_chooser
+                || self.convert_chooser.is_some()
                 || self.video_chooser_up()
                 || menu_owned_keys
                 || self.open_menu.is_some()

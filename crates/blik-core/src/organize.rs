@@ -690,9 +690,47 @@ fn skipped_as(plan: &Plan, in_place: &str) -> String {
     }
 }
 
-/// F2's plan on the status line (T-227, D-281): `rename 12 (+3 companions): P1.jpg -> 2026...jpg
-/// ... Enter renames, Esc cancels`, with what was skipped; `None` when nothing would move.
-pub fn rename_line(plan: &Plan) -> Option<String> {
+/// F2's plan for its plate (T-227, D-281, D-427): the first picture's old name, its new one in parts (true =
+/// not in the old name), and the keys' words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenameWords {
+    pub old: String,
+    pub new: Vec<(String, bool)>,
+    /// "Enter renames 40 pictures".
+    pub enter: String,
+    /// The companions and what was skipped, or empty.
+    pub rest: String,
+}
+
+/// `new` in parts, each with whether it is an addition to `old`: around the old name when that is still in
+/// it, else between what both begin and end with.
+fn added(old: &str, new: &str) -> Vec<(String, bool)> {
+    let parts = if let Some((head, tail)) = new.split_once(old) {
+        let kept = old.to_string();
+        [
+            (head.to_string(), true),
+            (kept, false),
+            (tail.to_string(), true),
+        ]
+    } else {
+        let (o, n): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
+        let front = o.iter().zip(&n).take_while(|(a, b)| a == b).count();
+        let most = o.len().min(n.len()) - front;
+        let ends = o.iter().rev().zip(n.iter().rev()).take(most);
+        let back = ends.take_while(|(a, b)| a == b).count();
+        let text = |from: usize, len: usize| n.iter().skip(from).take(len).collect::<String>();
+        let mid = n.len() - front - back;
+        [
+            (text(0, front), false),
+            (text(front, mid), true),
+            (text(front + mid, back), false),
+        ]
+    };
+    parts.into_iter().filter(|(t, _)| !t.is_empty()).collect()
+}
+
+/// F2's plan in words; `None` when nothing would move.
+pub fn rename_words(plan: &Plan) -> Option<RenameWords> {
     let first = plan.moves.iter().find(|m| !m.companion)?;
     let name = |p: &Path| {
         p.file_name().map_or_else(
@@ -700,25 +738,23 @@ pub fn rename_line(plan: &Plan) -> Option<String> {
             |n| n.to_string_lossy().into_owned(),
         )
     };
+    let (old, new) = (name(&first.from), name(&first.to));
+    let n = plan.images;
+    let mut rest = Vec::new();
     let companions = plan.moves.iter().filter(|m| m.companion).count();
-    let more = if plan.images > 1 { " ..." } else { "" };
-    let with = if companions > 0 {
-        format!(" (+{companions} companions)")
-    } else {
-        String::new()
-    };
+    if companions > 0 {
+        rest.push(format!("+{companions} companions"));
+    }
     let skipped = skipped_line(plan);
-    let skipped = if skipped.is_empty() {
-        String::new()
-    } else {
-        format!(", {skipped}")
-    };
-    Some(format!(
-        "rename {}{with}: {} -> {}{more}{skipped}  Enter renames, Esc cancels",
-        plan.images,
-        name(&first.from),
-        name(&first.to)
-    ))
+    if !skipped.is_empty() {
+        rest.push(skipped);
+    }
+    Some(RenameWords {
+        new: added(&old, &new),
+        old,
+        enter: format!("Enter renames {n} picture{}", if n == 1 { "" } else { "s" }),
+        rest: rest.join(", "),
+    })
 }
 
 /// The palette's datefolders plan on the status line (T-338): `datefolders 12 (+3 companions) into
@@ -1002,7 +1038,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rename_line_says_the_count_the_first_name_and_the_skipped() {
+    fn f2_says_the_first_name_what_is_added_the_count_and_the_skipped() {
         let mv = |from: &str, to: &str, companion| Move {
             from: PathBuf::from(from),
             to: PathBuf::from(to),
@@ -1014,20 +1050,35 @@ mod tests {
             mv("/d/P2.jpg", "/d/20261007_143300_P2.jpg", false),
         ]);
         assert_eq!(plan.images, 2);
+        let part = |t: &str, lit| (t.to_string(), lit);
+        let w = rename_words(&plan).unwrap();
+        assert_eq!(w.old, "P1.jpg");
         assert_eq!(
-            rename_line(&plan).as_deref(),
-            Some("rename 2 (+1 companions): P1.jpg -> 20261007_143205_P1.jpg ...  Enter renames, Esc cancels")
+            w.new,
+            [part("20261007_143205_", true), part("P1.jpg", false)]
         );
+        assert_eq!(w.enter, "Enter renames 2 pictures");
+        assert_eq!(w.rest, "+1 companions");
         plan.undated = 1;
         plan.in_place = 2;
         assert_eq!(
             skipped_line(&plan),
             "3 skipped (no capture date 1, already named 2)"
         );
-        assert!(rename_line(&plan)
-            .unwrap()
-            .contains(", 3 skipped (no capture date 1, already named 2)"));
-        assert_eq!(rename_line(&Plan::default()), None);
+        assert_eq!(
+            rename_words(&plan).unwrap().rest,
+            "+1 companions, 3 skipped (no capture date 1, already named 2)"
+        );
+        assert_eq!(rename_words(&Plan::default()), None);
+        // the stem gone: what both names share stays plain
+        assert_eq!(
+            added("DSC_1.jpg", "2026-10-07.jpg"),
+            [part("2026-10-07", true), part(".jpg", false)]
+        );
+        assert_eq!(
+            added("a.jpg", "a_2.jpg"),
+            [part("a", false), part("_2", true), part(".jpg", false)]
+        );
         assert_eq!(skipped_line(&Plan::default()), "");
     }
 

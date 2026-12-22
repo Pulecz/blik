@@ -27,7 +27,9 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
 they act on, and the tree's menu with its nine targets); `crop` (T-508: alt+c before the picture is decoded waits
-and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
+`lists` (T-509: the export formats by arrows, click and letter; F2's old and new name, in the grid too and longer than the
+window; the recent folders by digit and click, one of them gone). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 The whole suite runs in two rigs side by side (`HALVES`), each a run of this file with its parts named.
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -64,6 +66,9 @@ TOOL = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 # the dark theme's roles the checks compare with (crates/blik-core/themes/dark.toml)
 GRID, TEXT, ALERT = (0x16, 0x16, 0x1a), (0xeb, 0xeb, 0xeb), (0xff, 0xb0, 0x00)
 MINIMAL = '[ui]\nchrome = "minimal"\n'
+LIST = re.compile(r"blik: list ([^:]+): (.+)$")
+LIST_LINE = re.compile(r"(\*?\S?) (.+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+ACCENT = (0x54, 0xa0, 0xf0)
 MENU = re.compile(r"blik: (menu|tree menu) at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
 
 
@@ -107,10 +112,14 @@ class Look:
         self.rig, self.kb, self.drv = rig, kb, rig.driver_env()
         self.started = []
 
-    def start(self, name, text, *args):
+    def start(self, name, text, *args, before=None):
+        """`before(env)`: what is put into the fresh folders of its environment first."""
         conf = SCRATCH / f"{name}.toml"
         conf.write_text(text)
-        b = Blik(self.rig.env_for(f"blik-look-{name}", fresh=True), "--config", str(conf), *map(str, args))
+        env = self.rig.env_for(f"blik-look-{name}", fresh=True)
+        if before:
+            before(env)
+        b = Blik(env, "--config", str(conf), *map(str, args))
         self.started.append(b)
         wait_for(lambda: any(FRAME_MS.match(x) for x in b.out))
         wait_for(self.focused)
@@ -985,6 +994,144 @@ def crop(k):
             k.stop(w)
 
 
+def lists(k):
+    from PIL import Image  # noqa: PLC0415
+    top = fresh(k.rig, "lists")
+    pics, second, gone = top / "pics", top / "second", top / "gone"
+    long = "z-name-" + "that-goes-on-" * 12 + "end"  # 170 letters: wider than the window
+    for d, names in ((pics, ("a", "b", long)), (second, ("s",))):
+        d.mkdir()
+        for i, n in enumerate(names):
+            exif = Image.Exif()
+            exif.get_ifd(0x8769)[0x9003] = f"2026:10:07 14:32:0{i}"  # DateTimeOriginal
+            Image.new("RGB", (900, 600), (70, 90, 60)).save(d / f"{n}.jpg", exif=exif.tobytes())
+    b = k.start("lists", MINIMAL + "[view]\npicture_strip = false\n", pics)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+
+    def has(line, n0, t=2):
+        return wait_for(lambda: any(line in x for x in b.out[n0:]), t)
+
+    def listed(n0, title):
+        """The list `title` as last said since `n0`: [(key, words, (x, y, w, h))] and the line below; the
+        one the keyboard is on has a key with a `*` before it."""
+        m = wait_for(lambda: last(b, LIST, n0), 3)
+        if not m or m[1] != title:
+            return [], ""
+        *lines, below = m[2].split(" | ")
+        got = [LIST_LINE.match(x) for x in lines]
+        return [(g[1], g[2], tuple(int(v) for v in g.groups()[2:])) for g in got], below
+
+    def click(at):
+        s = Screen(k.drv)
+        x, y, w, h = at
+        k.move(b, pointer, x + w / 2, y + h / 2)
+        pointer.move_to(s.x + x + w // 2, s.y + y + h // 2)
+        pointer.click()
+
+    def exported():
+        out = pics / "export"
+        return sorted(f.name for f in out.iterdir() if not f.name.startswith(".")) if out.is_dir() else []
+
+    def plate_ends(s):
+        """The accent letters of the rename plate at the bottom left: (leftmost, rightmost) x, or None."""
+        xs = [x for x in range(s.w) for y in range(s.h - 60, s.h - 12, 3) if near(pixel(s, x, y), ACCENT, 40)]
+        return (min(xs), max(xs)) if xs else None
+    try:
+        n0 = len(b.out)
+        k.key("alt+x")
+        rows, below = listed(n0, "Copy in another format")
+        check(f"lists: alt+x lists five formats, each with its key and a phrase ({[r[0] for r in rows]})",
+              [r[0] for r in rows] == ["*j", "p", "w", "W", "a"] and all(len(r[1].split("; ")[1]) > 8 for r in rows), rows)
+        check(f"lists: it says how many and where to, and no line at the bottom says it again ({below})",
+              below == "1 picture into export/, beside it" and not has("convert to:", n0, 0.1), b.out[n0:][-3:])
+        k.key("Down")
+        k.key("Return")
+        check("lists: down and Enter write the second, a PNG", wait_for(lambda: exported() == ["a.png"], 5), exported())
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.key("alt+x")
+        rows, _ = listed(n0, "Copy in another format")
+        click(rows[2][2])
+        check("lists: a click on the third writes a WebP", wait_for(lambda: exported() == ["a.png", "a.webp"], 5), exported())
+        drawing_stopped(b, 0.3, 5)
+        k.key("alt+x")
+        k.key("j")
+        check("lists: j writes a JPEG", wait_for(lambda: exported() == ["a.jpg", "a.png", "a.webp"], 5), exported())
+        drawing_stopped(b, 0.3, 5)
+
+        n0 = len(b.out)
+        k.key("F2")
+        said = "blik: rename line a.jpg | [20261007_143200_]a.jpg | Enter renames 1 picture | "
+        check("lists: F2 says the old name, the new one with what is added, and what Enter does", has(said, n0, 3),
+              b.out[n0:][-3:])
+        drawing_stopped(b, 0.3, 5)
+        ends = plate_ends(k.shot())
+        check(f"lists: the added part is in the accent ({ends})", ends and ends[0] < 40 and 90 < ends[1] - ends[0] < 160)
+        k.key("Escape")
+        has("rename cancelled", n0)
+        n0 = len(b.out)
+        k.key("Return")  # the grid
+        wait_for(lambda: last(b, LAYOUT, n0), 3)
+        k.key("F2")
+        has(said, n0, 3)
+        drawing_stopped(b, 0.3, 5)
+        grid = plate_ends(k.shot())
+        check(f"lists: the same plate over the grid ({grid})", grid == ends)
+        k.key("Escape")
+        has("rename cancelled", n0)
+        k.key("Return")
+        k.key("End")
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.key("F2")
+        has("blik: rename line ", n0, 3)
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        right = [x for x in range(s.w) for y in range(s.h - 60, s.h - 12, 2) if min(pixel(s, x, y)) > 190]
+        check(f"lists: a name longer than the window leaves the keys their place (words to {max(right, default=0)} of {s.w})",
+              right and s.w - 60 < max(right) < s.w - 14)
+        k.key("Return")
+        check("lists: Enter renames it", wait_for(lambda: (pics / f"20261007_143202_{long}.jpg").exists(), 3),
+              b.out[n0:][-3:])
+        k.stop(b)
+
+        # b's folder is put in front of these by its start
+        b = k.start("lists-r", MINIMAL + "[view]\npicture_strip = false\n", pics, before=lambda env: recent(env, [second, gone]))
+        wait_for(lambda: halves(b))
+        n0 = len(b.out)
+        k.key("ctrl+r")
+        rows, below = listed(n0, "Recent folders")
+        names = [(key, words.split("; ")[0], words.split("; ")[2]) for key, words, _ in rows]
+        check("lists: the recent folders by name, the gone one says so",
+              names == [("*1", "pics", ""), ("2", "second", ""), ("3", "gone", "not there now")], names)
+        n1 = len(b.out)
+        k.key("3")
+        drawing_stopped(b, 0.3, 5)
+        k.key("2")
+        opened = has("/s.jpg (1/1)", n1, 5)
+        check("lists: 3 opens nothing (it is gone), 2 opens its folder at once", opened, b.out[n1:][-4:])
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.key("ctrl+r")
+        rows, _ = listed(n0, "Recent folders")
+        check("lists: the opened one is first now", [r[1].split("; ")[0] for r in rows] == ["second", "pics", "gone"], rows)
+        click(rows[1][2])
+        check("lists: a click opens a folder", has(f"showing {pics}/", n0, 5), b.out[n0:][-4:])
+    finally:
+        pointer.close()
+        for w in [x for x in k.started if x is b]:
+            k.stop(w)
+
+
+def recent(env, dirs):
+    """blik's recent folders in `env`, before it starts."""
+    state = Path(env["XDG_STATE_HOME"]) / "blik"
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "recent.toml").write_text("dirs = [" + ", ".join(f'"{d}"' for d in dirs) + "]\n")
+
+
 def menus(k):
     top = fresh(k.rig, "menus")
     pics, keep, other = top / "pics", top / "_keep", top / "_other"
@@ -1171,10 +1318,10 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop)}
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus", "lists"))
 
 
 def lanes():

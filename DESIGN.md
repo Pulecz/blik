@@ -4900,6 +4900,7 @@ icons, both. Built, journal 0503; the button says which one it keeps ("Use minim
 45.5 Convert, rename, recent folders (D-427, T-509) on one list. Convert: a line per format with a phrase,
 a click or its letter picks it, and the folder it writes to. Rename: the old name over the new one, the added
 part lit, "Enter renames 40 pictures". Recent: the name first, the path dim, `1` to `9` opens, "not there now".
+Built, journal 0505 (`list_box.rs`); "Open with..." is drawn by the same list.
 
 45.6 The Open dialog (D-427, T-510). The recent folders at the side, a preview at the right from the grid's
 thumbnails. The preview comes when it is there; the list never waits for it.

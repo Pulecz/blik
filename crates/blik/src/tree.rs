@@ -23,6 +23,7 @@ use blik_core::counts::Counter;
 use blik_core::tree::key_of;
 use blik_core::{fileops, ItemId, Nav, Row, RowKind, Tree};
 
+use crate::list_box::{Line, ListBox};
 use crate::{color, style, App};
 
 /// Hovering a collapsed folder with a drag for this long expands it (spring-load), so a drop can reach a
@@ -63,13 +64,18 @@ pub struct DragPayload {
     pub ids: Vec<ItemId>,
 }
 
-/// The recent-folders picker (`r` in the tree, ctrl+r elsewhere): j/k or arrows move, Enter opens,
-/// Escape closes; a click opens too. A folder that no longer exists is shown dim and skipped.
+/// The recent-folders picker (`r` in the tree, ctrl+r elsewhere): j/k or arrows move, Enter opens, 1 to 9
+/// their line, Escape closes; a click opens too. A folder that no longer exists is shown dim and skipped.
 struct RecentPicker {
     dirs: Vec<PathBuf>,
     exists: Vec<bool>,
     cursor: usize,
+    /// A key moved the cursor since the last frame: the list scrolls to it.
+    moved: bool,
 }
+
+/// What a recent folder's line says when the folder is gone.
+const GONE: &str = "not there now";
 
 /// The one-line "new folder" prompt.
 struct Prompt {
@@ -191,6 +197,7 @@ impl Panel {
             dirs,
             exists,
             cursor: 0,
+            moved: false,
         });
         Ok(())
     }
@@ -205,14 +212,20 @@ impl Panel {
         use blik_core::Key as K;
         let picker = self.recent.as_mut()?;
         let last = picker.dirs.len().saturating_sub(1);
+        // T-509: a digit opens its line at once
+        let at = match key {
+            K::Char(c @ '1'..='9') => (c as usize - '1' as usize).min(last + 1),
+            _ => picker.cursor,
+        };
+        picker.moved = true;
         match key {
             K::Down | K::Char('j') => picker.cursor = (picker.cursor + 1).min(last),
             K::Up | K::Char('k') => picker.cursor = picker.cursor.saturating_sub(1),
             K::Home | K::Char('g') => picker.cursor = 0,
             K::End => picker.cursor = last,
             K::Esc | K::Char('q') => self.recent = None,
-            K::Enter if picker.exists[picker.cursor] => {
-                let dir = picker.dirs[picker.cursor].clone();
+            K::Enter | K::Char('1'..='9') if picker.exists.get(at) == Some(&true) => {
+                let dir = picker.dirs[at].clone();
                 self.recent = None;
                 return Some(dir);
             }
@@ -361,6 +374,13 @@ fn targets_summary(targets: &[Option<PathBuf>; 9]) -> String {
 }
 
 /// The last `n` components of `p`, joined with `/`.
+fn last_name(p: &Path) -> String {
+    p.file_name().map_or_else(
+        || p.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
 fn short_path(p: &Path, n: usize) -> String {
     let tail: Vec<String> = p
         .components()
@@ -662,44 +682,40 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
     let Some(picker) = app.tree.recent.as_ref() else {
         return;
     };
-    let mut chosen: Option<PathBuf> = None;
-    let mut close = false;
-    let rows: Vec<(String, bool, bool)> = picker
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let lines: Vec<Line> = picker
         .dirs
         .iter()
+        .zip(&picker.exists)
         .enumerate()
-        .map(|(i, d)| {
-            (
-                d.to_string_lossy().into_owned(),
-                picker.exists[i],
-                i == picker.cursor,
-            )
+        .map(|(i, (dir, there))| Line {
+            key: if i < 9 {
+                (i + 1).to_string()
+            } else {
+                String::new()
+            },
+            name: last_name(dir),
+            words: blik_core::recent::place(dir, &home),
+            right: if *there { "" } else { GONE }.to_string(),
+            off: !there,
         })
         .collect();
-    let modal = style::modal(ctx, egui::Id::unique("recent_dirs"), |ui| {
-        ui.heading("Recent folders");
-        ui.label("j/k move   Enter = open   Esc = close");
-        for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
-            let color = match (exists, is_cursor) {
-                (false, _) => color(app.palette.tree_gone),
-                (true, true) => color(app.palette.accent),
-                (true, false) => style::TREE_ROW,
-            };
-            let label = egui::RichText::new(if *is_cursor {
-                format!("> {text}")
-            } else {
-                format!("  {text}")
-            })
-            .monospace()
-            .color(color);
-            let resp = ui.add(egui::Label::new(label).sense(egui::Sense::click()));
-            if resp.clicked() && *exists {
-                chosen = Some(PathBuf::from(&picker.dirs[i]));
-            }
-        }
-    });
-    if modal.should_close() {
-        close = true;
+    let list = ListBox {
+        id: egui::Id::unique("recent_dirs"),
+        title: "Recent folders",
+        lines: &lines,
+        on: picker.cursor,
+        names_w: None,
+        moved: picker.moved,
+        below: "1 to 9 opens, arrows and Enter too, Esc closes",
+        width: 460.0,
+    };
+    let (picked, close) = list.show(ctx, &app.palette, app.tree.verbose);
+    let chosen = picked.map(|i| picker.dirs[i].clone());
+    if let Some(picker) = app.tree.recent.as_mut() {
+        picker.moved = false;
     }
     if let Some(dir) = chosen {
         app.tree.recent = None;

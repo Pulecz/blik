@@ -14,16 +14,25 @@ use blik_core::history::{Action, Redo};
 use blik_core::organize::{self, Move, Plan};
 use blik_core::Source;
 
-use crate::App;
+use crate::{style, App};
 
 /// Where F2's rename (or a datefolders run) stands; the `&str` is the organize kind's name.
 pub(crate) enum RenameRun {
     /// A worker plans it.
     Planning(Receiver<Plan>, &'static str),
     /// The plan waits on the status line for Enter.
-    Ready(Plan, String, &'static str),
+    Ready(Plan, Waits, &'static str),
     /// A worker moves the files (an apply, a redo or an undo).
     Working(Receiver<Done>),
+}
+
+/// What stands at the bottom left while the plan waits.
+#[derive(Clone)]
+pub(crate) enum Waits {
+    /// A datefolders run: the status line.
+    Line(String),
+    /// F2: the old name over the new one, the keys beside them (NAME-A, D-427).
+    Names(organize::RenameWords),
 }
 
 /// The organize kinds the GUI runs: `blik rename` and `blik datefolders` (T-338).
@@ -258,9 +267,12 @@ impl App {
     pub(crate) fn poll_rename(&mut self) {
         match self.rename.take() {
             None => {}
-            Some(RenameRun::Ready(plan, line, kind)) => {
-                self.status = Some(line.clone());
-                self.rename = Some(RenameRun::Ready(plan, line, kind));
+            Some(RenameRun::Ready(plan, waits, kind)) => {
+                self.status = match &waits {
+                    Waits::Line(line) => Some(line.clone()),
+                    Waits::Names(_) => None,
+                };
+                self.rename = Some(RenameRun::Ready(plan, waits, kind));
             }
             Some(RenameRun::Planning(rx, kind)) => match rx.try_recv() {
                 Ok(plan) => self.rename_planned(plan, kind),
@@ -283,6 +295,58 @@ impl App {
         }
     }
 
+    /// F2's plan at the bottom left of `area` while it waits; whether it drew.
+    pub(crate) fn draw_rename(&self, painter: &egui::Painter, area: egui::Rect) -> bool {
+        let Some(RenameRun::Ready(_, Waits::Names(w), _)) = &self.rename else {
+            return false;
+        };
+        let p = &self.palette;
+        let (ink, dim) = (style::text(p), style::dim_text(p));
+        let keys =
+            |t: &str, ink| painter.layout_no_wrap(t.to_string(), style::prop(style::BODY), ink);
+        let leaves = if w.rest.is_empty() {
+            "Esc leaves".to_string()
+        } else {
+            format!("Esc leaves   {}", w.rest)
+        };
+        let right = [keys(&w.enter, ink), keys(&leaves, dim)];
+        let right_w = right[0].size().x.max(right[1].size().x);
+        // the names give way to the keys, which a long name once pushed out of the window
+        let room = (area.width() - 2.0 * style::MARGIN - 24.0 - 24.0 - right_w).max(80.0);
+        let name = |parts: &[(&str, egui::Color32)]| {
+            let mut job = egui::text::LayoutJob::default();
+            for (t, ink) in parts {
+                job.append(
+                    t,
+                    0.0,
+                    egui::TextFormat::simple(style::mono(style::BODY), *ink),
+                );
+            }
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+            painter.layout_job(job)
+        };
+        let accent = crate::color(p.accent);
+        let new: Vec<(&str, egui::Color32)> = w
+            .new
+            .iter()
+            .map(|(t, lit)| (t.as_str(), if *lit { accent } else { ink }))
+            .collect();
+        let left = [name(&[(&w.old, dim)]), name(&new)];
+        let left_w = left[0].size().x.max(left[1].size().x);
+        let line_h = left[0].size().y.max(right[0].size().y) + 4.0;
+        let size = egui::vec2(left_w + 24.0 + right_w + 24.0, 2.0 * line_h + 12.0);
+        let at = area.left_bottom() + egui::vec2(style::MARGIN, -style::MARGIN);
+        let plate = egui::Align2::LEFT_BOTTOM.anchor_size(at, size);
+        painter.rect_filled(plate, 5.0, style::plate(p));
+        for (x, pair) in [(12.0, left), (12.0 + left_w + 24.0, right)] {
+            for (i, galley) in pair.into_iter().enumerate() {
+                let y = 6.0 + (i as f32 + 0.5) * line_h - galley.size().y / 2.0;
+                painter.galley(plate.min + egui::vec2(x, y), galley, ink);
+            }
+        }
+        true
+    }
+
     fn rename_planned(&mut self, plan: Plan, kind: &'static str) {
         if let Some(e) = &plan.genre_error {
             self.alert(format!(
@@ -290,12 +354,12 @@ impl App {
                 plan.no_genre
             ));
         }
-        let line = if kind == DATEFOLDERS {
-            organize::datefolders_line(&plan)
+        let waits = if kind == DATEFOLDERS {
+            organize::datefolders_line(&plan).map(Waits::Line)
         } else {
-            organize::rename_line(&plan)
+            organize::rename_words(&plan).map(Waits::Names)
         };
-        let Some(line) = line else {
+        let Some(waits) = waits else {
             let skipped = organize::skipped_line(&plan);
             let what = if kind == DATEFOLDERS {
                 "datefolders: nothing to move"
@@ -329,10 +393,26 @@ impl App {
                         .map_or_else(|| file_name(&m.to), |r| r.display().to_string())
                 ))
             );
-            println!("blik: {kind} line {line}");
+            match &waits {
+                Waits::Line(line) => println!("blik: {kind} line {line}"),
+                Waits::Names(w) => {
+                    let new: Vec<String> = w
+                        .new
+                        .iter()
+                        .map(|(t, lit)| if *lit { format!("[{t}]") } else { t.clone() })
+                        .collect();
+                    println!(
+                        "blik: {kind} line {} | {} | {} | {}",
+                        w.old,
+                        new.concat(),
+                        w.enter,
+                        w.rest
+                    );
+                }
+            }
         }
-        self.status = Some(line.clone());
-        self.rename = Some(RenameRun::Ready(plan, line, kind));
+        self.rename = Some(RenameRun::Ready(plan, waits, kind));
+        self.poll_rename();
     }
 
     fn rename_done(&mut self, done: Done) {
