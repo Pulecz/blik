@@ -25,6 +25,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-198** (2026-12-22, T-108, the files for strangers) Four short files tell outsiders how to report, contribute and
+  what blik claims about security. They speak for you, so you read them once. 215 lines in all.
+  1. Read them:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && less CONTRIBUTING.md SECURITY.md .github/*.md .github/*/*.md
+     ```
+     (`:n` goes to the next file, `q` ends.)
+  2. Look at four promises in them: no answer time is promised; every outside pull request is first read by an
+     automated check that runs nothing; you write every reply in your own words; a security report is published about
+     a week after the fix, 90 days after the report at the latest.
+  Report back: "yes", or which sentence should say what instead.
 - **H-199** (2026-12-22, T-524) 0.6.150: install it, then say where the volume's bar belongs when you turn the wheel. A
   test can say that it rises and goes, not whether your eye finds it. The replay passed on the package.
   1. Install:
@@ -80,7 +91,12 @@ Report back "done", plus anything that looked wrong.
        v0.42.0's logs of a hung round; checked: no user, host or path names).
      - Sample Files: type `None needed: the program plays av://lavfi:sine=duration=5.`
      - Tick both boxes (v0.42.0 was tested, the versions are given), then Create.
-  Report back: the mpv issue's URL, and "commented" for 5581.
+  4. Added 2026-12-22 (T-523): libXau's unlocked buffer, the crash of 0.6.148, reported in 2006 and 2011 and never fixed.
+     Open https://gitlab.freedesktop.org/xorg/lib/libxau/-/issues/new, sign in, and paste two pieces:
+     - Title: `sh scripts/upstream-section.sh docs/upstream/libxau-filename-race.md Title | wl-copy`
+     - Description: `sh scripts/upstream-section.sh docs/upstream/libxau-filename-race.md Description | wl-copy`
+     blik does not need it (it is out of the fault's way since 0.6.149); it helps every other program.
+  Report back: the mpv issue's URL, "commented" for 5581, and libXau's URL or "not that one".
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
 - **H-87** (2026-11-02, places the rare video artifacts for ffmpeg_'s offer, its handoff

@@ -8,6 +8,8 @@ anything.
 - No response time is promised; an issue may wait weeks, and a PR may be closed unreviewed.
   Nothing here is a support contract.
 - Replies are pulec's own words: an LLM drafts and checks the facts, pulec writes the final.
+- Every outside PR is first reviewed by an automated check that runs nothing, before an LLM
+  session reads it or anyone builds it.
 - Supported: Arch Linux. Other platforms only where `DESIGN.md` has a decision for them.
 
 ## Issues
@@ -19,6 +21,9 @@ anything.
 - A security problem: read `SECURITY.md` before you report it; it may ask for a private
   report.
 - Before a PR, claim the issue ("working on this"); one PR per issue.
+- The label says where an issue stands: `needs-info` (something of the list above is
+  missing), `confirmed` (seen here too), `accepted` (a PR is welcome), `not-planned`
+  (`DESIGN.md` says why).
 
 ## Pull requests: the baseline for everyone, human or agent
 A PR is merged as written only when it has all of these:

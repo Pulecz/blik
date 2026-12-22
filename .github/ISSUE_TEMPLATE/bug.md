@@ -1,6 +1,7 @@
 ---
 name: Bug report
 about: Something does not work as it should. Security problems go to SECURITY.md instead.
+labels: bug
 ---
 
 <!-- One problem per issue. No response time is promised; see CONTRIBUTING.md. -->

@@ -11,12 +11,13 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104 .. 0.6.134, 2026-11-14 .. 2026-12-14)
+## What has been checked (0.6.104 .. 0.6.150, 2026-11-14 .. 2026-12-22)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
-  (journal 0344).
-- `unsafe`: each of the 215 sites (0.6.104) carries a SAFETY note, listed in
+  (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
+  (journal 0435).
+- `unsafe`: each of the 289 sites (0.6.150) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just
   unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
@@ -28,17 +29,28 @@ section 34.
   sizes its coefficient arrays from the header), and each HEIF grid worker's own libheif
   context holds a memory budget, its share of the ceiling, so a tile coded larger than its
   grid says is refused by libheif before it allocates (journal 0431).
+- A RAW file's tables and a photo's index of previews name places in the file, and a made-up
+  file can name bad ones: the search for a preview has a budget of about four times the file
+  (0.6.135, journal 0435), a place past the file's end is no preview (0.6.138, journal 0451),
+  the places waiting to be read are capped, and each preview is read once, at most 16 for a
+  thumbnail (0.6.148, journal 0510).
+- A fault that stops blik's own code on one file (a Rust panic) is that file's error; the
+  threads that load pictures and thumbnails go on (0.6.138, journal 0451).
 - An SVG reads no file outside itself, and the pictures it embeds are held to the same
   ceiling (journal 0351); since 0.6.125 blik decodes each embedded picture itself and hands
   the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365); since
   0.6.134 all of an SVG's embedded pictures share that one ceiling (journal 0431). An https
-  picture is fetched once per open (journal 0346).
+  picture is fetched once per open (journal 0346). An `.svgz` unpacks to 128 MB at most
+  (0.6.148, D-430).
 - A comic book opens only as zip, rar, rar5, tar or 7z, with no compression filter (0.6.134,
   journal 0431): libarchive runs no outside program (lrzip, grzip, lzop) on a book's bytes
   and none of its other dozen readers sees them.
 - URLs (0.6.125, journal 0411): blik follows a redirect itself, and the
   `--http-header-fields` go only to the first URL's scheme, host and port, never to another
-  host or from https to http; a URL's login never reaches the waiting line.
+  host or from https to http; a URL's login never reaches the waiting line. Since 0.6.138 the
+  host ends where the HTTP client ends it, so no spelling of a redirect passes for the first
+  host (journal 0451); since 0.6.148 the window's title shows no part of a login either
+  (journal 0510).
 - Fuzzing: 26 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the
   decoders, each run 15 minutes with libFuzzer's value profile and no crash left open. 25 of
   them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did
@@ -50,7 +62,14 @@ section 34.
   RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven findings are fixed in 0.6.125
   (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least
   (2026-11-28): eleven findings, six fixed in 0.6.134, one read, three accepted below, and
-  the fuzz book target fixed so libarchive runs under any runner (journal 0431).
+  the fuzz book target fixed so libarchive runs under any runner (journal 0431). Its reviews
+  of 2026-12-18 and 2026-12-19 found the RAW search, the stopped threads and the redirect's
+  host above; one of the three came in with a fix of the day before. The review of 2026-12-22
+  held those fixes up and found four older weaknesses, fixed in 0.6.148; auditer has not
+  reviewed these four yet.
+- Not an attack, found by blik's own tests: several videos starting at once could crash in
+  libXau, which shares one buffer between threads without a lock. blik keeps out of it since
+  0.6.149 (D-431, journal 0512).
 
 ## Limits
 - The code was written by language models (the README's first block). These checks give the
