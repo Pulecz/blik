@@ -5801,6 +5801,19 @@ def mute_part(rig, kb, ptr):
                       "button unmutes tile 1 when the focus is back (T-488)",
                       ok1 and ok2 and own_muted is True and two is False and one is False,
                       (ok1, ok2, own_muted, two, one))
+                # T-524: the keys on tile 2, the pointer still on tile 1: 9 raises tile 2s slider beside the strip
+                # tile 1 shows for the pointer
+                n0 = len(b_.out)
+                ptr.move_to(int(x + r1[0] + r1[2] / 2), int(y + r1[1] + r1[3] / 2) - 20)
+                frames_after(b_, n0, 2, 1.0)
+                key("alt+Right")
+                wait_for(lambda: tile_rects(b_)[0] == 2, 2.4)
+                at2, n0 = tile_rects(b_)[0], len(b_.out)
+                key("9")
+                rose = wait_for(lambda: any(o.startswith("blik: tile 2 slider at ") for o in b_.out[n0:]), 2)
+                fell = wait_for(lambda: "blik: tile slider hidden" in b_.out[n0:], 4)
+                check("mute tiles: 9 raises the slider of the tile with the keys, the pointer on another (T-524)",
+                      at2 == 2 and rose and fell, (at2, rose, fell, b_.out[n0:][-6:]))
             finally:
                 if ipc:
                     ipc.close()
@@ -7742,6 +7755,36 @@ def tilebuttons_part(rig, kb, ptr):
             h.stop()
 
 
+def volume_bar_check(name, w, own, tap, slider, scroll):
+    """T-524 (D-435): with the strip away and the pointer at rest over the picture, a wheel notch, then the key 9,
+    raises the strip's slider without a second bar of mpv's; it goes again; a volume set over the socket raises none."""
+    def once(turn):
+        was, n0, t0 = own.get("volume"), len(w.out), time.monotonic()
+        turn()
+        up = wait_for(lambda: any(" slider at " in x for x in w.out[n0:]), 1.5)
+        moved_ = wait_for(lambda: own.get("volume") != was, 1.5)
+        gone = wait_for(lambda: slider(w) is None, 3.5)
+        return bool(up), moved_, gone, round(time.monotonic() - t0, 1)
+
+    wait_for(lambda: next((x for x in reversed(w.out) if " strip " in x), "").endswith("strip hidden"), 4)
+    wheel, key = once(scroll), once(lambda: tap("9"))
+    n0 = len(w.out)
+    own.cmd("set_property", "volume", 60)
+    quiet = wait_for(lambda: own.get("volume") == 60, 1.5) and never(
+        lambda: any(" slider at " in x for x in w.out[n0:]), 0.5, "measured: a slider comes within 0.1 s of its key")
+    # 0: mpv shows its text though nothing changes, so the slider comes too
+    own.cmd("set_property", "volume", 0)
+    wait_for(lambda: own.get("volume") == 0, 1.5)
+    n0 = len(w.out)
+    tap("9")
+    floor = wait_for(lambda: any(" slider at " in x for x in w.out[n0:]), 1.5)
+    own.cmd("set_property", "volume", 100)
+    check(f"{name}: a wheel notch over the picture and the key 9 raise the volume's slider for 2 s, at 0 too; a volume set "
+          "over the socket raises none, and mpv draws no bar of its own (T-524)",
+          all(x[0] and x[1] and x[2] and 1.8 <= x[3] <= 3.4 for x in (wheel, key)) and quiet and floor
+          and own.get("osd-bar") is False, (wheel, key, quiet, floor, own.get("osd-bar")))
+
+
 def t369_part(rig, kb, ptr):
     """T-369 (D-394, D-396, DESIGN 40.10): a tile's own controls. The tile's core is bare (osc off though the folder's
     mpv.conf says `osc=yes`, no uosc though the window's profile appends it), and a config with the retired
@@ -7749,7 +7792,8 @@ def t369_part(rig, kb, ptr):
     its bottom (T-479: previous, back, pause, forward, next, the band, the sound): a press at 3/4 of the band seeks there; the pointer on the sound raises its slider (T-480),
     a press at 3/10 of its track sets 30, a wheel notch up makes it 35; a click on the sound mutes the tile you
     hear and a second unmutes it (T-488, under the default `tile_sound`); the row sits 8 px from the tile's edge
-    without the strip's buttons; the strip hides with the row once the pointer leaves it; then a quarter-pixel
+    without the strip's buttons; the strip hides with the row once the pointer leaves it; a wheel notch or 9 raises
+    the slider for 2 s (T-524); then a quarter-pixel
     motion wakes nothing (T-448, T-487: no outline, no strip or row, no `mouse` to mpv), a 5 px move all of them; a
     440 px window's tile sends back and forward to the more list."""
     drv = rig.driver_env()
@@ -7912,6 +7956,16 @@ def t369_part(rig, kb, ptr):
         n0 = len(w.out)
         hid = wait_for(lambda: "blik: tile strip hidden" in w.out[n0:], 3.5)
         check("t369: the strip hides with the row once the pointer stays off it", hid, w.out[n0:][-4:])
+        volume_bar_check("t369", w, own, kb.tap, slider, lambda: ptr.scroll(1))
+        # a seek by key raises the strip alone, as on a single video
+        wait_for(lambda: strip(w) is None, 4)
+        n0 = len(w.out)
+        kb.tap("Right")
+        came = wait_for(lambda: strip(w) is not None, 2)
+        alone = slider(w) is None
+        gone = wait_for(lambda: strip(w) is None, 4)
+        check("t369: a seek by key shows the tile's strip for 2 s, without the slider (T-524)", came and alone and gone,
+              w.out[n0:][-4:])
 
         # T-487 (T-448): a motion inside the pixel the pointer is on wakes nothing; sway drops a motion that goes
         # nowhere, so only a sub-pixel step (bench_kit 0.4.1's nudge) reaches blik. The 5 px move after it is the
@@ -8052,6 +8106,11 @@ def single_part(rig, kb, ptr):
                 parts = (p.split(" at ") for p in x.removeprefix("blik: video ").split("; ") if " at " in p)
                 return {name: tuple(int(v) for v in at.split(",")) for name, at in parts}
         return None
+
+    def raised(w):
+        """The raised slider's line, or None while it is down."""
+        last = next((x for x in reversed(w.out) if x.startswith("blik: video strip slider ")), "")
+        return last if " slider at " in last else None
 
     def middle(at, along=0.5):
         return at[0] + at[2] * along, at[1] + at[3] * 0.5
@@ -8349,6 +8408,8 @@ def single_part(rig, kb, ptr):
         gone = wait_for(lambda: strip(w) is None, 4)
         check("single: the strip hides once the pointer rests off it, and a seek by key shows it for as long", hid and came
               and gone, w.out[n0:][-4:])
+        own.cmd("set_property", "mute", False)
+        volume_bar_check("single", w, own, lambda k: tap(w, k), raised, lambda: ptr.scroll(1))
         lists(w, own)
         menu(w, own)
         rest(w, own)
@@ -8409,12 +8470,17 @@ def single_part(rig, kb, ptr):
         move(w, *middle(got.get("sound", none)))
         click(w)
         muted = wait_for(lambda: own.get("mute") is True, 2)
+        click(w)
+        wait_for(lambda: own.get("mute") is False, 2)
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
+        volume_bar_check("single: a view tile", w, own, lambda k: tap(w, k), raised, lambda: ptr.scroll(1))
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
         check("single: a view tile's video has the strip 24 px high without fullscreen, its row leaves those buttons out, "
               "and a click on the sound mutes the tile you hear",
               list(got) == ["strip", "prev", "back", "pause", "forward", "next", "speed", "audio", "subs", "list", "more", "sound", "band"]
               and got["strip"][3] == 24 and "close" in names
               and not {"prev", "back", "pause", "forward", "next", "sound"} & set(names) and muted,
-              (got, names, own.get("mute")))
+              (got, names, muted))
         ls = open_list(w, "list", "files")
         inside = r[0] <= ls[1][0] and ls[1][0] + ls[1][2] <= r[0] + r[2] and ls[1][1] >= r[1]
         tap(w, "v")

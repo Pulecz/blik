@@ -26,7 +26,7 @@ use std::sync::atomic::{
 };
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use blik_core::DecodeError;
 
@@ -672,9 +672,9 @@ struct Mirror {
     /// Screenshots the core wrote (its "Screenshot: 'PATH'" log line, T-409): a key, uosc's menu or a
     /// socket's command alike.
     screenshots: AtomicU64,
-    /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
-    /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
-    ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
+    /// What mpv's bindings say of its keys, read once on the calls thread from `input-bindings` (mpv's
+    /// defaults and input.conf), never by the window thread.
+    bound: std::sync::OnceLock<BoundKeys>,
     /// The `i` overlay's properties (T-211), as `INFO_PROPS`; None while unavailable.
     info: Mutex<[Option<String>; INFO_PROPS.len()]>,
     /// The properties a socket or blik's strip observes (T-192).
@@ -705,6 +705,18 @@ struct Mirror {
     /// a tile's `shown` line's `asked` for its list's next items.
     started_unix: AtomicU64,
 }
+
+/// The keys blik knows the meaning of from mpv's own bindings (`bound_keys`).
+#[derive(Debug, Default)]
+struct BoundKeys {
+    /// Seeks ahead by N seconds (T-197).
+    ahead: std::collections::HashMap<String, f64>,
+    /// Changes the volume (T-524).
+    volume: std::collections::HashSet<String>,
+}
+
+/// A seek that starts within this of a key or a wheel turn is that key's.
+const KEYS_SEEK: Duration = Duration::from_secs(1);
 
 /// How many of the core's starts `Mirror::starts` keeps (T-353).
 const STARTS_KEPT: usize = 8;
@@ -757,7 +769,7 @@ impl Mirror {
             drops: AtomicI64::new(POS_UNKNOWN),
             loads: AtomicU64::new(0),
             screenshots: AtomicU64::new(0),
-            ahead: std::sync::OnceLock::new(),
+            bound: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
             observed: Mutex::new(Observed::default()),
             refused: Mutex::new(None),
@@ -1285,6 +1297,10 @@ pub struct Video {
     shutdown: Arc<AtomicBool>,
     /// The pointer was last handed to this core inside its area and no leave followed (T-343).
     mouse_in: AtomicBool,
+    /// When a key or the wheel last asked for another volume (T-524).
+    volume_key: std::cell::Cell<Option<Instant>>,
+    /// The last key or wheel turn: the seeks started before it, and when.
+    last_key: std::cell::Cell<Option<(u64, Instant)>>,
     /// T-448: the pixel last handed to the core (`mouse_place`), so a motion that moved no pixel
     /// sends nothing.
     mouse_at: AtomicU64,
@@ -1677,7 +1693,7 @@ impl Video {
         if bare {
             command(handle.0, &["set", "osc", "no"]);
         }
-        // T-495: a seek by key shows on blik's strip (`Wake::nudge`), not on a second bar of mpv's
+        // T-495, T-524: a seek or a volume by key shows on blik's strip, not on a second bar of mpv's
         if role == Role::Strip {
             command(handle.0, &["set", "osd-bar", "no"]);
         }
@@ -1969,19 +1985,19 @@ impl Video {
             std::thread::Builder::new()
                 .name("blik-mpv-calls".into())
                 .spawn(move || {
-                    // T-197: the keys that seek ahead, from mpv's own bindings (its defaults and
-                    // input.conf), read here once, off the window thread (D-243)
-                    let ahead = get_json(h.0, "input-bindings")
-                        .map(|b| forward_seeks(&b))
+                    // T-197, T-524: the keys that seek ahead or change the volume, from mpv's own bindings
+                    // (its defaults and input.conf), read here once, off the window thread (D-243)
+                    let bound = get_json(h.0, "input-bindings")
+                        .map(|b| bound_keys(&b))
                         .unwrap_or_default();
                     if verbose {
-                        println!("blik: video keys that seek ahead {}", ahead.len());
+                        println!("blik: video keys that seek ahead {}", bound.ahead.len());
                     }
                     #[expect(
                         let_underscore_drop,
                         reason = "set once per core: a second list keeps the first"
                     )]
-                    let _ = m.ahead.set(ahead);
+                    let _ = m.bound.set(bound);
                     for call in inbox {
                         match call {
                             Call::Command(args) => {
@@ -2065,6 +2081,8 @@ impl Video {
             target: None,
             shutdown,
             mouse_in: AtomicBool::new(false),
+            volume_key: std::cell::Cell::new(None),
+            last_key: std::cell::Cell::new(None),
             mouse_at: AtomicU64::new(0),
             events: Some(events),
             current: None,
@@ -2665,7 +2683,7 @@ impl Video {
     /// now (T-197): mpv without keep-open ends there at once; under blik's keep-open the core first
     /// decodes its way to the last frame (0.3 to 2 s). From the event thread's values only.
     pub fn seek_past_end(&self, name: &str) -> bool {
-        let Some(secs) = self.mirror.ahead.get().and_then(|a| a.get(name)) else {
+        let Some(secs) = self.mirror.bound.get().and_then(|b| b.ahead.get(name)) else {
             return false;
         };
         let duration = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));
@@ -2706,10 +2724,32 @@ impl Video {
 
     /// Hand a key to mpv by its input.conf name (`keypress`): its bindings act on it.
     pub fn key(&self, name: &str) {
+        let now = Instant::now();
+        if (self.mirror.bound.get()).is_some_and(|b| b.volume.contains(name)) {
+            self.volume_key.set(Some(now));
+        }
+        self.last_key.set(Some((self.seek_starts(), now)));
         self.call(&["keypress", name]);
         if self.verbose {
             println!("blik: video key {name}");
         }
+    }
+
+    /// When a key or the wheel last asked this core for another volume (T-524), at 0 and at the top too.
+    pub fn volume_key(&self) -> Option<Instant> {
+        self.volume_key.get()
+    }
+
+    /// Whether a seek started since the last key or wheel turn, said once per key (T-495).
+    pub fn key_sought(&self) -> bool {
+        let Some((before, at)) = self.last_key.get() else {
+            return false;
+        };
+        let sought = self.seek_starts() > before;
+        if sought || at.elapsed() > KEYS_SEEK {
+            self.last_key.set(None);
+        }
+        sought
     }
 
     /// The pointer moved to (x, y) in the video area's pixels (mpv's OSD coordinates). T-448: a
@@ -3835,12 +3875,13 @@ fn get_json(h: *mut ffi::mpv_handle, name: &str) -> Option<serde_json::Value> {
     Some(v)
 }
 
-/// The keys whose binding seeks ahead by N seconds (T-197), from mpv's `input-bindings`: a list of
-/// `{key, cmd, priority, is_weak, section}`. Per key the active binding wins (priority >= 0, the
-/// highest; a strong one, input.conf's, over mpv's weak default); it counts when its command is one
-/// relative `seek N` with N > 0 (prefixes as `no-osd` and flags as `exact` allowed; `absolute` or
-/// a percent, a `;` list or any other command never).
-fn forward_seeks(bindings: &serde_json::Value) -> std::collections::HashMap<String, f64> {
+/// What mpv's `input-bindings` (a list of `{key, cmd, priority, is_weak, section}`) says of the keys. Per key
+/// the active binding wins (priority >= 0, the highest; a strong one, input.conf's, over mpv's weak
+/// default); prefixes as `no-osd` do not count. It seeks ahead by N seconds (T-197) when its command is one
+/// relative `seek N` with N > 0 (flags as `exact` allowed; `absolute` or a percent, a `;` list or any other
+/// command never). It changes the volume (T-524) when one of its commands is an `add`, `set`, `multiply` or
+/// `cycle` of `volume`.
+fn bound_keys(bindings: &serde_json::Value) -> BoundKeys {
     let mut best: std::collections::HashMap<String, (i64, bool, String)> = Default::default();
     for b in bindings.as_array().into_iter().flatten() {
         let (Some(key), Some(cmd)) = (b["key"].as_str(), b["cmd"].as_str()) else {
@@ -3870,12 +3911,28 @@ fn forward_seeks(bindings: &serde_json::Value) -> std::collections::HashMap<Stri
         "async",
         "sync",
     ];
-    let mut out = std::collections::HashMap::new();
+    let words_of = |cmd: &str| -> Vec<String> {
+        let words = cmd.split_whitespace();
+        words
+            .skip_while(|w| PREFIXES.contains(w))
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut out = BoundKeys::default();
     for (key, (_, _, cmd)) in best {
+        let sets_volume = |one: &str| {
+            let w = words_of(one);
+            w.get(1).is_some_and(|x| x == "volume")
+                && ["add", "set", "multiply", "cycle"].contains(&w[0].as_str())
+        };
+        if cmd.split(';').any(sets_volume) {
+            out.volume.insert(key.clone());
+        }
         if cmd.contains(';') {
             continue;
         }
-        let mut words = cmd.split_whitespace().skip_while(|w| PREFIXES.contains(w));
+        let words = words_of(&cmd);
+        let mut words = words.iter().map(String::as_str);
         if words.next() != Some("seek") {
             continue;
         }
@@ -3884,7 +3941,7 @@ fn forward_seeks(bindings: &serde_json::Value) -> std::collections::HashMap<Stri
         };
         let flags = words.next().unwrap_or("relative");
         if secs > 0.0 && !flags.contains("absolute") && !flags.contains("percent") {
-            out.insert(key, secs);
+            out.ahead.insert(key, secs);
         }
     }
     out
@@ -5399,7 +5456,7 @@ mod tests {
     /// T-197: the keys that seek ahead, as mpv 0.41's `input-bindings` lists them; an input.conf
     /// binding (strong) wins over mpv's weak default, an inactive section never counts.
     #[test]
-    fn forward_seeks_reads_mpv_bindings() {
+    fn bound_keys_reads_mpv_bindings() {
         let b = serde_json::json!([
             {"key": "RIGHT", "cmd": "seek  5", "is_weak": true, "priority": 0, "section": "default"},
             {"key": "LEFT", "cmd": "seek -5", "is_weak": true, "priority": 0, "section": "default"},
@@ -5417,14 +5474,35 @@ mod tests {
             // an inactive section (the OSC's, priority -1) never counts
             {"key": "DOWN", "cmd": "seek 30", "is_weak": false, "priority": -1, "section": "input"},
         ]);
-        let f = forward_seeks(&b);
+        let f = bound_keys(&b).ahead;
         assert_eq!(f.get("RIGHT"), Some(&5.0));
         assert_eq!(f.get("Shift+RIGHT"), Some(&1.0));
         for k in ["LEFT", "UP", "HOME", "PGUP", "KP6", "x", "DOWN"] {
             assert_eq!(f.get(k), None, "{k}");
         }
         assert_eq!(f.len(), 2);
-        assert!(forward_seeks(&serde_json::json!(null)).is_empty());
+        assert!(bound_keys(&serde_json::json!(null)).ahead.is_empty());
+    }
+
+    /// T-524: the keys that change the volume: mpv's own, one inside a list of commands, not mute and not a
+    /// key input.conf gave another meaning.
+    #[test]
+    fn bound_keys_names_the_volumes_keys() {
+        let line = |key: &str, cmd: &str, weak: bool| serde_json::json!({"key": key, "cmd": cmd, "is_weak": weak, "priority": 0, "section": "default"});
+        let b = serde_json::Value::Array(vec![
+            line("WHEEL_UP", "add volume 2", true),
+            line("WHEEL_DOWN", "add volume -2", true),
+            line("9", "add volume -2", true),
+            line("0", "add volume 2", true),
+            line("m", "cycle mute", true),
+            line("v", "no-osd set volume 30; show-text quiet", false),
+            // input.conf seeks with the wheel
+            line("WHEEL_DOWN", "seek -5", false),
+            line("x", "show-text volume", false),
+        ]);
+        let mut got: Vec<String> = bound_keys(&b).volume.into_iter().collect();
+        got.sort();
+        assert_eq!(got, ["0", "9", "WHEEL_UP", "v"]);
     }
 
     /// T-409: only mpv's line for a screenshot it wrote counts, not a failed one or another line.

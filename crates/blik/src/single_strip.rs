@@ -15,7 +15,7 @@ use blik_core::input::{Key, KeyChord, Mods};
 use blik_core::slideshow::Order;
 use blik_core::{units, Command};
 
-use crate::glyph::{glyph_button, glyph_face, Look};
+use crate::glyph::{glyph_button, glyph_face, Look, SHOWN_FOR};
 use crate::strip_lists::{List, Menu};
 use crate::strip_parts::{
     column, draw_band, draw_fitted, draw_place_plate, draw_slider, least, px, time_at, track,
@@ -23,9 +23,6 @@ use crate::strip_parts::{
 };
 use crate::video_tiles::buttons::{sound_face, SoundClick};
 use crate::{chrome, style, App, Host};
-
-/// A seek that starts within this of a key is the key's.
-const KEYS_SEEK: Duration = Duration::from_secs(1);
 
 /// The strip's parts beside the band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,8 +215,8 @@ pub(crate) struct VideoStrip {
     /// A view tile's sound button: what the window says a click does, and that one came.
     pub(crate) sound: Option<SoundClick>,
     pub(crate) sound_clicked: bool,
-    /// A key went to mpv: the seeks started before it, and when. A seek after it shows the strip.
-    pub(crate) keyed: Option<(u64, Instant)>,
+    /// T-524: a key or the wheel changed the volume: the slider is up until then.
+    turned: Option<Instant>,
     /// `--verbose`: the lines said last.
     said: Option<String>,
     said_slider: Option<String>,
@@ -328,19 +325,17 @@ impl App {
         // laid out once the icon font is live, never with word faces first (T-478)
         let ready = self.vid_strip.has && (icons || !cfg!(feature = "chrome-icons"));
         let at = layout(rect, self.strip_side(), !window);
-        let seeks = self
-            .video
-            .as_ref()
-            .map_or(0, crate::video::Video::seek_starts);
+        let core = self.video.as_ref();
+        let sought = core.is_some_and(crate::video::Video::key_sought);
+        let volume_key = core.and_then(crate::video::Video::volume_key);
         let s = &mut self.vid_strip;
-        if let Some((before, at)) = s.keyed {
-            if seeks > before && ready {
-                s.wake.nudge();
-            }
-            if seeks > before || at.elapsed() > KEYS_SEEK {
-                s.keyed = None;
-            }
+        if sought && ready {
+            s.wake.nudge(Instant::now());
         }
+        if let Some(at) = volume_key.filter(|_| ready) {
+            s.wake.nudge(at);
+        }
+        s.turned = volume_key.map(|at| at + SHOWN_FOR);
         let held = s.seek_at.is_some() || s.volume_at.is_some() || s.pressed;
         let held = s.menu.is_some() || held && ctx.input(|i| i.pointer.any_down());
         let raised = s.column;
@@ -462,9 +457,16 @@ impl App {
         }
         // the slider: raised by the pointer on the sound, kept while it is on the column or drags there
         let kept = s.column.is_some() && hover.zip(at.column).is_some_and(|(p, c)| c.contains(p));
+        // T-524: and for 2 s by a wheel turn or a key that changed the volume
+        let turned = (s.turned).map_or(Duration::ZERO, |t| {
+            t.saturating_duration_since(Instant::now())
+        });
+        if !turned.is_zero() {
+            ctx.request_repaint_after(turned);
+        }
         s.column = at
             .column
-            .filter(|_| over_sound || kept || s.volume_at.is_some());
+            .filter(|_| over_sound || kept || s.volume_at.is_some() || !turned.is_zero());
         s.rect = Some(at.strip);
         s.gone.clone_from(&at.gone);
         // the band: a press or a drag seeks, once per pointer place

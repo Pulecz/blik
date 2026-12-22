@@ -111,10 +111,10 @@ pub(crate) struct Wake {
 }
 
 impl Wake {
-    /// Show the strip for `SHOWN_FOR` wherever the pointer is.
+    /// Show the strip for `SHOWN_FOR` from `at` on, wherever the pointer is.
     #[cfg(feature = "video")]
-    pub(crate) fn nudge(&mut self) {
-        self.nudged = Some(Instant::now());
+    pub(crate) fn nudge(&mut self, at: Instant) {
+        self.nudged = self.nudged.max(Some(at));
     }
 
     /// Whether the strip shows this frame: for `SHOWN_FOR` after a move in `zone`, while the pointer rests

@@ -270,6 +270,8 @@ struct Tile {
     view: Option<Box<App>>,
     /// Its own mute under `tile_sound = "focused"` (T-223, D-269): the user's m holds across focus moves.
     own_mute: video::OwnMute,
+    /// When a seek by key last started on its core (T-524).
+    sought: Option<std::time::Instant>,
     /// Paused (and muted) for another tile's fill (T-226, D-276): what to give back on return.
     held: Option<Held>,
     /// Its clip's label on a plate at its top left (clip screens, T-216): the reference's `REF ...`.
@@ -323,6 +325,7 @@ impl Tile {
             flags: OwnFlags::default(),
             view: None,
             own_mute: video::OwnMute::default(),
+            sought: None,
             held: None,
             label: None,
             ctl: Vec::new(),
@@ -334,6 +337,12 @@ impl Tile {
             drawn_said: false,
             fs_heard: None,
         }
+    }
+
+    /// When a key or a wheel turn last asked its core for something its strip shows (T-524).
+    fn woken(&self) -> Option<std::time::Instant> {
+        let volume = self.video.as_ref().and_then(video::Video::volume_key);
+        self.sought.max(volume)
     }
 
     /// Its core quit (a binding, a script, `quit` on its own), would not start, or blik closes it; a
@@ -429,18 +438,17 @@ pub(crate) struct Tiles {
     /// The row's rect (its list's included) as last drawn: a view tile, drawn before the row, sees no
     /// press there (its video would pass it to its mpv).
     row_prev: Option<egui::Rect>,
-    /// T-369 (D-394), T-479: the strip's line as last printed under `--verbose`.
-    line_logged: Option<String>,
+    /// T-369 (D-394), T-479: what the pointed tile's strip and the one a key woke said last (`Which`).
+    said: [timeline::Said; 2],
     /// T-369: the tile (its `n`) and the pointer's x a held press on its band last seeked to;
     /// None when no press is held there.
     line_sent: Option<(usize, f32)>,
     /// T-480: as `line_sent`, for its slider (the pointer's y).
     volume_sent: Option<(usize, f32)>,
     /// T-480: the tile (its `n`) whose strip raised its volume slider; the slider's rect as last
-    /// drawn (the row holds while the pointer rests on it) and its line as last printed.
+    /// drawn (the row holds while the pointer rests on it).
     slider_for: Option<usize>,
     column_prev: Option<egui::Rect>,
-    slider_logged: Option<String>,
 }
 
 /// The focus outline's timeout (T-344, D-336): with `hides` set it hides after that long without a
@@ -679,12 +687,11 @@ impl Tiles {
             row_logged: None,
             more: None,
             row_prev: None,
-            line_logged: None,
+            said: Default::default(),
             line_sent: None,
             volume_sent: None,
             slider_for: None,
             column_prev: None,
-            slider_logged: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),
@@ -733,6 +740,21 @@ impl Tiles {
         } else {
             self.tiles.get(i).map(|t| t.rect)
         }
+    }
+
+    /// T-524: the shown tile a key or a wheel turn last woke, its rect and when, for as long as its strip
+    /// answers.
+    fn woken(&mut self, area: egui::Rect) -> Option<(usize, egui::Rect, std::time::Instant)> {
+        for x in &mut self.tiles {
+            if x.video.as_ref().is_some_and(video::Video::key_sought) {
+                x.sought = Some(std::time::Instant::now());
+            }
+        }
+        let tiles = self.tiles.iter().enumerate();
+        let last = tiles
+            .filter_map(|(i, x)| Some((i, self.shown(i, area)?, x.woken()?)))
+            .max_by_key(|(_, _, at)| *at);
+        last.filter(|(_, _, at)| at.elapsed() < crate::glyph::SHOWN_FOR)
     }
 
     /// The tile under `at` among those shown.
@@ -1736,6 +1758,10 @@ impl App {
                             if let Some(sp) = clip_speed.as_deref() {
                                 v.set("speed", sp);
                             }
+                        } else {
+                            // T-524 (D-435): a volume or a seek by key shows on the tile's strip; a clip
+                            // screen has no strip and keeps mpv's bar
+                            v.set("osd-bar", "no");
                         }
                         let mute =
                             cfg.sound == TileSound::Focused && tile.own_mute.set(i == t.focus);
@@ -2586,10 +2612,17 @@ impl App {
             None => (None, None),
         };
         // T-369 (D-394), T-479 (D-403): blik's strip along the hovered tile's bottom, with its row
-        let strip = match row_for {
-            Some((i, r, at)) => self.tile_strip(ui, ctx, i, r, at).map(|s| (i, s)),
-            None => None,
-        };
+        // T-524: a key's strip on the focused tile, wherever the pointer is
+        let woken = self.video_tiles.as_mut().and_then(|t| t.woken(rect));
+        let strip = row_for.or(woken).and_then(|x| {
+            let s = self.tile_strip(ui, ctx, x, timeline::Which::Pointed)?;
+            Some((x.0, s))
+        });
+        let other = woken.filter(|w| row_for.is_some_and(|x| x.0 != w.0));
+        let drew = other.and_then(|x| self.tile_strip(ui, ctx, x, timeline::Which::Woken));
+        if let (None, true, Some(t)) = (drew, verbose, self.video_tiles.as_mut()) {
+            t.said[timeline::Which::Woken as usize].say(None, None);
+        }
         // a view tile's picture or video drew its own strip (T-483, T-495): the row stays with it, its
         // presses are its
         let of_view = row_for.and_then(|(i, _, _)| {
@@ -2624,12 +2657,9 @@ impl App {
         }
         if line_rect.is_none() {
             t.slider_for = None;
-            if t.slider_logged.take().is_some() && verbose {
-                println!("blik: tile slider hidden");
+            if verbose {
+                t.said[timeline::Which::Pointed as usize].say(None, None);
             }
-        }
-        if line_rect.is_none() && t.line_logged.take().is_some() && verbose {
-            println!("blik: tile strip hidden");
         }
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         let reordering = t.reorder.is_some();
@@ -2822,6 +2852,7 @@ impl App {
                         } else {
                             "WHEEL_DOWN"
                         });
+                        ctx.request_repaint();
                     }
                 }
                 _ => {}
@@ -3651,12 +3682,11 @@ mod tests {
             row_logged: None,
             more: None,
             row_prev: None,
-            line_logged: None,
+            said: Default::default(),
             line_sent: None,
             volume_sent: None,
             slider_for: None,
             column_prev: None,
-            slider_logged: None,
             bar_more_logged: String::new(),
             close_all_asked: false,
             close_all_ok: Vec::new(),

@@ -11,12 +11,13 @@
 //! The sound: a click is the row's sound button (the sound here, or mute under `sound = "all"`);
 //! while the pointer is on it, or on the column it raised, a slider rises above it (VOL-B), its level
 //! on top; a press or a drag on it, or the wheel (5 a step), sets the core's `volume`. The column stops
-//! below the top row's place.
+//! below the top row's place. A wheel turn over the picture or a key that changes the volume raises strip and
+//! slider for 2 s, wherever the pointer is (T-524, D-435); a seek by key raises the strip.
 //!
 //! On a tile under `style::TILE_NARROW` back and forward go to the row's more list, then previous
 //! and next once the band would be under `BAND_LEAST` (`buttons::strip_buttons`).
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -72,6 +73,37 @@ pub(crate) fn layout(r: egui::Rect, video: bool) -> Layout {
     }
 }
 
+/// Whose strip: the tile's under the pointer (or the only one), or another's that a key woke (T-524).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Which {
+    Pointed,
+    Woken,
+}
+
+/// The lines last printed under `--verbose` for one of the two strips.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Said {
+    strip: Option<String>,
+    slider: Option<String>,
+}
+
+impl Said {
+    /// What it is now, a line where it changed; None is hidden.
+    pub(crate) fn say(&mut self, strip: Option<String>, slider: Option<String>) {
+        let two = [
+            (&mut self.strip, strip, "blik: tile strip hidden"),
+            (&mut self.slider, slider, "blik: tile slider hidden"),
+        ];
+        // a slider goes before its strip
+        for (was, now, hidden) in two.into_iter().rev() {
+            if *was != now {
+                println!("{}", now.as_deref().unwrap_or(hidden));
+                *was = now;
+            }
+        }
+    }
+}
+
 /// What the strip drew this frame: its bar's rect and the slider's column while raised (presses and
 /// the wheel on either reach no mpv), and a button click to run as the row's.
 pub(crate) struct Strip {
@@ -83,14 +115,14 @@ pub(crate) struct Strip {
 impl App {
     /// Tile `i`'s strip (T-479) in its shown rect `r`, the pointer last moved over the tile at
     /// `moved_at`: drawn while its row would show (`SHOWN_FOR` after a move), while the pointer is on
-    /// the strip or its raised slider and while a press on it is held.
+    /// the strip or its raised slider, while a press on it is held and `SHOWN_FOR` after a key or a wheel turn
+    /// it answers. `Which::Woken`: the strip of a tile the pointer is not on.
     pub(crate) fn tile_strip(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
-        i: usize,
-        r: egui::Rect,
-        moved_at: Instant,
+        (i, r, moved_at): (usize, egui::Rect, Instant),
+        which: Which,
     ) -> Option<Strip> {
         let icons = self.load_icons(ctx);
         let verbose = self.verbose;
@@ -120,24 +152,35 @@ impl App {
         // the slider: raised by the pointer on the sound icon, kept while it is on the column or a
         // press on the column is held
         let on_column = |p: egui::Pos2| at.column.is_some_and(|c| c.contains(p));
+        // T-524: a wheel turn or a key that changed the volume raises it too
+        let left_of = |at: Option<Instant>| {
+            at.map_or(Duration::ZERO, |t| SHOWN_FOR.saturating_sub(t.elapsed()))
+        };
+        let turned = left_of(v.volume_key());
         let raised = at.column.is_some()
             && (hover.is_some_and(|p| at.sound.contains(p))
                 || (t.slider_for == Some(n) && hover.is_some_and(on_column))
-                || (down && t.volume_sent.is_some_and(|(m, _)| m == n)));
+                || (down && t.volume_sent.is_some_and(|(m, _)| m == n))
+                || !turned.is_zero());
         let column = at.column.filter(|_| raised);
-        t.slider_for = if raised {
-            Some(n)
-        } else {
-            t.slider_for.filter(|m| *m != n)
-        };
+        if which == Which::Pointed {
+            t.slider_for = if raised {
+                Some(n)
+            } else {
+                t.slider_for.filter(|m| *m != n)
+            };
+        }
         let on =
             hover.is_some_and(|p| at.strip.contains(p) || column.is_some_and(|c| c.contains(p)));
-        let left = SHOWN_FOR.saturating_sub(moved_at.elapsed());
+        let left = left_of(Some(moved_at).max(tile.woken()));
         if left.is_zero() && !on && !held {
             return None;
         }
         if !on && !held {
             ctx.request_repaint_after(left);
+        }
+        if !turned.is_zero() {
+            ctx.request_repaint_after(turned);
         }
         let painter = ui.painter().with_clip_rect(r);
         painter.rect_filled(at.strip, 0.0, style::TILE_STRIP_FILL);
@@ -284,18 +327,8 @@ impl App {
                 px(at.band, ppp),
                 px(at.sound, ppp)
             ));
-            if t.line_logged.as_deref() != Some(said.as_str()) {
-                println!("{said}");
-                t.line_logged = Some(said);
-            }
             let slid = column.map(|c| format!("blik: tile {n} slider at {}", px(c, ppp)));
-            if t.slider_logged != slid {
-                match &slid {
-                    Some(s) => println!("{s}"),
-                    None => println!("blik: tile slider hidden"),
-                }
-                t.slider_logged = slid;
-            }
+            t.said[which as usize].say(Some(said), slid);
         }
         Some(Strip {
             rect: at.strip,

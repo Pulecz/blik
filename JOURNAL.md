@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0522 | 2026-12-22 | A wheel turn or `9` / `0` over a video raises the volume's slider for 2 s, on a tile, a view tile and a single video | (this) | D-435, T-524 |
 | 0521 | 2026-12-22 | Standard 2.35.0 -> 2.36.0 | (this) | - |
 | 0520 | 2026-12-22 | The owner's scripts for 0.6.149; an icon's click leaves the keyboard in the filter's line, a plain copy is no burst; the grid's drawing time | (this) | D-434 |
 | 0519 | 2026-12-22 | Bursts: a line joins pictures taken right after each other, a click, Enter or alt+g folds them, ctrl+g swaps their marks | (this) | D-433, T-463 |

@@ -323,7 +323,7 @@ at_end = "stay"` keeps the last frame).
 A video has the strip a picture has. It shows while the pointer moves near the window's bottom: previous,
 back, pause, forward, next, the time (press or drag to seek; the plate over it shows the frame there and
 names the chapter, the marks are where chapters start), the sound with its slider, fullscreen.
-`[view] strip_height` makes it higher.
+`[view] strip_height` makes it higher. The wheel over the video, 9 and 0 raise the slider for 2 seconds.
 
 mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
 `scripts/`). Its scripts do not run under the strip. `[video] single_ui = "uosc"` runs them and gives a
@@ -357,8 +357,9 @@ from the shown one on; `blik --tiles FILES` does it from the start. Each tile is
 | q, alt+q | close the tile, close all |
 
 A strip at a tile's bottom has previous, back, pause, forward, next, the time (press or drag to
-seek) and the sound, whose slider rises under the pointer. Buttons at its top right show while the
-pointer moves over it. The bar at the window's bottom has what acts on all tiles.
+seek) and the sound, whose slider rises under the pointer, and for 2 seconds after the wheel over the
+tile, 9 or 0. Buttons at its top right show while the pointer moves over it. The bar at the window's
+bottom has what acts on all tiles.
 
 **Clip screens.** `blik --clip-screens FILE` compares encodes: each line of the file is a path, a tab
 and a label, a blank line starts the next screen. PageDown and PageUp change the screen, y picks the

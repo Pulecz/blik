@@ -3872,7 +3872,6 @@ impl App {
             self.video_end(ctx);
             return true;
         }
-        self.vid_strip.keyed = Some((v.seek_starts(), Instant::now()));
         v.key(&name);
         true
     }
