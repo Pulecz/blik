@@ -291,7 +291,7 @@ def run(rig, kb):
         b = Blik(env, f"--input-ipc-server={sock_flat}", "--config", str(flat), str(a))
         started.append(b)
         ipc = Ipc(sock_flat)
-        wait_for(lambda: path().endswith("/a/1.png"))
+        wait_for(lambda: "/a/" in (path() or ""))  # the folder opens where it was left, not on 1.png
         wait_for(lambda: ipc.get("focused") is True)
         n = len(b.out)
         key("ctrl+shift+o")

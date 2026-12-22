@@ -231,7 +231,9 @@ def info_window(rig, kb, name, plugins, shown, want, look):
             return None, None
         # T-106: the plugins show in the full view, i's only one by default (T-506)
         kb.tap("i")
-        line = wait_for(lambda: b.line(want), 3)
+        if "= false" in plugins:
+            suite_waits.never(lambda: b.line(want), 3, "measured: 3 s in which a plugin turned off says nothing")
+        line = wait_for(lambda: b.line(want), 0 if "= false" in plugins else 3)
         if line:  # the frame after the plugin's line drawn: its swatches on screen
             frames_after(b, b.out.index(line), 2, 1.2)
         return line, look(drv, b)
@@ -719,11 +721,14 @@ def luts(name, plugins, rig, kb, drv, pic):
         for want in ("a-invert.cube", "c-identity.cube", None):
             n, n0 = len(b.lines("blik: lut ")), len(b.out)
             kb.tap("shift+l")
-            if want:
+            if want and on:
                 wait_for(lambda: len(b.lines("blik: lut ")) > n and b.lines("blik: lut ")[-1].startswith(
                     f"blik: lut {want} "), 3)
             key_done(b, n0, 1.2)
-            frames_after(b, len(b.out), 2, 1.2)  # the LUT's frame drawn
+            if on:
+                frames_after(b, len(b.out), 2, 1.2)  # the LUT's frame drawn
+            else:
+                suite_waits.drawing_stopped(b, 0.2, 2)  # no LUT, so no frame past the key's own
             seen.append(centre(drv))
         made = [l for l in b.lines("blik: lut ") if " ms" in l]
         if on:
