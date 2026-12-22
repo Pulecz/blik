@@ -195,6 +195,42 @@ pub const SHEET_USAGE: &str =
   time, 4 a row (--cols / --rows / --size are for photos).
   The JPEG quality is [batch] jpeg_quality (85); [sheet] theme / background / ink set the defaults.";
 
+const THEME_USAGE: &str = "usage: blik theme NAME
+  prints a shipped theme's file: dark | black | grey | high-contrast.
+  Your own theme starts as a copy of one:
+    mkdir -p ~/.config/blik/themes
+    blik theme grey > ~/.config/blik/themes/mine.toml
+  Edit its colours, then pick \"theme: mine\" in blik's command list (:), each time you change it.
+  [ui] theme = \"mine\" in config.toml starts with it.";
+
+/// `blik theme NAME` (T-494): a shipped theme's file on stdout; returns the process exit code.
+pub fn run_theme(args: &[String]) -> i32 {
+    let text = |name: &str| {
+        let mut all = blik_core::config::THEMES.iter();
+        all.find(|(n, _)| *n == name).map(|(_, text)| *text)
+    };
+    match args {
+        [a] if a == "-h" || a == "--help" => {
+            println!("{THEME_USAGE}");
+            0
+        }
+        [name] => match text(name) {
+            Some(t) => {
+                print!("{t}");
+                0
+            }
+            None => {
+                eprintln!("blik theme: no shipped theme '{name}'\n{THEME_USAGE}");
+                2
+            }
+        },
+        _ => {
+            eprintln!("{THEME_USAGE}");
+            2
+        }
+    }
+}
+
 /// `blik sheet`; returns the process exit code.
 pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     use blik_core::sheet::{self, Layout};

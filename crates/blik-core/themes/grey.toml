@@ -1,9 +1,9 @@
-# blik theme "grey" (T-455): a neutral mid grey, 18 % reflectance, around the picture and in the grid,
-# for judging a picture's colour and tone. No text reads well on it (at most 4.7:1), so blik draws every
+# blik theme "grey" (T-455, T-493): a neutral mid grey, 12 % reflectance, around the picture and in the
+# grid, for judging a picture's colour and tone. Text does not reach 7:1 on it, so blik draws every
 # line on a plate: text is 7:1 or more on the plates and the panel, the cursor's and the mark's rings
 # are 3:1 or more on the grey.
-background = "#777777"
-grid_background = "#777777"
+background = "#606060"
+grid_background = "#606060"
 panel_background = "#161616"
 accent = "#a8dcff"
 mark = "#ffe14d"

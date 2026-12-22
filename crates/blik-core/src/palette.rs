@@ -66,6 +66,19 @@ pub fn matches(query: &str, row: &Row) -> bool {
         .all(|q| row.words.iter().any(|w| w.starts_with(q.as_str())))
 }
 
+/// The owner's own themes (T-494) a query matches, as indices into `names`: every word of the query
+/// starts `theme` or a word of the name. An empty query matches all.
+pub fn theme_hits(query: &str, names: &[String]) -> Vec<usize> {
+    let asked = words_of(query);
+    let hit = |name: &String| {
+        let words = words_of(name);
+        asked.iter().all(|q| {
+            "theme".starts_with(q.as_str()) || words.iter().any(|w| w.starts_with(q.as_str()))
+        })
+    };
+    (0..names.len()).filter(|&i| hit(&names[i])).collect()
+}
+
 /// A query of digits only (spaces around them allowed): go to picture N, or page N in a book.
 /// `None` for anything else, and for 0.
 pub fn number(query: &str) -> Option<usize> {
@@ -551,6 +564,16 @@ mod tests {
         let want: Vec<&str> = Command::GROUPS.to_vec();
         assert_eq!(seen, want);
         assert!(rows.len() >= 190, "{} rows", rows.len());
+    }
+
+    #[test]
+    fn own_themes_match_by_theme_and_by_name() {
+        let names = ["night-blue".to_string(), "warm".to_string()];
+        assert_eq!(theme_hits("", &names), [0, 1]);
+        assert_eq!(theme_hits("the", &names), [0, 1]);
+        assert_eq!(theme_hits("theme blue", &names), [0]);
+        assert_eq!(theme_hits("WA", &names), [1]);
+        assert_eq!(theme_hits("dark", &names), Vec::<usize>::new());
     }
 
     #[test]

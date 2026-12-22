@@ -961,6 +961,8 @@ struct App {
     palette_recent: Vec<Command>,
     /// The `[colors]` roles the config set over its theme, kept over a theme switch (T-332).
     colors_over: Vec<String>,
+    /// The folder of the owner's own themes (T-494).
+    themes_dir: Option<PathBuf>,
     /// `--verbose`: the help's layout line said for this opening (T-305).
     help_said: bool,
     /// `--verbose`: the help's frames shown since it opened, each one's size said (T-321).
@@ -1801,6 +1803,7 @@ impl App {
             palette_box: None,
             palette_recent: Vec::new(),
             colors_over: loaded.colors_over.clone(),
+            themes_dir: loaded.themes_dir.clone(),
             help_said: false,
             help_frames: 0,
             quit_confirmed: false,
@@ -6099,7 +6102,7 @@ impl App {
             Command::Palette => self.open_palette(ctx),
             Command::OrderTo(pick) => self.order_to(pick, ctx),
             Command::FilterTo(f) => self.filter_set(f, ctx),
-            Command::Theme(pick) => self.theme_to(pick, ctx),
+            Command::Theme(pick) => self.theme_to(pick.theme(), ctx),
             Command::ColourManagementToggle => self.colour_management_toggle(ctx),
             Command::StatsReport => self.open_stats(ctx),
             #[cfg(feature = "video")]
@@ -10688,6 +10691,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
        blik dupes INPUT...                      exact + near-duplicate images (report only)
        blik pack --cbz | --pdf -o DIR INPUT...  each folder's images as one comic archive / PDF
        blik sheet -o DIR INPUT...               contact sheets: thumbnails + names, one JPEG per page
+       blik theme NAME                          print a shipped theme's file, to start your own from
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -11217,6 +11221,10 @@ fn main() -> eframe::Result<()> {
             "sheet" if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run_sheet(&rest, config_path.as_deref()));
+            }
+            "theme" if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run_theme(&rest));
             }
             "undo" if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();

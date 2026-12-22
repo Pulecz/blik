@@ -461,21 +461,81 @@ pub const THEMES: [(&str, &str); 4] = [
 /// The theme blik starts with when `[ui] theme` is not set.
 pub const DEFAULT_THEME: &str = "dark";
 
-/// A shipped theme for the session (T-332's `theme_*` commands): its palette with the roles that
-/// `[colors]` set (`over`) kept from `current`, as the start put `[colors]` over the theme.
-pub fn switch_theme(name: &str, current: &Palette, over: &[String]) -> Result<Palette, String> {
-    let (_, text) = THEMES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .ok_or_else(|| format!("no shipped theme '{name}'"))?;
-    let mut next = parse_theme(text, name)?;
+/// A theme for the session (T-332's `theme_*` commands, T-494's own ones): [`read_theme`]'s palette
+/// with the roles that `[colors]` set (`over`) kept from `current`, as the start put `[colors]` over
+/// the theme. The second value is where the theme came from.
+pub fn switch_theme(
+    name: &str,
+    themes: Option<&Path>,
+    current: &Palette,
+    over: &[String],
+) -> Result<(Palette, String), String> {
+    let (mut next, source) = read_theme(name, themes)?;
     let mut cur = *current;
     for key in over {
         if let (Some(dst), Some(src)) = (next.role_mut(key), cur.role_mut(key)) {
             *dst = *src;
         }
     }
-    Ok(next)
+    Ok((next, source))
+}
+
+/// Whether `name` can name a theme: lower-case letters, digits, `-` and `_`, so it is never a path.
+fn plain_theme_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+/// A theme's palette and where it came from (`shipped` or the file's path), read now:
+/// `<themes>/NAME.toml` comes before a shipped theme of the same name. A name that is not a plain
+/// word, a theme found nowhere, an unreadable or a refused file is an error that says which.
+pub fn read_theme(name: &str, themes: Option<&Path>) -> Result<(Palette, String), String> {
+    if !plain_theme_name(name) {
+        return Err(format!(
+            "{name:?}: a theme's name is lower-case letters, digits, - and _"
+        ));
+    }
+    let user = themes.map(|d| d.join(format!("{name}.toml")));
+    let (text, source) = match user.as_ref().map(|p| (p, std::fs::read_to_string(p))) {
+        Some((p, Ok(t))) => (t, p.display().to_string()),
+        Some((p, Err(e))) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{name:?}: cannot read {}: {e}", p.display()));
+        }
+        _ => match THEMES.iter().find(|(n, _)| *n == name) {
+            Some((_, t)) => (t.to_string(), "shipped".to_string()),
+            None => {
+                let shipped: Vec<&str> = THEMES.iter().map(|(n, _)| *n).collect();
+                let looked = user
+                    .as_ref()
+                    .map_or(String::new(), |p| format!(" nor {}", p.display()));
+                return Err(format!(
+                    "{name:?} is not a shipped theme ({}){looked}",
+                    shipped.join(", ")
+                ));
+            }
+        },
+    };
+    let palette = parse_theme(&text, &format!("theme {name} ({source})"))?;
+    Ok((palette, source))
+}
+
+/// The owner's own themes (T-494): the names of `<themes>/*.toml`, sorted, without the ones named as
+/// a shipped theme (those are picked by the shipped name). A file whose name cannot name a theme is
+/// left out; a broken file is listed, and says what is wrong when it is picked.
+pub fn own_themes(themes: &Path) -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir(themes) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = dir
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string()))
+        .filter(|n| plain_theme_name(n) && !THEMES.iter().any(|(s, _)| s == n))
+        .collect();
+    names.sort();
+    names
 }
 
 /// The 1-based line of `text` that sets `key` (`key = ...`), for a refusal that names its line.
@@ -519,10 +579,8 @@ pub fn parse_theme(text: &str, label: &str) -> Result<Palette, String> {
     Ok(palette)
 }
 
-/// `[ui] theme`: the named theme's palette, its name and where it came from (`shipped` or the
-/// file's path). `<themes>/NAME.toml` (the config file's folder's `themes/`) comes before a shipped
-/// theme of the same name. A name that is not a plain word, a theme found nowhere or a refused one
-/// warns and keeps the shipped dark theme.
+/// `[ui] theme`: the named theme's palette, its name and where it came from ([`read_theme`]). One
+/// that cannot be used warns and keeps the shipped dark theme.
 fn theme_from_toml(
     table: &toml::Table,
     label: &str,
@@ -549,51 +607,8 @@ fn theme_from_toml(
         ));
         return dark();
     };
-    let plain = !name.is_empty()
-        && name.len() <= 64
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
-    if !plain {
-        warnings.push(format!(
-            "config: {label} [ui] theme = {name:?}: a theme's name is lower-case letters, digits, - and _, \
-             keeping the shipped dark theme"
-        ));
-        return dark();
-    }
-    let user = themes.map(|d| d.join(format!("{name}.toml")));
-    let (text, source) = match user.as_ref().map(std::fs::read_to_string) {
-        Some(Ok(t)) => (
-            t,
-            user.as_ref()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
-        ),
-        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
-            warnings.push(format!(
-                "config: {label} [ui] theme = {name:?}: cannot read {}: {e}, keeping the shipped dark theme",
-                user.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
-            ));
-            return dark();
-        }
-        _ => match THEMES.iter().find(|(n, _)| *n == name) {
-            Some((_, t)) => (t.to_string(), "shipped".to_string()),
-            None => {
-                let shipped: Vec<&str> = THEMES.iter().map(|(n, _)| *n).collect();
-                let looked = user
-                    .as_ref()
-                    .map_or(String::new(), |p| format!(" nor {}", p.display()));
-                warnings.push(format!(
-                    "config: {label} [ui] theme = {name:?} is not a shipped theme ({}){looked}, keeping \
-                     the shipped dark theme",
-                    shipped.join(", ")
-                ));
-                return dark();
-            }
-        },
-    };
-    match parse_theme(&text, &format!("theme {name} ({source})")) {
-        Ok(p) => (p, name.to_string(), source),
+    match read_theme(name, themes) {
+        Ok((palette, source)) => (palette, name.to_string(), source),
         Err(e) => {
             warnings.push(format!(
                 "config: {label} [ui] theme refused: {e}; keeping the shipped dark theme"
@@ -892,6 +907,8 @@ pub struct LoadedConfig {
     /// `[ui] theme` (T-310): the theme's name and where it came from (`shipped` or its file).
     pub theme: String,
     pub theme_source: String,
+    /// The folder of the owner's own themes (T-494): `themes/` beside the config file, there or not.
+    pub themes_dir: Option<PathBuf>,
     /// The roles `[colors]` set over the theme, in the palette's order.
     pub colors_over: Vec<String>,
     /// Rule 32's errors (T-355, D-340): each names the file, the line and the key; any one stops the
@@ -1027,6 +1044,7 @@ impl LoadedConfig {
             palette: Palette::default(),
             theme: DEFAULT_THEME.to_string(),
             theme_source: "shipped".to_string(),
+            themes_dir: None,
             colors_over: Vec::new(),
             errors: Vec::new(),
             warnings: Vec::new(),
@@ -1058,6 +1076,7 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
         Ok(t) => t,
         Err(e) => {
             let mut cfg = LoadedConfig::builtin();
+            cfg.themes_dir = path.parent().map(|d| d.join("themes"));
             if explicit.is_some() {
                 cfg.warnings
                     .push(format!("config: cannot read {}: {e}", path.display()));
@@ -1067,6 +1086,7 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
     };
     let themes = path.parent().map(|d| d.join("themes"));
     let mut cfg = parse_in(&text, &path.display().to_string(), themes.as_deref());
+    cfg.themes_dir = themes;
     cfg.path = Some(path);
     cfg
 }
@@ -3466,14 +3486,16 @@ mod tests {
         assert_ne!(dark, black);
         let mut mine = dark;
         mine.accent = [1, 2, 3];
-        let got = switch_theme("black", &mine, &["accent".to_string()]).unwrap();
+        let switch =
+            |name: &str, over: &[String]| switch_theme(name, None, &mine, over).map(|t| t.0);
+        let got = switch("black", &["accent".to_string()]).unwrap();
         assert_eq!(got.accent, [1, 2, 3]);
         assert_eq!(got.background, black.background);
-        assert_eq!(switch_theme("black", &mine, &[]).unwrap(), black);
+        assert_eq!(switch("black", &[]).unwrap(), black);
         for (name, _) in THEMES {
-            assert!(switch_theme(name, &mine, &[]).is_ok(), "{name}");
+            assert!(switch(name, &[]).is_ok(), "{name}");
         }
-        assert!(switch_theme("pink", &mine, &[]).is_err());
+        assert!(switch("pink", &[]).is_err());
     }
 
     #[test]
@@ -4089,6 +4111,52 @@ mod tests {
             let r = contrast(ink, p.panel_background);
             assert!(r >= 7.0, "{role} on the panel: {r:.2}:1");
         }
+    }
+
+    /// T-494: the files in themes/ by name, each pick read anew, a broken one with its line.
+    #[test]
+    fn own_themes_are_listed_and_read_at_each_pick() {
+        let themes = scratch("own-themes");
+        assert_eq!(own_themes(&themes.join("none")), Vec::<String>::new());
+        let mine = THEMES[2].1.replace("\"#606060\"", "\"#505050\"");
+        for name in [
+            "warm.toml",
+            "8bit.toml",
+            "dark.toml",
+            "Loud.toml",
+            "a b.toml",
+            "warm.toml~",
+        ] {
+            std::fs::write(themes.join(name), &mine).unwrap();
+        }
+        assert_eq!(own_themes(&themes), ["8bit", "warm"]);
+        let pick = |name: &str| switch_theme(name, Some(&themes), &Palette::default(), &[]);
+        let (p, source) = pick("warm").unwrap();
+        assert_eq!(p.background, [0x50; 3]);
+        assert!(source.ends_with("warm.toml"), "{source}");
+        // a file named as a shipped theme comes first here as at the start
+        assert_eq!(pick("dark").unwrap().0.background, [0x50; 3]);
+        std::fs::write(themes.join("warm.toml"), mine.replace("#505050", "#404040")).unwrap();
+        assert_eq!(pick("warm").unwrap().0.background, [0x40; 3]);
+        std::fs::write(
+            themes.join("warm.toml"),
+            mine.replace("\"#505050\"", "\"grey\""),
+        )
+        .unwrap();
+        let e = pick("warm").unwrap_err();
+        let line = mine
+            .lines()
+            .position(|l| l.starts_with("background "))
+            .unwrap()
+            + 1;
+        assert!(
+            e.contains(&format!("warm.toml) line {line}: background must be")),
+            "{e}"
+        );
+        assert!(
+            pick("../warm").unwrap_err().contains("lower-case"),
+            "never a path"
+        );
     }
 
     #[test]

@@ -15,7 +15,8 @@ drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradien
 a click on Reload reads again, F5 opens the file once it is whole); `zoom` (T-452: a key x1.5, its
 repeats x1.1, a wheel's detent x1.3, a stretch past 20 screen pixels a pixel and back to it, 16 px at
 the other end, a double click to 2.5x and back); `keys` (T-492: `:`, `?` and `+` typed fast, shift up
-before the key, work each time, and shift+1 copies to target 1). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+before the key, work each time, and shift+1 copies to target 1); `themes` (T-494: a file in themes/ picked
+in `:`, edited and picked again, broken and picked again). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -478,7 +479,42 @@ def keys(k):
     k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys)}
+def themes(k):
+    d = fresh(k.rig, "themes")
+    picture(d / "a.png", (300, 200))
+    own = SCRATCH / "themes"
+    own.mkdir(exist_ok=True)
+    text = subprocess.run([BLIK, "theme", "grey"], capture_output=True, text=True, check=True).stdout
+    file = own / "mine.toml"
+    file.write_text(text)
+    b = k.start("themes", MINIMAL, d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+
+    def pick(says):
+        """`:`, `theme mine`, Enter; the canvas's colour once the line `says` came and the drawing stopped."""
+        n0 = len(b.out)
+        k.key("shift+semicolon")
+        wait_for(lambda: any("palette opens" in x for x in b.out[n0:]), 3)
+        for c in ["t", "h", "e", "m", "e", "space", "m", "i", "n", "e"]:
+            k.key(c)
+        wait_for(lambda: any("palette 'theme mine'" in x for x in b.out[n0:]), 3)
+        k.key("Return")
+        said = wait_for(lambda: [x for x in b.out[n0:] + b.err if says in x], 3)
+        drawing_stopped(b, 0.3, 5)
+        return said, pixel(k.shot(), 40, 360)
+    said, at = pick("blik: theme mine (")
+    check(f"themes: a file in themes/ is picked in : and drawn {at} (T-494)", said and near(at, (0x60,) * 3), b.out[-3:])
+    file.write_text(text.replace("#606060", "#404040"))
+    said, at = pick("blik: theme mine (")
+    check(f"themes: edited and picked again, the new colour {at}", said and near(at, (0x40,) * 3), b.out[-3:])
+    file.write_text(text.replace("#606060", "#40404"))
+    said, at = pick("mine.toml) line ")
+    check(f"themes: a broken file says its line and changes nothing {at}", said and near(at, (0x40,) * 3), b.out[-3:] + b.err[-2:])
+    k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes)}
 
 
 def main():

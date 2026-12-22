@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use blik_core::input::{OrderPick, ThemePick};
+use blik_core::input::OrderPick;
 use blik_core::palette::{self, Row};
 use blik_core::playlist::ItemId;
 use blik_core::{Command, Mode};
@@ -43,6 +43,9 @@ pub(crate) struct PaletteBox {
     reveal: bool,
     /// `--verbose`: the box's frames said so far (T-321's check, as the help's).
     frames: u32,
+    /// The owner's own themes (T-494), read when the box opened, and the ones the query matches.
+    themes: Vec<String>,
+    themes_shown: Vec<usize>,
     /// The file rows (T-336): made at the first query that needs them.
     files: Option<FileMatch>,
     /// `--verbose`: the window thread's longest frame in the box so far, and the frames timed
@@ -131,9 +134,13 @@ impl PaletteBox {
             .map_or(&[], |a| a.hits.shown.as_slice())
     }
 
-    /// The lines shown: the digits' line, then the command rows, then the file rows (T-336).
+    /// The lines shown: the digits' line, then the command rows, the own themes (T-494), then the
+    /// file rows (T-336).
     fn lines(&self) -> usize {
-        usize::from(self.number().is_some()) + self.shown.len() + self.file_rows().len()
+        usize::from(self.number().is_some())
+            + self.shown.len()
+            + self.themes_shown.len()
+            + self.file_rows().len()
     }
 
     /// Whether the file rows for the query now are still on the worker.
@@ -143,7 +150,7 @@ impl PaletteBox {
         })
     }
 
-    /// A line: the digits' line first when there is one, then the commands, then the files.
+    /// A line: the digits' line first when there is one, then the commands, the own themes, the files.
     fn line_kind(&self, line: usize) -> Option<Line> {
         let mut at = line;
         if let Some(n) = self.number() {
@@ -155,8 +162,12 @@ impl PaletteBox {
         if let Some(&i) = self.shown.get(at) {
             return Some(Line::Row(i));
         }
+        at -= self.shown.len();
+        if let Some(&i) = self.themes_shown.get(at) {
+            return Some(Line::Theme(i));
+        }
         self.file_rows()
-            .get(at - self.shown.len())
+            .get(at - self.themes_shown.len())
             .map(|&k| Line::File(k))
     }
 }
@@ -166,6 +177,8 @@ enum Line {
     Number(usize),
     /// A command row, by its index into the rows.
     Row(usize),
+    /// An own theme, by its index into the names.
+    Theme(usize),
     /// A file row, by its index into the names.
     File(usize),
 }
@@ -179,6 +192,7 @@ fn f_len(b: &PaletteBox) -> usize {
 enum Pick {
     Picture(usize),
     Run(Command),
+    Theme(String),
     File(ItemId),
 }
 
@@ -294,6 +308,11 @@ impl App {
             sel: 0,
             reveal: false,
             frames: 0,
+            themes: self
+                .themes_dir
+                .as_deref()
+                .map_or(Vec::new(), blik_core::config::own_themes),
+            themes_shown: Vec::new(),
             files: None,
             longest_us: 0,
             timed: 0,
@@ -523,6 +542,7 @@ impl App {
                     took.as_micros()
                 );
             }
+            b.themes_shown = palette::theme_hits(&b.query, &b.themes);
             b.matched = Some(b.query.clone());
             b.more_seen = false;
             self.palette_ask_files(&mut b, ctx);
@@ -568,6 +588,7 @@ impl App {
         match pick {
             Some(Pick::Picture(n)) => self.palette_go(n),
             Some(Pick::File(id)) => self.palette_go_file(id),
+            Some(Pick::Theme(name)) => self.theme_to(&name, ctx),
             Some(Pick::Run(cmd)) => {
                 self.palette_recent.retain(|c| *c != cmd);
                 self.palette_recent.insert(0, cmd);
@@ -587,6 +608,7 @@ impl App {
         match b.line_kind(line)? {
             Line::Number(n) => Some(Pick::Picture(n)),
             Line::Row(i) => Some(Pick::Run(b.rows[i].cmd)),
+            Line::Theme(i) => Some(Pick::Theme(b.themes[i].clone())),
             Line::File(k) => b.files.as_ref().map(|f| Pick::File(f.ids[k])),
         }
     }
@@ -723,6 +745,15 @@ impl App {
                     false,
                 );
             }
+            Some(Line::Theme(i)) => {
+                let name = &b.themes[i];
+                return (
+                    format!("theme: {name}"),
+                    format!("themes/{name}.toml"),
+                    String::new(),
+                    false,
+                );
+            }
             Some(Line::Row(i)) => i,
             None => return (String::new(), String::new(), String::new(), true),
         };
@@ -817,20 +848,21 @@ impl App {
         }
     }
 
-    /// `theme_*` (T-332): a shipped theme for the session, the `[colors]` roles kept over it.
-    pub(crate) fn theme_to(&mut self, pick: ThemePick, ctx: &egui::Context) {
-        let name = pick.theme();
-        match blik_core::config::switch_theme(name, &self.palette, &self.colors_over) {
-            Ok(p) => {
+    /// `theme_*` (T-332) and an own theme picked in `:` (T-494): a theme for the session, its file read
+    /// now, the `[colors]` roles kept over it. One that is refused says why and changes nothing.
+    pub(crate) fn theme_to(&mut self, name: &str, ctx: &egui::Context) {
+        let themes = self.themes_dir.as_deref();
+        match blik_core::config::switch_theme(name, themes, &self.palette, &self.colors_over) {
+            Ok((p, source)) => {
                 self.palette = p;
                 ctx.all_styles_mut(|s| style::apply_visuals(s, &p));
                 self.status = Some(format!("theme: {name}"));
                 if self.verbose {
-                    println!("blik: theme {name} ({})", Command::Theme(pick).name());
+                    println!("blik: theme {name} ({source})");
                 }
                 ctx.request_repaint();
             }
-            Err(e) => self.alert(format!("{}: {e}", Command::Theme(pick).name())),
+            Err(e) => self.alert(format!("theme: {e}")),
         }
     }
 

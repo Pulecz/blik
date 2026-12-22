@@ -857,6 +857,9 @@
 ##   bright marks on black). Your own: <config dir>/themes/NAME.toml, which names every
 ##   role of [colors] below as "#rrggbb" and nothing else (a missing role or an unknown key refuses
 ##   the theme with its line, and blik keeps dark); a file named like a shipped theme comes first.
+##   `blik theme grey > <config dir>/themes/mine.toml` writes one to start from. Every file there is
+##   in the command list (`:`) as "theme: NAME"; a pick reads the file again, so an edited colour shows
+##   without a restart, for this session. This key says what blik starts with.
 ##   [colors] keys set single roles on top of the theme.
 # [ui]
 # chrome = "minimal"
