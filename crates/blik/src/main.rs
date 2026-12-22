@@ -32,10 +32,10 @@ use blik_core::batch;
 use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
 use blik_core::history::{Action, History, Redo};
 use blik_core::{
-    base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, units,
-    write_crop_undoable, write_transform_undoable, Command, CropRect, EditOp, EditOptions, ItemId,
-    Key, KeyChord, KeyProfile, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher,
-    ScaleMode, SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
+    base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, units,
+    write_transform_undoable, Command, EditOp, EditOptions, ItemId, Key, KeyChord, KeyProfile,
+    Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source,
+    Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
 mod chrome;
@@ -46,6 +46,7 @@ mod collage_video;
 mod compare;
 mod config_stop;
 mod context_menu;
+mod crop;
 mod dialog;
 mod fit;
 mod folder_watch;
@@ -182,18 +183,6 @@ struct ShrinkPrompt {
     first_frame: bool,
     /// Why the last Enter was refused, shown under the field.
     error: Option<String>,
-}
-
-/// What the pointer is doing to the crop rect (coords in display-image pixels, f32 so a slow drag
-/// does not accumulate rounding).
-enum CropDrag {
-    /// Drawing a new rect from this anchor.
-    Draw { anchor: (f32, f32) },
-    /// Moving the whole rect; `grab` is the pointer offset from the rect origin at press time.
-    Grab { grab: (f32, f32), orig: CropRect },
-    /// Resizing by a handle: (hx, hy) in {-1, 0, 1} names which edge(s) follow the pointer; the
-    /// opposite corner of `orig` stays put.
-    Resize { handle: (i8, i8), orig: CropRect },
 }
 
 /// A bulk rotate / flip over the marked images on its worker thread (T-046, D-091).
@@ -350,97 +339,6 @@ enum EditDone {
         result: Result<(WriteOutcome, Option<EditUndo>), String>,
     },
     Crop(Result<(String, Option<EditUndo>), String>),
-}
-
-/// Interactive crop mode (v0.6.x, DESIGN sec 5): the rect lives in DISPLAY-image pixels - what is on
-/// screen with EXIF orientation and the view rotation applied. Spike S9 pinned that turbojpeg's crop
-/// region is exactly that space (destination, after the op), so no coordinate mapping is needed.
-struct CropState {
-    /// The framed region; None until the first drag.
-    rect: Option<CropRect>,
-    /// Origin snap grid: the JPEG MCU in display space (edit::crop_grid), (1, 1) for PNG.
-    grid: (u32, u32),
-    /// Display-space image dimensions (full resolution), for clamping.
-    dims: (u32, u32),
-    drag: Option<CropDrag>,
-}
-
-/// Build a float rect (x0, y0, x1, y1) from a drag anchor to the pointer with the satty modifier
-/// grammar: Ctrl = square, Shift = snap the aspect to one of `aspects` (`[edit] crop_aspect_ratios`,
-/// inverses included, width leads; an empty list does not snap), Alt = centered on the anchor instead
-/// of cornered.
-fn drag_rect(
-    anchor: (f32, f32),
-    cur: (f32, f32),
-    m: &egui::Modifiers,
-    aspects: &[(f32, f32)],
-) -> (f32, f32, f32, f32) {
-    let mut dx = cur.0 - anchor.0;
-    let mut dy = cur.1 - anchor.1;
-    let (sx, sy) = (
-        if dx < 0.0 { -1.0f32 } else { 1.0 },
-        if dy < 0.0 { -1.0f32 } else { 1.0 },
-    );
-    if m.ctrl || m.command {
-        let s = dx.abs().max(dy.abs());
-        dx = s * sx;
-        dy = s * sy;
-    } else if m.shift && !aspects.is_empty() {
-        let (adx, ady) = (dx.abs().max(1.0), dy.abs().max(1.0));
-        let ratio = adx / ady;
-        let mut best = (1.0f32, 1.0f32);
-        let mut best_err = f32::INFINITY;
-        for &(a, b) in aspects {
-            for (a, b) in [(a, b), (b, a)] {
-                let err = (ratio.ln() - (a / b).ln()).abs();
-                if err < best_err {
-                    best_err = err;
-                    best = (a, b);
-                }
-            }
-        }
-        dy = adx * best.1 / best.0 * sy;
-        dx = adx * sx;
-    }
-    if m.alt {
-        (
-            anchor.0 - dx.abs(),
-            anchor.1 - dy.abs(),
-            anchor.0 + dx.abs(),
-            anchor.1 + dy.abs(),
-        )
-    } else {
-        (
-            anchor.0.min(anchor.0 + dx),
-            anchor.1.min(anchor.1 + dy),
-            anchor.0.max(anchor.0 + dx),
-            anchor.1.max(anchor.1 + dy),
-        )
-    }
-}
-
-/// Clamp a float rect into the image and snap its ORIGIN to the grid (the right/bottom edges stay -
-/// turbojpeg only constrains x/y, spike S9 R2). Returns None while the rect is degenerate.
-fn clamp_snap(fr: (f32, f32, f32, f32), dims: (u32, u32), grid: (u32, u32)) -> Option<CropRect> {
-    let (dw, dh) = (dims.0 as f32, dims.1 as f32);
-    let x0 = fr.0.clamp(0.0, dw);
-    let y0 = fr.1.clamp(0.0, dh);
-    let x1 = fr.2.clamp(0.0, dw);
-    let y1 = fr.3.clamp(0.0, dh);
-    let (gw, gh) = (grid.0 as f32, grid.1 as f32);
-    let sx = ((x0 / gw).round() * gw).clamp(0.0, dw - 1.0);
-    let sy = ((y0 / gh).round() * gh).clamp(0.0, dh - 1.0);
-    let w = (x1 - sx).round().max(0.0).min(dw - sx);
-    let h = (y1 - sy).round().max(0.0).min(dh - sy);
-    if w < 1.0 || h < 1.0 {
-        return None;
-    }
-    Some(CropRect {
-        x: sx as u32,
-        y: sy as u32,
-        w: w as u32,
-        h: h as u32,
-    })
 }
 
 struct App {
@@ -945,6 +843,10 @@ struct App {
     jpeg_fallback_quality: u8,
     /// `[edit] crop_aspect_ratios` (T-004): what Shift snaps a crop to.
     crop_aspects: Vec<(f32, f32)>,
+    /// `[edit] crop_thirds` (D-427): the frame's thirds are drawn.
+    crop_thirds: bool,
+    /// The picture whose crop starts once it is decoded (T-508).
+    crop_waits: Option<ItemId>,
     /// `[edit] undo` + `undo_memory_mb` (D-048, D-053): where a crop / lossy re-encode keeps the original.
     undo_policy: UndoPolicy,
     /// The undo / redo history of cull ops and on-disk edits (D-061). The newest edit record is
@@ -955,7 +857,7 @@ struct App {
     pending_lossy: Option<(ItemId, EditOp)>,
     /// Crop mode (alt+c): Some while the rubber-band overlay is up. It owns the keyboard (Enter
     /// writes, Esc cancels) and the pointer (drag frames instead of panning). Cleared on navigation.
-    crop: Option<CropState>,
+    crop: Option<crop::CropState>,
     /// `[colors]` (v0.5.1).
     palette: Palette,
     /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
@@ -1838,6 +1740,8 @@ impl App {
             jpeg_lossy_fallback,
             jpeg_fallback_quality,
             crop_aspects,
+            crop_thirds: loaded.edit_crop_thirds,
+            crop_waits: None,
             undo_policy,
             history: {
                 let mut h = History::new(undo_depth, undo_policy.memory_cap_bytes);
@@ -4704,86 +4608,6 @@ impl App {
         self.refocus();
     }
 
-    /// Enter crop mode (alt+c, viewer only): needs a decoded on-disk JPEG/PNG. The rect is framed on
-    /// the DISPLAY image; `edit::crop_grid` gives the snap grid for the origin (JPEG MCU, 1x1 PNG).
-    fn enter_crop(&mut self) {
-        if self.mode != Mode::Viewer || self.crop.is_some() || self.disk_busy() {
-            return;
-        }
-        let Some(item) = self.playlist.current() else {
-            return;
-        };
-        let Some(path) = item.source.path().map(Path::to_path_buf) else {
-            self.alert("crop needs a file on disk".to_string());
-            return;
-        };
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase)
-            .unwrap_or_default();
-        if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
-            self.alert(format!(
-                "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
-            ));
-            return;
-        }
-        if self.tex.is_none() && self.tiles.is_none() {
-            self.alert("crop: wait for the image to decode".to_string());
-            return;
-        }
-        let (w, h) = self.tex_dims;
-        let dims = if self.view.rotation_quarters % 2 == 1 {
-            (h, w)
-        } else {
-            (w, h)
-        };
-        let grid = crop_grid(&path, self.view.rotation_quarters);
-        self.status = Some(if grid.0 > 1 || grid.1 > 1 {
-            format!(
-                "crop: drag to frame (origin snaps to the {}x{} grid) - Enter writes, Esc cancels",
-                grid.0, grid.1
-            )
-        } else {
-            "crop: drag to frame - Enter writes, Esc cancels".to_string()
-        });
-        self.crop = Some(CropState {
-            rect: None,
-            grid,
-            dims,
-            drag: None,
-        });
-    }
-
-    /// Enter in crop mode: write the framed region to disk and leave the mode. A failure (for
-    /// example an unaligned JPEG under a rotated view) keeps the mode up so the user can adjust.
-    fn apply_crop(&mut self, ctx: &egui::Context) {
-        if self.disk_busy() {
-            return;
-        }
-        let Some(rect) = self.crop.as_ref().and_then(|c| c.rect) else {
-            self.alert("crop: drag to frame a region first".to_string());
-            return;
-        };
-        let Some(item) = self.playlist.current() else {
-            return;
-        };
-        let id = item.id;
-        let Some(path) = item.source.path().map(Path::to_path_buf) else {
-            return;
-        };
-        let (quarters, policy) = (self.view.rotation_quarters, self.undo_policy);
-        self.run_edit(id, quarters, ctx, move || {
-            EditDone::Crop(write_crop_undoable(
-                &path,
-                rect,
-                quarters,
-                policy,
-                &SystemTrash,
-            ))
-        });
-    }
-
     /// The display-image -> screen transform the viewer paints with: (center, scale, display dims).
     /// Shared by the crop pointer handling and the crop overlay so both see the same geometry.
     fn view_transform(&self, viewport: egui::Rect, dims: (u32, u32)) -> (egui::Pos2, f32) {
@@ -4796,134 +4620,6 @@ impl App {
         ) * self.view.zoom;
         let center = viewport.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
         (center, scale)
-    }
-
-    /// Crop-mode pointer handling: press starts a draw / grab / handle-resize, drag updates the rect
-    /// (modifiers applied live), release ends the gesture. All math in display-image pixels.
-    fn crop_pointer(&mut self, resp: &egui::Response, viewport: egui::Rect, mods: egui::Modifiers) {
-        let (center, scale) = {
-            let Some(cs) = self.crop.as_ref() else { return };
-            self.view_transform(viewport, cs.dims)
-        };
-        let Some(cs) = self.crop.as_mut() else { return };
-        let (dw, dh) = (cs.dims.0 as f32, cs.dims.1 as f32);
-        let to_img = |p: egui::Pos2| {
-            (
-                (p.x - center.x) / scale + dw / 2.0,
-                (p.y - center.y) / scale + dh / 2.0,
-            )
-        };
-        let to_screen = |x: f32, y: f32| {
-            egui::pos2(
-                (x - dw / 2.0) * scale + center.x,
-                (y - dh / 2.0) * scale + center.y,
-            )
-        };
-        if resp.drag_started() {
-            if let Some(p) = resp.interact_pointer_pos() {
-                let ip = to_img(p);
-                cs.drag = Some(match cs.rect {
-                    Some(r) => {
-                        let mut hit = None;
-                        for hx in [-1i8, 0, 1] {
-                            for hy in [-1i8, 0, 1] {
-                                if hx == 0 && hy == 0 {
-                                    continue;
-                                }
-                                let px = match hx {
-                                    -1 => r.x as f32,
-                                    0 => r.x as f32 + r.w as f32 / 2.0,
-                                    _ => (r.x + r.w) as f32,
-                                };
-                                let py = match hy {
-                                    -1 => r.y as f32,
-                                    0 => r.y as f32 + r.h as f32 / 2.0,
-                                    _ => (r.y + r.h) as f32,
-                                };
-                                if to_screen(px, py).distance(p) <= 12.0 {
-                                    hit = Some((hx, hy));
-                                }
-                            }
-                        }
-                        let inside = ip.0 >= r.x as f32
-                            && ip.0 < (r.x + r.w) as f32
-                            && ip.1 >= r.y as f32
-                            && ip.1 < (r.y + r.h) as f32;
-                        match hit {
-                            Some(handle) => CropDrag::Resize { handle, orig: r },
-                            None if inside => CropDrag::Grab {
-                                grab: (ip.0 - r.x as f32, ip.1 - r.y as f32),
-                                orig: r,
-                            },
-                            None => CropDrag::Draw { anchor: ip },
-                        }
-                    }
-                    None => CropDrag::Draw { anchor: ip },
-                });
-            }
-        }
-        if resp.dragged() {
-            if let (Some(drag), Some(p)) = (&cs.drag, resp.interact_pointer_pos()) {
-                let cur = to_img(p);
-                let fr = match drag {
-                    CropDrag::Draw { anchor } => drag_rect(*anchor, cur, &mods, &self.crop_aspects),
-                    CropDrag::Grab { grab, orig } => {
-                        let x0 = (cur.0 - grab.0).clamp(0.0, dw - orig.w as f32);
-                        let y0 = (cur.1 - grab.1).clamp(0.0, dh - orig.h as f32);
-                        (x0, y0, x0 + orig.w as f32, y0 + orig.h as f32)
-                    }
-                    CropDrag::Resize { handle, orig } => {
-                        let (hx, hy) = *handle;
-                        if hx != 0 && hy != 0 {
-                            // A corner behaves like drawing from the OPPOSITE corner, so the
-                            // modifier grammar applies naturally.
-                            let ax = if hx < 0 {
-                                (orig.x + orig.w) as f32
-                            } else {
-                                orig.x as f32
-                            };
-                            let ay = if hy < 0 {
-                                (orig.y + orig.h) as f32
-                            } else {
-                                orig.y as f32
-                            };
-                            drag_rect((ax, ay), cur, &mods, &self.crop_aspects)
-                        } else if hx != 0 {
-                            // Edge: only that edge follows; the other axis keeps its bounds.
-                            let ax = if hx < 0 {
-                                (orig.x + orig.w) as f32
-                            } else {
-                                orig.x as f32
-                            };
-                            (
-                                ax.min(cur.0),
-                                orig.y as f32,
-                                ax.max(cur.0),
-                                (orig.y + orig.h) as f32,
-                            )
-                        } else {
-                            let ay = if hy < 0 {
-                                (orig.y + orig.h) as f32
-                            } else {
-                                orig.y as f32
-                            };
-                            (
-                                orig.x as f32,
-                                ay.min(cur.1),
-                                (orig.x + orig.w) as f32,
-                                ay.max(cur.1),
-                            )
-                        }
-                    }
-                };
-                if let Some(r) = clamp_snap(fr, cs.dims, cs.grid) {
-                    cs.rect = Some(r);
-                }
-            }
-        }
-        if resp.drag_stopped() {
-            cs.drag = None;
-        }
     }
 
     /// Toggle between the single-image viewer and the grid overview. Returning to the viewer re-centers the
@@ -5824,6 +5520,9 @@ impl App {
         }
         if !matches!(cmd, Command::ZoomIn | Command::ZoomOut) {
             self.zoom_settle();
+        }
+        if cmd != Command::Crop {
+            self.end_crop_wait();
         }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
@@ -7945,6 +7644,11 @@ impl App {
             self.key_now = Some(chord);
             if !repeat {
                 self.presses += 1;
+                // Esc ends a crop's wait for its picture (T-508) and does nothing else
+                if chord.key == Key::Esc && chord.mods == Mods::NONE && self.end_crop_wait() {
+                    ctx.request_repaint();
+                    continue;
+                }
                 // Esc takes the card of the list's end away (T-458) and does nothing else
                 if chord.key == Key::Esc && chord.mods == Mods::NONE && self.list_end.is_some() {
                     ctx.request_repaint();
@@ -8654,6 +8358,7 @@ impl App {
                 ctx.request_repaint_after(Duration::from_millis(next as u64));
             }
         }
+        self.crop_when_ready();
 
         // T-180: the second page of a pair, beside the current one
         let pair_of = self.spread_partner();
@@ -8841,79 +8546,7 @@ impl App {
                     style::BOOK_MARK,
                 );
             }
-            // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
-            // a live size label. Same geometry as crop_pointer (view_transform).
-            if let Some(cs) = &self.crop {
-                if let Some(r) = cs.rect {
-                    let (c, s) = self.view_transform(rect, cs.dims);
-                    let (dw2, dh2) = (cs.dims.0 as f32 / 2.0, cs.dims.1 as f32 / 2.0);
-                    let ts = |x: f32, y: f32| egui::pos2((x - dw2) * s + c.x, (y - dh2) * s + c.y);
-                    let sel = egui::Rect::from_min_max(
-                        ts(r.x as f32, r.y as f32),
-                        ts((r.x + r.w) as f32, (r.y + r.h) as f32),
-                    );
-                    let v = rect;
-                    let sc = sel.intersect(v);
-                    let dim = style::CROP_DIM;
-                    for part in [
-                        egui::Rect::from_min_max(v.min, egui::pos2(v.max.x, sc.min.y)),
-                        egui::Rect::from_min_max(egui::pos2(v.min.x, sc.max.y), v.max),
-                        egui::Rect::from_min_max(
-                            egui::pos2(v.min.x, sc.min.y),
-                            egui::pos2(sc.min.x, sc.max.y),
-                        ),
-                        egui::Rect::from_min_max(
-                            egui::pos2(sc.max.x, sc.min.y),
-                            egui::pos2(v.max.x, sc.max.y),
-                        ),
-                    ] {
-                        if part.width() > 0.0 && part.height() > 0.0 {
-                            painter.rect_filled(part, 0.0, dim);
-                        }
-                    }
-                    let accent = color(self.palette.accent);
-                    painter.rect_stroke(
-                        sel,
-                        0.0,
-                        egui::Stroke::new(2.0, accent),
-                        egui::StrokeKind::Outside,
-                    );
-                    for hx in [-1i8, 0, 1] {
-                        for hy in [-1i8, 0, 1] {
-                            if hx == 0 && hy == 0 {
-                                continue;
-                            }
-                            let px = match hx {
-                                -1 => sel.min.x,
-                                0 => sel.center().x,
-                                _ => sel.max.x,
-                            };
-                            let py = match hy {
-                                -1 => sel.min.y,
-                                0 => sel.center().y,
-                                _ => sel.max.y,
-                            };
-                            painter.rect_filled(
-                                egui::Rect::from_center_size(
-                                    egui::pos2(px, py),
-                                    egui::vec2(8.0, 8.0),
-                                ),
-                                0.0,
-                                accent,
-                            );
-                        }
-                    }
-                    style::plated(
-                        painter,
-                        sel.left_top() - egui::vec2(0.0, 8.0),
-                        egui::Align2::LEFT_BOTTOM,
-                        format!("{}x{}", r.w, r.h),
-                        style::prop(style::BODY),
-                        accent,
-                        &self.palette,
-                    );
-                }
-            }
+            self.draw_crop(painter, rect);
         } else if let Some(src) = &cur_source {
             let err = cur_id.and_then(|id| self.prefetch.error(id));
             if self.verbose && self.verbose_id != cur_id {
@@ -9243,6 +8876,7 @@ impl App {
             rect
         };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
+        let overlay = self.draw_crop_line(painter, overlay);
         self.draw_status_line(painter, overlay);
         self.draw_list_end(painter, overlay);
         if fail_here {

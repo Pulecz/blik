@@ -26,7 +26,8 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
-they act on, and the tree's menu with its nine targets). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+they act on, and the tree's menu with its nine targets); `crop` (T-508: alt+c before the picture is decoded waits
+and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 The whole suite runs in two rigs side by side (`HALVES`), each a run of this file with its parts named.
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -894,6 +895,96 @@ def info(k):
         k.stop(b)
 
 
+CROP_ON = re.compile(r"blik: crop on, (\d+)x(\d+), grid (\d+)x(\d+)$")
+CROP_FRAME = re.compile(r"blik: crop frame (\d+)x(\d+) at (\d+),(\d+), drawn (-?\d+),(-?\d+),(\d+),(\d+)$")
+CROP_LINE = re.compile(r"blik: crop line: crop; (.+)$")
+
+
+def crop(k):
+    from PIL import Image  # noqa: PLC0415
+    d = fresh(k.rig, "crop")
+    for i in range(20):
+        picture(d / f"{i:02d}.png", (1600, 900), (60, 90, 120))
+    # as far from the picture in the middle as the list allows, so nothing decodes it ahead, and it takes long
+    Image.effect_noise((8000, 5000), 50).convert("RGB").save(d / "z.png", compress_level=1)
+    conf = MINIMAL + "[view]\npicture_strip = false\n"
+    b = k.start("crop", conf, d / "10.png")
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+    has = lambda line, n0, t=2: wait_for(lambda: any(line in x for x in b.out[n0:]), t)  # noqa: E731
+
+    def drag(*at):
+        """A frame from one window point to the other with shift held: (its line of numbers, the words)."""
+        n0 = len(b.out)
+        s = Screen(k.drv)
+        k.move(b, pointer, at[0], at[1])
+        with k.kb.held("shift"):
+            pointer.drag(s.x + at[0], s.y + at[1], s.x + at[2], s.y + at[3])
+            wait_for(lambda: last(b, CROP_FRAME, n0), 2)
+            drawing_stopped(b, 0.3, 5)
+        m, w = last(b, CROP_FRAME, n0), last(b, CROP_LINE, n0)
+        return [int(x) for x in m.groups()] if m else [0] * 8, w[1] if w else ""
+    try:
+        n0 = len(b.out)
+        k.key("End")
+        k.kb.tap("alt+c")  # no focus check between: the picture is there in a third of a second
+        k.kb.tap("Escape")
+        ended = has("crop wait ended", n0) and has("showing", n0, 15)
+        drawing_stopped(b, 0.3, 5)
+        check("crop: alt+c before the picture is decoded waits; Esc ends the wait, and no crop starts (T-508)",
+              has("crop waits for the picture", n0) and ended and not last(b, CROP_ON, n0) and b.proc.poll() is None,
+              [x for x in b.out[n0:] if " frame " not in x][-6:])
+        k.stop(b)
+        b = k.start("crop", conf, d / "10.png")
+        wait_for(lambda: halves(b))
+        n0 = len(b.out)
+        k.key("End")
+        k.kb.tap("alt+c")
+        m = wait_for(lambda: last(b, CROP_ON, n0), 15)
+        check("crop: left alone it starts by itself once the picture is there",
+              has("crop waits for the picture", n0) and m and (m[1], m[2]) == ("8000", "5000"), b.out[n0:][-4:])
+        k.key("Escape")
+        k.key("Home")
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.key("alt+c")
+        check("crop: on a decoded picture it starts at once, its line says what to do",
+              has("crop line: crop; drag a frame", n0), b.out[n0:][-3:])
+        s0 = Screen(k.drv)
+        (w, h, x, y, sx, sy, sw, sh), words = drag(300, 150, 900, 480)
+        check(f"crop: the line has the size, the shape and the place ({words})",
+              words == f"{w} x {h}; 16:9; at {x}, {y}", (w, h, x, y))
+        z = max(1600 / s0.w, 900 / s0.h)  # the picture is fitted into the window
+        want = (600 * z, 800 + (300 - s0.w / 2) * z, 450 + (150 - s0.h / 2) * z)
+        check("crop: the frame goes from where the button went down to where it came up",
+              all(abs(a - e) <= 2 for a, e in zip((w, x, y), want)), ((w, x, y), want))
+        s = k.shot()
+        third = [pixel(s, sx + sw * p, sy + sh * 0.5) for p in (1 / 3, 2 / 3)]
+        beside, out = pixel(s, sx + sw * 0.4, sy + sh * 0.5), pixel(s, sx - 30, sy + sh * 0.5)
+        lit = [max(pixel(s, sx + sw * p + i, sy + sh * 0.5)[0] for i in (-1, 0, 1)) - beside[0] for p in (1 / 3, 2 / 3)]
+        check(f"crop: lines at the thirds, the rest of the picture dimmed ({lit} {beside} {out})",
+              min(lit) >= 20 and out[0] < beside[0] - 15, third)
+        k.key("Return")
+        done = wait_for(lambda: Image.open(d / "00.png").size == (w, h), 5)
+        check("crop: Enter writes a file of that size", done, Image.open(d / "00.png").size)
+        drawing_stopped(b, 0.3, 5)
+        k.key("u")
+        check("crop: u brings the whole picture back", wait_for(lambda: Image.open(d / "00.png").size == (1600, 900), 5))
+        k.stop(b)
+        b = k.start("crop-plain", conf + "[edit]\ncrop_thirds = false\n", d / "00.png")
+        wait_for(lambda: halves(b))
+        k.key("alt+c")
+        (w, h, x, y, sx, sy, sw, sh), _ = drag(300, 150, 900, 500)
+        s = k.shot()
+        row = {pixel(s, sx + sw * 0.2 + i, sy + sh * 0.6) for i in range(round(sw * 0.6))}
+        check("crop: crop_thirds = false draws none", w > 600 and len(row) == 1, len(row))
+    finally:
+        pointer.close()
+        for w in [x for x in k.started if x is b]:
+            k.stop(w)
+
+
 def menus(k):
     top = fresh(k.rig, "menus")
     pics, keep, other = top / "pics", top / "_keep", top / "_other"
@@ -1080,10 +1171,10 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus)}
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop"), ("waiting", "zoom", "themes", "loupe", "failed", "trash", "menus"))
 
 
 def lanes():

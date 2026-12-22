@@ -804,6 +804,8 @@ pub struct LoadedConfig {
     /// `[edit] crop_aspect_ratios` (T-004): the W:H ratios Shift snaps a crop to (each also as H:W);
     /// default [`DEFAULT_CROP_ASPECTS`]; empty = Shift does not snap.
     pub edit_crop_aspects: Vec<(u32, u32)>,
+    /// `[edit] crop_thirds` (D-427, default true): lines at the thirds of the crop's frame.
+    pub edit_crop_thirds: bool,
     /// `[edit] undo` (trash | memory | off, default trash): where a crop or lossy re-encode keeps the
     /// original so `u` can bring it back (D-048, D-053).
     pub edit_undo: crate::edit_undo::UndoMode,
@@ -1018,6 +1020,7 @@ impl LoadedConfig {
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
             edit_crop_aspects: DEFAULT_CROP_ASPECTS.to_vec(),
+            edit_crop_thirds: true,
             edit_undo: crate::edit_undo::UndoMode::Trash,
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
@@ -1357,6 +1360,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("jpeg_lossy_fallback", Kind::Bool),
             ("jpeg_fallback_quality", Kind::Int),
             ("crop_aspect_ratios", Kind::StrList),
+            ("crop_thirds", Kind::Bool),
             ("undo", Kind::Str),
             ("undo_memory_mb", Kind::Int),
         ],
@@ -1698,6 +1702,7 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     ) as u8;
     cfg.edit_crop_aspects = crop_aspects_from_toml(&table, label, w);
+    cfg.edit_crop_thirds = section_bool(&table, "edit", "crop_thirds", true, label, w);
     cfg.edit_undo = edit_undo_from_toml(&table, label, w);
     cfg.edit_undo_memory_mb = section_integer(
         &table,
@@ -3773,6 +3778,8 @@ mod tests {
             "t",
         );
         assert_eq!(cfg.edit_crop_aspects, vec![(5, 4), (2, 1)]);
+        assert!(cfg.edit_crop_thirds);
+        assert!(!parse("[edit]\ncrop_thirds = false\n", "t").edit_crop_thirds);
         assert_eq!(cfg.warnings.len(), 3, "{:?}", cfg.warnings);
         let cfg = parse("[edit]\ncrop_aspect_ratios = []\n", "t");
         assert!(cfg.edit_crop_aspects.is_empty());
@@ -5299,7 +5306,7 @@ mod tests {
          tree.show_hidden tree.width tree.open_on_start tree.recent session.resume \
          session.remember files.watch log.events advanced.open_folder_limit \
          advanced.jpeg_scaled_first_paint edit.rotate_keeps_mtime edit.jpeg_lossy_fallback \
-         edit.jpeg_fallback_quality edit.crop_aspect_ratios edit.undo edit.undo_memory_mb \
+         edit.jpeg_fallback_quality edit.crop_aspect_ratios edit.crop_thirds edit.undo edit.undo_memory_mb \
          undo.depth ui.chrome ui.picker_path_line ui.theme plugins.http plugins.ipc \
          plugins.wasm plugins.histogram plugins.shake plugins.tilt plugins.phone \
          plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \

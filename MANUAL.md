@@ -176,8 +176,12 @@ Targets set in the tree are kept only when you say so: on quitting, blik asks Sa
 
 A JPEG is turned and cropped without loss. One whose size does not allow it says so first, and the
 same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and HEIC are refused,
-because each save would cost quality. In the crop frame, shift snaps to common shapes, ctrl to a
-square, alt grows it from the middle. u gives the file back byte for byte.
+because each save would cost quality. u gives the file back byte for byte.
+
+**The crop.** Drag a frame; a drag inside moves it, its corners and sides resize it. shift snaps to
+common shapes, ctrl to a square, alt grows it from the middle. The line at the bottom says what the
+file will be: its size, its shape and where it starts. Pressed before the picture is there, alt+c
+starts by itself when it comes; Esc ends that wait.
 
 **These write copies** into an `export` folder beside the picture and leave the original alone:
 
@@ -456,6 +460,7 @@ written. On a video a freed key goes to mpv.
 | `jpeg_lossy_fallback` | `true` | a JPEG that cannot be turned without loss is saved anew on a second press; false refuses |
 | `jpeg_fallback_quality` | `95` | the quality of that save, 1 to 100 |
 | `crop_aspect_ratios` | `["1:1", "4:3", "3:2", "16:9"]` | the shapes shift snaps a crop to |
+| `crop_thirds` | `true` | lines at the thirds inside the crop's frame |
 | `undo` | `"trash"` | where the original waits for undo: the trash, `"memory"`, or `"off"` for no undo of edits |
 | `undo_memory_mb` | `512` | the memory `"memory"` may take, 1 to 65536 |
 

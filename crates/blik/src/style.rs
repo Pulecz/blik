@@ -208,6 +208,30 @@ pub fn plated(
     on
 }
 
+/// A line of parts on one plate, each in its own ink, its bottom left corner at `at` (the crop's line); it
+/// wraps at `width`.
+pub fn plated_words(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    words: &[(String, Color32)],
+    width: f32,
+    p: &Palette,
+) -> egui::Rect {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    for (i, (word, ink)) in words.iter().enumerate() {
+        let gap = if i == 0 { 0.0 } else { 16.0 };
+        job.append(word, gap, egui::TextFormat::simple(prop(BODY), *ink));
+    }
+    let galley = painter.layout_job(job);
+    let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
+    let on = rect.expand2(egui::vec2(8.0, 4.0));
+    let on = on.translate(egui::vec2(at.x - on.min.x, at.y - on.max.y));
+    painter.rect_filled(on, 3.0, plate(p));
+    painter.galley(on.min + egui::vec2(8.0, 4.0), galley, text(p));
+    on
+}
+
 /// What a picture on its way shows after its silent second (T-450): an hourglass and `words` on a
 /// plate. It is still, so a waiting window draws no frames.
 pub fn waiting(
@@ -302,7 +326,9 @@ pub const RING_TRACK: Color32 = Color32::from_rgba_premultiplied(64, 64, 64, 64)
 pub const ANSWER_PLATE: Color32 = Color32::from_black_alpha(235);
 
 /// The crop's outside, dimmed.
-pub const CROP_DIM: Color32 = Color32::from_black_alpha(120);
+pub const CROP_DIM: Color32 = Color32::from_black_alpha(140);
+/// The frame's thirds (D-427): seen on a dark and on a bright picture, over neither.
+pub const CROP_THIRDS: Color32 = Color32::from_rgba_premultiplied(90, 90, 90, 90);
 /// The reorder mode's dim over each tile, under its big place number (T-365, D-359).
 #[cfg(feature = "video")]
 pub const REORDER_DIM: Color32 = Color32::from_black_alpha(150);

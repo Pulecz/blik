@@ -4894,7 +4894,8 @@ where a plain right click does. It closes when another picture comes up under it
 icons, both. Built, journal 0503; the button says which one it keeps ("Use minimal").
 
 45.4 Crop (D-427, T-508). The key waits for the full picture and starts by itself; Esc ends the wait. The line:
-"crop 2208 x 1240  16:9  at 1104, 96", then the keys. Thirds inside the frame, `[edit] crop_thirds`.
+"crop 2208 x 1240  16:9  at 1104, 96", then the keys. Thirds inside the frame, `[edit] crop_thirds`. Built, journal 0504
+(`crop.rs`); the small label on the frame went.
 
 45.5 Convert, rename, recent folders (D-427, T-509) on one list. Convert: a line per format with a phrase,
 a click or its letter picks it, and the folder it writes to. Rename: the old name over the new one, the added
