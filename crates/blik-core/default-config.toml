@@ -948,10 +948,11 @@
 ##   (T-266, D-308; 0 = off): a step back to a kept frame shows at once, any other takes an exact seek.
 ##   Frames kept = MiB / (window pixels x 4 bytes): 512 (default) holds 16 frames at a 4K window and
 ##   64 at 1080p; 2048 or more suits a GPU with 8 GB or more of its own memory.
-##   `tile_ui` is a video tile's controls (T-369, D-394): "uosc" (default: the core's own scripts,
-##   uosc's bar where blik's mpv folder has uosc) or "blik" (blik's timeline along the tile's bottom,
-##   click or drag to seek, the time under the pointer, a volume at its right, shown with the tile's
-##   buttons; the core starts with no osc and no scripts).
+##   `tile_ui` is a video tile's controls (T-369, D-394; T-476, D-396): "blik" (default: blik's
+##   strip along the tile's bottom, previous, back, pause, forward, next, a band to click or drag to
+##   seek with the times, the sound, whose click mutes the tile you hear and whose slider rises
+##   under the pointer; the core starts with no osc and no scripts) or "uosc" (the core's own
+##   scripts, uosc's bar where blik's mpv folder has uosc; it leaves video tiles in a later release).
 # [video]
 # at_end = "next"
 # hint = "once"
@@ -964,7 +965,7 @@
 # tiles_bar = "bottom"
 # tiles_close_all_confirm = true
 # tiles_bar_hide_secs = 3
-# tile_ui = "uosc"
+# tile_ui = "blik"
 # clip_framedrop = "no"
 # clip_back_frames_mib = 512
 

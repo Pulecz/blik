@@ -4532,8 +4532,8 @@ better/faster". Two UIs behind NEW `[video] tile_ui = "uosc" | "blik"` until the
   (pixels, once per change), `blik: tile N slider at x,y,w,h` while raised, `blik: tile N seek
   S`, `blik: tile N volume V`, `blik: tile slider hidden`, `blik: tile strip hidden`; a press's
   line (T-471) names `strip N` or `slider N`.
-- "uosc" (the default until the pick): the core's scripts as on a single video, and blik's tile
-  buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
+- "uosc" (the default until 0.6.144, T-476): the core's scripts as on a single video, and
+  blik's tile buttons in uosc's `controls` line: blik sets uosc's `controls` through `script-opts` unless the
   folder's uosc.conf names `controls`, pause uosc's own `play-pause`, each other button
   `command:ICON:script-message blik-tile WORD` (to every client of the core: client.h names no
   client of `mpv_create`'s handle, and a script ignores a message it has no handler for); the
@@ -4548,7 +4548,9 @@ UIs polished meanwhile (T-472 press feedback, T-473 a thick line, T-474 the doub
 in uosc mode, T-475 /design rounds); if blik's UI wins, its default comes with the first
 polish. B-98 (D-396): blik's controls chosen, equal clicks, less CPU; the default flips with
 T-471's fix and the first polish (T-476), uosc's tile mode goes after the owner's look
-(T-477).
+(T-477). The owner's look at round 2 (H-188 on 0.6.143, 2026-12-22: h184's 13 checks ok,
+amber presses yes, the strip the default yes): "blik" is the default from 0.6.144 (T-476);
+a config with `tile_ui = "uosc"` keeps uosc's mode until T-477.
 
 40.11 Round 1 of the tile's own controls (T-475; D-400, D-401). The owner picked on the canvas
 (2026-12-19, a private page, private to the owner; its Round 1

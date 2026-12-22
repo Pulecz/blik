@@ -2156,6 +2156,79 @@ def route_h184(rig, kb, ptr, env, order, tag):
         w.stop()
 
 
+def route_h185(rig, ptr, env, order, tag):
+    """h185-tile-sound.sh: two plain tiles with tones under the defaults (no `tile_ui`, `tile_sound`,
+    `tile_focus`), the window floated to 1400 x 800. `order` names the script's steps on the left tile 1:
+    "hover" (its strip shows), "speaker" (a click on its sound button: mute or unmute by its own mute so far),
+    "right" (the pointer to tile 2, which takes the sound), "left" (back to tile 1, its own mute kept), "band"
+    (a click at 60 % of its band seeks). After each, the script's line and both helpers' `mute` as a model of
+    the defaults says: the tile under the pointer has the sound unless its own mute is on (T-488, D-406)."""
+    run = SCRATCH / "rig" / "h185" / tag[0]  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    h168_clips(run, "tone", 2)
+    (run / "ts.toml").write_text('[ui]\nchrome = "minimal"\n')
+    w = Blik(env, "--config", "ts.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)
+    helpers, own = [], []
+    try:
+        up = wait_for(lambda: (run / "w.sock").is_socket(), 15)
+        for k in (1, 2):
+            helpers.append(Blik(env, "--tile-into=w.sock", "--config", "ts.toml", f"--input-ipc-server=t{k}.sock",
+                                f"clips/tone-{k}.mkv", cwd=run))
+            up = up and wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+        up = up and wait_for(lambda: len(tile_rects(w)) == 2, 20)
+        check(f"H185 {tag}: the tiles window and two tiles up", bool(up), h168_why(w, helpers))
+        if not up:
+            return
+        own = [Ipc(run / f"t{k}.sock") for k in (1, 2)]
+        drv = rig.driver_env()
+        check(f"H185 {tag}: the window floated to 1400 x 800", h171_float(rig, w, (1400, 800)),
+              sway_rect(drv, w.proc.pid))
+        wait_for(lambda: cht.blik_focused(drv), 10)
+        wait_for(lambda: len(tile_rects(w)) == 2 and max(r[0] + r[2] for r in tile_rects(w)) <= 1400, 5)
+        mouse = Mouse(rig, ptr, w)
+        own1, focus = False, 1  # tile 1's own mute; the tile with the sound
+        for step in order:
+            r = tile_rects(w)[0]
+            n0 = len(w.out)
+            if step == "right":
+                mouse.hover(1)
+                focus, want = 2, r"^blik: tile 2 sound$"
+            elif step == "left":
+                mouse.hover(0)
+                focus, want = 1, r"^blik: tile 1 sound$"
+            else:
+                mouse.hover(0)
+                focus = 1
+                strip = wait_for(lambda r=r: h184_strip(w, r), 3)
+                if not strip:
+                    check(f"H185 {tag} {step}: the left tile's strip shows with no tile_ui set", False, w.out[-4:])
+                    continue
+                if step == "hover":
+                    want = r"^blik: tile 1 strip prev at "
+                elif step == "speaker":
+                    sx, sy, sw, sh = strip["sound"]
+                    mouse.click(sx + sw / 2, sy + sh / 2)
+                    want = rf"^blik: tile 1 sound button {'unmute' if own1 else 'mute'}$"
+                    own1 = not own1
+                else:  # band
+                    bx, by, bw, bh = strip["band"]
+                    mouse.click(bx + bw * 0.6, by + bh / 2)
+                    want = r"^blik: tile 1 seek "
+            mutes = (own1 if focus == 1 else True, focus != 2)
+            got = wait_for(lambda n0=n0, want=want: any(re.match(want, x) for x in w.out[n0:]), 3)
+            heard = wait_for(lambda m=mutes: (own[0].get("mute"), own[1].get("mute")) == m, 2.4)
+            check(f"H185 {tag} {step}: {want}, the tiles' mutes {mutes}", bool(got) and bool(heard),
+                  ((own[0].get("mute"), own[1].get("mute")),
+                   [x for x in w.out[n0:] if x.startswith("blik: tile") and " at " not in x][-6:]))
+    finally:
+        for o in own:
+            o.close()
+        for h in helpers:
+            h.stop()
+        w.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2164,7 +2237,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183|h184) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183|h184|h185) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2276,6 +2349,11 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h184"):
             route_h184(rig, kb, ptr, env, ["pause", "band", "slider", "info", "rate", "list", "narrow"], "script")
             route_h184(rig, kb, ptr, env, ["list", "info", "slider", "rate", "band", "pause", "narrow"], "minimal")
+        # h185's script (0.6.144): the defaults' strip and the speaker (T-476, T-488), then a minimal route
+        if os.environ.get("ROUTES", "all") in ("all", "h185"):
+            route_h185(rig, ptr, env, ["hover", "speaker", "speaker", "speaker", "right", "left", "speaker", "band"],
+                       "script")
+            route_h185(rig, ptr, env, ["right", "left", "speaker", "band", "right", "left", "speaker"], "minimal")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

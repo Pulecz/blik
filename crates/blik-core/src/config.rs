@@ -777,8 +777,8 @@ pub struct LoadedConfig {
     /// and the bar is drawn over their edge, hidden that many seconds after the pointer leaves it;
     /// 0 keeps it a strip of its own, always shown.
     pub video_tiles_bar_hide_secs: f32,
-    /// `[video] tile_ui` (default uosc; T-369, D-394): a video tile's controls, mpv's scripts in its
-    /// core (uosc's bar where the folder has it) or blik's own timeline and volume, no scripts.
+    /// `[video] tile_ui` (default blik since T-476; T-369, D-394): a video tile's controls, blik's
+    /// own strip with no scripts, or mpv's scripts in its core (uosc's bar where the folder has it).
     pub video_tile_ui: TileUi,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
@@ -928,7 +928,7 @@ impl LoadedConfig {
             video_tiles_bar: TilesBar::Bottom,
             video_tiles_close_all_confirm: true,
             video_tiles_bar_hide_secs: 3.0,
-            video_tile_ui: TileUi::Uosc,
+            video_tile_ui: TileUi::Blik,
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
@@ -1690,11 +1690,11 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         "video",
         "tile_ui",
         &TileUi::NAMES,
-        "uosc",
+        "blik",
         label,
         w,
     ))
-    .unwrap_or(TileUi::Uosc);
+    .unwrap_or(TileUi::Blik);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.grid_cell = section_integer(
         &table,
@@ -2762,10 +2762,10 @@ impl TilesBar {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TileUi {
     /// The core's own scripts, as on a single video: uosc's bar where blik's mpv folder has uosc
-    /// (the default until the owner's pick).
+    /// (the default until 0.6.144; it leaves video tiles with T-477).
     Uosc,
     /// blik's own: a timeline and a volume along the tile's bottom with its button row, no osc and
-    /// no scripts in the core.
+    /// no scripts in the core (the default since T-476, the owner's pick on H-188, D-396).
     Blik,
 }
 
@@ -4397,14 +4397,15 @@ mod tests {
         }
         let odd = parse("[video]\ntiles_bar = \"middle\"\n", "t");
         assert!(odd.video_tiles_bar == TilesBar::Bottom && odd.warnings.len() == 1);
-        // T-369 (D-394): uosc's controls by default, blik's by name; a stray word warns
-        assert_eq!(cfg.video_tile_ui, TileUi::Uosc);
+        // T-476 (D-396): blik's controls by default (uosc's until then), uosc's by name; a stray
+        // word warns
+        assert_eq!(cfg.video_tile_ui, TileUi::Blik);
         for (name, want) in TileUi::NAMES.iter().zip([TileUi::Uosc, TileUi::Blik]) {
             let c = parse(&format!("[video]\ntile_ui = \"{name}\"\n"), "t");
             assert!(c.video_tile_ui == want && c.warnings.is_empty(), "{name}");
         }
         let odd = parse("[video]\ntile_ui = \"osc\"\n", "t");
-        assert!(odd.video_tile_ui == TileUi::Uosc && odd.warnings.len() == 1);
+        assert!(odd.video_tile_ui == TileUi::Blik && odd.warnings.len() == 1);
         for odd in ["-1", "\"soon\""] {
             let bad = parse(&format!("[video]\ntile_outline_secs = {odd}\n"), "t");
             assert!(
