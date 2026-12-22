@@ -581,3 +581,16 @@ the row's icon crossed while muted (T-488, D-406, journal 0464); four suite part
 tile mode name it = 0.6.144 (built 2026-12-22; testpc's suites video 567/567 in 292 s of its
 309 s budget, chrome 118/118, dialog 32/32; h185's routes 19/19 on the package; B-101, B-98's
 click bench on it, asked of bench_kit) = 0.6.144 TAGGED (D-399).
+Fifteen GUI polish rows in one release, from a Rust GUI study polish pages: hover,
+pressed, selected and dividers made from the palette by one rule, trash and delete in the
+alert colour (T-441, T-445, D-407, journal 0470), typed colours refused by clippy (T-470), a
+mid-grey theme and a plate under every line on a picture (T-455, D-408); even grid margins,
+a gradient for a waiting cell, a lifted cell under the pointer (T-442, T-444, T-454); one
+number format and information lines that stay by their length (T-446, T-451, T-453, D-409);
+nothing said in the first second of a wait, Reload and More information on a broken file,
+two shadows a box (T-450, T-459, T-443, D-410); zoom steps of x1.5 a key and x1.3 a notch
+with a soft end (T-452, D-411); a + typed with shift (T-491); the sub-pixel motion check
+(T-487), tests that take their /tmp folders with them (T-489) and a pixel suite of its own,
+`look` = 0.6.145 (built 2026-12-22; testpc's suites on the package video 568/568 in 292 s of
+its 309 s budget, ipc 287, chrome 118, dialog 32, look 31, compare 78, collage 61, plugin
+174; h186's routes 24/24, h185's 19/19) = 0.6.145 TAGGED (D-399).
