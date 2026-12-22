@@ -604,4 +604,12 @@ setting and command, held to the code by a test (T-501, journal 0488) = 0.6.146 
 2026-12-22; testpc's suites on the package video 565/568, ipc 287, plugin 174, collage 61,
 dialog 32, look 79, chrome 117/118, compare 78; the 4 fails were checks that still described
 0.6.145, corrected in 595e939 and passed on the package: rowclick 4/4, chrome 119/119; h187's
-routes 32/32) = 0.6.146 TAGGED (D-399).
+routes 32/32) = 0.6.146 TAGGED (D-399). uosc's tile mode out,
+`tile_ui` retired with a line (T-477, journal 0491); blik's own controls on a single video behind
+`[video] single_ui = "blik"`: the strip (T-495, journal 0493), its lists (T-496, journal 0494),
+speed, loops, shuffle, editions and audio devices (T-497, journal 0495), the frame under the
+pointer without thumbfast (T-498, B-102, journal 0496); the end-of-folder card over a video, which
+0.6.146 never drew (journal 0493) = 0.6.147 (built 2026-12-22; testpc's suites on the package
+video 583/586 in 318 s of its 309 s budget, ipc 287, chrome 118, look 79, compare 78, collage 61,
+dialog 32; the 3 fails were checks that held only on the bench build, corrected in 71579b4 and
+passed on the package, 39/39; h188's routes 26/26, h187's 32/32) = 0.6.147 TAGGED (D-399).
