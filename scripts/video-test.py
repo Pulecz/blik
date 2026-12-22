@@ -7520,6 +7520,16 @@ def tilebuttons_part(rig, kb, ptr):
                 return int(m.group(1)), got
         return None
 
+    def strip():
+        """The picture tile's own strip as last drawn (T-483): {part: (x, y, w, h)}, or None after a hide."""
+        for x in reversed(w.out):
+            if x == "blik: picture strip hidden":
+                return None
+            if x.startswith("blik: picture strip at "):
+                parts = (part.split(" at ") for part in x.split("; ")[1:])
+                return {name: tuple(int(v) for v in at.split(",")) for name, at in parts}
+        return None
+
     def hover(r, fx=0.5, fy=0.6):
         if not has_focus(drv, w):
             raise RuntimeError("tilebuttons: blik is not focused - move not sent")
@@ -7530,8 +7540,8 @@ def tilebuttons_part(rig, kb, ptr):
             frames_after(w, n0, 1, 1.0)
 
     def press(name, k):
-        """A click on tile k's (0-based place) row button `name`, the row shown first by a move over the
-        tile; True when blik named the click."""
+        """A click on tile k's (0-based place) button `name`, on its row or on a picture's strip, shown first by a
+        move over the tile; True when blik named the click."""
         if not has_focus(drv, w):
             raise RuntimeError(f"tilebuttons: blik is not focused - {name} not clicked")
         gap = 0.65 - (time.monotonic() - last_click[0])
@@ -7540,13 +7550,15 @@ def tilebuttons_part(rig, kb, ptr):
         r = tile_rects(w)[2][k]
         n0 = len(w.out)
         hover(r)
-        if not wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]) or (row() and name in row()[1]), 2):
+        if not wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]) or (row() and name in row()[1])
+                        or name in (strip() or {}), 2):
             return False
         got = row()
-        if not got or name not in got[1]:
+        at = (got[1] if got else {}).get(name) or (strip() or {}).get(name)
+        if not got or not at:
             return False
         wx, wy, _, _ = window_rect(drv, w.proc.pid)
-        bx, by, bw, bh = got[1][name]
+        bx, by, bw, bh = at
         for dx in (0, 1):
             n0 = len(w.out)
             ptr.move_to(wx + bx + bw // 2 + dx, wy + by + bh // 2)
@@ -7556,6 +7568,8 @@ def tilebuttons_part(rig, kb, ptr):
         last_click[0] = time.monotonic()
         # the more button opens its list (T-390); every other button names its click
         said = f"blik: tile {got[0]} more open" if name == "more" else f"blik: tile {got[0]} button {name}"
+        if name not in got[1]:
+            said = f"blik: picture strip runs {'toggle_slideshow' if name == 'pause' else name}"
         return wait_for(lambda: any(x == said for x in w.out[n0:]), 2)
 
     def colour(r, fx=0.5, fy=0.6):
@@ -7617,8 +7631,11 @@ def tilebuttons_part(rig, kb, ptr):
         wait_for(lambda: row() is not None and row()[0] != got[0], 3)
         got2 = row()
         names = list(got2[1]) if got2 else []
-        check("tilebuttons: the picture tile's row has the grid first, no back / forward, no sound",
-              names == ["grid", "prev", "pause", "next", "info", "big", "maximize", "close"], got2)
+        parts = strip()
+        check("tilebuttons: the picture tile's row has the grid first, no back / forward, no sound; previous, pause and "
+              "next are on its strip with the band (T-483), under uosc's tiles too",
+              names == ["grid", "info", "big", "maximize", "close"]
+              and list(parts or {}) == ["prev", "pause", "next", "band", "secs"], (got2, parts))
         ok = press("next", 1)
         green = wait_for(lambda: colour(rects[1]) == "G", 3)
         check("tilebuttons: next on the picture tile shows the next picture", ok and green, colour(rects[1]))
@@ -10093,7 +10110,8 @@ PART_AREAS = {
     "tilebar": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik-core/src/input.rs",
                          "crates/blik-core/src/config.rs"],
     "tilereorder": _TILES + [_MAIN, "crates/blik-core/src/tiles.rs", "crates/blik-core/src/input.rs"],
-    "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs"],
+    "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/picture_strip.rs",
+                             "crates/blik/src/glyph.rs"],
     "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
     "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/ipc.rs"],
     "firstrow": _TILES,

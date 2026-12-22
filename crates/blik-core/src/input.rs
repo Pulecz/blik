@@ -124,6 +124,8 @@ pub enum Command {
     LutNext,
     /// Focus peaking and clipping over the shown picture, on / off (T-092): a preview, never saved.
     PeakingToggle,
+    /// T-461 (D-414): the loupe: off, panel, lens, off.
+    Loupe,
     /// Toggle the timed slideshow (auto-advance every `[view] slideshow_secs`).
     ToggleSlideshow,
     /// Toggle between the single-image viewer and the thumbnail grid overview (Enter). From the grid it
@@ -495,6 +497,7 @@ impl Command {
             Command::VideoStats => "video_stats",
             Command::LutNext => "lut_next",
             Command::PeakingToggle => "peaking_toggle",
+            Command::Loupe => "loupe",
             Command::ToggleSlideshow => "toggle_slideshow",
             Command::CompareToggle => "compare",
             Command::CompareSwap => "compare_swap",
@@ -694,6 +697,7 @@ impl Command {
             | VideoStats
             | LutNext
             | PeakingToggle
+            | Loupe
             | ToggleSlideshow
             | ToggleGrid
             | ToggleFilter
@@ -799,6 +803,7 @@ impl Command {
             VideoStats => "mpv's stats page on / off",
             LutNext => "next LUT preview",
             PeakingToggle => "focus peaking on / off",
+            Loupe => "loupe: the pixels under the pointer, 16 times",
             ToggleSlideshow => "slideshow on / off",
             ToggleGrid => "grid on / off",
             ToggleFilter => "smoothing: auto, sharp, smooth",
@@ -1000,6 +1005,7 @@ impl Command {
             Command::VideoStats,
             Command::LutNext,
             Command::PeakingToggle,
+            Command::Loupe,
             Command::ToggleSlideshow,
             Command::CompareToggle,
             Command::CompareSwap,
@@ -1249,6 +1255,7 @@ impl FromStr for Command {
             "video_stats" => Command::VideoStats,
             "lut_next" => Command::LutNext,
             "peaking_toggle" => Command::PeakingToggle,
+            "loupe" => Command::Loupe,
             "toggle_slideshow" => Command::ToggleSlideshow,
             "compare" => Command::CompareToggle,
             "compare_swap" => Command::CompareSwap,
@@ -1964,6 +1971,8 @@ impl Keymap {
             (s(Char('l')), LutNext),
             // focus peaking + clipping (T-092): shift+f, f being fit
             (s(Char('f')), PeakingToggle),
+            // the loupe (T-461): shift+z, z being the compare view's same pixel
+            (s(Char('z')), Loupe),
             (p(Char('s')), ToggleSlideshow),
             // slideshow speed and order (D-141): mpv's `[` / `]`
             (p(Char('[')), SlideshowSlower),

@@ -16,7 +16,11 @@ a click on Reload reads again, F5 opens the file once it is whole); `zoom` (T-45
 repeats x1.1, a wheel's detent x1.3, a stretch past 20 screen pixels a pixel and back to it, 16 px at
 the other end, a double click to 2.5x and back); `keys` (T-492: `:`, `?` and `+` typed fast, shift up
 before the key, work each time, and shift+1 copies to target 1); `themes` (T-494: a file in themes/ picked
-in `:`, edited and picked again, broken and picked again). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+in `:`, edited and picked again, broken and picked again); `strip` (T-483: a picture's strip near the
+bottom, its band pressed and dragged, its plate's thumbnail, the seconds' wheel, no click on the picture
+under it, gone 2 s after the pointer stops and off with `picture_strip = false`); `loupe` (T-461: the pixel
+under the pointer named and drawn, as a panel and as a lens, on a picture larger than the window and on
+the same one turned, and nothing drawn once off). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -514,7 +518,159 @@ def themes(k):
     k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes)}
+STRIP = re.compile(r"blik: picture strip at (.+)$")
+
+
+def strip_parts(b, since=0):
+    """The picture's strip as last drawn since line `since`: {part: (x, y, w, h)}, the strip itself under ""."""
+    m = last(b, STRIP, since)
+    if not m:
+        return {}
+    first, *rest = m[1].split("; ")
+    parts = [("", first)] + [tuple(x.split(" at ")) for x in rest]
+    return {name: tuple(int(v) for v in at.split(",")) for name, at in parts}
+
+
+def strip(k):
+    d = fresh(k.rig, "strip")
+    for i in range(20):
+        picture(d / f"{i:02d}.png", (900, 600), (10 * i, 40, 250 - 10 * i))
+    b = k.start("strip", MINIMAL + "[view]\nslideshow_secs = 4\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+    says = lambda what, n0, t=2: wait_for(lambda: [x for x in b.out[n0:] if x.startswith(what)], t)  # noqa: E731
+    try:
+        n0 = len(b.out)
+        k.move(b, pointer, 400, 200)
+        drawing_stopped(b, 0.2, 3)
+        check("strip: the pointer high on the picture shows no strip (T-483)", not strip_parts(b, n0), b.out[-2:])
+        k.move(b, pointer, 640, 600)
+        says("blik: picture strip at", n0)
+        at = strip_parts(b, n0)
+        s = k.shot()
+        x, y, w, high = at.get("", (0, 0, 0, 0))
+        check(f"strip: near the bottom it shows, 32 px high over the whole width {at.get('')}",
+              (x, w, high) == (0, s.w, 32) and y == s.h - 32, at)
+        bx, by, bw, bh = at["band"]
+        filled, empty = pixel(s, bx + bw * 0.04, by + 4), pixel(s, bx + bw * 0.5, by + 4)
+        check(f"strip: the band is filled to the first of 20 and no further ({filled} {empty})",
+              filled[0] > empty[0] + 30, at)
+        n0 = len(b.out)
+        spot = lambda n: (bx + bw * (n - 0.5) / 20, by + bh / 2)  # noqa: E731
+        k.move(b, pointer, *spot(8))
+        got = says("blik: picture strip plate 8, thumbnail at", n0)
+        check("strip: the plate over the band has the thumbnail of the picture there", got, b.out[n0:][-3:])
+        if got:
+            tx, ty, tw, th = (int(v) for v in got[-1].rsplit(" at ", 1)[1].split(","))
+            drawing_stopped(b, 0.2, 3)
+            ink = pixel(k.shot(), tx + tw / 2, ty + th / 2)
+            check(f"strip: and it is that picture's colour {ink}", near(ink, (70, 40, 180), 6), got[-1])
+        n0 = len(b.out)
+        with pointer.held():
+            k.move(b, pointer, *spot(8))
+            one = says("blik: picture strip goes to 8 of 20", n0)
+            k.move(b, pointer, *spot(12))
+            two = says("blik: picture strip goes to 12 of 20", n0)
+        drawing_stopped(b, 0.3, 3)
+        went = [x for x in b.out[n0:] if "goes to" in x or "strip runs" in x]
+        ink = pixel(k.shot(), 640, 250)
+        check(f"strip: a press goes to the picture there and a drag on to the 12th {ink}",
+              one and two and near(ink, (110, 40, 140)), went)
+        n0 = len(b.out)
+        k.move(b, pointer, at["next"][0] + 16, at["next"][1] + 16)
+        pointer.click()
+        ran = says("blik: picture strip runs next", n0)
+        drawing_stopped(b, 0.3, 3)
+        ink = pixel(k.shot(), 640, 250)
+        check(f"strip: > is one step, the press no click on the picture under it {ink}", ran and near(ink, (120, 40, 130)), b.out[-3:])
+        n0 = len(b.out)
+        k.move(b, pointer, at["secs"][0] + 24, at["secs"][1] + 16)
+        pointer.scroll(-1)
+        got = says("blik: slideshow_secs=4.5", n0)
+        drawing_stopped(b, 0.3, 3)
+        check("strip: the wheel on the seconds is half a second each, and zooms nothing", got and len(set(halves(b, n0))) <= 1,
+              b.out[n0:][-3:])
+        k.move(b, pointer, 640, 600)
+        n0 = len(b.out)
+        gone = says("blik: picture strip hidden", n0, 3)
+        drawing_stopped(b, 0.3, 3)
+        check("strip: gone 2 s after the pointer stops, the window still then", gone, b.out[-3:])
+    finally:
+        k.stop(b)
+    b = k.start("strip-off", MINIMAL + "[view]\npicture_strip = false\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    try:
+        k.move(b, pointer, 640, 620)
+        k.move(b, pointer, 600, 690)
+        drawing_stopped(b, 0.3, 3)
+        check("strip: picture_strip = false draws none", not strip_parts(b), b.out[-3:])
+    finally:
+        pointer.close()
+        k.stop(b)
+
+
+LOUPE = re.compile(r"blik: loupe (\w+) at (-?\d+),(-?\d+), squares from (-?\d+),(-?\d+): x (\d+)  y (\d+); "
+                   r"(\d+) (\d+) (\d+)  #([0-9a-f]{6})$")
+
+
+def loupe(k):
+    from PIL import Image  # noqa: PLC0415
+    d = fresh(k.rig, "loupe")
+    # every pixel says where it is: red x, green y, blue both past 255
+    size = (2560, 1600)
+    of = lambda x, y: (x % 256, y % 256, x // 256 * 16 + y // 256)  # noqa: E731
+    img = Image.new("RGB", size)
+    img.putdata([of(x, y) for y in range(size[1]) for x in range(size[0])])
+    img.save(d / "a.png", compress_level=1)
+    b = k.start("loupe", MINIMAL + "[view]\npicture_strip = false\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 8)
+    pointer = k.pointer()
+    try:
+        for turned in (0, 1):
+            if turned:
+                k.key("r")
+                drawing_stopped(b, 0.3, 5)
+            for form, px in (("panel", 700), ("lens", 610)):
+                k.key("shift+z")
+                n0 = len(b.out)
+                k.move(b, pointer, px, 300)
+                wait_for(lambda: last(b, LOUPE, n0), 5)
+                drawing_stopped(b, 0.2, 3)
+                m, at = last(b, LOUPE), last(b, DRAWN)
+                if not m:
+                    check(f"loupe: the {form} names the pixel", False, b.out[n0:][-3:])
+                    continue
+                x, y = int(m[6]), int(m[7])
+                # the picture's pixel under the pointer's pixel, from where the picture is drawn
+                cx, cy, hw, hh = (int(v) for v in at.groups()[:4])  # the halves are the picture's own, unturned
+                hw, hh = (hh, hw) if turned else (hw, hh)
+                dx, dy = (px - cx) / (2 * hw) + 0.5, (300 - cy) / (2 * hh) + 0.5
+                want = (dy * size[0], (1 - dx) * size[1]) if turned else (dx * size[0], dy * size[1])
+                how = "turned" if turned else "upright"
+                check(f"loupe: the {form} names the pixel under the pointer, {how} ({x},{y} of {want[0]:.0f},{want[1]:.0f}; T-461)",
+                      m[1] == form and abs(x - want[0]) <= 5 and abs(y - want[1]) <= 5, m[0])
+                check(f"loupe: and its colour ({m[8]} {m[9]} {m[10]})",
+                      tuple(int(m[i]) for i in (8, 9, 10)) == of(x, y) and m[11] == "%02x%02x%02x" % of(x, y), m[0])
+                s, ox, oy = k.shot(), int(m[4]) + 8, int(m[5]) + 8
+                mid, right, below = (pixel(s, ox + 16 * i, oy + 16 * j) for i, j in ((5, 5), (7, 5), (5, 7)))
+                # two squares right and two below: the neighbours the turned picture shows there
+                hop = ((0, -2), (2, 0)) if turned else ((2, 0), (0, 2))
+                wants = [of(x, y), of(x + hop[0][0], y + hop[0][1]), of(x + hop[1][0], y + hop[1][1])]
+                check(f"loupe: the squares are those pixels, {how} {mid} {right} {below}", [mid, right, below] == wants, wants)
+            k.key("shift+z")
+            n0 = len(b.out)
+            k.move(b, pointer, 660, 320)
+            drawing_stopped(b, 0.2, 3)
+            check("loupe: off, it draws nothing under a moving pointer", not last(b, LOUPE, n0) and "blik: loupe off" in b.out, b.out[-2:])
+    finally:
+        pointer.close()
+        k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe)}
 
 
 def main():

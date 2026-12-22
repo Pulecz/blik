@@ -20,10 +20,9 @@ use std::time::Instant;
 
 use eframe::egui;
 
-use super::buttons::{
-    glyph_button, sound_click, sound_face, strip_buttons, Look, TileButton, MIN_TILE, SHOWN_FOR,
-};
+use super::buttons::{sound_click, sound_face, strip_buttons, TileButton, MIN_TILE};
 use super::PLATE_PAD;
+use crate::glyph::{glyph_button, Look, SHOWN_FOR};
 use crate::{chrome, style, App};
 use blik_core::units;
 

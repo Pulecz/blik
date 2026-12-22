@@ -95,7 +95,6 @@ fn glyph(_name: &str) -> Option<&'static str> {
 
 /// A button's face (T-364): the icon `name` at `size` in Phosphor's family when the font is in and
 /// the build carries it, else the words.
-#[cfg(feature = "video")]
 pub(crate) fn face(name: &str, words: &str, icons: bool, size: f32) -> egui::RichText {
     match glyph(name).filter(|_| icons) {
         Some(g) => egui::RichText::new(g)
@@ -474,6 +473,7 @@ impl App {
             Command::CollageToggle => self.collage.is_some(),
             Command::ToggleSlideshow => self.slideshow,
             Command::ToggleInfo => self.show_info,
+            Command::Loupe => self.loupe.is_some(),
             Command::ToggleFullscreen => fullscreen,
             Command::SetChrome(c) => self.chrome == c,
             Command::ColourManagementToggle => blik_core::colour::enabled(),

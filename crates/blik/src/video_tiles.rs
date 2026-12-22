@@ -103,14 +103,10 @@ fn pointer_focus(
     (by_pointer && moved && !held && i != focus).then_some(i)
 }
 
-/// T-447 (D-397): how far the pointer moves, in points, from where the last counted move ended
-/// before a move counts: a hand resting on the mouse neither wakes a hidden row nor holds one.
-const WAKE_MOVE: f32 = 3.0;
-
 /// T-447 (D-397): whether a move to `p` over tile `i` counts as one for the row: a move into another
 /// tile always; inside the tile, `WAKE_MOVE` or more from `from`, where the last counted move ended.
 fn row_wakes(last: Option<usize>, from: Option<egui::Pos2>, i: usize, p: egui::Pos2) -> bool {
-    last != Some(i) || from.is_none_or(|q| q.distance(p) >= WAKE_MOVE)
+    last != Some(i) || from.is_none_or(|q| q.distance(p) >= crate::glyph::WAKE_MOVE)
 }
 
 /// T-344, T-448 (loupe#1): whether this frame's events hold input that keeps the outline: a key
@@ -2595,7 +2591,18 @@ impl App {
             }
             _ => None,
         };
-        let line_rect = strip.as_ref().map(|(_, s)| s.rect);
+        // a view tile's picture drew its own strip (T-483): the row stays with it, its presses are its
+        let line_rect = strip.as_ref().map(|(_, s)| s.rect).or_else(|| {
+            let (i, _, _) = row_for?;
+            self.video_tiles
+                .as_ref()?
+                .tiles
+                .get(i)?
+                .view
+                .as_ref()?
+                .pic_strip
+                .rect
+        });
         let column_rect = strip.as_ref().and_then(|(_, s)| s.column);
         let strip_click = strip.and_then(|(i, s)| s.click.map(|b| (i, b)));
         if let Some((i, b)) = row_click.or(strip_click) {

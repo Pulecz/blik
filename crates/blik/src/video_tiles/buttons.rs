@@ -2,18 +2,16 @@
 //! blik over its picture or video while the pointer is over the tile and has moved in the last 2 s.
 //! A click focuses the tile and reaches no mpv; each button runs what its key does on that tile.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use blik_core::config::{TileSound, TileUi};
 use blik_core::Command;
 use eframe::egui;
 
+use crate::glyph::{glyph_button, Look, SHOWN_FOR};
 use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
 use crate::video_tiles::{draw_answer, To};
-use crate::{chrome, style, video, App};
-
-/// The row hides this long after the pointer stops.
-pub(crate) const SHOWN_FOR: Duration = Duration::from_secs(2);
+use crate::{chrome, picture_strip, style, video, App};
 
 /// A tile under this height shows no row.
 pub(crate) const MIN_TILE: f32 = 15.0 * style::STEP;
@@ -203,80 +201,6 @@ pub(crate) fn strip_buttons(video: bool, width: f32) -> (Vec<TileButton>, Vec<Ti
     (shown, gone)
 }
 
-/// How a tile button draws (T-472, PRESS-B): its resting fill (the row's plate; none on the strip's
-/// bar), on the strip's dark bar (`bar`: a light icon, a 25 % white hover, whatever the theme), lit
-/// (amber while its toggle is on: info's panel, a controller's `lit`), greyed (its controller turned
-/// it off: grey, no click), its icon's own colour while it is none of these (T-445: a controller's
-/// trash).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Look {
-    pub(crate) rest: Option<egui::Color32>,
-    pub(crate) bar: bool,
-    pub(crate) lit: bool,
-    pub(crate) off: bool,
-    pub(crate) ink: Option<egui::Color32>,
-}
-
-/// A tile button at `rect` (T-472): amber with a dark icon and 1 pt smaller while held, amber while
-/// lit, the resting fill otherwise (egui's hovered fill under the pointer); its words as the tooltip and
-/// the screen reader's label. A greyed one senses the hover only.
-pub(crate) fn glyph_button(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    id: egui::Id,
-    face: egui::RichText,
-    words: &str,
-    look: Look,
-) -> egui::Response {
-    let sense = if look.off {
-        egui::Sense::hover()
-    } else {
-        egui::Sense::click()
-    };
-    let resp = ui.interact(rect, id, sense);
-    let held = !look.off && resp.is_pointer_button_down_on();
-    let v = ui.visuals();
-    let (fill, ink) = if look.off && look.bar {
-        (look.rest, style::PROGRESS_MUTED)
-    } else if look.off {
-        (look.rest, v.weak_text_color())
-    } else if held || look.lit {
-        (Some(style::PRESS), style::PRESS_INK)
-    } else if look.bar && resp.hovered() {
-        (Some(style::BAND_PLAYED), style::OSD_TEXT)
-    } else if look.bar {
-        (look.rest, style::OSD_TEXT)
-    } else if resp.hovered() {
-        (
-            Some(v.widgets.hovered.weak_bg_fill),
-            look.ink.unwrap_or(v.widgets.hovered.fg_stroke.color),
-        )
-    } else {
-        (
-            look.rest,
-            look.ink.unwrap_or(v.widgets.inactive.fg_stroke.color),
-        )
-    };
-    let radius = v.widgets.inactive.corner_radius;
-    // held: a point smaller (the canvas's 0.93 of 28)
-    let shape = if held { rect.shrink(1.0) } else { rect };
-    if ui.is_rect_visible(rect) {
-        if let Some(f) = fill {
-            ui.painter().rect_filled(shape, radius, f);
-        }
-        let galley = egui::WidgetText::from(face).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Extend),
-            f32::INFINITY,
-            egui::TextStyle::Button,
-        );
-        let at = shape.center() - galley.size() / 2.0;
-        ui.painter().galley(at, galley, ink);
-    }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !look.off, look.lit, words));
-    resp.on_hover_text(words)
-}
-
 /// The row a tile has room for (DESIGN 40.4, 40.9, D-374, D-377): `row` is the controller's buttons in
 /// add order, then blik's; `kept` says which controller buttons (by index) are kept; `fits` how many
 /// buttons the tile has room for. Kept buttons go first among the controller's. When all fit, all
@@ -446,10 +370,15 @@ impl App {
             .map(|k| TileButton::Ctl(k as u8))
             .collect();
         // T-479 (D-403): a bare tile under `tile_ui = "blik"` has its own strip; the strip's buttons it
-        // has no room for wait in this row's more list
-        let strip = view.is_none() && self.tiles_cfg.ui == TileUi::Blik && video;
-        let strip_gone = if strip {
+        // has no room for wait in this row's more list. A view tile's picture has its own too (T-483,
+        // D-412), whatever `tile_ui` says: uosc draws on videos only
+        let on_picture = view.is_some_and(|v| v.has_picture_strip());
+        let bare = view.is_none() && self.tiles_cfg.ui == TileUi::Blik && video;
+        let strip = bare || on_picture;
+        let strip_gone = if bare {
             strip_buttons(video, r.width()).1
+        } else if on_picture && !picture_strip::prev_next_fit(r.width(), style::TILE_STRIP) {
+            vec![TileButton::Prev, TileButton::Next]
         } else {
             Vec::new()
         };

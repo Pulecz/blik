@@ -741,6 +741,14 @@ pub struct LoadedConfig {
     /// `[view] colour_management` (T-052, D-285, default true): a picture whose embedded profile is not
     /// sRGB is shown converted to sRGB, in the viewer and the grid; false shows every picture as decoded.
     pub view_colour_management: bool,
+    /// `[view] picture_strip` (T-483, D-412, default true): a picture's strip, as the pointer moves near
+    /// the bottom of the view or over a view tile.
+    pub view_picture_strip: bool,
+    /// `[view] strip_neighbour_preview` (D-412, default false): the previous and the next picture on a plate
+    /// while the pointer is on the strip's `<` or `>`.
+    pub view_strip_neighbour_preview: bool,
+    /// `[view] loupe` (T-461, D-414, default "both"): which forms the loupe's key steps through.
+    pub view_loupe: Loupe,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -976,6 +984,9 @@ impl LoadedConfig {
             view_strip_detect: true,
             view_remember: false,
             view_colour_management: true,
+            view_picture_strip: true,
+            view_strip_neighbour_preview: false,
+            view_loupe: Loupe::Both,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -1260,6 +1271,9 @@ const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("fullscreen_fit", Kind::Str),
             ("strip_detect", Kind::Bool),
             ("colour_management", Kind::Bool),
+            ("picture_strip", Kind::Bool),
+            ("strip_neighbour_preview", Kind::Bool),
+            ("loupe", Kind::Str),
             ("remember", Kind::Str),
         ],
     ),
@@ -1561,6 +1575,15 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         w,
     ) == "session";
     cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
+    cfg.view_picture_strip = section_bool(&table, "view", "picture_strip", true, label, w);
+    cfg.view_strip_neighbour_preview =
+        section_bool(&table, "view", "strip_neighbour_preview", false, label, w);
+    let loupes = &["both", "panel", "lens"];
+    cfg.view_loupe = match section_choice(&table, "view", "loupe", loupes, "both", label, w) {
+        "panel" => Loupe::Panel,
+        "lens" => Loupe::Lens,
+        _ => Loupe::Both,
+    };
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;
         match section_choice(
@@ -2828,6 +2851,22 @@ impl TileFocus {
             _ => None,
         }
     }
+}
+
+/// `[view] loupe` (T-461, D-414): the forms its key steps through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loupe {
+    /// Off, the panel, the lens, off (the default).
+    Both,
+    Panel,
+    Lens,
+}
+
+/// The loupe as shown: a panel at the top left, or a lens beside the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoupeForm {
+    Panel,
+    Lens,
 }
 
 /// `[video] tiles_bar` (T-364, D-358): where the tiles window's bar sits, a strip of its own.
@@ -5174,7 +5213,7 @@ mod tests {
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
          view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
-         view.colour_management view.remember cull.arm_on_start cull.companions \
+         view.colour_management view.picture_strip view.strip_neighbour_preview view.loupe view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields mouse.click_navigates tree.counts \

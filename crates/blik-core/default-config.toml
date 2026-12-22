@@ -32,7 +32,7 @@
 ##   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
 ##   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
 ##   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
-##   lut_next peaking_toggle (previews only, see [plugins] lut and peaking) |
+##   lut_next peaking_toggle (previews only, see [plugins] lut and peaking) | loupe |
 ##   toggle_slideshow slideshow_slower slideshow_faster slideshow_shuffle | toggle_grid | compare (and
 ##   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
 ##   compare_link_mode compare_pin compare_unpin compare_next_pane) | collage (and under [keys.collage]: collage_left collage_right collage_up
@@ -135,6 +135,8 @@
 ## focus peaking: in-focus edges green, blown highlights red, crushed shadows blue; a preview never
 ## saved ([plugins] peaking)
 # "shift+f" = "peaking_toggle"
+## the loupe: the pixels under the pointer 16 times, with the place and the colour in numbers ([view] loupe)
+# "shift+z" = "loupe"
 
 ## slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
 ## [view] slideshow_step, shift+s shuffles; p pauses it together with an animation
@@ -650,6 +652,14 @@
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
 ##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
 ##                             # and CMYK show as decoded with a note; false = every picture as decoded
+# picture_strip = true        # T-483: a strip along a picture's bottom while the pointer moves near it (in a
+##                             # view tile: over the tile), gone 2 s after it stops: previous, the slideshow,
+##                             # next, the place in the folder (press or drag to go there; a plate shows the
+##                             # picture under the pointer), the slideshow's seconds (the wheel changes them)
+# strip_neighbour_preview = false   # true = the plate also over the strip's < and >, with the picture each goes to
+# loupe = "both"              # T-461: what shift+z steps through: "both" = off, a panel at the top left (under
+##                             # the info and its histogram), a lens beside the pointer, off; "panel" or "lens" =
+##                             # that one on and off. It reads the decoded picture, not the screen
 # remember = "off"            # T-333: "session" = coming back to a picture gives back its zoom, pan, scale
 ##                             # mode and view rotation (memory only, until blik quits; a file changed on disk
 ##                             # starts fitted); "off" = every picture opens fitted. Comparing and tall strips

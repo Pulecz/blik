@@ -48,14 +48,17 @@ mod config_stop;
 mod dialog;
 mod fit;
 mod folder_watch;
+mod glyph;
 mod grid;
 mod held_keys;
 mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
 mod list_filter;
+mod loupe;
 mod notice;
 mod palette_ui;
+mod picture_strip;
 mod rename;
 mod signals;
 mod spreads;
@@ -845,6 +848,14 @@ struct App {
     shown_ask: Option<ShownAsk>,
     /// T-486 (D-405): a view tile's `shown` lines for the window to send to its helper.
     shown_queue: Vec<Shown>,
+    /// A picture's strip (T-483): `[view] picture_strip`, `strip_neighbour_preview`, its state.
+    picture_strip_on: bool,
+    strip_neighbour_preview: bool,
+    pic_strip: picture_strip::PictureStrip,
+    /// The loupe (T-461): the form shown, what its key steps through, its `--verbose` line said last.
+    loupe: Option<blik_core::config::LoupeForm>,
+    loupe_allowed: blik_core::config::Loupe,
+    loupe_said: Option<String>,
     /// T-492: the keys that are down, by their place on the keyboard.
     held_keys: held_keys::HeldKeys,
     /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
@@ -1741,6 +1752,12 @@ impl App {
             ev_shown: None,
             shown_ask: None,
             shown_queue: Vec::new(),
+            picture_strip_on: loaded.view_picture_strip,
+            strip_neighbour_preview: loaded.view_strip_neighbour_preview,
+            pic_strip: picture_strip::PictureStrip::default(),
+            loupe: None,
+            loupe_allowed: loaded.view_loupe,
+            loupe_said: None,
             held_keys: held_keys::HeldKeys::default(),
             quit_at: None,
             ev_first_shown: false,
@@ -5903,6 +5920,7 @@ impl App {
             }
             Command::LutNext => self.lut_next(),
             Command::PeakingToggle => self.peaking_toggle(),
+            Command::Loupe => self.loupe_step(),
             Command::ToggleSlideshow => {
                 self.slideshow_quiet = false;
                 self.slideshow = !self.slideshow;
@@ -8982,12 +9000,38 @@ impl App {
             }
         }
 
+        // --- the loupe (T-461): one picture's pixels around the pointer, off the strip and the menus ---
+        let one = cells.is_none() && collage_rects.is_none() && self.spread_partner().is_none();
+        if let (true, Some(_), Some(p), Some(f), Some(r)) =
+            (one, self.loupe, resp.hover_pos(), &frames, &ready)
+        {
+            let full = r.is_full;
+            if let Some(id) = cur_id.filter(|_| !full) {
+                self.prefetch.want_full(id);
+            }
+            let seen = loupe::Seen {
+                img: full.then(|| &f.frames[f.frame_at(self.elapsed_ms())].image),
+                dims: r.full_dims,
+            };
+            info_bottom = self.draw_loupe(painter, rect, p, info_bottom, &seen);
+        }
+
         // --- IPC text (T-063): `show-text`, then the `osd-overlay` panels, top-left under the info ---
         self.draw_ipc_text(painter, rect, info_bottom + 10.0);
 
+        // T-483 (D-412): the picture's own strip, drawn last; the lines at the bottom stand above it
+        let plain = cells.is_none()
+            && collage_rects.is_none()
+            && strip.is_none()
+            && self.crop.is_none()
+            && self.spread_partner().is_none()
+            && !spread_wait;
+        let pic_strip = self.picture_strip_layout(&ctx, rect, plain);
         // Bottom overlays sit above the compare view's strips (the hint covered the ACTIVE strip).
         let overlay = if cells.is_some() {
             rect.with_max_y(rect.max.y - compare::STRIP_H)
+        } else if let Some(at) = &pic_strip {
+            rect.with_max_y(at.strip.min.y)
         } else {
             rect
         };
@@ -9080,7 +9124,11 @@ impl App {
 
         // --- the slideshow's progress bar (D-138): a thin line along the bottom edge ---
         if self.progress_shows(&ctx) {
-            self.draw_progress(painter, rect);
+            let above = pic_strip.as_ref().map_or(rect.max.y, |at| at.strip.min.y);
+            self.draw_progress(painter, rect.with_max_y(above));
+        }
+        if let Some(at) = &pic_strip {
+            self.picture_strip(ui, &ctx, rect, at);
         }
 
         // --- window title reflects the current image ---

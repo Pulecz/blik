@@ -232,6 +232,9 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     if s.view_tile && matches!(cmd, ToggleTree | TreeHop | Recent) {
         return Some(format!("{id}: no tree in a view tile"));
     }
+    if cmd == Loupe && (s.compare || s.collage || s.spread || s.grid || s.video) {
+        return Some(format!("{id}: on one picture only"));
+    }
     // the collage's own toggle said the same before the guard moved here
     if s.compare
         && matches!(
@@ -392,6 +395,7 @@ fn need(cmd: Command) -> Need {
         | ToggleInfo
         | LutNext
         | PeakingToggle
+        | Loupe
         | ToggleSlideshow
         | SlideshowSlower
         | SlideshowFaster
