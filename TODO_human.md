@@ -25,6 +25,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-191** (2026-12-22, D-407, D-408, D-410, D-411; T-441 to T-459) Install 0.6.145 and take its look tour:
+  what a test cannot judge is whether the hover, the grey theme, the zoom and the shadows are right
+  for you. About 2 minutes, one blik, eight actions.
+  1. Install the package:
+     ```sh
+     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.145-1-x86_64.pkg.tar.zst
+     ```
+     you should see: `upgrading blik` with 0.6.144-1 -> 0.6.145-1.
+  2. Run the tour; it prints each action and asks four questions at the end:
+     ```sh
+     cd ~/playground/claude/image_viewer_organizator && sh h186-look.sh
+     ```
+     you should see: five `CHECK ok` lines, then the questions.
+  Report back: "done", and in words what you would change (the script logs the answers itself).
+  Done when: h186.log holds the four answers; each `n` becomes a row.
 - **H-190** (2026-12-22, D-401; T-483, T-457, T-449, T-458, T-482, T-461, T-462, T-463) Pick round 3
   on the canvas: a private page
   (it opens on "Round 3"; private to you). Eight GUI rows wait on it; nothing of it is built.
