@@ -16,6 +16,7 @@ use egui_file_dialog::{
     DialogState, Disks, FileDialog, FileSystem, Metadata, NativeFileSystem, UserDirectories,
 };
 
+use crate::dialog_preview::{Pool, Preview, LEAST_WINDOW, WIDTH};
 use crate::App;
 
 pub(crate) enum Purpose {
@@ -35,6 +36,8 @@ pub(crate) enum Purpose {
 pub(crate) struct Dialog {
     picker: FileDialog,
     purpose: Purpose,
+    /// The highlighted picture at the right, for `Purpose::Open` in a window wide enough (T-510).
+    preview: Option<Preview>,
     /// D-149: open the picker's path line on its first frame (keyboard first).
     path_line_pending: bool,
 }
@@ -138,15 +141,29 @@ fn side_folders(
     if let Some(p) = pictures {
         out.push(("Pictures".to_string(), p));
     }
+    out.extend(named(mounts));
+    out
+}
+
+/// The side list's recent folders (T-510): the last three but `here`, where the dialog opens. They are not
+/// looked at, as nothing in this list is: a dead mount would hold the window.
+fn side_recent(recent: &[PathBuf], here: &Path) -> Vec<(String, PathBuf)> {
+    let other = recent.iter().filter(|d| *d != here).take(3);
+    named(&other.cloned().collect::<Vec<_>>())
+}
+
+/// Each folder by its last path part, with its parent's when two share one.
+fn named(folders: &[PathBuf]) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
     let last = |p: &Path| {
         p.file_name().map_or_else(
             || p.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         )
     };
-    for m in mounts {
+    for m in folders {
         let name = last(m);
-        let shared = mounts.iter().filter(|o| last(o) == name).count() > 1;
+        let shared = folders.iter().filter(|o| last(o) == name).count() > 1;
         let name = match (shared, m.parent()) {
             (true, Some(parent)) => format!("{}/{name}", last(parent)),
             _ => name,
@@ -288,23 +305,46 @@ impl App {
             let names: Vec<&str> = folders.iter().map(|(n, _)| n.as_str()).collect();
             println!("blik: dialog folders: {}", names.join(", "));
         }
+        let recent = if self.tree.recent_max == 0 {
+            Vec::new()
+        } else {
+            side_recent(&blik_core::recent::load(), &dir)
+        };
+        if self.verbose && !recent.is_empty() {
+            let names: Vec<&str> = recent.iter().map(|(n, _)| n.as_str()).collect();
+            println!("blik: dialog recent: {}", names.join(", "));
+        }
+        let wide = self.window_w >= LEAST_WINDOW;
+        let preview = (wide && matches!(purpose, Purpose::Open)).then(Preview::default);
+        // egui keeps a window's size by its id: one for each of the two widths
+        let (id, size) = match preview {
+            Some(_) => ("blik_file_dialog_preview", [760.0 + WIDTH, 520.0]),
+            None => ("blik_file_dialog", [760.0, 480.0]),
+        };
         let mut picker = FileDialog::with_file_system(Arc::new(NoDisks))
-            .id(self.ui_id("blik_file_dialog"))
+            .id(self.ui_id(id))
             .title(title)
             .initial_directory(dir.clone())
             .allow_file_overwrite(false)
-            .default_size([760.0, 480.0])
+            .default_size(size)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show_places(false)
             .show_devices(false)
             .show_removable_devices(false)
-            .canonicalize_paths(false)
-            .add_quick_access("Folders", |s| {
-                for (name, path) in &folders {
-                    s.add_path(name, path.clone());
-                }
-            })
-            .canonicalize_paths(true);
+            .canonicalize_paths(false);
+        for (heading, list) in [("Recent", &recent), ("Folders", &folders)] {
+            if !list.is_empty() {
+                picker = picker.add_quick_access(heading, |s| {
+                    for (name, path) in list {
+                        s.add_path(name, path.clone());
+                    }
+                });
+            }
+        }
+        picker = picker.canonicalize_paths(true);
+        if preview.is_some() {
+            picker.set_right_panel_width(WIDTH);
+        }
         if let Some(n) = &name {
             picker = picker.default_file_name(n);
         }
@@ -325,12 +365,44 @@ impl App {
         self.dialog = Some(Dialog {
             picker,
             purpose,
+            preview,
             path_line_pending,
         });
     }
 
+    /// The dialog goes, and what its preview held.
+    pub(crate) fn close_dialog(&mut self) -> Option<Dialog> {
+        if let Some(pool) = &self.preview_pool {
+            pool.rest();
+        }
+        self.dialog.take()
+    }
+
+    /// The workers of the preview, started by the first dialog that has one.
+    fn start_preview_pool(&mut self, ctx: &egui::Context) {
+        let wake = ctx.clone();
+        let thumbs = blik_core::thumbs::Thumbnailer::new(
+            move || wake.request_repaint(),
+            2, // a slow file holds one of them
+            self.thumb_cache,
+        );
+        #[cfg(feature = "video")]
+        if self.videos_on {
+            let verbose = self.verbose;
+            thumbs.set_video(Arc::new(move |p: &Path, px: u32| {
+                crate::video::grid_frame(p, px, verbose)
+            }));
+        }
+        self.preview_pool = Some(Pool::new(thumbs));
+    }
+
     /// The picker for this frame; a pick or a cancel closes it.
     pub(crate) fn show_dialog(&mut self, ctx: &egui::Context) {
+        self.window_w = ctx.content_rect().width();
+        if self.preview_pool.is_none() && self.dialog.as_ref().is_some_and(|d| d.preview.is_some())
+        {
+            self.start_preview_pool(ctx);
+        }
         let Some(d) = self.dialog.as_mut() else {
             return;
         };
@@ -350,13 +422,24 @@ impl App {
                 println!("blik: dialog path line ready");
             }
         }
-        d.picker.update(ctx);
+        match (&mut d.preview, &mut self.preview_pool) {
+            (Some(preview), Some(pool)) => {
+                let (palette, verbose) = (&self.palette, self.verbose);
+                d.picker.update_with_right_panel_ui(ctx, &mut |ui, picker| {
+                    let entry = picker.selected_entry().filter(|e| e.is_file());
+                    preview.show(ui, entry.map(|e| e.as_path()), pool, palette, verbose);
+                });
+            }
+            _ => {
+                d.picker.update(ctx);
+            }
+        }
         let picked = match d.picker.state() {
             DialogState::Open => return,
             DialogState::Picked(p) => Some(p.clone()),
             _ => None,
         };
-        let Some(d) = self.dialog.take() else {
+        let Some(d) = self.close_dialog() else {
             return;
         };
         let Some(path) = picked.map(|p| expand_home(&p)) else {
@@ -533,6 +616,16 @@ gvfsd-fuse /home/user/.cache/gvfs fuse.gvfsd-fuse rw 0 0
             ]
         );
         // no pictures folder: home and the mounts
+        let dirs = ["/p/2026/a", "/p/2025/a", "/p/here", "/p/b", "/p/c"].map(PathBuf::from);
+        let names: Vec<String> = side_recent(&dirs, Path::new("/p/here"))
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(
+            names,
+            ["2026/a", "2025/a", "b"],
+            "three, not the one it opens in"
+        );
         let got = side_folders(Path::new("/home/user"), None, &[]);
         assert_eq!(got, [("Home".to_string(), PathBuf::from("/home/user"))]);
     }

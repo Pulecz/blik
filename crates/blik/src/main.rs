@@ -48,6 +48,7 @@ mod config_stop;
 mod context_menu;
 mod crop;
 mod dialog;
+mod dialog_preview;
 mod fit;
 mod folder_watch;
 mod glyph;
@@ -993,6 +994,12 @@ struct App {
     /// File > Open / Open folder / Save a copy as (T-079): the picker while it is up (it owns the
     /// keyboard), a save on its way, and the folders used last this session.
     dialog: Option<dialog::Dialog>,
+    /// The Open dialog's preview workers (T-510), once a dialog had one.
+    preview_pool: Option<dialog_preview::Pool>,
+    /// The window's width in points as last drawn: a dialog put up asks it.
+    window_w: f32,
+    /// `[perf] thumb_cache`.
+    thumb_cache: bool,
     save_rx: Option<dialog::SaveRx>,
     last_open_dir: Option<PathBuf>,
     last_save_dir: Option<PathBuf>,
@@ -1810,6 +1817,9 @@ impl App {
             status_shown: None,
             status_since: Instant::now(),
             dialog: None,
+            preview_pool: None,
+            window_w: 0.0,
+            thumb_cache,
             save_rx: None,
             last_open_dir: None,
             last_save_dir: None,
@@ -7661,7 +7671,7 @@ impl App {
                 .iter()
                 .any(|(c, repeat)| !repeat && c.key == Key::Esc && c.mods == Mods::NONE)
         {
-            self.dialog = None;
+            let _closed = self.close_dialog();
             if self.verbose {
                 println!("blik: dialog cancelled");
             }

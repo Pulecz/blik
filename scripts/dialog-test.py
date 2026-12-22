@@ -27,6 +27,7 @@ import http.server
 import importlib.util
 import json
 import os
+import re
 import sys
 import threading
 import zipfile
@@ -36,7 +37,7 @@ sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __p
 _spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).with_name("compare-test.py"))
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
-check, wait_for, Blik, Ipc = ct.check, ct.wait_for, ct.Blik, ct.Ipc
+check, wait_for, Blik, Ipc, Screen = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen
 suite_waits = ct.suite_waits
 from suite_waits import drawing_stopped, frames_after, key_done  # noqa: E402 (compare-test put scripts/ on the path)
 
@@ -57,6 +58,9 @@ def make_pictures(d, colours):
     d.mkdir(parents=True, exist_ok=True)
     for i, rgb in enumerate(colours, 1):
         Image.new("RGB", (600, 400), rgb).save(d / f"{i}.png")
+
+
+PREVIEW = re.compile(r"blik: dialog preview (.+): picture at (-?\d+),(-?\d+),(\d+),(\d+); (\d+ x \d+), [\d.]+ \w+; (.+)$")
 
 
 def sha(p):
@@ -96,6 +100,9 @@ def run(rig, kb):
             rig.scratch_rmtree(d)
     make_pictures(a, [(200, 40, 40), (40, 200, 40), (40, 40, 200)])
     make_pictures(other, [(200, 200, 40), (40, 200, 200), (200, 40, 200)])
+    from PIL import Image  # noqa: PLC0415
+    noise = Image.effect_noise((8000, 5000), 50).convert("RGB")
+    noise.save(other / "z.png", compress_level=1)
     make_pictures(nest, [(90, 90, 90)])
     make_pictures(nest / "sub", [(160, 160, 160)])
     out.mkdir(parents=True)
@@ -152,16 +159,38 @@ def run(rig, kb):
         key_done(b, n0, 0.9)  # Right's frame ran
         check("blik's keys do nothing while the picker is up (Right did not move)", path().endswith("/a/1.png"), path())
         go_to(other)
+        big = other / "z.png"  # some 40 megapixels: it takes a second or more to read
+        n0 = len(b.out)
         key("Down")
         key("Down")
+        two = wait_for(lambda: next((m for l in b.out[n0:] if (m := PREVIEW.match(l)) and m[1] == "2.png"), None), 5)
+        check(f"the highlighted picture stands at the right with its size and date ({two and two[0]})",
+              two is not None and two[6] == "600 x 400" and two[7].startswith("file of 20"), str(b.out[n0:][-3:]))
+        drawing_stopped(b, 0.15, 1.2)
+        s = Screen(rig.driver_env())
+        s.grab()
+        x, y, w, h = (int(two[i]) for i in (2, 3, 4, 5)) if two else (0, 0, 1, 1)
+        got = s.img.getpixel((s.x + x + w // 2, s.y + y + h // 2))
+        check(f"its colour is the picture's ({got})", all(abs(p - q) <= 6 for p, q in zip(got, (40, 200, 200))) and w > 200)
+        for _ in range(2):  # 3.png, then the big one
+            key("Down")
+        waits = wait_for(lambda: any(l.startswith(f"blik: dialog preview {big.name}: waits") for l in b.out[n0:]), 3)
+        n1 = len(b.out)
+        key("Up")
+        three = wait_for(lambda: any((m := PREVIEW.match(l)) and m[1] == "3.png" for l in b.out[n1:]), 3)
+        check("a picture still being read holds neither the list nor the next picture's preview",
+              waits and three and not any((m := PREVIEW.match(l)) and m[1] == big.name for l in b.out[n0:]), str(b.out[n1:][-3:]))
+        key("Up")
         key("Return")
         check("the picked picture opens within its folder at it (other/2.png)",
-              wait_for(lambda: path().endswith("/other/2.png")) and ipc.get("playlist-count") == 3, path())
+              wait_for(lambda: path().endswith("/other/2.png")) and ipc.get("playlist-count") == 4, path())
 
         # ---- Esc cancels ----
         n = len(b.out)
         key("ctrl+o")
         wait_for(lambda: any(l.startswith("blik: dialog open_file") for l in b.out[n:]))
+        check("the folder before this one is under Recent at the side",
+              wait_for(lambda: "blik: dialog recent: a" in b.out[n:], 1), str([l for l in b.out[n:] if "dialog" in l]))
         key("Escape")
         check("Esc cancels and changes nothing",
               wait_for(lambda: "blik: dialog cancelled" in b.out[n:]) and path().endswith("/other/2.png")
@@ -178,7 +207,7 @@ def run(rig, kb):
         type_text(str(other / "3.png"))
         key("Return")
         check("a picture's path typed into the path line opens it within its folder (other/3.png)",
-              wait_for(lambda: path().endswith("/other/3.png")) and ipc.get("playlist-count") == 3, path())
+              wait_for(lambda: path().endswith("/other/3.png")) and ipc.get("playlist-count") == 4, path())
 
         # ---- Open: a comic book's path opens the book, as Enter on it does (T-182, D-237) ----
         n = len(b.out)

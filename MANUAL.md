@@ -40,7 +40,9 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 
 The named file always opens, whatever its extension: blik reads the format from the content. A
 folder can also be dropped onto the window, or picked with ctrl+shift+o (ctrl+o for a file). In the
-file picker the path line is ready to type.
+file picker the path line is ready to type; the folders you had open lately stand at its side, and
+ctrl+o shows the highlighted picture with its size and date at the right (in a window at least 900
+pixels wide).
 
 The first start without a config file asks once which bars you want around the picture (1 to 4,
 Enter). F10 shows the menu bar at any time.
