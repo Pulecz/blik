@@ -657,6 +657,10 @@
 ##                             # next, the place in the folder (press or drag to go there; a plate shows the
 ##                             # picture under the pointer), the slideshow's seconds (the wheel changes them)
 # strip_neighbour_preview = false   # true = the plate also over the strip's < and >, with the picture each goes to
+# list_end = "folder"         # T-458: next on the last file (and previous on the first) puts up a card, and the
+##                             # same key again goes on: "folder" = to the next folder beside this one that holds
+##                             # files, "first" = round to the other end of the list, "stop" = nowhere. A held key
+##                             # never goes on
 # loupe = "both"              # T-461: what shift+z steps through: "both" = off, a panel at the top left (under
 ##                             # the info and its histogram), a lens beside the pointer, off; "panel" or "lens" =
 ##                             # that one on and off. It reads the decoded picture, not the screen

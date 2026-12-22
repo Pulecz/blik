@@ -4816,12 +4816,16 @@ canvas round 3 (journal 0468). Searches: none new.
 - **Config:** `[view] picture_strip = true`, `strip_neighbour_preview = false`.
 
 44.2 The end of a folder (D-413). The card is a plate (`style::plate`) at the bottom's middle, above the
-strip: "Last of 340. NEXT again: rocks, 214 pictures. g: the first picture" with the key that was pressed
-in NEXT's place. The next folder is the next one in the tree's order beside this folder that holds a
-picture blik lists; hidden ones only while the tree shows them; it never climbs to another parent. It is
-looked for on a thread, and until it is known the card says "looking for the next folder ...". None: "no
-folder after this one". Not in a slideshow, compare, the collage, a filter's or a controller's list, a
-book, a list named on the command line: there the card says where the list ends and nothing more.
+strip: "Last of 340. Press right again for rocks, 214 pictures. g: the first one" with the key that was
+pressed ("Click again" for the mouse). It goes on to that folder's first picture, back to the last one.
+The next folder is the next one in the tree's order beside this folder that holds a file blik lists;
+hidden ones only while the tree shows them; it never climbs to another parent and looks into no mount
+(their number is said). It is looked for on a thread, and until it is known the card says
+"Looking for the folder after this one ...". None: "No folder with files after this one". A press within
+0.3 s of the one before is still the riffle and goes nowhere; Esc takes the card away and quits nothing.
+A filter's list, a book and files named on the command line have no next folder: the card says where the
+list ends (`first` goes round there too). No card in a slideshow, compare, the collage or a list a
+controller owns, and none at a video's own end.
 
 44.3 The loupe (D-414). 16 x 16 screen pixels a picture pixel, 11 x 11 of them, the middle one framed; under
 it "x 2121 y 931", "79 87 76" and "#4f574c". The values are the decoded picture's (8 bit, before the

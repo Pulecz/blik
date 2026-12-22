@@ -7,6 +7,7 @@
 
 pub mod archive;
 pub mod batch;
+pub mod beside;
 pub mod besteffort;
 pub mod capture;
 pub mod check;

@@ -29,6 +29,7 @@ impl App {
     /// words for the status line when it is not watched.
     pub(crate) fn start_watch(&mut self) -> Option<String> {
         self.folder_watch = None;
+        self.folder_list = Some(self.playlist.generation());
         if !self.files_watch {
             if self.verbose {
                 println!("blik: watch off ([files] watch = false)");

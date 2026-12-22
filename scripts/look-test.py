@@ -20,7 +20,9 @@ in `:`, edited and picked again, broken and picked again); `strip` (T-483: a pic
 bottom, its band pressed and dragged, its plate's thumbnail, the seconds' wheel, no click on the picture
 under it, gone 2 s after the pointer stops and off with `picture_strip = false`); `loupe` (T-461: the pixel
 under the pointer named and drawn, as a panel and as a lens, on a picture larger than the window and on
-the same one turned, and nothing drawn once off). Prints PASS / FAIL per check, exits non-zero on a FAIL.
+the same one turned, and nothing drawn once off); `end` (T-458: the card at a folder's last and first
+picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
+`strip_neighbour_preview`). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -670,7 +672,109 @@ def loupe(k):
         k.stop(b)
 
 
-PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe)}
+CARD = re.compile(r"blik: list end card at (-?\d+),(-?\d+),(\d+),(\d+): (.*)$")
+
+
+def end(k):
+    d = fresh(k.rig, "end")
+    inks = {"a": [(200, 40, 40), (200, 120, 40), (200, 200, 40)], "b": [], "c": [(40, 200, 40), (40, 60, 200)]}
+    for name, colours in inks.items():
+        (d / name).mkdir()
+        for i, rgb in enumerate(colours):
+            picture(d / name / f"{i}.png", (900, 600), rgb)
+
+    def says(b, n0, text, t=3):
+        """The card saying `text`, newer than line `n0`."""
+        return wait_for(lambda: next((m for m in map(CARD.match, b.out[n0:]) if m and text in m[5]), None), t)
+
+    def card_of(b, text):
+        """A card by the right key and its words, its last press more than a riffle's pace ago."""
+        n0 = len(b.out)
+        k.key("Right")
+        got = says(b, n0, text)
+        drawing_stopped(b, 0.35, 3)
+        return got
+
+    shown = lambda: pixel(k.shot(), 640, 250)  # noqa: E731
+    b = k.start("end", MINIMAL + "[view]\nstrip_neighbour_preview = true\n", d / "a")
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    pointer = k.pointer()
+    try:
+        k.key("Right")
+        k.key("Right")
+        drawing_stopped(b, 0.3, 5)
+        text = "Last of 3. Press right again for c, 2 pictures. g: the first one"
+        m = card_of(b, text)
+        check("end: next on the last picture says so and names the next folder with pictures (T-458)", m, b.out[-3:])
+        x, y, w, high = (int(m[i]) for i in (1, 2, 3, 4)) if m else (0, 0, 9, 9)
+        s = k.shot()
+        inside, mid = pixel(s, x + 2, y + high / 2), abs(x + w / 2 - s.w / 2)
+        check(f"end: the card is a plate at the bottom's middle {inside}",
+              m and mid <= 1 and y + high > s.h - 40 and not near(inside, inks["a"][2], 30), m and m[0])
+        n0 = len(b.out)
+        k.key("Escape")
+        gone = wait_for(lambda: "blik: list end card gone" in b.out[n0:], 2)
+        check("end: Esc takes the card away and quits nothing", gone and b.proc.poll() is None and near(shown(), inks["a"][2]), b.out[-2:])
+        n0 = len(b.out)
+        k.key("Right", hold=1.2)
+        drawing_stopped(b, 0.35, 3)
+        check("end: a held key puts the card up and goes no further", says(b, n0, text)
+              and any("repeats=1" in x for x in b.out[n0:]) and not any("load_dir" in x for x in b.out[n0:]), b.out[-3:])
+        k.key("i")
+        n0 = len(b.out)
+        k.key("Right")
+        k.key("Right")
+        drawing_stopped(b, 0.35, 3)
+        check("end: another key drops it, and two fast presses only bring it back",
+              says(b, n0, text) and not any("load_dir" in x for x in b.out[n0:]), b.out[-3:])
+        k.key("i")
+        k.key("i")
+        card_of(b, text)
+        n0 = len(b.out)
+        k.key("Right")
+        went = wait_for(lambda: any(x.startswith("blik: load_dir ") and x.split(" (")[0].endswith("/c") for x in b.out[n0:]), 3)
+        drawing_stopped(b, 0.35, 5)
+        check(f"end: the second press goes to that folder's first picture {shown()}", went and near(shown(), inks["c"][0]), b.out[-3:])
+        n0 = len(b.out)
+        k.key("Left")
+        text = "First of 2. Press left again for a, 3 pictures. shift+g: the last one"
+        back = says(b, n0, text)
+        drawing_stopped(b, 0.35, 3)
+        k.key("Left")
+        wait_for(lambda: any("load_dir" in x for x in b.out[n0:]), 3)
+        drawing_stopped(b, 0.35, 5)
+        check(f"end: and previous on its first goes back, to the last picture {shown()}", back and near(shown(), inks["a"][2]), b.out[-3:])
+        n0 = len(b.out)
+        k.move(b, pointer, 640, 690)
+        wait_for(lambda: strip_parts(b, n0), 3)
+        at = strip_parts(b, n0)
+        k.move(b, pointer, at["prev"][0] + 16, at["prev"][1] + 16)
+        got = wait_for(lambda: [x for x in b.out[n0:] if x.startswith("blik: picture strip plate 2, thumbnail at")], 3)
+        ink = None
+        if got:
+            tx, ty, tw, th = (int(v) for v in got[-1].rsplit(" at ", 1)[1].split(","))
+            drawing_stopped(b, 0.2, 3)
+            ink = pixel(k.shot(), tx + tw / 2, ty + th / 2)
+        check(f"end: strip_neighbour_preview shows the picture < goes to {ink}", ink and near(ink, inks["a"][1], 6), b.out[-3:])
+    finally:
+        pointer.close()
+        k.stop(b)
+    for how, text, then in (("first", "Last of 3. Press right again for the first one", inks["a"][0]), ("stop", "Last of 3", inks["a"][2])):
+        b = k.start(f"end-{how}", MINIMAL + f'[view]\nlist_end = "{how}"\n', d / "a")
+        try:
+            wait_for(lambda: halves(b))
+            k.key("shift+g")
+            drawing_stopped(b, 0.3, 5)
+            m = card_of(b, text)
+            k.key("Right")
+            drawing_stopped(b, 0.35, 5)
+            check(f'end: list_end = "{how}" says "{text}" and does it {shown()}', m and m[5] == text and near(shown(), then), b.out[-3:])
+        finally:
+            k.stop(b)
+
+
+PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end)}
 
 
 def main():

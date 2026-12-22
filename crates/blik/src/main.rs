@@ -54,6 +54,7 @@ mod held_keys;
 mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
+mod list_end;
 mod list_filter;
 mod loupe;
 mod notice;
@@ -696,7 +697,6 @@ struct App {
     /// Started with `--input-ipc-server` (D-244): a controller drives blik, so the last item's video
     /// holds its last frame (as a media library organizer runs mpv with `--idle=yes --keep-open=yes`); without one blik
     /// quits there, as `mpv --no-config` does. The `[ipc] server = "auto"` socket is no controller.
-    #[cfg(feature = "video")]
     controlled: bool,
     /// `[grid] video_slideshow` (T-139, D-224): which grid cells cycle a video's keyframes.
     #[cfg(feature = "video")]
@@ -852,6 +852,13 @@ struct App {
     picture_strip_on: bool,
     strip_neighbour_preview: bool,
     pic_strip: picture_strip::PictureStrip,
+    /// The end of the list (T-458): its card, `[view] list_end`, the list that is `cur_dir`'s own (by its
+    /// generation), the fresh key presses so far and the key whose command runs now.
+    list_end: Option<list_end::Card>,
+    list_end_goes: blik_core::config::ListEnd,
+    folder_list: Option<u64>,
+    presses: u64,
+    key_now: Option<blik_core::input::KeyChord>,
     /// The loupe (T-461): the form shown, what its key steps through, its `--verbose` line said last.
     loupe: Option<blik_core::config::LoupeForm>,
     loupe_allowed: blik_core::config::Loupe,
@@ -1667,7 +1674,6 @@ impl App {
             videos_on: cfg!(feature = "video") && plugins_video,
             #[cfg(feature = "video")]
             video_at_end,
-            #[cfg(feature = "video")]
             controlled: false,
             #[cfg(feature = "video")]
             grid_slideshow,
@@ -1755,6 +1761,11 @@ impl App {
             picture_strip_on: loaded.view_picture_strip,
             strip_neighbour_preview: loaded.view_strip_neighbour_preview,
             pic_strip: picture_strip::PictureStrip::default(),
+            list_end: None,
+            list_end_goes: loaded.view_list_end,
+            folder_list: None,
+            presses: 0,
+            key_now: None,
             loupe: None,
             loupe_allowed: loaded.view_loupe,
             loupe_said: None,
@@ -2547,6 +2558,12 @@ impl App {
     /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so. `recursive`
     /// takes the subfolders too (the tree's shift+Enter).
     fn load_dir(&mut self, dir: PathBuf, recursive: bool) {
+        self.load_dir_at(dir, recursive, None);
+    }
+
+    /// `load_dir` on the folder's first file (`Some(true)`), its last (`Some(false)`), or the one last
+    /// shown there.
+    fn load_dir_at(&mut self, dir: PathBuf, recursive: bool, first: Option<bool>) {
         // Remember the folder being left (T-012), then return to the file last shown in the new one.
         self.note_session();
         let t = Instant::now();
@@ -2554,11 +2571,15 @@ impl App {
         sort_paths(&mut files, self.sort, self.sort_reverse);
         let n = files.len();
         let scan_ms = t.elapsed().as_secs_f64() * 1000.0;
-        let start = self
-            .session
-            .cursor_for(&dir)
-            .and_then(|rel| files.iter().position(|f| *f == dir.join(rel)))
-            .unwrap_or(0);
+        let start = match first {
+            Some(true) => 0,
+            Some(false) => n.saturating_sub(1),
+            None => self
+                .session
+                .cursor_for(&dir)
+                .and_then(|rel| files.iter().position(|f| *f == dir.join(rel)))
+                .unwrap_or(0),
+        };
         self.playlist
             .replace(files.into_iter().map(Source::File), start);
         self.forget_list();
@@ -3698,7 +3719,8 @@ impl App {
     #[cfg(feature = "video")]
     fn video_end(&mut self, ctx: &egui::Context) {
         let at = self.playlist.cursor();
-        self.execute(Command::Next, ctx);
+        // no press: it never goes on past the list's end (T-458)
+        self.go(self.step_target(1));
         if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
             if self.verbose {
                 println!("blik: video end, last file, quit");
@@ -3729,7 +3751,10 @@ impl App {
                     if self.verbose {
                         println!("blik: video start held, prev");
                     }
+                    // held: it may put up the card of the list's start, never go past it (T-458)
+                    self.key_held = true;
                     self.execute(Command::Prev, ctx);
+                    self.key_held = false;
                     return true;
                 }
             } else {
@@ -5634,6 +5659,10 @@ impl App {
             self.status_sticky = false;
             self.status_alert_shown = false;
         }
+        // the card of the list's end (T-458) stands for its own key only
+        if !matches!(cmd, Command::Next | Command::Prev) {
+            self.list_end = None;
+        }
         // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
         if !matches!(
@@ -5663,8 +5692,7 @@ impl App {
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             // by a spread while spreads apply (T-180, D-241)
-            Command::Next => self.go(self.step_target(1)),
-            Command::Prev => self.go(self.step_target(-1)),
+            Command::Next | Command::Prev => self.step_list(cmd, ctx),
             Command::First => self.go(0),
             Command::Last => self.go(last),
             Command::ScrollPageDown
@@ -7761,6 +7789,15 @@ impl App {
             {
                 break;
             }
+            self.key_now = Some(chord);
+            if !repeat {
+                self.presses += 1;
+                // Esc takes the card of the list's end away (T-458) and does nothing else
+                if chord.key == Key::Esc && chord.mods == Mods::NONE && self.list_end.is_some() {
+                    ctx.request_repaint();
+                    continue;
+                }
+            }
             // Esc hides the F10 menu bar before it reaches the keymap (where it may quit).
             if self.menu_bar_shown && chord.key == Key::Esc && chord.mods == Mods::NONE {
                 self.toggle_menu_bar(&ctx);
@@ -7868,6 +7905,8 @@ impl App {
                 self.status = Some(format!("unbound: {}", chord.config_name()));
             }
         }
+
+        self.key_now = None;
 
         // Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
         // so idle CPU stays ~0 (the reactive model). Works in either mode.
@@ -9037,6 +9076,7 @@ impl App {
         };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
         self.draw_status_line(painter, overlay);
+        self.draw_list_end(painter, overlay);
         if fail_here {
             self.fail_buttons(&ctx, overlay);
         }
@@ -11722,7 +11762,6 @@ fn main() -> eframe::Result<()> {
     }
     // D-244: a controller's socket (the flag, never `[ipc] server = "auto"`) keeps the last video's
     // last frame
-    #[cfg(feature = "video")]
     let controlled = mpv.ipc.is_some();
     // The IPC socket (T-063) before the window: a controller polls for the file right after it
     // starts blik. After every usage error above, so a bad command line leaves no socket behind.
@@ -11939,10 +11978,7 @@ fn main() -> eframe::Result<()> {
                     }
                 }
             }
-            #[cfg(feature = "video")]
-            {
-                app.controlled = controlled;
-            }
+            app.controlled = controlled;
             #[cfg(feature = "ipc")]
             if let Some((listener, path)) = ipc_listener {
                 let ctx = cc.egui_ctx.clone();
