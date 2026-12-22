@@ -308,11 +308,14 @@ def rows(k):
           len(lines(at)) > 3 and all(r[-1][1][0] + r[-1][1][2] == s.w - 16 for r in lines(at)), f"{said} {at}")
     check("rows: every picture has its own shape", at and all(
         abs((w - 12) / (h - 12) / min(2.5, sizes[i][0] / sizes[i][1]) - 1) < 0.06 for i, (_, _, w, h) in at.items()), at)
-    whole = {i: p for i, p in at.items() if p[1] >= 0 and p[1] + p[3] <= s.h and sizes[i][0] < 1600}
+    # not the cell under the plate at the bottom left ("71 / 150"): which one that is hangs on how fast the box reads
+    whole = {i: p for i, p in at.items() if p[1] >= 0 and p[1] + p[3] <= s.h and sizes[i][0] < 1600
+             and not (p[0] == 0 and p[1] + p[3] > s.h - 40)}
     edges = {i: [pixel(s, *q) for q in ((x + 8, y + h // 2), (x + w - 9, y + h // 2), (x + w // 2, y + 8), (x + w // 2, y + h - 9))]
              for i, (x, y, w, h) in whole.items()}
     bad = {i: e for i, e in edges.items() if not all(near(c, (40, 40, 220), 60) for c in e)}
-    check(f"rows: nothing is cut, {len(edges)} pictures show their frame on all four sides", len(edges) > 10 and not bad, bad)
+    check(f"rows: nothing is cut, {len(edges)} pictures show their frame on all four sides",
+          len(edges) > 10 and not bad, {i: (at[i], e) for i, e in bad.items()})
 
     def ringed():
         shot = k.shot()
