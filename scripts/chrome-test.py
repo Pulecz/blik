@@ -643,7 +643,7 @@ def run(rig, kb):
               f"{names(target)} {b.out[-3:]}")
         # the grid: m on the cursor's cell (a), shift+click on c, 1 moves a, b and c
         n0 = len(b.out)
-        layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+        layout_re = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
         settled_re = re.compile(r"blik: grid settled, cell (\d+) px")
         key("Return", focus)
         lay = wait_for(lambda: next((m.groups() for line in b.out[n0:] if (m := layout_re.match(line))), None), 15)
@@ -652,13 +652,13 @@ def run(rig, kb):
         shifted = None
         if ok:
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
-            x0, y0, cols = (int(v) for v in lay)
+            x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
             screen = Screen(drv)
             pointer = VirtualPointer(drv)
             try:
                 col, row = 2 % cols, 2 // cols  # cell 2, c.png
                 n1 = len(b.out)
-                pointer.move_to(screen.x + x0 + col * cell + cell // 2, screen.y + y0 + row * cell + cell // 2)
+                pointer.move_to(screen.x + x0 + round(col * pitch) + cell // 2, screen.y + y0 + row * cell + cell // 2)
                 frames_after(b, n1, 2, 0.45)  # the window ran a frame after the motion, as `click` waits
                 n1 = len(b.out)
                 if not focus():

@@ -204,8 +204,12 @@ pub const PROMPT_ERROR: Color32 = Color32::from_rgb(255, 120, 90);
 
 // --- cells that wait or failed ---
 
-/// A grid cell whose thumbnail is still on its way.
-pub const THUMB_WAITING: Color32 = Color32::from_gray(0x2a);
+/// A grid cell whose thumbnail is still on its way: its gradient's top and bottom (T-444), the grid's
+/// colour moved toward the text by 14 % and by 4 %.
+pub fn thumb_waiting(p: &Palette) -> (Color32, Color32) {
+    let of = |share| color(blik_core::config::blend(p.grid_background, p.text, share));
+    (of(0.14), of(0.04))
+}
 /// A grid cell whose thumbnail failed: its fill and its cross.
 pub const THUMB_FAILED: Color32 = Color32::from_rgb(0x3a, 0x22, 0x22);
 pub const THUMB_FAILED_CROSS: Color32 = Color32::from_rgb(0xb0, 0x40, 0x40);

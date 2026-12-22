@@ -51,12 +51,71 @@ const ZOOM_IDLE_S: f64 = 0.5;
 const SCROLLBAR_W: f32 = 16.0;
 /// Padding inside each cell around the thumbnail.
 const INSET: f32 = 6.0;
+/// The cursor's ring and the hovered cell's ground, this far inside the cell.
+const RING_INSET: f32 = 2.0;
 /// Rows of thumbnails to decode below the visible window, for a smooth downward scroll.
 const READAHEAD_ROWS: isize = 3;
 /// Hard cap on the visible-row span used for bookkeeping. The S1 spike's headline bug: deriving the request
 /// window from raw egui geometry let an occluded/maximized frame report a huge height and balloon the decode
 /// set (inflight 0 -> ~196 at "rest", ~10fps). Bounding by a fixed ROW count makes that impossible.
 const MAX_VIS_ROWS: isize = 40;
+
+/// The most a gap between two columns grows to, as a share of the cell: a grid of two or three large
+/// columns keeps the rest at its sides instead of tearing the columns apart.
+const GAP_MOST: f32 = 0.25;
+
+/// Where the grid's columns sit (T-442): the width left over by whole cells goes into the gaps between
+/// them, the same margin at both sides. The scroll bar draws in the right one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Columns {
+    pub n: usize,
+    cell: f32,
+    left: f32,
+    pitch: f32,
+}
+
+impl Columns {
+    /// As many whole columns of `cell` as `avail_w` holds beside the scroll bar's reserve.
+    pub fn new(avail_w: f32, cell: f32) -> Columns {
+        let n = (((avail_w - SCROLLBAR_W) / cell).floor() as usize).max(1);
+        Columns::of(avail_w, n, cell)
+    }
+
+    /// `n` columns of `cell` across `avail_w`.
+    fn of(avail_w: f32, n: usize, cell: f32) -> Columns {
+        let n = n.max(1);
+        let gaps = (n - 1) as f32;
+        let spare = (avail_w - SCROLLBAR_W - n as f32 * cell).max(0.0);
+        let gap = if n > 1 {
+            (spare / gaps).min(cell * GAP_MOST)
+        } else {
+            0.0
+        };
+        Columns {
+            n,
+            cell,
+            left: ((avail_w - n as f32 * cell - gaps * gap) / 2.0).max(0.0),
+            pitch: cell + gap,
+        }
+    }
+
+    /// Column `col`'s left edge, on a whole point: a thumbnail between two would blur.
+    fn x(&self, col: usize) -> f32 {
+        (self.left + col as f32 * self.pitch).round()
+    }
+
+    /// The column at `x`: a gap's halves are its neighbours', and as much of a margin is the outer
+    /// column's; None further out.
+    fn at(&self, x: f32) -> Option<usize> {
+        let reach = ((self.pitch - self.cell) / 2.0).max(SCROLLBAR_W / 2.0);
+        let last = self.x(self.n - 1) + self.cell;
+        if x < self.x(0) - reach || x > last + reach {
+            return None;
+        }
+        let col = (x - self.left + (self.pitch - self.cell) / 2.0) / self.pitch;
+        Some((col.max(0.0) as usize).min(self.n - 1))
+    }
+}
 
 /// Where a grid frame puts its scroll offset after the cell changed: the cell `idx`, `frac` of a cell
 /// down from its top, stays `view_y` points below the grid's top (as far as the list's ends allow).
@@ -194,7 +253,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         if steps != 0 {
             let (cols, cell) = (app.grid_cols.max(1), app.grid_zoom.cell());
             let y = p.y - full.min.y + app.grid_scroll_y;
-            let col = (((p.x - full.min.x) / cell) as usize).min(cols - 1);
+            let col = Columns::of(full.width(), cols, cell)
+                .at(p.x - full.min.x)
+                .unwrap_or(if p.x < full.center().x { 0 } else { cols - 1 });
             let idx = ((y / cell) as usize * cols + col).min(n - 1);
             let frac = y / cell - (idx / cols) as f32;
             let anchor = anchor_at(idx, frac, cols, cell, app.grid_scroll_y);
@@ -211,6 +272,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let Some((cols, vis_rows)) = geometry(avail_w, ui.available_height(), cell) else {
         return;
     };
+    let columns = Columns::new(avail_w, cell);
     let rows = n.div_ceil(cols);
     let total_h = rows as f32 * cell;
     let vis_rows = vis_rows as isize;
@@ -287,27 +349,28 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         // CLICK | DRAG (not `click_and_drag()`, which adds FOCUSABLE): a cell selects on click and is
         // a drag source for the tree's folders; egui decides click vs drag after 6 pt / 0.8 s.
         let (area, resp) = ui.allocate_exact_size(
-            egui::vec2(avail_w - SCROLLBAR_W, total_h),
+            egui::vec2(avail_w - SCROLLBAR_W / 2.0, total_h),
             egui::Sense::CLICK | egui::Sense::DRAG,
         );
         let origin = area.min;
-        first_cell = origin;
+        first_cell = origin + egui::vec2(columns.x(0), 0.0);
         let cell_at = |idx: usize| -> egui::Rect {
             let (row, col) = (idx / cols, idx % cols);
             egui::Rect::from_min_size(
-                origin + egui::vec2(col as f32 * cell, row as f32 * cell),
+                origin + egui::vec2(columns.x(col), row as f32 * cell),
                 egui::vec2(cell, cell),
             )
         };
-        // Mouse: the cell under the pointer (None in the gap right of the last column or past the end).
+        // Mouse: the cell under the pointer (None in a wide margin or past the end).
         let idx_at = |pos: egui::Pos2| -> Option<usize> {
             let rel = pos - origin;
-            if rel.x < 0.0 || rel.y < 0.0 {
+            if rel.y < 0.0 {
                 return None;
             }
-            let (col, row) = ((rel.x / cell) as usize, (rel.y / cell) as usize);
-            (col < cols)
-                .then(|| row * cols + col)
+            let row = (rel.y / cell) as usize;
+            columns
+                .at(rel.x)
+                .map(|col| row * cols + col)
                 .filter(|&idx| idx < n)
         };
         // The modifiers at the press (T-360, D-355): `clicked()` comes at the release, and a
@@ -366,6 +429,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         }
         hovered = resp.hover_pos().and_then(idx_at);
         let painter = ui.painter();
+        let states = app.palette.states(app.palette.grid_background);
         let fr = (viewport.min.y / cell).floor().max(0.0) as usize;
         let lr = ((viewport.max.y / cell).ceil() as usize).min(rows);
         on_screen = (fr * cols).min(n)..(lr * cols).min(n);
@@ -375,7 +439,20 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 if idx >= n {
                     break;
                 }
-                if let Some(plate) = draw_cell(painter, cell_at(idx), idx, cursor, icons, app) {
+                let at = cell_at(idx);
+                // T-454: the cell under the pointer lifts off the grid and gets a thin line, inside
+                // the place of the cursor's ring and outside the mark's
+                if hovered == Some(idx) {
+                    let on = at.shrink(RING_INSET);
+                    painter.rect(
+                        on,
+                        2.0,
+                        color(states.hover),
+                        egui::Stroke::new(1.0, color(states.hover_edge)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                if let Some(plate) = draw_cell(painter, at, idx, cursor, icons, app) {
                     plates.push((idx, plate));
                 }
                 // T-328 (D-341 R5): a bar in the left margin of each time group's first cell
@@ -395,7 +472,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     app.grid_scroll_to_cursor = false;
     if app.verbose {
         say_zoom(app, cell, tier, anchor, cols, t0);
-        say_settled(app, cell, tier, on_screen.clone(), (first_cell, cols));
+        say_settled(app, cell, tier, on_screen.clone(), (first_cell, columns));
         say_stars(app, &plates, icons);
         if breaks != app.grid_breaks_said {
             let each: Vec<String> = breaks.iter().map(|i| (i + 1).to_string()).collect();
@@ -515,7 +592,7 @@ pub fn geometry(avail_w: f32, avail_h: f32, cell: f32) -> Option<(usize, usize)>
     if avail_w < cell || avail_h < cell {
         return None;
     }
-    let cols = (((avail_w - SCROLLBAR_W) / cell).floor() as usize).max(1);
+    let cols = Columns::new(avail_w, cell).n;
     let vis_rows = ((avail_h / cell).ceil() as isize).clamp(1, MAX_VIS_ROWS) as usize;
     Some((cols, vis_rows))
 }
@@ -557,7 +634,7 @@ fn say_settled(
     cell: f32,
     tier: u32,
     on_screen: std::ops::Range<usize>,
-    (first_cell, cols): (egui::Pos2, usize),
+    (first_cell, columns): (egui::Pos2, Columns),
 ) {
     let now = (cell as u32, tier, on_screen.start, on_screen.end);
     if app.grid_zoom.settled == Some(now) || !app.thumbs.idle() {
@@ -579,11 +656,11 @@ fn say_settled(
         on_screen.len(),
         app.thumbs.decoded_count()
     );
-    // where a suite's pointer finds a cell (T-329): cell i's corner is first + (i % cols, i / cols)
-    // times the cell
+    // where a suite's pointer finds a cell (T-329): cell i's corner is first + (i % columns) times the
+    // pitch, rounded, and (i / columns) times the cell down
     println!(
-        "blik: grid layout first cell at {:.0},{:.0}, {cols} columns",
-        first_cell.x, first_cell.y
+        "blik: grid layout first cell at {:.0},{:.0}, {} columns, pitch {:.3}",
+        first_cell.x, first_cell.y, columns.n, columns.pitch
     );
 }
 
@@ -675,7 +752,25 @@ fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>
     }
 }
 
-/// Paint one grid cell: the aspect-fit thumbnail (or a gray placeholder), a video's play mark or a book's
+/// A cell whose thumbnail is on its way (T-444): a gradient from light at its top to dark, so it reads
+/// as a picture to come, not as a grey one. It is still: no frame is drawn for it.
+fn waiting_cell(r: egui::Rect, p: &blik_core::config::Palette) -> egui::Mesh {
+    let (top, bottom) = style::thumb_waiting(p);
+    let mut m = egui::Mesh::default();
+    for (at, ink) in [
+        (r.left_top(), top),
+        (r.right_top(), top),
+        (r.left_bottom(), bottom),
+        (r.right_bottom(), bottom),
+    ] {
+        m.colored_vertex(at, ink);
+    }
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(2, 1, 3);
+    m
+}
+
+/// Paint one grid cell: the aspect-fit thumbnail (or the waiting gradient), a video's play mark or a book's
 /// plate, then a mark ring if marked and a cursor ring if it is the cursor cell. `icons`: the icon font is
 /// live this pass.
 fn draw_cell(
@@ -723,7 +818,7 @@ fn draw_cell(
         painter.line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
         painter.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
     } else {
-        painter.rect_filled(inner, 2.0, style::THUMB_WAITING);
+        painter.add(waiting_cell(inner, &app.palette));
     }
     // a video: a small play mark in the corner (D-186), on its frame or on the placeholder
     if it.source.path().is_some_and(blik_core::scan::is_video) {
@@ -771,7 +866,7 @@ fn draw_cell(
     }
     if idx == cursor {
         painter.rect_stroke(
-            cell.shrink(2.0),
+            cell.shrink(RING_INSET),
             2.0,
             egui::Stroke::new(3.0, color(app.palette.accent)),
             egui::StrokeKind::Inside,
@@ -835,6 +930,70 @@ fn primary_press_mods(events: &[egui::Event]) -> Option<egui::Modifiers> {
         } => Some(*modifiers),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::{Columns, SCROLLBAR_W};
+
+    /// Each column's left edge and the margins at the two sides.
+    fn laid(avail: f32, cell: f32) -> (Columns, Vec<f32>, f32, f32) {
+        let c = Columns::new(avail, cell);
+        let xs: Vec<f32> = (0..c.n).map(|i| c.x(i)).collect();
+        let right = avail - (xs[c.n - 1] + cell);
+        (c, xs.clone(), xs[0], right)
+    }
+
+    #[test]
+    fn the_leftover_width_goes_into_the_gaps() {
+        for avail in [1280.0_f32, 1366.0, 1919.0, 1920.0, 3440.0, 700.0, 333.0] {
+            for cell in [96.0_f32, 160.0, 200.0, 313.0, 512.0] {
+                if avail < cell {
+                    continue;
+                }
+                let (c, xs, left, right) = laid(avail, cell);
+                let at = format!("{avail} / {cell}: {xs:?}");
+                // the count is what it was: whole cells beside the scroll bar's reserve
+                let was = (((avail - SCROLLBAR_W) / cell).floor() as usize).max(1);
+                assert_eq!(c.n, was, "{at}");
+                assert!((left - right).abs() <= 1.0, "{left} {right} at {at}");
+                // no cell under another, no gap over a quarter of one, every gap within a point
+                for w in xs.windows(2) {
+                    let gap = w[1] - w[0] - cell;
+                    assert!((0.0..=cell / 4.0 + 1.0).contains(&gap), "{gap} at {at}");
+                    assert!((w[1] - w[0] - c.pitch).abs() <= 1.0, "{at}");
+                }
+                if c.n > 4 {
+                    assert!((left - SCROLLBAR_W / 2.0).abs() <= 1.0, "flush: {at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_pointer_finds_its_column_and_the_gaps_belong_to_their_neighbours() {
+        let (c, xs, ..) = laid(1280.0, 160.0);
+        assert_eq!(c.n, 7);
+        for (i, x) in xs.iter().enumerate() {
+            for inside in [0.0, 80.0, 159.0] {
+                assert_eq!(c.at(x + inside), Some(i), "{x} + {inside}");
+            }
+        }
+        // the first gap, 24 points wide: its left half is column 0's, its right half column 1's
+        let gap = c.pitch - 160.0;
+        assert!(gap > 20.0, "{gap}");
+        assert_eq!(c.at(xs[0] + 160.0 + gap * 0.4), Some(0));
+        assert_eq!(c.at(xs[0] + 160.0 + gap * 0.6), Some(1));
+        // the window's edges are the outer columns'
+        assert_eq!(c.at(0.0), Some(0));
+        assert_eq!(c.at(1279.0), Some(6));
+        // two large columns keep wide margins, and a click far out is no cell
+        let wide = Columns::new(1500.0, 512.0);
+        assert_eq!(wide.n, 2);
+        assert_eq!(wide.at(1.0), None);
+        assert_eq!(wide.at(1499.0), None);
+        assert_eq!(wide.at(wide.x(1) + 1.0), Some(1));
+    }
 }
 
 #[cfg(test)]

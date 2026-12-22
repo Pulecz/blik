@@ -41,7 +41,7 @@ NAMES = {"a-2018.jpg": "cc0-camera-05.jpg", "b-2016.jpg": "cc0-camera-04.jpg",
 RATINGS = {"b-2016.jpg": 2, "d-2017-09.jpg": 4}
 DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
 MATCH = re.compile(r"blik: palette '(.*)' (\d+) of (\d+) rows in \d+ us, first (.+)$")
-LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns$")
+LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
 SETTLED = re.compile(r"blik: grid settled, cell (\d+) px")
 MINIMAL = '[ui]\nchrome = "minimal"\n'
 # h160's step 6: in the time order g e f d (red, e and f at one second) | c b (green) | a (blue)
@@ -130,13 +130,13 @@ class Run:
         if not (lay and cell):
             return False
         from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
-        x0, y0, cols = (int(v) for v in lay)
+        x0, y0, cols, pitch = int(lay[0]), int(lay[1]), int(lay[2]), float(lay[3])
         screen = Screen(self.drv)
         pointer = VirtualPointer(self.drv)
         try:
             col, row = cell_index % cols, cell_index // cols
             n1 = len(self.b.out)
-            pointer.move_to(screen.x + x0 + col * cell + cell // 2, screen.y + y0 + row * cell + cell // 2)
+            pointer.move_to(screen.x + x0 + round(col * pitch) + cell // 2, screen.y + y0 + row * cell + cell // 2)
             ct.suite_waits.frames_after(self.b, n1, 2, 0.45)  # the window ran a frame after the motion
             if not self.focus():
                 raise RuntimeError("blik is not focused - the click not sent")

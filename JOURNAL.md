@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0472 | 2026-12-22 | The grid: even margins, a gradient while a cell waits, a hover (T-442, T-444, T-454) | (this) | D-407 |
 | 0471 | 2026-12-22 | A grey theme for judging colour; every line on a plate (T-455) | (this) | D-408 |
 | 0470 | 2026-12-22 | States by one rule; what deletes is drawn in the alert colour (T-441, T-445) | (this) | D-407 |
 | 0469 | 2026-12-22 | A colour made from numbers is refused outside style.rs (T-470) | (this) | - |
