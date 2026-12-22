@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0477 | 2026-12-22 | A + typed with shift is the + the keys name (T-491) | (this) | - |
 | 0476 | 2026-12-22 | Tests that take their folders with them (T-489) | (this) | - |
 | 0475 | 2026-12-22 | Zoom in real steps, with limits that give a little (T-452) | (this) | D-411 |
 | 0474 | 2026-12-22 | The late loading line, Reload and More information, shadows by level (T-450, T-459, T-443) | (this) | D-410 |

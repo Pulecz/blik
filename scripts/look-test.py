@@ -390,6 +390,10 @@ def zoom(k):
     was = got[-1]
     got = after(lambda: k.key("minus"))
     check(f"zoom: - goes back (x{got[-1] / was:.3f})", abs(got[-1] - fit) <= 1, f"{fit} {got}")
+    got = after(lambda: k.key("shift+equal"))
+    check(f"zoom: + as a US keyboard types it, with shift, is x{got[-1] / fit:.3f} too (T-491)", abs(got[-1] / fit - 1.5) < 0.01,
+          f"{fit} {got} {b.out[-2:]}")
+    after(lambda: k.key("minus"))
     got = after(lambda: k.key("equal", hold=0.75))
     steps = [b0 / a for a, b0 in zip([fit, *got], got)]
     check(f"zoom: a held = is x{steps[0]:.3f}, then x1.1 a repeat ({len(steps) - 1} of them)",

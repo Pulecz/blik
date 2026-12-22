@@ -2419,8 +2419,19 @@ impl Keymap {
         }
     }
 
-    /// The command bound to `chord` in `mode`, if any.
+    /// The command bound to `chord` in `mode`, if any. `+` is typed with shift on a US keyboard and
+    /// without it on others or on the keypad, so shift and `+` with no binding of its own is `+`.
     pub fn lookup(&self, mode: Mode, chord: &KeyChord) -> Option<Command> {
+        self.bound(mode, chord).or_else(|| {
+            let mut plain = *chord;
+            plain.mods.shift = false;
+            (chord.key == Key::Plus && chord.mods.shift)
+                .then(|| self.bound(mode, &plain))
+                .flatten()
+        })
+    }
+
+    fn bound(&self, mode: Mode, chord: &KeyChord) -> Option<Command> {
         match mode {
             Mode::Viewer => self.viewer.get(chord).copied(),
             Mode::Grid => self.grid.get(chord).copied(),
@@ -3480,6 +3491,39 @@ mod tests {
         );
         assert!("ctrl+".parse::<KeyChord>().is_err());
         assert!("weird+l".parse::<KeyChord>().is_err());
+    }
+
+    #[test]
+    fn a_plus_typed_with_shift_is_plus_until_it_has_a_binding_of_its_own() {
+        // a US keyboard types + as shift and =; the keypad and other layouts send it alone
+        let chord = |s: &str| s.parse::<KeyChord>().unwrap();
+        let mut km = Keymap::defaults();
+        for (mode, does) in [
+            (Mode::Viewer, Command::ZoomIn),
+            (Mode::Compare, Command::ZoomIn),
+            (Mode::Grid, Command::GridLarger),
+            (Mode::Collage, Command::CollageMore),
+        ] {
+            assert_eq!(km.lookup(mode, &chord("plus")), Some(does), "{mode:?}");
+            assert_eq!(
+                km.lookup(mode, &chord("shift+plus")),
+                Some(does),
+                "{mode:?}"
+            );
+        }
+        assert_eq!(km.lookup(Mode::Viewer, &chord("ctrl+shift+plus")), None);
+        // a shifted key that is no typed + keeps its own meaning
+        assert_eq!(km.lookup(Mode::Viewer, &chord("shift+minus")), None);
+        km.table_mut(Mode::Viewer)
+            .insert(chord("shift+plus"), Command::Fit);
+        assert_eq!(
+            km.lookup(Mode::Viewer, &chord("shift+plus")),
+            Some(Command::Fit)
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &chord("plus")),
+            Some(Command::ZoomIn)
+        );
     }
 
     #[test]
