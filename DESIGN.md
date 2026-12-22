@@ -4550,7 +4550,9 @@ polish. B-98 (D-396): blik's controls chosen, equal clicks, less CPU; the defaul
 T-471's fix and the first polish (T-476), uosc's tile mode goes after the owner's look
 (T-477). The owner's look at round 2 (H-188 on 0.6.143, 2026-12-22: h184's 13 checks ok,
 amber presses yes, the strip the default yes): "blik" is the default from 0.6.144 (T-476);
-a config with `tile_ui = "uosc"` keeps uosc's mode until T-477.
+a config with `tile_ui = "uosc"` keeps uosc's mode until T-477. The owner's look at the default
+and at the speaker's rule (H-189 on 0.6.144, 2026-12-22: h185's 6 checks ok, "speaker mutes"
+and "mute kept" both yes).
 
 40.11 Round 1 of the tile's own controls (T-475; D-400, D-401). The owner picked on the canvas
 (2026-12-19, a private page, private to the owner; its Round 1

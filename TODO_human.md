@@ -25,17 +25,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-189** (2026-12-22, T-488, T-476; D-406, D-396) Check the tile speaker and the new default:
-  with no `tile_ui` in a config, video tiles show blik's strip; a click on a tile's speaker
-  mutes the tile you hear, a second click brings the sound back; a tile you muted stays muted
-  when you come back to it, and its speaker unmutes it. One window, two tone clips, 8 steps;
-  the checks print at the end, then two questions.
-  1. Install the package:
-     `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.144-1-x86_64.pkg.tar.zst`
-  2. Run the test: `cd ~/playground/claude/image_viewer_organizator && sh h185-tile-sound.sh`
-     you should see: the 8 steps listed, then blik's window with two tiles (a low tone left, a
-     high one right); after step 8, CHECK lines and the two questions.
-  Report back: "done", plus anything that looked wrong; the session reads h185.log.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

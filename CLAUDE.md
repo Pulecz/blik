@@ -19,7 +19,7 @@ of kindred users: it views, riffles and culls (numbered-target moves, trash, und
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2026-12-22):** 0.6.144 TAGGED: video tiles default to blik's strip (T-476, journal 0465;
-done once B-101 and H-189 answer), a tile's sound button mutes the tile you hear (T-488, D-406,
+done once B-101 answers; H-189 yes), a tile's sound button mutes the tile you hear (T-488, D-406,
 journal 0464). 0.6.143 TAGGED (T-448, journal 0463; its suite check T-487 waits on bench_kit).
 The organizer and bench_kit have 2026-12-22's handoffs (0.6.144; B-101 and the sub-pixel ask).
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
