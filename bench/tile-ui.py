@@ -140,7 +140,7 @@ class Run:
                 t.cmd("observe_property", i, name)
         self.tiles[0].cmd("observe_property", 9, "pause")
         for k, t in enumerate(self.tiles):
-            if not wait_for(lambda t=t: (t.get("time-pos") or -1) >= 0 and t.get("pause") is False, ts.START_S):
+            if not wait_for(lambda t=t: t.get("time-pos") is not None and t.get("pause") is False, ts.START_S):
                 return f"tile {k + 1} did not play"
         if not wait_for(lambda: len(tile_rects(self.w.out)) == self.n, 10):
             return f"blik never printed {self.n} tile rects"

@@ -243,7 +243,7 @@ def one_count(screen, codec, path, n, secs, cfg):
             for i, name in enumerate(COUNTERS, start=1):
                 t.cmd("observe_property", i, name)
         for k, t in enumerate(tiles):
-            if not wait_for(lambda t=t: (t.get("time-pos") or -1) >= 0 and t.get("pause") is False, START_S):
+            if not wait_for(lambda t=t: t.get("time-pos") is not None and t.get("pause") is False, START_S):
                 return {}, f"tile {k + 1} of {n} did not play within {START_S:.0f} s"
         start_s = time.monotonic() - t_start
         time.sleep(1.0)  # each tile past its first frames: a start's own drops are not the steady state

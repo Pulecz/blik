@@ -15,7 +15,9 @@ only sleeps the suites have.
 
 import ast
 import re
+import sys
 import time
+from pathlib import Path
 
 FRAME = re.compile(r"blik: frame unix_ms=\d+ since_ms=[\d.]+ keys=(\d+) repeats=(\d+)$")
 
@@ -25,9 +27,25 @@ def wait_for(pred, timeout=10.0, period=0.02):
     end = time.monotonic() + timeout
     while True:
         v = pred()
-        if v or time.monotonic() >= end:
+        if v:
+            return v
+        if time.monotonic() >= end:
+            if timeout >= RAN_OUT_S:
+                ran_out(timeout)
             return v
         time.sleep(period)  # poll: the predicate is the wait
+
+
+RAN_OUT_S = 1.0
+
+
+def ran_out(timeout):
+    """Say which line of a suite paid a whole wait (T-503): its check may PASS all the same, as the one of
+    collagevideo that waited 15 s in every run for a line its window never prints."""
+    f = sys._getframe(2)
+    while f.f_back and (f.f_code.co_filename == __file__ or f.f_code.co_name == "wait_for"):
+        f = f.f_back
+    print(f"NOTE  a wait ran out: {timeout:g} s, {Path(f.f_code.co_filename).name}:{f.f_lineno}", flush=True)
 
 
 def _lines(b):

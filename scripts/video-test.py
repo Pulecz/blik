@@ -45,12 +45,12 @@ PLAY_S = 12.0
 TICK = os.sysconf("SC_CLK_TCK")
 sys.path.insert(0, str(ROOT / "bench"))
 import mpv_ipc  # noqa: E402
-from mpv_ipc import Ipc, cpu_ticks, one_shot, wait_for  # noqa: E402
+from mpv_ipc import Ipc, cpu_ticks, one_shot  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import launch_ledger  # noqa: E402 - T-241's inventory
 import suite_waits  # noqa: E402
-from suite_waits import FRAME, frames_after, hold, key_done, key_taken  # noqa: E402,F401
+from suite_waits import FRAME, frames_after, hold, key_done, key_taken, wait_for  # noqa: E402,F401
 import bench_sets  # noqa: E402
 
 
@@ -295,7 +295,7 @@ def keys_part(rig, kb, ptr):
     mix = make_mix()
     sock = SCRATCH / "blik.sock"
     sock.unlink(missing_ok=True)
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("keys", "\n[video]\nat_end = \"stay\"\n")), f"--input-ipc-server={sock}",
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("keys", UOSC_UI + "at_end = \"stay\"\n")), f"--input-ipc-server={sock}",
               str(mix / "a-photo.jpg")], rig.env_for("blik-video", fresh=True))
     ipc = None
     try:
@@ -476,7 +476,7 @@ def keys_part(rig, kb, ptr):
         tap("Return", settle=0.8)
         again = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Enter to the grid and back plays the video again", again, b.out[-3:])
-        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        wait_for(lambda: ipc.get("time-pos") is not None, 8)
         # a media library organizer's osd-overlay panel (its rating line) shows over a video as over a picture; the panel
         # is small in the region: 2.8 with it, 0.0 without (0.6.43 before the fix drew none)
         ipc.cmd("set_property", "pause", True)
@@ -507,7 +507,7 @@ def keys_part(rig, kb, ptr):
         tap("Left")
         back = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Left on the picture after it goes back into the video", back, b.out[-3:])
-        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        wait_for(lambda: ipc.get("time-pos") is not None, 8)
         shown = len(b.lines("blik: showing "))
         tap("shift+comma")
         prev = wait_for(lambda: [x for x in b.lines("blik: showing ")[shown:] if "a-photo" in x], 8)
@@ -516,7 +516,7 @@ def keys_part(rig, kb, ptr):
         tap("Right")
         back = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Right on that picture opens the video again", back, b.out[-3:])
-        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        wait_for(lambda: ipc.get("time-pos") is not None, 8)
         shown = len(b.lines("blik: showing "))
         tap("shift+period")
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ")[shown:] if "c-photo" in x], 8)
@@ -524,7 +524,7 @@ def keys_part(rig, kb, ptr):
         loads = len(b.lines("blik: video load "))
         tap("Left")
         wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
-        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        wait_for(lambda: ipc.get("time-pos") is not None, 8)
         # armed, 1 moves the video into target 1; u undoes it
         tap("c")
         tap("1", settle=1.0)
@@ -714,7 +714,7 @@ def riffle_part(rig, kb):
         loads = len(b.lines("blik: video load "))
         press("Right", 0.05)
         wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
-        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        wait_for(lambda: ipc.get("time-pos") is not None, 8)
         # paused at 0: "the start" holds through the presses (a playing clip leaves 0.5 s in a moment)
         ipc.cmd("set_property", "pause", True)
         ipc.cmd("seek", 0, "absolute+exact")
@@ -4454,7 +4454,7 @@ def collagevideo_part(rig, kb, ptr):
         for k in (1, 2, 3):
             os.link(folder / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}", only / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}")
         b = start(only)
-        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        wait_for(lambda: b.lines("blik: vframe "), 15)  # a video first: no `first-paint` line
         tap(b, "w")
         three = wait_for(lambda: len(plays(b)) >= 3, 15)
         tap(b, "w")
@@ -5340,7 +5340,7 @@ def codecswitch_part(rig, kb, ptr):
                 if not has_focus(drv, w):
                     raise RuntimeError(f"blik is not focused - {key} not sent")
                 kb.tap(key)
-                if not wait_for(lambda: ip.get("playlist-pos") != pos and (ip.get("time-pos") or -1) >= 0, 5):
+                if not wait_for(lambda: ip.get("playlist-pos") != pos and ip.get("time-pos") is not None, 5):
                     moved = False
                     break
                 t0 = time.monotonic()
