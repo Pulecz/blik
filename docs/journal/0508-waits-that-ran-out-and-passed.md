@@ -38,6 +38,8 @@ for the buttons there.
 first of them now: 32 to 25 s here. The parts' seconds that divide them over two rigs were the old ones, and the runner
 prints when each rig ended, so a lopsided split shows.
 
+**The result:** the whole suite took 272 s on testpc (318 before, the goal was 285), every check green, and no wait ran out.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a wait that runs out is a fault of the suite. **Would break if:** a check waits to see that something does
   NOT happen; that is what `never` with its reason is for.
