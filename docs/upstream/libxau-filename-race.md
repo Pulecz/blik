@@ -27,8 +27,10 @@ has already returned.
 
 A program does not have to call `XauFileName()` to get there. `xcb_connect()` calls `XauGetBestAuthByAddr()`, which
 calls it, and libpulse's client calls `xcb_connect()` when a context is made. So a program that never uses X itself,
-and opens several PulseAudio streams from several threads at its start, is in it. That is how it was met: one crash
-(SIGSEGV in `realloc` in a libpulse thread), with the text of `$HOME/.Xauthority` standing in a freed block.
+and opens several PulseAudio streams from several threads at its start, is in it. That is how it was met: once SIGSEGV in
+`realloc` in a libpulse thread, with the text of `$HOME/.Xauthority` standing in a freed block; and once glibc's abort
+"malloc(): unaligned tcache chunk detected", where the first byte of the freed block had become zero (`snprintf` clears
+it first), so the allocator's next pointer was wrong in its last byte.
 
 This was reported in 2006 (https://bugs.freedesktop.org/show_bug.cgi?id=7588, closed in 2018 for its age) and again
 with patches in 2011 (https://lists.freedesktop.org/archives/xcb/2011-March/006909.html and

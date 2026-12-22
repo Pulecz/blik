@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-22 - Three rows waited for nothing: one on a toolkit it did not need, two on a crash already on disk (short)
+- What failed: T-460 (wide colour) stood four days as "waits on the toolkit's colour management", T-381 four weeks and
+  T-485 three days as "waits on its next FAIL". None of the three had to wait.
+- Caught by: the owner: "Why didn't you do T-460 already?"
+- Cause: T-460's reason was copied from another program's issue into the row and repeated at every close; nobody asked the
+  running sway, which offers the protocol. For the crashes a diagnostic was added for the next time, and the dump of
+  this time, on testpc, was not looked for.
+- Fix: every waiting row's reason checked against its source on 2026-12-22; T-381 and T-485 closed from the dumps
+  (journal 0525); T-460 started (D-436).
+- Lesson: a "waits on" carries the date it was last checked, and a session close that prints it checks it. After a test
+  loses a process, `coredumpctl` on that box comes before anything else.
+
 ## 2026-12-19 - h183 printed FAILs for controls that worked (short)
 - What failed: the owner ran h183-t369-buttons.sh (0.6.139, two tile UIs side by side) three times and saw
   every control act, yet each run printed CHECK FAILs: "6. right: uosc's i button reached blik (0)" in all
