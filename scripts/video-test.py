@@ -7646,8 +7646,8 @@ def tilebuttons_part(rig, kb, ptr):
         was = window_rect(drv, w.proc.pid)[2:]
         subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 520 700"], env=drv,
                        capture_output=True, check=True)
-        # the two tiles stand one over the other then, each 516 wide: too narrow for sixteen icons (about 37 each,
-        # the package) or words (the bench build), wide enough (480) for back and forward to stay on the strip
+        # the two tiles stand one over the other then, each 516 wide: too narrow for sixteen icons (about 37 each)
+        # or words (a build without chrome-icons), wide enough (480) for back and forward to stay on the strip
         wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
         n0 = len(w.out)
         ok = press("more", 1)
@@ -8629,7 +8629,7 @@ def firstrow_part(rig, kb, ptr):
         lines = [row_pat.match(x).group(2) for x in w.out if row_pat.match(x)]
         faces = {tuple((p.partition(" at ")[0], widths(p)[0]) for p in x.split("; ") if " at " in p) for x in lines}
         spread = [max(widths(x)) - min(widths(x)) for x in lines if widths(x)]
-        # a build without chrome-icons (`just bench-build`) draws words only: once is all it can show
+        # a build without chrome-icons draws words only: once is all it can show
         icons = "chrome-icons" in re.findall(r"[a-z0-9-]+", subprocess.run(
             [str(BLIK), "--version"], capture_output=True, text=True, env=env).stdout)
         check(f"firstrow: a tile's first row is laid out once{', at its icon widths' if icons else ''} "

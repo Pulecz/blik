@@ -198,12 +198,12 @@ uninstall:
 
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
 bench-build: _target-cap
-    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics
+    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics,chrome-icons
     cargo build --release -p blik-jxl
 
 # bench_kit's C-11 build (D-176): bench-build plus the bench-only knobs, into target/bench-knobs/
 bench-build-knobs: _target-cap
-    CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics,bench-knobs
+    CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,comics,chrome-icons,bench-knobs
     CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik-jxl
 
 # decode every bench image set headless with target/release/blik (T-022; no window, read-only)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """T-272: a screenshot of every view, overlay, dialog and plate of blik, for the UI / UX audit.
 
-Runs blik (the installed package, /usr/bin/blik, or BLIK=: a build with the package's features, since
-the bench build has no `chrome-icons` and its toolbar shows labels, D-144) in bench_kit's private
+Runs blik (the installed package, /usr/bin/blik, or BLIK=: another build, the bench build has the
+package's icons since T-502) in bench_kit's private
 headless sway - never the owner's screen - once per output size (SIZES, default DP-1's 3440x1440 at
 its scale 1.0 and a small 1280x720), on public pictures only: the full-size CC0 set public-camera
 (bench/images, D-298; blik's 384 x 288 test copies only when the set is missing, said in a line),
