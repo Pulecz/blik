@@ -335,7 +335,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   (`renderer`: vulkan, the default, takes the least graphics memory; gl opens a little sooner)
   under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse]
-  click_navigates = false` turns that off), middle click = fit, drag = pan, wheel = zoom at
+  click_navigates = false` turns that off; a double click then zooms to 2.5x and back),
+  middle click = fit, drag = pan, wheel = zoom at
   the pointer; in the grid click selects a cell, double-click opens it, right-click toggles
   its mark. On a video the buttons are mpv's: with mpv 0.42 a right click opens mpv's context
   menu (0.41 paused); `--keys=mpv` keeps the pause (D-337).

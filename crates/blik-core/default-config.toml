@@ -90,7 +90,7 @@
 # end = "scroll_bottom"
 # "shift+g" = "last"
 
-## zoom
+## zoom: x1.5 a press, x1.1 a repeat while held (a wheel's detent x1.3), up to 20 screen pixels a pixel
 # plus = "zoom_in"
 # equals = "zoom_in"
 # minus = "zoom_out"

@@ -719,7 +719,7 @@ def run(rig, kb):
             zoomed = wait_for(lambda: (d := drawn(n0)) and int(d[2]) > int(fit[2]) * 1.15 and d, 5)
             ok = bool(fit and zoomed) and shown_at(1) and shown_at(0)
             back = drawn()
-            recalled = any(line.startswith("blik: view recalled zoom 1.210") for line in b.out)
+            recalled = any(line.startswith("blik: view recalled zoom 2.250") for line in b.out)
             if remember:
                 check(f"remember = session: picture 1 zoomed {zoomed}, next and back, drawn at its zoom again ({back})",
                       ok and back == zoomed and recalled, f"fit {fit} zoomed {zoomed} back {back} {b.out[-3:]}")

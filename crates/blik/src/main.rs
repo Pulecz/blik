@@ -814,6 +814,13 @@ struct App {
     alerted_fail: Option<ItemId>,
     /// T-459: what a picture that cannot open has on screen beside its line.
     fail: notice::FailUi,
+    /// T-452: the zoom's limits for the picture drawn last, and the zoom past one of them on its way back.
+    zoom_limits: blik_core::view::ZoomLimits,
+    zoom_band: Option<blik_core::view::ZoomBand>,
+    /// The last wheel event came from a touchpad (pixels), not from a wheel (lines).
+    wheel_touch: bool,
+    /// The key being run is a held key's repeat.
+    key_held: bool,
     /// T-450: what is not on screen yet, and since when.
     waits: waits::Waits,
     /// The empty list's line `--verbose` said last (T-303).
@@ -1715,6 +1722,10 @@ impl App {
             verbose_id: None,
             alerted_fail: None,
             fail: notice::FailUi::default(),
+            zoom_limits: blik_core::view::ZoomLimits::default(),
+            zoom_band: None,
+            wheel_touch: false,
+            key_held: false,
             waits: waits::Waits::default(),
             empty_said: None,
             verbose_full_id: None,
@@ -3234,6 +3245,7 @@ impl App {
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
     /// clock, and re-center the prefetch window.
     fn on_current_changed(&mut self) {
+        self.zoom_settle();
         // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
         if self.compare.is_none() {
             self.keep_view();
@@ -3249,6 +3261,44 @@ impl App {
         // image-display-duration counts per picture; a controller moves the cursor too).
         self.slide_timer.restart(Instant::now());
         self.refocus();
+    }
+
+    /// One zoom input by `factor` around `anchor` (from the viewport's centre), inside the shown
+    /// picture's limits; past one the picture stretches and comes back (T-452).
+    fn zoom_step(&mut self, factor: f32, anchor: (f32, f32)) {
+        self.zoom_band = self.view.zoom_step(
+            factor,
+            anchor,
+            self.zoom_limits,
+            self.zoom_band.take(),
+            self.frame_start,
+        );
+    }
+
+    /// `+` / `-`: x1.5 a press, x1.1 a repeat of a held one. A strip keeps its x1.1 (its width is
+    /// what is read, T-085).
+    fn zoom_key(&mut self, into: bool) {
+        use blik_core::view::{ZOOM_KEY, ZOOM_KEY_HELD};
+        let strip = self.strip_limit().is_some();
+        let by = if strip || self.key_held {
+            ZOOM_KEY_HELD
+        } else {
+            ZOOM_KEY
+        };
+        let factor = if into { by } else { 1.0 / by };
+        if strip {
+            self.view.zoom_by(factor);
+        } else {
+            self.zoom_step(factor, (0.0, 0.0));
+        }
+    }
+
+    /// A stretched zoom goes to its limit at once: another command runs, or the picture leaves.
+    fn zoom_settle(&mut self) {
+        if let Some(b) = self.zoom_band.take() {
+            let end = self.frame_start + 2 * blik_core::view::ZOOM_BACK;
+            self.view.zoom_back(b, self.zoom_limits, end);
+        }
     }
 
     /// T-333 (D-341 R3): the view of the picture the viewer leaves, kept under its file. A strip's
@@ -5583,6 +5633,9 @@ impl App {
             self.alert(line);
             return;
         }
+        if !matches!(cmd, Command::ZoomIn | Command::ZoomOut) {
+            self.zoom_settle();
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             // by a spread while spreads apply (T-180, D-241)
@@ -5603,8 +5656,8 @@ impl App {
                     }
                 }
             }
-            Command::ZoomIn => self.view.zoom_by(1.1),
-            Command::ZoomOut => self.view.zoom_by(1.0 / 1.1),
+            Command::ZoomIn => self.zoom_key(true),
+            Command::ZoomOut => self.zoom_key(false),
             Command::Fit => self.view.reset(),
             Command::ScaleFit => self.view.set_mode(ScaleMode::Fit),
             Command::ScaleFill => self.view.set_mode(ScaleMode::Fill),
@@ -7769,7 +7822,9 @@ impl App {
                     self.compare_blink = self.compare.as_ref().map(|_| chord.key);
                 }
                 let before = self.playlist.cursor();
+                self.key_held = repeat;
                 self.execute(cmd, &ctx);
+                self.key_held = false;
                 if self.quit_confirmed {
                     return;
                 }
@@ -8072,6 +8127,14 @@ impl App {
         }
         let strip = self.strip_limit();
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if let Some(unit) = ui.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                egui::Event::MouseWheel { unit, .. } => Some(*unit),
+                _ => None,
+            })
+        }) {
+            self.wheel_touch = unit == egui::MouseWheelUnit::Point;
+        }
         if strip.is_some() {
             // Ctrl+wheel arrives as egui's zoom gesture: zoom the strip, 0.25x-4x of the width fit.
             let zoom = ui.input(|i| i.zoom_delta());
@@ -8095,7 +8158,14 @@ impl App {
                 }
             }
         } else if scroll != 0.0 && resp.hovered() && collage_rects.is_none() {
-            let factor = 1.0 + scroll * 0.0015;
+            // T-452: a wheel's detent, or a touchpad's pixels; egui smooths a detent over a few frames
+            let line = ctx.options(|o| o.input_options.line_scroll_speed);
+            let amount = if self.wheel_touch {
+                scroll
+            } else {
+                scroll / line
+            };
+            let factor = blik_core::view::wheel_factor(amount, self.wheel_touch);
             // Zoom toward the cursor: the image pixel under the mouse stays put. Anchor is the pointer
             // offset from the viewport center; fall back to center-zoom if the pointer is unavailable.
             match resp.hover_pos() {
@@ -8115,9 +8185,9 @@ impl App {
                         })
                         .unwrap_or(view_rect);
                     let a = cursor - pane.center();
-                    self.view.zoom_at(factor, (a.x, a.y));
+                    self.zoom_step(factor, (a.x, a.y));
                 }
-                None => self.view.zoom_by(factor),
+                None => self.zoom_step(factor, (0.0, 0.0)),
             }
         }
         // Mouse clicks (egui reports no click for a press that became a drag, so panning never steps):
@@ -8132,6 +8202,23 @@ impl App {
         } else {
             None
         };
+        // T-452: with `[mouse] click_navigates = false` a double click zooms to 2.5x at the pointer, and
+        // back to fit from any other zoom (with it on, two clicks are two pictures)
+        if resp.double_clicked()
+            && !self.mouse_click_navigates
+            && collage_rects.is_none()
+            && cells.is_none()
+            && strip.is_none()
+            && self.crop.is_none()
+        {
+            if (self.view.zoom - 1.0).abs() < 0.001 {
+                let at =
+                    resp.interact_pointer_pos().unwrap_or(view_rect.center()) - view_rect.center();
+                self.zoom_step(blik_core::view::ZOOM_DOUBLE_CLICK, (at.x, at.y));
+            } else {
+                self.execute(Command::Fit, &ctx);
+            }
+        }
         if let (Some(b), None) = (clicked, &collage_rects) {
             let profile = self.keymap.profile();
             if let Some(c) = blik_core::input::picture_click(profile, self.mouse_click_navigates, b)
@@ -8368,13 +8455,19 @@ impl App {
             } else {
                 (w, h)
             };
-            let scale = base_scale(
+            let base = base_scale(
                 self.view.mode,
                 fw,
                 fh,
                 view_rect.width(),
                 view_rect.height(),
-            ) * self.view.zoom;
+            );
+            self.zoom_limits = blik_core::view::ZoomLimits::of(base * ppp, w.min(h));
+            if let Some(b) = self.zoom_band {
+                self.zoom_band = self.view.zoom_back(b, self.zoom_limits, self.frame_start);
+                ctx.request_repaint();
+            }
+            let scale = base * self.view.zoom;
             // Zoomed past the fit copy: the view draws more device pixels than the texture holds AND than
             // this region's fit copy holds. Ask for the full decode (a no-op once requested); it lands ~one
             // decode later and re-uploads. A texture smaller than the region's fit copy alone (the window

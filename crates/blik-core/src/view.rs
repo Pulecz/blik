@@ -1,5 +1,7 @@
 //! Plain view math, toolkit-agnostic (no egui types). A front-end maps these onto its own vectors.
 
+use std::time::{Duration, Instant};
+
 /// How the image is scaled to the viewport, before the user's zoom multiplier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScaleMode {
@@ -130,6 +132,105 @@ pub fn tiles_near(tiles: &[TileRows], top: f32, bottom: f32) -> Option<(usize, u
     Some((first_in.saturating_sub(1), (last_in + 1).min(last)))
 }
 
+// --- zoom steps and limits (T-452, D-411; loupe's numbers) ---
+
+/// One press of a zoom key.
+pub const ZOOM_KEY: f32 = 1.5;
+/// Each repeat of a held zoom key: `ZOOM_KEY` 25 times a second would cross the whole range in a blink.
+pub const ZOOM_KEY_HELD: f32 = 1.1;
+/// One detent of a mouse wheel.
+pub const ZOOM_DETENT: f32 = 1.3;
+/// One pixel of a touchpad's scroll.
+pub const ZOOM_TOUCH_PX: f32 = 1.005;
+/// A double click on a picture at its base scale.
+pub const ZOOM_DOUBLE_CLICK: f32 = 2.5;
+/// The most a picture is enlarged: screen pixels a picture pixel.
+pub const ZOOM_MOST: f32 = 20.0;
+/// The least of a picture's short side on screen, in pixels.
+pub const ZOOM_LEAST_PX: f32 = 16.0;
+/// How long a zoom past a limit takes to come back.
+pub const ZOOM_BACK: Duration = Duration::from_millis(200);
+
+/// The factor of a wheel's `lines` (a high-resolution wheel sends parts of one) or a touchpad's `pixels`.
+/// Factors multiply, so one detent spread over several frames is one detent.
+pub fn wheel_factor(amount: f32, touchpad: bool) -> f32 {
+    if touchpad {
+        ZOOM_TOUCH_PX.powf(amount)
+    } else {
+        ZOOM_DETENT.powf(amount)
+    }
+}
+
+/// Where the zoom multiplier of the picture on screen stops. The base scale itself is always inside.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ZoomLimits {
+    pub min: f32,
+    pub max: f32,
+}
+
+impl Default for ZoomLimits {
+    fn default() -> Self {
+        ZoomLimits {
+            min: 0.05,
+            max: 50.0,
+        }
+    }
+}
+
+impl ZoomLimits {
+    /// For a picture whose short side is `short` pixels, drawn at `base` screen pixels a pixel when the
+    /// zoom is 1.
+    pub fn of(base: f32, short: u32) -> ZoomLimits {
+        if !(base.is_finite() && base > 0.0) || short == 0 {
+            return ZoomLimits::default();
+        }
+        ZoomLimits {
+            min: (ZOOM_LEAST_PX / (short as f32 * base)).min(1.0),
+            max: (ZOOM_MOST / base).max(1.0),
+        }
+    }
+
+    /// The limit `zoom` is past, if it is.
+    fn past(self, zoom: f32) -> Option<f32> {
+        if zoom > self.max {
+            Some(self.max)
+        } else if zoom < self.min {
+            Some(self.min)
+        } else {
+            None
+        }
+    }
+
+    /// What is drawn when `asked` is asked for: itself inside the limits; past one, the limit stretched
+    /// by the way past it to the power 0.3, twice at most.
+    fn stretched(self, asked: f32) -> f32 {
+        match self.past(asked) {
+            None => asked,
+            Some(at) => at * (asked / at).powf(0.3).clamp(0.5, 2.0),
+        }
+    }
+}
+
+/// A zoom past its limit, on its way back to it (a rubber band).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ZoomBand {
+    asked: f32,
+    since: Instant,
+    /// The point that stays put on screen, from the viewport's centre.
+    pub anchor: (f32, f32),
+}
+
+impl ZoomBand {
+    /// The zoom still asked for at `now`: from what was asked to the limit in `ZOOM_BACK`, fast first.
+    /// `None` once it is back.
+    fn asked_at(&self, now: Instant, limits: ZoomLimits) -> Option<f32> {
+        let at = limits.past(self.asked)?;
+        let t = now.saturating_duration_since(self.since).as_secs_f32() / ZOOM_BACK.as_secs_f32();
+        let left = (1.0 - t).max(0.0).powi(3);
+        (left > 0.0).then(|| at * (self.asked / at).powf(left))
+    }
+}
+
 /// The scale mode, zoom multiplier, pan, and view rotation the viewer holds on top of the base scale.
 /// `zoom` multiplies the mode's base scale (1.0 = exactly the mode); `pan` is the pixel offset of the image
 /// center from the viewport center; `rotation_quarters` is 0..3 clockwise 90-degree steps applied ON TOP of
@@ -174,11 +275,58 @@ impl ViewState {
     /// (so hitting the clamp cleanly leaves pan untouched). Rotation needs no special-casing - the anchor is
     /// screen-space and rotation is a rigid turn about the image center, which this never moves off-anchor.
     pub fn zoom_at(&mut self, factor: f32, anchor: (f32, f32)) {
-        let before = self.zoom;
-        self.zoom_by(factor);
-        let ratio = self.zoom / before;
+        self.zoom_to((self.zoom * factor).clamp(0.05, 50.0), anchor);
+    }
+
+    /// `zoom_at` to a zoom, not by a factor, with no clamp of its own (the caller's `ZoomLimits` hold).
+    fn zoom_to(&mut self, zoom: f32, anchor: (f32, f32)) {
+        let ratio = zoom / self.zoom;
+        self.zoom = zoom;
         self.pan.0 = anchor.0 * (1.0 - ratio) + self.pan.0 * ratio;
         self.pan.1 = anchor.1 * (1.0 - ratio) + self.pan.1 * ratio;
+    }
+
+    /// One zoom input: by `factor` around `anchor`, inside `limits` (T-452). An input past a limit
+    /// stretches the picture a little; the band it returns brings it back, one `zoom_back` a frame.
+    pub fn zoom_step(
+        &mut self,
+        factor: f32,
+        anchor: (f32, f32),
+        limits: ZoomLimits,
+        band: Option<ZoomBand>,
+        now: Instant,
+    ) -> Option<ZoomBand> {
+        // past what the cap shows, more input changes nothing: 2 = 10.08 ^ 0.3
+        const FARTHEST: f32 = 10.08;
+        let from = band
+            .and_then(|b| b.asked_at(now, limits))
+            .unwrap_or(self.zoom);
+        let asked = (from * factor).clamp(limits.min / FARTHEST, limits.max * FARTHEST);
+        self.zoom_to(limits.stretched(asked), anchor);
+        limits.past(asked).map(|_| ZoomBand {
+            asked,
+            since: now,
+            anchor,
+        })
+    }
+
+    /// The band's frame at `now`: the zoom nearer to its limit; `None` when it is there.
+    pub fn zoom_back(
+        &mut self,
+        band: ZoomBand,
+        limits: ZoomLimits,
+        now: Instant,
+    ) -> Option<ZoomBand> {
+        match band.asked_at(now, limits) {
+            Some(asked) => {
+                self.zoom_to(limits.stretched(asked), band.anchor);
+                Some(band)
+            }
+            None => {
+                self.zoom_to(self.zoom.clamp(limits.min, limits.max), band.anchor);
+                None
+            }
+        }
     }
 
     /// A strip scrolled by `down` pixels (negative = up), kept inside `limit` (`strip_pan_limit`).
@@ -296,6 +444,94 @@ impl ViewMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    #[test]
+    fn a_wheel_s_detent_is_one_step_however_it_is_split() {
+        assert!((wheel_factor(1.0, false) - 1.3).abs() < 1e-6);
+        let split: f32 = [0.5, 0.25, 0.125, 0.125]
+            .map(|part| wheel_factor(part, false))
+            .iter()
+            .product();
+        assert!((split - 1.3).abs() < 1e-5, "{split}");
+        assert!((wheel_factor(1.0, false) * wheel_factor(-1.0, false) - 1.0).abs() < 1e-6);
+        // a touchpad's 100 px: 1.005 ^ 100
+        assert!((wheel_factor(100.0, true) - 1.6467).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_limits_are_20_screen_pixels_a_pixel_and_16_on_the_short_side() {
+        // 6000 x 4000 fitted at 0.36: 16 px of 4000 * 0.36, and 20 / 0.36
+        let l = ZoomLimits::of(0.36, 4000);
+        assert!((l.min - 16.0 / 1440.0).abs() < 1e-6);
+        assert!((l.max - 55.555_557).abs() < 1e-4);
+        // an icon fitted at 45x and a picture 8 px high at 1:1: their base scale stays reachable
+        assert_eq!(ZoomLimits::of(45.0, 32).max, 1.0);
+        assert_eq!(ZoomLimits::of(1.0, 8).min, 1.0);
+        assert_eq!(ZoomLimits::of(f32::NAN, 8), ZoomLimits::default());
+        assert_eq!(ZoomLimits::of(1.0, 0), ZoomLimits::default());
+    }
+
+    #[test]
+    fn a_zoom_past_a_limit_stretches_and_comes_back() {
+        let t0 = Instant::now();
+        let l = ZoomLimits { min: 0.1, max: 4.0 };
+        let mut v = ViewState::default();
+        assert_eq!(v.zoom_step(1.5, (0.0, 0.0), l, None, t0), None);
+        assert_eq!(v.zoom, 1.5);
+        // 1.5 -> 6 asked: half past 4, drawn 4 * 1.5 ^ 0.3
+        let band = v.zoom_step(4.0, (0.0, 0.0), l, None, t0);
+        assert!((v.zoom - 4.0 * 1.5_f32.powf(0.3)).abs() < 1e-4);
+        let mut band = band.expect("past the limit");
+        let mut last = v.zoom;
+        for ms in [20, 60, 120, 180] {
+            band = v.zoom_back(band, l, t0 + MS(ms)).expect("on its way");
+            assert!(v.zoom < last && v.zoom > 4.0, "{ms} ms: {}", v.zoom);
+            last = v.zoom;
+        }
+        assert_eq!(v.zoom_back(band, l, t0 + MS(200)), None);
+        assert_eq!(v.zoom, 4.0);
+    }
+
+    #[test]
+    fn a_held_input_past_a_limit_never_draws_over_twice_it() {
+        let t0 = Instant::now();
+        let l = ZoomLimits { min: 0.5, max: 2.0 };
+        for (factor, most) in [(3.0, 4.0), (1.0 / 3.0, 0.25)] {
+            let mut v = ViewState::default();
+            let mut band = None;
+            for k in 0..50 {
+                band = v.zoom_step(factor, (0.0, 0.0), l, band, t0 + MS(k));
+            }
+            assert!((v.zoom - most).abs() < 0.01, "{} against {most}", v.zoom);
+            // one step the other way from there takes it off the band's far end
+            let back = v.zoom_step(1.0 / factor, (0.0, 0.0), l, band, t0 + MS(50));
+            assert!(back.is_some());
+        }
+    }
+
+    #[test]
+    fn the_point_under_the_pointer_stays_through_a_stretch_and_back() {
+        let t0 = Instant::now();
+        let l = ZoomLimits { min: 0.1, max: 2.0 };
+        let mut v = ViewState::default();
+        v.pan_by(40.0, -10.0);
+        let at = (120.0, 80.0);
+        let under = |v: &ViewState| ((at.0 - v.pan.0) / v.zoom, (at.1 - v.pan.1) / v.zoom);
+        let was = under(&v);
+        let mut band = v.zoom_step(5.0, at, l, None, t0);
+        let mut ms = 0;
+        while let Some(b) = band {
+            let now = under(&v);
+            assert!((now.0 - was.0).abs() < 0.01 && (now.1 - was.1).abs() < 0.01);
+            ms += 16;
+            band = v.zoom_back(b, l, t0 + MS(ms));
+        }
+        assert_eq!(v.zoom, 2.0);
+        let now = under(&v);
+        assert!((now.0 - was.0).abs() < 0.01 && (now.1 - was.1).abs() < 0.01);
+    }
 
     fn turned_and_zoomed() -> ViewState {
         let mut v = ViewState::default();
