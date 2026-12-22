@@ -20,7 +20,9 @@ use std::time::Instant;
 
 use eframe::egui;
 
-use super::buttons::{glyph_button, strip_buttons, Look, TileButton, MIN_TILE, SHOWN_FOR};
+use super::buttons::{
+    glyph_button, sound_click, sound_face, strip_buttons, Look, TileButton, MIN_TILE, SHOWN_FOR,
+};
 use super::PLATE_PAD;
 use crate::{chrome, style, App};
 
@@ -181,6 +183,7 @@ impl App {
         let verbose = self.verbose;
         let sound_all = self.tiles_cfg.sound == blik_core::config::TileSound::All;
         let t = self.video_tiles.as_mut()?;
+        let has_sound = t.focus == i;
         let tile = t.tiles.get(i)?;
         if tile.view.is_some()
             || r.height() < MIN_TILE
@@ -241,12 +244,8 @@ impl App {
             lit: false,
             off: false,
         };
-        let sound_words = match (sound_all, muted) {
-            (true, true) => "unmute (m)",
-            (true, false) => "mute (m)",
-            (false, _) => "sound here",
-        };
-        let sound_icon = if muted { "speaker-x" } else { "speaker-high" };
+        // T-488 (D-406): the speaker mutes the tile that has the sound, and gives it to another
+        let (sound_icon, sound_words) = sound_face(sound_click(sound_all, has_sound), muted);
         let faces = at
             .buttons
             .iter()

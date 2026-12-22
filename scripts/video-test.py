@@ -5652,7 +5652,9 @@ def mute_part(rig, kb, ptr):
     with thumbfast as a media library organizer's profile adds them, from mpvtender's folder) seeks and leaves it muted. Two tiles
     (`tile_sound = "focused"`): the muted tile stays muted through a seekbar click, the other tile gets the
     sound when a click focuses it, and the muted tile is still muted when the focus comes back (0.6.79 gave
-    it the sound); m again there gives it back, and it keeps the sound through the next focus move."""
+    it the sound); m again there gives it back, and it keeps the sound through the next focus move. T-488: the
+    tile's sound button (the strip's, or the row's under uosc's mode) mutes the tile you hear, and unmutes tile 1
+    when the focus comes back to it muted (the plain profile only)."""
     drv = rig.driver_env()
     folder = SCRATCH / "mute"
     shutil.rmtree(folder, ignore_errors=True)
@@ -5762,6 +5764,42 @@ def mute_part(rig, kb, ptr):
                 kept = mute_now(False, focus=1)
                 check(f"mute tiles {prof}: m again gives tile 1 the sound, and it keeps it through a focus move",
                       again is False and kept is False, (again, kept))
+                if prof != profiles[0]:
+                    continue
+
+                def sound_at(n):
+                    """Tile n's sound button (x, y, w, h) in the window, from its last strip or row line."""
+                    pat = re.compile(rf"blik: tile {n} (?:strip|buttons) (.*)$")
+                    for line in reversed(b_.out):
+                        m = pat.match(line)
+                        got = dict(p.partition(" at ")[::2] for p in m.group(1).split("; ")) if m else {}
+                        if "sound" in got:
+                            return tuple(float(v) for v in got["sound"].split(","))
+                    return None
+
+                def press_sound(n, r):
+                    """Wake tile n's buttons (the pointer to its middle), then click its sound button."""
+                    n0 = len(b_.out)
+                    ptr.move_to(int(x + r[0] + r[2] / 2), int(y + r[1] + r[3] / 2))
+                    wait_for(lambda: sound_at(n) is not None and len(b_.out) > n0, 3)
+                    at = sound_at(n)
+                    if at:
+                        click(int(x + at[0] + at[2] / 2), int(y + at[1] + at[3] / 2))
+                    return at is not None
+
+                # T-488 (D-406): the sound button under "focused", the focus following the pointer (the defaults):
+                # the tile you hear mutes; after tile 2 had the sound, tile 1 comes back muted (its own mute) and
+                # a click on its sound unmutes it
+                ok1 = press_sound(1, r1)
+                own_muted = mute_now(True, focus=1)
+                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2)
+                two = mute_now(False, focus=2)
+                ok2 = press_sound(1, r1)
+                one = mute_now(False, focus=1)
+                check("mute tiles: the sound button mutes the tile you hear; tile 2 then has the sound; tile 1's sound "
+                      "button unmutes tile 1 when the focus is back (T-488)",
+                      ok1 and ok2 and own_muted is True and two is False and one is False,
+                      (ok1, ok2, own_muted, two, one))
             finally:
                 if ipc:
                     ipc.close()
@@ -7703,14 +7741,15 @@ def t369_part(rig, kb, ptr):
     off though the folder's mpv.conf says `osc=yes`, no uosc though the window's profile appends it), and the
     pointer over the tile shows blik's strip along its bottom (T-479: previous, back, pause, forward, next, the
     band, the sound): a press at 3/4 of the band seeks there; the pointer on the sound raises its slider (T-480),
-    a press at 3/10 of its track sets 30, a wheel notch up makes it 35; a click on the sound mutes; the row sits
-    8 px from the tile's edge (no uosc column) without the strip's buttons; the strip hides with the row once the
-    pointer leaves it; a 440 px window's tile sends back and forward to the more list. `tile_ui = "uosc"` with uosc in the
+    a press at 3/10 of its track sets 30, a wheel notch up makes it 35; a click on the sound mutes the tile you
+    hear and a second unmutes it (T-488, under the default `tile_sound`); the row sits 8 px from the tile's edge
+    (no uosc column) without the strip's buttons; the strip hides with the row once the pointer leaves it; a
+    440 px window's tile sends back and forward to the more list. `tile_ui = "uosc"` with uosc in the
     profile: the core's script-opts carry uosc's controls line, blik's words in it; `script-message blik-tile
     next` sent inside the core (a relay script in the profile, as a uosc button sends it; a tile's socket answers
-    `script-message` itself) moves the tile's list as the row's next does, an unknown word is said on stderr, and
-    a pointer click on uosc's first control (previous) moves it back. Without uosc in the plugin folder the uosc
-    half prints its NOTE and runs no checks (T-244)."""
+    `script-message` itself) moves the tile's list as the row's next does, an unknown word is said on stderr, the
+    row's sound mutes and unmutes as the strip's does, and a pointer click on uosc's first control (previous)
+    moves it back. Without uosc in the plugin folder the uosc half prints its NOTE and runs no checks (T-244)."""
     drv = rig.driver_env()
     folder = SCRATCH / "t369"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7737,7 +7776,8 @@ def t369_part(rig, kb, ptr):
         mpv = folder / f"mpv-{name}"
         mpv.mkdir()
         (mpv / "mpv.conf").write_text(mpv_conf)
-        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\ntile_sound = "all"\n'))
+        # T-488: the default `tile_sound` ("focused"), where the sound button once did nothing
+        cfg = str(config(f"t369-{name}", f'\n[video]\nat_end = "stay"\ntile_ui = "{ui}"\n'))
         win, sock = folder / f"{name}-w.sock", folder / f"{name}-t.sock"
         env = rig.env_for(f"blik-video-t369-{name}", fresh=True)
         w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=t369",
@@ -7848,11 +7888,16 @@ def t369_part(rig, kb, ptr):
               "sets 30, a wheel notch up adds 5 (T-480)",
               up and abs(col[1] + col[3] - sound[1]) <= 1 and abs(col[0] - sound[0]) <= 1 and col[1] >= r[1] + 43
               and thirty and five_more, (col, sound, r, v30, own.get("volume")))
-        # a click on the sound mutes the tile (`tile_sound = "all"`: the row's sound, mpv's m)
+        # T-488 (D-406): a click on the sound mutes the tile that has the sound (the focused one under the
+        # default `tile_sound`), a second unmutes it
         move(w, sound[0] + sound[2] * 0.5, sound[1] + sound[3] * 0.5)
+        heard = own.get("mute")
         click(w)
         muted = wait_for(lambda: own.get("mute") is True, 2)
-        check("t369: a click on the strip's sound mutes the tile", muted, (own.get("mute"), w.out[-3:]))
+        click(w)
+        unmuted = wait_for(lambda: own.get("mute") is False, 2)
+        check("t369: a click on the strip's sound mutes the tile you hear, a second unmutes it (T-488)",
+              heard is False and muted and unmuted, (heard, own.get("mute"), w.out[-3:]))
         # the row: 8 px from the tile's right edge, no uosc column to keep clear (64 px on a uosc tile), and
         # none of the strip's buttons
         move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
@@ -7912,6 +7957,25 @@ def t369_part(rig, kb, ptr):
         own.cmd("script-message-to", "t369", "send", "bogus")
         said = wait_for(lambda: any('no tile button is named "bogus"' in x for x in w.out[n0:]), 2)
         check("t369: a word naming no button is said on stderr", said, w.out[n0:][-3:])
+        # T-488 (D-406): the row's sound at the tile's top-right (the owner's case, uosc's mode) mutes the tile
+        # you hear, a second click unmutes it
+        r = tile_rects(w)[2][0]
+        n0 = len(w.out)
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.4)
+        wait_for(lambda: any(re.match(r"blik: tile \d+ buttons .*sound at ", x) for x in w.out[n0:]), 3)
+        row = next((x for x in reversed(w.out[n0:]) if re.match(r"blik: tile \d+ buttons .*sound at ", x)), "")
+        at = re.search(r"sound at ([\d.]+),([\d.]+),([\d.]+),([\d.]+)", row)
+        heard = own.get("mute")
+        muted = unmuted = False
+        if at:
+            sx, sy, sw, sh = (float(v) for v in at.groups())
+            move(w, sx + sw / 2, sy + sh / 2)
+            click(w)
+            muted = wait_for(lambda: own.get("mute") is True, 2)
+            click(w)
+            unmuted = wait_for(lambda: own.get("mute") is False, 2)
+        check("t369: a click on the row's sound mutes the tile you hear, a second unmutes it (T-488)",
+              bool(at) and heard is False and muted and unmuted, (row, heard, own.get("mute")))
         # one pointer click on uosc's first control, previous. uosc 5.13's defaults: controls 32 px with an 8 px
         # margin, above its 40 px timeline; the first item's centre 24 px in. The y is tried around that, the
         # click read back from blik's word line

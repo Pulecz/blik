@@ -938,6 +938,12 @@ impl OwnMute {
         self.own
     }
 
+    /// The user's own mute cleared (T-488, D-406): a tile that takes the sound by its sound button
+    /// is heard, whatever its own mute was.
+    pub fn hear(&mut self) {
+        self.own = false;
+    }
+
     /// The core's mute as heard is the user's own from now (T-340: switched from "all", where blik
     /// set no mute, to "focused").
     pub fn take(&mut self, heard: Option<bool>) {

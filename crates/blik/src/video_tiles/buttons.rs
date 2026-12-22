@@ -10,7 +10,7 @@ use eframe::egui;
 
 use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
 use crate::video_tiles::{draw_answer, To};
-use crate::{chrome, style, App};
+use crate::{chrome, style, video, App};
 
 /// The row hides this long after the pointer stops.
 pub(crate) const SHOWN_FOR: Duration = Duration::from_secs(2);
@@ -111,6 +111,37 @@ impl TileButton {
             TileButton::More => ("dots-three", "...", "more buttons"),
         }
     }
+}
+
+/// What a click on a tile's sound button does (T-488, D-406): it flips what its icon shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SoundClick {
+    /// The tile is heard or muted by its own mute: the click mutes or unmutes it, as `m` there.
+    Toggle,
+    /// `tile_sound = "focused"` and another tile has the sound: the click gives it to this tile
+    /// (the focus moves) and clears this tile's own mute, so it is heard.
+    Take,
+}
+
+/// `all`: `tile_sound = "all"`; `has_sound`: the tile has the focus, so the sound under "focused".
+pub(crate) fn sound_click(all: bool, has_sound: bool) -> SoundClick {
+    if all || has_sound {
+        SoundClick::Toggle
+    } else {
+        SoundClick::Take
+    }
+}
+
+/// The sound button's icon and words (T-488): the icon shows the tile's mute, the words what a
+/// click does.
+pub(crate) fn sound_face(click: SoundClick, muted: bool) -> (&'static str, &'static str) {
+    let icon = if muted { "speaker-x" } else { "speaker-high" };
+    let words = match (click, muted) {
+        (SoundClick::Toggle, true) => "unmute (m)",
+        (SoundClick::Toggle, false) => "mute (m)",
+        (SoundClick::Take, _) => "sound here",
+    };
+    (icon, words)
 }
 
 /// The buttons a tile's top row shows, left to right (DESIGN 40.4): the grid only on a view tile, back /
@@ -384,6 +415,19 @@ impl App {
                 .as_ref()
                 .is_some_and(|v| v.paused() == Some(false)),
         };
+        // T-488: the sound button's icon follows the tile's mute, its words what a click does
+        let muted = match view {
+            Some(v) => v
+                .video
+                .as_ref()
+                .filter(|_| v.video_shown().is_some())
+                .and_then(video::Video::muted),
+            None => tile.video.as_ref().and_then(video::Video::muted),
+        } == Some(true);
+        let (sound_icon, sound_words) = sound_face(
+            sound_click(self.tiles_cfg.sound == TileSound::All, t.focus == i),
+            muted,
+        );
         let side = style::TILES_BAR_BUTTON;
         // T-369 (D-394): a bare tile's core has no uosc column to keep clear; a view tile's video
         // plays in its view's own core, uosc's where the folder has it
@@ -423,7 +467,10 @@ impl App {
                     }
                 }
                 _ => {
-                    let (icon, short, words) = b.faces(playing, picture);
+                    let (icon, short, words) = match b {
+                        TileButton::Sound => (sound_icon, "sound", sound_words),
+                        _ => b.faces(playing, picture),
+                    };
                     MoreItem {
                         name: b.name().to_string(),
                         face: chrome::face(icon, short, icons, style::BODY),
@@ -688,6 +735,21 @@ impl App {
         if verbose {
             println!("blik: tile {n} button {}", b.name());
         }
+        // T-488 (D-406): the sound button flips what its icon shows, so what it does depends on
+        // whether the tile had the sound before this click moved the focus
+        let take = sound_click(sound_all, t.focus == i) == SoundClick::Take;
+        // under --verbose: what the sound button did (`take`, or `mute` / `unmute` by the core's mute
+        // before the click)
+        let say_sound = |v: Option<&video::Video>| {
+            if verbose {
+                let what = match v.and_then(video::Video::muted) {
+                    _ if take => "take",
+                    Some(true) => "unmute",
+                    _ => "mute",
+                };
+                println!("blik: tile {n} sound button {what}");
+            }
+        };
         if t.focus != i {
             t.focus = i;
             t.sound_for = None;
@@ -705,9 +767,15 @@ impl App {
                         None => view.execute(Command::ToggleSlideshow, ctx),
                     }
                 }
-                TileButton::Sound if sound_all => {
+                // the focus (moved above) gives it the sound; heard even if it was muted on its own
+                TileButton::Sound if take => {
+                    say_sound(None);
+                    view.tile_own_mute.hear();
+                }
+                TileButton::Sound => {
                     if let Some(v) = view.video.as_ref().filter(|_| view.video_shown().is_some()) {
-                        v.key("m");
+                        say_sound(Some(v));
+                        v.command_soon(&["cycle", "mute"]);
                     }
                 }
                 // the core's own arrows (D-372), so the button seeks as the key does there
@@ -721,7 +789,6 @@ impl App {
                     }
                 }
                 TileButton::Ctl(_)
-                | TileButton::Sound
                 | TileButton::Big
                 | TileButton::Maximize
                 | TileButton::Close
@@ -732,7 +799,14 @@ impl App {
                 TileButton::Prev => v.command_soon(&["playlist-prev"]),
                 TileButton::Next => v.command_soon(&["playlist-next"]),
                 TileButton::Pause => v.cycle_pause(),
-                TileButton::Sound if sound_all => v.key("m"),
+                TileButton::Sound if take => {
+                    say_sound(None);
+                    tile.own_mute.hear();
+                }
+                TileButton::Sound => {
+                    say_sound(Some(v));
+                    v.command_soon(&["cycle", "mute"]);
+                }
                 TileButton::Back => v.key("LEFT"),
                 TileButton::Forward => v.key("RIGHT"),
                 _ => {}
@@ -759,6 +833,35 @@ impl App {
 mod tests {
     use super::*;
     use TileButton::*;
+
+    #[test]
+    fn the_sound_button_mutes_the_tile_that_has_the_sound_and_gives_it_to_another() {
+        // T-488 (D-406): "focused" (all = false): the focused tile toggles, another takes it
+        assert_eq!(sound_click(false, true), SoundClick::Toggle);
+        assert_eq!(sound_click(false, false), SoundClick::Take);
+        // "all": every tile toggles its own
+        assert_eq!(sound_click(true, false), SoundClick::Toggle);
+        assert_eq!(sound_click(true, true), SoundClick::Toggle);
+        assert_eq!(
+            sound_face(SoundClick::Toggle, false),
+            ("speaker-high", "mute (m)")
+        );
+        assert_eq!(
+            sound_face(SoundClick::Toggle, true),
+            ("speaker-x", "unmute (m)")
+        );
+        assert_eq!(
+            sound_face(SoundClick::Take, true),
+            ("speaker-x", "sound here")
+        );
+        // a tile that takes the sound by its button is heard, its own mute cleared
+        let mut own = crate::video::OwnMute::default();
+        own.take(Some(true));
+        assert!(own.set(true), "its own mute holds with the sound");
+        own.hear();
+        assert!(!own.set(true), "heard once the button gave it the sound");
+        assert!(own.set(false), "muted again without the sound");
+    }
 
     fn rect_fills(shape: &egui::Shape, out: &mut Vec<egui::Color32>) {
         match shape {
