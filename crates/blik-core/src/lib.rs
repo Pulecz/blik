@@ -10,6 +10,7 @@ pub mod batch;
 pub mod beside;
 pub mod besteffort;
 pub mod capture;
+pub mod cell_name;
 pub mod check;
 pub mod chrome;
 pub mod clip_screens;

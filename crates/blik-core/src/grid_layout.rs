@@ -125,9 +125,19 @@ enum Kind {
         ratios: Vec<f32>,
         width: f32,
         target: f32,
+        foot: f32,
         /// Rows were kept though a size in them is known better now.
         held: bool,
     },
+}
+
+/// How large the cells are: the picture's longer side, the folder's shape (height over width), and the height
+/// under each picture for its name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    pub side: f32,
+    pub shape: f32,
+    pub foot: f32,
 }
 
 /// Where every cell of a list sits.
@@ -140,15 +150,20 @@ pub struct Layout {
 impl Default for Layout {
     /// An empty list.
     fn default() -> Layout {
-        Layout::even(0, 0.0, 2.0 * INSET, 1.0)
+        let cell = Cell {
+            side: 2.0 * INSET,
+            shape: 1.0,
+            foot: 0.0,
+        };
+        Layout::even(0, 0.0, cell)
     }
 }
 
 impl Layout {
-    /// `n` cells of the folder's `shape` (height over width), `side` points on their longer side, across
-    /// `avail_w`.
-    pub fn even(n: usize, avail_w: f32, side: f32, shape: f32) -> Layout {
-        let (w, h) = cell_size(side, shape);
+    /// `n` cells of the folder's shape across `avail_w`.
+    pub fn even(n: usize, avail_w: f32, cell: Cell) -> Layout {
+        let (w, h) = cell_size(cell.side, cell.shape);
+        let h = h + cell.foot;
         let columns = Columns::new(avail_w, w);
         Layout {
             n,
@@ -157,22 +172,23 @@ impl Layout {
     }
 
     /// Rows filled across `avail_w`, each picture in its own shape (`ratios`, width over height), about as high
-    /// as the folder's cells of `side`. From `old`, a layout of the same width and size, everything in
+    /// as the folder's cells. From `old`, a layout of the same width and size, everything in
     /// front of the first picture that changed stays, and so do the rows that hold `keep` (what is on
     /// screen), whatever was read about them since.
     pub fn rows(
         ratios: &[f32],
         avail_w: f32,
-        side: f32,
-        shape: f32,
+        cell: Cell,
         old: Option<(&Layout, Range<usize>)>,
     ) -> Layout {
         let width = (avail_w - SCROLLBAR_W).max(1.0).floor();
-        let target = cell_size(side, shape).1 - 2.0 * INSET;
+        let target = cell_size(cell.side, cell.shape).1 - 2.0 * INSET;
+        let foot = cell.foot;
         let ratios: Vec<f32> = ratios.iter().map(|r| r.clamp(RATIO.0, RATIO.1)).collect();
         let mut out = Filler {
             width,
             target,
+            foot,
             rows: Vec::new(),
             cells: Vec::with_capacity(ratios.len()),
             y: 0.0,
@@ -183,8 +199,9 @@ impl Layout {
                 ratios: was,
                 width: w,
                 target: t,
+                foot: f,
                 ..
-            } if *w == width && *t == target => Some((o, rows, was, keep)),
+            } if (*w, *t, *f) == (width, target, foot) => Some((o, rows, was, keep)),
             _ => None,
         });
         let mut used = ratios.clone();
@@ -224,6 +241,7 @@ impl Layout {
                 ratios: used,
                 width,
                 target,
+                foot,
                 held: late,
             },
         }
@@ -408,6 +426,7 @@ impl Layout {
 struct Filler {
     width: f32,
     target: f32,
+    foot: f32,
     rows: Vec<Row>,
     cells: Vec<(f32, f32)>,
     y: f32,
@@ -488,7 +507,7 @@ impl Filler {
             self.cells.push((left, right - left));
             left = right;
         }
-        let h = (inner + 2.0 * INSET).round();
+        let h = (inner + 2.0 * INSET).round() + self.foot;
         self.rows.push(Row {
             first: range.start,
             y: self.y,
@@ -521,6 +540,54 @@ impl Filler {
 mod tests {
     use super::*;
 
+    fn cell(side: f32, shape: f32) -> Cell {
+        let foot = 0.0;
+        Cell { side, shape, foot }
+    }
+
+    fn even(n: usize, w: f32, side: f32, shape: f32) -> Layout {
+        Layout::even(n, w, cell(side, shape))
+    }
+
+    fn rows(
+        ratios: &[f32],
+        w: f32,
+        side: f32,
+        shape: f32,
+        old: Option<(&Layout, Range<usize>)>,
+    ) -> Layout {
+        Layout::rows(ratios, w, cell(side, shape), old)
+    }
+
+    #[test]
+    fn a_name_takes_its_height_from_no_picture() {
+        let named = Cell {
+            foot: 18.0,
+            ..cell(160.0, LANDSCAPE)
+        };
+        let ratios = mixed(100);
+        for (plain, with) in [
+            (
+                even(100, 1283.0, 160.0, LANDSCAPE),
+                Layout::even(100, 1283.0, named),
+            ),
+            (
+                rows(&ratios, 1283.0, 160.0, LANDSCAPE, None),
+                Layout::rows(&ratios, 1283.0, named, None),
+            ),
+        ] {
+            for i in 0..100 {
+                let (a, b) = (plain.place(i), with.place(i));
+                assert_eq!((a.x, a.w, a.h + 18.0), (b.x, b.w, b.h), "{i}");
+                assert_eq!(b.y, a.y + 18.0 * plain.row_of(i) as f32, "{i}");
+            }
+        }
+        // the names switched on: no row of the layout without them is kept
+        let old = rows(&ratios, 1283.0, 160.0, LANDSCAPE, None);
+        let new = Layout::rows(&ratios, 1283.0, named, Some((&old, 20..40)));
+        assert_eq!(new, Layout::rows(&ratios, 1283.0, named, None));
+    }
+
     const LANDSCAPE: f32 = 0.75;
 
     /// Width over height of `n` pictures: landscapes, portraits, squares, a panorama now and then.
@@ -541,8 +608,8 @@ mod tests {
         for w in [200.0, 640.0, 1000.0, 1283.0, 1920.0, 3840.0] {
             for side in [96.0, 160.0, 313.0] {
                 for shape in [0.5, LANDSCAPE, 1.0, 1.5, 2.0] {
-                    out.push(Layout::even(n, w, side, shape));
-                    out.push(Layout::rows(&mixed(n), w, side, shape, None));
+                    out.push(even(n, w, side, shape));
+                    out.push(rows(&mixed(n), w, side, shape, None));
                 }
             }
         }
@@ -567,9 +634,9 @@ mod tests {
         assert_eq!(cell_size(160.0, 0.75), (160.0, 123.0));
         assert_eq!(cell_size(160.0, 4.0 / 3.0), (123.0, 160.0));
         let on_screen = |l: &Layout| l.row_items(l.row_at(1080.0)).end;
-        let square = Layout::even(1000, 1920.0, 160.0, 1.0);
+        let square = even(1000, 1920.0, 160.0, 1.0);
         for shape in [0.75, 4.0 / 3.0] {
-            let own = Layout::even(1000, 1920.0, 160.0, shape);
+            let own = even(1000, 1920.0, 160.0, shape);
             let more = on_screen(&own) as f32 / on_screen(&square) as f32;
             assert!((1.2..=1.4).contains(&more), "{shape}: {more}");
         }
@@ -634,14 +701,14 @@ mod tests {
             }
         }
         // an even grid comes back to where it was
-        let l = Layout::even(203, 1000.0, 160.0, LANDSCAPE);
+        let l = even(203, 1000.0, 160.0, LANDSCAPE);
         let i = 50;
         assert_eq!((l.up(l.down(i)), l.down(l.up(i))), (i, i));
     }
 
     #[test]
     fn down_in_filled_rows_goes_to_the_nearest_below() {
-        let l = Layout::rows(&mixed(203), 1283.0, 160.0, LANDSCAPE, None);
+        let l = rows(&mixed(203), 1283.0, 160.0, LANDSCAPE, None);
         for i in 0..203 {
             let d = l.down(i);
             if l.row_of(d) == l.row_of(i) {
@@ -657,7 +724,7 @@ mod tests {
     fn a_filled_row_reaches_the_edge_and_cuts_nothing() {
         for w in [640.0, 1283.0, 1920.0] {
             let ratios = mixed(203);
-            let l = Layout::rows(&ratios, w, 160.0, LANDSCAPE, None);
+            let l = rows(&ratios, w, 160.0, LANDSCAPE, None);
             let target = cell_size(160.0, LANDSCAPE).1;
             for r in 0..l.row_count() {
                 let items = l.row_items(r);
@@ -691,13 +758,13 @@ mod tests {
         let (w, side) = (1283.0, 160.0);
         // nothing read yet: every picture counts as the folder's shape
         let mut now = vec![1.0 / LANDSCAPE; 400];
-        let mut l = Layout::rows(&now, w, side, LANDSCAPE, None);
+        let mut l = rows(&now, w, side, LANDSCAPE, None);
         for screen in [200usize..230, 0..20, 370..400] {
-            let rows = l.row_of(screen.start)..l.row_of(screen.end - 1) + 1;
-            let keep = l.row_items(rows.start).start..l.row_items(rows.end - 1).end;
+            let on = l.row_of(screen.start)..l.row_of(screen.end - 1) + 1;
+            let keep = l.row_items(on.start).start..l.row_items(on.end - 1).end;
             for upto in [57, 211, 333, 400] {
                 now[..upto].copy_from_slice(&known[..upto]);
-                let new = Layout::rows(&now, w, side, LANDSCAPE, Some((&l, keep.clone())));
+                let new = rows(&now, w, side, LANDSCAPE, Some((&l, keep.clone())));
                 let up = l.place(keep.start).y - new.place(keep.start).y;
                 for i in keep.clone() {
                     let (a, b) = (l.place(i), new.place(i));
@@ -720,7 +787,7 @@ mod tests {
     #[test]
     fn rows_kept_unread_get_their_shapes_once_they_are_off_screen() {
         let known = mixed(300);
-        let lay = |r: &[f32], old| Layout::rows(r, 1283.0, 160.0, LANDSCAPE, old);
+        let lay = |r: &[f32], old| rows(r, 1283.0, 160.0, LANDSCAPE, old);
         let unread = lay(&[1.0 / LANDSCAPE; 300], None);
         assert!(!unread.held());
         let kept = lay(&known, Some((&unread, 100..130)));
@@ -740,17 +807,17 @@ mod tests {
     #[test]
     fn a_picture_taken_out_moves_nothing_before_it() {
         let ratios = mixed(300);
-        let l = Layout::rows(&ratios, 1283.0, 160.0, LANDSCAPE, None);
+        let l = rows(&ratios, 1283.0, 160.0, LANDSCAPE, None);
         let mut less = ratios.clone();
         less.remove(150);
-        let new = Layout::rows(&less, 1283.0, 160.0, LANDSCAPE, Some((&l, 100..180)));
+        let new = rows(&less, 1283.0, 160.0, LANDSCAPE, Some((&l, 100..180)));
         for i in 0..l.row_items(l.row_of(150)).start {
             assert_eq!(l.place(i), new.place(i));
         }
         assert_eq!(new.len(), 299);
         // another width starts over
-        let wide = Layout::rows(&less, 1920.0, 160.0, LANDSCAPE, Some((&new, 0..10)));
-        assert_eq!(wide, Layout::rows(&less, 1920.0, 160.0, LANDSCAPE, None));
+        let wide = rows(&less, 1920.0, 160.0, LANDSCAPE, Some((&new, 0..10)));
+        assert_eq!(wide, rows(&less, 1920.0, 160.0, LANDSCAPE, None));
     }
 
     /// Each column's left edge and the margins at the two sides.

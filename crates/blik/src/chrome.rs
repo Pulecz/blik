@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 37] = [
+const GLYPHS: [(&str, &str); 45] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -84,6 +84,18 @@ const GLYPHS: [(&str, &str); 37] = [
     ("music-note", egui_phosphor::regular::MUSIC_NOTE),
     ("subtitles", egui_phosphor::regular::SUBTITLES),
     ("list", egui_phosphor::regular::LIST),
+    // the grid's own toolbar (T-514)
+    ("image", egui_phosphor::regular::IMAGE),
+    ("minus", egui_phosphor::regular::MINUS),
+    ("plus", egui_phosphor::regular::PLUS),
+    ("text-aa", egui_phosphor::regular::TEXT_AA),
+    ("sort-ascending", egui_phosphor::regular::SORT_ASCENDING),
+    ("funnel", egui_phosphor::regular::FUNNEL),
+    (
+        "selection-inverse",
+        egui_phosphor::regular::SELECTION_INVERSE,
+    ),
+    ("folder", egui_phosphor::regular::FOLDER),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -211,6 +223,8 @@ pub(crate) struct Shown {
     chrome: Chrome,
     menu_bar: bool,
     toolbar: bool,
+    /// The grid is open: the toolbar has its set.
+    grid: bool,
 }
 
 /// Where F10's floating menu bar is, for `--verbose` (T-306).
@@ -403,43 +417,100 @@ impl App {
         }
     }
 
-    /// The toolbar's buttons; returns each one's rectangle (for the `--verbose` log).
+    /// The toolbar's buttons, the grid's own set while it is open; returns each one's rectangle (for the
+    /// `--verbose` log).
     fn toolbar(
         &self,
         ui: &mut egui::Ui,
         fullscreen: bool,
         icons: bool,
         picked: &mut Option<Command>,
-    ) -> Vec<(Command, egui::Rect)> {
+    ) -> Vec<(&'static str, egui::Rect)> {
         let mut rects = Vec::new();
-        for (i, group) in chrome::TOOLBAR.iter().enumerate() {
+        let grid = self.mode == Mode::Grid;
+        let groups = if grid {
+            chrome::TOOLBAR_GRID
+        } else {
+            chrome::TOOLBAR
+        };
+        for (i, group) in groups.iter().enumerate() {
             if i > 0 {
                 ui.separator();
             }
             for &cmd in *group {
-                let text = match cmd.icon().and_then(glyph).filter(|_| icons) {
-                    Some(g) => egui::RichText::new(g)
-                        .size(style::LARGE)
-                        .family(egui::FontFamily::Name(ICON_FAMILY.into())),
-                    None => egui::RichText::new(cmd.label()),
+                let (icon, label) = match cmd {
+                    Command::ToggleGrid if grid => (Some("image"), "Back to the picture".into()),
+                    _ => (cmd.icon(), cmd.label()),
                 };
-                let text = self.inked(cmd, text);
+                // the order and the filter say what they are at
+                let says = match cmd {
+                    Command::SortNext if grid => Some(self.order_words().to_string()),
+                    Command::FilterNext if grid => Some(self.filter_words()),
+                    _ => None,
+                };
+                let icon = icon.filter(|n| icons && glyph(n).is_some());
+                let words = says.clone().unwrap_or_else(|| label.clone());
+                let text = match icon {
+                    Some(name) if says.is_none() => {
+                        self.inked(cmd, face(name, "", true, style::LARGE))
+                    }
+                    Some(_) => egui::RichText::new(words).size(style::BODY),
+                    None => self.inked(cmd, egui::RichText::new(words)),
+                };
                 let key = self.key_of(cmd);
                 let tip = if key.is_empty() {
-                    cmd.label()
+                    label
                 } else {
-                    format!("{} ({key})", cmd.label())
+                    format!("{label} ({key})")
                 };
-                let resp = ui
-                    .add(egui::Button::new(text).selected(self.command_on(cmd, fullscreen)))
-                    .on_hover_text(tip);
+                let selected =
+                    !(grid && cmd == Command::ToggleGrid) && self.command_on(cmd, fullscreen);
+                let button = match icon.filter(|_| says.is_some()) {
+                    Some(name) => egui::Button::new((face(name, "", true, style::LARGE), text)),
+                    None => egui::Button::new(text),
+                };
+                let resp = ui.add(button.selected(selected)).on_hover_text(tip);
                 if resp.clicked() {
                     *picked = Some(cmd);
                 }
-                rects.push((cmd, resp.rect));
+                rects.push((cmd.name(), resp.rect));
+                if grid && cmd == Command::MarkInvert {
+                    rects.push(("move_to", self.move_to_button(ui, icons, picked)));
+                }
             }
         }
         rects
+    }
+
+    /// The grid toolbar's Move to: its list has the nine target folders, as the menu bar's.
+    fn move_to_button(
+        &self,
+        ui: &mut egui::Ui,
+        icons: bool,
+        picked: &mut Option<Command>,
+    ) -> egui::Rect {
+        let rows = |ui: &mut egui::Ui| {
+            for n in 1..=9 {
+                self.menu_row(ui, Command::MoveToTarget(n), false, picked);
+            }
+        };
+        let words = egui::RichText::new("move to").size(style::BODY);
+        let button = if icons && glyph("folder").is_some() {
+            egui::Button::new((face("folder", "", true, style::LARGE), words))
+        } else {
+            egui::Button::new(words)
+        };
+        let (resp, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, rows);
+        resp.on_hover_text("Move the marked pictures, else this one, to a target folder (1 to 9)")
+            .rect
+    }
+
+    /// The filter button's words.
+    fn filter_words(&self) -> String {
+        match self.list_filter.state {
+            blik_core::filter::ListFilter::All => "filter".into(),
+            f => f.label(self.rated_min),
+        }
     }
 
     /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed,
@@ -459,13 +530,22 @@ impl App {
                     None => (format!("{n}: no target"), false),
                 }
             }
+            // the picture's zoom and turn, while the grid hides it (T-514)
+            c if self.mode == Mode::Grid && blik_core::palette::turns_the_view(c) => {
+                (cmd.label(), false)
+            }
             _ => (cmd.label(), true),
         }
     }
 
-    /// The command's shortest key in the viewer table (rebinds included), or "".
+    /// The command's shortest key (rebinds included) in the grid's table while that is open, else in the viewer's,
+    /// or "".
     pub(crate) fn key_of(&self, cmd: Command) -> String {
-        self.key_text.get(cmd.name()).cloned().unwrap_or_default()
+        let grid = (self.mode == Mode::Grid).then(|| self.grid_key_text.get(cmd.name()));
+        grid.flatten()
+            .or_else(|| self.key_text.get(cmd.name()))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Whether a toggle is on now, shown as a selected row or button.
@@ -473,6 +553,8 @@ impl App {
         match cmd {
             Command::ToggleGrid => self.mode == Mode::Grid,
             Command::ToggleTree => self.tree.open,
+            Command::GridNames => self.grid_names.on,
+            Command::FilterNext => self.list_filter.state != blik_core::filter::ListFilter::All,
             Command::CompareToggle => self.compare.is_some(),
             Command::CollageToggle => self.collage.is_some(),
             Command::ToggleSlideshow => self.slideshow,
@@ -493,12 +575,13 @@ impl App {
         menu_bar: bool,
         toolbar: bool,
         float: Option<Float>,
-        buttons: &[(Command, egui::Rect)],
+        buttons: &[(&'static str, egui::Rect)],
     ) {
         let now = Shown {
             chrome: self.chrome,
             menu_bar,
             toolbar,
+            grid: toolbar && self.mode == Mode::Grid,
         };
         if !self.verbose || self.chrome_logged == Some(now) {
             return;
@@ -528,10 +611,10 @@ impl App {
                 "hidden".to_string()
             },
         );
-        for (cmd, r) in buttons {
+        for (name, r) in buttons {
             println!(
                 "blik: toolbar {} at {},{},{},{}",
-                cmd.name(),
+                name,
                 (r.min.x * ppp).round(),
                 (r.min.y * ppp).round(),
                 (r.width() * ppp).round(),

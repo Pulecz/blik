@@ -10,7 +10,8 @@ Parts: `margins` (T-442: the grid's left and right margin equal at three window 
 the `grid layout` line says they are); `cells` (T-512: the cells of a folder of landscapes, of
 portraits, of both, of drawings no header tells the shape of; the cursor's cell on screen when the shape comes,
 and down goes to the one below); `rows` (T-513: `shape = "rows"`: each row filled to the
-edge, each picture its own shape and whole, Up to the nearest above); `hover` (T-454: the cell under the pointer lifted, its neighbour
+edge, each picture its own shape and whole, Up to the nearest above); `names` (T-514: the names under
+the cells, the line below the grid, the grid's own toolbar; the minimal mode keeps its plate); `hover` (T-454: the cell under the pointer lifted, its neighbour
 not); `trash` (T-445: the toolbar's trash in the alert colour, undo beside it not); `waiting` (T-450,
 T-444: a picture a loopback server holds back shows nothing for a second, then its line, with no frame
 drawn while it stands, and never when it takes 0.4 s; a held grid cell a gradient, then its mark);
@@ -329,6 +330,121 @@ def rows(k):
         drawing_stopped(b, 0.3, 5)
     at = grid_places(b.out[n0:])
     check("rows: back from the viewer the grid is where the viewer went", ringed() == [149] and 149 in at, f"{ringed()} of {sorted(at)}")
+    # a picture turned in the grid gets a cell of its new shape, on screen as it is
+    k.key("Left")
+    wait_for(lambda: ringed() == [148])
+    (_, _, w, h), n0 = grid_places(b.out)[148], len(b.out)
+    k.key("alt+r")
+    now = wait_for(lambda: next((p for p in [grid_places(b.out[n0:]).get(148)] if p and (p[2] > p[3]) != (w > h)), None), 5)
+    check("rows: a picture turned there has a cell of its new shape", w != h and now and abs(
+        (now[2] - 12) / (now[3] - 12) * (w - 12) / (h - 12) - 1) < 0.12, f"{(w, h)} then {now} {b.out[-3:]}")
+    k.stop(b)
+
+
+def names(k):
+    top = fresh(k.rig, "names")
+    pics, keep = top / "pics", top / "_keep"
+    for d in (pics, keep):
+        d.mkdir()
+    long = "a-name-far-too-long-for-the-cell-it-stands-under-in-the-grid"
+    files = [f"{n:02d}.png" for n in range(30)]
+    files[2] = f"02-{long}.png"
+    for f in files:
+        picture(pics / f, (600, 400))
+    for f, stars, label in (("01.png", 4, "Blue"), ("03.png", 3, "Red")):
+        (pics / f"{f}.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description '
+            f'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{stars}" xmp:Label="{label}"/></rdf:RDF></x:xmpmeta>')
+    conf = f'[ui]\nchrome = "toolbar"\n[cull]\narm_on_start = true\n[targets]\n1 = "{keep}"\n'
+    b = k.start("names", conf, "--grid", pics)
+
+    def line(n0=0):
+        return next((x[len("blik: grid line: "):].split(" | ") for x in reversed(b.out[n0:]) if x.startswith("blik: grid line: ")), None)
+
+    def said(words, n0=0, t=3):
+        return wait_for(lambda: any(x.startswith(words) for x in b.out[n0:]), t)
+
+    def buttons(n0=0):
+        return {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out[n0:] if (m := re.match(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$", x))}
+    before = wait_for(lambda: grid_places(b.out))
+    wait_for(lambda: "move_to" in buttons())
+    drawing_stopped(b, 0.3, 5)
+    s, bar = k.shot(), buttons()
+    check(f"names: the grid's toolbar has its own set ({len(bar)} buttons, T-514)",
+          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_next",
+                        "mark_invert", "move_to", "undo", "trash", "toggle_slideshow", "toggle_info", "help"], list(bar))
+    check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "cells 160"], line())
+    # the line: 24 px of the panel's colour at the bottom, the grid's above it
+    panel = [pixel(s, s.w // 2, s.h - y) for y in (3, 20)]
+    grid = pixel(s, 3, s.h - 30)
+    check("names: the line is 24 px high and no cell lies under it", panel[0] == panel[1] != grid and not near(panel[0], grid, 2), (panel, grid))
+    row = [max(pixel(s, x, y)) for x in range(8, 70) for y in range(s.h - 20, s.h - 4)]
+    check("names: its words are on it", max(row) > max(panel[0]) + 90, max(row))
+
+    n0 = len(b.out)
+    k.key("shift+n")
+    said("blik: grid names from 0: 00.png | 01.png", n0)
+    drawing_stopped(b, 0.3, 5)
+    s, after = k.shot(), grid_places(b.out[n0:])
+    check("names: shift+n makes each cell 18 px higher and no picture smaller",
+          after and all(after[i][2:] == (before[i][2], before[i][3] + 18) for i in range(6)), (before.get(0), after.get(0)))
+
+    def ink(i, at):
+        """Where the words under cell `i` start and end, None for none."""
+        x, y, w, h = at[i]
+        ground = pixel(s, x + 1, y + h - 1)
+        cols = [c for c in range(x - 20, x + w + 20) if 0 <= c < s.w and any(
+            not near(pixel(s, c, r), ground, 40) for r in range(y + h - 19, y + h - 3))]
+        return (cols[0] - x, cols[-1] - x, w) if cols else None
+    got = ink(1, after)
+    check("names: a name stands in the middle under its picture", got and abs(got[0] + got[1] - got[2]) <= 4 and got[1] - got[0] < 60, got)
+    # its neighbours' names start 60 px further in, so what is found within 6 px of the edges is its own
+    got = ink(2, after)
+    check("names: a long one is cut inside its cell", got and got[0] >= 5 and got[1] <= got[2] - 5, got)
+
+    n0 = len(b.out)
+    k.key("m")
+    k.key("Right")
+    k.key("m")
+    size = (pics / files[0]).stat().st_size + (pics / files[1]).stat().st_size
+    want = f"2 marked, {size} B" if size < 1024 else f"2 marked, {size / 1024:.1f} KiB"
+    wait_for(lambda: line(n0) and want in line(n0), 3)
+    check("names: the line counts the marked ones and their size", line(n0) and want in line(n0), (want, line(n0)))
+
+    # each button acts on the cells: larger, then Move to with its list
+    pointer = k.pointer()
+    n0 = len(b.out)
+    x, y, w, h = bar["grid_larger"]
+    k.move(b, pointer, x + w // 2, y + h // 2)
+    pointer.click("left")
+    check("names: + on the toolbar makes the cells larger", said("blik: grid cell 200 px", n0), b.out[n0:][-3:])
+    drawing_stopped(b, 0.3, 5)
+    x, y, w, h = bar["move_to"]
+    k.move(b, pointer, x + w // 2, y + h // 2)
+    pointer.click("left")
+    drawing_stopped(b, 0.3, 5)
+    n0 = len(b.out)
+    k.move(b, pointer, x + 20, y + h + 16)
+    pointer.click("left")
+    ok = wait_for(lambda: sorted(p.name for p in keep.iterdir()) == ["00.png", "01.png", "01.png.xmp"], 3)
+    check("names: Move to moves the marked ones to the folder picked", ok, (sorted(p.name for p in keep.iterdir()), b.out[n0:][-4:]))
+    drawing_stopped(b, 0.3, 5)
+    got = line(n0)
+    check("names: the message stands in the line", got and got[0] == "1 of 28" and "moved 2" in got[1], got)
+    k.stop(b)
+
+    b = k.start("names-minimal", MINIMAL + '[grid]\nnames = true\nname_format = "{name} {dims} {rating} {label}"\n', "--grid", pics)
+    wait_for(lambda: grid_places(b.out))
+    ok = said("blik: grid names from 0: " + files[2] + " 600x400 | 03.png 600x400 3 stars Red | 04.png 600x400")
+    check("names: name_format's facts are read and written", ok, [x for x in b.out if "grid names" in x][-1:])
+    drawing_stopped(b, 0.3, 5)
+    check("names: the minimal mode has no line", line() is None, line())
+    n0 = len(b.out)
+    k.key("m")
+    check("names: there it comes with the first mark", said("blik: grid line: 1 of 28 | 1 marked", n0), b.out[n0:][-3:])
+    n0 = len(b.out)
+    k.key("m")
+    check("names: and goes with the last one", said("blik: grid line hidden", n0), b.out[n0:][-3:])
     k.stop(b)
 
 
@@ -1422,10 +1538,10 @@ def menus(k):
             k.stop(w)
 
 
-PARTS = {f.__name__: f for f in (margins, cells, rows, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
+PARTS = {f.__name__: f for f in (margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names"))
 
 
 def lanes():

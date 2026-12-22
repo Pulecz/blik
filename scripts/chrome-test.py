@@ -19,7 +19,7 @@ and the question comes back; a controller-driven start (`--input-ipc-server`) ne
 minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik;
 `none` skips it); `?` in one grid (T-305); the grid's cells on 1000 files (T-307): + / = / - and
 ctrl+wheel step them, no thumbnail decoded again inside a tier, each step drawn within
-STEP_MS_BUDGET, the cell under the pointer kept under it; marks (T-329): alt+shift+m a range either
+STEP_US_BUDGET a picture, the cell under the pointer kept under it; marks (T-329): alt+shift+m a range either
 way, ctrl+shift+m inverts, shift+click in the grid, each set moved to a target and read on disk; the
 view per picture (T-333): `[view] remember = "session"` draws a zoomed picture at its zoom again after
 next and back, off by default, a file rewritten meanwhile fitted; `[open_with]` with `copy = true`
@@ -79,8 +79,11 @@ MENUS = "File Edit View Go Help"
 # a box's numbers are its own, as in suite-budgets.txt): its first measurement x 1.5. 2026-11-15: desktop
 # 0.3 / 0.1 / 1.7 ms, testpc 0.2 / 0.1 / 3.7 ms; the slow one is the step back to the kept 256 tier,
 # which uploads that tier's textures. A box with no row FAILs the check until its first run is recorded.
-STEP_MS_BUDGETS = {"desktop": 2.6, "testpc": 5.6}
-STEP_MS_BUDGET = STEP_MS_BUDGETS.get(os.uname().nodename)
+# 2026-12-22 (T-512): per picture on the screen, since a grid in the folder's shape shows more of them. The
+# same budgets over the square cells they were measured with: 78 on desktop, 70 on testpc. Old and new blik in
+# turns: 0.067 and 0.068 ms a picture.
+STEP_US_BUDGETS = {"desktop": 2600 / 78, "testpc": 5600 / 70}
+STEP_US_BUDGET = STEP_US_BUDGETS.get(os.uname().nodename)
 
 
 def make_pictures(d):
@@ -584,11 +587,13 @@ def run(rig, kb):
         check("- : cells 250 at the 256 tier again, its thumbnails still kept (none decoded)",
               bool(down and s4) and down[1] == "256" and int(s4[3]) == d3, f"{down} {s4} from {d3}")
         times += [float(down[5])] if down else []
-        print(f"      grid steps drawn in {times} ms (budget {STEP_MS_BUDGET} on {os.uname().nodename})")
-        check(f"each step (two inside a tier, one back to the kept tier) drawn in {STEP_MS_BUDGET} ms or less",
-              STEP_MS_BUDGET is not None and len(times) == 3 and max(times) <= STEP_MS_BUDGET,
-              f"{times} ms" if STEP_MS_BUDGET is not None else f"no step budget for {os.uname().nodename}: "
-              f"record its first run x 1.5 in STEP_MS_BUDGETS ({times} ms)")
+        shown = int(s4[2]) if s4 else 0
+        most = round(STEP_US_BUDGET * shown / 1000, 1) if STEP_US_BUDGET else None
+        print(f"      grid steps drawn in {times} ms, {shown} pictures on screen (budget {most} on {os.uname().nodename})")
+        check(f"each step (two inside a tier, one back to the kept tier) drawn in {most} ms or less",
+              most is not None and len(times) == 3 and max(times) <= most,
+              f"{times} ms, {shown} pictures" if most is not None else f"no step budget for {os.uname().nodename}: "
+              f"record its first run x 1.5 a picture in STEP_US_BUDGETS ({times} ms, {shown} pictures)")
         from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
         screen = Screen(drv)
         pointer = VirtualPointer(drv)

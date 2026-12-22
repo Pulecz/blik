@@ -70,11 +70,12 @@ pub fn next_min_rating(min_rating: i32) -> i32 {
 }
 
 /// What the filter knows about one picture.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     /// The sidecar's rating, `None` without a sidecar or a rating.
     pub rating: Option<i32>,
-    pub labelled: bool,
+    /// The sidecar's label, `None` for an empty one.
+    pub label: Option<String>,
     /// The folder pass's verdict; `None` before the pass reached it, and for a file without one
     /// (a video, a book): never a screenshot.
     pub screenshot: Option<bool>,
@@ -85,9 +86,11 @@ impl Facts {
     pub fn of_sidecar(sidecar: Option<&Sidecar>) -> Facts {
         Facts {
             rating: sidecar.and_then(|s| s.rating),
-            labelled: sidecar
+            label: sidecar
                 .and_then(|s| s.label.as_deref())
-                .is_some_and(|l| !l.trim().is_empty()),
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string),
             screenshot: None,
         }
     }
@@ -100,7 +103,7 @@ pub fn shows(filter: ListFilter, facts: &Facts, min_rating: i32) -> bool {
     match filter {
         ListFilter::All => true,
         ListFilter::Rated => facts.rating.is_some_and(|r| r >= min_rating.clamp(1, 5)),
-        ListFilter::Labelled => facts.labelled,
+        ListFilter::Labelled => facts.label.is_some(),
         ListFilter::NoScreenshots => facts.screenshot != Some(true),
     }
 }

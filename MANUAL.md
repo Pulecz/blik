@@ -129,6 +129,18 @@ A video shows one of its frames; the one under the cursor flips through six (`[g
 video_slideshow`). A comic book shows its first page. A star and a number in the corner is the
 rating from an XMP file beside the picture.
 
+The cells have the shape of the folder's pictures. With `[grid] shape = "rows"` every picture has its
+own and the rows are filled to the edge.
+
+**Names.** shift+n writes the names under the pictures and takes them away again; `[grid] names =
+true` starts with them. `[grid] name_format` says what stands there, for example `"{name} {size}"` or
+`"{date} {time}"`. `{name}` is the whole file name, `{ext}` its ending alone, `{dims}` the size in
+pixels; date and time are when the picture was taken, without EXIF the file's.
+
+**The line below** has the place in the folder, the name, the marked pictures with their size, and
+at the right the filter, the order and the cells' size. In the minimal mode and in full screen it
+comes only while something is marked or filtered. `[grid] line = false` takes it away.
+
 ## 5. The folder tree
 
 t shows the tree at the left: the whole file system, each folder read when you open it. Tab moves
@@ -313,6 +325,7 @@ and moves with it.
 ## 13. How it looks: bars, themes, colours
 
 `[ui] chrome` is `"minimal"` (nothing around the picture), `"menus"`, `"toolbar"` or `"full"` (both).
+In the grid the toolbar has buttons of its own: the cells' size, names, order, filter, marks, Move to.
 View > Chrome switches for now. In fullscreen the bars hide.
 
 Four themes come with blik: dark, black (for OLED screens), grey (a neutral #606060 around the
@@ -421,6 +434,9 @@ written. On a video a freed key goes to mpv.
 |---|---|---|
 | `cell` | `160` | a cell's longer side at the start, 96 to 512; the cells have the folder's shape |
 | `shape` | `"folder"` | the cells' shape: `"folder"`, all alike by the folder's pictures, or `"rows"`, each its own and every row filled |
+| `names` | `false` | names under the pictures from the start; `shift+n` switches them |
+| `name_format` | `"{name}"` | what stands there: text with `{name}` `{ext}` `{size}` `{dims}` `{date}` `{time}` `{rating}` `{label}` |
+| `line` | `true` | the line below the grid; the minimal mode and full screen show it only while something is marked or filtered |
 | `stars` | `true` | the rating from an XMP file in the cell's corner |
 | `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
 
@@ -639,6 +655,7 @@ others say where they hold.
 | `scale_cycle_rev` | previous scale mode | `shift+0` |
 | `grid_larger` | grid: larger cells | grid: `plus` `equals` |
 | `grid_smaller` | grid: smaller cells | grid: `minus` |
+| `grid_names` | grid: names under the pictures | grid: `shift+n` |
 | `sort_next` | order: list, sharpest, colour, time | `shift+o` |
 | `filter_next` | filter: all, rated, labelled, no screenshots | `ctrl+f` |
 | `filter_stars` | filter: one more star, 1+ .. 5+ | `alt+f` |

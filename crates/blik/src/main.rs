@@ -53,6 +53,8 @@ mod fit;
 mod folder_watch;
 mod glyph;
 mod grid;
+mod grid_line;
+mod grid_names;
 mod grid_shape;
 mod held_keys;
 mod info_panel;
@@ -826,6 +828,17 @@ struct App {
     grid_view_h: f32,
     /// The folder's shape for its cells, and what the layout was worked out from.
     grid_shape: grid_shape::FolderShape,
+    /// The names under the pictures (T-514).
+    grid_names: grid_names::Names,
+    /// `[grid] line`, whether it stands below the grid in this frame, and what it last said.
+    grid_line: bool,
+    grid_line_on: bool,
+    grid_line_said: Option<String>,
+    marked_size: grid_line::MarkedSize,
+    /// The window's height above the content's, and what the bars took of it when the grid was last drawn:
+    /// the layout is worked out before the bars are, for the keys.
+    grid_frame_h: f32,
+    grid_bars_h: f32,
     grid_laid: Option<grid::Laid>,
     /// Whether the last grid frame painted its cells (not while the first sizes are read).
     grid_painted: bool,
@@ -968,6 +981,8 @@ struct App {
     chrome_logged: Option<chrome::Shown>,
     /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
     key_text: HashMap<&'static str, String>,
+    /// The same of the grid's table, while the grid is open (T-514).
+    grid_key_text: HashMap<&'static str, String>,
     /// The tiles' table's shortest key per command (the tiles bar's tooltips, T-364).
     #[cfg(feature = "video")]
     tile_key_text: HashMap<&'static str, String>,
@@ -1313,6 +1328,7 @@ impl App {
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
         let key_text = key_texts(&keymap, Mode::Viewer);
+        let grid_key_text = key_texts(&keymap, Mode::Grid);
         #[cfg(feature = "video")]
         let tile_key_text = key_texts(&keymap, Mode::Tiles);
         let ui_chrome = loaded.ui_chrome;
@@ -1330,6 +1346,8 @@ impl App {
         let grid_cell = loaded.grid_cell;
         let grid_stars = loaded.grid_stars;
         let grid_rows = loaded.grid_rows;
+        let grid_line = loaded.grid_line;
+        let grid_names = grid_names::Names::new(loaded.grid_names, loaded.grid_name_format);
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
             count: loaded.video_tiles,
@@ -1749,6 +1767,13 @@ impl App {
             grid_layout: blik_core::grid_layout::Layout::default(),
             grid_view_h: 0.0,
             grid_shape: grid_shape::FolderShape::new(grid_rows),
+            grid_names,
+            grid_line,
+            grid_line_on: false,
+            grid_line_said: None,
+            marked_size: grid_line::MarkedSize::default(),
+            grid_frame_h: 0.0,
+            grid_bars_h: 0.0,
             grid_laid: None,
             grid_painted: false,
             grid_kept: 0..0,
@@ -1812,6 +1837,7 @@ impl App {
             icons_pass: None,
             chrome_logged: None,
             key_text,
+            grid_key_text,
             #[cfg(feature = "video")]
             tile_key_text,
             #[cfg(feature = "video")]
@@ -2612,6 +2638,8 @@ impl App {
         self.title_text.clear();
         self.history.detach_all();
         self.grid_shape.new_list();
+        self.grid_names.forget();
+        self.marked_size.forget();
         self.grid_painted = false;
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
@@ -4627,6 +4655,9 @@ impl App {
         self.prefetch.forget(id);
         self.thumbs.forget(id);
         self.grid_tex.remove(&id);
+        self.grid_shape.edited(id);
+        self.grid_names.edited(id);
+        self.marked_size.edited(id);
         self.loupe_full = None;
         if self.tex_key.map(|(k, _, _)| k) == Some(id) {
             self.tex = None;
@@ -5841,6 +5872,14 @@ impl App {
             Command::GridPageDown => {
                 let h = self.grid_view_h;
                 self.grid_move(|l, i| l.page(i, h, true));
+            }
+            Command::GridNames => {
+                // the selected cell keeps its top where it is, as at a change of the size
+                let at = self.playlist.cursor();
+                let anchor = grid::anchor_at(&self.grid_layout, at, 0.0, self.grid_scroll_y);
+                self.grid_zoom.anchor = Some(anchor);
+                self.grid_scroll_to_cursor = true;
+                self.grid_names.on = !self.grid_names.on;
             }
             Command::GridLarger | Command::GridSmaller => {
                 let larger = cmd == Command::GridLarger;
@@ -7369,7 +7408,8 @@ impl App {
                 ui.available_width() - self.tree.last_width,
                 ui.available_height(),
             );
-            grid::lay(self, w, h, &ctx);
+            self.grid_frame_h = h;
+            grid::lay(self, w, h - self.grid_bars_h, &ctx);
         }
 
         // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
@@ -7908,6 +7948,7 @@ impl App {
         // view tile's (T-208).
         if window {
             self.draw_chrome(ui, &ctx);
+            self.draw_grid_line(ui, &ctx);
         }
         // the tiles take the whole window (T-161): the tree stays hidden under them
         let tree_shown = self.tree.open && !self.tiles_on() && window;

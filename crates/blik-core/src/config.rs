@@ -907,6 +907,13 @@ pub struct LoadedConfig {
     /// `[grid] shape` (default folder; T-512, T-513, D-421): `rows` fills each row to the edge with every
     /// picture in its own shape; `folder` gives all cells the folder's.
     pub grid_rows: bool,
+    /// `[grid] names` (default false; T-514, D-422): the names under the pictures from the start; shift+n
+    /// switches them.
+    pub grid_names: bool,
+    /// `[grid] name_format` (default `{name}`): what stands there.
+    pub grid_name_format: crate::cell_name::Format,
+    /// `[grid] line` (default true): the line below the grid.
+    pub grid_line: bool,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -1061,6 +1068,9 @@ impl LoadedConfig {
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
             grid_rows: false,
+            grid_names: false,
+            grid_name_format: crate::cell_name::Format::default(),
+            grid_line: true,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -1425,6 +1435,9 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("cell", Kind::Int),
             ("stars", Kind::Bool),
             ("shape", Kind::Str),
+            ("names", Kind::Bool),
+            ("name_format", Kind::Str),
+            ("line", Kind::Bool),
         ],
     ),
     ("ipc", &[("server", Kind::Str)]),
@@ -1891,6 +1904,19 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         label,
         w,
     ) == "rows";
+    cfg.grid_names = section_bool(&table, "grid", "names", false, label, w);
+    cfg.grid_line = section_bool(&table, "grid", "line", true, label, w);
+    let format = table.get("grid").and_then(|g| g.as_table());
+    if let Some(v) = format.and_then(|g| g.get("name_format")) {
+        // a value of another kind is said by the check of the known keys
+        match v.as_str().map(crate::cell_name::Format::parse) {
+            Some(Ok(f)) => cfg.grid_name_format = f,
+            Some(Err(why)) => w.push(format!(
+                "config: {label} [grid] name_format: {why}, using \"{{name}}\""
+            )),
+            None => {}
+        }
+    }
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -4665,6 +4691,26 @@ mod tests {
     }
 
     #[test]
+    fn grid_names_their_format_and_the_line() {
+        let c = parse("", "t");
+        assert_eq!((c.grid_names, c.grid_line), (false, true));
+        assert_eq!(c.grid_name_format, crate::cell_name::Format::default());
+        let c = parse(
+            "[grid]\nnames = true\nline = false\nname_format = \"{name} {dims}\"\n",
+            "t",
+        );
+        assert!(c.grid_names && !c.grid_line && c.warnings.is_empty());
+        assert!(c.grid_name_format.reads_files());
+        let c = parse("[grid]\nname_format = \"$name\"\n", "t");
+        assert_eq!(c.grid_name_format, crate::cell_name::Format::default());
+        assert!(
+            c.warnings.len() == 1 && c.warnings[0].contains("[grid] name_format"),
+            "{:?}",
+            c.warnings
+        );
+    }
+
+    #[test]
     fn grid_shape_is_the_folders_or_rows() {
         assert!(!parse("", "t").grid_rows);
         for (v, rows) in [("folder", false), ("rows", true)] {
@@ -5340,7 +5386,7 @@ mod tests {
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
          video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \
-         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.stars ipc.server \
+         video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.names grid.name_format grid.line grid.stars ipc.server \
          http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
          batch.webp_quality batch.avif_speed batch.jobs batch.metadata batch.export_dir \

@@ -43,6 +43,8 @@ pub struct Playlist {
     generation: u64,
     /// One more at every change of which items the list holds or of their order.
     changes: u64,
+    /// One more at every change of a mark.
+    mark_changes: u64,
 }
 
 impl Playlist {
@@ -70,12 +72,18 @@ impl Playlist {
             anchor: None,
             generation: 0,
             changes: 0,
+            mark_changes: 0,
         }
     }
 
     /// The list's generation: one more at each [`replace`](Self::replace).
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// A number that differs whenever the marked items do (T-514): the marks set or taken, or the list changed.
+    pub fn marked_changes(&self) -> u64 {
+        self.changes + self.mark_changes
     }
 
     /// A number that differs whenever the items or their order do (T-513), so what is worked out from the
@@ -304,6 +312,7 @@ impl Playlist {
     // ---- marks / multi-select (in-memory; a removal auto-unmarks) ----
     /// Toggle the mark on `id`.
     pub fn mark_toggle(&mut self, id: ItemId) {
+        self.mark_changes += 1;
         if !self.marks.remove(&id) {
             self.marks.insert(id);
             self.anchor = Some(id);
@@ -319,6 +328,7 @@ impl Playlist {
     }
     /// Clear all marks.
     pub fn clear_marks(&mut self) {
+        self.mark_changes += 1;
         self.marks.clear();
         self.anchor = None;
     }
@@ -346,6 +356,7 @@ impl Playlist {
     /// both ends included, either way; the cursor's item becomes the next range's start. Returns how
     /// many items it newly marked, `None` when no item of the list is marked.
     pub fn mark_range(&mut self) -> Option<usize> {
+        self.mark_changes += 1;
         let from = self.mark_anchor()?;
         let to = self.cursor.min(self.items.len().checked_sub(1)?);
         let (lo, hi) = (from.min(to), from.max(to));
@@ -362,6 +373,7 @@ impl Playlist {
     /// Flip the mark of every item in the list (T-329). Items set aside by a filter are not in the
     /// list, so they keep theirs. No range start survives: the next range starts nearest the cursor.
     pub fn invert_marks(&mut self) {
+        self.mark_changes += 1;
         for it in &self.items {
             if !self.marks.remove(&it.id) {
                 self.marks.insert(it.id);
@@ -735,6 +747,18 @@ mod tests {
         let was = pl.changes();
         pl.next();
         pl.mark_toggle(id);
+        assert_eq!(pl.changes(), was);
+        // a mark is no change of the items, but one of the marked ones
+        let mut last = pl.marked_changes();
+        for step in [
+            |pl: &mut Playlist| pl.invert_marks(),
+            |pl: &mut Playlist| assert!(pl.mark_range().is_some()),
+            |pl: &mut Playlist| pl.clear_marks(),
+        ] {
+            step(&mut pl);
+            assert_ne!(pl.marked_changes(), last);
+            last = pl.marked_changes();
+        }
         assert_eq!(pl.changes(), was);
     }
 

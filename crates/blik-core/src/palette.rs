@@ -235,6 +235,9 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     if cmd == Loupe && (s.compare || s.collage || s.spread || s.grid || s.video) {
         return Some(format!("{id}: on one picture only"));
     }
+    if s.grid && turns_the_view(cmd) {
+        return Some(format!("{id}: on the picture, not in the grid"));
+    }
     // the collage's own toggle said the same before the guard moved here
     if s.compare
         && matches!(
@@ -304,6 +307,27 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     }
 }
 
+/// Whether `cmd` changes only how the shown picture is seen, its zoom or its turn: in the grid nobody sees it, and
+/// the change would wait there for the next look (T-514).
+pub fn turns_the_view(cmd: Command) -> bool {
+    use Command::*;
+    matches!(
+        cmd,
+        ZoomIn
+            | ZoomOut
+            | Fit
+            | ScaleFit
+            | ScaleFill
+            | ScaleActual
+            | ScaleWidth
+            | ScaleHeight
+            | ScaleCycleNext
+            | ScaleCyclePrev
+            | RotateCW
+            | RotateCCW
+    )
+}
+
 /// What a command needs open to act at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Need {
@@ -333,7 +357,7 @@ fn need(cmd: Command) -> Need {
         | TilesLayoutTo(_) => Need::Tiles,
         ClipScreenNext | ClipScreenPrev | ClipPick | ClipPickSame => Need::ClipScreens,
         // the grid's other moves step the cursor by the grid's rows in any view
-        GridLarger | GridSmaller => Need::Grid,
+        GridLarger | GridSmaller | GridNames => Need::Grid,
         LeaveBook => Need::Book,
         VideoStats => Need::Video,
         GroupNext | GroupPrev => Need::TimeOrder,
@@ -792,10 +816,18 @@ mod tests {
             refusal(Command::GridLarger, &none, "").as_deref(),
             Some("grid_larger: in the grid only")
         );
-        assert_eq!(
-            refusal(Command::GridLarger, &State { grid: true, ..none }, ""),
-            None
-        );
+        let grid = State { grid: true, ..none };
+        assert_eq!(refusal(Command::GridLarger, &grid, ""), None);
+        // the hidden picture's zoom and turn stay as they are; a turn written into the file is no view
+        for c in [Command::ZoomIn, Command::Fit, Command::RotateCW] {
+            assert_eq!(refusal(c, &none, ""), None);
+            let line = refusal(c, &grid, "").unwrap();
+            assert_eq!(
+                line,
+                format!("{}: on the picture, not in the grid", c.name())
+            );
+        }
+        assert_eq!(refusal(Command::WriteRotateCW, &grid, ""), None);
         // ipc-test's book: case waits for this line (T-189)
         assert_eq!(
             refusal(Command::LeaveBook, &none, "").as_deref(),

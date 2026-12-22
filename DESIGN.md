@@ -4948,7 +4948,8 @@ them. `[grid] name_format` = `{name}` with `{ext} {size} {dims} {date} {time} {r
 end. Below the grid a 24 px line: "7 of 118  NAME  2 marked, 13 MB", the order and the filter at the right;
 `[grid] line = false` turns it off, and `minimal` keeps its plate and shows the line only while something is marked
 or filtered. The toolbar has a set of its own in the grid (size, order, filter, marks), since zoom, fit and rotate act
-on a picture nobody sees there.
+on a picture nobody sees there. Built, journal 0515: `cell_name.rs` (the format), `grid_names.rs`, `grid_line.rs`,
+`TOOLBAR_GRID`; `palette::turns_the_view` refuses the view's commands in the grid. `{name}` is the whole file name.
 
 46.4 The filter (D-423, T-516, T-462). ctrl+f opens a 40 px bar over the grid or the picture: five stars, five colour
 dots, picture, video, marked, the typed line, "40 of 118", x. It stays while a filter is on. An icon writes its word

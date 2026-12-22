@@ -67,6 +67,11 @@ impl FilterRun {
             .filter(|r| (1..=5).contains(r))
     }
 
+    /// What a picture's sidecar tells, once they are read.
+    pub(crate) fn sidecar(&self, path: &Path) -> Option<&Facts> {
+        self.sidecars.as_ref()?.get(path)
+    }
+
     /// The sidecars are read or being read for this list.
     pub(crate) fn sidecars_asked(&self) -> bool {
         self.sidecars.is_some() || self.reading.is_some()
@@ -244,7 +249,7 @@ impl App {
                 let path = it.source.path();
                 let mut facts = path
                     .and_then(|p| sidecars.get(p))
-                    .copied()
+                    .cloned()
                     .unwrap_or_default();
                 facts.screenshot = path.and_then(|p| self.sharp_results.screenshot(p));
                 !filter::shows(state, &facts, self.rated_min)

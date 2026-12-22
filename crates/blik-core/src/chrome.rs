@@ -285,6 +285,17 @@ pub const TOOLBAR: &[&[Command]] = &[
     &[C::ToggleInfo, C::Help],
 ];
 
+/// The toolbar's groups while the grid is open (T-514, D-422): what acts on the cells and on the marked ones. Move
+/// to, with its list of folders, is the front-end's and stands behind the marks.
+pub const TOOLBAR_GRID: &[&[Command]] = &[
+    &[C::ToggleGrid, C::ToggleTree],
+    &[C::GridSmaller, C::GridLarger, C::GridNames],
+    &[C::SortNext, C::FilterNext],
+    &[C::MarkInvert],
+    &[C::Undo, C::Trash],
+    &[C::ToggleSlideshow, C::ToggleInfo, C::Help],
+];
+
 impl Command {
     /// The menu row and toolbar tooltip text. Commands only reachable by keys (a mode's own keys,
     /// the tree's) keep their config name, which `?` shows too.
@@ -346,6 +357,10 @@ impl Command {
             C::MarkDupesKeepSharpest => "Mark the near duplicates, keep the sharpest",
             C::SortNext => "Sort: sharpest, colour, time",
             C::FilterStars => "Filter: one more star",
+            C::FilterNext => "Filter",
+            C::GridLarger => "Larger cells",
+            C::GridSmaller => "Smaller cells",
+            C::GridNames => "Names",
             C::ToggleCullArm => "Arm / disarm the cull keys",
             C::Recent => "Recent folders...",
             C::OpenWithMenu => "Open with...",
@@ -390,6 +405,12 @@ impl Command {
             C::Trash => "trash",
             C::ToggleInfo => "info",
             C::Help => "question",
+            C::GridSmaller => "minus",
+            C::GridLarger => "plus",
+            C::GridNames => "text-aa",
+            C::SortNext => "sort-ascending",
+            C::FilterNext => "funnel",
+            C::MarkInvert => "selection-inverse",
             _ => return None,
         })
     }
@@ -486,6 +507,23 @@ mod tests {
         }
         // an icon only for toolbar commands
         assert!(Command::Quit.icon().is_none() && !Command::Quit.toolbar());
+    }
+
+    #[test]
+    fn the_grids_toolbar_acts_on_cells_and_each_button_has_an_icon_and_a_key_there() {
+        let km = crate::input::Keymap::defaults();
+        let keys = km.bindings(crate::input::Mode::Grid);
+        let grid = crate::palette::State {
+            grid: true,
+            ..Default::default()
+        };
+        for c in TOOLBAR_GRID.iter().flat_map(|g| g.iter()) {
+            assert!(c.icon().is_some(), "{} has no icon", c.name());
+            assert_ne!(c.label(), c.name());
+            assert!(keys.iter().any(|(_, k)| k == c), "{} has no key", c.name());
+            assert_eq!(crate::palette::refusal(*c, &grid, ""), None);
+            assert!(!crate::palette::turns_the_view(*c));
+        }
     }
 
     #[test]

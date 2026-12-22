@@ -244,6 +244,8 @@ pub enum Command {
     GridLarger,
     /// The grid's cells one step smaller, down to `[grid] cell`'s bottom.
     GridSmaller,
+    /// The names under the grid's pictures on or off, as `[grid] name_format` says (T-514, D-422).
+    GridNames,
     // --- cull (v0.2) ---
     /// Send the target(s) to the XDG trash (recoverable, undoable).
     Trash,
@@ -562,6 +564,7 @@ impl Command {
             Command::GridPageDown => "grid_page_down",
             Command::GridLarger => "grid_larger",
             Command::GridSmaller => "grid_smaller",
+            Command::GridNames => "grid_names",
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
@@ -680,6 +683,7 @@ impl Command {
             | ZoomOut
             | GridLarger
             | GridSmaller
+            | GridNames
             | Fit
             | ScaleFit
             | ScaleFill
@@ -780,6 +784,7 @@ impl Command {
             GridPageDown => "grid: a page down",
             GridLarger => "grid: larger cells",
             GridSmaller => "grid: smaller cells",
+            GridNames => "grid: names under the pictures",
             PanLeft => "pan left",
             PanRight => "pan right",
             PanUp => "pan up",
@@ -1070,6 +1075,7 @@ impl Command {
             Command::GridPageDown,
             Command::GridLarger,
             Command::GridSmaller,
+            Command::GridNames,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
@@ -1320,6 +1326,7 @@ impl FromStr for Command {
             "grid_page_down" => Command::GridPageDown,
             "grid_larger" => Command::GridLarger,
             "grid_smaller" => Command::GridSmaller,
+            "grid_names" => Command::GridNames,
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
@@ -2112,6 +2119,8 @@ impl Keymap {
             (p(Plus), GridLarger),
             (p(Equals), GridLarger),
             (p(Minus), GridSmaller),
+            // T-514 (D-422): the names under the pictures
+            (s(Char('n')), GridNames),
             (p(Home), First),
             (p(Char('g')), First),
             (p(End), Last),
@@ -3318,6 +3327,7 @@ pub(crate) mod tests {
             Command::GridPageDown,
             Command::GridLarger,
             Command::GridSmaller,
+            Command::GridNames,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,

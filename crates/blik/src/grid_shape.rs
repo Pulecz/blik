@@ -49,6 +49,10 @@ pub(crate) struct FolderShape {
     ratios: HashMap<ItemId, Option<f32>>,
     /// The pictures of the pass that runs, by their file.
     ids: HashMap<PathBuf, ItemId>,
+    /// Pictures blik turned or cropped: to be read again.
+    again: Vec<ItemId>,
+    /// The size of one of them came in, so its row changes though it is on screen.
+    edited: bool,
     /// One more each time a ratio came in.
     reads: u64,
     /// The list's change count the pictures still unknown were asked for.
@@ -61,6 +65,8 @@ impl FolderShape {
             rows,
             ratios: HashMap::new(),
             ids: HashMap::new(),
+            again: Vec::new(),
+            edited: false,
             reads: 0,
             rest: None,
             shape: 1.0,
@@ -126,7 +132,8 @@ impl FolderShape {
             self.ask(items.iter(), ASKED, ctx);
         }
         self.take(verbose);
-        if self.rows && self.known && self.pass.is_none() && self.rest != Some(list.changes()) {
+        let more = self.rest != Some(list.changes()) || !self.again.is_empty();
+        if self.rows && self.known && self.pass.is_none() && more {
             self.rest = Some(list.changes());
             self.ask(from_cursor(items, list.cursor()), usize::MAX, ctx);
             // a small folder's are there before the frame is drawn, or never in it
@@ -137,7 +144,7 @@ impl FolderShape {
     /// Start reading the sizes of the first `most` of `items` not asked about yet.
     fn ask<'a>(&mut self, items: impl Iterator<Item = &'a Item>, most: usize, ctx: &egui::Context) {
         let asked: Vec<(PathBuf, ItemId)> = items
-            .filter(|it| !self.ratios.contains_key(&it.id))
+            .filter(|it| !self.ratios.contains_key(&it.id) || self.again.contains(&it.id))
             .filter_map(|it| Some((it.source.path()?, it.id)))
             .filter(|(p, _)| !blik_core::scan::is_video(p))
             .take(most)
@@ -170,6 +177,10 @@ impl FolderShape {
             let ratio = r.got.map(|(w, h)| w as f32 / h.max(1) as f32);
             if let Some(id) = self.ids.get(&r.path) {
                 self.ratios.insert(*id, ratio);
+                if let Some(i) = self.again.iter().position(|a| a == id) {
+                    self.again.swap_remove(i);
+                    self.edited = true;
+                }
             }
             self.reads += u64::from(ratio.is_some());
             if !self.known {
@@ -194,6 +205,18 @@ impl FolderShape {
                 println!("blik: grid shape {shape:.3} from the headers in {ms:.0} ms");
             }
         }
+    }
+
+    /// blik changed the file of `id`: its size is read again, the old one stands until then.
+    pub(crate) fn edited(&mut self, id: ItemId) {
+        if self.rows && !self.again.contains(&id) {
+            self.again.push(id);
+        }
+    }
+
+    /// Whether an edited picture's size came in since the last call.
+    pub(crate) fn take_edited(&mut self) -> bool {
+        std::mem::take(&mut self.edited)
     }
 
     /// A picture's thumbnail came in: its shape, where no header told it.

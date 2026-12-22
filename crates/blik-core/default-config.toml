@@ -42,7 +42,7 @@
 ##   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
 ##   clip_screen_prev clip_pick clip_pick_same) |
 ##   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
-##   grid_larger grid_smaller (grid mode: the cells' size) |
+##   grid_larger grid_smaller (grid mode: the cells' size) | grid_names (the names under them) |
 ##   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear
 ##   mark_range mark_invert |
 ##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
@@ -350,6 +350,8 @@
 # plus = "grid_larger"
 # equals = "grid_larger"
 # minus = "grid_smaller"
+## T-514: the names under the pictures, as [grid] name_format says
+# "shift+n" = "grid_names"
 # home = "first"
 # g = "first"
 # end = "last"
@@ -1008,6 +1010,13 @@
 ## The shape (D-421): "folder" (default) gives every cell the folder's shape, the mean of its first 50
 ##   pictures; another shape is fitted into it, never cut. "rows" fills each row to the edge, every picture
 ##   in its own shape.
+## The names (D-422): names = true writes name_format under each picture from the start, shift+n switches them.
+##   name_format is text with {name} {ext} {size} {dims} {date} {time} {rating} {label}, one line, cut at
+##   its end: "{name}" (default), "{name} {size}", "{date} {time}". date and time are when the picture was
+##   taken, without EXIF the file's.
+## The line (D-422): below the grid the place, the name, the marked ones with their size, the filter and the
+##   order. false: none. The minimal chrome and full screen show it only while something is marked or
+##   filtered.
 ## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
 ##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
 ##   per folder, off the window thread. false: no stars, no sidecar read for them.
@@ -1015,6 +1024,9 @@
 # video_slideshow = "selected"
 # cell = 160
 # shape = "folder"
+# names = false
+# name_format = "{name}"
+# line = true
 # stars = true
 
 ## The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one

@@ -23,7 +23,7 @@ use std::collections::HashSet;
 
 use eframe::egui;
 
-use blik_core::grid_layout::{Layout, INSET, SCROLLBAR_W};
+use blik_core::grid_layout::{Cell, Layout, INSET, SCROLLBAR_W};
 use blik_core::{Command, ItemId, Source};
 
 use crate::tree::DragPayload;
@@ -104,7 +104,7 @@ pub struct Zoom {
     start: f32,
     k: i32,
     /// Set by a step, taken by the next grid frame (the first step's, while several wait).
-    anchor: Option<Anchor>,
+    pub(crate) anchor: Option<Anchor>,
     /// The step's source for the `--verbose` line ("key", "wheel"), taken by the frame that draws it.
     by: Option<&'static str>,
     /// ctrl+wheel and pinch as a sum of log zoom factors, and when it last moved (egui's input time).
@@ -217,6 +217,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if !lay(app, avail_w, ui.available_height(), ctx) {
         return;
     }
+    app.grid_bars_h = (app.grid_frame_h - app.grid_view_h).max(0.0);
     let layout = std::mem::take(&mut app.grid_layout);
     let view_h = app.grid_view_h;
     // the cell changed: its anchor cell back where it was on screen, from this frame on
@@ -279,7 +280,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let quiet = if app.grid_painted {
         None
     } else {
-        app.grid_shape.quiet(&app.playlist.items()[on_now], laid)
+        app.grid_shape
+            .quiet(&app.playlist.items()[on_now.clone()], laid)
     };
     app.grid_painted = quiet.is_none();
     if let Some(d) = quiet {
@@ -287,7 +289,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     // A comic book in view: the icon font joins egui's at the first one (T-183; live from the next pass).
     // T-330: the stars need the sidecars, read once per list off the window thread
-    if app.grid_stars && !app.list_filter.sidecars_asked() {
+    if (app.grid_stars || app.grid_names.wants_sidecars()) && !app.list_filter.sidecars_asked() {
         app.start_sidecar_read(ctx);
     }
     let icons = (tex_start..tex_end).any(|i| {
@@ -301,6 +303,10 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         })
     }) && app.load_icons(ctx);
 
+    let foot = app.grid_names.foot();
+    app.grid_names
+        .sync(&app.playlist.items()[on_now.clone()], ctx);
+
     // --- paint only the rows inside the live viewport rect ---
     let mut click: Option<(GridClick, usize)> = None;
     // the cell under the pointer and the cells on screen, for the keyframe slideshows (T-139)
@@ -310,6 +316,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let mut corner = egui::Pos2::ZERO;
     // the star plates drawn this frame (T-330), for the `--verbose` line
     let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
+    // the names drawn this frame, for the `--verbose` line
+    let mut names: Vec<String> = Vec::new();
     // the time group bars drawn this frame (T-328)
     let mut breaks: Vec<usize> = Vec::new();
     #[cfg(feature = "video")]
@@ -414,8 +422,19 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         egui::StrokeKind::Inside,
                     );
                 }
-                if let Some(plate) = draw_cell(painter, at, idx, cursor, icons, app) {
+                if let Some(plate) = draw_cell(painter, at, foot, idx, cursor, icons, app) {
                     plates.push((idx, plate));
+                }
+                // T-514: the name in the cell's foot
+                if let Some(it) = app.playlist.items().get(idx).filter(|_| foot > 0.0) {
+                    let side = it.source.path().and_then(|p| app.list_filter.sidecar(p));
+                    let words = app.grid_names.words(it, side);
+                    let on = egui::Rect::from_min_max(
+                        egui::pos2(at.min.x + INSET, at.max.y - INSET / 2.0 - foot),
+                        egui::pos2(at.max.x - INSET, at.max.y - INSET / 2.0),
+                    );
+                    crate::grid_names::draw(painter, on, &words, &app.palette);
+                    names.push(words);
                 }
                 // T-328 (D-341 R5): a bar in the left margin of each time group's first cell
                 if idx > 0 && app.group_starts.binary_search(&idx).is_ok() {
@@ -437,6 +456,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         say_zoom(app, cell, tier, anchor, t0);
         say_settled(app, cell, tier, on_screen.clone(), corner);
         say_stars(app, &plates, icons);
+        app.grid_names.say(on_screen.start, names);
         if breaks != app.grid_breaks_said {
             let each: Vec<String> = breaks.iter().map(|i| (i + 1).to_string()).collect();
             println!(
@@ -502,7 +522,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         .status
         .clone()
         .unwrap_or_else(|| format!("{} / {}", blik_core::units::count(cursor + 1, n), n));
-    if !app.draw_rename(painter, full) {
+    // with the line below the grid these two stand there
+    let plates = !app.grid_line_on;
+    if !app.draw_rename(painter, full) && plates {
         line(
             full.left_bottom() + egui::vec2(10.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
@@ -511,7 +533,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         );
     }
     let marked = app.playlist.marked_count();
-    if marked > 0 {
+    if marked > 0 && plates {
         line(
             full.right_bottom() + egui::vec2(-10.0, -10.0),
             egui::Align2::RIGHT_BOTTOM,
@@ -564,14 +586,18 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
     let (avail_w, avail_h) = (avail_w.clamp(0.0, 10_000.0), avail_h.clamp(0.0, 10_000.0));
     app.grid_shape.sync(&app.playlist, ctx, app.verbose);
     let (side, shape) = (app.grid_zoom.cell(), app.grid_shape.shape());
+    let cell = Cell {
+        side,
+        shape,
+        foot: app.grid_names.foot(),
+    };
     let (w, h) = blik_core::grid_layout::cell_size(side, shape);
     if avail_w < w || avail_h < h {
         return false;
     }
     let laid = Laid {
         avail_w,
-        side,
-        shape,
+        cell,
         reads: if app.grid_shape.rows() {
             app.grid_shape.reads()
         } else {
@@ -590,27 +616,31 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
     }
     let old = std::mem::take(&mut app.grid_layout);
     // the same pictures in the same window: what is on screen stays there
-    let same = was.is_some_and(|w| (w.avail_w, w.side, w.changes) == (avail_w, side, laid.changes));
+    let same = was.is_some_and(|w| {
+        (w.avail_w, w.cell.side, w.cell.foot, w.changes) == (avail_w, side, cell.foot, laid.changes)
+    });
     let shown = on(&old);
     app.grid_kept = shown.clone();
+    // a picture blik turned gets its new cell at once, around the cursor's
+    let edited = app.grid_shape.take_edited();
     let n = app.playlist.len();
     app.grid_layout = if app.grid_shape.rows() {
-        let keep = if same && app.grid_painted {
+        let keep = if same && app.grid_painted && !edited {
             shown.clone()
         } else {
             0..0
         };
         let ratios = app.grid_shape.ratios(app.playlist.items());
-        Layout::rows(&ratios, avail_w, side, shape, Some((&old, keep)))
+        Layout::rows(&ratios, avail_w, cell, Some((&old, keep)))
     } else {
-        Layout::even(n, avail_w, side, shape)
+        Layout::even(n, avail_w, cell)
     };
     // not painted yet: nothing to keep in place, the first painted frame starts at the cursor
     let jumps = app.grid_scroll_to_cursor && !app.grid_painted;
     if same && !jumps && !shown.is_empty() {
         let cursor = app.playlist.cursor();
         // rows keep what is on screen: its first cell tells how far everything moved
-        let at = if app.grid_shape.rows() || !shown.contains(&cursor) {
+        let at = if (app.grid_shape.rows() && !edited) || !shown.contains(&cursor) {
             shown.start
         } else {
             cursor
@@ -626,8 +656,7 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Laid {
     avail_w: f32,
-    side: f32,
-    shape: f32,
+    cell: Cell,
     reads: u64,
     changes: u64,
 }
@@ -666,7 +695,7 @@ fn say_settled(
     // the shape came with this frame's thumbnails: the next frame lays the cells out by it
     if app
         .grid_laid
-        .is_none_or(|l| l.shape != app.grid_shape.shape())
+        .is_none_or(|l| l.cell.shape != app.grid_shape.shape())
     {
         return;
     }
@@ -839,12 +868,14 @@ fn waiting_cell(r: egui::Rect, p: &blik_core::config::Palette) -> egui::Mesh {
 fn draw_cell(
     painter: &egui::Painter,
     cell: egui::Rect,
+    foot: f32,
     idx: usize,
     cursor: usize,
     icons: bool,
     app: &App,
 ) -> Option<egui::Rect> {
-    let inner = cell.shrink(INSET);
+    let mut inner = cell.shrink(INSET);
+    inner.max.y -= foot;
     let it = app.playlist.items().get(idx)?;
     // where the picture sits in the cell (the play mark goes on its corner)
     let mut shown = inner;
@@ -1054,11 +1085,16 @@ mod press_tests {
 #[cfg(test)]
 mod zoom_tests {
     use super::{anchor_at, anchored_offset, cell_for, Zoom, NOTCH_LN};
-    use blik_core::grid_layout::Layout;
+    use blik_core::grid_layout::{Cell, Layout};
+
+    fn cells(avail_w: f32, side: f32, shape: f32) -> Layout {
+        let foot = 0.0;
+        Layout::even(1000, avail_w, Cell { side, shape, foot })
+    }
 
     /// 1000 square cells of `side`.
     fn square(avail_w: f32, side: f32) -> Layout {
-        Layout::even(1000, avail_w, side, 1.0)
+        cells(avail_w, side, 1.0)
     }
 
     #[test]
@@ -1099,7 +1135,7 @@ mod zoom_tests {
         let after = 3.0_f32.mul_add(200.0, 0.3 * 200.0) - off;
         assert!((after - a.view_y).abs() < 1e-3, "{after} vs {}", a.view_y);
         // the folder's shape comes in: the same cell, the same place
-        let off = anchored_offset(a, &Layout::even(1000, 3440.0, 160.0, 0.75), 10_000.0);
+        let off = anchored_offset(a, &cells(3440.0, 160.0, 0.75), 10_000.0);
         assert!((2.0_f32.mul_add(123.0, 0.3 * 123.0) - off - a.view_y).abs() < 1e-3);
         // at the list's top the offset stops at 0 (the top row is never cut)
         let top = anchor_at(&old, 0, 0.0, 0.0);
