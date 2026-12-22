@@ -25,44 +25,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-195** (2026-12-22, D-412; T-483) One click on a picture's strip, half a minute: in both of your h187
-  runs the pointer went along the long band, but no press on it reached blik.
-  1. Open ten public pictures:
-     ```sh
-     cd ~/playground/claude/image_viewer_organizator && blik bench/images/public-camera
-     ```
-  2. Move the pointer to the bottom and click once in the middle of the long band.
-     you should see: picture 5 or 6 of 10.
-  3. Hold the left button on the band and drag to the right end.
-     you should see: the pictures change under the pointer, the tenth at the end.
-  Report back: "band works", or what happened.
-  Done when: your answer is in; a "no" becomes a bug row.
-- **H-192** (2026-12-22, D-401, D-418; T-499, T-500, T-462, T-463) Pick rounds 4 and 5 on the
-  canvas: a private page (pages "Round 4: grid and tree" and
-  "Round 5: the rest"; private to you). Nothing of it is built; the grid's release waits on it.
-  Answer in chat with what you want changed ("TREE-A, RIGHT-B, rest yes") or "all yes":
-  Round 4, the grid with the tree:
-  - **TREE**: A from /, tidied; B from the place that holds your pictures, the other places one row
-    each (my pick; against: a folder elsewhere is one step more, Home no longer goes to /); C one
-    folder at a time. **TREE-1** targets carry their number on their row (yes). **TREE-2** a closed
-    folder counts what lies below it (no: slow on the NAS).
-  - **GRID**: A square cells; B cells in the folder's shape, 30 % more pictures (my pick; against:
-    the shape differs between folders); C rows filled to the edge. **GRID-1** names off, a key shows
-    them. **GRID-2** a line below the grid in all modes but minimal (against: 24 px).
-  - **MODE**: A the toolbar has its own set in the grid (my pick; against: buttons change place);
-    B today's set, five of 17 dimmed.
-  - **BAR**, the filter: A a bar over the grid, icons and typed line (my pick; against: 40 px);
-    B in the line below. **BURST**: A a plate with the number (my pick); B a stack.
-  Round 5, today's screen and my polish beside it:
-  - **INFO**: A names and groups, the loupe below (my pick; against: as high as today); B fewer
-    lines. **COMP** the active side stands out, three keys in the line. **COLL** nothing to change.
-  - **FIRST** the first-start question in line. **RIGHT**: A a right-click menu on a picture where
-    the click does not step (my pick; against: two ways to open it); B none, and the promise of one
-    leaves the question and the config. **TARG** the tree's nine target rows in one submenu.
-  - **CROP** the key waits for the picture; size and shape in the line, thirds. **CONV** a list to
-    click. **NAME** old name over new. **RECENT** name first, numbers open. **OPEN** recent
-    folders and a preview (against: on a slow disk it comes late).
-  Done when: each point has your answer.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

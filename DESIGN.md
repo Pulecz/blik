@@ -1803,6 +1803,16 @@ missing here.
 | D-417 | 2026-12-22 | Themes (T-493, T-494; amends D-408): the grey theme's canvas is #606060 (12 % light), it was #777777 (18 %), too bright for the owner on H-191. A theme file of one's own in `<config dir>/themes/` shows in `:` beside the shipped ones and is read again at each pick; `blik theme NAME` prints a shipped theme as the file to start from. | Against: 12 % is no longer the photographer's grey card; a theme file with an error is refused at the pick, in the middle of work, not at the start only |
 | D-418 | 2026-12-22 | Every part of the screen is drawn on the canvas before it is polished (T-499, T-500; widens D-401), the Open dialog too though a library draws it; and a setting or a command is done when the manual names it (T-501): a test fails on one that MANUAL.md misses. The owner, 2026-12-22: "let's make claude design artefacts for all of these", "as long as everything is documented and in manual then great". | Against: a drawing for a part that needs nothing costs an hour of nobody's use; a manual is one more file each change touches |
 | D-419 | 2026-12-22 | A video alone in the window has blik's own strip by default: `[video] single_ui` = `blik` from 0.6.148 (T-504; amends D-415). The owner on H-194, after both side by side: `b`; "what is the problem of mpv scripts not running? we don't have 'blik scripts' right?". | Against: a script in blik's mpv folder, or in a profile another program hands over (the media library organizer's has uosc and thumbfast), stops running until `single_ui = "uosc"` is set; uosc is years old, the strip a day |
+| D-420 | 2026-12-22 | TREE, H-192 (T-515; DESIGN 46.1): `[tree] start` = `places` (default), `root` or `folder`; targets carry their number on their row; `[tree] count_below` is an option, off. The owner: "Tree B by default, but I want A for my config and while we are doing that we can have C as third mode". | Against: three starts to test where one was drawn as the pick; under `places` a folder elsewhere is one step more and Home no longer goes to /; counting below reads every folder under a closed one, slow on a network disk |
+| D-421 | 2026-12-22 | GRID, H-192 (T-512, T-513; DESIGN 46.2): `[grid] shape` = `folder` (default: the average shape of the first 50 pictures) or `rows` (justified). Square cells go: a folder of mixed shapes gets them by itself. The owner on keeping them: "not sure about keeping A, it looks like B at first look". | Against: the cell's shape differs from folder to folder; a folder of landscapes can no longer be forced square; `rows` has no columns, so down is the nearest picture below |
+| D-422 | 2026-12-22 | GRID-1, GRID-2, MODE, H-192 (T-514; DESIGN 46.3): names off, a key and `[grid] names` turn them on, `name_format` says what stands there in the rename pattern's `{name}` form; a 24 px line below the grid, `[grid] line`; the toolbar's own set in the grid. | Against: a second pattern beside the rename one, with other fields; 24 px less for pictures; the toolbar's buttons change place between grid and picture |
+| D-423 | 2026-12-22 | BAR, H-192 (T-516, T-462; DESIGN 46.4; amends D-416, supersedes D-279's four steps of ctrl+f): a bar with icons and a typed line, one filter. The words are the media library organizer's as its code reads them: `date:`, `format:`, `a\|b`; the board had `taken:`, `type:` and `OR`, which it does not know. blik's own: `label:`, `kind:`, `marked:`. | Against: 40 px over the grid while it is up; ctrl+f no longer steps to "rated" with one key (alt+f still does); two programs' words must be kept the same by hand |
+| D-424 | 2026-12-22 | BURST, H-192 (T-463; DESIGN 46.5; amends D-416): open by default with an amber line that joins the pictures, folded by a key or by `[grid] bursts`. Judged by EXIF's taken time, neighbours at most 1 s apart (`burst_gap_s`), 3 pictures or more; without EXIF by the file's modification time, drawn dashed because it is a guess; never by ctime. ctrl+g swaps the marks inside the burst. The owner: "It also better to have such line indicating they are probably burst photos, if there is a mistake". | Against: the taken time of every picture must be read, also for a user who never shoots bursts; three pictures in three seconds by hand count as one; a plain copy resets the file time and can look like a burst up to 50 pictures |
+| D-425 | 2026-12-22 | INFO, H-192 (T-506; DESIGN 45.1): the `i` panel with names and two groups; `[info] shows` = `full` (default), `short` or `both`. | Against: as high as before; the one who used the short view must set `both`; the first `i` shows more than it did |
+| D-426 | 2026-12-22 | RIGHT, TARG, FIRST, H-192 (T-507; DESIGN 45.2, 45.3): a right-click menu on a picture, in the grid and on a single video; the tree's nine targets as rows of its own menu, no submenu; four distinct little pictures in the first-start question. | Against: two ways to open the menu, by `click_navigates`; the tree's menu is 14 rows high |
+| D-427 | 2026-12-22 | CROP, CONV, NAME, RECENT, OPEN, H-192 (T-508, T-509, T-510; DESIGN 45.4 to 45.6): the crop key waits for the picture; a format list to click; the old name over the new; recent folders by name with numbers; recent folders and a preview in the Open dialog. | Against: a crop that starts by itself can come late, when the owner has moved on (Esc ends the wait, so does another picture); a preview on a slow disk comes late |
+| D-428 | 2026-12-22 | COMP, COLL, H-192 (T-511; DESIGN 45.7): compare's active side under an accent line, the larger value with a plus; the collage stays as it is, its font follows the rest. | Against: one more line of colour beside the picture's edge while two pictures are judged |
+| D-429 | 2026-12-22 | The strip's height is a setting (T-505; DESIGN 45.8; amends D-415's fixed 32 pt): `[view] strip_height` = 32, 24 to 64; the buttons, icons and lists follow it. The owner: "build heigh setting into 0.6.148 T-505 yes". | Against: one more value every part of the strip must be drawn at; at 64 a narrow window drops buttons sooner |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
@@ -4850,10 +4860,105 @@ this order of leaving. `--verbose`: `blik: video strip list NAME at x,y,w,h; lin
 The rest (T-497, 0495): "1x" is the speed, the wheel over it a tenth, a click 1x. More's lines after the
 dropped buttons: chapters, video track, edition (greyed with nothing to choose), audio device, loop this file
 (mpv's `loop-file`), loop the list and shuffle what comes next (blik's, for the session: what follows a
-video's end, whatever `at_end` says; `<` and `>` keep the list's order). The right-click menu waits on RIGHT-A
-(H-192): pictures have none either.
+video's end, whatever `at_end` says; `<` and `>` keep the list's order). The right-click menu: 45.2.
 The frame under the pointer (T-498, 0496, B-102): the plate over the band has the keyframe before the place,
 192 pt wide in the video's shape, over the time and the chapter. `PlaceFrames`: one worker thread and one
 software core per shown video, made at the first place asked for; the newest place wins, the frame before
 stays until the next is there; "no frame" after 5 s without one. An area too low for it has the words alone.
 `--verbose`: `blik: video strip plate 00:30  NAME, frame at x,y,w,h`, `... frame before P % in N ms, WxH`.
+
+## 45. The screens of canvas round 5 (H-192; D-425 .. D-429) - DESIGNED 2026-12-22
+Drawn on the private canvas, page "Round 5: the rest"; every point was picked by the owner on 2026-12-22.
+All of it goes into 0.6.148.
+
+45.1 The `i` panel (D-425, T-506). The name and the place ("1 of 10 in Pictures / 2024") on top, then two
+groups: taken, camera, the exposure on one line, lens; size, shown at, colour, quality. The names of the
+fields stand dim at the left, the values at the right. The file's own date shows only when the picture has no
+taken one. Below: the histogram, the colours, the loupe. `[info] shows` = `full` (default), `short` or `both`
+(short, full, off). `fields` and `full_fields` keep saying which fields there are. The grid has the same panel.
+
+45.2 The right-click menu (D-426, T-507). Next, Previous / Mark, Move to, Copy to / Edit, Copy the picture,
+Open with / Information, Move to the trash in its own colour. On a picture where a right click does not step
+(`[mouse] click_navigates = false`), else on ctrl + right click; in the grid on ctrl + right click, since a
+right click marks there; on a single video under blik's strip on a right click. The folder tree's menu has the same
+look and its nine target rows are lines of the menu itself: "1  now _keep". No submenu there (the owner: "there is
+enough space for 9 targets, no submenus for this").
+
+45.3 The first-start question (D-426, T-507). In line, four little pictures that differ: nothing, a menu bar,
+icons, both.
+
+45.4 Crop (D-427, T-508). The key waits for the full picture and starts by itself; Esc ends the wait. The line:
+"crop 2208 x 1240  16:9  at 1104, 96", then the keys. Thirds inside the frame, `[edit] crop_thirds`.
+
+45.5 Convert, rename, recent folders (D-427, T-509) on one list. Convert: a line per format with a phrase,
+a click or its letter picks it, and the folder it writes to. Rename: the old name over the new one, the added
+part lit, "Enter renames 40 pictures". Recent: the name first, the path dim, `1` to `9` opens, "not there now".
+
+45.6 The Open dialog (D-427, T-510). The recent folders at the side, a preview at the right from the grid's
+thumbnails. The preview comes when it is there; the list never waits for it.
+
+45.7 Compare and collage (D-428, T-511). The strips take the panel's colour; the active side has a 2 px accent
+line, the larger value a plus and full ink; the line names x, b, z and ?. The collage stays, its font follows.
+
+45.8 The strip's height (D-429, T-505). `[view] strip_height` = 32 (24 to 64), for the window's strip on pictures
+and videos. Its buttons are as wide as it is high, an icon takes 9/16 of it, a list's line 7/8. A tile stays 24.
+
+## 46. The grid and the tree (H-192; D-420 .. D-424) - DESIGNED 2026-12-22
+Drawn on the private canvas, page "Round 4: grid and tree". All of it goes into 0.6.149.
+
+46.1 The tree's start (D-420, T-515). `[tree] start`:
+- `places` (default): the place that holds the open folder (Pictures, home, or its disk) is open; every other
+  place is one row below, the Open dialog's list; "Computer" opens /. Home goes to the place's first row.
+- `root`: the whole tree from /, as before 0.6.149.
+- `folder`: only the folders beside the open one, no indent; the path above them goes up.
+
+Rows in all three: 24 px high (20 before), arrows as icons, no zeros, a disk's mark on another disk, the open folder's
+name and count in the header. A target's number stands on its folder in the marks' colour, and the
+header's targets line goes. `[tree] count_below` (off) lets a closed folder count what lies below it, never into a mount.
+
+46.2 The cells (D-421, T-512, T-513). `[grid] shape`:
+- `folder` (default): every cell has the folder's shape, the geometric mean of the first 50 pictures' height over
+  width. A folder of 4:3 landscapes gets 4:3 cells and about 30 % more pictures; one with as many portraits gets
+  square cells by itself. A picture of another shape is fitted, never cut. The shape is decided once per
+  folder and the cell under the cursor keeps its place when it comes.
+- `rows`: rows filled to the edge, each row its own height, nothing cut. A picture whose size is not read yet
+  counts as the folder's shape; what is on screen never moves when it is read.
+
+The arithmetic is `blik_core::grid_layout`, tested without a window; drawing, clicks, up / down and the zoom's
+anchor all ask it.
+
+46.3 Names, the line, the toolbar (D-422, T-514). Names are off; `shift+n` shows them, `[grid] names = true` starts with
+them. `[grid] name_format` = `{name}` with `{ext} {size} {dims} {date} {time} {rating} {label}`; one line, cut at its
+end. Below the grid a 24 px line: "7 of 118  NAME  2 marked, 13 MB", the order and the filter at the right;
+`[grid] line = false` turns it off, and `minimal` keeps its plate and shows the line only while something is marked
+or filtered. The toolbar has a set of its own in the grid (size, order, filter, marks), since zoom, fit and rotate act
+on a picture nobody sees there.
+
+46.4 The filter (D-423, T-516, T-462). ctrl+f opens a 40 px bar over the grid or the picture: five stars, five colour
+dots, picture, video, marked, the typed line, "40 of 118", x. It stays while a filter is on. An icon writes its word
+and a typed word lights its icon: one filter. The words (`blik_core::query`), the media library organizer's where it
+has them:
+
+| Word | Finds |
+|---|---|
+| `coast`, `"two words"` | the text in the file's name |
+| `path:2024` | the text in the whole path |
+| `rating:>=3`, `rating:2..4` | stars, 0 to 5 |
+| `label:red\|blue` | the XMP label |
+| `format:png` | the file type |
+| `kind:raw` | picture, video, raw, gif, screenshot |
+| `date:2026-10`, `date:2024..2026` | the day it was taken |
+| `size:>5mb`, `res:>=1080`, `orient:portrait` | size on disk, the smaller side, the shape |
+| `marked:yes` | the marks |
+| `-WORD`, `a\|b` | not; one of them |
+
+Words stand beside each other as "and". One that cannot be read filters nothing and says why.
+
+46.5 Bursts (D-424, T-463). A burst is a run of at least 3 neighbours in the list, each at most `[grid] burst_gap_s`
+(1) seconds after the one before, in the name order and the time order. By EXIF's DateTimeOriginal; a picture without
+EXIF goes by its file's modification time, and such a burst is a guess: its line is dashed, its plate says "by file time",
+and a run of more than 50 is a copy and none. Never by ctime, which a rename or a move sets.
+`[grid] bursts` = `line` (default: a 3 px amber line joins an open burst's pictures, a plate has their number),
+`folded` (one cell with the number), `off`. `alt+g` folds or opens all, a click on the plate one, Enter opens a
+folded one. A key acts on the shown picture only; `ctrl+g` swaps the marks inside the burst: mark the two to keep,
+ctrl+g, and `1` moves the others away.

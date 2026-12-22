@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0500 | 2026-12-22 | H-192 picked: the screens and the grid, D-420 to D-429; how a burst is judged | (this) | D-420 .. D-429, T-506 .. T-516 |
 | 0499 | 2026-12-22 | The owner's answers on 0.6.147; blik's strip becomes a video's default | (this) | D-419, T-504, T-505, H-195 |
 | 0498 | 2026-12-22 | Two checks that held only on the bench build and this PC; the video suite's split measured anew | (this) | T-502, T-503 |
 | 0497 | 2026-12-22 | One video in two designs side by side: h188 and its replay; a window is placed before the next one starts | (this) | D-386, D-415 |

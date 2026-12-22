@@ -20,8 +20,8 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2026-12-22):** 0.6.147 TAGGED: blik's own controls on a single video, behind `[video] single_ui = "blik"`
 (D-415, DESIGN 44, journals 0493 to 0499), uosc's tile mode out (T-477). 0.6.148 makes them the default (D-419,
-T-504). The grid's release and round 5's polish wait on the picks of canvas rounds 4 and 5 (H-192). The organizer
-has 0.6.147's handoff.
+T-504) and brings round 5's screens (DESIGN 45); 0.6.149 is the grid, the tree, the filter and bursts (DESIGN 46;
+H-192 picked, D-420 to D-429). The organizer has 0.6.147's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
