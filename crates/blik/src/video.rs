@@ -579,6 +579,8 @@ impl MpvConfig {
 pub enum Role {
     /// The viewer's one core: blik's end rule decides what follows a file (keep-open always, D-184).
     Viewer,
+    /// The viewer's under `[video] single_ui = "blik"` (T-495, D-415): no osc and no scripts, as a tile's.
+    Strip,
     /// A video tile, an mpv of its own: mpv's playlist plays the tile's list through and holds the
     /// last file's last frame. Its sound (`[video] tile_sound`) is set after the start, so a config
     /// file read at `mpv_initialize` cannot undo it. No osc and no scripts (no uosc, no thumbfast;
@@ -631,7 +633,6 @@ pub const INFO_PROPS: [&str; 11] = [
 ];
 const INFO_BASE: u64 = 20;
 /// A socket observer's observe ids start here (T-192), one per property name.
-#[cfg(feature = "ipc")]
 const OBSERVE_BASE: u64 = 1000;
 /// `playlist-pos` before libmpv's first event for it.
 const POS_UNKNOWN: i64 = i64::MIN;
@@ -676,7 +677,6 @@ struct Mirror {
     /// The `i` overlay's properties (T-211), as `INFO_PROPS`; None while unavailable.
     info: Mutex<[Option<String>; INFO_PROPS.len()]>,
     /// The properties a socket observes (T-192).
-    #[cfg(feature = "ipc")]
     observed: Mutex<Observed>,
     /// A tile's list number (T-270): each `load_list` takes the next one before its `loadfile replace`,
     /// and the calls thread appends a list's files only while its number is the current one, holding
@@ -756,7 +756,6 @@ impl Mirror {
             screenshots: AtomicU64::new(0),
             ahead: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
-            #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
             list_epoch: Mutex::new(0),
             vo: AtomicU8::new(PAUSE_UNKNOWN),
@@ -948,7 +947,6 @@ enum Wake2 {
     /// `request_repaint`: this pass and egui's settle pass.
     Twice,
     /// One pass (T-126's `request_repaint_after`): a socket's observed property.
-    #[cfg(feature = "ipc")]
     Once,
     /// None: `time-pos` changes every frame, and each frame wakes the window already.
     No,
@@ -957,14 +955,12 @@ enum Wake2 {
 /// The properties a socket observes, by name: their observe ids and the last value libmpv sent
 /// (T-192). A property asked for and not heard of yet has no value: an observer sends nothing for
 /// it, never a null libmpv did not say.
-#[cfg(feature = "ipc")]
 #[derive(Default)]
 struct Observed {
     ids: std::collections::HashMap<u64, String>,
     values: std::collections::HashMap<String, Option<serde_json::Value>>,
 }
 
-#[cfg(feature = "ipc")]
 impl Observed {
     /// Start watching `name`: its new observe id, or None when it is watched already.
     fn ask(&mut self, name: &str) -> Option<u64> {
@@ -1029,7 +1025,6 @@ enum Call {
         mode: &'static str,
         epoch: u64,
     },
-    #[cfg(feature = "ipc")]
     Observe(u64, String),
     /// A socket request libmpv answers (T-264), answered from the calls thread.
     #[cfg(feature = "ipc")]
@@ -1310,7 +1305,6 @@ pub struct Video {
     aspect: Arc<AtomicU32>,
     /// Seeks libmpv started (its `seeking` true events), counted on the event thread, so the socket
     /// can report a seek that began and ended between two of its polls (T-188); read by the socket.
-    #[cfg_attr(not(feature = "ipc"), allow(dead_code))]
     seeks: Arc<AtomicU64>,
     /// The values the window thread reads every frame, from the event thread (T-192).
     mirror: Arc<Mirror>,
@@ -1578,10 +1572,10 @@ impl Video {
         // D-184's end rule decides what comes next. A tile is an mpv: its playlist plays through and
         // the last file holds (T-161, D-226).
         let keep_open = match role {
-            Role::Viewer => "always",
+            Role::Viewer | Role::Strip => "always",
             Role::Tile | Role::Cell => "yes",
         };
-        let bare = role == Role::Tile;
+        let bare = matches!(role, Role::Tile | Role::Strip);
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
@@ -1661,6 +1655,10 @@ impl Video {
         // unloads its own osc as the option changes)
         if bare {
             command(handle.0, &["set", "osc", "no"]);
+        }
+        // T-495: a seek by key shows on blik's strip (`Wake::nudge`), not on a second bar of mpv's
+        if role == Role::Strip {
+            command(handle.0, &["set", "osd-bar", "no"]);
         }
         // The renderer, on eframe's OpenGL context.
         let gpa: ProcFn<'_> = &*setup.get_proc_address;
@@ -1887,7 +1885,6 @@ impl Video {
                             heard.set_info((ev.reply_userdata - INFO_BASE) as usize, text);
                             wake = Wake2::No;
                         }
-                        #[cfg(feature = "ipc")]
                         ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata >= OBSERVE_BASE => {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
@@ -1934,7 +1931,6 @@ impl Video {
                         // a seek, a pause, the end: the OSC and the end-of-file check redraw
                         match wake {
                             Wake2::Twice => ctx.request_repaint(),
-                            #[cfg(feature = "ipc")]
                             Wake2::Once => {
                                 ctx.request_repaint_after(std::time::Duration::from_millis(1));
                             }
@@ -2000,7 +1996,6 @@ impl Video {
                                     );
                                 }
                             }
-                            #[cfg(feature = "ipc")]
                             Call::Observe(id, name) => {
                                 if let Ok(n) = CString::new(name) {
                                     // SAFETY: valid handle, a NUL-terminated name
@@ -2061,7 +2056,7 @@ impl Video {
             },
             drawn: false,
             event_kind: match role {
-                Role::Viewer => "viewer",
+                Role::Viewer | Role::Strip => "viewer",
                 Role::Tile | Role::Cell => "tile",
             },
             first_frame: None,
@@ -2174,10 +2169,9 @@ impl Video {
         t.is_finite().then_some(t)
     }
 
-    /// A property a socket observes, from libmpv's own events (T-192): the first read asks libmpv
+    /// A property a socket or blik's strip (T-495) observes, from libmpv's own events (T-192): the first read asks libmpv
     /// for them and returns None, as does every read until libmpv's first event; then the last
     /// value it sent (null while unavailable).
-    #[cfg(feature = "ipc")]
     pub fn observed(&self, name: &str) -> Option<serde_json::Value> {
         let mut o = self.mirror.observed.lock().ok()?;
         if let Some(id) = o.ask(name) {
@@ -2190,7 +2184,6 @@ impl Video {
     }
 
     /// How many seeks libmpv has started since this core came up (T-188).
-    #[cfg(feature = "ipc")]
     pub fn seek_starts(&self) -> u64 {
         self.seeks.load(Ordering::Acquire)
     }

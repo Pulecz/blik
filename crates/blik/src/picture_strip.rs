@@ -7,21 +7,17 @@
 //! The band is the list: filled up to the shown picture's place, a press or a drag goes to the place under
 //! the pointer, and a plate over it shows that place's thumbnail, number and name.
 
-use std::time::Instant;
-
 #[cfg(feature = "video")]
 use blik_core::input::Mode;
 use blik_core::{Command, ItemId};
 use eframe::egui;
 
-use crate::glyph::{glyph_button, glyph_face, Look, SHOWN_FOR, WAKE_MOVE};
+use crate::glyph::{glyph_button, glyph_face, Look};
+use crate::strip_parts::{px, wake_zone, wheel_steps, Wake};
 use crate::{chrome, fit, style, App, Host};
 
 /// An area lower than this has no strip.
 const LEAST: f32 = 15.0 * style::STEP;
-/// The single view's strip shows while the pointer moves within this much of the bottom, or within the
-/// bottom quarter of a higher window.
-const ZONE: f32 = 24.0 * style::STEP;
 /// The band's least width: under it previous and next leave the strip, then the seconds.
 pub(crate) const BAND_LEAST: f32 = 20.0 * style::STEP;
 /// The seconds' place, wide enough for "10.5 s".
@@ -71,8 +67,7 @@ impl Part {
 /// What the strip keeps between frames.
 #[derive(Default)]
 pub(crate) struct PictureStrip {
-    /// Where the pointer's last move that counted ended, and when.
-    moved: Option<(egui::Pos2, Instant)>,
+    wake: Wake,
     /// The strip as drawn in the last frame; None while it is hidden.
     pub(crate) rect: Option<egui::Rect>,
     /// The picture shown now has a strip, shown or hidden: a view tile's row leaves previous, pause and
@@ -158,12 +153,6 @@ pub(crate) fn secs_text(secs: f32) -> String {
     format!("{} s", s.strip_suffix(".0").unwrap_or(&s))
 }
 
-/// A rect as `--verbose` says it: physical pixels, `x,y,w,h`.
-fn px(b: egui::Rect, ppp: f32) -> String {
-    let v = [b.min.x, b.min.y, b.width(), b.height()].map(|x| (x * ppp).round().to_string());
-    v.join(",")
-}
-
 impl App {
     /// The strip's height here: a tile's, or the single view's.
     pub(crate) fn picture_strip_side(&self) -> f32 {
@@ -200,36 +189,10 @@ impl App {
         // laid out once the icon font is live, never with word faces first (T-478)
         let ready = self.pic_strip.has && (icons || !cfg!(feature = "chrome-icons"));
         let at = layout(rect, self.picture_strip_side());
-        let zone = match self.host {
-            Host::Window => {
-                rect.with_min_y(rect.max.y - (rect.height() / 4.0).max(ZONE).min(rect.height()))
-            }
-            Host::Tile(_) => rect,
-        };
-        let (hover, down, came) = ctx.input(|i| {
-            let came = i
-                .events
-                .iter()
-                .any(|e| matches!(e, egui::Event::PointerMoved(_)));
-            (i.pointer.hover_pos(), i.pointer.any_down(), came)
-        });
+        let zone = ready.then(|| wake_zone(rect, self.host == Host::Window));
         let s = &mut self.pic_strip;
-        let p = hover.filter(|p| ready && zone.contains(*p));
-        if let Some(p) = p.filter(|_| came && !down) {
-            if s.moved.is_none_or(|(q, _)| q.distance(p) >= WAKE_MOVE) {
-                s.moved = Some((p, Instant::now()));
-            }
-        }
-        if p.is_none() {
-            s.moved = None;
-        }
-        let was = s.rect.is_some();
-        let on = was && p.is_some_and(|p| at.strip.contains(p));
-        let left = s.moved.map_or(std::time::Duration::ZERO, |(_, t)| {
-            SHOWN_FOR.saturating_sub(t.elapsed())
-        });
-        s.held &= down && ready;
-        if !(s.held || on || !left.is_zero()) {
+        s.held &= ready && ctx.input(|i| i.pointer.any_down());
+        if !s.wake.step(ctx, zone, |p| at.strip.contains(p), s.held) {
             s.rect = None;
             s.thumb = None;
             s.said_plate = None;
@@ -237,9 +200,6 @@ impl App {
                 println!("blik: picture strip hidden");
             }
             return None;
-        }
-        if !on && !s.held {
-            ctx.request_repaint_after(left);
         }
         s.rect = Some(at.strip);
         Some(at)
@@ -517,17 +477,6 @@ impl App {
             }
         }
     }
-}
-
-/// This frame's wheel detents, up or down each.
-fn wheel_steps(ctx: &egui::Context) -> Vec<bool> {
-    ctx.input(|i| {
-        let steps = i.events.iter().filter_map(|e| match e {
-            egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => Some(delta.y > 0.0),
-            _ => None,
-        });
-        steps.collect()
-    })
 }
 
 #[cfg(test)]

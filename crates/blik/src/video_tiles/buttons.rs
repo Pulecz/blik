@@ -340,7 +340,8 @@ impl App {
         let side = style::TILES_BAR_BUTTON;
         // T-369 (D-394): a tile's core has no uosc column to keep clear; a view tile's video plays in
         // its view's own core, uosc's where the folder has it
-        let inset = if video && view.is_some() {
+        let on_video = view.filter(|v| v.has_video_strip());
+        let inset = if video && view.is_some() && on_video.is_none() {
             BESIDE_UOSC
         } else {
             BESIDE_EDGE
@@ -352,8 +353,10 @@ impl App {
         // this row's more list. A view tile's picture has its own too (T-483, D-412)
         let on_picture = view.is_some_and(|v| v.has_picture_strip());
         let bare = view.is_none() && video;
-        let strip = bare || on_picture;
-        let strip_gone = if bare {
+        let strip = bare || on_picture || on_video.is_some();
+        let strip_gone = if let Some(v) = on_video {
+            v.video_strip_gone(r.width())
+        } else if bare {
             strip_buttons(video, r.width()).1
         } else if on_picture && !picture_strip::prev_next_fit(r.width(), style::TILE_STRIP) {
             vec![TileButton::Prev, TileButton::Next]

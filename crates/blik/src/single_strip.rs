@@ -1,0 +1,566 @@
+//! A single video's own strip (T-495; D-415, DESIGN 44.4), under `[video] single_ui = "blik"`: the bar a
+//! picture has in the same place (`picture_strip`), with a video's parts. Its core runs no osc and no
+//! scripts (`video::Role::Strip`). Previous, back, pause, forward and next at the left, the band with the
+//! chapters' marks, the sound with its slider and fullscreen at the right. 32 pt high in a window, 24 pt in
+//! a view tile, whose fullscreen is the tile row's.
+//!
+//! A press or the wheel on the strip reaches no mpv, but the wheel on the band is mpv's own, as anywhere
+//! on the video.
+
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+
+use blik_core::input::{Key, KeyChord, Mods};
+use blik_core::{units, Command};
+
+use crate::glyph::{glyph_button, Look};
+use crate::strip_parts::{
+    column, draw_band, draw_slider, draw_time_plate, px, time_at, track, volume_at, volume_stepped,
+    wake_zone, wheel_steps, Wake,
+};
+use crate::video_tiles::buttons::{sound_face, SoundClick, TileButton};
+use crate::{chrome, style, App, Host};
+
+/// An area lower than this has no strip.
+const LEAST: f32 = 15.0 * style::STEP;
+/// A seek that starts within this of a key is the key's.
+const KEYS_SEEK: Duration = Duration::from_secs(1);
+
+/// The strip's parts beside the band.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Prev,
+    Back,
+    Pause,
+    Forward,
+    Next,
+    Sound,
+    Full,
+}
+
+const LEFT: [Part; 5] = [
+    Part::Prev,
+    Part::Back,
+    Part::Pause,
+    Part::Forward,
+    Part::Next,
+];
+const RIGHT: [Part; 2] = [Part::Sound, Part::Full];
+/// Who leaves a strip too narrow for its band, first to last; pause stays.
+const LEAVE: [Part; 6] = [
+    Part::Back,
+    Part::Forward,
+    Part::Prev,
+    Part::Next,
+    Part::Full,
+    Part::Sound,
+];
+
+impl Part {
+    fn name(self) -> &'static str {
+        match self {
+            Part::Prev => "prev",
+            Part::Back => "back",
+            Part::Pause => "pause",
+            Part::Forward => "forward",
+            Part::Next => "next",
+            Part::Sound => "sound",
+            Part::Full => "full",
+        }
+    }
+
+    /// The button that stands for it in a view tile's row.
+    fn in_the_row(self) -> Option<TileButton> {
+        match self {
+            Part::Prev => Some(TileButton::Prev),
+            Part::Back => Some(TileButton::Back),
+            Part::Pause => Some(TileButton::Pause),
+            Part::Forward => Some(TileButton::Forward),
+            Part::Next => Some(TileButton::Next),
+            Part::Sound => Some(TileButton::Sound),
+            Part::Full => None,
+        }
+    }
+}
+
+/// Where the strip's parts lie.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Layout {
+    pub(crate) strip: egui::Rect,
+    /// Left to right, the band between next and the sound.
+    pub(crate) buttons: Vec<(Part, egui::Rect)>,
+    pub(crate) band: egui::Rect,
+    /// The slider's place over the sound icon, None in an area too low for it.
+    pub(crate) column: Option<egui::Rect>,
+    /// The parts it has no room for.
+    pub(crate) gone: Vec<Part>,
+}
+
+/// The strip along the bottom of `r`, `side` high (`tile`: in a view tile).
+pub(crate) fn layout(r: egui::Rect, side: f32, tile: bool) -> Layout {
+    let strip = egui::Rect::from_min_max(egui::pos2(r.min.x, r.max.y - side), r.max);
+    let mut left = LEFT.to_vec();
+    let mut right: Vec<Part> = RIGHT
+        .into_iter()
+        .filter(|p| !tile || *p != Part::Full)
+        .collect();
+    let mut gone = Vec::new();
+    for p in LEAVE {
+        let band = r.width() - side * (left.len() + right.len()) as f32;
+        let narrow = r.width() < style::TILE_NARROW && matches!(p, Part::Back | Part::Forward);
+        if band >= 5.0 * side && !narrow {
+            break;
+        }
+        if left.contains(&p) || right.contains(&p) {
+            left.retain(|x| *x != p);
+            right.retain(|x| *x != p);
+            gone.push(p);
+        }
+    }
+    let square =
+        |x: f32| egui::Rect::from_min_size(egui::pos2(x, strip.min.y), egui::vec2(side, side));
+    let from = r.min.x + side * left.len() as f32;
+    let to = (r.max.x - side * right.len() as f32).max(from);
+    let buttons: Vec<(Part, egui::Rect)> = left
+        .iter()
+        .enumerate()
+        .map(|(k, p)| (*p, square(r.min.x + side * k as f32)))
+        .chain(
+            right
+                .iter()
+                .enumerate()
+                .map(|(k, p)| (*p, square(to + side * k as f32))),
+        )
+        .collect();
+    let sound = buttons.iter().find(|(p, _)| *p == Part::Sound);
+    Layout {
+        strip,
+        column: sound.and_then(|(_, s)| column(*s, r.min.y)),
+        band: egui::Rect::from_min_max(egui::pos2(from, strip.min.y), egui::pos2(to, strip.max.y)),
+        buttons,
+        gone,
+    }
+}
+
+/// What the strip keeps between frames.
+#[derive(Default)]
+pub(crate) struct VideoStrip {
+    wake: Wake,
+    /// The strip and its raised slider as drawn in the last frame.
+    pub(crate) rect: Option<egui::Rect>,
+    pub(crate) column: Option<egui::Rect>,
+    /// The video shown now has a strip, shown or hidden.
+    pub(crate) has: bool,
+    /// A press that began on the strip is still down: its release is not mpv's.
+    pressed: bool,
+    /// The pointer's place of the last seek, and of the last volume, of a press still held.
+    seek_at: Option<f32>,
+    volume_at: Option<f32>,
+    /// A view tile's sound button: what the window says a click does, and that one came.
+    pub(crate) sound: Option<SoundClick>,
+    pub(crate) sound_clicked: bool,
+    /// A key went to mpv: the seeks started before it, and when. A seek after it shows the strip.
+    pub(crate) keyed: Option<(u64, Instant)>,
+    /// `--verbose`: the lines said last.
+    said: Option<String>,
+    said_slider: Option<String>,
+    said_plate: Option<String>,
+}
+
+impl VideoStrip {
+    /// Whether a button event at `p` is the strip's: a press where the last frame drew it (egui gives a
+    /// press to what it saw there), and the release of such a press wherever it comes.
+    pub(crate) fn takes(&mut self, p: egui::Pos2, pressed: bool) -> bool {
+        if pressed {
+            let on = |r: Option<egui::Rect>| r.is_some_and(|r| r.contains(p));
+            self.pressed = on(self.rect) || on(self.column);
+            return self.pressed;
+        }
+        std::mem::take(&mut self.pressed)
+    }
+}
+
+/// A chapter of the video.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Chapter {
+    pub(crate) time: f64,
+    pub(crate) title: String,
+}
+
+/// mpv's `chapter-list`; one without a title is called by its number.
+pub(crate) fn chapters(list: Option<&serde_json::Value>) -> Vec<Chapter> {
+    let Some(list) = list.and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    let one = |(k, c): (usize, &serde_json::Value)| {
+        let title = c.get("title").and_then(serde_json::Value::as_str);
+        Some(Chapter {
+            time: c.get("time")?.as_f64()?,
+            title: title
+                .filter(|t| !t.trim().is_empty())
+                .map_or_else(|| format!("chapter {}", k + 1), str::to_string),
+        })
+    };
+    list.iter().enumerate().filter_map(one).collect()
+}
+
+/// The hover plate's words: the time at the pointer, and the name of the chapter there.
+fn plate_words(t: f64, chapters: &[Chapter]) -> String {
+    match chapters.iter().rev().find(|c| c.time <= t) {
+        Some(c) => format!("{}  {}", units::clock(t), c.title),
+        None => units::clock(t),
+    }
+}
+
+impl App {
+    /// Whether the video this view shows has blik's strip, shown or hidden.
+    pub(crate) fn has_video_strip(&self) -> bool {
+        self.vid_strip.has && self.video_shown().is_some()
+    }
+
+    /// The tile buttons a view tile's strip has no room for at `width`: its row's more list has them.
+    pub(crate) fn video_strip_gone(&self, width: f32) -> Vec<TileButton> {
+        let r = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, LEAST));
+        let gone = layout(r, style::TILE_STRIP, true).gone;
+        gone.into_iter().filter_map(Part::in_the_row).collect()
+    }
+
+    /// The strip's parts this frame in the video's area `rect`, or None while it is hidden or not blik's.
+    pub(crate) fn video_strip_layout(
+        &mut self,
+        ctx: &egui::Context,
+        rect: egui::Rect,
+    ) -> Option<Layout> {
+        let window = self.host == Host::Window;
+        self.vid_strip.has = self.single_ui == blik_core::config::SingleUi::Blik
+            && self.video.is_some()
+            && self.video_tex.is_some()
+            && rect.height() >= LEAST;
+        let icons = self.load_icons(ctx);
+        // laid out once the icon font is live, never with word faces first (T-478)
+        let ready = self.vid_strip.has && (icons || !cfg!(feature = "chrome-icons"));
+        let side = if window {
+            style::VIEW_STRIP
+        } else {
+            style::TILE_STRIP
+        };
+        let at = layout(rect, side, !window);
+        let seeks = self
+            .video
+            .as_ref()
+            .map_or(0, crate::video::Video::seek_starts);
+        let s = &mut self.vid_strip;
+        if let Some((before, at)) = s.keyed {
+            if seeks > before && ready {
+                s.wake.nudge();
+            }
+            if seeks > before || at.elapsed() > KEYS_SEEK {
+                s.keyed = None;
+            }
+        }
+        let held = s.seek_at.is_some() || s.volume_at.is_some() || s.pressed;
+        let held = held && ctx.input(|i| i.pointer.any_down());
+        let raised = s.column;
+        let on = |p: egui::Pos2| at.strip.contains(p) || raised.is_some_and(|c| c.contains(p));
+        let zone = ready.then(|| wake_zone(rect, window));
+        if !s.wake.step(ctx, zone, on, held) {
+            (s.rect, s.column) = (None, None);
+            s.said_plate = None;
+            if self.verbose {
+                say(&mut s.said_slider, None, "slider hidden");
+                say(&mut s.said, None, "hidden");
+            }
+            return None;
+        }
+        Some(at)
+    }
+
+    /// Whether the wheel at `p` is the sound's.
+    pub(crate) fn video_strip_wheel(&self, at: &Layout, p: egui::Pos2) -> bool {
+        let sound = |(b, r): &(Part, egui::Rect)| *b == Part::Sound && r.contains(p);
+        at.buttons.iter().any(sound) || self.vid_strip.column.is_some_and(|c| c.contains(p))
+    }
+
+    /// Draw the strip over the video and do what is pressed on it.
+    pub(crate) fn video_strip(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        area: egui::Rect,
+        at: &Layout,
+    ) {
+        let icons = self.load_icons(ctx);
+        let verbose = self.verbose;
+        let icon = if at.strip.height() > style::TILE_STRIP {
+            style::VIEW_STRIP_ICON
+        } else {
+            style::STRIP_ICON
+        };
+        let full = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+        let salt = self.ui_id("video_strip");
+        let Some(v) = self.video.as_ref() else {
+            return;
+        };
+        let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        painter.rect_filled(at.strip, 0.0, style::TILE_STRIP_FILL);
+        // under the parts: a press between them is the strip's too
+        ui.interact(at.strip, salt, egui::Sense::click_and_drag());
+        let s = &mut self.vid_strip;
+        let hover = ctx.input(|i| i.pointer.hover_pos());
+        let (playing, muted) = (v.paused() == Some(false), v.muted() == Some(true));
+        let look = Look {
+            rest: None,
+            bar: true,
+            lit: false,
+            off: false,
+            ink: None,
+        };
+        let mut run = None;
+        let mut over_sound = false;
+        for &(part, rect) in &at.buttons {
+            let (name, short, words) = match part {
+                Part::Prev => ("caret-left", "<", "previous"),
+                Part::Back => ("rewind", "<<", "back (Left)"),
+                Part::Pause if playing => ("pause", "pause", "pause"),
+                Part::Pause => ("play", "play", "play"),
+                Part::Forward => ("fast-forward", ">>", "forward (Right)"),
+                Part::Next => ("caret-right", ">", "next"),
+                Part::Sound => {
+                    let (i, w) = sound_face(s.sound.unwrap_or(SoundClick::Toggle), muted);
+                    (i, "sound", w)
+                }
+                Part::Full if full => ("corners-in", "win", "leave fullscreen"),
+                Part::Full => ("corners-out", "full", "fullscreen"),
+            };
+            let face = chrome::face(name, short, icons, icon);
+            if glyph_button(ui, rect, salt.with(part.name()), face, words, look).clicked() {
+                run = Some(part);
+            }
+            over_sound |= part == Part::Sound && hover.is_some_and(|p| rect.contains(p));
+        }
+        // the slider: raised by the pointer on the sound, kept while it is on the column or drags there
+        let kept = s.column.is_some() && hover.zip(at.column).is_some_and(|(p, c)| c.contains(p));
+        s.column = at
+            .column
+            .filter(|_| over_sound || kept || s.volume_at.is_some());
+        s.rect = Some(at.strip);
+        // the band: a press or a drag seeks, once per pointer place
+        let band = ui.interact(at.band, salt.with("band"), egui::Sense::click_and_drag());
+        let duration = v.duration().filter(|d| *d > 0.0);
+        if !band.is_pointer_button_down_on() {
+            s.seek_at = None;
+        } else if let (Some(p), Some(d)) = (band.interact_pointer_pos(), duration) {
+            if s.seek_at != Some(p.x) {
+                s.seek_at = Some(p.x);
+                let t = time_at(p.x, at.band, d);
+                v.command_soon(&["seek", &format!("{t:.3}"), "absolute"]);
+                if verbose {
+                    println!("blik: video strip seek {t:.2}");
+                }
+            }
+        }
+        let mut volume = v.volume();
+        let mut set_volume = |want: f64| {
+            v.command_soon(&["set", "volume", &format!("{want:.0}")]);
+            volume = Some(want);
+            if verbose {
+                println!("blik: video strip volume {want:.0}");
+            }
+        };
+        match s.column {
+            Some(c) => {
+                let col = ui.interact(c, salt.with("slider"), egui::Sense::click_and_drag());
+                if !col.is_pointer_button_down_on() {
+                    s.volume_at = None;
+                } else if let Some(p) = col.interact_pointer_pos() {
+                    if s.volume_at != Some(p.y) {
+                        s.volume_at = Some(p.y);
+                        set_volume(volume_at(p.y, track(c)));
+                    }
+                }
+            }
+            None => s.volume_at = None,
+        }
+        // the wheel on the sound or its slider; elsewhere it stays mpv's (`video_content`)
+        let on_slider = hover.zip(s.column).is_some_and(|(p, c)| c.contains(p));
+        if over_sound || on_slider {
+            let steps = wheel_steps(ctx);
+            if let Some(now) = v.volume().filter(|_| !steps.is_empty()) {
+                set_volume(steps.iter().fold(now, |x, up| volume_stepped(x, *up)));
+            }
+        }
+        // --- what it shows ---
+        let list = chapters(v.observed("chapter-list").as_ref());
+        let marks: Vec<f64> = list.iter().map(|c| c.time).filter(|t| *t > 0.0).collect();
+        let narrow = area.width() < style::TILE_NARROW;
+        draw_band(&painter, at.band, v.time_pos(), duration, &marks, narrow);
+        let on_band = hover.filter(|p| at.band.contains(*p) || s.seek_at.is_some());
+        let plate = on_band.zip(duration).map(|(p, d)| {
+            let x = p.x.clamp(at.band.min.x, at.band.max.x);
+            (x, plate_words(time_at(x, at.band, d), &list))
+        });
+        if let Some((x, words)) = &plate {
+            draw_time_plate(&painter, area, at.band, *x, words.clone());
+        }
+        if let Some(c) = s.column {
+            draw_slider(&painter, c, volume, muted);
+        }
+        if verbose {
+            let ppp = ctx.pixels_per_point();
+            let mut line = format!("blik: video strip at {}", px(at.strip, ppp));
+            for (p, r) in &at.buttons {
+                line += &format!("; {} at {}", p.name(), px(*r, ppp));
+            }
+            line += &format!("; band at {}; marks {}", px(at.band, ppp), marks.len());
+            let slider = s.column.map(|c| format!("slider at {}", px(c, ppp)));
+            let plate = plate.map(|(_, words)| format!("plate {words}"));
+            say(&mut s.said, Some(line), "");
+            say(&mut s.said_slider, slider, "slider hidden");
+            say(&mut s.said_plate, plate, "");
+        }
+        if let Some(part) = run {
+            if verbose {
+                println!("blik: video strip runs {}", part.name());
+            }
+            self.video_strip_run(part, ctx);
+        }
+    }
+
+    /// A click on `part`: what its key does.
+    fn video_strip_run(&mut self, part: Part, ctx: &egui::Context) {
+        match part {
+            Part::Prev => self.execute(Command::Prev, ctx),
+            Part::Next => self.execute(Command::Next, ctx),
+            Part::Full => self.execute(Command::ToggleFullscreen, ctx),
+            Part::Back | Part::Forward => {
+                let (key, name) = if part == Part::Back {
+                    (Key::Left, "LEFT")
+                } else {
+                    (Key::Right, "RIGHT")
+                };
+                // the key's own way, with its rules at the video's two ends; mpv's where a key set of
+                // the user's gives the key to blik
+                if !self.video_key(&KeyChord::new(key, Mods::NONE), false, ctx) {
+                    if let Some(v) = self.video.as_ref() {
+                        v.key(name);
+                    }
+                }
+            }
+            Part::Pause => {
+                if let Some(v) = self.video.as_ref() {
+                    v.cycle_pause();
+                }
+            }
+            // in a view tile the window knows whose sound it is (T-488)
+            Part::Sound if self.vid_strip.sound.is_some() => self.vid_strip.sound_clicked = true,
+            Part::Sound => {
+                if let Some(v) = self.video.as_ref() {
+                    v.command_soon(&["cycle", "mute"]);
+                }
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// `--verbose`: a line once per change; `gone` when it ended.
+fn say(last: &mut Option<String>, now: Option<String>, gone: &str) {
+    if *last == now {
+        return;
+    }
+    match &now {
+        Some(line) if line.starts_with("blik: ") => println!("{line}"),
+        Some(line) => println!("blik: video strip {line}"),
+        None if !gone.is_empty() => println!("blik: video strip {gone}"),
+        None => {}
+    }
+    *last = now;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn area(w: f32, h: f32) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(w, h))
+    }
+
+    fn names(at: &Layout) -> Vec<&'static str> {
+        at.buttons.iter().map(|(p, _)| p.name()).collect()
+    }
+
+    #[test]
+    fn next_stands_where_a_pictures_next_does() {
+        let side = style::VIEW_STRIP;
+        let r = area(1280.0, 720.0);
+        let at = layout(r, side, false);
+        assert_eq!(
+            names(&at),
+            ["prev", "back", "pause", "forward", "next", "sound", "full"]
+        );
+        assert_eq!(at.strip, r.with_min_y(r.max.y - side));
+        assert_eq!(at.band.min.x, r.min.x + 5.0 * side);
+        assert_eq!(at.band.max.x, r.max.x - 2.0 * side);
+        assert!(at.gone.is_empty());
+        // the same place as on a picture's strip
+        let picture = crate::picture_strip::layout(r, side);
+        assert_eq!(at.buttons[4].1, picture.buttons[2].1);
+        // the slider stands over the sound icon
+        let c = at.column.expect("720 is high enough");
+        let sound = at.buttons[5].1;
+        assert_eq!(
+            (c.min.x, c.max.x, c.max.y),
+            (sound.min.x, sound.max.x, sound.min.y)
+        );
+        assert_eq!(c.height(), style::SLIDER_MOST);
+    }
+
+    #[test]
+    fn a_narrow_one_keeps_its_band_and_pause() {
+        let side = style::VIEW_STRIP;
+        assert_eq!(
+            names(&layout(area(479.0, 300.0), side, false)),
+            ["prev", "pause", "next", "sound", "full"]
+        );
+        for w in [60.0, 170.0, 230.0, 300.0, 400.0, 480.0, 3440.0] {
+            let at = layout(area(w, 300.0), side, false);
+            assert!(names(&at).contains(&"pause"), "{w}");
+            assert!(
+                at.band.width() >= 5.0 * side || names(&at) == ["pause"],
+                "{w}"
+            );
+            assert_eq!(at.gone.len() + at.buttons.len(), 7, "{w}");
+        }
+        // a view tile: fullscreen is the row's, and too low an area raises no slider
+        let tile = layout(area(640.0, 60.0), style::TILE_STRIP, true);
+        assert_eq!(names(&tile).last(), Some(&"sound"));
+        assert_eq!(tile.column, None);
+    }
+
+    #[test]
+    fn a_press_on_the_strip_keeps_its_release_from_mpv() {
+        let mut s = VideoStrip::default();
+        let (on, off) = (egui::pos2(110.0, 60.0), egui::pos2(110.0, 400.0));
+        // not drawn yet: the press is mpv's, so is its release
+        assert!(!s.takes(on, true) && !s.takes(on, false));
+        s.rect = Some(area(200.0, 32.0));
+        assert!(s.takes(on, true));
+        assert!(s.takes(off, false), "a drag's release off the strip");
+        assert!(!s.takes(off, true) && !s.takes(on, false));
+    }
+
+    #[test]
+    fn the_plate_names_the_chapter_under_the_pointer() {
+        let list =
+            json!([{"title": "Start", "time": 0.0}, {"title": " ", "time": 60.5}, {"time": 90.0}]);
+        let c = chapters(Some(&list));
+        assert_eq!(c[0].title, "Start");
+        assert_eq!((c[1].time, c[1].title.as_str()), (60.5, "chapter 2"));
+        assert_eq!(c[2].title, "chapter 3");
+        assert_eq!(plate_words(61.0, &c), "01:01  chapter 2");
+        assert_eq!(plate_words(12.0, &c[1..]), "00:12");
+        assert!(chapters(None).is_empty() && chapters(Some(&json!(null))).is_empty());
+    }
+}

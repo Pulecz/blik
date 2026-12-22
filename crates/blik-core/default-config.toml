@@ -936,6 +936,10 @@
 ##   by itself, as a playlist does, and after the list's last file blik quits, as mpv does (D-244; not
 ##   when started with --input-ipc-server: then the last frame holds); "stay" holds the last frame and
 ##   Right moves on. Pictures and animated GIF / WebP never move on by themselves (the slideshow does that).
+## single_ui (T-495, D-415): whose controls a video alone in the window has, or in a view tile. "uosc"
+##   (default): mpv's own, or uosc's when the mpv folder or profile loads it. "blik": the strip a
+##   picture has, with a video's parts; no script of the mpv folder runs then (uosc, thumbfast, your
+##   own), its mpv.conf and input.conf do.
 ## hint (T-128, D-245): "once" (default) shows mpv's keys on one line at the first video of each list;
 ##   "help" shows no line, only ? lists them (? lists them in any list that holds a video).
 ## Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
@@ -973,6 +977,7 @@
 ##   64 at 1080p; 2048 or more suits a GPU with 8 GB or more of its own memory.
 # [video]
 # at_end = "next"
+# single_ui = "uosc"
 # hint = "once"
 # tiles = 6
 # tiles_layout = "grid"

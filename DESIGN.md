@@ -4551,7 +4551,7 @@ still has `tile_ui` starts, and one line says what a video tile has instead.
   S`, `blik: tile N volume V`, `blik: tile slider hidden`, `blik: tile strip hidden`; a press's
   line (T-471) names `strip N` or `slider N`.
 - A view tile's own video plays as a single video does, with the profile's scripts (uosc), its
-  buttons in the row at the top; T-495 gives it the strip under `single_ui = "blik"`. A collage's
+  buttons in the row at the top; under `single_ui = "blik"` it has 44.4's strip (T-495). A collage's
   cell keeps its core's osc and scripts too.
 - Until 0.6.146 uosc's side was: the core's scripts as on a single video, blik's buttons in uosc's
   `controls` line through `script-opts`, each `command:ICON:script-message blik-tile WORD`.
@@ -4827,6 +4827,14 @@ it "x 2121 y 931", "79 87 76" and "#4f574c". The values are the decoded picture'
 screen's colour conversion); past the picture's edge the squares are the canvas. Nothing is read or drawn
 while it is off or the pointer is off the picture.
 
-44.4 The single video (D-415). `Role::BareTile`'s core (no osc, no scripts) and 44.1's strip at 32 pt with the
-video's parts: chapter marks on the band, "1x", the audio, the subtitles, the list, more, the sound with
-its slider, fullscreen. The rows' order: T-495, T-496, T-497, T-498.
+44.4 The single video (D-415). A core of its own role (`Role::Strip`: no osc, no scripts, no `osd-bar`) and
+44.1's strip at 32 pt with the video's parts: chapter marks on the band, "1x", the audio, the subtitles, the
+list, more, the sound with its slider, fullscreen. The rows' order: T-495, T-496, T-497, T-498.
+Built with T-495 (0493): previous, back, pause, forward, next, the band, the sound, fullscreen. Back and forward
+are the Left and Right keys, with their rules at the video's two ends. It shows as a picture's does, near the
+window's bottom, and for 2 s after a key that seeks. A press that starts on it, its release, and the wheel over
+the sound reach no mpv; the wheel over the band is mpv's. Too narrow, back and forward leave first, then
+previous, next, fullscreen, the sound; pause stays. In a view tile it is 24 pt high, without fullscreen, and
+the tile's row leaves its buttons out. `--verbose`: `blik: video strip at x,y,w,h; prev at ...; band at ...;
+marks N`, `... plate 00:30  NAME`, `... slider at ...`, `... seek S`, `... volume V`, `... runs NAME`,
+`... hidden`.

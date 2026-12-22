@@ -62,8 +62,11 @@ mod palette_ui;
 mod picture_strip;
 mod rename;
 mod signals;
+#[cfg(feature = "video")]
+mod single_strip;
 mod spreads;
 mod stats_ui;
+mod strip_parts;
 mod style;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
@@ -694,6 +697,11 @@ struct App {
     /// `[video] at_end` (D-184): a video's end goes on to the next file, or stays.
     #[cfg(feature = "video")]
     video_at_end: blik_core::config::VideoEnd,
+    /// `[video] single_ui` (T-495, D-415): whose controls a single video has, and blik's strip.
+    #[cfg(feature = "video")]
+    single_ui: blik_core::config::SingleUi,
+    #[cfg(feature = "video")]
+    vid_strip: single_strip::VideoStrip,
     /// Started with `--input-ipc-server` (D-244): a controller drives blik, so the last item's video
     /// holds its last frame (as a media library organizer runs mpv with `--idle=yes --keep-open=yes`); without one blik
     /// quits there, as `mpv --no-config` does. The `[ipc] server = "auto"` socket is no controller.
@@ -1374,6 +1382,8 @@ impl App {
         #[cfg(feature = "video")]
         let video_at_end = loaded.video_at_end;
         #[cfg(feature = "video")]
+        let single_ui = loaded.video_single_ui;
+        #[cfg(feature = "video")]
         let video_hint_once = loaded.video_hint_once;
         #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
@@ -1676,6 +1686,10 @@ impl App {
             videos_on: cfg!(feature = "video") && plugins_video,
             #[cfg(feature = "video")]
             video_at_end,
+            #[cfg(feature = "video")]
+            single_ui,
+            #[cfg(feature = "video")]
+            vid_strip: single_strip::VideoStrip::default(),
             controlled: false,
             #[cfg(feature = "video")]
             grid_slideshow,
@@ -3491,7 +3505,10 @@ impl App {
                     setup,
                     ctx,
                     &self.mpv_cfg,
-                    video::Role::Viewer,
+                    match self.single_ui {
+                        blik_core::config::SingleUi::Uosc => video::Role::Viewer,
+                        blik_core::config::SingleUi::Blik => video::Role::Strip,
+                    },
                     self.mpv_cfg.log_file.as_deref(),
                     self.verbose,
                 ),
@@ -3795,6 +3812,7 @@ impl App {
             self.video_end(ctx);
             return true;
         }
+        self.vid_strip.keyed = Some((v.seek_starts(), Instant::now()));
         v.key(&name);
         true
     }
@@ -3802,7 +3820,7 @@ impl App {
     /// The viewer on a video: its frame over black, the mouse handed to mpv (its OSC, right click
     /// pause, the wheel's volume, D-180).
     #[cfg(feature = "video")]
-    fn video_content(&mut self, ui: &egui::Ui, ctx: &egui::Context, rect: egui::Rect) {
+    fn video_content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, rect: egui::Rect) {
         self.video_area = Some(rect);
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
@@ -3850,6 +3868,11 @@ impl App {
                 );
             }
         }
+        let strip = self.video_strip_layout(ctx, rect);
+        let wheel_is_strips = strip
+            .as_ref()
+            .zip(ctx.pointer_hover_pos())
+            .is_some_and(|(at, p)| self.video_strip_wheel(at, p));
         let Some(v) = self.video.as_ref() else {
             return;
         };
@@ -3874,6 +3897,9 @@ impl App {
                 // leave, so uosc and the OSC hide their bars; a drag keeps it until the release
                 egui::Event::PointerMoved(_) if !held => v.mouse_leave(),
                 egui::Event::PointerGone => v.mouse_leave(),
+                // a press on blik's strip, and its release, are the strip's (T-495)
+                egui::Event::PointerButton { pos, pressed, .. }
+                    if self.vid_strip.takes(pos, pressed) => {}
                 // a release always goes, so no button stays down in mpv
                 egui::Event::PointerButton {
                     pos,
@@ -3892,7 +3918,9 @@ impl App {
                         v.button(video::button_name(button), pressed);
                     }
                 }
-                egui::Event::MouseWheel { delta, .. } if hovered && delta.y != 0.0 => {
+                egui::Event::MouseWheel { delta, .. }
+                    if hovered && delta.y != 0.0 && !wheel_is_strips =>
+                {
                     v.key(if delta.y > 0.0 {
                         "WHEEL_UP"
                     } else {
@@ -3901,6 +3929,9 @@ impl App {
                 }
                 _ => {}
             }
+        }
+        if let Some(at) = &strip {
+            self.video_strip(ui, ctx, rect, at);
         }
     }
 
@@ -8152,7 +8183,13 @@ impl App {
                     .max(top);
             }
             self.draw_ipc_text(ui.painter(), rect, top);
-            self.draw_status_line(ui.painter(), rect);
+            // the lines at the bottom stand above blik's strip
+            let above = match self.vid_strip.rect {
+                Some(strip) => rect.with_max_y(strip.min.y),
+                None => rect,
+            };
+            self.draw_status_line(ui.painter(), above);
+            self.draw_list_end(ui.painter(), above);
             return;
         }
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.

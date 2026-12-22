@@ -7955,6 +7955,252 @@ def t369_part(rig, kb, ptr):
         h.stop()
 
 
+def single_part(rig, kb, ptr):
+    """T-495 (D-415, DESIGN 44.4): a single video's own strip. Under `[video] single_ui = "uosc"` (the default) the
+    pointer at the bottom draws no strip of blik's and the folder's mpv.conf keeps its osc. Under "blik" the core is
+    bare (osc off though mpv.conf says yes, the profile's script not loaded) and the strip comes as the pointer nears
+    the bottom: its parts in order, 32 px high, the band between next and the sound; the marks are the clip's two later
+    chapters; the plate names the chapter under the pointer; a press at 3/4 of the band seeks there and none of it
+    reaches mpv (`MBTN_LEFT` bound to a title), while a press on the picture does; the sound's slider sets 30, a wheel
+    notch 35, a click mutes; pause, forward, next and fullscreen do what their keys do; the strip hides 2 s after the
+    pointer stops, and a seek by key shows it with the pointer at rest; `>` on the folder's last video puts up the
+    end-of-folder card (0.6.146 drew none over a video). A view tile's video has the same strip, 24 px high, without
+    fullscreen, and its row leaves those buttons out."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "single"
+    shutil.rmtree(folder, ignore_errors=True)
+    show = folder / "show"
+    show.mkdir(parents=True)
+    plain = folder / "plain.mkv"
+    sound_clip(plain, "1280x720")
+    meta = folder / "chapters.txt"
+    meta.write_text(";FFMETADATA1\n" + "".join(
+        f"[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={b}\ntitle={name}\n"
+        for a, b, name in ((0, 10, "Start"), (10, 25, "Middle"), (25, 40, "Finish"))))
+    clips = [show / "v1.mkv", show / "v2.mkv"]
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(plain), "-i", str(meta), "-map_metadata", "1",
+                    "-map_chapters", "1", "-c", "copy", str(clips[0])], check=True, stdin=subprocess.DEVNULL)
+    os.link(plain, clips[1])
+    relay = folder / "single.lua"
+    relay.write_text('mp.register_script_message("send", function() end)\n')
+    mpv = folder / "mpv"
+    mpv.mkdir()
+    (mpv / "mpv.conf").write_text(f"osc=yes\n[single]\nscripts-append={relay}\n")
+    (mpv / "input.conf").write_text("MBTN_LEFT set title pressed\n")
+    last_click = [0.0]
+    none = (0, 0, 0, 0)
+
+    def start(name, video, *args):
+        """A window with more `[video]` lines in `video`: (window, its socket)."""
+        cfg = str(config(f"single-{name}", f'\n[video]\nat_end = "stay"\n{video}'))
+        sock = folder / f"{name}.sock"
+        w = Proc([str(BLIK), "--verbose", "--config", cfg, f"--mpv-config={mpv}", "--mpv-profile=single",
+                  f"--input-ipc-server={sock}", *args], rig.env_for(f"blik-video-single-{name}", fresh=True))
+        own = Ipc(sock, timeout=10)
+        return w, own
+
+    def playing(own):
+        return wait_for(lambda: (own.get("time-pos") or -1) > 0.3, 20)
+
+    def move(w, x, y):
+        """The pointer to window point (x, y), twice a pixel apart, a frame after each."""
+        if not has_focus(drv, w):
+            raise RuntimeError("single: blik is not focused - move not sent")
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        for dx in (0, 1):
+            n0 = len(w.out)
+            ptr.move_to(int(wx + x) + dx, int(wy + y))
+            frames_after(w, n0, 1, 1.0)
+
+    def click(w):
+        if not has_focus(drv, w):
+            raise RuntimeError("single: blik is not focused - click not sent")
+        wait = 0.65 - (time.monotonic() - last_click[0])
+        if wait > 0:
+            hold(wait, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        ptr.click("left")
+        last_click[0] = time.monotonic()
+
+    def tap(w, key):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"single: blik is not focused - {key} not sent")
+        kb.tap(key)
+
+    def strip(w):
+        """The strip as last drawn, {part: (x, y, w, h)}, or None while it is hidden."""
+        for x in reversed(w.out):
+            if x == "blik: video strip hidden":
+                return None
+            if x.startswith("blik: video strip at "):
+                parts = (p.split(" at ") for p in x.removeprefix("blik: video ").split("; ") if " at " in p)
+                return {name: tuple(int(v) for v in at.split(",")) for name, at in parts}
+        return None
+
+    def middle(at, along=0.5):
+        return at[0] + at[2] * along, at[1] + at[3] * 0.5
+
+    def says(w, n0, start_):
+        return next((x for x in w.out[n0:] if x.startswith(start_)), None)
+
+    def show_strip(w):
+        """The strip up, with the pointer near the window's bottom."""
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        move(w, ww * 0.5, wh - 60)
+        wait_for(lambda: strip(w), 3)
+        return strip(w) or {}
+
+    # --- the default: mpv's own controls ---
+    w, own = start("uosc", "", str(clips[0]))
+    try:
+        playing(own)
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        move(w, ww * 0.5, wh - 60)
+        check("single: by default the core keeps mpv.conf's osc and the profile's script, and blik draws no strip on a video",
+              own.get("osc") is True
+              and own.cmd("script-message-to", "single", "send").get("error") == "success"
+              and not any("video strip" in x for x in w.out), (own.get("osc"), w.out[-3:]))
+    finally:
+        own.close()
+        w.stop()
+
+    # --- blik's strip ---
+    w, own = start("blik", 'single_ui = "blik"\n', str(clips[0]))
+    try:
+        playing(own)
+        check("single: under single_ui = \"blik\" the core is bare: no osc though mpv.conf says yes, no script of the profile",
+              own.get("osc") is False and own.cmd("script-message-to", "single", "send").get("error") != "success",
+              own.get("osc"))
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        got = show_strip(w)
+        band, sound = got.get("band", none), got.get("sound", none)
+        wait_for(lambda: any(x.endswith("marks 2") for x in w.out), 3)
+        check("single: the pointer near the bottom shows the strip: previous, back, pause, forward, next, the sound, "
+              "fullscreen and the band between, 32 px high along the window's bottom, a mark per later chapter",
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "sound", "full", "band"]
+              and all(v[1] + v[3] == wh and v[3] == 32 for v in got.values())
+              and band[0] == 5 * 32 and band[0] + band[2] == sound[0] == ww - 64
+              and any(x.endswith("marks 2") for x in w.out), (got, ww, wh))
+        # the plate, then the press at the same place
+        dur = own.get("duration") or 0.0
+        n0 = len(w.out)
+        move(w, *middle(band, 0.75))
+        plate = wait_for(lambda: says(w, n0, "blik: video strip plate 00:30  Finish")
+                         or says(w, n0, "blik: video strip plate 00:29  Finish"), 2)
+        click(w)
+        there = wait_for(lambda: abs((own.get("time-pos") or 0.0) - dur * 0.75) < 2.5, 3)
+        title = own.get("title")
+        check("single: over 3/4 of the band the plate says 00:30 and the chapter there, a press seeks there, and mpv sees "
+              "none of it", bool(plate) and there and title != "pressed", (own.get("time-pos"), title, w.out[n0:][-4:]))
+        move(w, ww * 0.5, wh * 0.4)
+        click(w)
+        check("single: a press on the picture is still mpv's",
+              wait_for(lambda: own.get("title") == "pressed", 2), own.get("title"))
+        # the sound
+        got = show_strip(w)
+        move(w, *middle(sound))
+        line = wait_for(lambda: next((x for x in reversed(w.out) if "video strip slider at " in x), None), 2)
+        col = tuple(int(v) for v in line.rpartition(" ")[2].split(",")) if isinstance(line, str) else next(
+            (tuple(int(v) for v in x.rpartition(" ")[2].split(",")) for x in reversed(w.out)
+             if "video strip slider at " in x), none)
+        top, low = col[1] + 20, col[1] + col[3] - 8
+        move(w, col[0] + col[2] * 0.5, low - (low - top) * 0.3)
+        click(w)
+        thirty = wait_for(lambda: abs((own.get("volume") or -1) - 30) <= 1, 2)
+        v30 = own.get("volume")
+        ptr.scroll(-1)
+        more = wait_for(lambda: v30 is not None and abs((own.get("volume") or -1) - (v30 + 5)) <= 0.5, 2)
+        move(w, *middle(sound))
+        click(w)
+        muted = wait_for(lambda: own.get("mute") is True, 2)
+        check("single: the sound raises its slider over it: a press at 3/10 sets 30, a wheel notch adds 5, a click mutes",
+              col[1] + col[3] == sound[1] and thirty and more and muted,
+              (col, sound, v30, own.get("volume"), own.get("mute")))
+        # the buttons
+        move(w, *middle(got["pause"]))
+        click(w)
+        paused = wait_for(lambda: own.get("pause") is True, 2)
+        own.cmd("seek", 5, "absolute", "exact")
+        wait_for(lambda: abs((own.get("time-pos") or 0) - 5) < 0.2, 2)
+        move(w, *middle(got["forward"]))
+        click(w)
+        ahead = wait_for(lambda: (own.get("time-pos") or 0) > 7, 2)
+        at = own.get("time-pos")
+        move(w, *middle(got["full"]))
+        was = window_rect(drv, w.proc.pid)
+        n0 = len(w.out)
+        click(w)
+        full = wait_for(lambda: says(w, n0, "blik: video strip runs full"), 2)
+        filled = wait_for(lambda: window_rect(drv, w.proc.pid) != was, 2)
+        n0 = len(w.out)
+        tap(w, "f")
+        back = wait_for(lambda: window_rect(drv, w.proc.pid) == was, 2)
+        check("single: pause, forward and fullscreen do what their keys do", paused and ahead and bool(full) and filled
+              and back, (own.get("pause"), at, was, window_rect(drv, w.proc.pid)))
+        # it hides; a seek by key brings it back with the pointer at rest away from it
+        move(w, ww * 0.5, wh * 0.3)
+        hid = wait_for(lambda: strip(w) is None, 4)
+        n0 = len(w.out)
+        tap(w, "Right")
+        came = wait_for(lambda: strip(w) is not None, 2)
+        gone = wait_for(lambda: strip(w) is None, 4)
+        check("single: the strip hides once the pointer rests off it, and a seek by key shows it for as long", hid and came
+              and gone, w.out[n0:][-4:])
+        # the folder's end
+        got = show_strip(w)
+        n0 = len(w.out)
+        move(w, *middle(got.get("next", none)))
+        click(w)
+        second = wait_for(lambda: str(own.get("path") or "").endswith("v2.mkv"), 5)
+        check("single: next goes to the next file", second, own.get("path"))
+    finally:
+        own.close()
+        w.stop()
+
+    # --- the end of the folder, in a window no controller drives ---
+    cfg = str(config("single-end", '\n[video]\nsingle_ui = "blik"\n'))
+    w = Proc([str(BLIK), "--verbose", "--config", cfg, str(clips[1])], rig.env_for("blik-video-single-end", fresh=True))
+    try:
+        wait_for(lambda: says(w, 0, "blik: shown index=1 kind=video"), 20)
+        tap(w, "shift+period")
+        card = wait_for(lambda: says(w, 0, "blik: list end card at "), 3)
+        check("single: > on the folder's last video shows the end-of-folder card (0.6.146 drew none)", bool(card),
+              [x for x in w.out if "frame" not in x and "why" not in x][-6:])
+    finally:
+        w.stop()
+
+    # --- a view tile ---
+    cfg = str(config("single-view", '\n[video]\nat_end = "stay"\nsingle_ui = "blik"\n'))
+    win, sock = folder / "view-w.sock", folder / "view-t.sock"
+    env = rig.env_for("blik-video-single-view", fresh=True)
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    Ipc(win, timeout=10).close()
+    h = Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg, f"--input-ipc-server={sock}",
+              str(clips[0])], env)
+    wait_for(lambda: len(tile_rects(w)[2]) == 1, 20)
+    own = Ipc(sock, timeout=10)
+    try:
+        playing(own)
+        r = tile_rects(w)[2][0]
+        move(w, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+        wait_for(lambda: strip(w) and any(re.match(r"blik: tile \d+ buttons ", x) for x in w.out), 3)
+        got = strip(w) or {}
+        row = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ buttons ", x)), "")
+        names = [p.partition(" at ")[0] for p in row.partition(" buttons ")[2].split("; ")]
+        move(w, *middle(got.get("sound", none)))
+        click(w)
+        muted = wait_for(lambda: own.get("mute") is True, 2)
+        check("single: a view tile's video has the strip 24 px high without fullscreen, its row leaves those buttons out, "
+              "and a click on the sound mutes the tile you hear",
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "sound", "band"]
+              and got["strip"][3] == 24 and "close" in names
+              and not {"prev", "back", "pause", "forward", "next", "sound"} & set(names) and muted,
+              (got, names, own.get("mute")))
+    finally:
+        own.close()
+        w.stop()
+        h.stop()
+
+
 def rowclick_part(rig, kb, ptr):
     """T-471: a tile's row takes every click. One tiles window
     and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
@@ -10027,6 +10273,8 @@ PART_AREAS = {
     "tilebuttons": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/picture_strip.rs",
                              "crates/blik/src/glyph.rs"],
     "t369": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/config.rs"],
+    "single": _TILES + [_MAIN, "crates/blik/src/single_strip.rs", "crates/blik/src/strip_parts.rs",
+                         "crates/blik/src/list_end.rs", "crates/blik-core/src/config.rs"],
     "rowclick": _TILES + ["crates/blik/src/video_tiles/timeline.rs", "crates/blik-core/src/ipc.rs"],
     "firstrow": _TILES,
     "tilectl": _TILES + [_MAIN, "crates/blik/src/chrome.rs", "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
@@ -10054,7 +10302,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "t369", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -10460,7 +10708,7 @@ PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
                 "thumbnames": 1,
                 "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "rowclick": 30, "firstrow": 8, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
+                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "single": 20, "rowclick": 30, "firstrow": 8, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
                 "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -10657,6 +10905,7 @@ def main():
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "tilebuttons": lambda: tilebuttons_part(rig, kb, ptr),
                  "t369": lambda: t369_part(rig, kb, ptr),
+                 "single": lambda: single_part(rig, kb, ptr),
                  "rowclick": lambda: rowclick_part(rig, kb, ptr),
                  "firstrow": lambda: firstrow_part(rig, kb, ptr),
                  "tilectl": lambda: tilectl_part(rig, kb, ptr),

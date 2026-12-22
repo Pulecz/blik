@@ -281,6 +281,9 @@ pub const TILE_STRIP_FILL: Color32 = Color32::from_black_alpha(153);
 /// the pointer's line on it (80 % white).
 pub const BAND_PLAYED: Color32 = Color32::from_rgba_premultiplied(64, 64, 64, 64);
 pub const BAND_HEAD: Color32 = Color32::from_gray(255);
+/// A chapter's mark on the band.
+#[cfg(feature = "video")]
+pub const BAND_MARK: Color32 = Color32::from_rgba_premultiplied(140, 140, 140, 140);
 pub const BAND_POINTER: Color32 = Color32::from_rgba_premultiplied(204, 204, 204, 204);
 /// A held button's fill and its icon (PRESS-B, R2-5), a lit button's fill.
 pub const PRESS: Color32 = Color32::from_rgb(0xf0, 0xb4, 0x4c);
@@ -400,6 +403,9 @@ pub const VIEW_STRIP: f32 = 8.0 * STEP;
 pub const VIEW_STRIP_ICON: f32 = 18.0;
 /// The band's head, the line at the played point (T-473).
 pub const BAND_HEAD_W: f32 = 2.0;
+/// A chapter's mark on the band is this wide.
+#[cfg(feature = "video")]
+pub const BAND_MARK_W: f32 = 2.0;
 /// The strip's icons (the canvas's 14 px in a 24 px button) and the slider's level (11 pt).
 pub const STRIP_ICON: f32 = 14.0;
 #[cfg(feature = "video")]

@@ -239,6 +239,11 @@ at_end = "stay"` keeps the last frame).
 mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
 `scripts/`). With uosc there, a video has uosc's controls.
 
+`[video] single_ui = "blik"` gives a video the strip a picture has. It shows while the pointer moves
+near the window's bottom: previous, back, pause, forward, next, the time (press or drag to seek; the
+plate over it names the chapter, the marks are where chapters start), the sound with its slider,
+fullscreen. mpv's scripts do not run then; `mpv.conf` and `input.conf` do.
+
 alt+x opens the video tools: c cuts the part between mpv's A and B marks fast, shift+c exactly, w
 saves it as an animated WebP, g as a GIF, r and shift+r turn the video, m changes MKV to MP4 and
 back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new file beside the video.
@@ -410,6 +415,7 @@ written. On a video a freed key goes to mpv.
 | key | default | what it does |
 |---|---|---|
 | `at_end` | `"next"` | a video's end: the next file, or `"stay"` on the last frame |
+| `single_ui` | `"uosc"` | a single video's controls: mpv's or uosc's, or `"blik"`, the strip (chapter 11) |
 | `hint` | `"once"` | mpv's keys on one line at the first video of a list; `"help"` shows them under `?` only |
 | `tiles` | `6` | how many tiles open at most, 1 to 99; more files are dealt over them |
 | `tiles_layout` | `"grid"` | or `"centre"`, `"best"` |

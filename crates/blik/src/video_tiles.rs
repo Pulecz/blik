@@ -14,7 +14,7 @@ use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 use crate::{color, video, video_path, App};
 
 mod bar;
-mod buttons;
+pub(crate) mod buttons;
 mod clip_transport;
 mod ctl;
 pub(crate) use ctl::{draw_answer, Answers, Ctl, To};
@@ -2413,12 +2413,16 @@ impl App {
             .chain(t.bar_rect)
             .collect();
         let kept = (hidden.is_none() && !over.is_empty()).then(|| take_presses_in(ctx, &over));
+        let sound_all = self.tiles_cfg.sound == TileSound::All;
+        let mut view_click = None;
         for i in 0..t.tiles.len() {
             let Some(r) = t.shown(i, rect) else {
                 continue;
             };
             let n = t.tiles[i].n;
+            let has_sound = t.focus == i;
             if let Some(v) = t.tiles[i].view.as_mut() {
+                v.vid_strip.sound = Some(buttons::sound_click(sound_all, has_sound));
                 let mut child = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(r)
@@ -2426,6 +2430,9 @@ impl App {
                 );
                 child.set_clip_rect(r);
                 v.frame_ui(&mut child, None);
+                if std::mem::take(&mut v.vid_strip.sound_clicked) {
+                    view_click = Some((i, buttons::TileButton::Sound));
+                }
             }
         }
         if let Some(h) = hidden {
@@ -2582,21 +2589,17 @@ impl App {
             Some((i, r, at)) => self.tile_strip(ui, ctx, i, r, at).map(|s| (i, s)),
             None => None,
         };
-        // a view tile's picture drew its own strip (T-483): the row stays with it, its presses are its
-        let line_rect = strip.as_ref().map(|(_, s)| s.rect).or_else(|| {
-            let (i, _, _) = row_for?;
-            self.video_tiles
-                .as_ref()?
-                .tiles
-                .get(i)?
-                .view
-                .as_ref()?
-                .pic_strip
-                .rect
+        // a view tile's picture or video drew its own strip (T-483, T-495): the row stays with it, its
+        // presses are its
+        let of_view = row_for.and_then(|(i, _, _)| {
+            let v = self.video_tiles.as_ref()?.tiles.get(i)?.view.as_ref()?;
+            Some((v.pic_strip.rect.or(v.vid_strip.rect), v.vid_strip.column))
         });
-        let column_rect = strip.as_ref().and_then(|(_, s)| s.column);
+        let (view_line, view_column) = of_view.unwrap_or_default();
+        let line_rect = strip.as_ref().map(|(_, s)| s.rect).or(view_line);
+        let column_rect = strip.as_ref().and_then(|(_, s)| s.column).or(view_column);
         let strip_click = strip.and_then(|(i, s)| s.click.map(|b| (i, b)));
-        if let Some((i, b)) = row_click.or(strip_click) {
+        if let Some((i, b)) = row_click.or(strip_click).or(view_click) {
             self.tile_button(i, b, ctx);
             return;
         }

@@ -850,6 +850,8 @@ pub struct LoadedConfig {
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
     pub video_at_end: VideoEnd,
+    /// `[video] single_ui` (default uosc; T-495, D-415): whose controls a single video has.
+    pub video_single_ui: SingleUi,
     /// `[video] hint` (default once; T-128, D-245): true = the first video of each list shows mpv's
     /// keys on one line; false ("help") = only `?` lists them.
     pub video_hint_once: bool,
@@ -1025,6 +1027,7 @@ impl LoadedConfig {
             plugins_brisque: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
+            video_single_ui: SingleUi::Uosc,
             video_hint_once: true,
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
@@ -1379,6 +1382,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
         "video",
         &[
             ("at_end", Kind::Str),
+            ("single_ui", Kind::Str),
             ("hint", Kind::Str),
             ("tiles", Kind::Int),
             ("tiles_layout", Kind::Str),
@@ -1713,6 +1717,12 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     cfg.plugins_brisque = section_bool(&table, "plugins", "brisque", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
+    let uis = &["uosc", "blik"];
+    cfg.video_single_ui = match section_choice(&table, "video", "single_ui", uis, "uosc", label, w)
+    {
+        "blik" => SingleUi::Blik,
+        _ => SingleUi::Uosc,
+    };
     cfg.video_hint_once =
         section_choice(&table, "video", "hint", &["once", "help"], "once", label, w) == "once";
     cfg.video_tiles = section_integer(
@@ -2757,6 +2767,15 @@ fn edit_undo_from_toml(
             default
         }
     }
+}
+
+/// `[video] single_ui` (T-495, D-415): whose controls a video alone in the view has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SingleUi {
+    /// mpv's: its osc, or the scripts of the mpv folder and profile (uosc); the default.
+    Uosc,
+    /// blik's strip; the core runs no osc and no scripts.
+    Blik,
 }
 
 /// `[video] at_end` (T-124, D-184): what a video's end does.
@@ -5211,7 +5230,7 @@ mod tests {
          plugins.wasm plugins.histogram plugins.shake plugins.tilt plugins.phone \
          plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
-         video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
+         video.single_ui video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
          video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \
