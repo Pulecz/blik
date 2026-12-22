@@ -629,3 +629,7 @@ copy is none, D-434, 0520); icons at the Open dialog's side (T-521, 0511); libXa
 D-431, 0512) = 0.6.149 (built 2026-12-22; testpc's suites on the package look 223/224, ipc 287, plugin 174, chrome 119,
 dialog 36, the video part tiles; the one fail read blik's own plate as a picture's edge, corrected in b0100eb and
 passed on the package; h190's routes 32/32, h191's 31/31) = 0.6.149 TAGGED (D-399).
+The volume's slider rises for 2 s on a wheel turn or `9` / `0` over a video (T-524, D-435, journal 0522); the private
+projects' names out of the code (T-413's first half, 0523) = 0.6.150 (built 2026-12-22; testpc's suites on the package
+look 224, ipc 287, plugin 174, chrome 119, dialog 36, twelve video parts 190, no fail; h192's routes 10/10) = 0.6.150
+TAGGED (D-399).

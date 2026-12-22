@@ -25,6 +25,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-199** (2026-12-22, T-524) 0.6.150: install it, then say where the volume's bar belongs when you turn the wheel. A
+  test can say that it rises and goes, not whether your eye finds it. The replay passed on the package.
+  1. Install:
+     ```
+     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.150-1-x86_64.pkg.tar.zst
+     ```
+     you should see: pacman ends with `upgrading blik` and no error.
+  2. Two tiles, two actions, one question:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h192-volume-bar.sh
+     ```
+     you should see: one line `CHECK ok: 1. and 2. the bar rose for the wheel and for the key`, then the question.
+  Report back: "done"; the session reads h192.log.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
