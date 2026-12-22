@@ -18,10 +18,10 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-22):** 0.6.145 TAGGED: fifteen GUI polish rows (states by one rule, the grey theme,
-the grid, the late waiting line, Reload, shadows, zoom steps; D-407 to D-411, journals 0469 to 0478)
-and the pixel suite `look`. Canvas round 3 is picked (D-412 to D-418, DESIGN 44): the build is T-492 to
-T-498; the grid's rows wait on canvas round 4 (T-499). The organizer has 0.6.145's handoff.
+**Status (2026-12-22):** 0.6.146 TAGGED: the strip on every picture, the loupe, the end-of-folder card, own
+themes in `:`, the lost shifted key, MANUAL.md (D-412 to D-417, journals 0483 to 0489). Under way for 0.6.147:
+uosc's tile mode out (T-477), then blik's own controls on a single video (T-495 to T-498, D-412, DESIGN 44). The
+grid's rows wait on the picks of canvas rounds 4 and 5 (H-192). The organizer has 0.6.146's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 

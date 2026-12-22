@@ -593,4 +593,15 @@ with a soft end (T-452, D-411); a + typed with shift (T-491); the sub-pixel moti
 (T-487), tests that take their /tmp folders with them (T-489) and a pixel suite of its own,
 `look` = 0.6.145 (built 2026-12-22; testpc's suites on the package video 568/568 in 292 s of
 its 309 s budget, ipc 287, chrome 118, dialog 32, look 31, compare 78, collage 61, plugin
-174; h186's routes 24/24, h185's 19/19) = 0.6.145 TAGGED (D-399).
+174; h186's routes 24/24, h185's 19/19) = 0.6.145 TAGGED (D-399). H-191 answered (the grey
+darker) and H-190 picked (D-412 to D-418). A key typed with shift answers every press, `shift+1`
+copies to target 1 (T-492, journal 0483); grey at #606060 and own themes in `:`, `blik theme
+NAME` prints one (T-493, T-494, journal 0484); a picture's own strip with its place in the
+folder, in a tile and alone in the window (T-483, T-449, T-457, D-412, D-413, journal 0485); the
+loupe, a panel or a lens, `shift+z` (T-461, D-417, journals 0486, 0489); a card at the end of a
+folder and the next folder on a second press (T-458, D-414, journal 0487); MANUAL.md, every
+setting and command, held to the code by a test (T-501, journal 0488) = 0.6.146 (built
+2026-12-22; testpc's suites on the package video 565/568, ipc 287, plugin 174, collage 61,
+dialog 32, look 79, chrome 117/118, compare 78; the 4 fails were checks that still described
+0.6.145, corrected in 595e939 and passed on the package: rowclick 4/4, chrome 119/119; h187's
+routes 32/32) = 0.6.146 TAGGED (D-399).
