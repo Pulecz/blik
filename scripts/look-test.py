@@ -24,6 +24,7 @@ the same one turned, and nothing drawn once off); `end` (T-458: the card at a fo
 picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
 `strip_neighbour_preview`). Prints PASS / FAIL per check, exits non-zero on a FAIL.
 
+The whole suite runs in two rigs side by side (`HALVES`), each a run of this file with its parts named.
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
 import http.server
@@ -31,6 +32,7 @@ import importlib.util
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -45,7 +47,8 @@ suite_waits = ct.suite_waits
 from suite_waits import FRAME_MS, drawing_stopped, frames_after, hold  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
-SCRATCH = ROOT / "bench" / "scratch" / "look"
+LANE = os.environ.get("LOOK_LANE", "")  # set by `lanes` in the runs it starts: a folder and a rig of their own
+SCRATCH = ROOT / "bench" / "scratch" / f"look{LANE}"
 ct.SCRATCH = SCRATCH
 DRAWN = re.compile(r"blik: picture drawn centre (-?\d+),(-?\d+) half (\d+)x(\d+) quarters (\d+)$")
 LAYOUT = re.compile(r"blik: grid layout first cell at (-?\d+),(-?\d+), (\d+) columns, pitch ([\d.]+)$")
@@ -670,6 +673,31 @@ def loupe(k):
     finally:
         pointer.close()
         k.stop(b)
+    # 17.7 MP pictures: the cache goes back to the fitted copy once the full decode was shown, so the loupe keeps
+    # its own; it asked again on every frame that found the copy, a decode of 80 ms each, without an end
+    big = fresh(k.rig, "loupe-big")
+    for p in sorted((ROOT / "bench" / "images" / "public-camera").glob("*.jpg"))[:4]:
+        shutil.copy(p, big / p.name)
+    b = k.start("loupe-big", MINIMAL + "[view]\npicture_strip = false\n", big)
+    wait_for(lambda: halves(b))
+    pointer = k.pointer()
+    try:
+        drawing_stopped(b, 0.3, 8)
+        n0 = len(b.out)
+        k.key("shift+z")
+        k.move(b, pointer, 600, 300)
+        named = wait_for(lambda: last(b, LOUPE, n0), 5)
+        quiet = drawing_stopped(b, 0.3, 3)
+        f0 = len(b.out)
+        for x in (620, 640, 660):
+            k.move(b, pointer, x, 300)
+        quiet = drawing_stopped(b, 0.3, 3) and quiet
+        again = [x for x in b.out[f0:] if x.startswith("blik: landed") or "reading the picture" in x]
+        check("loupe: a 17.7 MP picture is decoded in full once, and moving on asks for nothing", named and quiet and not again,
+              (bool(named), quiet, again[:4]))
+    finally:
+        pointer.close()
+        k.stop(b)
 
 
 CARD = re.compile(r"blik: list end card at (-?\d+),(-?\d+),(\d+),(\d+): (.*)$")
@@ -776,6 +804,30 @@ def end(k):
 
 PARTS = {f.__name__: f for f in (margins, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end)}
 
+# the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
+HALVES = (("end", "strip", "keys", "margins", "hover"), ("waiting", "zoom", "themes", "loupe", "failed", "trash"))
+
+
+def lanes():
+    """Every part, in two rigs side by side; each half's lines after it ended, and one count for both."""
+    assert sorted(sum(HALVES, ())) == sorted(PARTS), "HALVES: every part once"
+    runs = []
+    for i, half in enumerate(HALVES):
+        env = {**os.environ, "LOOK": ",".join(half), "LOOK_LANE": f"-{i}"}
+        runs.append(subprocess.Popen([sys.executable, "-I", __file__], env=env, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+    good = every = 0
+    bad = []
+    for half, run in zip(HALVES, runs):
+        out = run.communicate()[0]
+        print(out, end="", flush=True)
+        m = re.search(r"^(\d+)/(\d+) checks PASS", out, re.M)
+        good, every = good + int(m[1] if m else 0), every + int(m[2] if m else 1)
+        if run.returncode and not (m and m[1] != m[2]):
+            bad.append(f"FAIL  look: {half[0]} .. {half[-1]} ended with {run.returncode}")
+    print("".join(f"\n{x}" for x in bad) + f"\n{good}/{every} checks PASS" + (f"; FAIL: {every - good}" if good < every else ""))
+    return 1 if bad or good < every else 0
+
 
 def main():
     ct.launch_ledger.part("look")
@@ -785,7 +837,9 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
         return 2
-    wanted = [p for p in os.environ.get("LOOK", "").split(",") if p] or list(PARTS)
+    wanted = [p for p in os.environ.get("LOOK", "").split(",") if p]
+    if not wanted:
+        return lanes()
     if unknown := [p for p in wanted if p not in PARTS]:
         print(f"LOOK: no part {', '.join(unknown)}; the parts: {', '.join(PARTS)}", file=sys.stderr)
         return 2
@@ -795,7 +849,7 @@ def main():
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    rig = kit_rig.Rig("blik-look", SCRATCH / "rig")
+    rig = kit_rig.Rig(f"blik-look{LANE}", SCRATCH / "rig")
     rig.up(gui=True, mode="1280x720")
     kb = look = None
     try:

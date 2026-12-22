@@ -863,6 +863,9 @@ struct App {
     loupe: Option<blik_core::config::LoupeForm>,
     loupe_allowed: blik_core::config::Loupe,
     loupe_said: Option<String>,
+    /// The shown picture's full decode while the loupe is on: the cache goes back to the fitted copy
+    /// as soon as the window has seen the full one.
+    loupe_full: Option<(ItemId, std::sync::Arc<blik_core::Frames>)>,
     /// T-492: the keys that are down, by their place on the keyboard.
     held_keys: held_keys::HeldKeys,
     /// T-399: when q (or a signal, or the window's close) asked to quit, for the `quit` line.
@@ -1769,6 +1772,7 @@ impl App {
             loupe: None,
             loupe_allowed: loaded.view_loupe,
             loupe_said: None,
+            loupe_full: None,
             held_keys: held_keys::HeldKeys::default(),
             quit_at: None,
             ev_first_shown: false,
@@ -2613,6 +2617,7 @@ impl App {
         self.thumbs.clear();
         self.grid_tex.clear();
         self.book_pages.clear();
+        self.loupe_full = None;
         self.tex = None;
         self.tiles = None;
         self.tex_key = None;
@@ -4045,6 +4050,7 @@ impl App {
         for id in &o.invalidated_ids {
             self.prefetch.forget(*id);
             self.thumbs.forget(*id);
+            self.loupe_full = None;
         }
         self.status = Some(status);
         if o.changed {
@@ -4560,6 +4566,7 @@ impl App {
         self.prefetch.forget(id);
         self.thumbs.forget(id);
         self.grid_tex.remove(&id);
+        self.loupe_full = None;
         if self.tex_key.map(|(k, _, _)| k) == Some(id) {
             self.tex = None;
             self.tiles = None;
@@ -9044,12 +9051,10 @@ impl App {
         if let (true, Some(_), Some(p), Some(f), Some(r)) =
             (one, self.loupe, resp.hover_pos(), &frames, &ready)
         {
-            let full = r.is_full;
-            if let Some(id) = cur_id.filter(|_| !full) {
-                self.prefetch.want_full(id);
-            }
+            let kept = self.loupe_picture(cur_id, r.is_full.then_some(f));
+            let at = f.frame_at(self.elapsed_ms());
             let seen = loupe::Seen {
-                img: full.then(|| &f.frames[f.frame_at(self.elapsed_ms())].image),
+                img: kept.as_ref().map(|k| &k.frames[at].image),
                 dims: r.full_dims,
             };
             info_bottom = self.draw_loupe(painter, rect, p, info_bottom, &seen);

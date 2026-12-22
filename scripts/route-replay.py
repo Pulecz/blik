@@ -2315,6 +2315,102 @@ def route_h186(rig, kb, ptr, env, order, tag):
         b.stop()
 
 
+def route_h187(rig, kb, ptr, env, order, tag):
+    """h187-pictures.sh: two folders of public pictures in the grey theme, `order` naming the script's steps:
+    "colon" (`:` and Esc five times, shift up before the key), "strip" (the pointer to the bottom), "band" (a
+    drag to the band's end), "card" (Right on the last picture), "on" (Right again), "panel", "lens", "off"
+    (shift+z), "quit" (q). The script's own counts are read at the end."""
+    from bench_kit.vkbd import CODES  # noqa: PLC0415
+    run = SCRATCH / "rig" / "h187" / tag[0]
+    if run.exists():
+        rig.scratch_rmtree(run)
+    for name, few in (("1-first", None), ("2-second", 4)):
+        (run / name).mkdir(parents=True)
+        for p in sorted(CAM.glob("*.jpg"))[:few]:
+            shutil.copy(p, run / name / p.name)
+    (run / "look.toml").write_text('[ui]\nchrome = "minimal"\ntheme = "grey"\n')
+    b = Blik(env, "--config", "look.toml", "1-first", cwd=run)
+    drv = rig.driver_env()
+
+    def key(k, **kw):
+        if not cht.blik_focused(drv):
+            raise RuntimeError(f"H187: blik is not focused - {k} not sent")
+        kb.tap(k, **kw)
+
+    def said(n0, pattern, timeout=5):
+        return wait_for(lambda: next((m for x in b.out[n0:] if (m := re.match(pattern, x))), None), timeout)
+
+    def to(x, y):
+        s, f0 = Screen(drv), len(b.out)
+        ptr.move_to(int(s.x + x), int(s.y + y))
+        suite_waits.frames_after(b, f0, 1, 1.0)
+        return s
+
+    def band():
+        return next(m for x in reversed(b.out) if (m := re.match(r"blik: picture strip at .*band at (\d+),(\d+),(\d+),(\d+)", x)))
+    try:
+        up = wait_for(lambda: any(DRAWN.match(x) for x in b.out), 20) and wait_for(lambda: cht.blik_focused(drv), 10)
+        check(f"H187 {tag}: the first of ten pictures is drawn", bool(up), b.out[-3:])
+        if not up:
+            return
+        for step in order:
+            suite_waits.drawing_stopped(b, 0.35, 5)
+            n0 = len(b.out)
+            if step == "colon":
+                for _ in range(5):
+                    f0 = len(b.out)
+                    with kb.held("shift"):
+                        kb._key(CODES["semicolon"], True)
+                    kb._key(CODES["semicolon"], False)
+                    kb.roundtrip()
+                    said(f0, r"blik: palette opens")
+                    key("Escape")
+                    suite_waits.frames_after(b, len(b.out), 1, 0.5)
+                n = sum(x.startswith("blik: palette opens") for x in b.out[n0:])
+                ok, why = n == 5 and b.proc.poll() is None, n
+            elif step == "strip":
+                s = Screen(drv)
+                to(s.w / 2, s.h - 60)
+                ok, why = said(n0, r"blik: picture strip at "), b.out[-3:]
+            elif step == "band":
+                x, y, w, h = (int(v) for v in band().groups())
+                to(x + w * 0.05, y + h / 2)
+                with ptr.held():
+                    for share in (0.2, 0.4, 0.6, 0.8, 0.98):
+                        to(x + w * share, y + h / 2)
+                    ok = said(n0, r"blik: picture strip goes to 10 of 10")
+                why = b.out[-3:]
+            elif step == "card":
+                if not any(x.startswith("blik: picture strip goes to 10 ") for x in b.out):
+                    key("shift+g")
+                    suite_waits.drawing_stopped(b, 0.35, 5)
+                key("Right")
+                ok, why = said(n0, r"blik: list end card at .*Press right again for 2-second, 4 pictures"), b.out[-3:]
+            elif step == "on":
+                key("Right")
+                ok, why = said(n0, r"blik: load_dir .*2-second"), b.out[-3:]
+            elif step in ("panel", "lens"):
+                key("shift+z")
+                s = Screen(drv)
+                to(s.w * 0.45, s.h * 0.4)
+                to(s.w * 0.5, s.h * 0.45)
+                ok, why = said(n0, rf"blik: loupe {step} at .*#[0-9a-f]{{6}}"), b.out[-3:]
+            elif step == "off":
+                key("shift+z")
+                ok, why = said(n0, r"blik: loupe off"), b.out[-3:]
+            else:
+                key("q")
+                ok, why = wait_for(lambda: b.proc.poll() is not None, 5), b.out[-3:]
+            check(f"H187 {tag} {step}", bool(ok), why)
+        script = (ROOT / "h187-pictures.sh").read_text()
+        for rx, what, least in re.findall(r"""count "\$run/step.out" '([^']+)' "([^"]+)"(?: (\d+))?""", script):
+            n = sum(1 for x in b.out if re.search(rx, x))
+            if tag == "script" or n:
+                check(f"H187 {tag}: the script's count: {what} ({n})", n >= int(least or 1))
+    finally:
+        b.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2323,7 +2419,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183|h184|h185|h186) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h183|h184|h185|h186|h187) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2444,6 +2540,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h186"):
             route_h186(rig, kb, ptr, env, ["hover", "open", "steps", "hold", "fit", "help", "dark", "quit"], "script")
             route_h186(rig, kb, ptr, env, ["open", "dark", "help", "steps", "hold", "quit"], "minimal")
+        # h187's script (0.6.146): pictures by hand (T-492, T-493, T-483, T-458, T-461), then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h187"):
+            route_h187(rig, kb, ptr, env, ["colon", "strip", "band", "card", "on", "panel", "lens", "off", "quit"], "script")
+            route_h187(rig, kb, ptr, env, ["panel", "lens", "off", "card", "on", "strip", "colon", "quit"], "other")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the replay ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

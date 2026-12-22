@@ -230,5 +230,5 @@ if [ "$fail" = 0 ]; then
         rm -f "bench/scratch/installed-test-$t.out" "bench/scratch/installed-test-$t-timed.out"
     done
 fi
-rm -rf bench/scratch/chrome bench/scratch/dialog bench/scratch/look
+rm -rf bench/scratch/chrome bench/scratch/dialog bench/scratch/look bench/scratch/look-0 bench/scratch/look-1
 exit "$fail"

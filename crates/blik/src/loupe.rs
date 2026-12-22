@@ -4,8 +4,11 @@
 //! decode while the viewer holds a copy fitted to the window. Nothing is read or drawn while it is off or the
 //! pointer is off the picture.
 
+use std::sync::Arc;
+
 use blik_core::config::{Loupe, LoupeForm};
-use blik_core::DecodedImage;
+use blik_core::playlist::ItemId;
+use blik_core::{DecodedImage, Frames};
 use eframe::egui;
 
 use crate::{style, App};
@@ -79,8 +82,25 @@ impl App {
         if self.verbose {
             println!("blik: {line}");
         }
-        self.loupe_said = None;
+        (self.loupe_said, self.loupe_full) = (None, None);
         self.status = Some(line.to_string());
+    }
+
+    /// The full decode of the picture `id` for the loupe: `now` when the cache has it, else the one kept from
+    /// the frame that had it, else None while it is asked for.
+    pub(crate) fn loupe_picture(
+        &mut self,
+        id: Option<ItemId>,
+        now: Option<&Arc<Frames>>,
+    ) -> Option<Arc<Frames>> {
+        let id = id?;
+        if let Some(f) = now {
+            self.loupe_full = Some((id, Arc::clone(f)));
+        } else if self.loupe_full.as_ref().is_none_or(|(k, _)| *k != id) {
+            self.loupe_full = None;
+            self.prefetch.want_full(id);
+        }
+        self.loupe_full.as_ref().map(|(_, f)| Arc::clone(f))
     }
 
     /// The loupe for the pointer at `p` over the picture drawn in `view`: the panel starts below `top`.
