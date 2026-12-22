@@ -7992,7 +7992,6 @@ def single_part(rig, kb, ptr):
     mpv.mkdir()
     (mpv / "mpv.conf").write_text(f"osc=yes\n[single]\nscripts-append={relay}\n")
     (mpv / "input.conf").write_text("MBTN_LEFT set title pressed\n")
-    last_click = [0.0]
     none = (0, 0, 0, 0)
 
     def start(name, video, *args):
@@ -8020,11 +8019,10 @@ def single_part(rig, kb, ptr):
     def click(w):
         if not has_focus(drv, w):
             raise RuntimeError("single: blik is not focused - click not sent")
-        wait = 0.65 - (time.monotonic() - last_click[0])
-        if wait > 0:
-            hold(wait, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double")
+        # no gap between clicks: a strip button takes the second of a double click as one more click
+        n0 = len(w.out)
         ptr.click("left")
-        last_click[0] = time.monotonic()
+        frames_after(w, n0, 1, 1.0)
 
     def tap(w, key):
         if not has_focus(drv, w):
@@ -8059,7 +8057,7 @@ def single_part(rig, kb, ptr):
         for x in reversed(w.out):
             if x == "blik: video strip list closed":
                 return None
-            m = re.match(r"blik: video strip list (\w+) at ([\d,]+); (?:line (\d+) at ([\d,]+); )?lines (\d+); on (\S+)", x)
+            m = re.match(r"blik: video strip list ([\w ]+) at ([\d,]+); (?:line (\d+) at ([\d,]+); )?lines (\d+); on (\S+)", x)
             if m:
                 rect = lambda s: tuple(int(v) for v in s.split(",")) if s else none  # noqa: E731
                 return m[1], rect(m[2]), int(m[3] or 0), rect(m[4]), int(m[5]), m[6]
@@ -8139,6 +8137,35 @@ def single_part(rig, kb, ptr):
               second and shown is True and wait_for(lambda: str(own.get("path") or "").endswith("v1.mkv"), 3),
               (own.get("path"), shown))
 
+    def rest(w, own):
+        """T-497: the speed on the strip; the loops, the shuffle and the devices in more."""
+        got = show_strip(w)
+        move(w, *middle(got.get("speed", none)))
+        ptr.scroll(-1)
+        faster = wait_for(lambda: abs((own.get("speed") or 0) - 1.1) < 0.01, 2)
+        click(w)
+        check("single: a wheel notch up on 1x plays at 1.1x, a click goes back to 1x",
+              faster and wait_for(lambda: own.get("speed") == 1, 2), own.get("speed"))
+        # mpv's own: `loop-file` over the socket is blik's, for its slideshow
+        ls = open_list(w, "more", "more")
+        pick(w, ls, 4)
+        on = wait_for(lambda: own.get("options/loop-file") not in (False, "no", None), 2)
+        seen = own.get("options/loop-file")
+        again = open_list(w, "more", "more")
+        pick(w, again, 4)
+        off = wait_for(lambda: own.get("options/loop-file") in (False, "no"), 2)
+        check("single: more ends with the chapters, video tracks, editions, devices, two loops and the shuffle; loop this "
+              "file turns on, shows it, and off", ls[4] == 7 and ls[5] == "-" and on and again[5] == "4" and off,
+              (on, seen, off, own.get("options/loop-file"), ls, again))
+        ls = open_list(w, "more", "more")
+        pick(w, ls, 3)
+        devices = wait_for(lambda: (listed(w) or ("", 0, 0, 0, 0, "-"))[0] == "devices"
+                           or (listed(w) or ("", 0, 0, 0, 0, "-"))[5] == "0", 3)
+        now = listed(w)
+        tap(w, "Escape")
+        check("single: the audio devices, mpv's own choice on; Esc closes the list and nothing else",
+              devices and bool(now) and now[4] >= 1 and wait_for(lambda: listed(w) is None, 2) and own.get("path"), now)
+
     # --- the default: mpv's own controls ---
     w, own = start("uosc", "", str(clips[0]))
     try:
@@ -8166,9 +8193,9 @@ def single_part(rig, kb, ptr):
         wait_for(lambda: any(x.endswith("marks 2") for x in w.out), 3)
         check("single: the pointer near the bottom shows the strip: previous, back, pause, forward, next, the sound, "
               "fullscreen and the band between, 32 px high along the window's bottom, a mark per later chapter",
-              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more", "sound", "full", "band"]
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "speed", "audio", "subs", "list", "more", "sound", "full", "band"]
               and all(v[1] + v[3] == wh and v[3] == 32 for v in got.values())
-              and band[0] == 5 * 32 and band[0] + band[2] == got["audio"][0] and sound[0] == ww - 64
+              and band[0] == 5 * 32 and band[0] + band[2] == got["speed"][0] and sound[0] == ww - 64
               and any(x.endswith("marks 2") for x in w.out), (got, ww, wh))
         # the plate, then the press at the same place
         dur = own.get("duration") or 0.0
@@ -8236,6 +8263,7 @@ def single_part(rig, kb, ptr):
         check("single: the strip hides once the pointer rests off it, and a seek by key shows it for as long", hid and came
               and gone, w.out[n0:][-4:])
         lists(w, own)
+        rest(w, own)
         # next
         got = show_strip(w)
         n0 = len(w.out)
@@ -8247,15 +8275,28 @@ def single_part(rig, kb, ptr):
         own.close()
         w.stop()
 
-    # --- the end of the folder, in a window no controller drives ---
+    # --- the end of a folder of one, in a window no controller drives ---
+    solo = folder / "solo"
+    solo.mkdir()
+    os.link(plain, solo / "only.mkv")
     cfg = str(config("single-end", '\n[video]\nsingle_ui = "blik"\n'))
-    w = Proc([str(BLIK), "--verbose", "--config", cfg, str(clips[1])], rig.env_for("blik-video-single-end", fresh=True))
+    w = Proc([str(BLIK), "--verbose", "--config", cfg, str(solo / "only.mkv")], rig.env_for("blik-video-single-end", fresh=True))
     try:
-        wait_for(lambda: says(w, 0, "blik: shown index=1 kind=video"), 20)
+        wait_for(lambda: says(w, 0, "blik: shown index=0 kind=video"), 20)
         tap(w, "shift+period")
         card = wait_for(lambda: says(w, 0, "blik: list end card at "), 3)
         check("single: > on the folder's last video shows the end-of-folder card (0.6.146 drew none)", bool(card),
               [x for x in w.out if "frame" not in x and "why" not in x][-6:])
+        pick(w, open_list(w, "more", "more"), 5)
+        looped = []
+        for _ in range(2):
+            n0 = len(w.out)
+            move(w, *middle(show_strip(w).get("band", none), 0.996))
+            click(w)
+            looped.append(bool(wait_for(lambda: says(w, n0, "blik: video end, next"), 4))
+                          and wait_for(lambda: says(w, n0, "blik: video again"), 1) and w.proc.poll() is None)
+        check("single: with loop the list on, a list of one starts again at its end, each time, and blik does not quit",
+              all(looped) and len(looped) == 2, (looped, [x for x in w.out if "frame" not in x and "why" not in x][-6:]))
     finally:
         w.stop()
 
@@ -8282,7 +8323,7 @@ def single_part(rig, kb, ptr):
         muted = wait_for(lambda: own.get("mute") is True, 2)
         check("single: a view tile's video has the strip 24 px high without fullscreen, its row leaves those buttons out, "
               "and a click on the sound mutes the tile you hear",
-              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more", "sound", "band"]
+              list(got) == ["strip", "prev", "back", "pause", "forward", "next", "speed", "audio", "subs", "list", "more", "sound", "band"]
               and got["strip"][3] == 24 and "close" in names
               and not {"prev", "back", "pause", "forward", "next", "sound"} & set(names) and muted,
               (got, names, own.get("mute")))

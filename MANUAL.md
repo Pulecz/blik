@@ -244,10 +244,12 @@ near the window's bottom: previous, back, pause, forward, next, the time (press 
 plate over it names the chapter, the marks are where chapters start), the sound with its slider,
 fullscreen. mpv's scripts do not run then; `mpv.conf` and `input.conf` do.
 
-Four of its buttons open a list: the audio tracks, the subtitles, the files, and more, which has the
-chapters and whatever the strip has no room for. "load a file ..." takes an audio or a subtitle file from
-the disk. Up, Down and Enter pick a line, Esc or a press outside closes the list; letters filter the files
-and the chapters.
+`1x` is the speed: the wheel over it changes it by a tenth, a click goes back to 1x. Four buttons open a
+list: the audio tracks, the subtitles, the files, and more. More has the chapters, video tracks,
+editions and audio devices, "loop this file", "loop the list" and "shuffle what comes next" (what
+follows a video's end, until blik closes; `<` and `>` keep the list's order), and whatever the strip has
+no room for. "load a file ..." takes an audio or a subtitle file from the disk. Up, Down and Enter pick
+a line, Esc or a press outside closes the list; letters filter the files and the chapters.
 
 alt+x opens the video tools: c cuts the part between mpv's A and B marks fast, shift+c exactly, w
 saves it as an animated WebP, g as a GIF, r and shift+r turn the video, m changes MKV to MP4 and

@@ -4843,6 +4843,11 @@ the video, at most 320 pt wide, 28 pt a line, what plays now amber. Audio and su
 language and the title; the codec at the right), "load a file ...". The files (blik's list) and the chapters
 (in more) filter as you type and take every letter; under the others only Up, Down, Page Up, Page Down, Enter
 and Esc are the list's. A press outside closes it and reaches no mpv. More has first the buttons a narrow
-strip dropped: back, forward, the files, audio, subtitles, previous, next, fullscreen, the sound, in this
-order of leaving. `--verbose`: `blik: video strip list NAME at x,y,w,h; line K at ...; lines N; on K`,
+strip dropped: back, forward, the speed, the files, audio, subtitles, previous, next, fullscreen, the sound, in
+this order of leaving. `--verbose`: `blik: video strip list NAME at x,y,w,h; line K at ...; lines N; on K`,
 `... sets sid 2`, `... list closed` (a file's name is never in a line).
+The rest (T-497, 0495): "1x" is the speed, the wheel over it a tenth, a click 1x. More's lines after the
+dropped buttons: chapters, video track, edition (greyed with nothing to choose), audio device, loop this file
+(mpv's `loop-file`), loop the list and shuffle what comes next (blik's, for the session: what follows a
+video's end, whatever `at_end` says; `<` and `>` keep the list's order). The right-click menu waits on RIGHT-A
+(H-192): pictures have none either.

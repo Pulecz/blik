@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0495 | 2026-12-22 | Speed, loops, shuffle, video tracks, editions and audio devices on a single video's strip | (this) | T-497, D-415 |
 | 0494 | 2026-12-22 | The lists of a single video's strip: audio, subtitles, the files with a filter, more with the chapters | (this) | T-496, D-415 |
 | 0493 | 2026-12-22 | blik's strip on a single video under `[video] single_ui = "blik"`; the end card over a video | (this) | T-495, D-415 |
 | 0492 | 2026-12-22 | The bench record is bench_kit's alone; blik keeps the DPM level's line | (this) | bench_kit T-001, T-020 |

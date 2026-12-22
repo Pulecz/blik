@@ -1293,6 +1293,8 @@ pub struct Video {
     started: Arc<AtomicBool>,
     /// The end of this load was acted on (D-184: once per load).
     end_taken: bool,
+    /// It starts again from 0 (`again`): the next end is a new one.
+    replays: bool,
     /// The core's screenshot count `take_screenshot` last read (T-409).
     screenshots_seen: u64,
     /// The current file's index in libmpv's playlist (1 with a previous item before it, T-129).
@@ -2053,6 +2055,7 @@ impl Video {
             current: None,
             started,
             end_taken: false,
+            replays: false,
             screenshots_seen: 0,
             pos: 0,
             near: None,
@@ -2658,8 +2661,22 @@ impl Video {
         self.end_taken = true;
     }
 
+    /// The same file from its start, its end still to come (T-497: a list of one file looped).
+    pub fn again(&mut self) {
+        self.replays = true;
+        if self.verbose {
+            println!("blik: video again");
+        }
+        self.command_soon(&["seek", "0", "absolute"]);
+    }
+
     /// The end of this load, once (D-184: `[video] at_end = "next"` moves on by itself).
     pub fn take_end(&mut self) -> bool {
+        // played again: once it left its end, the next end counts
+        if self.replays && !self.at_end() {
+            self.replays = false;
+            self.end_taken = false;
+        }
         if self.end_taken || !self.at_end() {
             return false;
         }

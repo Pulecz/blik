@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::input::{Key, KeyChord, Mods};
+use blik_core::slideshow::Order;
 use blik_core::{units, Command};
 
 use crate::glyph::{glyph_button, glyph_face, Look};
@@ -36,6 +37,7 @@ pub(crate) enum Part {
     Pause,
     Forward,
     Next,
+    Speed,
     Audio,
     Subs,
     List,
@@ -51,7 +53,8 @@ const LEFT: [Part; 5] = [
     Part::Forward,
     Part::Next,
 ];
-const RIGHT: [Part; 6] = [
+const RIGHT: [Part; 7] = [
+    Part::Speed,
     Part::Audio,
     Part::Subs,
     Part::List,
@@ -60,9 +63,10 @@ const RIGHT: [Part; 6] = [
     Part::Full,
 ];
 /// Who leaves a strip too narrow for its band, first to last, into more's list; pause stays.
-const LEAVE: [Part; 10] = [
+const LEAVE: [Part; 11] = [
     Part::Back,
     Part::Forward,
+    Part::Speed,
     Part::List,
     Part::Audio,
     Part::Subs,
@@ -81,6 +85,7 @@ impl Part {
             Part::Pause => "pause",
             Part::Forward => "forward",
             Part::Next => "next",
+            Part::Speed => "speed",
             Part::Audio => "audio",
             Part::Subs => "subs",
             Part::List => "list",
@@ -98,6 +103,7 @@ impl Part {
             Part::Pause => "pause",
             Part::Forward => "forward",
             Part::Next => "next",
+            Part::Speed => "speed back to 1x",
             Part::Audio => "audio ...",
             Part::Subs => "subtitles ...",
             Part::List => "files ...",
@@ -178,6 +184,18 @@ pub(crate) fn layout(r: egui::Rect, side: f32, tile: bool) -> Layout {
     }
 }
 
+/// The speed as the strip says it: "1x", "1.5x", "0.25x".
+fn speed_words(speed: f64) -> String {
+    let s = format!("{speed:.2}");
+    format!("{}x", s.trim_end_matches('0').trim_end_matches('.'))
+}
+
+/// One wheel notch: a tenth more or less, on the tenths, within mpv's own 0.1 to 10.
+fn speed_stepped(speed: f64, up: bool) -> f64 {
+    let tenths = (speed * 10.0).round() + if up { 1.0 } else { -1.0 };
+    (tenths / 10.0).clamp(0.1, 10.0)
+}
+
 /// What the strip keeps between frames.
 #[derive(Default)]
 pub(crate) struct VideoStrip {
@@ -194,6 +212,9 @@ pub(crate) struct VideoStrip {
     volume_at: Option<f32>,
     /// The parts the last frame had no room for.
     gone: Vec<Part>,
+    /// More's "loop the list" and "shuffle": what follows a video's end, for the session (T-497).
+    pub(crate) loop_list: bool,
+    pub(crate) order: Order,
     /// The open list (`strip_lists`).
     pub(crate) menu: Option<Menu>,
     /// A view tile's sound button: what the window says a click does, and that one came.
@@ -317,9 +338,10 @@ impl App {
         Some(at)
     }
 
-    /// Whether the wheel at `p` is the sound's or the open list's.
+    /// Whether the wheel at `p` is the sound's, the speed's or the open list's.
     pub(crate) fn video_strip_wheel(&self, at: &Layout, p: egui::Pos2) -> bool {
-        let sound = |(b, r): &(Part, egui::Rect)| *b == Part::Sound && r.contains(p);
+        let turned = |b: Part| matches!(b, Part::Sound | Part::Speed);
+        let sound = |(b, r): &(Part, egui::Rect)| turned(*b) && r.contains(p);
         let menu = self.vid_strip.menu.as_ref().and_then(|m| m.rect);
         let on = |r: Option<egui::Rect>| r.is_some_and(|r| r.contains(p));
         at.buttons.iter().any(sound) || on(self.vid_strip.column) || on(menu)
@@ -363,6 +385,8 @@ impl App {
         };
         let mut run = None;
         let mut over_sound = false;
+        let speed = v.observed("speed").and_then(|s| s.as_f64()).unwrap_or(1.0);
+        let speed_said = speed_words(speed);
         for &(part, rect) in &at.buttons {
             let (name, short, words) = match part {
                 Part::Prev => ("caret-left", "<", "previous"),
@@ -371,6 +395,11 @@ impl App {
                 Part::Pause => ("play", "play", "play"),
                 Part::Forward => ("fast-forward", ">>", "forward (Right)"),
                 Part::Next => ("caret-right", ">", "next"),
+                Part::Speed => (
+                    "",
+                    speed_said.as_str(),
+                    "speed: the wheel changes it, a click is 1x",
+                ),
                 Part::Audio => ("music-note", "aud", "audio tracks"),
                 Part::Subs => ("subtitles", "sub", "subtitles"),
                 Part::List => ("list", "list", "the files"),
@@ -382,7 +411,10 @@ impl App {
                 Part::Full if full => ("corners-in", "win", "leave fullscreen"),
                 Part::Full => ("corners-out", "full", "fullscreen"),
             };
-            let face = chrome::face(name, short, icons, icon);
+            let mut face = chrome::face(name, short, icons, icon);
+            if part == Part::Speed && short.len() > 3 {
+                face = face.size(style::SMALL);
+            }
             let id = salt.with(part.name());
             // no tooltip over an open list
             let button = if open.is_some() {
@@ -392,6 +424,16 @@ impl App {
             };
             if button.clicked() {
                 run = Some(part);
+            }
+            if part == Part::Speed && hover.is_some_and(|p| rect.contains(p)) {
+                let steps = wheel_steps(ctx);
+                if !steps.is_empty() {
+                    let to = steps.iter().fold(speed, |x, up| speed_stepped(x, *up));
+                    v.command_soon(&["set", "speed", &format!("{to:.1}")]);
+                    if verbose {
+                        println!("blik: video strip speed {to:.1}");
+                    }
+                }
             }
             over_sound |= part == Part::Sound && hover.is_some_and(|p| rect.contains(p));
         }
@@ -450,7 +492,7 @@ impl App {
         // --- what it shows ---
         let list = chapters(v.observed("chapter-list").as_ref());
         // asked for with the strip: the first answer takes a moment, and a list opens on what is on
-        for name in ["track-list", "chapter"] {
+        for name in ["track-list", "chapter", "loop-file"] {
             v.observed(name);
         }
         let marks: Vec<f64> = list.iter().map(|c| c.time).filter(|t| *t > 0.0).collect();
@@ -523,6 +565,11 @@ impl App {
                     self.strip_list_press(list, self.strip_list_from(part));
                 }
             }
+            Part::Speed => {
+                if let Some(v) = self.video.as_ref() {
+                    v.command_soon(&["set", "speed", "1"]);
+                }
+            }
             Part::Pause => {
                 if let Some(v) = self.video.as_ref() {
                     v.cycle_pause();
@@ -575,20 +622,20 @@ mod tests {
         assert_eq!(
             names(&at),
             [
-                "prev", "back", "pause", "forward", "next", "audio", "subs", "list", "more",
-                "sound", "full"
+                "prev", "back", "pause", "forward", "next", "speed", "audio", "subs", "list",
+                "more", "sound", "full"
             ]
         );
         assert_eq!(at.strip, r.with_min_y(r.max.y - side));
         assert_eq!(at.band.min.x, r.min.x + 5.0 * side);
-        assert_eq!(at.band.max.x, r.max.x - 6.0 * side);
+        assert_eq!(at.band.max.x, r.max.x - 7.0 * side);
         assert!(at.gone.is_empty());
         // the same place as on a picture's strip
         let picture = crate::picture_strip::layout(r, side);
         assert_eq!(at.buttons[4].1, picture.buttons[2].1);
         // the slider stands over the sound icon
         let c = at.column.expect("720 is high enough");
-        let sound = at.buttons[9].1;
+        let sound = at.buttons[10].1;
         assert_eq!(
             (c.min.x, c.max.x, c.max.y),
             (sound.min.x, sound.max.x, sound.min.y)
@@ -614,12 +661,26 @@ mod tests {
                 at.band.width() >= 5.0 * side || names(&at) == ["pause"],
                 "{w}"
             );
-            assert_eq!(at.gone.len() + at.buttons.len(), 11, "{w}");
+            assert_eq!(at.gone.len() + at.buttons.len(), 12, "{w}");
         }
         // a view tile: fullscreen is the row's, and too low an area raises no slider
         let tile = layout(area(640.0, 60.0), style::TILE_STRIP, true);
         assert_eq!(names(&tile).last(), Some(&"sound"));
         assert_eq!(tile.column, None);
+    }
+
+    #[test]
+    fn the_speed_steps_by_tenths_and_reads_short() {
+        assert_eq!(
+            [1.0, 1.5, 0.25, 2.0, 1.21].map(speed_words),
+            ["1x", "1.5x", "0.25x", "2x", "1.21x"]
+        );
+        assert_eq!(speed_stepped(1.0, true), 1.1);
+        assert_eq!(speed_stepped(1.21, false), 1.1);
+        assert_eq!(
+            (speed_stepped(0.1, false), speed_stepped(10.0, true)),
+            (0.1, 10.0)
+        );
     }
 
     #[test]

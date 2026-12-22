@@ -3729,7 +3729,10 @@ impl App {
         );
         self.video_tex = Some(v.frame(frame, size));
         // D-184: the end goes on to the next file by itself (once per load); "stay" leaves it to Right
-        if self.video_at_end == blik_core::config::VideoEnd::Next && v.take_end() {
+        let goes_on = self.video_at_end == blik_core::config::VideoEnd::Next
+            || self.vid_strip.loop_list
+            || self.vid_strip.order.shuffle;
+        if goes_on && v.take_end() {
             if self.verbose {
                 println!("blik: video end, next");
             }
@@ -3755,8 +3758,21 @@ impl App {
     #[cfg(feature = "video")]
     fn video_end(&mut self, ctx: &egui::Context) {
         let at = self.playlist.cursor();
-        // no press: it never goes on past the list's end (T-458)
-        self.go(self.step_target(1));
+        // T-497: more's "loop the list" and "shuffle"
+        let s = &mut self.vid_strip;
+        if s.loop_list || s.order.shuffle {
+            let to = s.order.after(at, self.playlist.len(), s.loop_list);
+            if to == Some(at) {
+                if let Some(v) = self.video.as_mut() {
+                    v.again();
+                }
+                return;
+            }
+            self.go(to.unwrap_or(at));
+        } else {
+            // no press: it never goes on past the list's end (T-458)
+            self.go(self.step_target(1));
+        }
         if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
             if self.verbose {
                 println!("blik: video end, last file, quit");

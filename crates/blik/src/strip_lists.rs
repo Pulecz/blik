@@ -1,5 +1,6 @@
 //! The lists of a single video's strip (T-496; D-415, DESIGN 44.4): the audio and the subtitle tracks with
-//! "load a file ...", the files of blik's list, and more with the chapters. A list stands above the button
+//! "load a file ...", the files of blik's list, and more with the chapters, the video tracks, the
+//! editions, the audio devices, the loops and the shuffle (T-497). A list stands above the button
 //! that opened it, inside the video's area. Up, Down, Page Up, Page Down and Enter pick a line, Esc or a
 //! press outside closes it. The files and the chapters take typed letters as a filter; under the others
 //! every other key stays the video's.
@@ -8,6 +9,7 @@ use eframe::egui;
 use serde_json::Value;
 
 use blik_core::input::{Key, KeyChord};
+use blik_core::slideshow::Order;
 use blik_core::{palette, units, ItemId};
 
 use crate::single_strip::{chapters, Layout, Part};
@@ -28,6 +30,9 @@ pub(crate) enum List {
     Files,
     More,
     Chapters,
+    Video,
+    Editions,
+    Devices,
 }
 
 impl List {
@@ -38,6 +43,9 @@ impl List {
             List::Files => "files",
             List::More => "more",
             List::Chapters => "chapters",
+            List::Video => "video tracks",
+            List::Editions => "editions",
+            List::Devices => "audio devices",
         }
     }
 
@@ -58,6 +66,9 @@ enum Do {
     Load(TrackKind),
     /// Another list in this one's place.
     Open(List),
+    /// What follows a video's end: the list again from its start, a file at random.
+    LoopList,
+    Shuffle,
     /// A button the strip has no room for.
     Press(Part),
 }
@@ -121,6 +132,24 @@ impl Row {
             act: Some(act),
         }
     }
+
+    /// A line of more's that opens `list` with its `n` lines; greyed under `least` of them.
+    fn opens(text: &str, list: List, n: usize, least: usize) -> Row {
+        Row {
+            note: if n == 0 { "none".into() } else { n.to_string() },
+            act: (n >= least).then_some(Do::Open(list)),
+            ..Row::new(text, Do::Open(list))
+        }
+    }
+
+    /// A line of more's that turns something on (amber) and off.
+    fn turns(text: &str, on: bool, act: Do) -> Row {
+        Row {
+            on,
+            note: if on { "on" } else { "off" }.into(),
+            ..Row::new(text, act)
+        }
+    }
 }
 
 /// The open list.
@@ -176,28 +205,27 @@ fn holding(query: &str, lower: &[String]) -> Vec<usize> {
         .collect()
 }
 
-/// mpv's `track-list` as the lines of one kind ("audio", "sub"): off, each track, a file of the user's.
-fn track_rows(list: Option<&Value>, kind: TrackKind) -> Vec<Row> {
-    let (of_type, prop) = match kind {
-        TrackKind::Audio => ("audio", "aid"),
-        TrackKind::Subs => ("sub", "sid"),
-    };
+/// mpv's `track-list` as the lines of one type ("video", "audio", "sub"), each setting `prop` to its id.
+fn tracks_of(list: Option<&Value>, of_type: &str, prop: &'static str) -> Vec<Row> {
     let word = |t: &Value, k: &str| t.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let yes = |t: &Value, k: &str| t.get(k).and_then(Value::as_bool) == Some(true);
-    let tracks: Vec<Row> = list
-        .and_then(Value::as_array)
+    let number = |t: &Value, k: &str| t.get(k).and_then(Value::as_i64);
+    list.and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter(|t| t.get("type").and_then(Value::as_str) == Some(of_type))
         .filter_map(|t| {
-            let id = t.get("id")?.as_i64()?;
+            let id = number(t, "id")?;
             let named: Vec<String> = [word(t, "lang"), word(t, "title")]
                 .into_iter()
                 .filter(|w| !w.is_empty())
                 .collect();
             let mut note = word(t, "codec");
-            if let Some(n) = t.get("demux-channel-count").and_then(Value::as_i64) {
+            if let Some(n) = number(t, "demux-channel-count") {
                 note += &format!(", {n} ch");
+            }
+            if let (Some(w), Some(h)) = (number(t, "demux-w"), number(t, "demux-h")) {
+                note += &format!(", {w}x{h}");
             }
             if yes(t, "external") {
                 note += ", a file";
@@ -213,7 +241,16 @@ fn track_rows(list: Option<&Value>, kind: TrackKind) -> Vec<Row> {
                 act: Some(Do::Set(prop, id.to_string())),
             })
         })
-        .collect();
+        .collect()
+}
+
+/// The audio's or the subtitles' list: off, each track, a file of the user's.
+fn track_rows(list: Option<&Value>, kind: TrackKind) -> Vec<Row> {
+    let (of_type, prop) = match kind {
+        TrackKind::Audio => ("audio", "aid"),
+        TrackKind::Subs => ("sub", "sid"),
+    };
+    let tracks = tracks_of(list, of_type, prop);
     let mut rows = vec![Row {
         on: !tracks.iter().any(|t| t.on),
         ..Row::new("off", Do::Set(prop, "no".into()))
@@ -221,6 +258,49 @@ fn track_rows(list: Option<&Value>, kind: TrackKind) -> Vec<Row> {
     rows.extend(tracks);
     rows.push(Row::new("load a file ...", Do::Load(kind)));
     rows
+}
+
+/// mpv's `edition-list`; `now` is its `current-edition`.
+fn edition_rows(list: Option<&Value>, now: Option<i64>) -> Vec<Row> {
+    let one = |e: &Value| {
+        let id = e.get("id")?.as_i64()?;
+        let title = e.get("title").and_then(Value::as_str).unwrap_or("");
+        Some(Row {
+            on: now == Some(id),
+            ..Row::new(
+                if title.is_empty() {
+                    format!("edition {}", id + 1)
+                } else {
+                    title.to_string()
+                },
+                Do::Set("edition", id.to_string()),
+            )
+        })
+    };
+    let list = list.and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(one).collect()
+}
+
+/// mpv's `audio-device-list` by its own words; `now` is its `audio-device`.
+fn device_rows(list: Option<&Value>, now: Option<&str>) -> Vec<Row> {
+    let one = |d: &Value| {
+        let name = d.get("name")?.as_str()?;
+        let words = d.get("description").and_then(Value::as_str);
+        Some(Row {
+            on: now == Some(name),
+            ..Row::new(words.unwrap_or(name), Do::Set("audio-device", name.into()))
+        })
+    };
+    let list = list.and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(one).collect()
+}
+
+/// Whether mpv's `loop-file` (false, "no", "inf", a count) loops.
+fn loops(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(v) => v.as_str() != Some("no"),
+    }
 }
 
 /// The chapters whose name or time holds `query`; `now` is mpv's `chapter` (from 0, -1 before the first).
@@ -298,12 +378,37 @@ impl App {
                     .map(|p| Row::new(p.words(), Do::Press(*p)))
                     .collect();
                 let n = chapters(v.observed("chapter-list").as_ref()).len();
-                rows.push(Row {
-                    note: if n == 0 { "none".into() } else { n.to_string() },
-                    act: (n > 0).then_some(Do::Open(List::Chapters)),
-                    ..Row::new("chapters ...", Do::Open(List::Chapters))
-                });
+                rows.push(Row::opens("chapters ...", List::Chapters, n, 1));
+                let n = tracks_of(v.observed("track-list").as_ref(), "video", "vid").len();
+                rows.push(Row::opens("video track ...", List::Video, n, 2));
+                let n = edition_rows(v.observed("edition-list").as_ref(), None).len();
+                rows.push(Row::opens("edition ...", List::Editions, n, 2));
+                rows.push(Row::new("audio device ...", Do::Open(List::Devices)));
+                let on = loops(v.observed("loop-file").as_ref());
+                let to = if on { "no" } else { "inf" };
+                rows.push(Row::turns(
+                    "loop this file",
+                    on,
+                    Do::Set("loop-file", to.into()),
+                ));
+                let s = &self.vid_strip;
+                rows.push(Row::turns("loop the list", s.loop_list, Do::LoopList));
+                rows.push(Row::turns(
+                    "shuffle what comes next",
+                    s.order.shuffle,
+                    Do::Shuffle,
+                ));
                 rows
+            }
+            List::Video => tracks_of(v.observed("track-list").as_ref(), "video", "vid"),
+            List::Editions => edition_rows(
+                v.observed("edition-list").as_ref(),
+                v.observed("current-edition").and_then(|e| e.as_i64()),
+            ),
+            List::Devices => {
+                let now = v.observed("audio-device");
+                let now = now.as_ref().and_then(Value::as_str);
+                device_rows(v.observed("audio-device-list").as_ref(), now)
             }
             List::Files => Vec::new(),
         }
@@ -374,8 +479,11 @@ impl App {
         } else {
             made.iter().position(|r| r.on)
         };
-        if std::mem::take(&mut m.fresh) {
-            m.sel = on.unwrap_or(0);
+        // on what is on; mpv's first answer to a new question comes a moment later
+        if let Some(k) = on.filter(|_| m.fresh && m.list != List::More) {
+            m.sel = k;
+            m.reveal = true;
+            m.fresh = false;
         }
         // --- its place: over the button, right edges together, inside the video ---
         let width = WIDTH.min(area.width() - 2.0 * GAP);
@@ -405,6 +513,7 @@ impl App {
             was
         };
         m.reveal |= m.sel != was;
+        m.fresh &= m.sel == was;
         let mut picked = (hit(K::Enter) && !esc).then_some(m.sel);
         // --- drawn ---
         let mut first_row = None;
@@ -459,10 +568,15 @@ impl App {
                             let (r, resp) = ui
                                 .allocate_exact_size(egui::vec2(width, ROW), egui::Sense::click());
                             let Some(line) = row(k) else {
+                                // mpv has not answered yet, or the filter left none
                                 line_text(
                                     ui,
                                     r,
-                                    "no name holds that",
+                                    if m.query.is_empty() {
+                                        "..."
+                                    } else {
+                                        "no name holds that"
+                                    },
                                     "",
                                     ui.visuals().weak_text_color(),
                                 );
@@ -536,6 +650,14 @@ impl App {
                 Do::Set(name, value) => println!("blik: video strip sets {name} {value}"),
                 Do::Go(_) => println!("blik: video strip goes to a file"),
                 Do::Load(kind) => println!("blik: video strip loads with {}", kind.command()),
+                Do::LoopList => println!(
+                    "blik: video strip loops the list {}",
+                    !self.vid_strip.loop_list
+                ),
+                Do::Shuffle => println!(
+                    "blik: video strip shuffles {}",
+                    !self.vid_strip.order.shuffle
+                ),
                 Do::Press(_) | Do::Open(_) => {}
             }
         }
@@ -550,6 +672,13 @@ impl App {
                 None => self.alert("that file left the list".to_string()),
             },
             Do::Load(kind) => self.open_track_dialog(kind),
+            Do::LoopList => self.vid_strip.loop_list = !self.vid_strip.loop_list,
+            Do::Shuffle => {
+                let seed = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(1, |d| d.as_nanos() as u64);
+                self.vid_strip.order = Order::new(!self.vid_strip.order.shuffle, seed);
+            }
             Do::Press(part) => self.video_strip_run(part, ctx),
             Do::Open(_) => {}
         }
@@ -673,6 +802,41 @@ mod tests {
             texts(&chapter_rows(Some(&list), None, "01:")),
             ["Middle", "Finish"]
         );
+    }
+
+    #[test]
+    fn the_rest_of_more_reads_mpvs_lists() {
+        let eds =
+            json!([{"id": 0, "title": "Theatrical", "default": true}, {"id": 1, "default": false}]);
+        let e = edition_rows(Some(&eds), Some(1));
+        assert_eq!(texts(&e), ["Theatrical", "edition 2"]);
+        assert!(e[1].on && !e[0].on);
+        let devs =
+            json!([{"name": "auto", "description": "Autoselect device"}, {"name": "pipewire/x"}]);
+        let d = device_rows(Some(&devs), Some("auto"));
+        assert_eq!(texts(&d), ["Autoselect device", "pipewire/x"]);
+        assert!(d[0].on);
+        assert_eq!(d[1].act, Some(Do::Set("audio-device", "pipewire/x".into())));
+        let vid = json!([{"type": "video", "id": 1, "selected": true, "codec": "h264", "demux-w": 1280, "demux-h": 720}]);
+        assert_eq!(
+            tracks_of(Some(&vid), "video", "vid")[0].note,
+            "h264, 1280x720"
+        );
+        // one of them is no choice; one chapter is a place to go
+        assert_eq!(Row::opens("edition ...", List::Editions, 1, 2).act, None);
+        assert!(Row::opens("chapters ...", List::Chapters, 1, 1)
+            .act
+            .is_some());
+        for (v, on) in [
+            (json!(false), false),
+            (json!("no"), false),
+            (json!("inf"), true),
+            (json!(3), true),
+            (json!(null), false),
+        ] {
+            assert_eq!(loops(Some(&v)), on, "{v}");
+        }
+        assert!(!loops(None));
     }
 
     #[test]

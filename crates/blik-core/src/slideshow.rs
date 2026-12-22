@@ -49,7 +49,7 @@ impl Progress {
 }
 
 /// The order of a slideshow over a list of `len` positions.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Order {
     pub shuffle: bool,
     /// The current round's permutation (shuffle only).
