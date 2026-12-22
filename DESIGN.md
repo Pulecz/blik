@@ -1817,6 +1817,7 @@ missing here.
 | D-431 | 2026-12-22 | blik sets `XAUTHORITY` to `$HOME/.Xauthority` first thing in `main` when it is unset (T-522): libXau then answers from the environment and never touches the one unlocked buffer that several PulseAudio clients starting at once corrupt. | Against: a variable more for the programs blik starts, though it is the name they would make themselves. Rejected: cores started one after another (slower tiles for everyone, PipeWire users too); pulse out of the `ao` list (no sound without PipeWire); a lock around the start (the call sits inside libpulse) |
 | D-432 | 2026-12-22 | The filter bar's keys and places (T-462; DESIGN 46.4; amends D-341 R2 and D-279): Enter keeps, Esc puts back, ctrl+f twice shows all; alt+f after five stars shows all, not 1 again; over a picture in full screen the bar shows only while its line is typed; the command `filter_next` is now `filter_bar`, the old name still reads. | Against: ctrl+f twice drops a long line without asking; in full screen nothing says a filter is on but the place, "3 of 40" |
 | D-433 | 2026-12-22 | Bursts as built (T-463; DESIGN 46.5; follows D-424): the taken times are read for the screen only and for the whole list when every burst is folded; a list that is one run of file times and nothing else has no burst; a RAW with its JPEG counts as one picture; a range and an inversion of the marks pass a folded burst's hidden pictures by. | Against: the first alt+g on a large folder on a slow disk waits for all its times (about 9 s for 10,000 over sshfs); a folder that holds one real burst without EXIF and nothing else shows no line; who wants a whole folded burst marked by a range must open it or press ctrl+g on it |
+| D-434 | 2026-12-22 | Two corrections to the filter's bar and the bursts (T-462, T-463; DESIGN 46.4, 46.5; follow D-432 and D-433): while the filter's line is typed in, a click on one of the bar's icons leaves the keyboard in the line, and what is typed next is a word of its own; a run of file times less than 0.1 s apart on average is a copy or a download and no burst, where the file system keeps fractions of a second. | Against: after such a click an arrow or `m` goes into the line until Enter; a slow copy of large files still gets a dashed line; a camera without EXIF that writes ten files a second gets none |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
@@ -4947,6 +4948,7 @@ The arithmetic is `blik_core::grid_layout`, tested without a window; drawing, cl
 anchor all ask it. `folder` built, journal 0513: the headers of the first 50 (`sizes.rs`, `grid_shape.rs`), the first
 thumbnails where no header tells; no cell is painted in the first 100 ms of the reading. `rows` built, journal 0514:
 every size is read, the nearest to the cursor first; rows on screen keep their shape until they are scrolled away.
+Drawing 10,000 pictures costs 0.67 ms a frame with an arrow held (`rows` 1.18; 0.6.147 0.88), journal 0520.
 
 46.3 Names, the line, the toolbar (D-422, T-514). Names are off; `shift+n` shows them, `[grid] names = true` starts with
 them. `[grid] name_format` = `{name}` with `{ext} {size} {dims} {date} {time} {rating} {label}`; one line, cut at its
@@ -4977,15 +4979,17 @@ has them:
 Words stand beside each other as "and". One that cannot be read filters nothing and says why. `has:label`, `no:rating`: it
 has any, it has none. Built as `query.rs`, journal 0517: what a file does not tell yet is "not known", and it is shown.
 
-The bar is built as `filter_bar.rs` (what it shows) and `list_filter.rs` (what the list does), journal 0518, D-432. Enter keeps,
-Esc puts back, ctrl+f in the line or x ends it. While a word is on its way to one of the filter's (`ra`, `label:gr`) the list
-stays as it is. The picture a filter hides comes back when the filter goes, if its stand-in is still the one shown. Marks count
-at once: a picture unmarked under `marked:yes` leaves. The line below the grid no longer repeats the filter.
+The bar is built as `filter_bar.rs` (what it shows) and `list_filter.rs` (what the list does), journal 0518, D-432. Enter
+keeps, Esc puts back, ctrl+f in the line or x ends it. A click on an icon leaves the keyboard in the line (D-434). While a
+word is on its way to one of the filter's (`ra`, `label:gr`) the list stays as it is. The picture a filter hides comes
+back when the filter goes, if its stand-in is still the one shown. Marks count at once: a picture unmarked under
+`marked:yes` leaves. The line below the grid no longer repeats the filter.
 
 46.5 Bursts (D-424, T-463). A burst is a run of at least 3 neighbours in the list, each at most `[grid] burst_gap_s`
 (1) seconds after the one before, in the name order and the time order. By EXIF's DateTimeOriginal; a picture without
 EXIF goes by its file's modification time, and such a burst is a guess: its line is dashed, its plate says "by file time",
-and a run of more than 50 is a copy and none. Never by ctime, which a rename or a move sets.
+and a run of more than 50, or of files written less than 0.1 s apart on average, is a copy and none (times in whole
+seconds, a card's, tell nothing about that). Never by ctime, which a rename or a move sets.
 `[grid] bursts` = `line` (default: a 3 px amber line joins an open burst's pictures, a plate has their number),
 `folded` (one cell with the number), `off`. `alt+g` folds or opens all, a click on the plate one, Enter opens a
 folded one. A key acts on the shown picture only; `ctrl+g` swaps the marks inside the burst: mark the two to keep,

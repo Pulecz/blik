@@ -2508,6 +2508,210 @@ def route_h188(rig, ptr, env, order, tag):
             b.stop()
 
 
+def grid_cell(b, k, n0=0):
+    """The middle of the grid's cell of picture `k`, in the window."""
+    at = wait_for(lambda: suite_waits.grid_places(b.out[n0:]).get(k), 10) or (0, 0, 0, 0)
+    return at[0] + at[2] / 2, at[1] + at[3] / 2
+
+
+def script_counts(tag, script, outs):
+    """The owner script's own counts, read in the lines its blik printed here."""
+    for s, rx, what in re.findall(r"""count "\$run/(\w+).out" '([^']+)' "([^"]+)\"""", (ROOT / script).read_text()):
+        n = sum(1 for x in outs[s] if re.search(rx, x))
+        check(f"{tag}: the script's count: {what} ({n})", n >= 1)
+
+
+def route_h190(rig, kb, ptr, env, order, tag):
+    """h190-grid-tree.sh: the grid twice, side by side: the defaults left, filled rows and the tree from / right.
+    `order` has (window, step): "names" (shift+n twice), "size" (+ + - -), "tree" (t, left also an arrow)."""
+    # below the home folder, as the script's: the tree's places start with it
+    run = Path(env["HOME"]) / "tmp" / "blik_test" / "h190" / "grid-tree" / f"run-{tag}"
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "pictures").mkdir(parents=True)
+    sets = ROOT / "bench" / "images"
+    for i in range(30):
+        shutil.copy(sets / "public-riffle" / f"riffle-{i:03d}.jpg", run / "pictures" / f"{i + 1:02d}.jpg")
+    for name, of in (("03-panorama.jpg", "public-sizes/f-pano-79mp.jpg"), ("05-square.png", "public-formats/12-png-alpha.png"),
+                     ("08-tall.gif", "public-formats/14-gif-anim-big.gif")):
+        shutil.copy(sets / of, run / "pictures" / name)
+    (run / "L.toml").write_text('[ui]\nchrome = "toolbar"\n')
+    (run / "R.toml").write_text('[ui]\nchrome = "toolbar"\n\n[grid]\nshape = "rows"\n\n[tree]\nstart = "root"\n')
+    drv, wins = rig.driver_env(), {}
+
+    def sway(*args):
+        return subprocess.run(["swaymsg", *args], env=drv, capture_output=True, text=True, check=True).stdout
+
+    def node(b):
+        nodes = [json.loads(sway("-t", "get_tree"))]
+        while nodes:
+            n = nodes.pop()
+            if n.get("pid") == b.proc.pid:
+                return n
+            nodes += n["nodes"] + n["floating_nodes"]
+        return {"rect": {"width": 0}, "focused": False}
+    out = json.loads(sway("-t", "get_outputs"))[0]["rect"]
+    ww, hh = out["width"] // 2 - 15, out["height"] - 240
+
+    def to(b, x, y):
+        n, f0 = node(b), len(b.out)
+        ptr.move_to(int(n["rect"]["x"] + n["window_rect"]["x"] + x), int(n["rect"]["y"] + n["window_rect"]["y"] + y))
+        suite_waits.frames_after(b, f0, 1, 1.0)
+
+    def key(b, k):
+        if not node(b)["focused"]:
+            raise RuntimeError(f"H190: the window is not focused - {k} not sent")
+        kb.tap(k)
+    try:
+        for s, x in (("L", 10), ("R", ww + 20)):
+            b = wins[s] = Blik(env, "--config", f"{s}.toml", "--grid", "pictures", cwd=run)
+            up = wait_for(lambda b=b: any(x.startswith("blik: grid shape ") for x in b.out), 20)
+            check(f"H190 {tag}: window {s} has its grid", bool(up), b.out[-3:])
+            if not up:
+                return
+
+            # as the script does: until it keeps the width, a frame drawn before in the old size takes it back
+            kept = False
+            for _ in range(10):
+                subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set {ww} {hh}, "
+                                f"move position {x} 10"], env=drv, capture_output=True)
+                kept = wait_for(lambda b=b: node(b)["rect"]["width"] == ww, 0.5) and suite_waits.never(
+                    lambda b=b: node(b)["rect"]["width"] != ww, 0.6, "measured: how long the script watches the width")
+                if kept:
+                    break
+            check(f"H190 {tag}: window {s} keeps its place", bool(kept), node(b)["rect"])
+            suite_waits.drawing_stopped(b, 0.35, 10)
+            said = [x for x in b.out if x.startswith("blik: grid bursts: ")]
+            check(f"H190 {tag}: the copied pictures have no burst's line", not [x for x in said if "dashed" in x], said[-1:])
+        for s, step in order:
+            b = wins[s]
+            suite_waits.drawing_stopped(b, 0.35, 10)
+            if step != "tree" or not node(b)["focused"]:  # as the script says: a picture first, the tree keeps the keys
+                to(b, *grid_cell(b, 0))
+                ptr.click("left")
+                wait_for(lambda: node(b)["focused"], 3)
+            n0 = len(b.out)
+
+            def said(words, t=5):
+                return wait_for(lambda: next((x for x in b.out[n0:] if re.match(words, x)), None), t)
+            if step == "names":
+                key(b, "shift+n")
+                ok = said("blik: grid names from ")
+                key(b, "shift+n")
+                ok = ok and said("blik: grid names off")
+            elif step == "size":
+                ok = True
+                for k, cell in (("shift+equal", 200), ("shift+equal", 250), ("minus", 200), ("minus", 160)):
+                    n0 = len(b.out)
+                    key(b, k)
+                    ok = ok and said(f"blik: grid cell {cell} px")
+            else:
+                key(b, "t")
+                said("blik: tree row at ")
+                suite_waits.drawing_stopped(b, 0.5, 10)
+                key(b, "Home")
+                ok = said("blik: tree row at .* name=" + ("Home" if s == "L" else "/") + "$")
+                suite_waits.drawing_stopped(b, 0.5, 10)
+                rows = [m for x in b.out[n0:] if (m := re.match(r"blik: tree row at (-?\d+),(-?\d+),(\d+),(\d+): depth=(\d+) arrow=closed .* name=(.+)$", x))]
+                rows = [m for m in rows if 100 < int(m[2]) < hh - 100]
+                if s == "L" and ok and rows:
+                    x, y, _, h, depth = map(int, rows[-1].groups()[:5])
+                    to(b, x + 12 + 16 * depth, y + h / 2)
+                    n0 = len(b.out)
+                    ptr.click("left")
+                    ok = said("blik: tree row at .* arrow=open .* name=" + re.escape(rows[-1][6]) + "$")
+            check(f"H190 {tag} {s} {step}", bool(ok), [x[:90] for x in b.out[n0:] if "frame unix" not in x][-4:])
+        script_counts(f"H190 {tag}", "h190-grid-tree.sh", {s: b.out for s, b in wins.items()})
+    finally:
+        for b in wins.values():
+            b.stop()
+
+
+def route_h191(rig, kb, ptr, env, order, tag):
+    """h191-filter-bursts.sh: 15 pictures, six of them one burst. `order` names the script's steps: "stars" (ctrl+f,
+    the fourth star), "word" (walk, Enter), "all" (ctrl+f twice), "plate" (a click on it), "keys" (alt+g twice),
+    "cull" (m, Right, m, ctrl+g, 1), "undo" (u), "quit" (q)."""
+    run = SCRATCH / "rig" / "h191" / tag[0]
+    if run.exists():
+        rig.scratch_rmtree(run)
+    for name in ("pictures", "bad"):
+        (run / name).mkdir(parents=True)
+    pics = run / "pictures"
+    for i in (1, 2, 3, 4, 5, 7, 8, 9, 10):
+        shutil.copy(CAM / f"cc0-camera-{i:02d}.jpg", pics / f"{i:02d}-walk.jpg")
+    for c in "abcdef":
+        shutil.copy(CAM / "cc0-camera-06.jpg", pics / f"06-burst-{c}.jpg")
+    for n, name in ((5, "02-walk"), (4, "06-burst-b"), (4, "09-walk")):
+        (pics / f"{name}.jpg.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description '
+            f'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{n}"/></rdf:RDF></x:xmpmeta>\n')
+    (run / "look.toml").write_text(f'[ui]\nchrome = "minimal"\n\n[cull]\narm_on_start = true\n\n[targets]\n1 = "{run / "bad"}"\n')
+    b = Blik(env, "--config", "look.toml", "--grid", "pictures", cwd=run)
+    drv = rig.driver_env()
+
+    def key(k):
+        if not cht.blik_focused(drv):
+            raise RuntimeError(f"H191: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def said(n0, pattern, timeout=5):
+        return wait_for(lambda: next((m for x in b.out[n0:] if (m := re.search(pattern, x))), None), timeout)
+
+    def click(x, y):
+        s, f0 = Screen(drv), len(b.out)
+        ptr.move_to(int(s.x + x), int(s.y + y))
+        suite_waits.frames_after(b, f0, 1, 1.0)
+        ptr.click("left")
+    try:
+        up = said(0, r"^blik: grid bursts: 6-11 line .* plate \"6\"", 20) and wait_for(lambda: cht.blik_focused(drv), 10)
+        check(f"H191 {tag}: the grid has the burst's line and its plate", bool(up), b.out[-3:])
+        if not up:
+            return
+        for step in order:
+            suite_waits.drawing_stopped(b, 0.35, 5)
+            n0 = len(b.out)
+            if step == "stars":
+                key("ctrl+f")
+                m = said(n0, r"^blik: filter bar at .* stars=(\d+),(\d+),(\d+),(\d+)")
+                x, y, _, h = map(int, m.groups())
+                click(x + 4 + 19 * 3 + 9, y + h / 2)
+                ok = said(n0, r"^blik: filter: rating:>=4, 3 of 15$")
+            elif step == "word":
+                for c in (*"walk", "Return"):
+                    key(c)
+                ok = said(n0, r"^blik: filter: rating:>=4 walk, 2 of 15$")
+            elif step == "all":
+                key("ctrl+f")
+                key("ctrl+f")
+                ok = said(n0, r"^blik: filter: all, 15$") and said(n0, r"^blik: filter bar hidden")
+            elif step == "plate":
+                m = [m for x in b.out if (m := re.search(r'6-11 plate "6" (\d+),(\d+),(\d+),(\d+)', x))][-1]
+                x, y, w, h = map(int, m.groups())
+                click(x + w / 2, y + h / 2)
+                ok = said(n0, r'^blik: grid bursts: .*6-11 folded "6"')
+            elif step == "keys":
+                key("alt+g")
+                key("alt+g")
+                ok = said(n0, r"^blik: bursts folded false") and said(n0, r"^blik: grid bursts: 6-11 line")
+            elif step == "cull":
+                click(*grid_cell(b, 5))
+                for k in ("m", "Right", "m", "ctrl+g"):
+                    key(k)
+                ok = said(n0, r"^blik: burst marks: 4 of 6$")
+                key("1")
+                ok = ok and said(n0, r"^blik: cull ") and len(list((run / "bad").glob("*.jpg"))) == 4
+            elif step == "undo":
+                key("u")
+                ok = said(n0, r"^blik: grid bursts: 6-11 line") and len(list(pics.glob("*.jpg"))) == 15 and not list((run / "bad").iterdir())
+            else:
+                key("q")
+                ok = wait_for(lambda: b.proc.poll() is not None, 5)
+            check(f"H191 {tag} {step}", bool(ok), [x[:140] for x in b.out[n0:] if " frame " not in x][-4:])
+        script_counts(f"H191 {tag}", "h191-filter-bursts.sh", {"step": b.out})
+    finally:
+        b.stop()
+
+
 def main():
     ct.launch_ledger.part("replay")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2516,7 +2720,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2634,6 +2838,14 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h187"):
             route_h187(rig, kb, ptr, env, ["colon", "strip", "band", "card", "on", "panel", "lens", "off", "quit"], "script")
             route_h187(rig, kb, ptr, env, ["panel", "lens", "off", "card", "on", "strip", "colon", "quit"], "other")
+        # h190's script (0.6.149): the grid and the tree in two windows; h191's: the filter and a burst; then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h190"):
+            both = [("L", "names"), ("L", "size"), ("L", "tree"), ("R", "size"), ("R", "tree")]
+            route_h190(rig, kb, ptr, env, both, "script")
+            route_h190(rig, kb, ptr, env, both[::-1], "other")
+        if os.environ.get("ROUTES", "all") in ("all", "h191"):
+            route_h191(rig, kb, ptr, env, ["stars", "word", "all", "plate", "keys", "cull", "undo", "quit"], "script")
+            route_h191(rig, kb, ptr, env, ["keys", "plate", "keys", "cull", "undo", "stars", "word", "all", "quit"], "other")
         # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
         if os.environ.get("ROUTES", "all") in ("all", "h189"):
             route_h189(rig, kb, ptr, env, ["info", "menu", "crop", "formats", "names", "open", "compare", "quit"], "script")

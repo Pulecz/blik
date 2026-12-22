@@ -1032,7 +1032,7 @@
 ## The bursts (D-424): three or more pictures taken at most burst_gap_s seconds after each other (default 1,
 ##   0 .. 10), in the order by name or by time. "line" (default) joins them with a line and says how many
 ##   they are, "folded" starts with one cell for each, "off" looks for none. alt+g folds or opens all.
-##   Without EXIF the file's time counts, the line is dashed then, and more than 50 are a copied folder.
+##   Without EXIF the file's time counts, the line is dashed then; more than 50, or ten a second, are a copy.
 ## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
 ##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
 ##   per folder, off the window thread. false: no stars, no sidecar read for them.

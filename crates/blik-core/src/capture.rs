@@ -21,6 +21,8 @@ pub enum Source {
 pub struct Captured {
     pub date: CaptureDate,
     pub source: Source,
+    /// The file time's part of a second; 0 with EXIF, and on a card's file system, which keeps none.
+    pub nanos: u32,
 }
 
 /// The capture time of `path`: EXIF first, then the file's time; `None` when neither can be read
@@ -30,11 +32,15 @@ pub fn read(path: &Path) -> Option<Captured> {
         return Some(Captured {
             date,
             source: Source::Exif,
+            nanos: 0,
         });
     }
-    organize::mtime_date(path).map(|date| Captured {
-        date,
+    let meta = std::fs::metadata(path).ok()?;
+    let at = filetime::FileTime::from_last_modification_time(&meta);
+    Some(Captured {
+        date: organize::local_time(at.unix_seconds())?,
         source: Source::FileTime,
+        nanos: at.nanoseconds(),
     })
 }
 
@@ -269,14 +275,15 @@ mod tests {
         let digi = photo(&d, "b.jpg", Some(exif_date(0x9004, "2023:01:02 03:04:05")));
         let none = photo(&d, "c.jpg", None);
         let blank = photo(&d, "d.jpg", Some(exif_date(0x9003, "    :  :     :  :  ")));
-        let when = filetime::FileTime::from_unix_time(1_700_000_000, 0);
+        let when = filetime::FileTime::from_unix_time(1_700_000_000, 250_000_000);
         filetime::set_file_mtime(&none, when).unwrap();
         filetime::set_file_mtime(&blank, when).unwrap();
         assert_eq!(
             read(&orig),
             Some(Captured {
                 date: date(2024, 3, 9, 8, 7, 6),
-                source: Source::Exif
+                source: Source::Exif,
+                nanos: 0
             })
         );
         assert_eq!(
@@ -288,7 +295,8 @@ mod tests {
             read(&none),
             Some(Captured {
                 date: file_time,
-                source: Source::FileTime
+                source: Source::FileTime,
+                nanos: 250_000_000
             })
         );
         // a blank date counts as none: the file's time

@@ -10,6 +10,8 @@ pub const LEAST: usize = 3;
 /// More files than this with one file time after the other are a copy, not a burst; and so is a list of nothing
 /// else, an unpacked folder: one line over all of it would tell nothing.
 pub const COPY: usize = 50;
+/// Files written faster than one in this many nanoseconds are a copy too: no camera writes so fast.
+const WRITTEN_NS: i128 = 100_000_000;
 /// Pictures read at once beyond the ends of what is asked for.
 const AHEAD: usize = 8;
 
@@ -33,6 +35,8 @@ pub enum At {
     Taken {
         /// Seconds, for the distance to a neighbour only.
         secs: i64,
+        /// The file time's part of a second, 0 where none is kept.
+        nanos: u32,
         /// From the file's modification time: a guess.
         by_file: bool,
     },
@@ -67,10 +71,11 @@ pub fn find<'a>(
     }
     let joins = |a: usize, b: usize| match (at(a), at(b)) {
         (
-            At::Taken { secs, by_file },
+            At::Taken { secs, by_file, .. },
             At::Taken {
                 secs: other,
                 by_file: too,
+                ..
             },
         ) => by_file == too && secs.abs_diff(other) <= u64::from(gap_s),
         _ => false,
@@ -108,7 +113,8 @@ pub fn find<'a>(
         }
         let sure = !(first > 0 && at(first - 1) == At::Unread || end < n && at(end) == At::Unread);
         let by_file = guess(first);
-        let copied = by_file && (end - first > COPY || end - first == n);
+        let copied = by_file
+            && (end - first > COPY || end - first == n || written_at_once((first..end).map(&at)));
         if sure && shots >= LEAST && !copied {
             let range = first..end;
             runs.push(Run { range, by_file });
@@ -116,6 +122,22 @@ pub fn find<'a>(
         first = end;
     }
     Found { runs, unread }
+}
+
+/// Whether these file times are a copy's or a download's: less than 0.1 s from one to the next on average. Whole
+/// seconds alone tell nothing, a card's file system keeps no more.
+fn written_at_once(times: impl Iterator<Item = At>) -> bool {
+    let (mut n, mut min, mut max, mut parts) = (0, i128::MAX, i128::MIN, false);
+    for t in times {
+        let At::Taken { secs, nanos, .. } = t else {
+            continue;
+        };
+        let ns = i128::from(secs) * 1_000_000_000 + i128::from(nanos);
+        (min, max) = (min.min(ns), max.max(ns));
+        parts |= nanos != 0;
+        n += 1;
+    }
+    parts && n > 1 && max - min < WRITTEN_NS * (n - 1)
 }
 
 /// Where each cell's pictures start when every run of `folds` (in order, none over another) shares one cell,
@@ -144,6 +166,7 @@ mod tests {
     fn exif(secs: i64) -> At {
         At::Taken {
             secs,
+            nanos: 0,
             by_file: false,
         }
     }
@@ -151,6 +174,7 @@ mod tests {
     fn file(secs: i64) -> At {
         At::Taken {
             secs,
+            nanos: 0,
             by_file: true,
         }
     }
@@ -201,6 +225,17 @@ mod tests {
         // an unpacked folder: nothing else is in the list
         assert_eq!(ranges(&all(&[file(100); 9], 1)), []);
         assert_eq!(ranges(&all(&[exif(100); 9], 1)), [(0, 9)]);
+        // written 30 ms apart, in any order, across a full second: no camera does; 200 ms apart one does
+        let every = |ms: i64| {
+            let one = |i: i64| At::Taken {
+                secs: 100 + (i * 7 % 12) * ms / 1000,
+                nanos: ((i * 7 % 12) * ms % 1000 * 1_000_000 + 1) as u32,
+                by_file: true,
+            };
+            [vec![file(1)], (0..12).map(one).collect()].concat()
+        };
+        assert_eq!(ranges(&all(&every(30), 1)), []);
+        assert_eq!(ranges(&all(&every(200), 3)), [(1, 13)]);
         // with EXIF the number does not matter
         assert_eq!(ranges(&all(&vec![exif(100); 51], 1)), [(0, 51)]);
         // the camera's clock and the disk's are never compared

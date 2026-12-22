@@ -151,6 +151,7 @@ impl App {
             Some(None) => At::None,
             Some(Some(c)) => At::Taken {
                 secs: capture::seconds(&c.date),
+                nanos: c.nanos,
                 by_file: c.source == TimeFrom::FileTime,
             },
         }

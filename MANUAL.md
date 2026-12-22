@@ -140,8 +140,8 @@ pixels; date and time are when the picture was taken, without EXIF the file's.
 **Bursts.** Three or more pictures taken at most a second after each other are joined by an amber
 line, and a plate on the first has their number (`[grid] burst_gap_s` widens the second, up to 10).
 Without EXIF the file's time counts. That is a guess, so the line is dashed and the plate says "by
-file time"; more than 50 such files in a row, or a folder with nothing else in it, were copied and
-get no line. Bursts show in the order by name and by time.
+file time". Files that were copied or downloaded get no line: more than 50 in a row, more than ten
+written in a second, or a folder with nothing else in it. Bursts show in the order by name and by time.
 
 A click on the plate puts the burst into one cell, alt+g does it with all of them; a click, Enter or
 alt+g opens them again. A folded cell shows one of the pictures, and every key acts on that one
@@ -257,7 +257,8 @@ The order a folder opens in is `[view] sort`.
 **The filter.** ctrl+f opens its bar over the grid or the picture: five stars, five colour labels,
 pictures, videos, the marked ones, and a line to type in. Icons and typed words are one filter: a
 click on the third star writes `rating:>=3` into the line. The bar says how many are shown, of how
-many. Enter keeps the filter and gives the keys back, Esc puts back what was there before, ctrl+f
+many. While the line is typed in, a click on an icon leaves the keyboard there, so the next word can
+follow. Enter keeps the filter and gives the keys back, Esc puts back what was there before, ctrl+f
 once more (or the x) shows all again. alt+f asks for one star more without opening anything, and
 after five stars for all.
 

@@ -218,6 +218,11 @@ impl App {
             }
             said.push((if *key == "marked" { key } else { value }, rect));
         }
+        // an icon's word stands whole while the line is typed: what is typed next is another one
+        let by_icon = bar.typing && line != self.list_filter.line;
+        if by_icon && !line.is_empty() {
+            line.push(' ');
+        }
         // --- the line ---
         let field = egui::Rect::from_min_max(
             egui::pos2(left, mid - CHIP / 2.0),
@@ -293,7 +298,12 @@ impl App {
             bar.was = self.list_filter.line.clone();
         }
         // --- the words that can follow ---
-        let cursor = out.cursor_range.map(|r| r.primary.index.into());
+        let mut cursor = out.cursor_range.map(|r| r.primary.index.into());
+        if by_icon {
+            let end = line.chars().count();
+            put_cursor(ctx, end, end);
+            cursor = Some(end);
+        }
         let (mut typed, after) = split(&line, cursor);
         let mut words = if bar.typing {
             query::suggest(&typed)
@@ -337,7 +347,9 @@ impl App {
             // its last word is whole now
             act.get_or_insert(Act::Line(line.clone(), false));
         } else if bar.typing && out.response.lost_focus() {
-            if over_list {
+            // a press on the bar's own icons leaves the keyboard where it is
+            let at = ctx.input(|i| i.pointer.interact_pos());
+            if over_list || at.is_some_and(|at| on.contains(at)) {
                 out.response.request_focus();
             } else {
                 bar.typing = false;
