@@ -8051,10 +8051,10 @@ def t369_part(rig, kb, ptr):
 
 
 def rowclick_part(rig, kb, ptr):
-    """T-471: a tile's row takes every click. One tiles window with blik's own tile controls (`tile_ui = "blik"`,
-    D-396) and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
+    """T-471: a tile's row takes every click. One tiles window
+    and three tiles: a core video tile and a video view tile, each on two clips, and a picture view tile
     on three pictures (h168's view tiles and B-98's core tile in one window; the core tile's pause and next on its
-    own strip since T-479, the view tiles' in their rows). 12 row clicks (H-187: two turns of the
+    own strip since T-479, the pictures' on theirs since T-483, the video view tile's in its row). 12 row clicks (H-187: two turns of the
     6-click rotation, each of its six tile, button and rest pairings twice; 30 took 42 s) rotate pause and next
     over the three tiles; after each click the pointer rests on that button 0.65 s or 1.6 s in turn (the row
     shows 2 s after the last move), then moves over the next tile, waits for that tile's row line and clicks its
@@ -8077,7 +8077,7 @@ def rowclick_part(rig, kb, ptr):
                         "-frames:v", "1", str(pic)], check=True, stdin=subprocess.DEVNULL)
         pics.append(pic)
     env = rig.env_for("blik-video-rowclick", fresh=True)
-    cfg = str(config("rowclick", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\ntile_ui = "blik"\n'))
+    cfg = str(config("rowclick", '\n[view]\nslideshow_secs = 1\n[video]\nat_end = "stay"\n'))
     win = folder / "w.sock"
     socks = [folder / f"t{k}.sock" for k in (1, 2, 3)]
     w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
@@ -8099,7 +8099,7 @@ def rowclick_part(rig, kb, ptr):
                 for part in m.group(2).split("; "):
                     label, _, at = part.partition(" at ")
                     got[label] = tuple(int(float(v)) for v in at.split(","))
-                return int(m.group(1)), got
+                return int(m.group(1) or 3), got
         return None
 
     def row():
@@ -8108,6 +8108,16 @@ def rowclick_part(rig, kb, ptr):
     def strip():
         """T-479: the core tile's own strip holds its pause and next."""
         return last(strip_pat, "blik: tile strip hidden")
+
+    def picture_strip():
+        """T-483: so does the picture view tile's, tile 3 here."""
+        return last(re.compile(r"blik: (?=picture )()picture strip at [\d,]+; (.*)$"), "blik: picture strip hidden")
+
+    def says(n, name):
+        """What blik prints for a click on tile number n's `name`."""
+        if n == 3:
+            return f"blik: picture strip runs {'toggle_slideshow' if name == 'pause' else name}"
+        return f"blik: tile {n} button {name}"
 
     def move(x, y):
         """The pointer to window point (x, y), twice a pixel apart (egui wakes on motion), a frame after each."""
@@ -8130,9 +8140,9 @@ def rowclick_part(rig, kb, ptr):
         move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.6)
 
         def mine():
-            """tile k's row (or its strip, a core tile's) with the button across tile k (the last line may be
-            another tile's)"""
-            for got in (row(), strip()):
+            """tile k's row (or its strip, a core tile's or a picture's) with the button across tile k (the last
+            line may be another tile's)"""
+            for got in (row(), strip(), picture_strip()):
                 if got and name in got[1]:
                     bx, by, _, _ = got[1][name]
                     if r[0] <= bx < r[0] + r[2] and by < r[1] + r[3]:
@@ -8149,8 +8159,7 @@ def rowclick_part(rig, kb, ptr):
         n1 = len(w.out)
         ptr.click("left")
         last_click[0] = time.monotonic()
-        said = f"blik: tile {n} button {name}"
-        if wait_for(lambda: said in w.out[n1:], 2):
+        if wait_for(lambda: says(n, name) in w.out[n1:], 2):
             return True, []
         return False, story(n0)
 
@@ -8201,17 +8210,17 @@ def rowclick_part(rig, kb, ptr):
               "view tiles' items (T-486)", got[0][:2] == [(0, "video"), (1, "video")]
               and got[1][:1] == [(0, "video")] and got[2][:1] == [(0, "picture")]
               and any(i > 0 for i, _ in got[2]), got)
-        # T-447 (D-397): the pointer rests on the last button past the row's 2 s; the row stays, the click
-        # is the button's
+        # T-447 (D-397): the pointer rests on the last button, the picture strip's next, past the 2 s; the row and
+        # the strip stay, the click is the button's
         got = row()
         n0 = len(w.out)
         hold(2.3, "measured: 2.3 s, past the row's 2 s, the pointer resting on the button")
-        stayed = got is not None and "blik: tile buttons hidden" not in w.out[n0:]
+        stayed = got is not None and not {"blik: tile buttons hidden", "blik: picture strip hidden"} & set(w.out[n0:])
         if not has_focus(drv, w):
             raise RuntimeError("rowclick: blik is not focused - the rested click not sent")
         ptr.click("left")
-        said = got is not None and wait_for(lambda: f"blik: tile {got[0]} button next" in w.out[n0:], 2)
-        check("rowclick: the row stays under a pointer resting 2.3 s on its button, and the click is the "
+        said = got is not None and wait_for(lambda: says(got[0], "next") in w.out[n0:], 2)
+        check("rowclick: the row and the strip stay under a pointer resting 2.3 s on a button, and the click is the "
               "button's (T-447)", stayed and said, (stayed, said, story(n0)))
         # a hand resting on the mouse: a 2 px move does not wake a hidden row, a 4 px one does
         r = tile_rects(w)[2][0]

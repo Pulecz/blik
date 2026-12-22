@@ -347,7 +347,7 @@ def route_a(rig, kb, env):
     dark = r.canvas()
     r.said("shift+semicolon", r"^blik: palette opens in viewer")
     r.typed("theme black")
-    check("A7 'theme black', Enter: the black theme", bool(r.said("Return", r"^blik: theme black \(theme_black\)$")),
+    check("A7 'theme black', Enter: the black theme", bool(r.said("Return", r"^blik: theme black \(shipped\)$")),
           r.b.out[-3:])
     r.settle()
     black = r.canvas()

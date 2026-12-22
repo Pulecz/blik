@@ -1062,7 +1062,7 @@ def run(rig, kb):
         got = palette("ctrl+p")
         check(f"ctrl+p opens it too, in the viewer ({got})", bool(got) and got[0] == "viewer")
         type_in("theme black")
-        closed_by("Return", "blik: theme black (theme_black)", "'theme black' + Enter: the black theme, by name")
+        closed_by("Return", "blik: theme black (shipped)", "'theme black' + Enter: the black theme, by name")
         for open_key, mode, close_key in (("Return", "grid", "Return"), ("d", "compare", "d"),
                                           ("w", "collage", "w")):
             n1 = len(b.out)
