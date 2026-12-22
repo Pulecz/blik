@@ -150,7 +150,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3560,
- "packages_sha256": "b4ea8072da637691a344186d25a0c31c2ce7059b748bace9cf388dd2bb70a58a",
+ "packages_sha256": "be7060a35066c52e9cb48468ed79f0f28b26a6c676010caadf4a75fc0bf9ea94",
  "rig": "headless",
  "set": "public-videos-1",
  "set_dir": "~/playground/claude/image_viewer_organizator/bench/images/public-videos-1",
@@ -200,7 +200,7 @@
    "program-3 67.0%",
    "program-3 46.0%",
    "program-6 22.0%",
-   "program-7 11.0%",
+   "program-10 11.0%",
    "program-6 9.0%",
    "ssh 8.0%",
    "claude 6.0%",
@@ -245,7 +245,7 @@
    "temp_sensor": "k10temp/Tctl"
   },
   "top_cpu_processes": [
-   "program-9 34.0%",
+   "program-11 34.0%",
    "ssh 8.0%",
    "ffmpeg 5.0%",
    "program-6 5.0%",
@@ -254,7 +254,7 @@
    "ffmpeg 3.0%",
    "claude 3.0%",
    "claude 3.0%",
-   "program-7 3.0%"
+   "program-10 3.0%"
   ],
   "cpu": {
    "governor": "powersave",

@@ -149,7 +149,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3560,
- "packages_sha256": "5252325d8500d48e63ba80f249272cf2d824fec024589e92fce7f20d22e18ea2",
+ "packages_sha256": "e18292b99f1b49f6bd3c03f4428cdbd9f5f81818b849aee6bb8d18abc96acd79",
  "frame_lines": true,
  "mpv_log": true,
  "rig": "headless",
@@ -199,7 +199,7 @@
   "top_cpu_processes": [
    "program-3 16.0%",
    "ssh 11.0%",
-   "program-7 11.0%",
+   "program-11 11.0%",
    "program-3 10.0%",
    "program-8 5.0%",
    "sshfs 4.0%",
@@ -245,7 +245,7 @@
    "temp_sensor": "k10temp/Tctl"
   },
   "top_cpu_processes": [
-   "program-7 11.0%",
+   "program-11 11.0%",
    "program-8 4.0%",
    "ssh 3.0%",
    "program-10 3.0%",

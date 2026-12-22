@@ -44,7 +44,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3407,
- "packages_sha256": "a0ed35d2bacab15dcf4ba2da67c4a296df8af4f2614699e172f6620fad2d2155",
+ "packages_sha256": "e0623c142ea95c0fb5111cb54bf1cc348edc2a76fea620c95531cf3a6d423c7e",
  "corpus": {
   "label": "pngopt",
   "bytes": 41921648,
@@ -76,7 +76,7 @@
    "claude 6.0%",
    "program-1 4.0%",
    "claude 4.0%",
-   "program-2 4.0%",
+   "program-3 4.0%",
    "claude 3.0%",
    "nvtop 2.0%",
    "claude 2.0%",
@@ -112,7 +112,7 @@
   },
   "top_cpu_processes": [
    "claude 52.0%",
-   "program-2 11.0%",
+   "program-3 11.0%",
    "claude 7.0%",
    "claude 7.0%",
    "claude 6.0%",

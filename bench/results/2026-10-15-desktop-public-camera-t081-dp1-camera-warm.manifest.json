@@ -140,7 +140,7 @@
   "qview": "qview 7.1-2"
  },
  "packages_count": 3420,
- "packages_sha256": "e2f6e54664899583dba83d5c79853084d71d9581d6b4b6265babe3028cb180fa",
+ "packages_sha256": "941f0734f9b9dd34090d73e715cddb3745c25033dddcdb5ea085fafed559ed22",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",
@@ -180,7 +180,7 @@
    "Tccd2": 43.125
   },
   "top_cpu_processes": [
-   "program-4 14.0%",
+   "program-7 14.0%",
    "claude 4.0%",
    "kworker/u129:0-events_unbound 2.0%",
    "claude 2.0%",

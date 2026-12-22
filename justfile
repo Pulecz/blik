@@ -142,9 +142,14 @@ clean:
     (cd fuzz && cargo clean)
     rm -rf bench/scratch
 
+# fail if a private project's name is in the tree (D-388): file and line, never the name; the map is the owner's, outside
+names-check:
+    python -I scripts/names_check.py --selftest | (! grep -v '^PASS')
+    python -I scripts/names_check.py
+
 # fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml (another repo's untracked handoff
-# and its details file are that repo's text, not blik's)
-ascii-check:
+# and its details file are that repo's text, not blik's); names-check runs with it
+ascii-check: names-check
     #!/bin/sh
     if grep -RInP '[^\x00-\x7F]' \
         --include='*.rs' --include='*.md' --include='*.toml' \

@@ -137,7 +137,7 @@
   "blik-glow": "blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm)"
  },
  "packages_count": 3487,
- "packages_sha256": "3a98ca1cd7a97a7f3266a961cc8a99e03521f17a5bfa1aca031c0b7bbfe748d0",
+ "packages_sha256": "b0d9b0c655d48e02279b83169d92fa1a47c14af4e3f8b05fb193a1982396fb54",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",

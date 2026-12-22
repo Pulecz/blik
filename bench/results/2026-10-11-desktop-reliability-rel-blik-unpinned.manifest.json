@@ -115,7 +115,7 @@
   "blik": "blik 0.6.25"
  },
  "packages_count": 3405,
- "packages_sha256": "8929929a8b6fe3134ea5d86c1fa0de1bf150c32e6417beec63d7479b8f047e39",
+ "packages_sha256": "a5fe44e282be91bc576ef217e46a179e8bfc0bb39a886f26151460e2e0de5b8c",
  "contender_cpus": {
   "mode": "all",
   "cpus": "all (unpinned)",
@@ -210,7 +210,7 @@
    "kworker/u129:3-events_unbound 1.0%",
    "btop 1.0%",
    "program-3 1.0%",
-   "program-4 1.0%"
+   "program-5 1.0%"
   ],
   "cpu": {
    "governor": "performance",

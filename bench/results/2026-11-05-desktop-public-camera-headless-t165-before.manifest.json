@@ -165,7 +165,7 @@
  ],
  "profile": null,
  "packages_count": 3522,
- "packages_sha256": "31b46271912b5d39aa4e1d81e6c84ddfd0ce2aa492fdcf3cfdf56a933934f1e1",
+ "packages_sha256": "7b37615f5b8e208276148e8bde6e5f530d6354a709e1d40d99a32346657003b5",
  "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video)",
  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Arch Linux rust 1:1.99.1-1)",
  "contender_cpus": {
@@ -296,7 +296,7 @@
    "temp_sensor": "k10temp/Tctl"
   },
   "top_cpu_processes": [
-   "program-7 12.0%",
+   "program-8 12.0%",
    "program-1 5.0%",
    "claude 4.0%",
    "claude 4.0%",

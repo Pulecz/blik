@@ -115,7 +115,7 @@
   "qview": "qview 7.1-2"
  },
  "packages_count": 3405,
- "packages_sha256": "8929929a8b6fe3134ea5d86c1fa0de1bf150c32e6417beec63d7479b8f047e39",
+ "packages_sha256": "a5fe44e282be91bc576ef217e46a179e8bfc0bb39a886f26151460e2e0de5b8c",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",
@@ -203,7 +203,7 @@
    "Tccd2": 61.375
   },
   "top_cpu_processes": [
-   "program-3 3.0%",
+   "program-5 3.0%",
    "program-4 1.0%",
    "sway 1.0%",
    "pipewire 1.0%",

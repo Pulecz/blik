@@ -43,7 +43,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3407,
- "packages_sha256": "a0ed35d2bacab15dcf4ba2da67c4a296df8af4f2614699e172f6620fad2d2155",
+ "packages_sha256": "e0623c142ea95c0fb5111cb54bf1cc348edc2a76fea620c95531cf3a6d423c7e",
  "corpus": {
   "label": "webp",
   "bytes": 62432256,
@@ -73,7 +73,7 @@
    "rustc 302.0%",
    "rustc 101.0%",
    "program-1 7.0%",
-   "program-2 6.0%",
+   "program-6 6.0%",
    "claude 5.0%",
    "claude 5.0%",
    "claude 5.0%",
@@ -119,7 +119,7 @@
    "program-1 7.0%",
    "claude 7.0%",
    "claude 5.0%",
-   "program-2 4.0%"
+   "program-6 4.0%"
   ],
   "cpu": {
    "governor": "performance",

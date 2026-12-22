@@ -133,7 +133,7 @@
   "blik": "blik 0.6.37 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http)"
  },
  "packages_count": 3416,
- "packages_sha256": "da92ed01bd1513ca13582c618c3bcc00190d91d5f225986b459250c6b01f10e7",
+ "packages_sha256": "4fd10cad2bbf486125ba4b0d25b1895a3ab34009d2071fbb66fa2cb54ad73ab0",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",

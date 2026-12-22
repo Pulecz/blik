@@ -144,7 +144,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3567,
- "packages_sha256": "7a392e91625d30d855571edada92f2ed9effe7cffa29bffc3ab9d48db3583ee5",
+ "packages_sha256": "4e9962b394208a1e418ea23d8617b738b6a896acaebd441d5d91d647995d3c3f",
  "frame_lines": false,
  "mpv_log": true,
  "rig": "headless",
@@ -246,7 +246,7 @@
    "ssh 11.0%",
    "claude 5.0%",
    "sshfs 4.0%",
-   "program-10 4.0%",
+   "program-12 4.0%",
    "program-11 3.0%",
    "program-3 3.0%",
    "program-2 3.0%"

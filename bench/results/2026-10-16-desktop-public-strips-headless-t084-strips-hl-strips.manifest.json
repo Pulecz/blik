@@ -132,7 +132,7 @@
   "qview": "qview 7.1-2"
  },
  "packages_count": 3486,
- "packages_sha256": "271b1403b551beccf0747acca15b74becd86f74b471327181ae87dea8340c118",
+ "packages_sha256": "f6bc44a805950c1b50b82ea002e49a996c9e9eec64addd1ce8d39cba33fab748",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",

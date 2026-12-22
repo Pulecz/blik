@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0524 | 2026-12-22 | The saved package lists carry labels, their checksums worked out again; `just names-check` finds a private name before a commit | (this) | D-388, T-413 |
 | 0523 | 2026-12-22 | The private projects' names leave the code: comments say "the controller", test data says `ctl` and `player`; the log digest asks for its folder | (this) | D-388, T-413 |
 | 0522 | 2026-12-22 | A wheel turn or `9` / `0` over a video raises the volume's slider for 2 s, on a tile, a view tile and a single video | (this) | D-435, T-524 |
 | 0521 | 2026-12-22 | Standard 2.35.0 -> 2.36.0 | (this) | - |

@@ -164,7 +164,7 @@
  ],
  "profile": null,
  "packages_count": 3523,
- "packages_sha256": "f4fd08e835f82c7c9bcec884a81be3c3904d38e81f0474773bb8e30b937a402e",
+ "packages_sha256": "c86d9358e8eb86fc1ea38fa52c4ce95c026fb7423704fe1bef94c34aaa3bcdd5",
  "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video)",
  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Arch Linux rust 1:1.99.1-1)",
  "contender_cpus": {

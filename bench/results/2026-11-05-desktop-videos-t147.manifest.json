@@ -146,7 +146,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3560,
- "packages_sha256": "65be63b04a5887306f95d24e7026f822ec31785b5fae9f3477578ce499c8463a",
+ "packages_sha256": "2b6eadc263ca99e445a3165adb64a6afff69a69a0b80ecfb2fa10d7647cecda5",
  "rig": "headless",
  "set": "public-videos-1",
  "set_dir": "~/playground/claude/image_viewer_organizator/bench/images/public-videos-1",

@@ -143,7 +143,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3562,
- "packages_sha256": "7343f80760449fe54fe9b7cfece78d960bfa51c08ad6204e0452a6c080f46a29",
+ "packages_sha256": "e34c4c4f1fa30bd8e5bf3e5ff652b09d69c0870871be11af4e0af99fc342b684",
  "frame_lines": true,
  "mpv_log": false,
  "rig": "headless",

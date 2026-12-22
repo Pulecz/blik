@@ -92,6 +92,7 @@ KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 sys.path.insert(0, str(KIT))
 sys.path.insert(0, str(ROOT / "bench"))
 import bench_kit
+import manifest as record  # bench/manifest.py: the kit's, labelled (D-388)
 from bench_kit import manifest, results
 from bench_kit.preflight import Check, passed, report
 from bench_kit.probes.procstat import Tree, cpu_pct
@@ -908,7 +909,7 @@ def main():
             contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
             extra={"frame_lines": args.frame_lines, "mpv_log": args.mpv_log, "rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
                    "window": list(WINDOW), "play_s": PLAY_S, "players": players})
-        manifest.write(out, static, pk, m_start, manifest.capture("end"))
+        record.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
     if stopped:
         log(f"STOPPED: the first {STOP_AFTER} runs all failed the same way: {stopped}")

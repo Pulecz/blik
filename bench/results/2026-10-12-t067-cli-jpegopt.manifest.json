@@ -44,7 +44,7 @@
  "probes": [],
  "profile": null,
  "packages_count": 3407,
- "packages_sha256": "a0ed35d2bacab15dcf4ba2da67c4a296df8af4f2614699e172f6620fad2d2155",
+ "packages_sha256": "e0623c142ea95c0fb5111cb54bf1cc348edc2a76fea620c95531cf3a6d423c7e",
  "corpus": {
   "label": "jpegopt",
   "bytes": 62432256,
@@ -71,7 +71,7 @@
    "Tccd2": 69.0
   },
   "top_cpu_processes": [
-   "program-1 127.0%",
+   "program-4 127.0%",
    "program-2 79.0%",
    "claude 9.0%",
    "program-3 6.0%",
@@ -118,7 +118,7 @@
    "claude 5.0%",
    "claude 4.0%",
    "claude 4.0%",
-   "program-1 4.0%",
+   "program-4 4.0%",
    "claude 3.0%",
    "sshfs 2.0%"
   ],

@@ -115,7 +115,7 @@
   "nsxiv": "nsxiv 34-1"
  },
  "packages_count": 3400,
- "packages_sha256": "4b40566487ca8349a61ca24adc8f6daf42f6df0caf17db84cc985f9a06d082f5",
+ "packages_sha256": "72e061ceeaa75745a88bb3702d05f484f5a0c67e490be773366ff8da66d68784",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",

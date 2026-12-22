@@ -18,6 +18,7 @@ usage: python -I bench/manifest.py            print a manifest of the rig now (n
        python -I bench/manifest.py --selftest  the diff on two synthetic manifests
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -34,6 +35,8 @@ try:
 except ImportError as e:
     raise SystemExit(f"bench/manifest.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
 bench_kit.require("0.4.4")
+sys.path.insert(0, str(REPO / "scripts"))
+import names_check  # noqa: E402
 
 BUILD = "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video, comics)"
 
@@ -81,7 +84,22 @@ def static(blik_bin, set_toml, viewers_file, argv, viewer_versions):
     return doc, pk
 
 
-write = kit.write
+def labelled(doc, pk, names):
+    """A record and its package list with a private project's label in its name's place (D-388): process names, commit
+    subjects, packages; the count and the checksum are those of the list as saved."""
+    if not names:
+        return doc, pk
+    pk = names_check.label_packages(pk, names)
+    doc = json.loads(names_check.label_text(json.dumps(doc), names))
+    return {**doc, "packages_count": len(pk.splitlines()), "packages_sha256": hashlib.sha256(pk.encode()).hexdigest()}, pk
+
+
+def write(csv_path, static_part, pk, start, end, **kw):
+    """The kit's write of a labelled record."""
+    names = names_check.rows()
+    static_part, pk = labelled(static_part, pk, names)
+    start, end = (json.loads(names_check.label_text(json.dumps(d), names or [])) for d in (start, end))
+    return kit.write(csv_path, static_part, pk, start, end, **kw)
 
 
 def diff(a_path, b_path):
@@ -117,7 +135,12 @@ def selftest():
             "graphics.open_windows.count: 26 -> 62", "other packages changed: 1", "  aom: 3.15.1 -> 3.15.2",
             "card1 dpm_level at start: auto -> high"]
     print(f"manifest selftest: {'ok' if got == want else f'FAIL {got}'}")
-    return 0 if got == want else 1
+    names = [(1, "zorb", "a made-up tool", names_check.pattern("zorb"))]
+    doc, pk = labelled({"top": ["zorb 9.0%"], "packages_count": 2, "packages_sha256": "old"}, "aom 1-1\nzorb 2-1", names)
+    lab = (pk == "aom 1-1\na-made-up-tool 2-1" and doc["top"] == ["a made-up tool 9.0%"]
+           and doc["packages_sha256"] == hashlib.sha256(pk.encode()).hexdigest())
+    print(f"manifest selftest, labels: {'ok' if lab else f'FAIL {doc} {pk!r}'}")
+    return 0 if got == want and lab else 1
 
 
 if __name__ == "__main__":

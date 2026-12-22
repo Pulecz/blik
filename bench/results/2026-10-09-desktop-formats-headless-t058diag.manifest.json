@@ -109,7 +109,7 @@
   "xnviewmp": "xnviewmp 1.11.5-1"
  },
  "packages_count": 3400,
- "packages_sha256": "fcabab69a247745e018f00bead89705fb77597e4850ab58d22afc2ddb9aa6baf",
+ "packages_sha256": "987284d7bdf17573ee5021d0fa0b27abbad7d52122ad6408f3615304c257e862",
  "contender_cpus": {
   "mode": "big",
   "cpus": "big: 0-7,16-23 (L3 96 MB)",
