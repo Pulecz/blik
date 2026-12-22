@@ -2268,38 +2268,41 @@ def route_h188(rig, ptr, env, order, tag):
         f"scripts-append={plug / 'thumbfast' / 'thumbfast.lua'}\n")
     drv = rig.driver_env()
     wins = {}
+    out = json.loads(subprocess.run(["swaymsg", "-t", "get_outputs"], env=drv, capture_output=True, text=True,
+                                    check=True).stdout)[0]["rect"]
+    ww, hh = out["width"] // 2 - 15, out["height"] - 240
+
+    def node(b):
+        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                         check=True).stdout)
+        nodes = [tree]
+        while nodes:
+            n = nodes.pop()
+            if n.get("pid") == b.proc.pid:
+                return n
+            nodes += n["nodes"] + n["floating_nodes"]
+        raise RuntimeError("H188: no such window")
+
+    def rect(b):
+        r, w = node(b)["rect"], node(b)["window_rect"]
+        return r["x"] + w["x"], r["y"] + w["y"], w["width"], w["height"]
     try:
-        for s, ui in (("L", "blik"), ("R", "uosc")):
+        for s, ui, side, x in (("L", "blik", "left", 10), ("R", "uosc", "right", ww + 20)):
             (run / f"{s}.toml").write_text(f'[ui]\nchrome = "minimal"\n\n[video]\nsingle_ui = "{ui}"\n')
-            wins[s] = Blik(env, "--config", f"{s}.toml", f"--mpv-config=mpv-{s}", "--mpv-profile=h188",
-                           *(f"videos/{n}" for n in names), cwd=run)
-            up = wait_for(lambda s=s: any("shown index=0 kind=video" in x for x in wins[s].out), 20)
-            check(f"H188 {tag}: the {'left' if s == 'L' else 'right'} window plays the first video", bool(up), wins[s].out[-3:])
+            b = wins[s] = Blik(env, "--config", f"{s}.toml", f"--mpv-config=mpv-{s}", "--mpv-profile=h188",
+                               *(f"videos/{n}" for n in names), cwd=run)
+            up = wait_for(lambda b=b: any("shown index=0 kind=video" in x for x in b.out), 20)
+            check(f"H188 {tag}: the {side} window plays the first video", bool(up), b.out[-3:])
             if not up:
                 return
-        left, right = wins["L"], wins["R"]
-        out = json.loads(subprocess.run(["swaymsg", "-t", "get_outputs"], env=drv, capture_output=True, text=True,
-                                        check=True).stdout)[0]["rect"]
-        ww, hh = out["width"] // 2 - 15, out["height"] - 240
-        def rect(b):
-            tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
-                                             check=True).stdout)
-            nodes = [tree]
-            while nodes:
-                n = nodes.pop()
-                if n.get("pid") == b.proc.pid:
-                    r, w = n["rect"], n["window_rect"]
-                    return r["x"] + w["x"], r["y"] + w["y"], w["width"], w["height"]
-                nodes += n["nodes"] + n["floating_nodes"]
-            raise RuntimeError("H188: no such window")
-        for b, x in ((left, 10), (right, ww + 20)):
-            # as the script does: again until sway has the width
-            def placed_at(b=b, x=x):
+
+            # as the script does, one after the other: floating the first makes sway stretch a second one
+            def placed(b=b, x=x):
                 subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set {ww} {hh}, "
                                 f"move position {x} 10"], env=drv, capture_output=True, check=True)
-                return wait_for(lambda: abs(rect(b)[2] - ww) < 12, 0.3)
-            placed = wait_for(placed_at, 5)
-            check(f"H188 {tag}: the script's place for the {'left' if b is left else 'right'} window", placed, rect(b))
+                return wait_for(lambda: node(b)["rect"]["width"] == ww, 0.3)
+            wait_for(placed, 5)
+        left, right = wins["L"], wins["R"]
 
         def to(b, x, y):
             wx, wy, _, _ = rect(b)
@@ -2371,6 +2374,8 @@ def route_h188(rig, ptr, env, order, tag):
                     if ok:
                         break
             check(f"H188 {tag} {step}", bool(ok), [x for x in b.out[n0:] if "frame unix" not in x][-4:])
+        places = [(n["rect"]["x"], n["rect"]["y"], n["rect"]["width"]) for n in (node(left), node(right))]
+        check(f"H188 {tag}: both windows still have the script's places at the end", places == [(10, 10, ww), (ww + 20, 10, ww)], places)
         script = (ROOT / "h188-single.sh").read_text()
         for s, rx, what in re.findall(r'''count "\$run/([LR]).out" '([^']+)' "([^"]+)"''', script):
             n = sum(1 for x in wins[s].out if re.search(rx, x))

@@ -36,8 +36,8 @@ a strip's button does not care about). A list of one looped twice at its end wit
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** nobody wants the loop kept across starts; it is a switch of the session. **Would break if:** a wish for a
   setting comes: `[video]` has the place.
-- `loop-file` over blik's own socket is blik's (it holds the slideshow, for a media library organizer), not the core's; `options/loop-file` is
-  the core's. The check had to learn that.
+- `loop-file` over blik's own socket is blik's (it holds the slideshow, for a controller), not the core's;
+  `options/loop-file` is the core's. The check had to learn that.
 - The audio devices are asked for only when their list opens: mpv then asks every sound system it knows.
 
 ## How to verify

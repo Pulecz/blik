@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0497 | 2026-12-22 | One video in two designs side by side: h188 and its replay; a window placed until it has its size | (this) | D-386, D-415 |
+| 0497 | 2026-12-22 | One video in two designs side by side: h188 and its replay; a window is placed before the next one starts | (this) | D-386, D-415 |
 | 0496 | 2026-12-22 | The video's frame under the pointer on its strip, by a small core of blik's own | (this) | T-498, D-415, B-102 |
 | 0495 | 2026-12-22 | Speed, loops, shuffle, video tracks, editions and audio devices on a single video's strip | (this) | T-497, D-415 |
 | 0494 | 2026-12-22 | The lists of a single video's strip: audio, subtitles, the files with a filter, more with the chapters | (this) | T-496, D-415 |
