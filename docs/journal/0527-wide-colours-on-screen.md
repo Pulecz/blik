@@ -40,6 +40,13 @@ Three things the code taught, none of them in a document:
 ## How to verify
 `just wide-test` (2 s): 16 checks. By hand: `swaymsg output DP-1 hdr on`, a P3 photo, i says `Display P3, wide`.
 
+## Rust KB feedback
+moxcms 0.8.1's transforms cut at the edge of the space they write, in floats too; its extended range is behind a
+feature. Display P3's red is outside BT.2020 and ProPhoto. The way out: `create_transform_f32` for the three curves
+alone, `colorant_matrix()` for the primaries. And a test that starts a copied program: `LD_PRELOAD` is ignored by a
+binary with a file capability (/usr/bin/sway), a plain copy has none.
+
 ## GUI KB feedback
+Written as a lesson there (images-and-video.md, 2026-12-22); nothing left to take.
 A probe that compares screens proves nothing about a part that is not on them: look at one picture before believing
 the numbers. And a hook over finished shapes leaves the toolkit's marker colours alone.

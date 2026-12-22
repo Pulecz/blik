@@ -633,3 +633,8 @@ The volume's slider rises for 2 s on a wheel turn or `9` / `0` over a video (T-5
 projects' names out of the code (T-413's first half, 0523) = 0.6.150 (built 2026-12-22; testpc's suites on the package
 look 224, ipc 287, plugin 174, chrome 119, dialog 36, twelve video parts 190, no fail; h192's routes 10/10) = 0.6.150
 TAGGED (D-399).
+The tiles keep their places when the tiles bar hides (T-525, journal 0526); a photo in colours past sRGB is shown
+whole on an HDR screen (T-460, D-436, spike S36, 0527); T-485 and T-381 closed from testpc's core dumps (libXau,
+0525); bench.py's own title bar switch out for the kit's (T-490) = 0.6.151 (built 2026-12-22; testpc's suites on the
+package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no fail; `just wide-test` 17/17 on desktop; h192's routes
+10/10, h193's script replayed on a headless HDR screen) = 0.6.151 TAGGED (D-399).

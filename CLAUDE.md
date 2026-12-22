@@ -18,9 +18,9 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-22):** 0.6.150 TAGGED: a wheel turn raises the volume's slider (D-435, journal 0522), after 0.6.149's
-grid, tree, filter and bursts (DESIGN 46; the owner looked: all yes). The private projects' names are out of the tree
-(T-413, journals 0523, 0524). The organizer has 0.6.150's handoff.
+**Status (2026-12-22):** 0.6.151 TAGGED: wide colours on an HDR screen (T-460, DESIGN 30.1, journal 0527; the owner's
+look is H-200) and tiles that keep their places (T-525, 0526), after 0.6.150's volume slider (D-435). The private
+projects' names are out of the tree (T-413). The organizer has 0.6.151's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
