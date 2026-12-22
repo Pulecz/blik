@@ -7644,8 +7644,10 @@ def tilebuttons_part(rig, kb, ptr):
         added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"a media library organizer c{k}").get("error")
                  for k in range(1, 13)]
         was = window_rect(drv, w.proc.pid)[2:]
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 800 700"], env=drv,
+        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 520 700"], env=drv,
                        capture_output=True, check=True)
+        # the two tiles stand one over the other then, each 516 wide: too narrow for sixteen icons (about 37 each,
+        # the package) or words (the bench build), wide enough (480) for back and forward to stay on the strip
         wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
         n0 = len(w.out)
         ok = press("more", 1)
@@ -7662,7 +7664,7 @@ def tilebuttons_part(rig, kb, ptr):
                    and hidden_names == [f"ctl:c{k}" for k in range(len(ctl_shown) + 1, 13)])
         check("tilebuttons: a row too wide keeps blik's buttons, the controller's first-added after them and a more "
               "button first; the list holds the rest in add order", all(a == "success" for a in added) and ok
-              and opened and ordered and hidden_names, (added, names, hidden_line))
+              and opened and ordered and hidden_names, (added, names, hidden_line, tile_rects(w)[2]))
         list_line = next((x for x in reversed(w.out) if re.match(r"blik: tile \d+ list ", x)), "")
         lines = {}
         for part in (list_line.split(" list ", 1)[1].split("; ") if list_line else []):
@@ -8276,16 +8278,17 @@ def single_part(rig, kb, ptr):
         ahead = wait_for(lambda: (own.get("time-pos") or 0) > 7, 2)
         at = own.get("time-pos")
         move(w, *middle(got["full"]))
-        was = window_rect(drv, w.proc.pid)
+        # by sway's own word: on testpc a window alone has no title bar, so its size is the same in both
+        was = window_fullscreen(drv, w.proc.pid)
         n0 = len(w.out)
         click(w)
         full = wait_for(lambda: says(w, n0, "blik: video strip runs full"), 2)
-        filled = wait_for(lambda: window_rect(drv, w.proc.pid) != was, 2)
+        filled = wait_for(lambda: window_fullscreen(drv, w.proc.pid) == 1, 2)
         n0 = len(w.out)
         tap(w, "f")
-        back = wait_for(lambda: window_rect(drv, w.proc.pid) == was, 2)
-        check("single: pause, forward and fullscreen do what their keys do", paused and ahead and bool(full) and filled
-              and back, (own.get("pause"), at, was, window_rect(drv, w.proc.pid)))
+        back = wait_for(lambda: window_fullscreen(drv, w.proc.pid) == 0, 2)
+        check("single: pause, forward and fullscreen do what their keys do", paused and ahead and was == 0 and bool(full)
+              and filled and back, (own.get("pause"), at, was, full, filled, back))
         # it hides; a seek by key brings it back with the pointer at rest away from it
         move(w, ww * 0.5, wh * 0.3)
         hid = wait_for(lambda: strip(w) is None, 4)
@@ -10873,16 +10876,18 @@ def part_pick():
     return run, skipped
 
 
-# T-236: each part's seconds for the split of a parallel run, on the installed 0.6.96's four rigs (T-241,
-# journal 0332); a part missing here counts as 10 s
-PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
-                "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 2, "vulkan": 0, "slideshow": 5,
-                "slideshow_video": 13, "uosc": 6, "progressbar": 15, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
-                "tiles": 15, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 10, "tileleave": 8, "palette": 8,
-                "thumbnames": 1,
-                "logfile": 3, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
-                "signal": 6, "stuckcore": 6, "quitlist": 10, "info": 23, "tileorder": 0, "tilesize": 6, "tilebar": 20, "tilereorder": 15, "tilebuttons": 25, "t369": 20, "single": 13, "rowclick": 30, "firstrow": 8, "tilectl": 25, "tileburst": 4, "tileinfo": 5, "collagevideo": 34,
-                "collageload": 5, "blackheal": 30, "darkopen": 30, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 6, "clipzoom": 4}
+# T-236: each part's seconds for the split of a parallel run, as testpc's two rigs took them on 0.6.147's package
+# (journal 0498; the numbers before were 0.6.96's on desktop's four); a part missing here counts as 10 s
+PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 2,
+                "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
+                "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 46, "rotated": 8, "containers": 15,
+                "edl": 4, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
+                "tileleave": 2, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
+                "arustiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 10,
+                "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 18,
+                "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
+                "collagevideo": 38, "collageload": 6, "blackheal": 15, "darkopen": 13, "clipscreens": 2,
+                "clippick": 4, "clipsync": 12, "clipback": 9, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six

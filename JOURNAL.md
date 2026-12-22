@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0498 | 2026-12-22 | Two checks that held only on the bench build and this PC; the video suite's split measured anew | (this) | T-502, T-503 |
 | 0497 | 2026-12-22 | One video in two designs side by side: h188 and its replay; a window is placed before the next one starts | (this) | D-386, D-415 |
 | 0496 | 2026-12-22 | The video's frame under the pointer on its strip, by a small core of blik's own | (this) | T-498, D-415, B-102 |
 | 0495 | 2026-12-22 | Speed, loops, shuffle, video tracks, editions and audio devices on a single video's strip | (this) | T-497, D-415 |
