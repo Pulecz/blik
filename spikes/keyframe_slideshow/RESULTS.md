@@ -57,3 +57,18 @@ ms on every start, S17), so the libmpv core is the path a slideshow would use.
 ## Follow-ups folded elsewhere
 - D-201 (the verdict and the options), TASKS T-125 done -> journal 0182, T-138 (the grid core's
   threads and memory), spikes/README row S23.
+
+## Long files (2026-12-22, for T-498; B-102)
+The same tool on ten-minute files and a file without an index (`long.sh`), `fast`, 2 threads, 384 px, 3 runs each:
+
+| file | first (load included) | a seek, median | range | over 150 ms |
+|---|---|---|---|---|
+| H.264 1080p60, 10 min, MKV | 24 ms | 9.4 | 8.8 to 26.2 | 0 of 21 |
+| the same, MP4 | 26 | 10.0 | 8.7 to 16.6 | 0 of 21 |
+| the same, TS (no index) | 65 | 129.3 | 42.7 to 183.6 | 5 of 21 |
+| HDR10 HEVC 4K, 5 min, MKV | 158 | 82.1 | 72.9 to 292.7 | 4 of 21 |
+
+A long file costs no more than a short one when it has an index; the length does not matter, the index does. The
+4K file's slow seeks are the first ones after the load. Decision for T-498: a core of its own per shown video, kept
+while the video shows; the plate has its time at once and the frame comes into it.
+"distinct" is 2 and 4 here because the clip repeats: the eight places fall on as many different pictures of it.

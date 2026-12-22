@@ -1,0 +1,12 @@
+{"clip":"h264-1080p60-10min.mkv","mode":"fast","threads":2,"core_ms":11.3,"first_ms":26.8,"each_ms":[26.2,9.2,8.8,8.9,8.9,9.4,8.9],"t6_ms":88.9,"t8_ms":107.2,"distinct":2,"vmhwm_kb":104532}
+{"clip":"h264-1080p60-10min.mp4","mode":"fast","threads":2,"core_ms":6.2,"first_ms":26.2,"each_ms":[16.6,10.5,9.7,9.0,13.5,9.7,8.7],"t6_ms":85.5,"t8_ms":103.9,"distinct":2,"vmhwm_kb":112368}
+{"clip":"h264-1080p60-10min.ts","mode":"fast","threads":2,"core_ms":4.7,"first_ms":58.7,"each_ms":[132.8,44.9,124.2,42.7,129.3,55.2,152.5],"t6_ms":532.7,"t8_ms":740.4,"distinct":2,"vmhwm_kb":131932}
+{"clip":"hdr10-hevc-2160p30-5min.mkv","mode":"fast","threads":2,"core_ms":5.9,"first_ms":158.5,"each_ms":[289.7,114.7,292.7,79.5,74.2,78.2,81.9],"t6_ms":1009.2,"t8_ms":1169.3,"distinct":4,"vmhwm_kb":313260}
+{"clip":"h264-1080p60-10min.mkv","mode":"fast","threads":2,"core_ms":6.4,"first_ms":24.3,"each_ms":[21.6,11.0,11.6,11.2,9.0,11.3,9.4],"t6_ms":88.7,"t8_ms":109.3,"distinct":2,"vmhwm_kb":104856}
+{"clip":"h264-1080p60-10min.mp4","mode":"fast","threads":2,"core_ms":5.5,"first_ms":26.8,"each_ms":[15.8,10.0,9.7,9.0,9.6,11.3,11.5],"t6_ms":80.8,"t8_ms":103.7,"distinct":2,"vmhwm_kb":112092}
+{"clip":"h264-1080p60-10min.ts","mode":"fast","threads":2,"core_ms":6.1,"first_ms":70.2,"each_ms":[168.1,48.8,150.7,54.9,168.2,61.1,183.6],"t6_ms":660.9,"t8_ms":905.7,"distinct":2,"vmhwm_kb":132792}
+{"clip":"hdr10-hevc-2160p30-5min.mkv","mode":"fast","threads":2,"core_ms":5.0,"first_ms":150.8,"each_ms":[276.9,92.4,78.8,88.0,78.2,82.1,75.7],"t6_ms":765.0,"t8_ms":922.8,"distinct":4,"vmhwm_kb":312428}
+{"clip":"h264-1080p60-10min.mkv","mode":"fast","threads":2,"core_ms":5.3,"first_ms":22.5,"each_ms":[15.1,10.7,10.0,9.1,8.9,9.2,8.9],"t6_ms":76.3,"t8_ms":94.3,"distinct":2,"vmhwm_kb":104684}
+{"clip":"h264-1080p60-10min.mp4","mode":"fast","threads":2,"core_ms":4.5,"first_ms":24.2,"each_ms":[14.9,10.1,8.9,9.2,9.4,11.4,11.0],"t6_ms":76.9,"t8_ms":99.2,"distinct":2,"vmhwm_kb":112204}
+{"clip":"h264-1080p60-10min.ts","mode":"fast","threads":2,"core_ms":4.9,"first_ms":64.7,"each_ms":[129.3,50.9,133.9,50.9,140.4,57.2,143.5],"t6_ms":570.0,"t8_ms":770.7,"distinct":2,"vmhwm_kb":135252}
+{"clip":"hdr10-hevc-2160p30-5min.mkv","mode":"fast","threads":2,"core_ms":6.1,"first_ms":171.9,"each_ms":[272.7,90.7,81.8,86.9,88.0,73.8,72.9],"t6_ms":792.0,"t8_ms":938.7,"distinct":4,"vmhwm_kb":312680}
