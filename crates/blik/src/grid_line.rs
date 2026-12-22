@@ -1,12 +1,11 @@
 //! The line below the grid (T-514, D-422): the place and the name of the selected picture, the marked ones with
-//! their size, the filter, the order and the cells' size. A message stands in it instead of the name. The minimal
-//! chrome and full screen show it only while something is marked or filtered; else they keep the plates.
+//! their size, the order and the cells' size. A message stands in it instead of the name. The minimal chrome and full
+//! screen show it only while something is marked; else they keep the plates.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use blik_core::chrome::Chrome;
-use blik_core::filter::ListFilter;
 use blik_core::pass::Pass;
 use blik_core::playlist::Playlist;
 use blik_core::{units, ItemId, SortKey};
@@ -112,9 +111,7 @@ impl App {
             && self.mode == Mode::Grid
             && !self.tiles_on()
             && !self.playlist.is_empty()
-            && (!bare
-                || self.playlist.marked_count() > 0
-                || self.list_filter.state != ListFilter::All)
+            && (!bare || self.playlist.marked_count() > 0)
     }
 
     /// The line, as a panel across the whole window: before the tree and the content are laid out.
@@ -142,13 +139,6 @@ impl App {
             (m, None) => format!("{m} marked"),
             (m, Some(s)) => format!("{m} marked, {}", units::bytes(s)),
         };
-        let filter = match self.list_filter.state {
-            ListFilter::All => String::new(),
-            f => {
-                let total = n + self.list_filter.hidden();
-                format!("{}, {n} of {total}", f.label(self.rated_min))
-            }
-        };
         let order = self.order_words();
         let cells = format!("cells {}", self.grid_zoom.cell());
         let name = self
@@ -166,7 +156,6 @@ impl App {
         let right = [
             (cells, style::faint_text(&p)),
             (order.to_string(), style::dim_text(&p)),
-            (filter, color(p.accent)),
         ];
         let progress = self.status.as_deref().and_then(|s| self.status_progress(s));
         if self.verbose {

@@ -1815,6 +1815,7 @@ missing here.
 | D-429 | 2026-12-22 | The strip's height is a setting (T-505; DESIGN 45.8; amends D-415's fixed 32 pt): `[view] strip_height` = 32, 24 to 64; the buttons, icons and lists follow it. The owner: "build heigh setting into 0.6.148 T-505 yes". | Against: one more value every part of the strip must be drawn at; at 64 a narrow window drops buttons sooner |
 | D-430 | 2026-12-22 | blik unpacks an `.svgz` itself, up to 128 MB of text or `[perf] decode_max_mb` when that is less (T-519). `flate2`, in the tree through usvg and png already, is named directly. | Against: a drawing over 128 MB of text is refused though it might draw; a crate more to keep in step. Rejected: a gzip reader by hand on `miniz_oxide` (checksum and header rules to get wrong); no limit, as usvg has it |
 | D-431 | 2026-12-22 | blik sets `XAUTHORITY` to `$HOME/.Xauthority` first thing in `main` when it is unset (T-522): libXau then answers from the environment and never touches the one unlocked buffer that several PulseAudio clients starting at once corrupt. | Against: a variable more for the programs blik starts, though it is the name they would make themselves. Rejected: cores started one after another (slower tiles for everyone, PipeWire users too); pulse out of the `ao` list (no sound without PipeWire); a lock around the start (the call sits inside libpulse) |
+| D-432 | 2026-12-22 | The filter bar's keys and places (T-462; DESIGN 46.4; amends D-341 R2 and D-279): Enter keeps, Esc puts back, ctrl+f twice shows all; alt+f after five stars shows all, not 1 again; over a picture in full screen the bar shows only while its line is typed; the command `filter_next` is now `filter_bar`, the old name still reads. | Against: ctrl+f twice drops a long line without asking; in full screen nothing says a filter is on but the place, "3 of 40" |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 a media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | a media library organizer T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile a media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | a media library organizer T-837 (round 0372), the owner's approval of the plan |
@@ -4948,9 +4949,9 @@ every size is read, the nearest to the cursor first; rows on screen keep their s
 
 46.3 Names, the line, the toolbar (D-422, T-514). Names are off; `shift+n` shows them, `[grid] names = true` starts with
 them. `[grid] name_format` = `{name}` with `{ext} {size} {dims} {date} {time} {rating} {label}`; one line, cut at its
-end. Below the grid a 24 px line: "7 of 118  NAME  2 marked, 13 MB", the order and the filter at the right;
-`[grid] line = false` turns it off, and `minimal` keeps its plate and shows the line only while something is marked
-or filtered. The toolbar has a set of its own in the grid (size, order, filter, marks), since zoom, fit and rotate act
+end. Below the grid a 24 px line: "7 of 118  NAME  2 marked, 13 MB", the order at the right (the filter has its bar, 46.4);
+`[grid] line = false` turns it off, and `minimal` keeps its plate and shows the line only while something is marked.
+The toolbar has a set of its own in the grid (size, order, filter, marks), since zoom, fit and rotate act
 on a picture nobody sees there. Built, journal 0515: `cell_name.rs` (the format), `grid_names.rs`, `grid_line.rs`,
 `TOOLBAR_GRID`; `palette::turns_the_view` refuses the view's commands in the grid. `{name}` is the whole file name.
 
@@ -4974,6 +4975,11 @@ has them:
 
 Words stand beside each other as "and". One that cannot be read filters nothing and says why. `has:label`, `no:rating`: it
 has any, it has none. Built as `query.rs`, journal 0517: what a file does not tell yet is "not known", and it is shown.
+
+The bar is built as `filter_bar.rs` (what it shows) and `list_filter.rs` (what the list does), journal 0518, D-432. Enter keeps,
+Esc puts back, ctrl+f in the line or x ends it. While a word is on its way to one of the filter's (`ra`, `label:gr`) the list
+stays as it is. The picture a filter hides comes back when the filter goes, if its stand-in is still the one shown. Marks count
+at once: a picture unmarked under `marked:yes` leaves. The line below the grid no longer repeats the filter.
 
 46.5 Bursts (D-424, T-463). A burst is a run of at least 3 neighbours in the list, each at most `[grid] burst_gap_s`
 (1) seconds after the one before, in the name order and the time order. By EXIF's DateTimeOriginal; a picture without

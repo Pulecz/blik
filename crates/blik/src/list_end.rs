@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use blik_core::beside::{beside, Beside, Look};
 use blik_core::config::ListEnd;
-use blik_core::filter::ListFilter;
 use blik_core::input::{Command, Mode};
 use blik_core::playlist::ItemId;
 use eframe::egui;
@@ -166,9 +165,7 @@ impl App {
             ListEnd::Folder => {}
         }
         // only a folder's own list has a folder after it: no book, no named files, no filter's pick
-        if self.folder_list != Some(self.playlist.generation())
-            || self.list_filter.state != ListFilter::All
-        {
+        if self.folder_list != Some(self.playlist.generation()) || self.list_filter.is_on() {
             return Beyond::Nothing;
         }
         let look = Look {

@@ -233,8 +233,8 @@ def route_a(rig, kb, env):
     check("A2 Enter: the grid draws stars on 2 cells", bool(r.said("Return", r"^blik: grid stars on 2 cells", 15)),
           r.b.out[-3:])
     r.settle()
-    check("A2 alt+f: rated 2+, 2 of 4", bool(r.said("alt+f", r"^blik: filter: rated 2\+, 2 of 4")), r.b.out[-3:])
-    check("A2 alt+f: rated 3+, 1 of 4", bool(r.said("alt+f", r"^blik: filter: rated 3\+, 1 of 4")), r.b.out[-3:])
+    for n, of in ((1, 2), (2, 2), (3, 1)):
+        check(f"A2 alt+f: {n} stars or more, {of} of 4", bool(r.said("alt+f", rf"^blik: filter: rating:>={n}, {of} of 4")), r.b.out[-3:])
     check("A2 q quits", bool(r.quit()), r.b.err[-3:])
     # step 3: the view per picture
     r = Run(rig, kb, env, "a3", MINIMAL + '[view]\nremember = "session"\n', pics / "a-2018.jpg")
@@ -746,7 +746,8 @@ def route_b(rig, kb, env):
     ok = r.step("Right", 2) and r.step("Left", 1)
     check(f"B + x3, Right, Left: the zoom back ({r.drawn()})", bool(ok) and r.drawn() == zoomed != fit,
           f"fit {fit} zoomed {zoomed} now {r.drawn()}")
-    check("B alt+f: rated 2+, 2 of 5", bool(r.said("alt+f", r"^blik: filter: rated 2\+, 2 of 5")), r.b.out[-3:])
+    for n in (1, 2):
+        check(f"B alt+f: {n} stars or more, 2 of 5", bool(r.said("alt+f", rf"^blik: filter: rating:>={n}, 2 of 5")), r.b.out[-3:])
     r.settle()
     ok = r.said("Return", r"^blik: grid stars on 2 cells", 15)
     check("B Enter: the grid draws stars on 2 cells", bool(ok), r.b.out[-3:])

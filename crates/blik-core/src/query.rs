@@ -33,11 +33,23 @@ pub struct Needs {
     pub dims: bool,
     /// EXIF, else the file's time.
     pub taken: bool,
+    /// The marks: they change while the filter is on.
+    pub marks: bool,
 }
 
 impl Needs {
     pub fn file(self) -> bool {
         self.bytes || self.dims || self.taken
+    }
+
+    /// Of the file, what either reads.
+    pub fn with_file_of(self, o: Needs) -> Needs {
+        Needs {
+            bytes: self.bytes || o.bytes,
+            dims: self.dims || o.dims,
+            taken: self.taken || o.taken,
+            ..self
+        }
     }
 }
 
@@ -226,6 +238,11 @@ impl Query {
         q
     }
 
+    /// Whether both show the same pictures.
+    pub fn same(&self, other: &Query) -> bool {
+        self.all == other.all
+    }
+
     /// Nothing in it filters.
     pub fn is_empty(&self) -> bool {
         self.all.is_empty()
@@ -278,11 +295,8 @@ impl Expr {
                 Test::Size(_) => n.bytes = true,
                 Test::Res(_) | Test::Orient(_) => n.dims = true,
                 Test::Date(_) => n.taken = true,
-                Test::Name(_)
-                | Test::Path(_)
-                | Test::Format(_)
-                | Test::Kind(_)
-                | Test::Marked(_) => {}
+                Test::Marked(_) => n.marks = true,
+                Test::Name(_) | Test::Path(_) | Test::Format(_) | Test::Kind(_) => {}
             },
         }
     }
@@ -690,6 +704,43 @@ impl Suggestion {
     }
 }
 
+/// Whether the word that ends `line` (up to the text cursor) is on its way to one of the filter's: `ra`, `rating:`,
+/// `label:gr`. The list then stays as it is, so it does not empty in between. A blank or Enter makes it whole.
+pub fn half_typed(line: &str) -> bool {
+    let word = line.rsplit(char::is_whitespace).next().unwrap_or("");
+    suggest(line).first().is_some_and(|s| s.typed > 0)
+        || Query::parse(line, 0)
+            .problems
+            .iter()
+            .any(|p| p.word == word)
+}
+
+/// The stars the bar lights: the fewest `rating:` asks for, 0 when it asks for none or for at most some.
+pub fn least_stars(line: &str) -> u8 {
+    let Some(v) = value(line, "rating") else {
+        return 0;
+    };
+    match read_keyed("rating", &v, 0) {
+        Ok(Expr::Test(Test::Rating(Span {
+            from: Some((n, with)),
+            ..
+        }))) => {
+            let least = if with { n.ceil() } else { n.floor() + 1.0 };
+            least.clamp(0.0, 5.0) as u8
+        }
+        _ => 0,
+    }
+}
+
+/// `line` with one star more asked for: 1 or more, 2, ... 5, then the word goes.
+pub fn one_star_more(line: &str) -> String {
+    let next = match least_stars(line) {
+        5.. => None,
+        n => Some(format!(">={}", n + 1)),
+    };
+    with_value(line, "rating", next.as_deref())
+}
+
 /// The value `line` gives `key` in a word of its own without `-`: what the bar's icons show as lit.
 pub fn value(line: &str, key: &str) -> Option<String> {
     let of = |w: &String| {
@@ -1025,14 +1076,14 @@ mod tests {
     #[test]
     fn a_filter_reads_only_what_its_words_ask() {
         let n = |line| ok(line).needs();
-        assert_eq!(
-            n("coast kind:raw format:png marked:yes path:x"),
-            Needs::default()
-        );
+        assert_eq!(n("coast kind:raw format:png path:x"), Needs::default());
         assert!(n("rating:3").sidecars && n("-label:red | x").sidecars && n("no:label").sidecars);
         assert!(n("size:1kb").bytes && !n("size:1kb").taken && n("size:1kb").file());
         assert!(n("orient:square").dims && n("date:7d").taken && n("-kind:screenshot").screenshots);
         assert!(!n("rating:3").file());
+        assert!(n("-marked:yes").marks && !n("coast").marks);
+        let both = n("size:1kb rating:3").with_file_of(n("date:7d"));
+        assert!(both.bytes && both.taken && both.sidecars && !both.dims);
     }
 
     #[test]
@@ -1057,6 +1108,66 @@ mod tests {
             with_value("\"a b\" -c", "marked", Some("yes")),
             "\"a b\" -c marked:yes"
         );
+    }
+
+    #[test]
+    fn a_word_on_its_way_is_half_typed() {
+        for line in [
+            "coast ra",
+            "rating",
+            "rating:",
+            "rating:>=",
+            "rating:2..",
+            "-ki",
+            "coast|si",
+            "label:red|b",
+            "kind:vi",
+            "date:2026-1",
+        ] {
+            assert!(half_typed(line), "{line}");
+        }
+        for line in [
+            "",
+            "coast",
+            "coast ",
+            "rating ",
+            "rating:9 ",
+            "rating:>=3",
+            "label:red",
+            "label:red|",
+            "label:mine",
+            "kind:video",
+            "\"two s",
+            "ratng:3 coast",
+        ] {
+            assert!(!half_typed(line), "{line}");
+        }
+        assert!(ok("a  rating:3").same(&ok("a rating:3")) && !ok("a").same(&ok("b")));
+    }
+
+    #[test]
+    fn a_star_more_goes_round() {
+        let mut line = String::from("coast");
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            line = one_star_more(&line);
+            seen.push((line.clone(), least_stars(&line)));
+        }
+        let want: Vec<(String, u8)> = (1..=5)
+            .map(|n| (format!("coast rating:>={n}"), n))
+            .chain([("coast".to_string(), 0)])
+            .collect();
+        assert_eq!(seen, want);
+        for (line, lit) in [
+            ("rating:3", 3),
+            ("rating:>3", 4),
+            ("rating:2..4", 2),
+            ("rating:<3", 0),
+            ("rating:x", 0),
+            ("rating:>=3.5", 4),
+        ] {
+            assert_eq!(least_stars(line), lit, "{line}");
+        }
     }
 
     #[test]

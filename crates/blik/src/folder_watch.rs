@@ -10,7 +10,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use blik_core::filter::ListFilter;
 use blik_core::watch::{self, Change, FolderWatch};
 
 use crate::App;
@@ -94,7 +93,7 @@ impl App {
         let Some(run) = &mut self.folder_watch else {
             return;
         };
-        let filtered = self.list_filter.state != ListFilter::All;
+        let filtered = self.list_filter.is_on();
         let mut change = Change::default();
         if !filtered {
             change.appeared = std::mem::take(&mut run.held);

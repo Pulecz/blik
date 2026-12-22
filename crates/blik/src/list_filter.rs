@@ -1,4 +1,5 @@
-//! ctrl+f, the list filter (T-200, D-279, DESIGN 28): all -> rated -> labelled -> no screenshots.
+//! The list's filter (T-200, T-462, DESIGN 46.4): which pictures its words show, what it reads of them.
+//! `filter_bar.rs` draws it.
 //!
 //! The pictures a filter hides leave the playlist (`Playlist::set_aside`) and wait here with their
 //! marks; every key, the grid and the counts then act on the shown list without knowing about a
@@ -8,19 +9,31 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use eframe::egui;
 
 use blik_core::filter::{self, Facts, ListFilter};
+use blik_core::pass::Pass;
 use blik_core::playlist::Item;
-use blik_core::ItemId;
+use blik_core::query::{self, Needs, Query};
+use blik_core::{cell_name, ItemId};
 
 use crate::App;
+
+const WORKERS: usize = 4;
+/// The files read by the pass act together this often: a frame for each would hold the window.
+const BATCH: Duration = Duration::from_millis(60);
 
 /// The filter of the shown list.
 #[derive(Default)]
 pub(crate) struct FilterRun {
-    pub(crate) state: ListFilter,
+    /// The filter as it is typed. The icons and the fixed filters write into it.
+    pub(crate) line: String,
+    /// `line` read, what the bar tells of it.
+    pub(crate) query: Query,
+    /// The one the list follows: `query`, but for a word half typed.
+    active: Query,
     /// The hidden items with their marks, in the order they left.
     aside: Vec<(Item, bool)>,
     /// Every id in the list's own order when the filter began (shift+o's base when it was on).
@@ -29,11 +42,26 @@ pub(crate) struct FilterRun {
     sidecars: Option<HashMap<PathBuf, Facts>>,
     /// The read of the sidecars on its thread.
     reading: Option<Receiver<HashMap<PathBuf, Facts>>>,
-    /// The pass's result count the last time no-screenshots was applied: new verdicts apply again.
+    /// What the words ask of the files, read so far: `read` of each in `files`.
+    files: HashMap<PathBuf, cell_name::Facts>,
+    read: Needs,
+    pass: Option<Pass<cell_name::Facts>>,
+    /// The screenshot pass's result count and the marks' changes when it was applied: more applies it again.
     seen: usize,
+    marks_seen: u64,
+    /// The picture that was wanted and the one shown in its place, while a filter hides it.
+    stand_in: Option<(ItemId, Option<ItemId>)>,
+    /// The list's change count when it was asked for unread files.
+    asked: Option<u64>,
+    said: String,
 }
 
 impl FilterRun {
+    /// Some word filters.
+    pub(crate) fn is_on(&self) -> bool {
+        !self.active.is_empty()
+    }
+
     /// The ids set aside now.
     pub(crate) fn aside_ids(&self) -> HashSet<ItemId> {
         self.aside.iter().map(|(it, _)| it.id).collect()
@@ -102,66 +130,124 @@ impl FilterRun {
 }
 
 impl App {
-    /// ctrl+f: the next state; the hidden pictures come back first, then the new state hides its own.
-    pub(crate) fn filter_next(&mut self, ctx: &egui::Context) {
-        let next = self.list_filter.state.next();
-        self.filter_set(next, ctx);
-    }
-
-    /// alt+f (T-330, D-341 R2): `rated`'s threshold one star up, 1+ .. 5+ and round, and `rated`
-    /// on whatever state the filter was in. The threshold stays for the session.
+    /// alt+f (T-330, D-423): one star more asked for, 1 .. 5, then none.
     pub(crate) fn filter_stars(&mut self, ctx: &egui::Context) {
-        self.rated_min = filter::next_min_rating(self.rated_min);
-        self.filter_set(ListFilter::Rated, ctx);
+        self.filter_type(query::one_star_more(&self.list_filter.line), false, ctx);
     }
 
-    /// The filter to `next`: the hidden pictures come back, then `next` hides its own.
+    /// One of the filters with a command of their own, in place of the line.
     pub(crate) fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
-        self.filter_restore();
-        self.list_filter.state = next;
-        if next == ListFilter::All {
-            self.filter_plate();
-            return;
-        }
-        if next.reads_sidecars() && self.list_filter.sidecars.is_none() {
-            if self.list_filter.reading.is_none() {
-                self.start_sidecar_read(ctx);
-            }
-            self.status = Some(format!(
-                "filter: {}, reading the sidecars of {} pictures ...",
-                next.label(self.rated_min),
-                self.playlist.len()
-            ));
-            return;
-        }
-        if next == ListFilter::NoScreenshots && !self.filter_pass_ready(ctx) {
-            return;
-        }
-        self.filter_apply();
+        self.filter_type(next.words().to_string(), false, ctx);
     }
 
-    /// No screenshots needs shift+o's folder pass with the screenshot plugin; it starts here when it
-    /// has not run. `false` when it cannot run (the state then shows every picture).
-    fn filter_pass_ready(&mut self, ctx: &egui::Context) -> bool {
+    /// The filter is `line` now. While a word of it is `half` typed, the list stays as it is.
+    pub(crate) fn filter_type(&mut self, line: String, half: bool, ctx: &egui::Context) {
+        let next = Query::parse(&line, query::today());
+        self.list_filter.line = line;
+        self.list_filter.query = next.clone();
+        if half {
+            return;
+        }
+        if next.same(&self.list_filter.active) {
+            self.filter_say();
+        } else {
+            self.filter_follow(next, ctx);
+        }
+    }
+
+    /// The list shows what `next` shows: the hidden pictures come back, then it hides its own.
+    fn filter_follow(&mut self, next: Query, ctx: &egui::Context) {
+        let wanted = self.filter_wanted();
+        self.filter_restore();
+        if let Some(at) = wanted.and_then(|id| self.playlist.index_of(id)) {
+            self.playlist.go(at);
+        }
+        self.list_filter.active = next;
+        self.filter_ask(ctx);
+        self.filter_apply();
+        self.after_reorder();
+    }
+
+    /// The picture that was shown before a filter hid it, while its stand-in is still the one shown.
+    fn filter_wanted(&self) -> Option<ItemId> {
+        let now = self.playlist.current_id();
+        match self.list_filter.stand_in {
+            Some((wanted, stand_in)) if stand_in == now => Some(wanted),
+            _ => now,
+        }
+    }
+
+    /// Start reading what the filter asks of the pictures and nobody read yet.
+    fn filter_ask(&mut self, ctx: &egui::Context) {
+        let needs = self.list_filter.active.needs();
+        if needs.sidecars && !self.list_filter.sidecars_asked() {
+            self.start_sidecar_read(ctx);
+        }
+        if needs.screenshots {
+            self.filter_pass_ready(ctx);
+        }
+        if !needs.file() {
+            return;
+        }
+        let run = &mut self.list_filter;
+        run.asked = Some(self.playlist.changes());
+        let read = run.read.with_file_of(needs);
+        if read != run.read {
+            run.read = read;
+            run.files.clear();
+            run.pass = None;
+        }
+        if run.pass.is_some() {
+            return;
+        }
+        let listed = self.playlist.items().iter();
+        let paths: Vec<PathBuf> = listed
+            .chain(run.aside.iter().map(|(it, _)| it))
+            .filter_map(|it| it.source.path())
+            .filter(|p| !run.files.contains_key(*p))
+            .map(Path::to_path_buf)
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        let wake = ctx.clone();
+        let started = Pass::start(
+            "blik-filter",
+            paths,
+            WORKERS,
+            move |p: &Path| query::read(p, read),
+            move || wake.request_repaint_after(BATCH),
+        );
+        match started {
+            Ok(pass) => run.pass = Some(pass),
+            Err(e) => self.alert(format!("filter: cannot start reading the pictures: {e}")),
+        }
+    }
+
+    /// blik changed the file of `id`: it is read again.
+    pub(crate) fn filter_edited(&mut self, id: ItemId) {
+        let path = self.playlist.get(id).and_then(|it| it.source.path());
+        if let Some(path) = path {
+            self.list_filter.files.remove(path);
+            self.list_filter.asked = None;
+        }
+    }
+
+    /// `kind:screenshot` needs shift+o's folder pass with the screenshot plugin; it starts here when it has not run.
+    /// When it cannot run, every picture stays.
+    fn filter_pass_ready(&mut self, ctx: &egui::Context) {
         #[cfg(not(feature = "wasm"))]
         {
             let _ = ctx;
-            self.alert("filter no screenshots needs a build with plugins (cargo feature `wasm`)");
-            false
+            self.alert("kind:screenshot needs a build with plugins (cargo feature `wasm`)");
         }
         #[cfg(feature = "wasm")]
-        {
-            if !self.show_screenshot {
-                self.alert(
-                    "filter no screenshots: the screenshot plugin is off ([plugins] wasm, screenshot)",
-                );
-                return false;
-            }
-            if let Err(e) = self.start_sharp_pass(ctx) {
-                self.alert(format!("filter no screenshots: {e}"));
-                return false;
-            }
-            true
+        if !self.show_screenshot {
+            self.alert(
+                "kind:screenshot: the screenshot plugin is off ([plugins] wasm, screenshot)",
+            );
+        } else if let Err(e) = self.start_sharp_pass(ctx) {
+            self.alert(format!("kind:screenshot: {e}"));
         }
     }
 
@@ -197,8 +283,9 @@ impl App {
         }
     }
 
-    /// Each frame: the sidecars when they come, and no-screenshots again as the pass gives verdicts.
-    pub(crate) fn poll_filter(&mut self) {
+    /// Each frame: what was read since the last one, the marks and the screenshot verdicts hide more.
+    pub(crate) fn poll_filter(&mut self, ctx: &egui::Context) {
+        let mut again = false;
         if let Some(rx) = &self.list_filter.reading {
             match rx.try_recv() {
                 Ok(map) => {
@@ -211,9 +298,7 @@ impl App {
                     }
                     self.list_filter.sidecars = Some(map);
                     self.list_filter.reading = None;
-                    if self.list_filter.state.reads_sidecars() {
-                        self.filter_apply();
-                    }
+                    again = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -222,16 +307,64 @@ impl App {
                 }
             }
         }
-        if self.list_filter.state == ListFilter::NoScreenshots
-            && self.sharp_results.len() != self.list_filter.seen
-        {
-            self.filter_apply();
+        if !self.list_filter.is_on() {
+            return;
+        }
+        let run = &mut self.list_filter;
+        let needs = run.active.needs();
+        if let Some(pass) = &mut run.pass {
+            let got = pass.take();
+            again |= !got.is_empty();
+            run.files.extend(got.into_iter().map(|r| (r.path, r.got)));
+            if pass.finished() {
+                run.pass = None;
+            }
+        }
+        again |= needs.screenshots && self.sharp_results.len() != run.seen;
+        again |= needs.marks && self.playlist.marked_changes() != run.marks_seen;
+        if again {
+            if self.filter_apply() {
+                self.after_reorder();
+            }
+            self.filter_say();
+        }
+        // a file that came or changed since
+        let run = &self.list_filter;
+        if needs.file() && run.pass.is_none() && run.asked != Some(self.playlist.changes()) {
+            self.filter_ask(ctx);
         }
     }
 
-    /// Hide what the state does not show (on top of what is hidden already).
-    fn filter_apply(&mut self) {
-        let state = self.list_filter.state;
+    /// Whether the filter shows `it`; what is not read yet is shown.
+    fn filter_shows(&self, it: &Item) -> bool {
+        let run = &self.list_filter;
+        let label = it.source.label();
+        let (no_side, no_file) = (Facts::default(), cell_name::Facts::default());
+        let facts = match it.source.path() {
+            Some(path) => query::Facts {
+                path,
+                marked: self.playlist.is_marked(it.id),
+                sidecar: run
+                    .sidecars
+                    .as_ref()
+                    .map(|s| s.get(path).unwrap_or(&no_side)),
+                file: run.files.get(path),
+                screenshot: self.sharp_results.screenshot(path),
+            },
+            // a page of a book, a picture from the net: a name and nothing else
+            None => query::Facts {
+                path: Path::new(&label),
+                marked: self.playlist.is_marked(it.id),
+                sidecar: Some(&no_side),
+                file: Some(&no_file),
+                screenshot: Some(false),
+            },
+        };
+        run.active.shows(&facts) != Some(false)
+    }
+
+    /// Hide what the filter does not show, on top of what is hidden already. Whether anything left the list.
+    fn filter_apply(&mut self) -> bool {
         if self.list_filter.aside.is_empty() {
             self.list_filter.own = match &self.sharp_base {
                 Some(base) => base.clone(),
@@ -239,29 +372,22 @@ impl App {
             };
         }
         self.list_filter.seen = self.sharp_results.len();
-        let none = HashMap::new();
-        let sidecars = self.list_filter.sidecars.as_ref().unwrap_or(&none);
-        let hide: HashSet<ItemId> = self
-            .playlist
-            .items()
-            .iter()
-            .filter(|it| {
-                let path = it.source.path();
-                let mut facts = path
-                    .and_then(|p| sidecars.get(p))
-                    .cloned()
-                    .unwrap_or_default();
-                facts.screenshot = path.and_then(|p| self.sharp_results.screenshot(p));
-                !filter::shows(state, &facts, self.rated_min)
-            })
+        self.list_filter.marks_seen = self.playlist.marked_changes();
+        let items = self.playlist.items().iter();
+        let hide: HashSet<ItemId> = items
+            .filter(|it| !self.filter_shows(it))
             .map(|it| it.id)
             .collect();
-        if !hide.is_empty() {
+        let any = !hide.is_empty();
+        let wanted = self.filter_wanted();
+        if any {
             let aside = self.playlist.set_aside(&hide);
             self.list_filter.aside.extend(aside);
-            self.after_reorder();
         }
-        self.filter_plate();
+        let now = self.playlist.current_id();
+        self.list_filter.stand_in = wanted.filter(|w| Some(*w) != now).map(|w| (w, now));
+        self.filter_say();
+        any
     }
 
     /// Bring every hidden picture back, in the order they left in (or shift+o's).
@@ -278,7 +404,6 @@ impl App {
             self.apply_sharp_order();
         } else {
             self.playlist.reorder(&order);
-            self.after_reorder();
         }
     }
 
@@ -294,20 +419,61 @@ impl App {
         filter::put_back(&self.list_filter.own, &current, &back)
     }
 
-    fn filter_plate(&mut self) {
+    /// How many the list shows, of how many.
+    pub(crate) fn filter_count(&self) -> (usize, usize) {
         let shown = self.playlist.len();
-        let total = shown + self.list_filter.hidden();
-        let mut line = filter::plate(self.list_filter.state, self.rated_min, shown, total);
-        if let (
-            ListFilter::NoScreenshots,
-            blik_core::sharpness::PassState::Running { done, total },
-        ) = (self.list_filter.state, self.sharp_state)
-        {
-            line = format!("{line} (measuring {done} / {total} ...)");
+        (shown, shown + self.list_filter.hidden())
+    }
+
+    /// What the filter still waits for, for the bar.
+    pub(crate) fn filter_reading(&self) -> Option<String> {
+        use blik_core::sharpness::PassState;
+        let needs = self.list_filter.active.needs();
+        let left = match &self.list_filter.pass {
+            Some(pass) if needs.file() => Some(pass.total() - pass.done()),
+            _ if needs.sidecars && self.list_filter.reading.is_some() => {
+                Some(self.filter_count().1)
+            }
+            _ => None,
+        };
+        match (left, self.sharp_state) {
+            (Some(left), _) => Some(format!("{left} still to read")),
+            (None, PassState::Running { done, total }) if needs.screenshots => {
+                Some(format!("{} still to look at", total.saturating_sub(done)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Why the last word of `line` is not read, once it is more than a key and its colon.
+    pub(crate) fn filter_problem(&self, line: &str) -> Option<String> {
+        let last = line.rsplit(char::is_whitespace).next()?;
+        let problems = &self.list_filter.query.problems;
+        let bad = problems.iter().find(|b| b.word == last)?;
+        (!last.ends_with([':', '=', '<', '>', '.', '|'])).then(|| format!("{last}: {}", bad.why))
+    }
+
+    /// `--verbose` and, where the bar is not on screen, the plate: the filter and what it leaves.
+    fn filter_say(&mut self) {
+        let (shown, total) = self.filter_count();
+        let line = self.list_filter.line.trim();
+        let mut now = if line.is_empty() {
+            format!("filter: all, {total}")
+        } else {
+            format!("filter: {line}, {shown} of {total}")
+        };
+        for b in &self.list_filter.query.problems {
+            now += &format!("; {}: {}", b.word, b.why);
+        }
+        if self.list_filter.said == now {
+            return;
         }
         if self.verbose {
-            println!("blik: {line}");
+            println!("blik: {now}");
         }
-        self.status = Some(line);
+        if !self.filter_bar_room || line.is_empty() {
+            self.status = Some(now.clone());
+        }
+        self.list_filter.said = now;
     }
 }

@@ -47,14 +47,14 @@ focus guard. Three windows:
   shift+o three times more (by colour, by time, then the list) goes back to the folder's order. With
   `[plugins] assess = false` shift+o goes straight to the time order, says why, and measures nothing.
 - FA .. FE (T-200, D-279): a folder of six (two rated, one rated and labelled, one labelled, one
-  rejected, a text screen): ctrl+f shows the rated two, then the labelled two (a move there moves
-  only a shown picture, u brings it back), then all but the screen, then all six in the folder's
-  order.
+  rejected, a text screen): `rating:>=1` shows the rated two, then `has:label` the labelled two (a move there moves
+  only a shown picture, u brings it back), then `-kind:screenshot` all but the screen, then
+  ctrl+f twice all six in the folder's order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
   by colour (red, yellow, green, blue, then the grey), then by time, then back to the folder's order.
 - SA, SB, SC (T-330, D-341 R2): a folder of seven white pictures, five with sidecar ratings 1 to 5,
-  one unrated, one rejected: alt+f steps `rated` 2+ (4 of 7), 3+, 4+, 5+ (r5 alone, over the
-  socket) and back to 1+ (5 of 7); in the grid the five rated cells show a dark plate with light ink
+  one unrated, one rejected: alt+f asks for 1 star (5 of 7), 2, 3, 4, 5 (r5 alone, over the
+  socket), then for none (all 7); in the grid the five rated cells show a dark plate with light ink
   in a grim shot where blik's --verbose line says, the unrated and rejected cells none at that
   place; with `[grid] stars = false` no cell shows one.
 - TI, TB (T-327, D-341 R4): five JPEGs whose EXIF capture times run against their names and a PNG with
@@ -1281,19 +1281,20 @@ def stars_cases(rig, kb, drv):
     try:
         if up("SA", b):
             seen = []
-            for want in ("rated 2+, 4 of 7", "rated 3+, 3 of 7", "rated 4+, 2 of 7", "rated 5+, 1 of 7",
-                         "rated 1+, 5 of 7"):
+            steps = [f"rating:>={n}, {6 - n} of 7" for n in range(1, 6)] + ["all, 7"]
+            for want in steps:
                 n0 = len(b.out)
                 if focused_pid(drv) != b.proc.pid:
                     raise RuntimeError("blik is not focused - alt+f not sent")
                 kb.tap("alt+f")
-                got = wait_for(lambda: next((ln for ln in b.out[n0:] if ln.startswith("blik: filter: ")), None), 10)
+                # the first step reads the sidecars, so it is said twice
+                wait_for(lambda: f"blik: filter: {want}" in b.out[n0:], 10)
+                got = next((ln for ln in reversed(b.out[n0:]) if ln.startswith("blik: filter: ")), None)
                 seen.append(got)
-                if want.startswith("rated 5+"):
+                if want.startswith("rating:>=5"):
                     five = names_of(sock)
-            check(f"SA: alt+f steps rated 2+ .. 5+ and back to 1+ ({seen})",
-                  seen == [f"blik: filter: {w}" for w in ("rated 2+, 4 of 7", "rated 3+, 3 of 7", "rated 4+, 2 of 7",
-                                                          "rated 5+, 1 of 7", "rated 1+, 5 of 7")], str(seen))
+            check(f"SA: alt+f asks for 1 .. 5 stars, then for none ({seen})",
+                  seen == [f"blik: filter: {w}" for w in steps], str(seen))
             check(f"SA: at 5+ the list holds r5.png alone ({five})", five == ["r5.png"], str(five))
     finally:
         b.stop()
@@ -1478,7 +1479,7 @@ def time_cases(rig, kb, drv):
 
 
 def filter_cases(rig, kb, drv):
-    """FA .. FE (T-200): ctrl+f's four states on generated pictures with scratch sidecars."""
+    """FA .. FE (T-200, T-462): the filter's words on generated pictures with scratch sidecars."""
     from PIL import Image  # noqa: PLC0415
     folder = SCRATCH / "listfilter"
     target = SCRATCH / "listfilter-target"
@@ -1504,22 +1505,27 @@ def filter_cases(rig, kb, drv):
     def names():
         return names_of(sock)
 
-    def step(want_line, timeout=10):
+    def step(words, want_line, timeout=10):
+        """ctrl+f, the words typed over the old ones, Enter."""
         seen = len(b.out)
         if focused_pid(drv) != b.proc.pid:
             raise RuntimeError("blik is not focused - ctrl+f not sent")
         kb.tap("ctrl+f")
+        signs = {":": "shift+semicolon", ">": "shift+period", "=": "equal", "-": "minus"}
+        for c in words:
+            kb.tap(signs.get(c, c))
+        kb.tap("Return" if words else "ctrl+f")
         return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(want_line)), None), timeout)
 
     try:
         if not (check("FA: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
                 and check("FA: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
             return
-        got = step("blik: filter: rated 1+, ")
-        check(f"FA: ctrl+f shows the rated ({got})", got == "blik: filter: rated 1+, 2 of 6", str(got))
+        got = step("rating:>=1", "blik: filter: rating:>=1, 2 of")
+        check(f"FA: rating:>=1 shows the rated ({got})", got == "blik: filter: rating:>=1, 2 of 6", str(got))
         check("FA: the list holds a.png and d.png", names() == ["a.png", "d.png"], str(names()))
-        got = step("blik: filter: labelled, ")
-        check(f"FB: ctrl+f shows the labelled ({got})", got == "blik: filter: labelled, 2 of 6", str(got))
+        got = step("has:label", "blik: filter: has:label, ")
+        check(f"FB: has:label shows the labelled ({got})", got == "blik: filter: has:label, 2 of 6", str(got))
         check("FB: the list holds c.png and d.png", names() == ["c.png", "d.png"], str(names()))
         seen = len(b.out)
         kb.tap("1")
@@ -1536,15 +1542,15 @@ def filter_cases(rig, kb, drv):
                  0.9)
         check("FC: u brings it back, its sidecar too", (folder / "c.png").exists() and (folder / "c.png.xmp").exists()
               and not any(target.iterdir()))
-        got = step("blik: filter: no screenshots, ", 5)
+        got = step("-kind:screenshot", "blik: filter: -kind:screenshot, ", 5)
         final = wait_for(lambda: b.line("blik: sharpness pass"), 20)
-        wait_for(lambda: b.lines("blik: filter: no screenshots, ")[-1:] == ["blik: filter: no screenshots, 5 of 6"], 1.5)
-        last = [ln for ln in b.out if ln.startswith("blik: filter: no screenshots, ")]
-        check(f"FD: ctrl+f hides the screen once the pass has run ({last[-1:]})",
-              final is not None and last and last[-1] == "blik: filter: no screenshots, 5 of 6", str(last[-3:]))
+        wait_for(lambda: b.lines("blik: filter: -kind:screenshot, ")[-1:] == ["blik: filter: -kind:screenshot, 5 of 6"], 1.5)
+        last = [ln for ln in b.out if ln.startswith("blik: filter: -kind:screenshot, ")]
+        check(f"FD: -kind:screenshot hides the screen once the pass has run ({last[-1:]})",
+              final is not None and last and last[-1] == "blik: filter: -kind:screenshot, 5 of 6", str(last[-3:]))
         check("FD: the list holds all but s.png", names() == ["a.png", "b.png", "c.png", "d.png", "e.png"], str(names()))
-        got = step("blik: filter: all, ")
-        check(f"FE: ctrl+f shows all again ({got})", got == "blik: filter: all, 6", str(got))
+        got = step("", "blik: filter: all, ")
+        check(f"FE: ctrl+f twice shows all again ({got})", got == "blik: filter: all, 6", str(got))
         check("FE: in the folder's order", names() == ["a.png", "b.png", "c.png", "d.png", "e.png", "s.png"],
               str(names()))
     finally:

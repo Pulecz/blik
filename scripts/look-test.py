@@ -30,7 +30,8 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
-they act on, and the tree's menu with its nine targets); `tree` (T-515: its three starts, arrows, numbers, targets); `crop` (T-508: alt+c before the picture is decoded waits
+they act on, and the tree's menu with its nine targets); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
+filter by typed words, icons and keys, over the grid and a picture); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
 `lists` (T-509: the export formats by arrows, click and letter; F2's old and new name, in the grid too and longer than the
 window; the recent folders by digit and click, one of them gone). Prints PASS / FAIL per check, exits non-zero on a FAIL.
@@ -372,7 +373,7 @@ def names(k):
     drawing_stopped(b, 0.3, 5)
     s, bar = k.shot(), buttons()
     check(f"names: the grid's toolbar has its own set ({len(bar)} buttons, T-514)",
-          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_next",
+          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar",
                         "mark_invert", "move_to", "undo", "trash", "toggle_slideshow", "toggle_info", "help"], list(bar))
     check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "cells 160"], line())
     # the line: 24 px of the panel's colour at the bottom, the grid's above it
@@ -1541,6 +1542,165 @@ def menus(k):
 TREE_ROW = re.compile(r"blik: tree row at (-?\d+),(-?\d+),(\d+),(\d+): depth=(\d+) arrow=(\w+) icon=(\S*) target=(\S*) count=(\S*) name=(.+)$")
 
 
+def bar(k):
+    """The filter's bar (T-462): typed words, icons and keys are one filter."""
+    d = fresh(k.rig, "bar")
+    names = [f"{n:02d}-{'coast' if n < 5 else 'hill'}.png" for n in range(9)]
+    for n, f in enumerate(names):
+        picture(d / f, (400, 600) if n in (3, 6) else (600, 400))
+        when = time.mktime((2024 if n < 2 else 2026, 6, 1, 12, 0, 0, 0, 0, -1))
+        os.utime(d / f, (when, when))
+    for n, label in ((1, ""), (2, "Red"), (3, ""), (4, "Blue"), (5, "Yellow")):
+        (d / f"{names[n]}.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description '
+            f'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{n}" xmp:Label="{label}"/></rdf:RDF></x:xmpmeta>')
+    signs = {" ": "space", ":": "shift+semicolon", ">": "shift+period", "=": "equal", "-": "minus", ".": "period", "|": "shift+backslash"}
+    b = k.start("bar", MINIMAL, "--grid", d)
+    before = wait_for(lambda: grid_places(b.out))
+    pointer = k.pointer()
+
+    def filters(n0=0):
+        return [x[len("blik: filter: "):] for x in b.out[n0:] if x.startswith("blik: filter: ")]
+
+    def says(want, n0=0, t=5):
+        return wait_for(lambda: filters(n0)[-1:] == [want], t)
+
+    def typed(text):
+        for c in text:
+            k.key(signs.get(c, c))
+
+    def parts():
+        got = next((x for x in reversed(b.out) if x.startswith("blik: filter bar at ")), "")
+        return {m[1]: tuple(map(int, m.groups()[1:])) for m in re.finditer(r"(\w+)=(-?\d+),(-?\d+),(\d+),(\d+)", got)}
+
+    def offers(n0=0):
+        got = next((x for x in reversed(b.out[n0:]) if x.startswith("blik: filter list ")), "")
+        return got.split(": ", 2)[-1].split(" | ")[0].split() if " at " in got else []
+
+    def click(at, dx, dy=None):
+        x, y, w, h = at
+        k.move(b, pointer, x + dx, y + (h // 2 if dy is None else dy))
+        pointer.click("left")
+
+    def now_at():
+        return grid_places(b.out) or {}
+
+    def ringed():
+        s = k.shot()
+        return [i for i, (x, y, _, h) in now_at().items() if near(pixel(s, x + 3, y + h // 2), ACCENT)]
+
+    def stars_lit():
+        """How many of the five are full, by the colour in their middle."""
+        drawing_stopped(b, 0.3, 5)
+        s, (x, y, _, h) = k.shot(), parts()["stars"]
+        return [near(pixel(s, x + 4 + 19 * i + 9, y + h // 2), MARK, 8) for i in range(5)]
+
+    k.key("ctrl+f")
+    ok = wait_for(lambda: offers() and parts())
+    drawing_stopped(b, 0.3, 5)
+    s, after = k.shot(), grid_places(b.out)
+    check("bar: ctrl+f opens 40 px over the grid, the list under its line has the twelve words",
+          ok and len(offers()) == 12 and after[0][1] == before[0][1] + 40 and near(pixel(s, s.w // 2, 2), pixel(s, s.w // 2, 38)) and not near(pixel(s, s.w // 2, 2), GRID, 2), (offers(), before[0], after[0]))
+    n0 = len(b.out)
+    typed("rating:>=3")
+    says("rating:>=3, 3 of 9", n0)
+    check("bar: rating:>=3 typed letter by letter shows three, and nothing else on the way", filters(n0) == ["rating:>=3, 3 of 9"], filters(n0))
+    check("bar: the typed word lights three stars", stars_lit() == [True] * 3 + [False] * 2, stars_lit())
+    n0 = len(b.out)
+    typed(" la")
+    wait_for(lambda: offers(n0) == ["label:"])
+    k.key("Tab")
+    ok = wait_for(lambda: offers(n0) == ["red", "yellow", "green", "blue", "purple"])
+    k.key("Down")
+    k.key("Down")
+    k.key("Return")
+    got = says("rating:>=3 label:yellow, 1 of 9", n0)
+    check("bar: Tab takes the word, Down and Enter one of its values", ok and got, (offers(n0), filters(n0)))
+    n0 = len(b.out)
+    dots = parts()["dots"]
+    click(dots, 4 + 19 * 3 + 9)
+    check("bar: a click on the blue dot writes it beside the yellow one", says("rating:>=3 label:yellow|blue, 2 of 9", n0), filters(n0))
+    wait_for(lambda: len(now_at()) == 2)
+    drawing_stopped(b, 0.3, 5)
+    was = ringed()
+    k.key("Right")
+    check("bar: and the keys are the grid's again", was == [0] and wait_for(lambda: ringed() == [1]), (was, ringed()))
+    n0 = len(b.out)
+    click(parts()["stars"], 4 + 19 * 2 + 9)
+    check("bar: a click on the last lit star takes the stars out", says("label:yellow|blue, 2 of 9", n0), filters(n0))
+    n0 = len(b.out)
+    k.key("ctrl+f")
+    typed("rating:9 hill")
+    k.key("Return")
+    says("rating:9 hill, 4 of 9; rating:9: stars go from 0 to 5", n0)
+    drawing_stopped(b, 0.3, 5)
+    s, (x, y, w, h) = k.shot(), parts()["line"]
+    check("bar: a word that cannot be read filters nothing, the next one does, and the line's edge is the alert's",
+          filters(n0)[-1:] == ["rating:9 hill, 4 of 9; rating:9: stars go from 0 to 5"] and near(pixel(s, x + w // 2, y), ALERT, 12),
+          (filters(n0), pixel(s, x + w // 2, y)))
+    for line, want in (("orient:portrait", 2), ("date:2024", 2), ("size:>1gb", 0), ("-coast", 4), ("kind:video", 0), ("res:>=400 -label:red", 8)):
+        n0 = len(b.out)
+        k.key("ctrl+f")
+        typed(line)
+        k.key("Return")
+        check(f"bar: {line} shows {want} of 9", says(f"{line}, {want} of 9", n0), filters(n0))
+    # a picture turned under the filter is read again
+    n0 = len(b.out)
+    k.key("ctrl+f")
+    typed("orient:portrait")
+    k.key("Return")
+    says("orient:portrait, 2 of 9", n0)
+    k.key("alt+r")
+    check("bar: a picture turned to landscape leaves orient:portrait", says("orient:portrait, 1 of 9", n0), filters(n0))
+    n0 = len(b.out)
+    k.key("ctrl+f")
+    typed("hi")
+    k.key("Escape")
+    check("bar: Esc puts back the line it began with", says("orient:portrait, 1 of 9", n0), filters(n0))
+    n0 = len(b.out)
+    click(parts()["x"], 13)
+    ok = says("all, 9", n0)
+    check("bar: x shows all again and the bar goes", ok and wait_for(lambda: "blik: filter bar hidden" in b.out[n0:]), b.out[n0:][-3:])
+    n0 = len(b.out)
+    k.key("m")
+    k.key("ctrl+f")
+    wait_for(lambda: parts() and offers(n0))
+    click(parts()["marked"], 16)
+    ok = says("marked:yes, 1 of 9", n0)
+    k.key("m")
+    check("bar: the tick shows the marked one, and unmarked it leaves", ok and says("marked:yes, 0 of 9", n0), filters(n0))
+    k.key("ctrl+f")
+    k.key("ctrl+f")
+    check("bar: ctrl+f twice shows all again", says("all, 9", n0), filters(n0))
+    k.stop(b)
+
+    # over a picture; a filter that hides it and goes again comes back to it
+    b = k.start("bar-picture", MINIMAL, d / names[6])
+    shown = [x for x in b.out if x.startswith("blik: showing ")]
+    n0 = len(b.out)
+    k.key("alt+f")
+    ok = says("rating:>=1, 5 of 9", n0)
+    drawing_stopped(b, 0.3, 5)
+    check("bar: alt+f asks for one star, over the picture too", ok and parts()["stars"][1] == 7, (filters(n0), parts(), shown))
+    n0 = len(b.out)
+    for _ in range(5):
+        k.key("alt+f")
+    says("all, 9", n0)
+    got = [f.split(",")[0] for f in filters(n0)]
+    check("bar: five more go to five stars, then to all", got == [f"rating:>={n}" for n in range(2, 6)] + ["all"], got)
+    ok = wait_for(lambda: names[6] in ([x for x in b.out[n0:] if x.startswith("blik: showing ")] or [""])[-1])
+    check("bar: and the picture it hid is shown again", ok, [x for x in b.out if x.startswith("blik: showing ")][-2:])
+    n0 = len(b.out)
+    k.key("F11")
+    drawing_stopped(b, 0.3, 5)
+    k.key("alt+f")
+    ok = says("rating:>=1, 5 of 9", n0)
+    check("bar: in full screen a picture keeps the whole screen", ok and not any("filter bar at" in x for x in b.out[n0:]), b.out[n0:][-4:])
+    k.key("ctrl+f")
+    check("bar: but while the line is typed", wait_for(lambda: any("filter bar at" in x for x in b.out[n0:])), b.out[n0:][-4:])
+    k.stop(b)
+
+
 def tree(k):
     folders = {"2024": 3, "2025/snow": 2, "2025/harvest": 1, "2025/.thumbs": 4, "2026/coast": 4, "2026/garden": 2, "_keep": 1, "_print": 0, "mixed": 0}
 
@@ -1685,10 +1845,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar"))
 
 
 def lanes():

@@ -138,8 +138,8 @@ true` starts with them. `[grid] name_format` says what stands there, for example
 pixels; date and time are when the picture was taken, without EXIF the file's.
 
 **The line below** has the place in the folder, the name, the marked pictures with their size, and
-at the right the filter, the order and the cells' size. In the minimal mode and in full screen it
-comes only while something is marked or filtered. `[grid] line = false` takes it away.
+at the right the order and the cells' size. In the minimal mode and in full screen it comes only
+while something is marked. `[grid] line = false` takes it away.
 
 ## 5. The folder tree
 
@@ -235,12 +235,40 @@ ctrl+shift+c its path.
   to group.
 - alt+m marks every picture less sharp than the shown one. alt+d marks all but the sharpest of each
   set of near duplicates.
-- ctrl+f shows only the rated, then the labelled, then all but screenshots, then all again. alt+f
-  asks for one star more, 1+ to 5+. Ratings come from XMP files beside the pictures; blik reads them
-  and never writes them.
 - `:` and a piece of a file's name goes to that file; `:` and a number goes to that place.
 
 The order a folder opens in is `[view] sort`.
+
+**The filter.** ctrl+f opens its bar over the grid or the picture: five stars, five colour labels,
+pictures, videos, the marked ones, and a line to type in. Icons and typed words are one filter: a
+click on the third star writes `rating:>=3` into the line. The bar says how many are shown, of how
+many. Enter keeps the filter and gives the keys back, Esc puts back what was there before, ctrl+f
+once more (or the x) shows all again. alt+f asks for one star more without opening anything, and
+after five stars for all.
+
+Words beside each other must all be true. Text that is no word below is looked for in the file's
+name. A list under the line offers the words while you type; the arrows and Enter, or Tab, take one.
+
+| Word | Shows |
+|---|---|
+| `coast`, `"two words"` | the name has it |
+| `rating:>=3`, `rating:2..4` | stars, 0 to 5 |
+| `label:red`, `label:red\|blue` | the colour label |
+| `kind:raw` | picture, video, raw, gif, screenshot or book |
+| `date:2026-10`, `date:2024..2026`, `date:7d` | the day it was taken, without EXIF the file's; 7d: the last 7 days |
+| `size:>5mb` | the size on the disk |
+| `res:>=1080` | the smaller side in pixels |
+| `orient:portrait` | portrait, landscape or square |
+| `format:png` | the file type |
+| `path:2024` | the text anywhere in the path |
+| `marked:yes`, `marked:no` | the marks |
+| `has:label`, `no:rating` | it has any, it has none |
+| `-WORD` | not: `-kind:screenshot` |
+| `a\|b` | either one |
+
+A word blik cannot read filters nothing, and the bar says why. Ratings and labels come from XMP files
+beside the pictures; blik reads them and never writes them. A picture in full screen keeps the whole
+screen: there the bar shows only while you type.
 
 ## 9. Compare
 
@@ -450,7 +478,7 @@ written. On a video a freed key goes to mpv.
 | `shape` | `"folder"` | the cells' shape: `"folder"`, all alike by the folder's pictures, or `"rows"`, each its own and every row filled |
 | `names` | `false` | names under the pictures from the start; `shift+n` switches them |
 | `name_format` | `"{name}"` | what stands there: text with `{name}` `{ext}` `{size}` `{dims}` `{date}` `{time}` `{rating}` `{label}` |
-| `line` | `true` | the line below the grid; the minimal mode and full screen show it only while something is marked or filtered |
+| `line` | `true` | the line below the grid; the minimal mode and full screen show it only while something is marked |
 | `stars` | `true` | the rating from an XMP file in the cell's corner |
 | `video_slideshow` | `"selected"` | which video flips through its frames: `"selected"`, `"hover"`, `"both"`, `"off"` |
 
@@ -671,8 +699,8 @@ others say where they hold.
 | `grid_smaller` | grid: smaller cells | grid: `minus` |
 | `grid_names` | grid: names under the pictures | grid: `shift+n` |
 | `sort_next` | order: list, sharpest, colour, time | `shift+o` |
-| `filter_next` | filter: all, rated, labelled, no screenshots | `ctrl+f` |
-| `filter_stars` | filter: one more star, 1+ .. 5+ | `alt+f` |
+| `filter_bar` | the filter: stars, labels, kinds and typed words | `ctrl+f` |
+| `filter_stars` | filter: one more star, 1 .. 5 or more, then all | `alt+f` |
 | `spread_toggle` | two-page spreads on / off | `b` |
 | `spread_shift` | shift the spreads' pairing | `shift+b` |
 | `reading_order` | right to left / left to right | `alt+b` |

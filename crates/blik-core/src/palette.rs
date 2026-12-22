@@ -443,7 +443,7 @@ fn need(cmd: Command) -> Need {
         | SortNext
         | MarkBelow
         | MarkDupesKeepSharpest
-        | FilterNext
+        | FilterBar
         | FilterStars
         | RenameMarked
         | DateFoldersMarked

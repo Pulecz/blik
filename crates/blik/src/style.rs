@@ -141,7 +141,6 @@ pub fn modal<R>(
 }
 
 /// The frame of a list at `Level::Menu` (`floating` gives it its shadow): a tile's more list.
-#[cfg(feature = "video")]
 pub fn list_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::popup(ui.style())
 }
@@ -280,6 +279,15 @@ pub fn hourglass(painter: &egui::Painter, c: egui::Pos2, size: egui::Vec2, ink: 
         );
     }
 }
+
+/// The label dots of the filter's bar, in `query::LABELS`' order.
+pub const LABEL_INKS: [Color32; 5] = [
+    Color32::from_rgb(224, 82, 82),
+    Color32::from_rgb(226, 190, 60),
+    Color32::from_rgb(84, 176, 96),
+    Color32::from_rgb(84, 144, 232),
+    Color32::from_rgb(164, 108, 214),
+];
 
 /// The IPC text panels' plate.
 pub const OSD_PLATE: Color32 = Color32::from_black_alpha(PLATE_ALPHA);

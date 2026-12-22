@@ -28,7 +28,7 @@ impl<T: Send + 'static> Pass<T> {
         name: &str,
         paths: Vec<PathBuf>,
         workers: usize,
-        read: fn(&Path) -> T,
+        read: impl Fn(&Path) -> T + Copy + Send + 'static,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Pass<T>> {
         let (tx, rx) = channel();
@@ -85,7 +85,7 @@ impl<T> Drop for Pass<T> {
 
 fn work<T>(
     paths: &[PathBuf],
-    read: fn(&Path) -> T,
+    read: impl Fn(&Path) -> T,
     next: &AtomicUsize,
     stop: &AtomicBool,
     tx: &Sender<Read<T>>,

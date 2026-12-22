@@ -49,6 +49,7 @@ mod context_menu;
 mod crop;
 mod dialog;
 mod dialog_preview;
+mod filter_bar;
 mod fit;
 mod folder_watch;
 mod glyph;
@@ -477,8 +478,9 @@ struct App {
     sharp_len: usize,
     /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
     list_filter: list_filter::FilterRun,
-    /// T-330 (D-341 R2): the lowest rating `rated` shows, 1 .. 5 (alt+f), for the session.
-    rated_min: i32,
+    filter_bar: filter_bar::Bar,
+    /// Where the window is now, a filter's bar would be on screen.
+    filter_bar_room: bool,
     /// `[grid] stars` (T-330): a rated cell shows its stars.
     grid_stars: bool,
     /// The grid's star plates last said under `--verbose` (cell, rounded rect), for the suite.
@@ -1574,7 +1576,8 @@ impl App {
             sharp_state: blik_core::sharpness::PassState::None,
             sharp_base: None,
             list_filter: list_filter::FilterRun::default(),
-            rated_min: 1,
+            filter_bar: filter_bar::Bar::default(),
+            filter_bar_room: false,
             grid_stars,
             grid_stars_said: Vec::new(),
             grid_press_mods: egui::Modifiers::NONE,
@@ -2073,6 +2076,7 @@ impl App {
             || self.shrink_prompt.is_some()
             || self.dialog.is_some()
             || self.palette_box.is_some()
+            || self.filter_bar.typing
             || self.strip_types()
     }
 
@@ -2670,6 +2674,7 @@ impl App {
         self.cap_note = None;
         // T-200: a new list starts unfiltered; the hidden items named the old one
         self.list_filter = list_filter::FilterRun::default();
+        self.filter_bar = filter_bar::Bar::default();
         // T-227: a plan waiting for Enter belonged to the list that was shown
         if self.rename_waits() {
             self.rename = None;
@@ -4663,6 +4668,7 @@ impl App {
         self.grid_shape.edited(id);
         self.grid_names.edited(id);
         self.marked_size.edited(id);
+        self.filter_edited(id);
         self.loupe_full = None;
         if self.tex_key.map(|(k, _, _)| k) == Some(id) {
             self.tex = None;
@@ -5990,7 +5996,7 @@ impl App {
             Command::SortNext => self.sort_next(ctx),
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
-            Command::FilterNext => self.filter_next(ctx),
+            Command::FilterBar => self.filter_bar_key(ctx),
             Command::FilterStars => self.filter_stars(ctx),
             Command::GroupNext => self.group_jump(true),
             Command::GroupPrev => self.group_jump(false),
@@ -7971,6 +7977,9 @@ impl App {
                 self.tree.focus = Focus::Tree;
             }
         }
+        if window {
+            self.draw_filter_bar(ui, &ctx);
+        }
         let inner = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.content(ui, &ctx));
@@ -8004,7 +8013,7 @@ impl App {
         self.poll_bulk();
         self.poll_cull(&ctx);
         self.poll_sharpness();
-        self.poll_filter();
+        self.poll_filter(&ctx);
         self.poll_folder_watch();
         self.poll_rename();
         if let Some((_, line)) = &self.fix_confirm {

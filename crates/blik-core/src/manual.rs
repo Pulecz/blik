@@ -165,3 +165,16 @@ fn the_manual_has_every_command_with_its_keys() {
         gone.join("\n")
     );
 }
+
+#[test]
+fn the_manual_names_every_word_of_the_filter() {
+    let text = manual();
+    for w in crate::query::WORDS {
+        let (first, more) = (format!("| `{}:", w.key), format!(", `{}:", w.key));
+        assert!(
+            text.contains(&first) || text.contains(&more),
+            "{}: is not in the filter's table of MANUAL.md, chapter 8",
+            w.key
+        );
+    }
+}

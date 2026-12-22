@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 49] = [
+const GLYPHS: [(&str, &str); 52] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -101,6 +101,10 @@ const GLYPHS: [(&str, &str); 49] = [
     ("house", egui_phosphor::regular::HOUSE),
     ("hard-drive", egui_phosphor::regular::HARD_DRIVE),
     ("arrow-left", egui_phosphor::regular::ARROW_LEFT),
+    // the filter's bar (T-462)
+    ("film-strip", egui_phosphor::regular::FILM_STRIP),
+    ("check", egui_phosphor::regular::CHECK),
+    ("magnifying-glass", egui_phosphor::regular::MAGNIFYING_GLASS),
 ];
 
 /// The glyph of a registry icon name (D-144, D-322).
@@ -470,7 +474,7 @@ impl App {
                 // the order and the filter say what they are at
                 let says = match cmd {
                     Command::SortNext if grid => Some(self.order_words().to_string()),
-                    Command::FilterNext if grid => Some(self.filter_words()),
+                    Command::FilterBar if grid => Some("filter".to_string()),
                     _ => None,
                 };
                 let icon = icon.filter(|n| icons && glyph(n).is_some());
@@ -530,14 +534,6 @@ impl App {
             .rect
     }
 
-    /// The filter button's words.
-    fn filter_words(&self) -> String {
-        match self.list_filter.state {
-            blik_core::filter::ListFilter::All => "filter".into(),
-            f => f.label(self.rated_min),
-        }
-    }
-
     /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed,
     /// and so is Leave the comic book outside a book (T-189, D-239).
     pub(crate) fn entry_label(&self, cmd: Command) -> (String, bool) {
@@ -579,7 +575,7 @@ impl App {
             Command::ToggleGrid => self.mode == Mode::Grid,
             Command::ToggleTree => self.tree.open,
             Command::GridNames => self.grid_names.on,
-            Command::FilterNext => self.list_filter.state != blik_core::filter::ListFilter::All,
+            Command::FilterBar => self.filter_bar.typing || self.list_filter.is_on(),
             Command::CompareToggle => self.compare.is_some(),
             Command::CollageToggle => self.collage.is_some(),
             Command::ToggleSlideshow => self.slideshow,

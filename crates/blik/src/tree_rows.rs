@@ -318,7 +318,7 @@ fn head(this: &App, ui: &mut egui::Ui, folder: bool, icons: bool, f: &mut Frame)
 }
 
 /// A rectangle in the window's pixels, as the suites click it.
-fn px(ctx: &egui::Context, r: egui::Rect) -> String {
+pub(crate) fn px(ctx: &egui::Context, r: egui::Rect) -> String {
     let k = ctx.pixels_per_point();
     let n = |v: f32| (v * k).round() as i64;
     let (w, h) = (n(r.width()), n(r.height()));

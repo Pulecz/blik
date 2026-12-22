@@ -274,7 +274,7 @@ pub enum Command {
     /// T-101 (D-271): mark every picture of a near-duplicate group but its sharpest (the pass first).
     MarkDupesKeepSharpest,
     /// T-200 (D-279): show all -> the rated -> the labelled -> no screenshots -> all.
-    FilterNext,
+    FilterBar,
     /// T-330 (D-341 R2): the `rated` filter's threshold one star up, 1+ .. 5+ and round; `rated` on.
     FilterStars,
     /// T-227 (D-281): plan a rename of the marked (else the shown) pictures; Enter carries it out.
@@ -578,7 +578,7 @@ impl Command {
             Command::GroupPrev => "group_prev",
             Command::MarkBelow => "mark_below",
             Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
-            Command::FilterNext => "filter_next",
+            Command::FilterBar => "filter_bar",
             Command::FilterStars => "filter_stars",
             Command::RenameMarked => "rename_marked",
             Command::DateFoldersMarked => "datefolders_marked",
@@ -716,7 +716,7 @@ impl Command {
             | SpreadShift
             | ReadingOrder
             | SortNext
-            | FilterNext
+            | FilterBar
             | FilterStars
             | OrderTo(_)
             | FilterTo(_)
@@ -830,8 +830,8 @@ impl Command {
             SortNext => "order: list, sharpest, colour, time",
             GroupNext => "next time group (in the time order)",
             GroupPrev => "previous time group",
-            FilterNext => "filter: all, rated, labelled, no screenshots",
-            FilterStars => "filter: one more star, 1+ .. 5+",
+            FilterBar => "the filter: stars, labels, kinds and typed words",
+            FilterStars => "filter: one more star, 1 .. 5 or more, then all",
             CompareToggle => "compare on / off",
             CompareSwap => "swap the panes",
             ComparePromote => "the shown one becomes the reference",
@@ -1089,7 +1089,7 @@ impl Command {
             Command::GroupPrev,
             Command::MarkBelow,
             Command::MarkDupesKeepSharpest,
-            Command::FilterNext,
+            Command::FilterBar,
             Command::FilterStars,
             Command::RenameMarked,
             Command::DateFoldersMarked,
@@ -1340,7 +1340,8 @@ impl FromStr for Command {
             "group_prev" => Command::GroupPrev,
             "mark_below" => Command::MarkBelow,
             "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
-            "filter_next" => Command::FilterNext,
+            // its name until 0.6.148, when it stepped through four filters
+            "filter_bar" | "filter_next" => Command::FilterBar,
             "filter_stars" => Command::FilterStars,
             "rename_marked" => Command::RenameMarked,
             "datefolders_marked" => Command::DateFoldersMarked,
@@ -2041,7 +2042,7 @@ impl Keymap {
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
             // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
-            (c(Char('f')), FilterNext),
+            (c(Char('f')), FilterBar),
             (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
             // T-459: the shown picture from the disk again
@@ -2173,7 +2174,7 @@ impl Keymap {
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
             // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
-            (c(Char('f')), FilterNext),
+            (c(Char('f')), FilterBar),
             (a(Char('f')), FilterStars),
             (p(F(2)), RenameMarked),
             // T-459: the shown picture from the disk again
@@ -3275,7 +3276,7 @@ pub(crate) mod tests {
             Command::GroupPrev,
             Command::MarkBelow,
             Command::MarkDupesKeepSharpest,
-            Command::FilterNext,
+            Command::FilterBar,
             Command::FilterStars,
             Command::MarkRange,
             Command::MarkInvert,

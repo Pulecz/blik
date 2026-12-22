@@ -48,7 +48,7 @@
 ##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
 ##   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
 ##   group_next group_prev (in the time order: the next / previous time group's first picture) |
-##   filter_next (all, rated, labelled, no screenshots) filter_stars (rated 1+ .. 5+) | rename_marked (by [organize] rename_pattern, Enter to apply) |
+##   filter_bar (stars, labels, kinds, typed words) filter_stars (1 .. 5 stars or more, then all) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 ##   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
 ##   optimize_marked strip_marked orient_marked recompress_marked (copies into [batch] export_dir; Enter) |
 ##   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
@@ -207,7 +207,7 @@
 # "alt+d" = "mark_dupes_keep_sharpest"
 ## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 ## acts on the shown pictures
-# "ctrl+f" = "filter_next"
+# "ctrl+f" = "filter_bar"
 ## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
 # "alt+f" = "filter_stars"
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
@@ -387,7 +387,7 @@
 # i = "toggle_info"
 ## T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 ## acts on the shown pictures
-# "ctrl+f" = "filter_next"
+# "ctrl+f" = "filter_bar"
 ## T-330: the rated filter one star up, 1+ -> 2+ -> ... -> 5+ -> 1+ (and on if it was not)
 # "alt+f" = "filter_stars"
 ## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
