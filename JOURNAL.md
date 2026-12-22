@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0521 | 2026-12-22 | Standard 2.35.0 -> 2.36.0 | (this) | - |
 | 0520 | 2026-12-22 | The owner's scripts for 0.6.149; an icon's click leaves the keyboard in the filter's line, a plain copy is no burst; the grid's drawing time | (this) | D-434 |
 | 0519 | 2026-12-22 | Bursts: a line joins pictures taken right after each other, a click, Enter or alt+g folds them, ctrl+g swaps their marks | (this) | D-433, T-463 |
 | 0518 | 2026-12-22 | The filter's bar: stars, dots, kinds and typed words are one filter, over the grid and a picture | (this) | D-432, T-462 |
