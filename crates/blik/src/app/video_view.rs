@@ -287,68 +287,15 @@ impl App {
             self.vid_strip.frames = None;
             return;
         };
-        // An EDL is read before libmpv sees it (T-157, D-211): once per file shown
-        if blik_core::edl::is_edl(&path) {
-            let known = self.edl_refused.as_ref().is_some_and(|(p, _)| *p == path);
-            if !known {
-                self.edl_refused = None;
-                if let Err(why) = blik_core::edl::check(&path) {
-                    if self.verbose {
-                        println!("blik: edl refused: {why}");
-                    }
-                    self.alert(format!("cannot open: {why}"));
-                    self.edl_refused = Some((path.clone(), why));
-                }
+        if self.edl_is_refused(&path) {
+            if let Some(v) = self.video.as_mut() {
+                v.stop();
             }
-            if self.edl_refused.is_some() {
-                if let Some(v) = self.video.as_mut() {
-                    v.stop();
-                }
-                self.video_tex = None;
-                return;
-            }
+            self.video_tex = None;
+            return;
         }
         if self.video.is_none() && self.video_err.is_none() {
-            let made = match &self.video_setup {
-                None => Err(
-                    "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
-                        .to_string(),
-                ),
-                Some(setup) => video::Video::new(
-                    setup,
-                    ctx,
-                    &self.mpv_cfg,
-                    match self.single_ui {
-                        blik_core::config::SingleUi::Uosc => video::Role::Viewer,
-                        blik_core::config::SingleUi::Blik => video::Role::Strip,
-                    },
-                    self.mpv_cfg.log_file.as_deref(),
-                    self.verbose,
-                ),
-            };
-            match made {
-                Ok(v) => {
-                    // D-244: under keep-open, mpv's keyframe seek past the end (Right, Up) lands on
-                    // the last keyframe paused, with eof-reached false, so no end ever comes; with
-                    // keep-open-pause=no the tail plays to the real end and the end rule acts. A
-                    // controller keeps mpv's default, as it runs mpv itself (keep-open=yes).
-                    if !self.controlled {
-                        let r = v.set("keep-open-pause", "no");
-                        if self.verbose {
-                            println!("blik: video keep-open-pause=no {r}");
-                        }
-                    }
-                    self.video_fs_win = None;
-                    self.video_fs_heard = None;
-                    self.tile_mute_set = None;
-                    self.video = Some(v);
-                }
-                Err(e) => {
-                    eprintln!("blik: {e}");
-                    self.alert(e.clone());
-                    self.video_err = Some(e);
-                }
-            }
+            self.start_core(ctx);
         }
         if self.video.as_ref().is_some_and(|v| v.shut_down()) {
             // mpv's own quit (a binding or a script): blik follows, as the mpv window would close.
@@ -358,16 +305,110 @@ impl App {
             self.request_quit(ctx);
             return;
         }
-        let Some(v) = self.video.as_mut() else {
+        if self.video.is_none() {
             self.video_tex = None;
             return;
+        }
+        if self.core_went_elsewhere(ctx) {
+            return;
+        }
+        self.load_shown_video(&path);
+        self.follow_core_fullscreen(ctx);
+        self.say_core_screenshot();
+        if !self.draw_video(ctx, frame) {
+            return;
+        }
+        // D-184: the end goes on to the next file by itself (once per load); "stay" leaves it to Right
+        let goes_on = self.video_at_end == blik_core::config::VideoEnd::Next
+            || self.vid_strip.loop_list
+            || self.vid_strip.order.shuffle;
+        if goes_on && self.video.as_mut().is_some_and(video::Video::take_end) {
+            if self.verbose {
+                println!("blik: video end, next");
+            }
+            self.video_end(ctx);
+            return;
+        }
+        self.say_video_hints();
+    }
+
+    /// An EDL is read before libmpv sees it (T-157, D-211): once per file shown. True when blik refuses it.
+    #[cfg(feature = "video")]
+    fn edl_is_refused(&mut self, path: &Path) -> bool {
+        if !blik_core::edl::is_edl(path) {
+            return false;
+        }
+        let known = self
+            .edl_refused
+            .as_ref()
+            .is_some_and(|(p, _)| p.as_path() == path);
+        if !known {
+            self.edl_refused = None;
+            if let Err(why) = blik_core::edl::check(path) {
+                if self.verbose {
+                    println!("blik: edl refused: {why}");
+                }
+                self.alert(format!("cannot open: {why}"));
+                self.edl_refused = Some((path.to_path_buf(), why));
+            }
+        }
+        self.edl_refused.is_some()
+    }
+
+    /// The viewer's own core, or why there is none.
+    #[cfg(feature = "video")]
+    fn start_core(&mut self, ctx: &egui::Context) {
+        let made = match &self.video_setup {
+            None => Err(
+                "videos play on the OpenGL renderer: set [perf] renderer = \"glow\"".to_string(),
+            ),
+            Some(setup) => video::Video::new(
+                setup,
+                ctx,
+                &self.mpv_cfg,
+                match self.single_ui {
+                    blik_core::config::SingleUi::Uosc => video::Role::Viewer,
+                    blik_core::config::SingleUi::Blik => video::Role::Strip,
+                },
+                self.mpv_cfg.log_file.as_deref(),
+                self.verbose,
+            ),
         };
-        // A slideshow has one pause, mpv's way (the media library organizer's handoff 2026-10-17): a
-        // video it reaches plays unless the slideshow is paused (libmpv's `pause` outlives a
-        // loadfile), and a pause made on the video (space, a click, IPC) is the slideshow's. Not at
-        // the end: keep-open pauses there. T-353: uosc's prev / next pressed before blik's neighbours
-        // were in loaded the folder's file in the core itself: blik's list goes to it, or blik's own
-        // file plays again
+        match made {
+            Ok(v) => {
+                // D-244: under keep-open, mpv's keyframe seek past the end (Right, Up) lands on
+                // the last keyframe paused, with eof-reached false, so no end ever comes; with
+                // keep-open-pause=no the tail plays to the real end and the end rule acts. A
+                // controller keeps mpv's default, as it runs mpv itself (keep-open=yes).
+                if !self.controlled {
+                    let r = v.set("keep-open-pause", "no");
+                    if self.verbose {
+                        println!("blik: video keep-open-pause=no {r}");
+                    }
+                }
+                self.video_fs_win = None;
+                self.video_fs_heard = None;
+                self.tile_mute_set = None;
+                self.video = Some(v);
+            }
+            Err(e) => {
+                eprintln!("blik: {e}");
+                self.alert(e.clone());
+                self.video_err = Some(e);
+            }
+        }
+    }
+
+    /// The core went to another file by itself: blik's list follows it, or blik's file plays again. True
+    /// when it did, and this frame has nothing more to do.
+    ///
+    /// T-353: uosc's prev / next pressed before blik's neighbours were in loaded the folder's file in the
+    /// core itself.
+    #[cfg(feature = "video")]
+    fn core_went_elsewhere(&mut self, ctx: &egui::Context) -> bool {
+        let Some(v) = self.video.as_mut() else {
+            return false;
+        };
         if let Some(to) = v.strayed() {
             let at = self
                 .playlist
@@ -393,7 +434,7 @@ impl App {
                     }
                 }
             }
-            return;
+            return true;
         }
         // uosc's prev / next (T-129) moved the core onto a neighbour: blik's list follows
         if let Some(dir) = v.moved() {
@@ -408,8 +449,19 @@ impl App {
                 },
                 ctx,
             );
-            return;
+            return true;
         }
+        false
+    }
+
+    /// The shown file into the core when it is not there yet, with its neighbours for uosc's prev / next.
+    ///
+    /// A slideshow has one pause, mpv's way (the media library organizer's handoff 2026-10-17): a
+    /// video it reaches plays unless the slideshow is paused (libmpv's `pause` outlives a
+    /// loadfile), and a pause made on the video (space, a click, IPC) is the slideshow's. Not at
+    /// the end: keep-open pauses there.
+    #[cfg(feature = "video")]
+    fn load_shown_video(&mut self, path: &Path) {
         let at = self.playlist.cursor();
         // a neighbour EDL blik would refuse never joins libmpv's playlist (uosc's next would play it)
         let near = |i: Option<usize>| {
@@ -422,7 +474,7 @@ impl App {
                 .map(|it| it.source.location())
         };
         // only for a new load (`load` ignores them otherwise): the EDL check reads a file
-        let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(&path));
+        let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(path));
         let (prev, next) = if fresh {
             (near(at.checked_sub(1)), near(at.checked_add(1)))
         } else {
@@ -441,7 +493,7 @@ impl App {
                 a.loads = Some(v.loads());
             }
         }
-        if v.load(&path, prev.as_deref(), next.as_deref()) {
+        if v.load(path, prev.as_deref(), next.as_deref()) {
             if self.slideshow {
                 v.set_soon("pause", if self.paused { "yes" } else { "no" });
             }
@@ -453,13 +505,17 @@ impl App {
                 }
             }
         }
-        // T-196: mpv's f and double click set libmpv's `fullscreen` (D-180 hands them over); the
-        // window follows it, and libmpv hears the window's own changes (F11, Esc's fullscreen_off,
-        // sway), so its f cycles from the window's state. A new core's first value only sets the
-        // baseline: the window's state is told to it at once.
-        // In a view tile (T-341, D-334) the core is windowed whatever the window is: a cell is not the
-        // screen, so uosc's `progress=windowed` bar shows; its f toggles the tiles window and the core
-        // is told back.
+    }
+
+    /// T-196: mpv's f and double click set libmpv's `fullscreen` (D-180 hands them over); the
+    /// window follows it, and libmpv hears the window's own changes (F11, Esc's fullscreen_off,
+    /// sway), so its f cycles from the window's state. A new core's first value only sets the
+    /// baseline: the window's state is told to it at once.
+    /// In a view tile (T-341, D-334) the core is windowed whatever the window is: a cell is not the
+    /// screen, so uosc's `progress=windowed` bar shows; its f toggles the tiles window and the core
+    /// is told back.
+    #[cfg(feature = "video")]
+    fn follow_core_fullscreen(&mut self, ctx: &egui::Context) {
         let mut follow = None;
         if let Some(v) = self.video.as_ref() {
             let win = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
@@ -490,8 +546,12 @@ impl App {
             }
             self.execute(Command::ToggleFullscreen, ctx);
         }
-        // T-409 (D-387): the core's screenshot of an HDR video is not tone-mapped (mpv's software
-        // path under libmpv), brighter than the window; blik's own tone-mapped one is T-410
+    }
+
+    /// T-409 (D-387): the core's screenshot of an HDR video is not tone-mapped (mpv's software
+    /// path under libmpv), brighter than the window; blik's own tone-mapped one is T-410
+    #[cfg(feature = "video")]
+    fn say_core_screenshot(&mut self) {
         let shot = self.video.as_mut().and_then(|v| {
             v.take_screenshot()
                 .then(|| (v.hdr() == Some(true), v.transfer()))
@@ -506,9 +566,14 @@ impl App {
                 println!("blik: video screenshot, transfer {transfer}{toned}");
             }
         }
+    }
+
+    /// The core's newest frame into its texture, at the size it shows. False when it has no place yet.
+    #[cfg(feature = "video")]
+    fn draw_video(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
         let may_hdr = self.reach().hdr;
         let Some(v) = self.video.as_mut() else {
-            return;
+            return false;
         };
         if v.hdr() == Some(true) {
             self.wide.met(ctx);
@@ -524,24 +589,22 @@ impl App {
             .video_area
             .or_else(|| (self.host == Host::Window).then(|| ctx.content_rect()))
         else {
-            return;
+            return false;
         };
         let size = (
             (area.width() * ppp).round() as i32,
             (area.height() * ppp).round() as i32,
         );
         self.video_tex = Some(v.frame(frame, size));
-        // D-184: the end goes on to the next file by itself (once per load); "stay" leaves it to Right
-        let goes_on = self.video_at_end == blik_core::config::VideoEnd::Next
-            || self.vid_strip.loop_list
-            || self.vid_strip.order.shuffle;
-        if goes_on && v.take_end() {
-            if self.verbose {
-                println!("blik: video end, next");
-            }
-            self.video_end(ctx);
+        true
+    }
+
+    /// What is said once at a start's first video: scripts that do not run, mpv's keys.
+    #[cfg(feature = "video")]
+    fn say_video_hints(&mut self) {
+        let Some(v) = self.video.as_mut() else {
             return;
-        }
+        };
         // T-504 (D-419): scripts that ran before 0.6.148 do not under the strip; said at a start's first video,
         // in the hint's place, until the config names the setting. A controller picked its scripts itself.
         let idle = v.take_idle_scripts();

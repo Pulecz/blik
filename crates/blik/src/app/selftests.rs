@@ -3,12 +3,13 @@
 use super::args::absolute_dir;
 use crate::{config_stop, radius_for, window_items};
 use blik_core::colour::Reach;
+use blik_core::fileops::CompanionRule;
 use blik_core::{
     cull, prefetch_radius, scan_dir, ItemId, Limits, Playlist, Prefetcher, Source,
     FRAME_BYTES_ESTIMATE,
 };
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Headless validation of the scan + prefetch loop (no window). Focuses each of the first `n` indices in
@@ -587,11 +588,290 @@ fn rss_kb() -> usize {
         .unwrap_or(0)
 }
 
+/// `--selftest-cull`'s sandbox, and how it went.
+struct CullTest<'a> {
+    dir: &'a Path,
+    pl: Playlist,
+    /// How many files the list had at the start.
+    len: usize,
+    targets: [Option<PathBuf>; 9],
+    undo: Option<cull::CullOp>,
+    ok: bool,
+}
+
+impl CullTest<'_> {
+    fn check(&mut self, cond: bool, what: &str) {
+        println!("  [{}] {what}", if cond { "OK " } else { "FAIL" });
+        self.ok &= cond;
+    }
+
+    /// Move current -> slot 1, then undo.
+    fn move_and_undo(&mut self) {
+        let name = self.pl.current().unwrap().source.label();
+        let o = cull::send_targets(
+            &mut self.pl,
+            &self.targets,
+            &mut self.undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
+        println!("CULL {}", o.status);
+        self.check(
+            self.pl.len() == self.len - 1,
+            "move removed the item from the list",
+        );
+        self.check(
+            self.dir.join("bin1").join(&name).exists(),
+            "moved file landed in bin1",
+        );
+        self.check(!self.dir.join(&name).exists(), "moved file left the inbox");
+        let o = cull::undo_last(&mut self.pl, &mut self.undo);
+        println!("UNDO {}", o.status);
+        self.check(self.pl.len() == self.len, "undo restored the list length");
+        self.check(
+            self.dir.join(&name).exists(),
+            "undo moved the file back to the inbox",
+        );
+        self.check(
+            !self.dir.join("bin1").join(&name).exists(),
+            "undo emptied bin1",
+        );
+    }
+
+    /// Move again, seed an occupant at the original path, undo must REFUSE (never clobber), keep the entry
+    /// for a retry, and add no phantom list entry; clearing the occupant lets the retry succeed.
+    fn undo_onto_a_file(&mut self) {
+        let name = self.pl.current().unwrap().source.label();
+        let len_before = self.pl.len();
+        let o = cull::send_targets(
+            &mut self.pl,
+            &self.targets,
+            &mut self.undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
+        println!("CULL {}", o.status);
+        std::fs::write(self.dir.join(&name), b"occupant")
+            .unwrap_or_else(|e| eprintln!("seed: {e}"));
+        let o = cull::undo_last(&mut self.pl, &mut self.undo);
+        println!("UNDO {}", o.status);
+        self.check(
+            o.status.contains("1 failed (u retries)"),
+            "undo onto an occupied original is refused + retryable",
+        );
+        self.check(
+            std::fs::read(self.dir.join(&name)).ok().as_deref() == Some(b"occupant"),
+            "the occupant was not overwritten",
+        );
+        self.check(
+            self.pl.len() == len_before - 1,
+            "no phantom list entry for the unrestored file",
+        );
+        self.check(
+            self.undo.is_some(),
+            "the failed entry stays in the undo record",
+        );
+        std::fs::remove_file(self.dir.join(&name)).unwrap_or_else(|e| eprintln!("unseed: {e}"));
+        let o = cull::undo_last(&mut self.pl, &mut self.undo);
+        println!("UNDO {}", o.status);
+        self.check(
+            self.pl.len() == len_before && self.dir.join(&name).exists(),
+            "the retry restored the file + list entry",
+        );
+    }
+
+    /// Copy current -> slot 2, then undo.
+    fn copy_and_undo(&mut self) {
+        let name = self.pl.current().unwrap().source.label();
+        let o = cull::send_targets(
+            &mut self.pl,
+            &self.targets,
+            &mut self.undo,
+            2,
+            true,
+            &CompanionRule::builtin(),
+        );
+        println!("CULL {}", o.status);
+        self.check(self.pl.len() == self.len, "copy did not change the list");
+        self.check(
+            self.dir.join(&name).exists(),
+            "copy left the original in the inbox",
+        );
+        self.check(
+            self.dir.join("bin2").join(&name).exists(),
+            "copy landed in bin2",
+        );
+        let o = cull::undo_last(&mut self.pl, &mut self.undo);
+        println!("UNDO {}", o.status);
+        self.check(
+            !self.dir.join("bin2").join(&name).exists(),
+            "undo removed the copy",
+        );
+        self.check(
+            self.dir.join(&name).exists(),
+            "original still present after copy-undo",
+        );
+    }
+
+    /// Trash current, then undo (round-trips the XDG trash).
+    fn trash_and_undo(&mut self) {
+        let name = self.pl.current().unwrap().source.label();
+        let o = cull::trash_targets(
+            &mut self.pl,
+            &mut self.undo,
+            false,
+            &CompanionRule::builtin(),
+        );
+        println!("CULL {}", o.status);
+        self.check(
+            self.pl.len() == self.len - 1,
+            "trash removed the item from the list",
+        );
+        self.check(
+            !self.dir.join(&name).exists(),
+            "trashed file left the inbox",
+        );
+        let o = cull::undo_last(&mut self.pl, &mut self.undo);
+        println!("UNDO {}", o.status);
+        self.check(self.pl.len() == self.len, "undo restored the list length");
+        self.check(
+            self.dir.join(&name).exists(),
+            "undo restored the file from the trash",
+        );
+    }
+
+    /// Batch: mark several, cull them in one keystroke, undo restores all + auto-unmark.
+    fn batch_and_undo(&mut self) {
+        if self.pl.len() >= 3 {
+            let before = self.pl.len();
+            let ids: Vec<u64> = self.pl.items().iter().take(3).map(|it| it.id).collect();
+            let names: Vec<String> = ids
+                .iter()
+                .filter_map(|id| self.pl.get(*id).map(|it| it.source.label()))
+                .collect();
+            for id in &ids {
+                self.pl.mark_toggle(*id);
+            }
+            self.check(self.pl.marked_count() == 3, "marked 3 images");
+            let o = cull::trash_targets(
+                &mut self.pl,
+                &mut self.undo,
+                false,
+                &CompanionRule::builtin(),
+            );
+            println!("CULL {}", o.status);
+            self.check(
+                self.pl.len() == before - 3,
+                "batch trash removed 3 from the list",
+            );
+            self.check(
+                self.pl.marked_count() == 0,
+                "batch trash auto-unmarked the 3",
+            );
+            self.check(
+                names.iter().all(|n| !self.dir.join(n).exists()),
+                "all 3 left the inbox",
+            );
+            let o = cull::undo_last(&mut self.pl, &mut self.undo);
+            println!("UNDO {}", o.status);
+            self.check(self.pl.len() == before, "undo restored all 3");
+            self.check(
+                names.iter().all(|n| self.dir.join(n).exists()),
+                "all 3 back in the inbox",
+            );
+        }
+    }
+
+    /// T-049: 50 files moved to another filesystem (the temp dir, when it is one) on a worker thread while
+    /// this thread keeps polling like the window does, then the undo the same way.
+    fn across_filesystems(&mut self) {
+        let xdev = self.dir.join("xdev");
+        let bin = std::env::temp_dir().join(format!("blik-selftest-xdev-{}", std::process::id()));
+        let made = std::fs::create_dir_all(&xdev).and_then(|()| std::fs::create_dir_all(&bin));
+        self.check(made.is_ok(), "made the cross-device sandbox and bin");
+        let bytes_of =
+            |i: usize| -> Vec<u8> { (0..2 << 20).map(|k| (k * 31 + i * 7) as u8).collect() };
+        let names: Vec<PathBuf> = (0..50)
+            .map(|i| xdev.join(format!("x_{i:02}.bin")))
+            .collect();
+        for (i, f) in names.iter().enumerate() {
+            std::fs::write(f, bytes_of(i))
+                .unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
+        }
+        {
+            use std::os::unix::fs::MetadataExt;
+            let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
+            if dev(&xdev) == dev(&bin) {
+                println!(
+                    "  note: {} is on the sandbox's filesystem - the copy path is not exercised",
+                    bin.display()
+                );
+            } else {
+                println!("  cross-device: {} -> {}", xdev.display(), bin.display());
+            }
+        }
+        let mut xpl = Playlist::new(names.iter().cloned().map(Source::File), 0);
+        let ids: Vec<ItemId> = xpl.items().iter().map(|it| it.id).collect();
+        let mut xundo: Option<cull::CullOp> = None;
+        let rule = CompanionRule::builtin();
+        match cull::plan_send(&xpl, &ids, &bin, false, "xdev", &rule) {
+            Ok(job) => {
+                let (done, ticks, gap, ms) = selftest_run_async(job);
+                let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
+                println!("CULL {}", o.status);
+                println!("  moved 50 x 2 MB in {ms:.0} ms, polling thread longest gap {gap:.1} ms");
+                self.check(ticks == 50, "one progress tick per file");
+                self.check(gap < 50.0, "the polling thread never waited 50 ms");
+                self.check(
+                    xpl.is_empty(),
+                    "the list lost all 50 when the result landed",
+                );
+                self.check(
+                    names.iter().enumerate().all(|(i, f)| {
+                        !f.exists()
+                            && std::fs::read(bin.join(f.file_name().unwrap())).ok()
+                                == Some(bytes_of(i))
+                    }),
+                    "all 50 in the bin, byte for byte, none left behind",
+                );
+            }
+            Err(o) => self.check(false, &format!("plan the move: {}", o.status)),
+        }
+        match cull::plan_undo(&mut xundo, true) {
+            Ok(job) => {
+                let (done, _, gap, ms) = selftest_run_async(job);
+                let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
+                println!("UNDO {} ({ms:.0} ms, longest gap {gap:.1} ms)", o.status);
+                self.check(
+                    xpl.items().iter().map(|it| it.id).collect::<Vec<_>>() == ids,
+                    "undo put all 50 back in their order",
+                );
+                self.check(
+                    names
+                        .iter()
+                        .enumerate()
+                        .all(|(i, f)| std::fs::read(f).ok() == Some(bytes_of(i))),
+                    "undo brought every file back byte for byte",
+                );
+                self.check(
+                    std::fs::read_dir(&bin).map(|d| d.count()).ok() == Some(0),
+                    "undo emptied the bin",
+                );
+            }
+            Err(o) => self.check(false, &format!("plan the undo: {}", o.status)),
+        }
+        for d in [&xdev, &bin] {
+            std::fs::remove_dir_all(d).unwrap_or_else(|e| eprintln!("clean {}: {e}", d.display()));
+        }
+    }
+}
+
 /// Headless, DESTRUCTIVE cull smoke: drive the real `cull::` functions (move/copy/trash + undo) over a
 /// throwaway sandbox and assert the filesystem + list effects. Refuses to run unless the dir holds a
 /// `.blik-cull-sandbox` sentinel (so it can never touch real photos). Returns a process exit code.
 pub(crate) fn run_selftest_cull(dir: &Path) -> i32 {
-    use std::path::PathBuf;
     // The trash records absolute originals; a relative sandbox path (the one gen_cull_sandbox.sh
     // prints) made every undo-from-trash miss ("not found in trash"). The GUI already does this.
     let dir = &absolute_dir(dir);
@@ -616,251 +896,26 @@ pub(crate) fn run_selftest_cull(dir: &Path) -> i32 {
     // the home filesystem into `$XDG_DATA_HOME/Trash`, so point that at the sandbox. (A sandbox on another
     // mount uses that mount's `.Trash-<uid>` regardless.) Single-threaded here, so setting the env is safe.
     std::env::set_var("XDG_DATA_HOME", dir.join("xdg-data"));
-    let mut pl = Playlist::new(files.into_iter().map(Source::File), 0);
-    let start_len = pl.len();
+    let pl = Playlist::new(files.into_iter().map(Source::File), 0);
     let mut targets: [Option<PathBuf>; 9] = std::array::from_fn(|_| None);
     targets[0] = Some(dir.join("bin1"));
     targets[1] = Some(dir.join("bin2"));
-    let mut undo: Option<cull::CullOp> = None;
-    let mut ok = true;
-    let mut check = |cond: bool, what: &str| {
-        println!("  [{}] {what}", if cond { "OK " } else { "FAIL" });
-        ok &= cond;
+    let mut t = CullTest {
+        dir,
+        len: pl.len(),
+        pl,
+        targets,
+        undo: None,
+        ok: true,
     };
-
-    // move current -> slot 1, then undo
-    let name = pl.current().unwrap().source.label();
-    let o = cull::send_targets(
-        &mut pl,
-        &targets,
-        &mut undo,
-        1,
-        false,
-        &blik_core::fileops::CompanionRule::builtin(),
-    );
-    println!("CULL {}", o.status);
-    check(
-        pl.len() == start_len - 1,
-        "move removed the item from the list",
-    );
-    check(
-        dir.join("bin1").join(&name).exists(),
-        "moved file landed in bin1",
-    );
-    check(!dir.join(&name).exists(), "moved file left the inbox");
-    let o = cull::undo_last(&mut pl, &mut undo);
-    println!("UNDO {}", o.status);
-    check(pl.len() == start_len, "undo restored the list length");
-    check(
-        dir.join(&name).exists(),
-        "undo moved the file back to the inbox",
-    );
-    check(!dir.join("bin1").join(&name).exists(), "undo emptied bin1");
-
-    // move again, seed an occupant at the original path, undo must REFUSE (never clobber), keep the entry
-    // for a retry, and add no phantom list entry; clearing the occupant lets the retry succeed
-    let name = pl.current().unwrap().source.label();
-    let len_before = pl.len();
-    let o = cull::send_targets(
-        &mut pl,
-        &targets,
-        &mut undo,
-        1,
-        false,
-        &blik_core::fileops::CompanionRule::builtin(),
-    );
-    println!("CULL {}", o.status);
-    std::fs::write(dir.join(&name), b"occupant").unwrap_or_else(|e| eprintln!("seed: {e}"));
-    let o = cull::undo_last(&mut pl, &mut undo);
-    println!("UNDO {}", o.status);
-    check(
-        o.status.contains("1 failed (u retries)"),
-        "undo onto an occupied original is refused + retryable",
-    );
-    check(
-        std::fs::read(dir.join(&name)).ok().as_deref() == Some(b"occupant"),
-        "the occupant was not overwritten",
-    );
-    check(
-        pl.len() == len_before - 1,
-        "no phantom list entry for the unrestored file",
-    );
-    check(undo.is_some(), "the failed entry stays in the undo record");
-    std::fs::remove_file(dir.join(&name)).unwrap_or_else(|e| eprintln!("unseed: {e}"));
-    let o = cull::undo_last(&mut pl, &mut undo);
-    println!("UNDO {}", o.status);
-    check(
-        pl.len() == len_before && dir.join(&name).exists(),
-        "the retry restored the file + list entry",
-    );
-
-    // copy current -> slot 2, then undo
-    let name = pl.current().unwrap().source.label();
-    let o = cull::send_targets(
-        &mut pl,
-        &targets,
-        &mut undo,
-        2,
-        true,
-        &blik_core::fileops::CompanionRule::builtin(),
-    );
-    println!("CULL {}", o.status);
-    check(pl.len() == start_len, "copy did not change the list");
-    check(
-        dir.join(&name).exists(),
-        "copy left the original in the inbox",
-    );
-    check(dir.join("bin2").join(&name).exists(), "copy landed in bin2");
-    let o = cull::undo_last(&mut pl, &mut undo);
-    println!("UNDO {}", o.status);
-    check(
-        !dir.join("bin2").join(&name).exists(),
-        "undo removed the copy",
-    );
-    check(
-        dir.join(&name).exists(),
-        "original still present after copy-undo",
-    );
-
-    // trash current, then undo (round-trips the XDG trash)
-    let name = pl.current().unwrap().source.label();
-    let o = cull::trash_targets(
-        &mut pl,
-        &mut undo,
-        false,
-        &blik_core::fileops::CompanionRule::builtin(),
-    );
-    println!("CULL {}", o.status);
-    check(
-        pl.len() == start_len - 1,
-        "trash removed the item from the list",
-    );
-    check(!dir.join(&name).exists(), "trashed file left the inbox");
-    let o = cull::undo_last(&mut pl, &mut undo);
-    println!("UNDO {}", o.status);
-    check(pl.len() == start_len, "undo restored the list length");
-    check(
-        dir.join(&name).exists(),
-        "undo restored the file from the trash",
-    );
-
-    // batch: mark several, cull them in one keystroke, undo restores all + auto-unmark
-    if pl.len() >= 3 {
-        let before = pl.len();
-        let ids: Vec<u64> = pl.items().iter().take(3).map(|it| it.id).collect();
-        let names: Vec<String> = ids
-            .iter()
-            .filter_map(|id| pl.get(*id).map(|it| it.source.label()))
-            .collect();
-        for id in &ids {
-            pl.mark_toggle(*id);
-        }
-        check(pl.marked_count() == 3, "marked 3 images");
-        let o = cull::trash_targets(
-            &mut pl,
-            &mut undo,
-            false,
-            &blik_core::fileops::CompanionRule::builtin(),
-        );
-        println!("CULL {}", o.status);
-        check(
-            pl.len() == before - 3,
-            "batch trash removed 3 from the list",
-        );
-        check(pl.marked_count() == 0, "batch trash auto-unmarked the 3");
-        check(
-            names.iter().all(|n| !dir.join(n).exists()),
-            "all 3 left the inbox",
-        );
-        let o = cull::undo_last(&mut pl, &mut undo);
-        println!("UNDO {}", o.status);
-        check(pl.len() == before, "undo restored all 3");
-        check(
-            names.iter().all(|n| dir.join(n).exists()),
-            "all 3 back in the inbox",
-        );
-    }
-
-    // T-049: 50 files moved to another filesystem (the temp dir, when it is one) on a worker
-    // thread while this thread keeps polling like the window does, then the undo the same way
-    let xdev = dir.join("xdev");
-    let bin = std::env::temp_dir().join(format!("blik-selftest-xdev-{}", std::process::id()));
-    let made = std::fs::create_dir_all(&xdev).and_then(|()| std::fs::create_dir_all(&bin));
-    check(made.is_ok(), "made the cross-device sandbox and bin");
-    let bytes_of = |i: usize| -> Vec<u8> { (0..2 << 20).map(|k| (k * 31 + i * 7) as u8).collect() };
-    let names: Vec<PathBuf> = (0..50)
-        .map(|i| xdev.join(format!("x_{i:02}.bin")))
-        .collect();
-    for (i, f) in names.iter().enumerate() {
-        std::fs::write(f, bytes_of(i)).unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
-    }
-    {
-        use std::os::unix::fs::MetadataExt;
-        let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
-        if dev(&xdev) == dev(&bin) {
-            println!(
-                "  note: {} is on the sandbox's filesystem - the copy path is not exercised",
-                bin.display()
-            );
-        } else {
-            println!("  cross-device: {} -> {}", xdev.display(), bin.display());
-        }
-    }
-    let mut xpl = Playlist::new(names.iter().cloned().map(Source::File), 0);
-    let ids: Vec<ItemId> = xpl.items().iter().map(|it| it.id).collect();
-    let mut xundo: Option<cull::CullOp> = None;
-    let rule = blik_core::fileops::CompanionRule::builtin();
-    match cull::plan_send(&xpl, &ids, &bin, false, "xdev", &rule) {
-        Ok(job) => {
-            let (done, ticks, gap, ms) = selftest_run_async(job);
-            let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
-            println!("CULL {}", o.status);
-            println!("  moved 50 x 2 MB in {ms:.0} ms, polling thread longest gap {gap:.1} ms");
-            check(ticks == 50, "one progress tick per file");
-            check(gap < 50.0, "the polling thread never waited 50 ms");
-            check(
-                xpl.is_empty(),
-                "the list lost all 50 when the result landed",
-            );
-            check(
-                names.iter().enumerate().all(|(i, f)| {
-                    !f.exists()
-                        && std::fs::read(bin.join(f.file_name().unwrap())).ok() == Some(bytes_of(i))
-                }),
-                "all 50 in the bin, byte for byte, none left behind",
-            );
-        }
-        Err(o) => check(false, &format!("plan the move: {}", o.status)),
-    }
-    match cull::plan_undo(&mut xundo, true) {
-        Ok(job) => {
-            let (done, _, gap, ms) = selftest_run_async(job);
-            let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
-            println!("UNDO {} ({ms:.0} ms, longest gap {gap:.1} ms)", o.status);
-            check(
-                xpl.items().iter().map(|it| it.id).collect::<Vec<_>>() == ids,
-                "undo put all 50 back in their order",
-            );
-            check(
-                names
-                    .iter()
-                    .enumerate()
-                    .all(|(i, f)| std::fs::read(f).ok() == Some(bytes_of(i))),
-                "undo brought every file back byte for byte",
-            );
-            check(
-                std::fs::read_dir(&bin).map(|d| d.count()).ok() == Some(0),
-                "undo emptied the bin",
-            );
-        }
-        Err(o) => check(false, &format!("plan the undo: {}", o.status)),
-    }
-    for d in [&xdev, &bin] {
-        std::fs::remove_dir_all(d).unwrap_or_else(|e| eprintln!("clean {}: {e}", d.display()));
-    }
-
-    println!("selftest-cull: {}", if ok { "PASS" } else { "FAIL" });
-    i32::from(!ok)
+    t.move_and_undo();
+    t.undo_onto_a_file();
+    t.copy_and_undo();
+    t.trash_and_undo();
+    t.batch_and_undo();
+    t.across_filesystems();
+    println!("selftest-cull: {}", if t.ok { "PASS" } else { "FAIL" });
+    i32::from(!t.ok)
 }
 
 /// `--selftest-cull`'s worker: run `job` on its own thread while this one polls every 5 ms, as the

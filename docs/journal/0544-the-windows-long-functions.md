@@ -43,6 +43,13 @@ given to the old program and the new one without a screen: the same words, the s
 what the players do before anything is painted; `tiles_draw.rs`, what is painted over the videos and in which order;
 `tiles_mouse.rs`, whose click it is. `video_tiles.rs` went from 2,634 lines to 1,866.
 
+**The video page and the cull self-test.** `video_frame` names its eight steps: refuse a bad EDL, start the player, follow it
+when it went elsewhere, load the shown file, follow its fullscreen, draw, go on at the end, say the hints once.
+`--selftest-cull` is a small struct with one function a test. Old and new program print the same 50 lines on a fresh sandbox.
+
+**Where it stands.** Lines in functions over 100 lines, of all function lines: 25.3 % at 0.6.154, 14.4 % now. Over 200 lines:
+25 functions then, 11 now: the window's start (above) and ten in files this task did not touch (T-533).
+
 ## Decision ledger
 - **Assumed:** the order of the steps is the order of the old lines. The headless suites read the screen back pixel by pixel
   (look 230 checks, ipc 287, plugin 174), so a step painted too early or too late would show.
