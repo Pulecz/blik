@@ -78,17 +78,10 @@ mod video_tiles;
 mod waits;
 mod wide_colour;
 
-#[cfg(feature = "ipc")]
-use app::args::auto_socket_path;
 #[cfg(all(feature = "video", feature = "ipc"))]
 pub(crate) use app::args::open_files;
-pub(crate) use app::args::USAGE;
-use app::args::{
-    absolute_dir, features_line, key_profile, name_x_authority, parse_tile_sound,
-    pin_malloc_mmap_threshold, pwd_follows_cwd, raise_open_files, resolve_sources, tiles_layout,
-    usage_error, MpvFlags,
-};
-use app::books::{book_sources, BookReturn};
+use app::args::{name_x_authority, pin_malloc_mmap_threshold, pwd_follows_cwd, raise_open_files};
+use app::books::BookReturn;
 use app::culling::CullRun;
 pub(crate) use app::edits::EditDone;
 use app::edits::{BulkPrompt, BulkRun, EditRun};
@@ -96,11 +89,13 @@ pub(crate) use app::exports::Copied;
 #[cfg(feature = "video")]
 use app::exports::VideoToolRun;
 use app::exports::{ExportRun, PngBack, PngCopyRun, ShrinkPrompt};
+use app::flags::{init_config, Flags};
 use app::folder::Watch;
 #[cfg(feature = "video")]
 pub(crate) use app::frame::mouse_button;
 use app::frame::RepaintTally;
 pub(crate) use app::frame::{key_texts, to_core_key};
+use app::launch;
 #[cfg(feature = "wasm")]
 use app::order::SharpRun;
 pub(crate) use app::order::{SortBy, TimeRun};
@@ -108,10 +103,6 @@ use app::picture_view::Filter;
 #[cfg(feature = "video")]
 use app::picture_view::ViewHeld;
 pub(crate) use app::picture_view::{draw_image_quad, draw_image_quad_tinted, texture_of};
-use app::selftests::{
-    run_race, run_selftest, run_selftest_collage, run_selftest_cull, run_selftest_decode,
-    run_selftest_thumbs,
-};
 #[cfg(all(feature = "ipc", feature = "video"))]
 pub(crate) use app::shown::shown_line;
 pub(crate) use app::shown::Shown;
@@ -120,7 +111,6 @@ use app::shown::ShownAsk;
 pub(crate) use app::shown::{shown_fields, unix_ms_now};
 #[cfg(feature = "video")]
 use app::start::ViewSeed;
-use app::start::{cpu_renderer, gpu_renderer};
 use app::strip_view::StripTiles;
 #[cfg(feature = "video")]
 pub(crate) use app::video_view::video_info_text;
@@ -129,9 +119,9 @@ use blik_core::colour::Space;
 use blik_core::edit_undo::UndoPolicy;
 use blik_core::history::History;
 use blik_core::{
-    batch, cull, prefetch_radius, Command, EditOp, ItemId, Key, KeyChord, KeyProfile, Keymap,
-    Limits, Mode, Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
-    ViewState, FRAME_BYTES_ESTIMATE,
+    batch, cull, prefetch_radius, Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode,
+    Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState,
+    FRAME_BYTES_ESTIMATE,
 };
 use eframe::egui;
 use std::collections::{BTreeMap, HashMap};
@@ -970,362 +960,18 @@ fn main() -> eframe::Result<()> {
     pin_malloc_mmap_threshold();
     raise_open_files();
     let started = Instant::now();
-    let mut init = false;
-    let mut selftest = false;
-    let mut selftest_cull = false;
-    let mut selftest_thumbs = false;
-    let mut selftest_collage = false;
-    let mut selftest_decode = false;
-    let mut single = false;
-    let mut recursive_flag = false;
-    let mut start_grid = false;
-    let mut compare_pairs = false;
-    // `--tiles[=LAYOUT]` (T-161, D-226): Some(None) = the config's `[video] tiles_layout`
-    let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
-    // `--tile-into=SOCK` (T-169, D-227): a helper asking the tiles window on SOCK for a tile
-    let mut tile_into: Option<PathBuf> = None;
-    // `--clip-screens FILE` (T-216, D-291): ffmpegger's screens of labelled clips, as tiles
-    let mut clip_screens_file: Option<PathBuf> = None;
-    // `--clips-by-time[=SECONDS]` (T-530)
-    let mut clips_by_time: Option<f64> = None;
-    // `--clip-picks FILE` (T-219): each pick on clip screens appended to FILE, made new
-    let mut clip_picks_file: Option<PathBuf> = None;
-    // `--tile-view` (T-208, D-260): the helper's tile is a blik view, not a bare mpv
-    let mut tile_view = false;
-    // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
-    let mut tile_sound: Option<blik_core::config::TileSound> = None;
-    // `--tiles-bar-hidden` (T-403, D-383): the tiles window starts with its bar away
-    let mut tiles_bar_hidden = false;
-    // `--tile-starter=PID` (T-251): the `--tile-into` helper that started this tiles window
-    let mut tile_starter: Option<u32> = None;
-    let mut verbose = false;
-    let mut no_gpu = false;
-    let mut keys: Option<KeyProfile> = None;
-    let mut config_path: Option<PathBuf> = None;
-    let mut paths: Vec<PathBuf> = Vec::new();
-    let mut mpv = MpvFlags::default();
-    let mut args = std::env::args().skip(1);
-    while let Some(a) = args.next() {
-        // `--keys=NAME`: a key profile over the config's keys (T-080, D-154).
-        if let Some(name) = a.strip_prefix("--keys=") {
-            keys = Some(key_profile(name));
-            continue;
-        }
-        // `--tiles=LAYOUT`: before mpv's `--name=value` below, which would take it as an mpv option.
-        if let Some(name) = a.strip_prefix("--tiles=") {
-            tiles = Some(Some(tiles_layout(name)));
-            continue;
-        }
-        if let Some(path) = a.strip_prefix("--tile-into=") {
-            tile_into = Some(PathBuf::from(path));
-            continue;
-        }
-        if let Some(path) = a.strip_prefix("--clip-screens=") {
-            clip_screens_file = Some(PathBuf::from(path));
-            continue;
-        }
-        if let Some(start) = a.strip_prefix("--clips-by-time=") {
-            match start.parse() {
-                Ok(s) if f64::is_finite(s) && s >= 0.0 => clips_by_time = Some(s),
-                _ => usage_error("--clips-by-time=SECONDS: a number of seconds, 0 or more"),
-            }
-            continue;
-        }
-        if let Some(path) = a.strip_prefix("--clip-picks=") {
-            clip_picks_file = Some(PathBuf::from(path));
-            continue;
-        }
-        if let Some(name) = a.strip_prefix("--tile-sound=") {
-            tile_sound = Some(parse_tile_sound(name));
-            continue;
-        }
-        if let Some(pid) = a.strip_prefix("--tile-starter=") {
-            match pid.parse::<u32>() {
-                Ok(p) if p > 0 => tile_starter = Some(p),
-                _ => usage_error(&format!("--tile-starter: '{pid}' is not a pid")),
-            }
-            continue;
-        }
-        // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
-        if let Some((name, value)) = a.split_once('=').filter(|(n, _)| n.starts_with("--")) {
-            mpv.set(name, value.to_string());
-            continue;
-        }
-        match a.as_str() {
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            "--version" | "-V" => {
-                println!("blik {} ({})", env!("CARGO_PKG_VERSION"), features_line());
-                return Ok(());
-            }
-            "--selftest" => selftest = true,
-            "--selftest-cull" => selftest_cull = true,
-            "--selftest-thumbs" => selftest_thumbs = true,
-            "--selftest-collage" => selftest_collage = true,
-            "--selftest-decode" => selftest_decode = true,
-            "--single" => single = true,
-            "--recursive" | "-r" => recursive_flag = true,
-            "--grid" => start_grid = true,
-            "--compare-pairs" => compare_pairs = true,
-            "--tiles" => tiles = Some(None),
-            "--tiles-bar-hidden" => tiles_bar_hidden = true,
-            "--tile-view" => tile_view = true,
-            "--clip-screens" => match args.next() {
-                Some(p) => clip_screens_file = Some(PathBuf::from(p)),
-                None => usage_error("--clip-screens needs the screens' list file"),
-            },
-            "--clips-by-time" => clips_by_time = Some(0.0),
-            "--clip-picks" => match args.next() {
-                Some(p) => clip_picks_file = Some(PathBuf::from(p)),
-                None => usage_error("--clip-picks needs the file the picks go to"),
-            },
-            "--tile-into" => match args.next() {
-                Some(p) => tile_into = Some(PathBuf::from(p)),
-                None => usage_error("--tile-into needs the tiles window's socket"),
-            },
-            "--tile-sound" => match args.next() {
-                Some(name) => tile_sound = Some(parse_tile_sound(&name)),
-                None => usage_error("--tile-sound needs all or focused"),
-            },
-            "--verbose" | "-v" => verbose = true,
-            "--no-gpu" => no_gpu = true,
-            "--keys" => match args.next() {
-                Some(name) => keys = Some(key_profile(&name)),
-                None => usage_error(&format!(
-                    "--keys needs a profile name ({})",
-                    KeyProfile::NAMES.join(", ")
-                )),
-            },
-            "--config" => match args.next() {
-                Some(p) => config_path = Some(PathBuf::from(p)),
-                None => usage_error("--config needs a PATH"),
-            },
-            "--input-ipc-server"
-            | "--image-display-duration"
-            | "--http-header-fields"
-            | "--mpv-config"
-            | "--mpv-profile"
-            | "--log-file" => match args.next() {
-                Some(v) => mpv.set(&a, v),
-                None => usage_error(&format!("{a} needs a value")),
-            },
-            // `init` as the first non-flag argument is the subcommand (flags may precede it); a file
-            // literally named init opens as `./init`.
-            "init" if paths.is_empty() && !init => init = true,
-            // `blik shrink` / `blik convert` (v0.7): headless batch commands; everything after the
-            // word is theirs. Like `init`, only as the first non-flag argument.
-            sub @ ("shrink" | "convert" | "strip" | "orient" | "optimize" | "recompress")
-                if paths.is_empty() && !init =>
-            {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run(sub, &rest, config_path.as_deref()));
-            }
-            // `blik rename` / `blik datefolders` / `blik undo` (v0.7, D-074): organize in place.
-            sub @ ("rename" | "datefolders" | "fixext" | "rawsplit")
-                if paths.is_empty() && !init =>
-            {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_organize(sub, &rest, config_path.as_deref()));
-            }
-            // `blik check` / `blik stats` (v0.7, D-076): read-only folder inspection.
-            sub @ ("check" | "stats" | "dupes") if paths.is_empty() && !init => {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_inspect(sub, &rest));
-            }
-            "pack" if paths.is_empty() && !init => {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_pack(&rest));
-            }
-            "sheet" if paths.is_empty() && !init => {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_sheet(&rest, config_path.as_deref()));
-            }
-            "theme" if paths.is_empty() && !init => {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_theme(&rest));
-            }
-            "undo" if paths.is_empty() && !init => {
-                let rest: Vec<String> = args.collect();
-                std::process::exit(cli::run_undo(&rest));
-            }
-            s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
-            other => usage_error(&format!("unknown flag '{other}'")),
-        }
-    }
-
-    // T-386 (D-370, DESIGN 42): the shown picture's bytes read on a thread from here, so a network
-    // mount's read overlaps the config, the folder scan and the window; the first decode takes them.
-    // Only a plain viewer start on one picture file (a usage error below exits with the thread).
-    if paths.len() == 1
-        && !(init
-            || selftest
-            || selftest_cull
-            || selftest_thumbs
-            || selftest_collage
-            || selftest_decode)
-        && !(start_grid || compare_pairs || tiles.is_some() || tile_into.is_some())
-        && clip_screens_file.is_none()
-        && !paths[0].to_str().is_some_and(blik_core::source::is_url)
-        && blik_core::scan::is_image(&paths[0])
-    {
-        blik_core::source::preread(&paths[0]);
-    }
-    if tile_sound.is_some() && !cfg!(feature = "video") {
-        usage_error("--tile-sound: videos not compiled in (cargo feature `video`)");
-    }
-    if tiles_bar_hidden && !cfg!(feature = "video") {
-        usage_error("--tiles-bar-hidden: videos not compiled in (cargo feature `video`)");
-    }
-    if tiles_bar_hidden && tiles.is_none() && tile_into.is_none() {
-        usage_error("--tiles-bar-hidden goes with --tiles or --tile-into=SOCK");
-    }
-    // D-383: the flag needs the bar's hide mode; checked by the helper too, whose window's errors
-    // go nowhere
-    if tiles_bar_hidden
-        && blik_core::config::load(config_path.as_deref()).video_tiles_bar_hide_secs <= 0.0
-    {
-        usage_error(
-            "--tiles-bar-hidden needs the bar's hide mode: [video] tiles_bar_hide_secs is 0",
-        );
-    }
-    if tile_view && tile_into.is_none() {
-        usage_error("--tile-view goes with --tile-into=SOCK");
-    }
-    if tile_starter.is_some() && (tiles.is_none() || tile_into.is_some()) {
-        usage_error("--tile-starter goes with --tiles (a --tile-into helper sets it)");
-    }
-    // `--tile-into` (T-169, D-227): the helper; no window, no player of its own.
-    if let Some(window) = tile_into {
-        if window.as_os_str().is_empty() {
-            usage_error("--tile-into needs the tiles window's socket");
-        }
-        if tiles.is_some()
-            || clip_screens_file.is_some()
-            || clip_picks_file.is_some()
-            || start_grid
-            || compare_pairs
-            || single
-            || init
-            || selftest
-            || selftest_cull
-            || selftest_thumbs
-            || selftest_collage
-            || selftest_decode
-        {
-            usage_error(
-                "--tile-into takes no --tiles, --clip-screens, --clip-picks, --grid, --compare-pairs, --single or selftest",
-            );
-        }
-        #[cfg(all(feature = "ipc", feature = "video"))]
-        {
-            let all: Vec<String> = std::env::args().skip(1).collect();
-            // the tile's own header fields and duration go with its open (D-232)
-            let flags = blik_core::ipc::TileFlags {
-                headers: mpv.headers.clone(),
-                duration: mpv.duration,
-                log_file: mpv
-                    .log_file
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().into_owned()),
-                view: tile_view,
-            };
-            std::process::exit(tile_into::run(
-                &window,
-                mpv.ipc.as_deref(),
-                &paths,
-                &flags,
-                &all,
-                verbose,
-            ));
-        }
-        #[cfg(not(all(feature = "ipc", feature = "video")))]
-        usage_error("--tile-into: needs the cargo features `ipc` and `video`");
-    }
-    // `blik init` seeds the user config with the complete defaults (explicit, opt-in - never automatic).
-    if init {
-        use blik_core::config::InitResult;
-        match blik_core::config::init() {
-            InitResult::Written(p) => println!("blik: wrote {}", p.display()),
-            InitResult::Exists(p) => {
-                println!(
-                    "blik: config already exists at {} (not overwritten)",
-                    p.display()
-                )
-            }
-            InitResult::Failed(e) => {
-                eprintln!("blik: init failed: {e}");
-                std::process::exit(1);
-            }
-        }
+    let Some(mut flags) = Flags::read() else {
+        return Ok(());
+    };
+    // the starts that open no window, and the flags that do not go together
+    flags.preread();
+    flags.check_tile_flags();
+    flags.run_tile_into();
+    if flags.init {
+        init_config();
         return Ok(());
     }
-    // `--compare-pairs` (T-159, D-217): every argument one picture, in pairs, nothing scanned.
-    if compare_pairs {
-        if paths.len() < 2 || !paths.len().is_multiple_of(2) {
-            usage_error(&format!(
-                "--compare-pairs needs an even count of pictures, got {}",
-                paths.len()
-            ));
-        }
-        if start_grid || single || recursive_flag {
-            usage_error("--compare-pairs takes no --grid, --single or --recursive");
-        }
-        if let Some(dir) = paths.iter().find(|p| p.is_dir()) {
-            usage_error(&format!(
-                "--compare-pairs: {} is a folder - name its pictures",
-                dir.display()
-            ));
-        }
-    }
-    if tiles.is_some() {
-        if !cfg!(feature = "video") {
-            usage_error("--tiles: videos not compiled in (cargo feature `video`)");
-        }
-        if compare_pairs || start_grid {
-            usage_error("--tiles takes no --compare-pairs or --grid");
-        }
-        // with a socket and no file the window waits for `blik --tile-into` (T-169)
-        if paths.is_empty() && mpv.ipc.is_none() {
-            usage_error(
-                "--tiles needs the videos to play (or --input-ipc-server=SOCK to wait for tiles)",
-            );
-        }
-    }
-    if clip_screens_file.is_some() {
-        if !cfg!(feature = "video") {
-            usage_error("--clip-screens: videos not compiled in (cargo feature `video`)");
-        }
-        if tiles.is_some() || compare_pairs || start_grid || !paths.is_empty() {
-            usage_error("--clip-screens takes no other file, --tiles, --compare-pairs or --grid");
-        }
-    }
-    if clips_by_time.is_some() && clip_screens_file.is_none() {
-        usage_error("--clips-by-time needs --clip-screens FILE");
-    }
-    if clip_picks_file.is_some() {
-        if !cfg!(feature = "video") {
-            usage_error("--clip-picks: videos not compiled in (cargo feature `video`)");
-        }
-        // the screens come from the command line or a controller's `loadlist FILE clip-screens`
-        if clip_screens_file.is_none() && mpv.ipc.is_none() {
-            usage_error("--clip-picks needs --clip-screens FILE or --input-ipc-server=SOCK");
-        }
-    }
-    // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063);
-    // clip screens show their own files over an empty list (T-216), no session resumed.
-    let idle = (mpv.ipc.is_some() || clip_screens_file.is_some()) && paths.is_empty();
-    // URLs on the command line (T-074): one list in the given order, files among them as named.
-    let url_list = paths
-        .iter()
-        .any(|p| p.to_str().is_some_and(blik_core::source::is_url));
-    // Bare `blik` resumes the last session (T-012, D-088); decided once the config is read.
-    let resume_bare = paths.is_empty() && !idle;
-    if resume_bare && (selftest || selftest_cull || selftest_thumbs || selftest_decode) {
-        usage_error("no file or directory given");
-    }
-
+    flags.check_views();
     // Pacnew-style notice: if the shipped defaults changed and a user config exists, write config.toml.new.
     // After argument parsing on purpose: `--help` and a usage error must write nothing under $HOME.
     if let Some(new_path) = blik_core::config::maybe_write_template_update() {
@@ -1334,405 +980,35 @@ fn main() -> eframe::Result<()> {
             new_path.display()
         );
     }
-
-    // Destructive cull smoke on a throwaway sandbox (guarded by a sentinel inside run_selftest_cull).
-    if selftest_cull {
-        let dir = &paths[0];
-        if !dir.is_dir() {
-            usage_error("--selftest-cull needs a directory (a .blik-cull-sandbox)");
-        }
-        std::process::exit(run_selftest_cull(dir));
-    }
-
-    // Headless decode check (READ ONLY, no window): every image in a folder through the viewer's decoder.
-    if selftest_decode {
-        let dir = &paths[0];
-        if !dir.is_dir() {
-            usage_error("--selftest-decode needs a directory");
-        }
-        std::process::exit(run_selftest_decode(dir, config_path.as_deref()));
-    }
-
-    // Headless collage check (READ ONLY, no window, T-065): two pages decode at cell size inside cache_mb.
-    if selftest_collage {
-        let dir = &paths[0];
-        if !dir.is_dir() {
-            usage_error("--selftest-collage needs a directory [count]");
-        }
-        let count = match paths.get(1) {
-            None => 6,
-            Some(p) => match p.to_str().and_then(|s| s.parse::<usize>().ok()) {
-                Some(n) if (1..=24).contains(&n) => n,
-                _ => usage_error("--selftest-collage [count] must be 1 to 24"),
-            },
-        };
-        std::process::exit(run_selftest_collage(dir, count, config_path.as_deref()));
-    }
-
-    // Headless thumbnail bench (READ ONLY, no window): scan + decode throughput + flat RSS on a big folder.
-    // Optional second arg caps the images traversed (a bounded run still shows the RSS plateau).
-    if selftest_thumbs {
-        let dir = &paths[0];
-        if !dir.is_dir() {
-            usage_error("--selftest-thumbs needs a directory [max_images]");
-        }
-        let max = match paths.get(1) {
-            None => None,
-            Some(p) => match p.to_str().and_then(|s| s.parse::<usize>().ok()) {
-                Some(n) => Some(n),
-                None => usage_error("--selftest-thumbs [max] must be a number"),
-            },
-        };
-        std::process::exit(run_selftest_thumbs(dir, max, config_path.as_deref()));
-    }
+    flags.run_selftests();
 
     // The first-run question (T-062, D-125, D-126): an interactive GUI start with no config file. Never
     // with `--config` (a script names its file), never when a controller drives blik over the socket
     // (the controller binds 1-5), never from a selftest or a CLI subcommand (they exit above).
-    let ask_chrome = config_path.is_none()
-        && mpv.ipc.is_none()
+    let ask_chrome = flags.config.is_none()
+        && flags.mpv.ipc.is_none()
         && blik_core::config::config_file().is_some_and(|f| !f.exists());
-
-    // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
-    let mut loaded = blik_core::config::load(config_path.as_deref());
-    // rule 32 (T-355, D-340): a refused config stops here, in a window of its own as well, its
-    // warnings printed first (a start that goes on prints them below)
-    if !loaded.errors.is_empty() {
-        for w in &loaded.warnings {
-            eprintln!("blik: {w}");
-        }
-    }
-    config_stop::stop_in_window(&loaded, verbose);
-    if no_gpu {
-        loaded.perf_gpu = false;
-    }
-    // The key profile goes over the config's tables, which the first start writes in full (D-154).
-    if let Some(profile) = keys {
-        let w = loaded.keymap.apply_profile(profile);
-        loaded.warnings.extend(w);
-    }
-    // Videos (T-116, D-180): lists hold them beside the pictures when this build plays them.
-    blik_core::scan::set_list_videos(cfg!(feature = "video") && loaded.plugins_video);
-    // Comic books (T-182, D-237): a folder's list holds them, shown by their first page.
-    blik_core::scan::set_list_books(cfg!(feature = "comics"));
-    // Camera RAWs (T-053, D-286): a RAW without a same-named picture is listed, shown by its preview.
-    blik_core::scan::set_list_raws(true);
-    // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
-    blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);
-    // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
-    blik_core::config::overlay_targets_state(&mut loaded.targets, &mut loaded.warnings);
-    for w in &loaded.warnings {
-        eprintln!("blik: {w}");
-    }
-    // T-399 (D-380, DESIGN 43): the event log, `[log] events`
-    blik_core::events::open(loaded.log_events, blik_core::config::state_dir());
-
-    let session = if loaded.session_resume {
-        blik_core::session::load()
-    } else {
-        Default::default()
-    };
-    let mut resume_file: Option<PathBuf> = None;
-    if resume_bare {
-        if !loaded.session_resume {
-            usage_error("no file or directory given ([session] resume = false)");
-        }
-        match &session.last {
-            Some(spot) if spot.dir.is_dir() => {
-                paths.push(spot.dir.clone());
-                recursive_flag |= spot.recursive;
-                resume_file = Some(spot.path());
-            }
-            Some(spot) => usage_error(&format!(
-                "no file or directory given (the last folder {} is gone)",
-                spot.dir.display()
-            )),
-            None => usage_error("no file or directory given (no earlier session to resume)"),
-        }
-    }
-
-    let recursive = recursive_flag || loaded.view_recursive;
-    let headers: std::sync::Arc<[(String, String)]> = std::mem::take(&mut mpv.headers).into();
-    // A comic archive (T-086, DESIGN 26): one argument named .cbz / .cbr / .cbt / .cb7, its pages
-    // in natural order, read from the book (the format from its content).
-    let book = paths
-        .iter()
-        .any(|p| blik_core::archive::is_book_name(p) && p.is_file());
-    if book && paths.len() > 1 {
-        usage_error("a comic archive opens alone (one book, no other files)");
-    }
-    let mut start_book = None;
-    // the list is a folder's own (a folder, or a file's folder): it follows the folder (T-326)
-    let mut start_folder_list = false;
-    let (sources, start, cur_dir, started_on_dir) = if book {
-        if !cfg!(feature = "comics") {
-            usage_error(blik_core::archive::NOTE_NO_COMICS);
-        }
-        let path = std::path::absolute(&paths[0]).unwrap_or_else(|_| paths[0].clone());
-        let (sources, order) = book_sources(&path).unwrap_or_else(|e| {
-            eprintln!("blik: {e}");
-            std::process::exit(1);
-        });
-        if verbose {
-            println!("blik: book {} pages {}:", path.display(), sources.len());
-            for (i, p) in sources.iter().enumerate() {
-                if let Source::Archive { name, .. } = p {
-                    println!("  {i}: {name}");
-                }
-            }
-        }
-        start_book = Some((path.clone(), order));
-        let dir = path
-            .parent()
-            .map(absolute_dir)
-            .unwrap_or_else(|| absolute_dir(Path::new(".")));
-        (sources, 0, dir, false)
-    } else if idle || url_list {
-        if url_list && !cfg!(feature = "http") {
-            usage_error(blik_core::source::NOTE_NO_HTTP);
-        }
-        let mut sources = Vec::new();
-        for p in &paths {
-            match p.to_str() {
-                Some(u) if blik_core::source::is_url(u) => {
-                    sources.push(Source::from_arg(u, &headers))
-                }
-                _ if p.is_dir() => usage_error(&format!(
-                    "{}: a folder cannot be listed with URLs - name its files",
-                    p.display()
-                )),
-                _ => sources.push(Source::File(p.clone())),
-            }
-        }
-        if verbose {
-            println!(
-                "blik: {} items (a URL list or an idle IPC start)",
-                sources.len()
-            );
-        }
-        (sources, 0, absolute_dir(Path::new(".")), false)
-    } else {
-        let (mut files, start) =
-            resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
-        start_folder_list =
-            paths.len() == 1 && !single && blik_core::scan::image_set(&paths[0]).is_none();
-        // A pair is two arguments: one that blik does not list (not a picture, missing) would shift
-        // every pair after it, so it refuses instead.
-        if compare_pairs && files != paths {
-            usage_error(&format!(
-                "--compare-pairs: {} of {} arguments are pictures blik lists",
-                files.len(),
-                paths.len()
-            ));
-        }
-        // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
-        // else that resolved to nothing is an error as before.
-        let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
-        if files.is_empty() && !started_on_dir {
-            eprintln!("blik: no images in {}", paths[0].display());
-            std::process::exit(1);
-        }
-        let cur_dir = if started_on_dir {
-            absolute_dir(&paths[0])
-        } else {
-            files
-                .first()
-                .and_then(|f| f.parent())
-                .map(absolute_dir)
-                .unwrap_or_else(|| absolute_dir(Path::new(".")))
-        };
-        // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
-        // multi-file playlist keeps its given order; --single is a one-item list. Keep `start` on the opened file.
-        let start = if paths.len() == 1 && !single {
-            let anchor = files.get(start).cloned();
-            blik_core::sort_paths(&mut files, loaded.sort, loaded.sort_reverse);
-            anchor
-                .and_then(|a| files.iter().position(|f| *f == a))
-                .unwrap_or(0)
-        } else {
-            start
-        };
-        // A folder opened by itself returns to its remembered file (T-012): the bare resume's last
-        // file, else this folder's entry. A file named on the command line always wins (not a dir).
-        let start = if started_on_dir && loaded.session_resume {
-            let want =
-                resume_file.or_else(|| session.cursor_for(&cur_dir).map(|rel| paths[0].join(rel)));
-            want.and_then(|w| files.iter().position(|f| *f == w))
-                .unwrap_or(start)
-        } else {
-            start
-        };
-        if verbose {
-            println!("blik: {} images (start {}):", files.len(), start);
-            for (i, f) in files.iter().enumerate() {
-                let mark = if i == start { '>' } else { ' ' };
-                println!("{mark} {i}: {}", f.display());
-            }
-        }
-        let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
-        (sources, start, cur_dir, started_on_dir)
-    };
-
-    if selftest {
-        if sources.is_empty() {
-            eprintln!("blik: --selftest needs a folder with images");
-            std::process::exit(1);
-        }
-        println!("=== browse (dwell 150ms: prefetch runs ahead -> should be near-zero) ===");
-        let cache_bytes = loaded.cache_mb * 1024 * 1024;
-        run_selftest(Playlist::new(sources.clone(), start), 20, 150, cache_bytes);
-        println!("=== scrub (no dwell: worst case ~ one decode each) ===");
-        run_selftest(Playlist::new(sources.clone(), start), 20, 0, cache_bytes);
-        println!("=== race (rapid focus jumps: in-flight handoff, newest wins) ===");
-        run_race(Playlist::new(sources, start), cache_bytes);
+    // the config before the list: its sort order and what a folder lists
+    let loaded = launch::load_config(&flags);
+    let headers: launch::Headers = std::mem::take(&mut flags.mpv.headers).into();
+    let named_only = flags.idle() || flags.names_urls();
+    let opened = launch::open_list(&mut flags, &loaded, named_only, &headers);
+    if flags.selftest {
+        launch::browse_selftest(&opened.sources, opened.start, loaded.cache_mb);
         return Ok(());
     }
-
-    // `[plugins] ipc = false` (T-066, D-128) refuses the flag loudly, as a build without it does.
-    if mpv.ipc.is_some() && !loaded.plugins_ipc {
-        eprintln!(
-            "blik: --input-ipc-server: the socket is off in the config ([plugins] ipc = false)"
-        );
-        std::process::exit(2);
-    }
-    // D-244: a controller's socket (the flag, never `[ipc] server = "auto"`) keeps the last video's
-    // last frame
-    let controlled = mpv.ipc.is_some();
-    // The IPC socket (T-063) before the window: a controller polls for the file right after it
-    // starts blik. After every usage error above, so a bad command line leaves no socket behind.
+    launch::check_ipc(&flags, &loaded);
     #[cfg(feature = "ipc")]
-    let ipc_listener = mpv.ipc.as_ref().map(|path| match ipc::bind(path) {
-        Ok(l) => (l, path.clone()),
-        Err(e) => {
-            eprintln!("blik: {e}");
-            std::process::exit(1);
-        }
-    });
-    // `[ipc] server = "auto"` (T-066): a socket on every start, no flag needed; a failure warns and
-    // blik starts without one (a convenience, not a controller waiting on it).
-    #[cfg(feature = "ipc")]
-    let ipc_listener = ipc_listener.or_else(|| {
-        if !loaded.ipc_server_auto || !loaded.plugins_ipc {
-            return None;
-        }
-        match auto_socket_path().and_then(|p| ipc::bind(&p).map(|l| (l, p))) {
-            Ok((l, p)) => {
-                if verbose {
-                    println!("blik: ipc socket {}", p.display());
-                }
-                Some((l, p))
-            }
-            Err(e) => {
-                eprintln!("blik: {e}");
-                None
-            }
-        }
-    });
-
-    // Config was already loaded above (needed for the sort); App::new pulls its settings from it.
+    let socket = launch::ipc_socket(&flags, &loaded);
     let gpu = loaded.perf_gpu;
-    // D-179, T-117 (journal 0170): glow is the default only in builds that play videos.
-    let renderer = loaded.perf_renderer.unwrap_or(if cfg!(feature = "video") {
-        blik_core::config::Renderer::Glow
-    } else {
-        blik_core::config::Renderer::Vulkan
-    });
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
-            .with_app_id("blik")
-            .with_title("blik"),
-        renderer: if gpu && renderer == blik_core::config::Renderer::Glow {
-            eframe::Renderer::Glow
-        } else {
-            eframe::Renderer::Wgpu
-        },
-        wgpu_options: if gpu {
-            gpu_renderer(renderer)
-        } else {
-            cpu_renderer()
-        },
-        // D-318 (T-245): no dither noise by screen position; an in-between value of a scaled picture or
-        // a video tile rounds to nearest, the same at every place on screen
-        dithering: false,
-        ..Default::default()
-    };
-    let playlist = Playlist::new(sources, start);
-    // `--tiles` (T-161, D-226): the videos among the files, refused before a window opens
+    let options = launch::native_options(&loaded);
+    let playlist = Playlist::new(opened.sources, opened.start);
     #[cfg(feature = "video")]
-    let tile_files: Vec<String> = playlist
-        .items()
-        .iter()
-        .filter_map(|it| video_path(&it.source))
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    #[cfg(feature = "video")]
-    if tiles.is_some() {
-        let why = if !loaded.plugins_video {
-            Some("videos are off ([plugins] video = false)")
-        } else if !(gpu && renderer == blik_core::config::Renderer::Glow) {
-            Some(video_tiles::NEED_GLOW)
-        } else if tile_files.is_empty() && !idle {
-            Some("none of the files is a video")
-        } else {
-            None
-        };
-        if let Some(why) = why {
-            eprintln!("blik: --tiles: {why}");
-            std::process::exit(2);
-        }
-    }
-    // `--clip-screens FILE` (T-216): the list checked whole before a window opens, a fault with its line
-    #[cfg(feature = "video")]
-    let clips_match = clips_by_time.map_or(blik_core::clip_screens::Match::Frame, |start| {
-        blik_core::clip_screens::Match::Time { start }
-    });
-    #[cfg(feature = "video")]
-    let clip_screens = clip_screens_file.as_ref().map(|f| {
-        let refuse = |why: &str| -> ! {
-            eprintln!("blik: --clip-screens {}: {why}", f.display());
-            std::process::exit(2)
-        };
-        if !loaded.plugins_video {
-            refuse("videos are off ([plugins] video = false)");
-        }
-        if !(gpu && renderer == blik_core::config::Renderer::Glow) {
-            refuse(video_tiles::NEED_GLOW);
-        }
-        let text = std::fs::read_to_string(f).unwrap_or_else(|e| refuse(&e.to_string()));
-        let most = loaded.video_tiles.clamp(
-            blik_core::clip_screens::LEAST,
-            blik_core::clip_screens::MOST,
-        );
-        blik_core::clip_screens::parse(&text, clips_match, f.parent(), most, |p| {
-            Path::new(p).is_file()
-        })
-        .unwrap_or_else(|e| refuse(&e))
-    });
-    // `--clip-picks FILE` (T-219): made new before a window opens; an existing file is refused (D-019)
-    #[cfg(feature = "video")]
-    let clip_picks_out = clip_picks_file.map(|f| {
-        match std::fs::OpenOptions::new()
-            .append(true)
-            .create_new(true)
-            .open(&f)
-        {
-            Ok(file) => (f, file),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                eprintln!(
-                    "blik: --clip-picks {}: already there; blik never overwrites a file (D-019)",
-                    f.display()
-                );
-                std::process::exit(2)
-            }
-            Err(e) => {
-                eprintln!("blik: --clip-picks {}: {e}", f.display());
-                std::process::exit(2)
-            }
-        }
-    });
+    let tiles = launch::TilesStart::of(&flags, &loaded, &playlist);
+
     // O-13 stamps: blik's own start ends here; the toolkit's start runs until App::new prints t_app_new
     // (the vendored eframe's inner stamps left with it, T-017, D-212).
+    let verbose = flags.verbose;
     if verbose {
         println!("blik: t_run_native={}", started.elapsed().as_millis());
     }
@@ -1740,7 +1016,8 @@ fn main() -> eframe::Result<()> {
         "blik",
         options,
         Box::new(move |cc| {
-            let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
+            let (dir, grid) = (opened.cur_dir, flags.grid);
+            let mut app = App::new(cc, playlist, loaded, dir, verbose, grid, started);
             // T-204: a signal quits as q does; the window's next frame takes it
             let wake = cc.egui_ctx.clone();
             if let Err(e) = signals::install(move || wake.request_repaint()) {
@@ -1748,80 +1025,13 @@ fn main() -> eframe::Result<()> {
                     "blik: SIGTERM / SIGINT / SIGHUP not caught ({e}): they end blik at once"
                 );
             }
-            app.cur_recursive = started_on_dir && recursive;
-            if start_folder_list {
-                if let Some(why) = app.start_watch() {
-                    let line = format!("{}: {why}", app.cur_dir.display());
-                    app.status = Some(match app.status.take() {
-                        Some(s) => format!("{s} ({why})"),
-                        None => line,
-                    });
-                }
-            }
-            // alt+Up from a book on the command line loads its folder (T-182, D-237), and the
-            // line says so (T-189, D-239).
-            if let Some((book, order)) = start_book {
-                let n = app.playlist.items().len();
-                app.book_opened(&book, n, order);
-                app.book_return = Some(BookReturn {
-                    dir: app.cur_dir.clone(),
-                    recursive: false,
-                    book,
-                });
-            }
-            app.first_run = ask_chrome;
-            if ask_chrome && verbose {
-                println!("blik: first-run: asking the chrome mode");
-            }
-            if idle || url_list {
-                // A controller's list or URLs: no folder to remember or show in the tree.
-                app.session_resume = false;
-                app.tree.open = false;
-            }
-            if let Some(secs) = mpv.duration {
-                app.set_display_duration(secs);
-            }
-            if compare_pairs {
-                // the count was checked above; a refusal here still shows its line
-                if let Err(e) = app.compare_pairs_start() {
-                    app.alert(e);
-                }
-            }
+            let recursive = opened.on_dir && flags.recursive;
+            app.told_list(named_only, recursive, opened.folder_list, opened.book);
+            app.told_flags(&flags, ask_chrome);
             #[cfg(feature = "video")]
-            {
-                app.mpv_cfg = video::MpvConfig {
-                    dir: mpv.mpv_config.clone(),
-                    profile: mpv.mpv_profile.clone(),
-                    log_file: mpv.log_file.clone(),
-                };
-                if let Some(sound) = tile_sound {
-                    app.tiles_cfg.sound = sound;
-                }
-                app.tile_starter = tile_starter;
-                app.tiles_cfg.bar_start_hidden = tiles_bar_hidden;
-                app.tiles_flags = video_tiles::OwnFlags {
-                    headers: std::sync::Arc::clone(&headers),
-                    duration: mpv.duration,
-                    // the window's own tiles log at PATH-tileN (D-255)
-                    log_file: None,
-                };
-                app.clip_picks_out = clip_picks_out;
-                // the cores start in the first frame (T-161)
-                if let Some(layout) = tiles {
-                    if let Some(l) = layout {
-                        app.tiles_cfg.layout = l;
-                    }
-                    app.tiles_open(tile_files, false);
-                }
-                if let Some(screens) = clip_screens {
-                    if let Err(e) = app.clip_screens_open(screens, clips_match, false) {
-                        app.alert(e);
-                    }
-                }
-            }
-            app.controlled = controlled;
+            app.told_tiles(&flags, tiles, &headers);
             #[cfg(feature = "ipc")]
-            if let Some((listener, path)) = ipc_listener {
+            if let Some((listener, path)) = socket {
                 let ctx = cc.egui_ctx.clone();
                 let server = ipc::Server::start(listener, path, move || ctx.request_repaint());
                 app.ipc = Some(ipc::IpcState::new(server, headers));

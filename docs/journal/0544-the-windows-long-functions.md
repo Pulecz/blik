@@ -44,3 +44,5 @@ given to the old program and the new one without a screen: the same words, the s
   (look 230 checks, ipc 287, plugin 174), so a step painted too early or too late would show.
 - **Would break it:** a new step put in the middle without looking at what the later ones read. The list in `content` is
   where to look first.
+- **Not done:** a crate that parses flags. The help text, mpv's spellings (`--name=value`) and the subcommands are blik's own;
+  a dependency would have to be bent to them (rule 20).
