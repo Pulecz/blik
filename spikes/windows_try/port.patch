@@ -1,0 +1,511 @@
+diff -ruN a/crates/blik/Cargo.toml b/crates/blik/Cargo.toml
+--- a/crates/blik/Cargo.toml	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik/Cargo.toml	2026-12-23 12:37:42.745909900 +0100
+@@ -49,6 +49,8 @@
+ raw-window-handle = "=0.6.2"
+ # Wide colours on screen (T-460, D-436): wp_color_manager_v1 spoken on winit's own connection. All three are in
+ # the tree through winit; `client_system` is winit's choice too (libwayland-client, opened at run time).
++
++[target.'cfg(unix)'.dependencies]
+ wayland-client = "=0.31.15"
+ wayland-backend = { version = "=0.3.17", features = ["client_system"] }
+ wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+diff -ruN a/crates/blik/src/app/args.rs b/crates/blik/src/app/args.rs
+--- a/crates/blik/src/app/args.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik/src/app/args.rs	2026-12-23 12:37:42.747223755 +0100
+@@ -397,7 +397,10 @@
+ /// only while it names the cwd (POSIX `cd`); blik does the same: a `PWD` that is the cwd by another
+ /// name (a symlink) stays, any other becomes the real cwd. Runs first in `main`, before any thread.
+ pub(crate) fn pwd_follows_cwd() {
++    #[cfg(unix)]
+     use std::os::unix::fs::MetadataExt;
++    #[cfg(windows)]
++    use blik_core::win::MetadataExt;
+     let Ok(cwd) = std::env::current_dir() else {
+         return;
+     };
+@@ -454,11 +457,15 @@
+ /// video tile holds about 16 files (`blik_core::tiles::FILES_PER_TILE`), so the 1024 a systemd
+ /// unit or a desktop launcher hands down allows about 60 tiles; 8192 holds 99 five times over,
+ /// and keeps cheap a library that closes every descriptor up to the limit before a spawn.
++#[cfg(unix)]
+ const OPEN_FILES_WANT: libc::rlim_t = 8192;
+ 
+ /// T-417 (D-393): the soft RLIMIT_NOFILE raised to `OPEN_FILES_WANT`, at most the hard limit. At
+ /// 1024 the 59th tile took the whole tiles window down on testpc (`XIO: fatal IO error 24 (Too
+ /// many open files)`). A refusal stays loud: the line names the limit kept.
++#[cfg(windows)]
++pub(crate) fn raise_open_files() {}
++#[cfg(unix)]
+ pub(crate) fn raise_open_files() {
+     let mut lim = libc::rlimit {
+         rlim_cur: 0,
+diff -ruN a/crates/blik/src/app/selftests.rs b/crates/blik/src/app/selftests.rs
+--- a/crates/blik/src/app/selftests.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik/src/app/selftests.rs	2026-12-23 12:37:42.747333196 +0100
+@@ -801,7 +801,10 @@
+                 .unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
+         }
+         {
++            #[cfg(unix)]
+             use std::os::unix::fs::MetadataExt;
++            #[cfg(windows)]
++            use blik_core::win::MetadataExt;
+             let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
+             if dev(&xdev) == dev(&bin) {
+                 println!(
+diff -ruN a/crates/blik/src/cli.rs b/crates/blik/src/cli.rs
+--- a/crates/blik/src/cli.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik/src/cli.rs	2026-12-23 12:37:42.747462376 +0100
+@@ -1162,7 +1162,10 @@
+ /// entries are skipped, a CR before a newline is kept (it can be part of a Linux file name).
+ fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
+     use std::io::Read;
++    #[cfg(unix)]
+     use std::os::unix::ffi::OsStringExt;
++    #[cfg(windows)]
++    use blik_core::win::OsStringExt;
+     let mut bytes = Vec::new();
+     if src == "-" {
+         std::io::stdin()
+diff -ruN a/crates/blik/src/main.rs b/crates/blik/src/main.rs
+--- a/crates/blik/src/main.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik/src/main.rs	2026-12-23 12:37:42.746023100 +0100
+@@ -38,6 +38,7 @@
+ mod palette_ui;
+ mod picture_strip;
+ mod rename;
++#[cfg_attr(windows, path = "signals_none.rs")]
+ mod signals;
+ #[cfg(feature = "video")]
+ mod single_strip;
+@@ -56,6 +57,7 @@
+ #[cfg(feature = "video")]
+ mod video_tiles;
+ mod waits;
++#[cfg_attr(windows, path = "wide_colour_none.rs")]
+ mod wide_colour;
+ 
+ #[cfg(all(feature = "video", feature = "ipc"))]
+diff -ruN a/crates/blik/src/signals_none.rs b/crates/blik/src/signals_none.rs
+--- a/crates/blik/src/signals_none.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/crates/blik/src/signals_none.rs	2026-12-23 12:37:42.746076631 +0100
+@@ -0,0 +1,4 @@
++//! No signals on Windows (S18, throwaway).
++pub fn install(_: impl Fn() + Send + 'static) -> std::io::Result<()> { Ok(()) }
++pub fn take() -> Option<i32> { None }
++pub fn name(_: i32) -> &'static str { "a signal" }
+diff -ruN a/crates/blik/src/wide_colour_none.rs b/crates/blik/src/wide_colour_none.rs
+--- a/crates/blik/src/wide_colour_none.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/crates/blik/src/wide_colour_none.rs	2026-12-23 12:37:42.747089765 +0100
+@@ -0,0 +1,17 @@
++//! No Wayland colour protocol on Windows (S18, throwaway): every picture is sRGB.
++use blik_core::colour::Reach;
++use blik_core::colour::Space;
++use blik_core::config::WideColour as Setting;
++use eframe::egui;
++pub(crate) fn space() -> Space { Space::Srgb }
++pub(crate) struct WideColour { drawn: Space }
++impl WideColour {
++    pub(crate) fn off() -> WideColour { WideColour { drawn: Space::Srgb } }
++    pub(crate) fn new(_: &eframe::CreationContext<'_>, _: Setting, _: bool, _: bool) -> WideColour { Self::off() }
++    pub(crate) fn begin(&mut self, _: &egui::Context) { self.drawn = Space::Srgb; }
++    pub(crate) fn met(&mut self, _: &egui::Context) {}
++    pub(crate) fn reach(&self) -> Reach { Reach::default() }
++    pub(crate) fn drew(&mut self, space: Space) { self.drawn = space; }
++    pub(crate) fn in_this_frame(&self) -> Space { self.drawn }
++    pub(crate) fn end(&mut self) {}
++}
+diff -ruN a/crates/blik-core/src/edl.rs b/crates/blik-core/src/edl.rs
+--- a/crates/blik-core/src/edl.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/edl.rs	2026-12-23 12:37:42.744798176 +0100
+@@ -4,7 +4,10 @@
+ //! decision covers).
+ 
+ use std::io::Read;
++#[cfg(unix)]
+ use std::os::unix::ffi::OsStrExt;
++#[cfg(windows)]
++use crate::win::OsStrExt;
+ use std::path::Path;
+ 
+ /// The first line of every mpv EDL file (mpv's DOCS/edl-mpv.rst).
+diff -ruN a/crates/blik-core/src/events.rs b/crates/blik-core/src/events.rs
+--- a/crates/blik-core/src/events.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/events.rs	2026-12-23 12:37:42.744955926 +0100
+@@ -14,7 +14,10 @@
+ 
+ use std::fs::{File, OpenOptions};
+ use std::io::Write;
++#[cfg(unix)]
+ use std::os::unix::fs::MetadataExt;
++#[cfg(windows)]
++use crate::win::MetadataExt;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::Mutex;
+@@ -277,7 +280,10 @@
+ 
+ fn clock_ticks() -> f64 {
+     // SAFETY: sysconf has no preconditions
++    #[cfg(unix)]
+     let t = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
++    #[cfg(windows)]
++    let t = 100;
+     if t > 0 {
+         t as f64
+     } else {
+@@ -294,7 +300,10 @@
+         .parse()
+         .ok()?;
+     // SAFETY: sysconf has no preconditions
++    #[cfg(unix)]
+     let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
++    #[cfg(windows)]
++    let page = 4096;
+     Some(pages * page.max(4096) / (1024 * 1024))
+ }
+ 
+diff -ruN a/crates/blik-core/src/fileops.rs b/crates/blik-core/src/fileops.rs
+--- a/crates/blik-core/src/fileops.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/fileops.rs	2026-12-23 12:37:42.745241177 +0100
+@@ -72,7 +72,10 @@
+ /// The original path a `.trashinfo` names (`Path=`, percent-encoded; a relative one is relative to
+ /// the trash's mount, `top`).
+ fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
++    #[cfg(unix)]
+     use std::os::unix::ffi::OsStringExt;
++    #[cfg(windows)]
++    use crate::win::OsStringExt;
+     let encoded = text.lines().find_map(|l| l.strip_prefix("Path="))?.trim();
+     let mut bytes = Vec::with_capacity(encoded.len());
+     let mut it = encoded.bytes();
+@@ -111,7 +114,10 @@
+     let mut out: Vec<PathBuf> = home.into_iter().collect();
+     if let Some(top) = mount_of(path) {
+         // SAFETY: getuid has no preconditions and cannot fail
++        #[cfg(unix)]
+         let uid = unsafe { libc::getuid() };
++        #[cfg(windows)]
++        let uid = 0;
+         out.push(top.join(".Trash").join(uid.to_string()));
+         out.push(top.join(format!(".Trash-{uid}")));
+     }
+@@ -134,7 +140,10 @@
+ /// A mount table field with its octal escapes (`\040` a space, `\011` a tab, `\012` a newline,
+ /// `\134` a backslash) turned back into bytes.
+ fn unescape_mount_field(field: &str) -> PathBuf {
++    #[cfg(unix)]
+     use std::os::unix::ffi::OsStringExt;
++    #[cfg(windows)]
++    use crate::win::OsStringExt;
+     let raw = field.as_bytes();
+     let mut out = Vec::with_capacity(raw.len());
+     let mut i = 0;
+diff -ruN a/crates/blik-core/src/lib.rs b/crates/blik-core/src/lib.rs
+--- a/crates/blik-core/src/lib.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/lib.rs	2026-12-23 12:37:42.744499035 +0100
+@@ -5,6 +5,8 @@
+ //! model), and plain `view` math. NO GUI/toolkit dependency lives here (DESIGN.md section 4, risk R-1): the
+ //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
+ 
++#[cfg(windows)]
++pub mod win;
+ pub mod archive;
+ pub mod batch;
+ pub mod beside;
+diff -ruN a/crates/blik-core/src/lut.rs b/crates/blik-core/src/lut.rs
+--- a/crates/blik-core/src/lut.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/lut.rs	2026-12-23 12:37:42.745355818 +0100
+@@ -10,9 +10,17 @@
+ 
+ use std::fs::OpenOptions;
+ use std::io::Read;
++#[cfg(unix)]
+ use std::os::unix::fs::OpenOptionsExt;
++#[cfg(windows)]
++use crate::win::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+ 
++#[cfg(unix)]
++const NONBLOCK: i32 = libc::O_NONBLOCK;
++#[cfg(windows)]
++const NONBLOCK: i32 = 0;
++
+ /// The largest `.cube` file read: a 65-point LUT is about 7 MB of text.
+ pub const MAX_BYTES: u64 = 32 << 20;
+ /// The grid sizes taken: 2 (the smallest that interpolates) to 128 points a side.
+@@ -157,7 +165,7 @@
+ fn read_small(path: &Path) -> Result<String, String> {
+     let file = OpenOptions::new()
+         .read(true)
+-        .custom_flags(libc::O_NONBLOCK)
++        .custom_flags(NONBLOCK)
+         .open(path)
+         .map_err(|e| e.to_string())?;
+     let meta = file.metadata().map_err(|e| e.to_string())?;
+diff -ruN a/crates/blik-core/src/organize.rs b/crates/blik-core/src/organize.rs
+--- a/crates/blik-core/src/organize.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/organize.rs	2026-12-23 12:37:42.745650289 +0100
+@@ -81,9 +81,14 @@
+     // live locals; localtime_r is the thread-safe variant (no shared static buffer).
+     let tm = unsafe {
+         let mut tm: libc::tm = std::mem::zeroed();
++        #[cfg(unix)]
+         if libc::localtime_r(&t, &mut tm).is_null() {
+             return None;
+         }
++        #[cfg(windows)]
++        if libc::localtime_s(&mut tm, &t) != 0 {
++            return None;
++        }
+         tm
+     };
+     Some(CaptureDate {
+diff -ruN a/crates/blik-core/src/thumb_cache.rs b/crates/blik-core/src/thumb_cache.rs
+--- a/crates/blik-core/src/thumb_cache.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/thumb_cache.rs	2026-12-23 12:37:42.745572719 +0100
+@@ -16,8 +16,14 @@
+ //!   app that deletes).
+ 
+ use std::io::Write;
++#[cfg(unix)]
+ use std::os::unix::ffi::OsStrExt;
++#[cfg(windows)]
++use crate::win::OsStrExt;
++#[cfg(unix)]
+ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
++#[cfg(windows)]
++use crate::win::{DirBuilderExt, OpenOptionsExt};
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+@@ -306,7 +312,10 @@
+             "another tier's bucket"
+         );
+         // private, as the spec asks; no temp file left behind
++        #[cfg(unix)]
+         use std::os::unix::fs::PermissionsExt;
++        #[cfg(windows)]
++        use crate::win::PermissionsExt;
+         let entry = root.join("large").join(file_name(&uri(&photo)));
+         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+         assert_eq!(mode(&entry), 0o600);
+diff -ruN a/crates/blik-core/src/watch.rs b/crates/blik-core/src/watch.rs
+--- a/crates/blik-core/src/watch.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/watch.rs	2026-12-23 12:37:42.745844810 +0100
+@@ -19,8 +19,11 @@
+ 
+ use std::cmp::Ordering;
+ use std::collections::{HashMap, HashSet};
++#[cfg(unix)]
+ use std::ffi::{CString, OsStr};
++#[cfg(unix)]
+ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
++#[cfg(unix)]
+ use std::os::unix::ffi::OsStrExt;
+ use std::path::{Path, PathBuf};
+ use std::sync::mpsc;
+@@ -73,7 +76,10 @@
+     }
+ }
+ 
++#[cfg(windows)]
++pub fn fs_type(_: &Path) -> std::io::Result<u32> { Ok(0) }
+ /// `statfs`'s file system type of `dir`.
++#[cfg(unix)]
+ pub fn fs_type(dir: &Path) -> std::io::Result<u32> {
+     let c = CString::new(dir.as_os_str().as_bytes())
+         .map_err(|_| std::io::Error::other("a NUL in the path"))?;
+@@ -198,6 +204,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ /// A watch on a folder; dropping it stops the thread.
+ pub struct FolderWatch {
+     rx: mpsc::Receiver<Change>,
+@@ -207,6 +214,7 @@
+     thread: Option<JoinHandle<()>>,
+ }
+ 
++#[cfg(unix)]
+ const DIR_MASK: u32 = libc::IN_CLOSE_WRITE
+     | libc::IN_MOVED_TO
+     | libc::IN_MOVED_FROM
+@@ -216,6 +224,7 @@
+     | libc::IN_MOVE_SELF
+     | libc::IN_ONLYDIR;
+ 
++#[cfg(unix)]
+ impl FolderWatch {
+     /// Watch `root` (and its subfolders with `recursive`, on its file system, dot-folders left
+     /// out as the scan leaves them); `wake` runs after each batch is sent (the window's repaint).
+@@ -294,6 +303,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ impl Drop for FolderWatch {
+     fn drop(&mut self) {
+         if let Some(stop) = self.stop.take() {
+@@ -307,6 +317,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ fn os_error(e: std::io::Error) -> Unwatched {
+     match e.raw_os_error() {
+         Some(libc::ENOSPC) | Some(libc::EMFILE) => Unwatched::Limit,
+@@ -314,6 +325,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ fn add_watch(fd: RawFd, dir: &Path) -> std::io::Result<i32> {
+     let c = CString::new(dir.as_os_str().as_bytes())
+         .map_err(|_| std::io::Error::other("a NUL in the path"))?;
+@@ -327,6 +339,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ /// The watched folders by watch descriptor.
+ struct Tree {
+     dirs: HashMap<i32, PathBuf>,
+@@ -334,6 +347,7 @@
+     recursive: bool,
+ }
+ 
++#[cfg(unix)]
+ impl Tree {
+     /// Watch the folders below `top` (and `top` itself), as the scan walks them; returns the
+     /// listed files found there (a folder moved in brings its pictures).
+@@ -385,6 +399,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ /// The batch being gathered: the last word on each path wins (a copy written and deleted inside
+ /// one batch is no news; a file replaced by a new one is no news either).
+ #[derive(Default)]
+@@ -400,6 +415,7 @@
+     latest: Option<Instant>,
+ }
+ 
++#[cfg(unix)]
+ impl Pending {
+     fn note(&mut self, path: PathBuf, appeared: bool) {
+         if self.last.insert(path.clone(), appeared).is_none() {
+@@ -448,6 +464,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ fn watch_loop(
+     inotify: &OwnedFd,
+     stop: &OwnedFd,
+@@ -518,6 +535,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ /// One kernel event, its name joined to nothing yet.
+ #[derive(Debug, PartialEq, Eq)]
+ struct Event {
+@@ -527,6 +545,7 @@
+     name: Vec<u8>,
+ }
+ 
++#[cfg(unix)]
+ /// The events in a buffer `read` filled: a 16-byte header (wd, mask, cookie, len) and `len` bytes
+ /// of a NUL-padded name each.
+ fn events(raw: &[u8]) -> Vec<Event> {
+@@ -549,6 +568,7 @@
+     out
+ }
+ 
++#[cfg(unix)]
+ fn on_event(fd: RawFd, tree: &mut Tree, pending: &mut Pending, ev: &Event) {
+     if ev.mask & libc::IN_Q_OVERFLOW != 0 {
+         pending.overflow = true;
+@@ -612,6 +632,7 @@
+     }
+ }
+ 
++#[cfg(unix)]
+ /// A folder that came into a recursive tree: watch it and its subfolders, and its pictures join.
+ fn note_folder(fd: RawFd, tree: &mut Tree, pending: &mut Pending, dir: &Path) {
+     match tree.add_below(fd, dir) {
+@@ -627,6 +648,17 @@
+     }
+ }
+ 
++#[cfg(windows)]
++pub struct FolderWatch;
++#[cfg(windows)]
++impl FolderWatch {
++    pub fn start(_: &Path, _: bool, _: impl Fn() + Send + 'static) -> Result<FolderWatch, Unwatched> {
++        Err(Unwatched::Error("no folder watching on Windows yet".into()))
++    }
++    pub fn try_next(&self) -> Option<Change> { None }
++    pub fn try_ready(&self) -> Option<usize> { None }
++}
++
+ /// What [`apply`] did to the list.
+ #[derive(Debug, Default, PartialEq, Eq)]
+ pub struct Applied {
+diff -ruN a/crates/blik-core/src/win.rs b/crates/blik-core/src/win.rs
+--- a/crates/blik-core/src/win.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/crates/blik-core/src/win.rs	2026-12-23 12:37:42.744362144 +0100
+@@ -0,0 +1,20 @@
++//! Windows stand-ins for `std::os::unix`'s traits (S18, throwaway).
++use std::ffi::{OsStr, OsString};
++pub trait OsStrExt { fn as_bytes(&self) -> &[u8]; fn from_bytes(b: &[u8]) -> &OsStr; }
++impl OsStrExt for OsStr {
++    fn as_bytes(&self) -> &[u8] { self.as_encoded_bytes() }
++    fn from_bytes(b: &[u8]) -> &OsStr { OsStr::new(std::str::from_utf8(b).unwrap_or("?")) }
++}
++pub trait OsStringExt { fn from_vec(v: Vec<u8>) -> OsString; }
++impl OsStringExt for OsString {
++    fn from_vec(v: Vec<u8>) -> OsString { OsString::from(String::from_utf8_lossy(&v).into_owned()) }
++}
++pub trait OpenOptionsExt { fn custom_flags(&mut self, f: i32) -> &mut Self; fn mode(&mut self, m: u32) -> &mut Self; }
++impl OpenOptionsExt for std::fs::OpenOptions {
++    fn custom_flags(&mut self, _: i32) -> &mut Self { self }
++    fn mode(&mut self, _: u32) -> &mut Self { self }
++}
++pub trait DirBuilderExt { fn mode(&mut self, m: u32) -> &mut Self; }
++impl DirBuilderExt for std::fs::DirBuilder { fn mode(&mut self, _: u32) -> &mut Self { self } }
++pub trait MetadataExt { fn ino(&self) -> u64; fn dev(&self) -> u64; }
++impl MetadataExt for std::fs::Metadata { fn ino(&self) -> u64 { 0 } fn dev(&self) -> u64 { 0 } }
+diff -ruN a/crates/blik-core/src/xmp.rs b/crates/blik-core/src/xmp.rs
+--- a/crates/blik-core/src/xmp.rs	2026-12-23 11:53:59.000000000 +0100
++++ b/crates/blik-core/src/xmp.rs	2026-12-23 12:37:42.745469728 +0100
+@@ -13,9 +13,17 @@
+ 
+ use std::fs::OpenOptions;
+ use std::io::Read;
++#[cfg(unix)]
+ use std::os::unix::fs::OpenOptionsExt;
++#[cfg(windows)]
++use crate::win::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+ 
++#[cfg(unix)]
++const NONBLOCK: i32 = libc::O_NONBLOCK;
++#[cfg(windows)]
++const NONBLOCK: i32 = 0;
++
+ /// The largest sidecar read; a real one is a few KiB.
+ pub const MAX_BYTES: u64 = 1 << 20;
+ 
+@@ -83,7 +91,7 @@
+ fn read_small(path: &Path) -> Option<String> {
+     let file = OpenOptions::new()
+         .read(true)
+-        .custom_flags(libc::O_NONBLOCK)
++        .custom_flags(NONBLOCK)
+         .open(path)
+         .ok()?;
+     let meta = file.metadata().ok()?;

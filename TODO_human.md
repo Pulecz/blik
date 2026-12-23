@@ -40,6 +40,14 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-204** (2026-12-23, T-541; S18 done) Decide: blik for Windows in 1.0, later, or never. blik compiles there after small
+  changes and shows a picture. Missing: videos, half of the picture formats, settings, folder watching, an installer, and any
+  automatic test.
+  - Later (proposed): 1.0 is for Linux, the README says "Windows: not yet", the work starts when you or a user wants it. Against
+    it: a first release has the most readers, and the Windows ones among them leave.
+  - In 1.0: against it: the release waits for weeks of work, and no suite can check that version.
+  - Never: against it: it closes a door that costs nothing to leave open.
+  Report back: "later", "in 1.0" or "never".
 ## Parked
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
   facing, so your accounts post them. (a) PipeWire already fixed its part on master (issue 5581, commit
