@@ -625,16 +625,16 @@ mod svg {
 
 /// What a decoder library says about one interleaved 8-bit RGBA plane.
 #[cfg_attr(not(feature = "heif"), allow(dead_code))]
-struct PlaneGeometry {
-    width: u32,
-    height: u32,
+pub(crate) struct PlaneGeometry {
+    pub width: u32,
+    pub height: u32,
     /// Bytes from one row start to the next.
-    stride: usize,
+    pub stride: usize,
     /// Bits one pixel occupies in memory (32 for RGBA8).
-    storage_bits: u8,
+    pub storage_bits: u8,
     /// Bits per channel value (8 for RGBA8). libheif-rs calls this `bits_per_pixel`, which is
     /// how v0.4.2-v0.6.0 came to demand 32 here and refuse every HEIF/AVIF (journal 0038).
-    range_bits: u8,
+    pub range_bits: u8,
 }
 
 /// Copy an interleaved RGBA8 plane into a tight `width * 4` buffer. Trust nothing about the
@@ -642,7 +642,7 @@ struct PlaneGeometry {
 /// buffer shorter than the last row's end, or a non-RGBA8 plane would panic the decode worker
 /// instead of returning a decode error.
 #[cfg_attr(not(feature = "heif"), allow(dead_code))]
-fn copy_rgba8_plane(
+pub(crate) fn copy_rgba8_plane(
     what: &str,
     g: PlaneGeometry,
     data: &[u8],
@@ -682,7 +682,7 @@ fn copy_rgba8_plane(
 #[cfg(feature = "heif")]
 mod heif {
     use super::{DecodeError, DecodedImage};
-    use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
+    use libheif_rs::HeifContext;
 
     /// A grid picture (several tiles, untransformed) tile by tile into one buffer (T-148, D-216),
     /// anything else through libheif's whole-picture decode.
@@ -718,36 +718,13 @@ mod heif {
         })
     }
 
-    /// libheif's own RGBA picture, copied into blik's buffer: both are held at once (2x the RGBA).
+    /// libheif's own RGBA picture, copied into blik's buffer: both are held at once (2x the RGBA). Under a
+    /// memory budget of its own, as a grid's tiles are.
     pub(super) fn decode_heif_whole(
         bytes: &[u8],
         max_mb: usize,
     ) -> Result<DecodedImage, DecodeError> {
-        let lib = LibHeif::new();
-        let ctx = HeifContext::read_from_bytes(bytes)
-            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
-        let handle = ctx
-            .primary_image_handle()
-            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
-        super::check_size(handle.width(), handle.height(), max_mb)?;
-        let image = lib
-            .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)
-            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
-        let planes = image.planes();
-        let plane = planes
-            .interleaved
-            .ok_or_else(|| DecodeError::Format("heif: no interleaved plane".into()))?;
-        super::copy_rgba8_plane(
-            "heif",
-            super::PlaneGeometry {
-                width: plane.width,
-                height: plane.height,
-                stride: plane.stride,
-                storage_bits: plane.storage_bits_per_pixel,
-                range_bits: plane.bits_per_pixel,
-            },
-            plane.data,
-        )
+        crate::heif_tiles::decode_whole(bytes, max_mb)
     }
 }
 

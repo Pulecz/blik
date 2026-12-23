@@ -31,9 +31,16 @@ blik turns it on for two kinds only: an EDL (nothing but other files), after bli
 address the user gave. What the check looks for: every list libmpv knows is text, and no video starts with 16 characters of
 text.
 
+### A HEIC or AVIF without a grid (T-536)
+A grid's tiles were decoded under a memory budget (0.6.134), a picture in one piece was not: its real size can be larger than
+the one it declares, and libheif allocates it before blik sees it. The budget is now the same call. It is `decode_max_mb`, or
+three times the declared picture when that is more, so that nothing which opened before is refused.
+The Rust library blik used for this step has no such call, so the step went over to blik's own few lines beside the grid's.
+
 ## Assumptions + risks
 - **Assumed:** the measured costs (75 bytes an element, 4 for each character of a drawn path) hold for usvg 0.44. **Would
   break if:** resvg is upgraded and its tree grows. Measure again then. **DESIGN bet:** D-447.
 - **Not limited:** time. A style sheet of 20,000 rules on 20,000 elements works for 5 s; it holds one worker, not the window.
 - **Assumed:** libmpv asks the switch for every kind of list. **Would break if:** a new mpv adds one that does not; the suite's
   `edl` part has a server that counts requests, and mpv alone must send one for each file there. **DESIGN bet:** D-448.
+- **Assumed:** libheif counts all it allocates for a picture. **Would break if:** a decoder inside it allocates by itself.

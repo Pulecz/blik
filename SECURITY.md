@@ -28,7 +28,8 @@ section 34.
   0411); since 0.6.134 a JPEG's lossless rotate, flip, optimize and crop (libjpeg-turbo
   sizes its coefficient arrays from the header), and each HEIF grid worker's own libheif
   context holds a memory budget, its share of the ceiling, so a tile coded larger than its
-  grid says is refused by libheif before it allocates (journal 0431).
+  grid says is refused by libheif before it allocates (journal 0431); since 0.6.155 a picture
+  without a grid has such a budget too (journal 0545).
 - A RAW file's tables and a photo's index of previews name places in the file, and a made-up
   file can name bad ones: the search for a preview has a budget of about four times the file
   (0.6.135, journal 0435), a place past the file's end is no preview (0.6.138, journal 0451),

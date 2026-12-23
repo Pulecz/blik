@@ -7,7 +7,7 @@
 //! libheif context per worker on 4 workers (a shared context decodes one tile at a time), pixels equal.
 //!
 //! libheif-rs 1.1 cannot reach libheif's tile API (libheif >= 1.19), so this is blik's own FFI to the
-//! fourteen functions it needs, as `webp.rs` does for libwebp; the S25 spike's code is not reused.
+//! seventeen functions it needs, as `webp.rs` does for libwebp; the S25 spike's code is not reused.
 //!
 //! [`decode`] answers `Ok(None)` for every picture it leaves to the whole-picture path: one tile (most
 //! HEIF / AVIF files), a transformed picture (`irot` / `imir` / `clap`: its tiles sit in another
@@ -107,6 +107,15 @@ extern "C" {
         options: *const c_void,
         tile_x: u32,
         tile_y: u32,
+    ) -> HeifError;
+    fn heif_image_handle_get_width(handle: *const Handle) -> c_int;
+    fn heif_image_handle_get_height(handle: *const Handle) -> c_int;
+    fn heif_decode_image(
+        handle: *const Handle,
+        out: *mut *mut Image,
+        colorspace: c_int,
+        chroma: c_int,
+        options: *const c_void,
     ) -> HeifError;
     fn heif_image_get_plane_readonly2(
         image: *const Image,
@@ -252,37 +261,112 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// One decoded tile, released once when dropped.
+/// What a whole picture's decode may take: `max_mb`, or what a picture of the declared size needs when
+/// that is more (its planes, libheif's RGBA, some room).
+fn whole_budget(width: u32, height: u32, max_mb: usize) -> u64 {
+    let rgba = u64::from(width) * u64::from(height) * 4;
+    (max_mb as u64 * 1024 * 1024).max(rgba * 3 + 64 * 1024 * 1024)
+}
+
+/// The file opened for a whole picture's decode, its declared size checked against blik's ceiling and
+/// its context under a budget (auditer fb920b15): a coded picture larger than the declared one is
+/// allocated by libheif before blik sees it.
+fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
+    let opened = Opened::new(bytes)?;
+    // SAFETY: a live handle
+    let (w, h) = unsafe {
+        (
+            heif_image_handle_get_width(opened.handle),
+            heif_image_handle_get_height(opened.handle),
+        )
+    };
+    let (Ok(w), Ok(h)) = (u32::try_from(w), u32::try_from(h)) else {
+        return Err(DecodeError::Format("heif: no size".into()));
+    };
+    crate::decode::check_size(w, h, max_mb)?;
+    opened.budget(whole_budget(w, h, max_mb))?;
+    Ok(opened)
+}
+
+/// The picture as libheif decodes it whole, every transformation done, copied into blik's buffer.
+pub fn decode_whole(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+    let opened = open_whole(bytes, max_mb)?;
+    let mut image = std::ptr::null_mut();
+    check(
+        // SAFETY: a live handle; libheif allocates the picture, which `Tile` releases
+        unsafe {
+            heif_decode_image(
+                opened.handle,
+                &mut image,
+                COLORSPACE_RGB,
+                CHROMA_INTERLEAVED_RGBA,
+                std::ptr::null(),
+            )
+        },
+        "decode",
+    )?;
+    if image.is_null() {
+        return Err(DecodeError::Format("heif: no picture".into()));
+    }
+    let image = Tile(image);
+    let (data, stride, width, height) = image.plane()?;
+    if height == 0 {
+        return Err(DecodeError::Format("heif: no rows".into()));
+    }
+    // SAFETY: libheif's plane holds `height` rows of `stride` bytes, and `plane` checked that a row
+    // fits its stride; it stays valid until `image` is dropped
+    let plane = unsafe { std::slice::from_raw_parts(data, stride * (height - 1) + width * 4) };
+    crate::decode::copy_rgba8_plane(
+        "heif",
+        crate::decode::PlaneGeometry {
+            width: width as u32,
+            height: height as u32,
+            stride,
+            // the chroma asked for: four channels of 8 bits
+            storage_bits: 32,
+            range_bits: 8,
+        },
+        plane,
+    )
+}
+
+/// One decoded picture (a tile, or the whole), released once when dropped.
 struct Tile(*mut Image);
 
 impl Drop for Tile {
     fn drop(&mut self) {
-        // SAFETY: the picture libheif gave `decode_tile`, released once
+        // SAFETY: the picture libheif gave `decode_tile` or `decode_whole`, released once
         unsafe { heif_image_release(self.0) };
     }
 }
 
 impl Tile {
-    /// Copy this tile, column `x` of the grid, into `band` (the picture's rows of its tile row,
-    /// `width` pixels each), clipped where the grid overhangs the picture.
-    fn paste(&self, x: u32, t: &Tiling, band: &mut [u8], width: usize) -> Result<(), DecodeError> {
+    /// The RGBA plane: its first byte, the bytes from row to row, its width and height.
+    fn plane(&self) -> Result<(*const u8, usize, usize, usize), DecodeError> {
         let mut stride = 0usize;
         // SAFETY: a live decoded picture; the plane stays valid until the picture is released
         let data =
             unsafe { heif_image_get_plane_readonly2(self.0, CHANNEL_INTERLEAVED, &mut stride) };
         // SAFETY: as above
-        let (tw, th) = unsafe {
+        let (w, h) = unsafe {
             (
                 heif_image_get_width(self.0, CHANNEL_INTERLEAVED),
                 heif_image_get_height(self.0, CHANNEL_INTERLEAVED),
             )
         };
-        let (Ok(tw), Ok(th)) = (usize::try_from(tw), usize::try_from(th)) else {
-            return Err(DecodeError::Format("heif tile: no size".into()));
+        let (Ok(w), Ok(h)) = (usize::try_from(w), usize::try_from(h)) else {
+            return Err(DecodeError::Format("heif: a picture without a size".into()));
         };
-        if data.is_null() || stride < tw * 4 {
-            return Err(DecodeError::Format("heif tile: no RGBA plane".into()));
+        if data.is_null() || stride < w * 4 {
+            return Err(DecodeError::Format("heif: no RGBA plane".into()));
         }
+        Ok((data, stride, w, h))
+    }
+
+    /// Copy this tile, column `x` of the grid, into `band` (the picture's rows of its tile row,
+    /// `width` pixels each), clipped where the grid overhangs the picture.
+    fn paste(&self, x: u32, t: &Tiling, band: &mut [u8], width: usize) -> Result<(), DecodeError> {
+        let (data, stride, tw, th) = self.plane()?;
         let x0 = x as usize * t.tile_width as usize;
         let rows_in_band = band.len() / (width * 4);
         let cols = (t.tile_width as usize).min(width.saturating_sub(x0));
@@ -506,6 +590,24 @@ mod tests {
             tight.decode_tile(0, 0).is_err(),
             "a 64 px tile under 1000 bytes"
         );
+    }
+
+    /// auditer fb920b15: a picture that is no grid is decoded under a budget too.
+    #[test]
+    fn a_whole_picture_has_a_memory_budget() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/yuv420.avif");
+        let bytes = std::fs::read(path).unwrap();
+        let opened = open_whole(&bytes, 256).unwrap();
+        // SAFETY: the live context's own limits
+        let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
+        assert_eq!(limits.max_total_memory, 256 * 1024 * 1024);
+        assert!(decode_whole(&bytes, 256).is_ok());
+        // what opened before still does: 2 x 400 MP of RGBA are more than the ceiling
+        assert_eq!(
+            whole_budget(20_000, 20_000, 2048),
+            4_800_000_000 + (64 << 20)
+        );
+        assert_eq!(whole_budget(100, 100, 2048), 2048 << 20);
     }
 
     #[test]
