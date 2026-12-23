@@ -1,6 +1,6 @@
 //! Pictures out of a video without playing it: the grid's cells, contact sheets, the grid's slideshow.
 
-use super::calls::command;
+use super::calls::{command, FOLLOW};
 use super::{err, ffi};
 use blik_core::DecodeError;
 use eframe::egui;
@@ -80,6 +80,8 @@ impl ThumbCore {
             ("config", "no"),
             ("load-scripts", "no"),
             ("ytdl", "no"),
+            // D-448: a still of a file never opens another one
+            ("access-references", "no"),
             ("osd-level", "0"),
             ("terminal", "no"),
             // libmpv 0.41's software renderer asserts on a turned frame (mp_image_crop in
@@ -190,6 +192,12 @@ impl ThumbCore {
         self.take_pending()?;
         let cmd = CString::new("loadfile").unwrap();
         let (flags, index) = (c"replace", c"-1");
+        // an EDL is nothing but other files; `edl::check` looked at them before
+        let opts = match opts {
+            Some(o) if blik_core::edl::is_edl(path) => Some(format!("{o},{FOLLOW}")),
+            None if blik_core::edl::is_edl(path) => Some(FOLLOW.to_string()),
+            o => o,
+        };
         let opts = opts.map(|o| CString::new(o).unwrap());
         let mut args = match &opts {
             // loadfile <url> <flags> <index> <options> (mpv 0.38 on)

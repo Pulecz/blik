@@ -316,6 +316,9 @@ impl Core {
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
+            // auditer 3f382f61 (D-448): a file that is a list in disguise is not followed; `loadfile`
+            // says so for the ones blik looked into. Before the config: an mpv.conf's own line wins
+            ("access-references", "no"),
             // no `gpu-hwdec-interop` pick (T-132): mpv 0.42 routes ffnvcodec's "Cannot load
             // libcuda.so.1" through its log (8e88661), so libmpv's default `auto` stays quiet (D-195)
             ("keep-open", keep_open),

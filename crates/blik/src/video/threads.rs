@@ -1,7 +1,7 @@
 //! The two threads of a player: one hears libmpv's events and writes them down in the [`Mirror`], one makes the calls that
 //! may have to wait, so the window thread never does (T-192, D-243).
 
-use super::calls::{append_files, bound_keys, command, get, get_json, node_json, Call};
+use super::calls::{append_files, bound_keys, command, get, get_json, loadfile, node_json, Call};
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
     FULLSCREEN_ID, HDR_ID, INFO_BASE, INFO_PROPS, MUTE_ID, OBSERVE_BASE, PAUSE_ID, PLAYLIST_POS_ID,
@@ -292,7 +292,7 @@ fn append(
 ) {
     let t0 = std::time::Instant::now();
     let (added, refused) = append_files(&m.list_epoch, epoch, files, |f| {
-        command(h, &["loadfile", f, mode])
+        command(h, &loadfile(f, mode, "-1"))
     });
     if verbose {
         println!(

@@ -356,6 +356,9 @@ mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `in
 video mpv's own controls, or uosc's when uosc is there; until the config names `single_ui`, a blik that
 finds scripts says so at the first video.
 
+A video file never makes blik open another file or an address. A Matroska film whose chapters lie in
+other files needs `access-references=yes` in blik's `mpv.conf`.
+
 `1x` is the speed: the wheel over it changes it by a tenth, a click goes back to 1x. Four buttons open a
 list: the audio tracks, the subtitles, the files, and more. More has the chapters, video tracks,
 editions and audio devices, "loop this file", "loop the list" and "shuffle what comes next" (what

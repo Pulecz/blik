@@ -4,7 +4,7 @@
 use super::calls::get_json;
 #[cfg(feature = "ipc")]
 use super::calls::Asker;
-use super::calls::{command, get, set, Call};
+use super::calls::{command, get, loadfile, set, Call};
 use super::mirror::{
     late_stray, move_waits, moved_dir, stray_of, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN, POS_UNKNOWN,
 };
@@ -283,7 +283,7 @@ impl Video {
             *e += 1;
             *e
         };
-        if self.command(&["loadfile", first, "replace"]) < 0 {
+        if self.command(&loadfile(first, "replace", "-1")) < 0 {
             return false;
         }
         self.append_soon(&files[1..], "append", epoch);
@@ -344,7 +344,7 @@ impl Video {
         if let Ok(mut starts) = self.mirror.starts.lock() {
             starts.clear();
         }
-        let r = self.command(&["loadfile", &s, "replace"]);
+        let r = self.command(&loadfile(&s, "replace", "-1"));
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
         self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
@@ -418,10 +418,10 @@ impl Video {
                 // through the calls thread (T-192): the file's first frames are when libmpv's vo
                 // waits for a render
                 if let Some(p) = prev.as_deref() {
-                    self.call(&["loadfile", p, "insert-at", "0"]);
+                    self.call(&loadfile(p, "insert-at", "0"));
                 }
                 if let Some(n) = next.as_deref() {
-                    self.call(&["loadfile", n, "append"]);
+                    self.call(&loadfile(n, "append", "-1"));
                 }
                 // the current file's index once both are in; `moved_dir` waits until the event
                 // thread hears the core say it

@@ -4,6 +4,7 @@
 //! decision covers).
 
 use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 /// The first line of every mpv EDL file (mpv's DOCS/edl-mpv.rst).
@@ -32,7 +33,139 @@ pub fn check(path: &Path) -> Result<(), String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(format!("EDL over {} KiB", MAX_BYTES / 1024));
     }
-    check_text(&bytes)
+    check_text(&bytes)?;
+    let folder = path.parent().unwrap_or(Path::new(""));
+    for name in files_of(&bytes)? {
+        // a line end of two bytes leaves one on the name
+        for name in [name, name.trim_ascii()] {
+            no_list(&folder.join(std::ffi::OsStr::from_bytes(name)))?;
+        }
+    }
+    Ok(())
+}
+
+/// The most files an EDL may name: each is opened to be looked at.
+const MAX_FILES: usize = 1000;
+
+/// The files an EDL names, by mpv's own grammar: entries end at a line end or `;`, their parts at `,`,
+/// and `%N%` is followed by N bytes taken as they are. A `!` entry is about the entries after it.
+fn files_of(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
+    let mut files: Vec<&[u8]> = Vec::new();
+    let mut rest = bytes;
+    while let Some((&first, after)) = rest.split_first() {
+        match first {
+            b'\n' | b';' => rest = after,
+            b'#' => rest = &rest[end_of(rest, b"\n")..],
+            _ => {
+                let about = first == b'!';
+                let (parts, left) = entry(if about { after } else { rest })?;
+                rest = left;
+                if about {
+                    if parts.first().is_some_and(|(_, v)| *v == b"mp4_dash") {
+                        return Err("the EDL describes a stream in pieces (mp4_dash)".into());
+                    }
+                    continue;
+                }
+                let named = parts.iter().find(|(name, _)| *name == b"file");
+                let Some((_, file)) = named.or(parts.first()) else {
+                    continue;
+                };
+                if !files.contains(file) {
+                    files.push(file);
+                }
+                if files.len() > MAX_FILES {
+                    return Err(format!("the EDL names more than {MAX_FILES} files"));
+                }
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// Where the first of `stops` is, or the end.
+fn end_of(bytes: &[u8], stops: &[u8]) -> usize {
+    let at = bytes.iter().position(|b| stops.contains(b));
+    at.unwrap_or(bytes.len())
+}
+
+type Parts<'a> = Vec<(&'a [u8], &'a [u8])>;
+
+/// One entry's parts, each with its name when it has one, and what follows the entry.
+fn entry(mut rest: &[u8]) -> Result<(Parts<'_>, &[u8]), String> {
+    let mut parts = Vec::new();
+    loop {
+        let mut name: &[u8] = b"";
+        let stop = end_of(rest, b"=,;\n%");
+        if stop > 0 && rest.get(stop) == Some(&b'=') {
+            name = &rest[..stop];
+            rest = &rest[stop + 1..];
+        }
+        let value = if let Some(counted) = rest.strip_prefix(b"%") {
+            let digits = end_of(counted, b"%");
+            let n = std::str::from_utf8(&counted[..digits]).ok();
+            let n = n.and_then(|n| n.trim().parse::<usize>().ok());
+            let from = digits + 1;
+            let to = n.and_then(|n| from.checked_add(n));
+            let value = to.and_then(|to| counted.get(from..to));
+            let value = value.ok_or("the EDL counts past its end (%N%)")?;
+            rest = &counted[from + value.len()..];
+            value
+        } else {
+            let (value, left) = rest.split_at(end_of(rest, b",;\n"));
+            rest = left;
+            value
+        };
+        parts.push((name, value));
+        match rest.strip_prefix(b",") {
+            Some(left) => rest = left,
+            None => return Ok((parts, rest)),
+        }
+    }
+}
+
+/// The names libmpv takes for a list whatever is in the file.
+const LISTS: [&str; 13] = [
+    "m3u", "m3u8", "pls", "edl", "cue", "mpd", "ffconcat", "txt", "sdp", "xspf", "strm", "url",
+    "ini",
+];
+
+/// Refuses a file that is itself a list: libmpv would follow it anywhere, the network included
+/// (auditer 3f382f61). Every list libmpv knows is text, and no video starts with sixteen characters of
+/// text but the two named here. A missing file passes: libmpv says so itself.
+fn no_list(file: &Path) -> Result<(), String> {
+    let shown = file.file_name().unwrap_or_default().to_string_lossy();
+    let of_a_list = |e: &std::ffi::OsStr| LISTS.iter().any(|l| e.eq_ignore_ascii_case(l));
+    if file.extension().is_some_and(of_a_list) {
+        return Err(format!("the EDL names a list: {shown}"));
+    }
+    let Ok(meta) = std::fs::metadata(file) else {
+        return Ok(());
+    };
+    // a pipe would hold the open for ever
+    if !meta.is_file() {
+        return Err(format!("the EDL names something that is no file: {shown}"));
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(file)
+        .and_then(|f| f.take(19).read_to_end(&mut head))
+        .map_err(|e| format!("EDL: {shown}: {e}"))?;
+    if starts_as_text(&head) {
+        return Err(format!("the EDL names a list: {shown}"));
+    }
+    Ok(())
+}
+
+fn starts_as_text(head: &[u8]) -> bool {
+    if head.starts_with(&[0xFF, 0xFE]) || head.starts_with(&[0xFE, 0xFF]) {
+        return true; // UTF-16
+    }
+    if head.starts_with(b"RIFF") || head.starts_with(b"YUV4MPEG2") {
+        return false;
+    }
+    let head = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    let head = head.get(..16).unwrap_or(head);
+    head.iter()
+        .all(|b| !b.is_ascii_control() || b.is_ascii_whitespace())
 }
 
 /// The rules of `check` on the file's bytes.
@@ -49,7 +182,7 @@ pub fn check_text(bytes: &[u8]) -> Result<(), String> {
     if bytes.windows(3).any(|w| w == b"://") {
         return Err("the EDL names a URL or protocol (only local files)".into());
     }
-    Ok(())
+    files_of(bytes).map(|_| ())
 }
 
 #[cfg(test)]
@@ -82,6 +215,59 @@ mod tests {
         ] {
             assert!(check_text(t.as_bytes()).unwrap_err().contains("URL"), "{t}");
         }
+    }
+
+    #[test]
+    fn the_files_are_read_as_mpv_reads_them() {
+        let t = b"# mpv EDL v0\n# x.m3u\na.mkv,10,5;%9%x,y;z.mp4,1,2\n!new_stream\nfile=b=c.mkv,length=3\n\n!no_clip;start=1,file=%3%d\ne\na.mkv";
+        let names: Vec<String> = files_of(t)
+            .unwrap()
+            .into_iter()
+            .map(|n| String::from_utf8_lossy(n).into_owned())
+            .collect();
+        assert_eq!(names, ["a.mkv", "x,y;z.mp4", "b=c.mkv", "d\ne"]);
+        assert!(files_of(b"%99%a.mkv").is_err());
+        assert!(files_of(b"!mp4_dash,init=i.mp4\na.mp4").is_err());
+        let many: String = (0..1001).map(|i| format!("{i}.mkv\n")).collect();
+        assert!(files_of(many.as_bytes()).unwrap_err().contains("1000"));
+    }
+
+    /// auditer 3f382f61: a list with a video's name inside an EDL would be followed by libmpv.
+    #[test]
+    fn an_edl_naming_a_list_is_refused() {
+        let d = std::env::temp_dir().join(format!("blik-edl-list-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let edl = d.join("e.edl");
+        let named = |name: &str, bytes: &[u8]| {
+            std::fs::write(d.join(name.trim_end()), bytes).unwrap();
+            std::fs::write(&edl, format!("{HEADER}\nok.mkv,0,1\n{name},0,1\n")).unwrap();
+            check(&edl)
+        };
+        let mkv = b"\x1A\x45\xDF\xA3\x01\x00\x00\x00\x00\x00\x00\x23\x42\x86\x81\x01";
+        for (name, bytes) in [
+            ("a.mkv", &mkv[..]),
+            ("a.mp4", b"\0\0\0\x20ftypisom\0\0\x02\0isom"),
+            ("a.avi", b"RIFF    AVI LIST    "),
+            ("a.y4m", b"YUV4MPEG2 W64 H64 F25:1"),
+        ] {
+            assert_eq!(named(name, bytes), Ok(()), "{name}");
+        }
+        for (name, bytes) in [
+            ("edl.mkv", &b"# mpv EDL v0\nhttp://h/a\n"[..]),
+            ("hls.mkv", b"#EXTM3U\n#EXT-X-VERSION:3\n"),
+            ("bom.mkv", b"\xEF\xBB\xBF#EXTM3U\nhttp://h/a\n"),
+            ("wide.mkv", b"\xFF\xFE#\0E\0X\0T\0M\x003\0U\0"),
+            ("short.mkv", b"#EXTM3U"),
+            ("dash.mp4", b"<?xml version=\"1.0\"?><MPD>"),
+            ("binary.M3U8", mkv),
+            ("line.mkv\r", b"#EXTM3U"),
+        ] {
+            assert!(named(name, bytes).unwrap_err().contains("a list"), "{name}");
+        }
+        std::fs::create_dir_all(d.join("dir.mkv")).unwrap();
+        std::fs::write(&edl, format!("{HEADER}\ndir.mkv\n")).unwrap();
+        assert!(check(&edl).unwrap_err().contains("no file"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -11,6 +11,19 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+/// The option that lets libmpv open the files a file names (D-448).
+pub(crate) const FOLLOW: &str = "access-references=yes";
+
+/// `loadfile FILE HOW INDEX [OPTIONS]`. libmpv opens what a file names only for an EDL, which blik's
+/// check has read, and for an address the user gave: every other file is played for itself.
+pub(crate) fn loadfile<'a>(file: &'a str, how: &'a str, index: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["loadfile", file, how, index];
+    if file.contains("://") || blik_core::edl::is_edl(std::path::Path::new(file)) {
+        args.push(FOLLOW);
+    }
+    args
+}
+
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
 /// may wait on the core, so the window thread never does.
 pub(crate) enum Call {

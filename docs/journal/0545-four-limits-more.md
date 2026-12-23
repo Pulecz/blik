@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Commits:** (this and the next three)
 - **Tier:** 2
-- **Decisions:** D-447
+- **Decisions:** D-447, D-448
 - **Done when:** each of auditer's four findings of 2026-12-23 has its cause fixed and a test that fails without the fix.
 
 ## What + why
@@ -22,7 +22,18 @@ would add up to, and once in the finished tree, how large the layers and pattern
 `decode_max_mb`. Measured: the made-up files are refused in under 0.01 s at 19 MB; the heaviest that still draws takes
 1.6 GB of the 2 GB allowed. All 34,809 SVG files of this PC give the same result as before, 33 of them broken before too.
 
+### A list that calls itself a video (T-535, D-448)
+libmpv looks at what is in a file, not at its name. A text file named `film.mkv` that says "play http://..." is a playlist to
+it, and it asks that address. blik's own check looked only at files named `.edl`.
+
+mpv has a switch for it, `access-references`: may a file open other files? It is off now for every player blik starts, and
+blik turns it on for two kinds only: an EDL (nothing but other files), after blik has looked at each file it names, and an
+address the user gave. What the check looks for: every list libmpv knows is text, and no video starts with 16 characters of
+text.
+
 ## Assumptions + risks
 - **Assumed:** the measured costs (75 bytes an element, 4 for each character of a drawn path) hold for usvg 0.44. **Would
   break if:** resvg is upgraded and its tree grows. Measure again then. **DESIGN bet:** D-447.
 - **Not limited:** time. A style sheet of 20,000 rules on 20,000 elements works for 5 s; it holds one worker, not the window.
+- **Assumed:** libmpv asks the switch for every kind of list. **Would break if:** a new mpv adds one that does not; the suite's
+  `edl` part has a server that counts requests, and mpv alone must send one for each file there. **DESIGN bet:** D-448.

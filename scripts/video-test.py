@@ -6145,6 +6145,75 @@ def edl_part(rig, kb):
     check("blik sheet refuses an EDL with a line (exit 2, nothing written)",
           r.returncode == 2 and "an EDL is a list of ranges" in r.stderr and not out.exists(),
           (r.returncode, r.stderr.strip()[-120:]))
+    lists_in_disguise(rig)
+
+
+def lists_in_disguise(rig):
+    """D-448: a list with a video's name (HLS, a playlist, an EDL) names an address, and libmpv alone would
+    ask it. A server here counts the requests: mpv by itself sends one for each file, blik's window, its
+    grid and an EDL that names such a file send none."""
+    import http.server
+    import threading
+
+    folder = SCRATCH / "lists"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the stdlib's name
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{server.server_address[1]}"
+    lists = {
+        "hls.mkv": f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n{at}/hls.ts\n#EXT-X-ENDLIST\n",
+        "playlist.mkv": f"#EXTM3U\n{at}/playlist.mp4\n",
+        "inner.mkv": f"# mpv EDL v0\n{at}/inner.mp4,0,1\n",
+    }
+    for name, text in lists.items():
+        (folder / name).write_text(text)
+    try:
+        for name in lists:
+            subprocess.run(["mpv", "--no-config", "--vo=null", "--ao=null", "--ytdl=no", str(folder / name)],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        check("mpv alone asks the address in each of the three", len({p[:4] for p in asked}) == 3, asked)
+
+        def played(name, *more):
+            """The requests of one file opened in blik's window, until its libmpv says it is done."""
+            asked.clear()
+            log = folder / f"{name}.log"
+            b = Proc([str(BLIK), "--verbose", "--config", str(config("edl", *more)), f"--log-file={log}",
+                      str(folder / name)], rig.env_for("blik-video", fresh=True))
+            try:
+                done = wait_for(lambda: log.exists() and "finished playback" in log.read_text(errors="replace"), 15)
+            finally:
+                b.stop()
+            return done, list(asked)
+
+        for name in lists:
+            done, sent = played(name)
+            check(f"{name} in the window: libmpv gives up on it, no request", done and not sent, (done, sent))
+        named = folder / "named.edl"
+        named.write_text("# mpv EDL v0\ninner.mkv,0,1\n")
+        asked.clear()
+        b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config("edl")), str(folder)],
+                 rig.env_for("blik-video-grid", fresh=True))
+        try:
+            wait_for(lambda: len(b.lines("blik: video thumb ")) >= 4, 60)
+            rows = b.lines("blik: video thumb ")
+            check("the grid: four cells fail, the EDL's with its reason, no request",
+                  len(rows) == 4 and all(" failed: " in r for r in rows)
+                  and any("names a list: inner.mkv" in r for r in rows) and not asked, (rows, asked))
+        finally:
+            b.stop()
+    finally:
+        server.shutdown()
 
 
 def containers_part(rig, kb):
@@ -11142,7 +11211,7 @@ def part_pick():
 PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 2,
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
-                "edl": 4, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
+                "edl": 8, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
                 "tileleave": 2, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
                 "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
