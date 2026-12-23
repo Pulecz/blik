@@ -7,8 +7,8 @@ pkgver=0.6.152
 pkgrel=1
 pkgdesc="Fast keyboard-driven Wayland-native culling viewer for pictures and videos"
 arch=('x86_64')
-# No url: local-only project, no public repository (namcap "Missing url" is answered here;
-# 0.6.0 and earlier carried an invented github.com URL).
+# No url before the first push (namcap "Missing url" is answered here). The AUR's PKGBUILD is written from this
+# file by scripts/aur-pkgbuild.py, with the url, the tag as its source and the credit.
 license=('GPL-3.0-or-later')
 # Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature; >= 1.20
 # for its tile API (1.19) and a context's memory budget (1.20, T-422), blik's own FFI in heif_tiles.rs),
@@ -124,7 +124,6 @@ package() {
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 	install -Dm644 MANUAL.md "$pkgdir/usr/share/doc/$pkgname/MANUAL.md"
-	# the toolbar's Phosphor icon font, MIT, built in from egui-phosphor (T-314)
-	install -Dm644 crates/blik/assets/LICENSE-Phosphor \
-		"$pkgdir/usr/share/licenses/$pkgname/LICENSE-Phosphor"
+	# the built-in fonts' own licences: egui's four and the toolbar's Phosphor icons (T-314, T-069)
+	install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" crates/blik/assets/LICENSE-*
 }

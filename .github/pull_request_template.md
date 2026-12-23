@@ -9,7 +9,7 @@ Fixes #
 - [ ] Benchmarks: a speed, memory or size claim shows `just bench` before and after (or: no
       such claim).
 - [ ] How it was tested by hand, on which Arch and hardware:
-- [ ] Origin and licence: my own work or the source named below, compatible with GPL-3.0-or-later (COPYING);
+- [ ] Origin and licence: my own work or the source named below, compatible with GPL-3.0-or-later (LICENSE);
       every commit signed off (`git commit -s`).
 
 ## Written with an LLM or agent?

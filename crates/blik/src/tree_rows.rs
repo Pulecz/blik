@@ -776,8 +776,8 @@ mod tests {
         for (p, want) in [
             ("/", "/"),
             ("/home", "home"),
-            ("/home/user", "home / u"),
-            ("/home/user/Pictures", "u / Pictures"),
+            ("/home/user", "home / user"),
+            ("/home/user/Pictures", "user / Pictures"),
         ] {
             assert_eq!(two_parts(Path::new(p)), want);
         }

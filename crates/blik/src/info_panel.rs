@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn a_place_is_two_folders_a_book_or_a_host() {
         let at = |p: &str| folder(&Source::File(p.into()));
-        assert_eq!(at("/home/user/b/c.jpg").as_deref(), Some("a / b"));
+        assert_eq!(at("/home/user/b/c.jpg").as_deref(), Some("user / b"));
         assert_eq!(at("/b/c.jpg").as_deref(), Some("b"));
         assert_eq!(at("/c.jpg"), None);
         let l = lines(&[(Of::Picture(P::Path), "/b/c.jpg")]);

@@ -32,7 +32,7 @@ A PR is merged as written only when it has all of these:
 3. How it was tested: what you tried by hand, on which Arch and hardware.
 4. The issue: `Fixes #NN`, and why this fix.
 5. Origin and licence: your own work or the source named, compatible with GPL-3.0-or-later
-   (COPYING); every commit signed off (`git commit -s`, the Developer Certificate of
+   (LICENSE); every commit signed off (`git commit -s`, the Developer Certificate of
    Origin).
 
 Quality decides, not who wrote it. If another PR for the same issue does better, yours is
@@ -45,7 +45,7 @@ entry for tier 2 and up, and a `Co-Authored-By:` trailer naming the model. It pr
 decisions in the PR text; pulec rules them.
 
 ## Carrying it on in a fork
-blik is GPL-3.0-or-later (COPYING), so your fork stays free. `CLAUDE.md`, `DESIGN.md` and
+blik is GPL-3.0-or-later (LICENSE), so your fork stays free. `CLAUDE.md`, `DESIGN.md` and
 the journals tell your agent why every part is the way it is. Put your own name in the
 credit and keep the first block's warning.
 

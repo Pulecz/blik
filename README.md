@@ -1,9 +1,14 @@
 # blik
 
-A fast culling viewer for pictures and videos, keyboard-driven, for Linux/Wayland (D-181).
+blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux/Wayland. It was vibecoded:
+pulec had it written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
+llm_slop_rules. No human wrote it line by line. Treat it as potentially dangerous: it may contain hallucinated code.
+
+Supported: Arch Linux on Wayland. Licence: GPL-3.0-or-later (`LICENSE`). The design and every decision: `DESIGN.md`; what it
+defends against and what not: `SECURITY.md`.
 
 blik opens a picture, riffles through its folder, shows the folder as a grid beside a folder tree,
-and sorts files into target folders by single keys, with an undo that goes all the way back. It
+and sorts files into target folders by single keys, with 100 steps of undo. It
 plays videos in the same window through libmpv, one or many side by side, compares pictures pane by
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is
 GIMP/Krita) and NOT a photo-management DAM.
@@ -12,14 +17,30 @@ GIMP/Krita) and NOT a photo-management DAM.
 (installed as `/usr/share/doc/blik/MANUAL.md`). In blik `?` lists the keys of what is on screen and
 `:` finds a command by name.
 
-What it costs, measured: against six other viewers blik 0.4.1 opened slowest and used the most
-memory, and tied for the fastest next image. BENCHMARKS.md has the numbers since, the raw CSV and
-the charts are in bench/.
-
 For work on blik itself: DESIGN.md (scope and decisions), ROADMAP.md (the order), TASKS.md (open
 work), docs/HISTORY.md (the releases), HANDOFF.md (to get oriented).
 
 Name: Czech "blik", a flash of light.
+
+## Why not swayimg, qView or Geeqie
+blik exists for one way of working: riffle through a folder, and send each file to one of nine numbered folders with a single
+key. Who wants a viewer that people wrote and read takes one of the others.
+
+| | blik | [swayimg](https://github.com/artemsen/swayimg) | [qView](https://github.com/jurplel/qView) | [Geeqie](https://github.com/BestImageViewer/geeqie) |
+|---|---|---|---|---|
+| a 17.7 MP photo on screen (B-87, 2026-11-24) | 91 ms (0.6.122) | 141 ms (5.7) | 117 ms (7.1) | not measured since 2026-09 |
+| the next one (B-87, 2026-11-24) | 29 ms (0.6.122) | 36 ms (5.7) | 35 ms (7.1) | not measured since 2026-09 |
+| the first screen of a grid of 10,000 (B-87, 2026-11-24) | 233 ms (0.6.122) | 403 ms (5.7) | no grid | not measured |
+| most memory while opening a photo, three PCs (B-30, 2026-10-26) | 222 to 288 MiB (0.6.51) | 211 to 232 MiB (5.6) | not measured | not measured |
+| ... a small one or a set of formats (B-30, 2026-10-26) | 233 to 292 MiB (0.6.51) | 114 to 183 MiB (5.6) | not measured | not measured |
+| move to a numbered folder | keys 1 to 9, 100 steps of undo (D-018, D-061) | with a Lua script ([CONFIG.md](https://github.com/artemsen/swayimg/blob/master/CONFIG.md)) | no ([source](https://github.com/jurplel/qView)) | a sort bar, one step of undo ([source](https://github.com/BestImageViewer/geeqie/blob/master/src/bar-sort.cc)) |
+| videos | in the same window, through libmpv (D-182) | no ([README](https://github.com/artemsen/swayimg)) | no ([source](https://github.com/jurplel/qView)) | a still picture, played by another program ([README](https://github.com/BestImageViewer/geeqie)) |
+| on the console, without a compositor | no | yes, DRM ([README](https://github.com/artemsen/swayimg)) | no | no |
+| Windows, macOS | no | no | yes ([builds](https://github.com/jurplel/qView/releases)) | macOS ([README](https://github.com/BestImageViewer/geeqie)) |
+
+B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw file of each; D-numbers are decisions in
+`DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik on a network disk loses most
+(123 ms, B-87), and its first version was the slowest of seven to open.
 
 ## Build / run
 - `cargo build --release`, then `target/release/blik <file...|dir>`. `blik --version` names the
@@ -53,4 +74,6 @@ Name: Czech "blik", a flash of light.
   says so (D-387; blik's own tone-mapped one is T-410).
 
 ## Licence
-GPL-3.0-or-later (`COPYING`, D-129). Its dependencies keep their own licences.
+GPL-3.0-or-later (`LICENSE`, D-129). Its dependencies keep their own licences. Built into the program are egui's fonts
+(Ubuntu Light under the Ubuntu Font Licence 1.0, Noto Emoji under the OFL 1.1, Hack and emoji-icon-font under the MIT licence)
+and the Phosphor icons (MIT); their texts are in `crates/blik/assets/`.

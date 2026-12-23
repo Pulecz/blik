@@ -13,9 +13,8 @@ dist/*
 *.thumbcache
 
 # Read-only competitor source checkouts: studied for ideas, NEVER built into blik.
-# Keep the README that explains the dir; ignore the checkouts themselves.
-/reference/*
-!/reference/README.md
+# docs/reference-checkouts.md explains the folder.
+/reference/
 
 # Benchmark image sets (D-298): bench/images is a symlink to the NAS holding the sets' files (fetched,
 # generated, the owner's own); each set's toml and the SOURCES lists are tracked in bench/sets/.

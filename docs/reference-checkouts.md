@@ -1,7 +1,7 @@
-# reference/
+# The folder reference/
 
-Read-only source checkouts of OTHER people's tools, studied for ideas and algorithms. This directory is
-gitignored (except this README): the checkouts are NOT part of blik and are never built into it.
+`reference/` in the repo root holds read-only source checkouts of OTHER people's tools, studied for ideas and algorithms. This directory is
+gitignored: the checkouts are NOT part of blik and are never built into it.
 
 ## Rules
 - Clone here to READ, never to copy code. Findings go into a living, dated RESEARCH_<tool>.md at the repo root;

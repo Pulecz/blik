@@ -1,0 +1,3 @@
+# rulings for release-check (D-444): fields separated by tabs
+accept	licence	Cargo.lock:epaint_default_fonts	1	the fonts egui draws with, each under its own font licence (OFL-1.1, Ubuntu-font-1.0), bundled and not linked; texts in crates/blik/assets (D-444)
+accept	licence	fuzz/Cargo.lock:epaint_default_fonts	1	the fonts egui draws with, each under its own font licence (OFL-1.1, Ubuntu-font-1.0), bundled and not linked; texts in crates/blik/assets (D-444)
