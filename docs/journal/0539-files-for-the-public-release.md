@@ -19,7 +19,7 @@ and Geeqie has blik's bad numbers too: more memory, slower from a network disk.
 - **This PC's name stays in the files.** It stands there 1179 times and in the history 30,000 times. The rewrite of the history
   replaces a name everywhere at once, file names included, so tables, raw files and the scripts that read them stay in step.
   By hand they would not.
-- **Home folders in tests** were `/home/user`, `/home/user`, `/home/user`. The checker cannot know that nobody is called u, so they
+- **Home folders in tests** had one letter for a user. The checker cannot know that nobody is called u, so they
   are `/home/user` now, the one name it takes for an example.
 - **One recipe for two packages.** The package for the AUR differs from blik's own in five places. A script writes it, and
   stops when one of the five lines is not where it expects it.

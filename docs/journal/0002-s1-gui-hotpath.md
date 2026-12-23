@@ -62,7 +62,7 @@ job is to get each path compiling and provide the exact commands.
 
 ## Correction (2026-08-26, same day) - reactive rework
 The first softbuffer pass had a `--pace free` mode that re-drew continuously AND re-scaled
-the whole image every frame with a per-pixel `get_pixel` blit. On the owner's desktop that
+the whole image every frame with a per-pixel `get_pixel` blit. On the owner's Ryzen 9 that
 read 99.6% CPU at 24 fps, and 99.8% when occluded - a busy-loop artefact, not a real cost.
 Reworked to the reactive model an image viewer actually needs:
 - draw only on input/resize (idle AND occluded -> ~0% by construction); removed `--pace

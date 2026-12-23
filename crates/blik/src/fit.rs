@@ -69,9 +69,9 @@ mod tests {
 
     #[test]
     fn a_long_path_keeps_its_start_and_its_name() {
-        let path = "/home/user/pictures/2026/a-trip/IMG_0001.jpg";
+        let path = "/pictures/holiday/2026/a-trip/IMG_0001.jpg";
         let got = fit_middle(path, 20.0, &chars);
-        assert_eq!(got, "/home/use...0001.jpg");
+        assert_eq!(got, "/pictures...0001.jpg");
         assert_eq!(chars(&got), 20.0);
     }
 

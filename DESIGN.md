@@ -230,7 +230,7 @@ D-010. Commit messages and tags before that date use the old names.
     zoom/pan/rotate (texture-cache; do not re-tessellate per frame). v0.1 CONFIRMED on the
     blik binary: 0.0% idle + 0.0% occluded, RSS ~160MB (journal 0010) - not just inherited
     from the S1 spike.
-  - D-005 VERDICT (DECIDED, S1-measured on the owner's desktop; owner delegated the call):
+  - D-005 VERDICT (DECIDED, S1-measured on the owner's Ryzen 9; owner delegated the call):
     egui/eframe (wgpu, native Wayland via the vendored PR #8398 eframe) is the PRIMARY;
     softbuffer is the `--no-gpu` fallback. egui zoom cost is ~0.1ms/frame flat (a texture
     transform) vs softbuffer 9-19ms scaling with source MP; both 0% idle/ occluded; egui

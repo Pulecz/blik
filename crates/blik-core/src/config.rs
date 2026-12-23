@@ -3658,7 +3658,7 @@ mod tests {
         );
         // no own/xdg -> HOME + tail.
         assert_eq!(
-            resolve_from(None, None, Some(OsStr::new("/home")), ".config/blik"),
+            resolve_from(None, None, Some(OsStr::new("/root")), ".config/blik"),
             Some(PathBuf::from("/root/.config/blik"))
         );
     }

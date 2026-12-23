@@ -16,7 +16,7 @@ S1/S2 foundation.
 (Rewritten fresh - spike code is throwaway.)
 
 - S1 GUI hot-path - PASS, D-005 resolved: egui primary, softbuffer `--no-gpu` fallback.
-  Three paths measured RELEASE on the owner's desktop: egui zoom ~0.1ms/frame (a texture
+  Three paths measured RELEASE on the owner's Ryzen 9: egui zoom ~0.1ms/frame (a texture
   transform), softbuffer 9-19ms re-scale, both 0% idle/occluded (the vendored PR #8398
   eframe fixes the Wayland occluded busy-spin). Idioms into app code: eframe `ui()` reactive
   draw; upload the decoded image to a GPU texture ONCE and draw a transformed quad for

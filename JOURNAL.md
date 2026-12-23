@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0541 | 2026-12-23 | The history rewrite, rehearsed | (this) | T-069 |
 | 0540 | 2026-12-23 | Standard 2.38.0 | (this) | - |
 | 0539 | 2026-12-23 | The files a public repository needs | (this) | T-069, D-444 |
 | 0538 | 2026-12-23 | The filter knows a video's languages | (this) | T-528, D-443 |

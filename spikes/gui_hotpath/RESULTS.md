@@ -1,6 +1,6 @@
 # S1 - GUI hot-path: RESULTS
 
-**Verdict: PASS (decisive) - DECIDED (Claude-measured on the owner's desktop + sway; owner
+**Verdict: PASS (decisive) - DECIDED (Claude-measured on the owner's Ryzen 9 + sway; owner
 delegated the call).** D-005 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as
 the `--no-gpu` fallback.** The raw winit+wgpu path was not built - egui IS wgpu-backed (its
 numbers are the GPU numbers) and it also gives the UI chrome blik needs (thumbnail grid,
@@ -36,12 +36,12 @@ Notes:
 
 ## Decision - D-005 (DECIDED)
 egui/eframe (wgpu, native Wayland via the vendored PR #8398 eframe) is the PRIMARY;
-softbuffer is the `--no-gpu` fallback. Measured on the owner's desktop; owner delegated the
+softbuffer is the `--no-gpu` fallback. Measured on the owner's Ryzen 9; owner delegated the
 call. Next: S1 Phase 2 (virtualized thumbnail grid) on egui, during the app build. Raw
 winit+wgpu not built (egui provides blik's UI chrome).
 
 ## Caveats
 - Numbers are one machine (dev sway) at 800x600 / 1280x800 windows; the owner should re-run
-  maximized on their desktop + panel Hz, especially softbuffer present at 4K.
+  maximized on their Ryzen 9 + panel Hz, especially softbuffer present at 4K.
 - Blik's real app should use a CLEANLY vendored eframe (standard `update()` API); this spike
   borrowed music_player's fork (App::ui) for speed - the GPU numbers are unaffected.
