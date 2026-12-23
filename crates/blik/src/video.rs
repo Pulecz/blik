@@ -1252,6 +1252,17 @@ fn retire(gl: &glow::Context, t: &Target) {
     }
 }
 
+/// OpenGL as libmpv expects it when it draws (render_gl.h, "OpenGL state"): blending and the scissor test off.
+/// egui leaves blending on, and sets both itself before it paints. With it on, mpv mixes each pass into what its
+/// new float textures' memory held, and a pixel that is not a number there stays black for good (T-529).
+fn standard_state(gl: &glow::Context) {
+    // SAFETY: two switches of the current context
+    unsafe {
+        gl.disable(glow::BLEND);
+        gl.disable(glow::SCISSOR_TEST);
+    }
+}
+
 fn clear_black(gl: &glow::Context, fbo: glow::Framebuffer) {
     // SAFETY: our own framebuffer on the current context; the scissor test is put back as found
     unsafe {
@@ -1723,6 +1734,7 @@ impl Video {
             },
         ];
         let mut rc: *mut ffi::mpv_render_context = std::ptr::null_mut();
+        standard_state(&setup.gl);
         // SAFETY: valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here)
         let r = unsafe { ffi::mpv_render_context_create(&mut rc, h, params.as_mut_ptr()) };
         if r < 0 {
@@ -2999,6 +3011,7 @@ impl Video {
                 },
             ];
             let t_render = std::time::Instant::now();
+            standard_state(&self.gl);
             // SAFETY: valid render context, params alive through the call
             let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
             if r >= 0 {

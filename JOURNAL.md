@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0531 | 2026-12-23 | The black videos were blik's own fault: libmpv drew with blending on | (this) | T-529, D-305, D-316, D-317, D-391 |
 | 0530 | 2026-12-23 | HDR brightness tried: S37 PASS, and 33 GB it should not have taken | (this) | T-526, S37 |
 | 0529 | 2026-12-23 | wide colours in compare, and a hint that says what `b` does | (this) | T-527, D-438 |
 | 0528 | 2026-12-23 | three handoffs, and the first look at an HDR screen: H-198 .. H-200 | (this) | T-460, T-108, T-528, D-435, D-436 |

@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-23 - Six weeks of black videos blamed on the driver (short)
+- What failed: videos black or in stripes for good, since 2026-11-10 (T-221, T-258, T-279, T-285), most often in tiles and
+  the collage; three workarounds, two spikes, three parked rows, and none named the cause.
+- Caught by: the owner, 2026-11-10: "Few lit rectangles, or only bottom 20px of video playing or whole tile black"; the
+  cause by T-526's screen test, where it came in every start.
+- Cause: egui leaves GL_BLEND on and blik called libmpv so; `render_gl.h` ("OpenGL state") asks for it off. mpv's float
+  textures then kept any NaN of their old memory. That T-258 to T-287 are the same fault is likely, not shown (T-529).
+- Fix: this commit, `standard_state` before each call that draws.
+- Lesson: a fault "in the driver" is believed only after the contract of the library called is read line by line against
+  the calls; S34 replayed blik's order of calls and never blik's OpenGL state.
+
 ## 2026-12-23 - A trial took 33 GB of memory on the owner's PC (short)
 - What failed: S37's switching part kept every screen grab until its end: 1483 of them, 22 MB each, 33 GB in all;
   the 8 GB of swap were full afterwards. Nothing was killed by the kernel (journal looked through), the run ended by itself.
