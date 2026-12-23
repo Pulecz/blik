@@ -75,6 +75,7 @@ pub mod spread;
 pub mod srgb;
 pub mod stats;
 pub mod strip;
+mod svg_cost;
 #[cfg(test)]
 mod testutil;
 pub mod thumb_cache;

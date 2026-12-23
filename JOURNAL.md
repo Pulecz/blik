@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0545 | 2026-12-23 | Four limits more | (this and the next three) | T-534 to T-537, D-447 |
 | 0544 | 2026-12-23 | The window's long functions cut | (this and the next ones) | T-532, D-445 |
 | 0543 | 2026-12-23 | The core's long functions cut | (this) | T-532, D-445 |
 | 0542 | 2026-12-23 | The big files split, by moves alone | (this and the moves) | T-531, D-445 |

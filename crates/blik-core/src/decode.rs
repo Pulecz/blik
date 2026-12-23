@@ -475,15 +475,12 @@ fn webp_is_animated(bytes: &[u8]) -> bool {
 /// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
 mod svg {
     use super::{DecodeError, DecodedImage};
+    use crate::svg_cost::{self, Limits};
     use resvg::usvg::{ImageHrefResolver, ImageKind, Options};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
 
     const MAX_SIDE: f32 = 4096.0;
-
-    /// The most text an `.svgz` may unpack to, or `[perf] decode_max_mb` when that is less (T-519,
-    /// D-430). usvg unpacks one itself, without a limit.
-    const MAX_TEXT_MB: usize = 128;
 
     /// usvg's options for a picture blik shows (T-300): an SVG reads no outside file, as a browser
     /// shows an SVG in an `<img>`, and an embedded picture is held to blik's decode ceiling (D-202).
@@ -498,11 +495,19 @@ mod svg {
         // what is left draws nothing, as one over the ceiling did alone
         let used = Arc::new(AtomicU64::new(0));
         let ceiling = max_mb as u64 * 1024 * 1024;
+        // the SVGs inside share one limit too, by the same rule (D-447)
+        let drawn = Arc::new(AtomicU64::new(0));
         Options {
             image_href_resolver: ImageHrefResolver {
                 resolve_data: Box::new(move |mime, data, opts| {
                     // an SVG inside draws at its element's size and holds no images (usvg's rule)
                     if super::is_vector(None, &data) {
+                        let limits = Limits::new(max_mb);
+                        let inside = text(&data, limits.text).ok()?;
+                        let (_, cost) = svg_cost::parse(&inside, &limits).ok()?;
+                        if !charge(&drawn, cost, limits.drawn) {
+                            return None;
+                        }
                         return embedded(mime, data, opts);
                     }
                     let (w, h) = super::header_size(&data)?;
@@ -577,8 +582,10 @@ mod svg {
 
     pub fn decode_svg(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
         let opt = options(max_mb);
-        let text = text(bytes, max_mb.min(MAX_TEXT_MB) * 1024 * 1024)?;
-        let tree = resvg::usvg::Tree::from_str(&text, &opt)
+        let limits = Limits::new(max_mb);
+        let text = text(bytes, limits.text)?;
+        let (doc, _) = svg_cost::parse(&text, &limits)?;
+        let tree = resvg::usvg::Tree::from_xmltree(&doc, &opt)
             .map_err(|e| DecodeError::Format(format!("svg: {e}")))?;
         let size = tree.size();
         let long = size.width().max(size.height()).max(1.0);
@@ -589,6 +596,7 @@ mod svg {
         };
         let w = ((size.width() * scale).round() as u32).max(1);
         let h = ((size.height() * scale).round() as u32).max(1);
+        svg_cost::check_layers(&tree, (w, h), scale, max_mb)?;
         let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)
             .ok_or_else(|| DecodeError::Format("svg: invalid pixmap size".into()))?;
         let transform = resvg::tiny_skia::Transform::from_scale(scale, scale);
@@ -1063,6 +1071,36 @@ mod tests {
         let inner = format!("data:image/svg+xml;base64,{}", base64(&gz(red)));
         let outer = svg::decode_svg(&svg_with_image(&inner), 64).unwrap();
         assert!(!has_red(&outer));
+    }
+
+    /// D-447: a pattern that asks for 160 GB is an error, not the end of the program; an SVG inside an
+    /// SVG is held to the same limits and draws nothing past them.
+    #[test]
+    fn an_svg_that_costs_too_much_is_refused() {
+        let svg = |inside: &str| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">{inside}</svg>"##
+            )
+        };
+        let wall = |side: u32| {
+            svg(&format!(
+                r##"<pattern id="p" width="{side}" height="{side}" patternUnits="userSpaceOnUse"><rect width="{side}" height="{side}" fill="#ff0000"/></pattern><rect width="32" height="32" fill="url(#p)"/>"##
+            ))
+        };
+        assert!(has_red(&svg::decode_svg(wall(100).as_bytes(), 64).unwrap()));
+        let said = svg::decode_svg(wall(200_000).as_bytes(), 2048).unwrap_err();
+        assert!(said.to_string().contains("patterns and layers"), "{said}");
+        let line = "h1v1".repeat(3000);
+        let arrows = format!(
+            r##"<marker id="m"><path d="{line}"/></marker><path marker-mid="url(#m)" d="M0 0{line}"/>"##
+        );
+        let red = r##"<rect width="32" height="32" fill="#ff0000"/>"##;
+        assert!(svg::decode_svg(svg(&arrows).as_bytes(), 64).is_err());
+        for (inside, drawn) in [(svg(red), true), (svg(&format!("{arrows}{red}")), false)] {
+            let url = format!("data:image/svg+xml;base64,{}", base64(inside.as_bytes()));
+            let outer = svg::decode_svg(&svg_with_image(&url), 64).unwrap();
+            assert_eq!(has_red(&outer), drawn);
+        }
     }
 
     /// T-420 (auditer 93fe081abbe22237): an SVG's embedded pictures share one ceiling. Two

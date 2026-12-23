@@ -40,8 +40,9 @@ section 34.
   ceiling (journal 0351); since 0.6.125 blik decodes each embedded picture itself and hands
   the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365); since
   0.6.134 all of an SVG's embedded pictures share that one ceiling (journal 0431). An https
-  picture is fetched once per open (journal 0346). An `.svgz` unpacks to 128 MB at most
-  (0.6.148, D-430).
+  picture is fetched once per open (journal 0346). Since 0.6.155 what an
+  SVG would cost is counted before it is drawn (D-447, journal 0545): its text (an `.svgz`'s
+  unpacked), its elements, every copy it asks for, its layers and patterns.
 - A comic book opens only as zip, rar, rar5, tar or 7z, with no compression filter (0.6.134,
   journal 0431): libarchive runs no outside program (lrzip, grzip, lzop) on a book's bytes
   and none of its other dozen readers sees them.
