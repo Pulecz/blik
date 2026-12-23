@@ -41,7 +41,7 @@ One line each; the text that binds is in `docs/working-rules.md` under the word 
   owner's: code goes to the data, counts come back.
 - **Owner items are self-contained**: commands in full, a decision with its options and done-when written out, never
   "see DESIGN N" (owner 2026-10-11).
-- **Estimates**: the raw guess divided by 2.5 (D-137); a release step 15 minutes or more (owner 2026-11-08).
+- **Estimates**: the raw guess divided by 2.5 (D-137); a release step 30 minutes or more (owner 2026-12-23).
 - **NEVER chmod / chown** anything, the owner's files or the harness's copies (D-033).
 - **GUI proofs**: fullscreen on DP-1, a focus guard before every synthetic key or pointer action, scratch XDG dirs,
   screenshots deleted after reading (a stray key lands in whatever window has focus).

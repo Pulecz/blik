@@ -47,7 +47,9 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
   is the one on rule 26's line in CLAUDE.md (the plan-progress mod reads it there). A release step (bump, `just build`, installed-test, the hNN.sh and its
-  replay) is estimated at 15 minutes or more (owner 2026-11-08: "the release tasks clearly takes
+  replay) is estimated at 30 minutes or more, never at the run where
+  nothing fails (owner 2026-12-23; bump to tag took 8 to 24 minutes for 0.6.147 to 0.6.154, over 26 for 0.6.155, with one
+  failed part to explain; it was 15 minutes since 2026-11-08: "the release tasks clearly takes
   at least 15+ minutes, never estimate less"; 0.6.74's took 15.6 against ~12). A bench run's
   minutes are its measured duration. A step off by more
   than twice its estimate, either way, or 15 minutes over, is one clause of the progress
