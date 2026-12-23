@@ -86,6 +86,9 @@ section 34.
   fuzzing is what covers their internals.
 - The ceiling counts the output picture, not a decoder's working memory, so a decoder can
   use more for a while.
+- The filter's `subs:` and `audio:` run `ffprobe` on every video of the folder. It is told to
+  open local files only and gets one path, never a shell line; a fault in it is a fault in a
+  process of its own, with the user's rights (D-443).
 - A client of a window's tile socket can name where a new tile's socket is made and which
   file its log goes to (`blik-tile-open`). The socket is the user's own (umask 077), and its
   client already holds mpv's whole command set, `log-file` included (T-428, T-429).

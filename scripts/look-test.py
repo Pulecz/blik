@@ -1606,8 +1606,8 @@ def bar(k):
     ok = wait_for(lambda: offers() and parts())
     drawing_stopped(b, 0.3, 5)
     s, after = k.shot(), grid_places(b.out)
-    check("bar: ctrl+f opens 40 px over the grid, the list under its line has the twelve words",
-          ok and len(offers()) == 12 and after[0][1] == before[0][1] + 40 and near(pixel(s, s.w // 2, 2), pixel(s, s.w // 2, 38)) and not near(pixel(s, s.w // 2, 2), GRID, 2), (offers(), before[0], after[0]))
+    check("bar: ctrl+f opens 40 px over the grid, the list under its line has the fourteen words",
+          ok and len(offers()) == 14 and after[0][1] == before[0][1] + 40 and near(pixel(s, s.w // 2, 2), pixel(s, s.w // 2, 38)) and not near(pixel(s, s.w // 2, 2), GRID, 2), (offers(), before[0], after[0]))
     n0 = len(b.out)
     typed("rating:>=3")
     says("rating:>=3, 3 of 9", n0)
@@ -1717,6 +1717,62 @@ def bar(k):
     check("bar: in full screen a picture keeps the whole screen", ok and not any("filter bar at" in x for x in b.out[n0:]), b.out[n0:][-4:])
     k.key("ctrl+f")
     check("bar: but while the line is typed", wait_for(lambda: any("filter bar at" in x for x in b.out[n0:])), b.out[n0:][-4:])
+    k.stop(b)
+
+
+def languages(k):
+    """`subs:` and `audio:` (T-528): made videos by the languages of their tracks and of the files beside them."""
+    d = fresh(k.rig, "languages")
+    words = d.parent / "languages-words.srt"
+    words.write_text("1\n00:00:00,000 --> 00:00:01,000\nwords\n")
+    # name, its sound tracks, its subtitle tracks ("" names no language)
+    for name, audio, subs in (("a-both", ["jpn", "eng"], ["ger"]), ("b-beside", ["eng"], []), ("c-silent", [], []), ("d-unnamed", [""], ["por"])):
+        tags = [x for kind, l in (("a", audio), ("s", subs)) for i, code in enumerate(l) if code
+                for x in (f"-metadata:s:{kind}:{i}", f"language={code}")]
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=1:s=320x240:r=5", "-f", "lavfi", "-i", "sine=d=1", "-i", str(words),
+             "-map", "0:v", *["-map", "1:a"] * len(audio), *["-map", "2:s"] * len(subs), *tags, str(d / f"{name}.mkv")], check=True, stdin=subprocess.DEVNULL)
+    (d / "b-beside.de.forced.srt").write_text(words.read_text())
+    (d / "e-broken.mkv").write_text("no video")
+    picture(d / "f-photo.png", (600, 400))
+    signs = {" ": "space", ":": "shift+semicolon", "-": "minus", "|": "shift+backslash"}
+    b = k.start("languages", MINIMAL, "--grid", d)
+    wait_for(lambda: len(grid_places(b.out) or {}) == 6)
+
+    def filters(n0=0):
+        return [x[len("blik: filter: "):] for x in b.out[n0:] if x.startswith("blik: filter: ")]
+
+    def typed(text):
+        for c in text:
+            k.key(signs.get(c, c))
+
+    def offers(n0):
+        got = next((x for x in reversed(b.out[n0:]) if x.startswith("blik: filter list ")), "")
+        return got.split(": ", 2)[-1].split(" | ")[0].split() if " at " in got else []
+
+    n0 = len(b.out)
+    k.key("ctrl+f")
+    typed("subs:")
+    ok = wait_for(lambda: offers(n0) == ["any", "none", "und", "unread"])
+    typed("germ")
+    named = wait_for(lambda: offers(n0) == ["de"])
+    k.key("Tab")
+    k.key("Return")
+    check("languages: the bar offers any, none, und, unread, then the language whose name is typed; Tab takes it",
+          ok and named and wait_for(lambda: filters(n0)[-1:] == ["subs:de, 2 of 6"], 10), (offers(n0), filters(n0)))
+    for line, want in (("subs:german", 2), ("audio:en", 2), ("audio:ja|und", 2), ("audio:none", 1), ("subs:none", 1), ("subs:unread", 1), ("-subs:any", 3),
+                       ("-audio:en", 4), ("audio:english subs:de", 2), ("subs:klingon|pt", 1)):
+        n0 = len(b.out)
+        k.key("ctrl+f")
+        typed(line)
+        k.key("Return")
+        head = f"{line}, {want} of 6"
+        check(f"languages: {line} shows {want} of 6", wait_for(lambda: any(f == head or f.startswith(head + ";") for f in filters(n0)[-1:]), 10), filters(n0))
+    n0 = len(b.out)
+    k.key("ctrl+f")
+    typed("subs:klingon")
+    k.key("Return")
+    check("languages: a language nobody knows hides nothing and says so",
+          wait_for(lambda: filters(n0)[-1:] and filters(n0)[-1].startswith("subs:klingon, 6 of 6; ") or filters(n0)[-1:] and "no language" in filters(n0)[-1], 5), filters(n0))
     k.stop(b)
 
 
@@ -2037,10 +2093,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "burst"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
 
 
 def lanes():

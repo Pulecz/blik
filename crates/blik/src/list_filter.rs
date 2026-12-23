@@ -16,8 +16,9 @@ use eframe::egui;
 use blik_core::filter::{self, Facts, ListFilter};
 use blik_core::pass::Pass;
 use blik_core::playlist::Item;
-use blik_core::query::{self, Needs, Query};
-use blik_core::{cell_name, ItemId};
+use blik_core::query::{self, FileFacts, Needs, Query};
+use blik_core::tracks::Beside;
+use blik_core::ItemId;
 
 use crate::App;
 
@@ -43,9 +44,11 @@ pub(crate) struct FilterRun {
     /// The read of the sidecars on its thread.
     reading: Option<Receiver<HashMap<PathBuf, Facts>>>,
     /// What the words ask of the files, read so far: `read` of each in `files`.
-    files: HashMap<PathBuf, cell_name::Facts>,
+    files: HashMap<PathBuf, FileFacts>,
     read: Needs,
-    pass: Option<Pass<cell_name::Facts>>,
+    pass: Option<Pass<FileFacts>>,
+    /// It was said that the languages cannot be read here.
+    no_tool_said: bool,
     /// The screenshot pass's result count and the marks' changes when it was applied: more applies it again.
     seen: usize,
     marks_seen: u64,
@@ -211,11 +214,12 @@ impl App {
             return;
         }
         let wake = ctx.clone();
+        let beside = Beside::default();
         let started = Pass::start(
             "blik-filter",
             paths,
             WORKERS,
-            move |p: &Path| query::read(p, read),
+            move |p: &Path| query::read(p, read, &beside),
             move || wake.request_repaint_after(BATCH),
         );
         match started {
@@ -310,16 +314,25 @@ impl App {
         if !self.list_filter.is_on() {
             return;
         }
+        let mut no_tool = false;
         let run = &mut self.list_filter;
         let needs = run.active.needs();
         if let Some(pass) = &mut run.pass {
             let got = pass.take();
             again |= !got.is_empty();
+            no_tool = got
+                .iter()
+                .any(|r| r.got.tracks.as_ref().is_some_and(|t| t.no_tool));
             run.files.extend(got.into_iter().map(|r| (r.path, r.got)));
             if pass.finished() {
                 run.pass = None;
             }
         }
+        // once a reading: the rest of it finds nothing either
+        if no_tool && !std::mem::replace(&mut run.no_tool_said, true) {
+            self.alert("subs: and audio: read a video with ffprobe, which is not installed (pacman -S ffmpeg)");
+        }
+        let run = &self.list_filter;
         again |= needs.screenshots && self.sharp_results.len() != run.seen;
         again |= needs.marks && self.playlist.marked_changes() != run.marks_seen;
         if again {
@@ -339,7 +352,7 @@ impl App {
     fn filter_shows(&self, it: &Item) -> bool {
         let run = &self.list_filter;
         let label = it.source.label();
-        let (no_side, no_file) = (Facts::default(), cell_name::Facts::default());
+        let (no_side, no_file) = (Facts::default(), FileFacts::default());
         let facts = match it.source.path() {
             Some(path) => query::Facts {
                 path,

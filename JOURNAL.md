@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0538 | 2026-12-23 | The filter knows a video's languages | (this) | T-528, D-443 |
 | 0537 | 2026-12-23 | Whole videos play in step, by time | (this) | T-530, D-442 |
 | 0536 | 2026-12-23 | Trial S38: copies of one video on one moment | (this) | T-530, S38 |
 | 0535 | 2026-12-23 | The black videos: shown, and the workarounds are out | (this) | T-529, T-265, T-279, T-290, D-441 |

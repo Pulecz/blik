@@ -1,0 +1,187 @@
+en|eng|English
+de|deu ger|German
+fr|fra fre|French
+es|spa|Spanish
+it|ita|Italian
+pt|por|Portuguese
+ru|rus|Russian
+ja|jpn|Japanese
+zh|chi zho|Chinese
+ko|kor|Korean
+nl|dut nld|Dutch
+pl|pol|Polish
+cs|ces cze|Czech
+sk|slk slo|Slovak
+sv|swe|Swedish
+da|dan|Danish
+no|nor|Norwegian
+fi|fin|Finnish
+hu|hun|Hungarian
+tr|tur|Turkish
+ar|ara|Arabic
+hi|hin|Hindi
+uk|ukr|Ukrainian
+aa|aar|Afar
+ab|abk|Abkhazian
+ae|ave|Avestan
+af|afr|Afrikaans
+ak|aka|Akan
+am|amh|Amharic
+an|arg|Aragonese
+as|asm|Assamese
+av|ava|Avaric
+ay|aym|Aymara
+az|aze|Azerbaijani
+ba|bak|Bashkir
+be|bel|Belarusian
+bg|bul|Bulgarian
+bh|bih|Bhojpuri
+bi|bis|Bislama
+bm|bam|Bambara
+bn|ben|Bangla
+bo|bod tib|Tibetan
+br|bre|Breton
+bs|bos|Bosnian
+ca|cat|Catalan
+ce|che|Chechen
+ch|cha|Chamorro
+co|cos|Corsican
+cr|cre|Cree
+cu|chu|Church Slavic
+cv|chv|Chuvash
+cy|cym wel|Welsh
+dv|div|Divehi
+dz|adp dzo|Dzongkha
+ee|ewe|Ewe
+el|ell gre|Greek
+eo|epo|Esperanto
+et|est|Estonian
+eu|baq eus|Basque
+fa|fas per|Persian
+ff|ful|Fulah
+fil|tgl tl|Filipino
+fj|fij|Fijian
+fo|fao|Faroese
+fy|fry|Western Frisian
+ga|gle|Irish
+gd|gla|Scottish Gaelic
+gl|glg|Galician
+gn|grn|Guarani
+gu|guj prp|Gujarati
+gv|glv|Manx
+ha|hau|Hausa
+he|heb iw|Hebrew
+ho|hmo|Hiri Motu
+hr|hrv|Croatian
+ht|hat|Haitian Creole
+hy|arm hye|Armenian
+hz|her|Herero
+ia|ina|Interlingua
+id|in ind|Indonesian
+ie|ile|Interlingue
+ig|ibo|Igbo
+ii|iii|Sichuan Yi
+ik|ipk|Inupiaq
+io|ido|Ido
+is|ice isl|Icelandic
+iu|iku|Inuktitut
+jv|jav jw|Javanese
+ka|geo kat|Georgian
+kg|kon|Kongo
+ki|kik|Kikuyu
+kj|kua|Kuanyama
+kk|kaz|Kazakh
+kl|kal|Kalaallisut
+km|khm|Khmer
+kn|kan|Kannada
+kr|kau|Kanuri
+ks|kas|Kashmiri
+ku|kur|Kurdish
+kv|kom|Komi
+kw|cor|Cornish
+ky|kir|Kyrgyz
+la|lat|Latin
+lb|ltz|Luxembourgish
+lg|lug|Ganda
+li|lim|Limburgish
+ln|lin|Lingala
+lo|lao|Lao
+lt|lit|Lithuanian
+lu|lub|Luba-Katanga
+lv|lav|Latvian
+mg|mlg|Malagasy
+mh|mah|Marshallese
+mi|mao mri|Maori
+mk|mac mkd|Macedonian
+ml|mal|Malayalam
+mn|mon|Mongolian
+mr|mar|Marathi
+ms|may msa|Malay
+mt|mlt|Maltese
+my|bur mya|Burmese
+na|nau|Nauru
+nb|nob|Norwegian Bokmal
+nd|nde|North Ndebele
+ne|nep|Nepali
+ng|ndo|Ndonga
+nn|nno|Norwegian Nynorsk
+nr|nbl|South Ndebele
+nv|nav|Navajo
+ny|nya|Nyanja
+oc|oci|Occitan
+oj|oji|Ojibwa
+om|orm|Oromo
+or|ori|Odia
+os|oss|Ossetic
+pa|pan|Punjabi
+pi|pli|Pali
+ps|pus|Pashto
+qu|que|Quechua
+rm|roh|Romansh
+rn|run|Rundi
+ro|ron rum|Romanian
+ro-md|mo mol|Moldavian
+rw|kin|Kinyarwanda
+sa|san|Sanskrit
+sc|srd|Sardinian
+sd|snd|Sindhi
+se|sme|Northern Sami
+sg|sag|Sango
+si|sin|Sinhala
+sl|slv|Slovenian
+sm|smo|Samoan
+sn|sna|Shona
+so|som|Somali
+sq|alb sqi|Albanian
+sr|srp|Serbian
+sr-latn|hbs sh|Serbo-Croatian
+ss|ssw|Swati
+st|sot|Southern Sotho
+su|sun|Sundanese
+sw|swa|Swahili
+ta|tam|Tamil
+te|tel|Telugu
+tg|tgk|Tajik
+th|tha|Thai
+ti|tir|Tigrinya
+tk|tuk|Turkmen
+tn|tsn|Tswana
+to|ton|Tongan
+ts|tso|Tsonga
+tt|tat|Tatar
+tw|twi|Akan
+ty|tah|Tahitian
+ug|uig|Uyghur
+ur|urd|Urdu
+uz|uzb|Uzbek
+ve|ven|Venda
+vi|vie|Vietnamese
+vo|vol|Volapuk
+wa|wln|Walloon
+wo|wol|Wolof
+xh|xho|Xhosa
+yi|ji yid|Yiddish
+yo|yor|Yoruba
+yue||Cantonese
+za|zha|Zhuang
+zu|zul|Zulu

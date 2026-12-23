@@ -290,11 +290,20 @@ name. A list under the line offers the words while you type; the arrows and Ente
 | `res:>=1080` | the smaller side in pixels |
 | `orient:portrait` | portrait, landscape or square |
 | `format:png` | the file type |
+| `subs:en`, `subs:german\|fr` | a video with subtitles in that language, in the file or in one beside it |
+| `audio:ja` | a video with a sound track in that language |
 | `path:2024` | the text anywhere in the path |
 | `marked:yes`, `marked:no` | the marks |
 | `has:label`, `no:rating` | it has any, it has none |
 | `-WORD` | not: `-kind:screenshot` |
 | `a\|b` | either one |
+
+**Languages.** `subs:` and `audio:` take a code (`en`, `eng`) or the English name; `pt` finds Brazilian
+Portuguese too, `pt-br` only that. `any` and `none` ask whether there is one at all, `und` finds a track
+that does not say its language, `unread` a video blik could not read. A file beside `clip.mkv` counts when
+it begins with its name: `clip.srt`, `clip.en.srt`, `clip.en.forced.srt`. blik opens every video of the
+folder once for this, with `ffprobe` (from the package ffmpeg); a video stays in the list until it is
+read, and the bar counts down.
 
 A word blik cannot read filters nothing, and the bar says why. Ratings and labels come from XMP files
 beside the pictures; blik reads them and never writes them. A picture in full screen keeps the whole

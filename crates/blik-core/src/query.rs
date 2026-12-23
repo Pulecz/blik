@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use crate::organize::{local_time, CaptureDate};
+use crate::tracks::{self, Tracks};
 use crate::{cell_name, filter};
 
 /// What the filter knows about one picture. An outer `None` is "not read yet", never "there is none".
@@ -18,8 +19,16 @@ pub struct Facts<'a> {
     pub path: &'a Path,
     pub marked: bool,
     pub sidecar: Option<&'a filter::Facts>,
-    pub file: Option<&'a cell_name::Facts>,
+    pub file: Option<&'a FileFacts>,
     pub screenshot: Option<bool>,
+}
+
+/// What the filter reads of one file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FileFacts {
+    pub cell: cell_name::Facts,
+    /// A video's languages; None for a picture, and while no word asks for them.
+    pub tracks: Option<Tracks>,
 }
 
 /// What a filter reads of the pictures, beyond their names and marks.
@@ -33,13 +42,15 @@ pub struct Needs {
     pub dims: bool,
     /// EXIF, else the file's time.
     pub taken: bool,
+    /// The languages of a video's tracks, with a program run for each.
+    pub tracks: bool,
     /// The marks: they change while the filter is on.
     pub marks: bool,
 }
 
 impl Needs {
     pub fn file(self) -> bool {
-        self.bytes || self.dims || self.taken
+        self.bytes || self.dims || self.taken || self.tracks
     }
 
     /// Of the file, what either reads.
@@ -48,14 +59,15 @@ impl Needs {
             bytes: self.bytes || o.bytes,
             dims: self.dims || o.dims,
             taken: self.taken || o.taken,
+            tracks: self.tracks || o.tracks,
             ..self
         }
     }
 }
 
 /// The part of `needs` that stands in the file. Off the window's thread.
-pub fn read(path: &Path, needs: Needs) -> cell_name::Facts {
-    cell_name::Facts {
+pub fn read(path: &Path, needs: Needs, beside: &tracks::Beside) -> FileFacts {
+    let cell = cell_name::Facts {
         bytes: needs
             .bytes
             .then(|| std::fs::metadata(path).ok().map(|m| m.len()))
@@ -71,6 +83,11 @@ pub fn read(path: &Path, needs: Needs) -> cell_name::Facts {
             .taken
             .then(|| crate::capture::read(path).map(|c| c.date))
             .flatten(),
+    };
+    let video = needs.tracks && crate::scan::is_video(path);
+    FileFacts {
+        cell,
+        tracks: video.then(|| tracks::read(path, beside)),
     }
 }
 
@@ -139,6 +156,8 @@ enum Test {
     Res(Span),
     Orient(Orient),
     Marked(bool),
+    Audio(tracks::Wanted),
+    Subs(tracks::Wanted),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -223,11 +242,9 @@ impl Query {
         for run in runs {
             let mut any = Vec::new();
             for w in run {
-                match read_word(&w, today) {
-                    Ok(Some(e)) => any.push(e),
-                    Ok(None) => {}
-                    Err(why) => q.problems.push(Problem { word: w, why }),
-                }
+                let (read, why) = read_word(&w, today);
+                any.extend(read);
+                q.problems.extend(why.map(|why| Problem { word: w, why }));
             }
             match any.len() {
                 0 => {}
@@ -296,6 +313,7 @@ impl Expr {
                 Test::Res(_) | Test::Orient(_) => n.dims = true,
                 Test::Date(_) => n.taken = true,
                 Test::Marked(_) => n.marks = true,
+                Test::Audio(_) | Test::Subs(_) => n.tracks = true,
                 Test::Name(_) | Test::Path(_) | Test::Format(_) | Test::Kind(_) => {}
             },
         }
@@ -307,7 +325,13 @@ impl Test {
         let low = |s: &std::ffi::OsStr| s.to_string_lossy().to_lowercase();
         // the picture has it (`Some`), and it passes
         let of_file = |pass: &dyn Fn(&cell_name::Facts) -> Option<bool>| {
-            f.file.map(|facts| pass(facts).unwrap_or(false))
+            f.file.map(|facts| pass(&facts.cell).unwrap_or(false))
+        };
+        let of_tracks = |pass: &dyn Fn(&Tracks) -> bool| match crate::scan::is_video(f.path) {
+            true => f
+                .file
+                .map(|x| pass(x.tracks.as_ref().unwrap_or(&Tracks::default()))),
+            false => Some(false),
         };
         match self {
             Test::Name(t) => Some(f.path.file_name().is_some_and(|n| low(n).contains(t))),
@@ -340,6 +364,8 @@ impl Test {
                 )
             }),
             Test::Marked(m) => Some(f.marked == *m),
+            Test::Audio(w) => of_tracks(&|t| t.has_audio(w)),
+            Test::Subs(w) => of_tracks(&|t| t.has_subs(w)),
         }
     }
 }
@@ -369,8 +395,8 @@ fn format_of(ext: &str) -> &str {
     }
 }
 
-/// One word: its `-`, its alternatives. `Ok(None)` for one that is only begun.
-fn read_word(word: &str, today: i64) -> Result<Option<Expr>, String> {
+/// One word: its `-`, its alternatives. No test for one that is only begun or cannot be read, and then why not.
+fn read_word(word: &str, today: i64) -> (Option<Expr>, Option<String>) {
     let (not, body) = match word.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, word),
@@ -379,19 +405,33 @@ fn read_word(word: &str, today: i64) -> Result<Option<Expr>, String> {
     // `label:red|blue`: a part without a key of its own takes the first one's
     let first = parts.first().and_then(|p| keyed(p)).map(|(k, _)| k);
     let mut any = Vec::new();
+    let mut unread = None;
     for p in &parts {
-        any.push(match (keyed(p), &first) {
-            (Some((key, value)), _) => read_keyed(&key, value.trim_end_matches(':'), today)?,
-            (None, Some(key)) => read_keyed(key, p, today)?,
-            (None, None) => Expr::Test(Test::Name(unquote(p).to_lowercase())),
-        });
+        let (key, read) = match (keyed(p), &first) {
+            (Some((key, value)), _) => {
+                let read = read_keyed(&key, value.trim_end_matches(':'), today);
+                (key, read)
+            }
+            (None, Some(key)) => (key.clone(), read_keyed(key, p, today)),
+            (None, None) => {
+                any.push(Expr::Test(Test::Name(unquote(p).to_lowercase())));
+                continue;
+            }
+        };
+        match read {
+            Ok(e) => any.push(e),
+            // a language nobody knows leaves the other ones standing, as the organizer reads it
+            Err(why) if matches!(key.as_str(), "audio" | "subs") => unread = Some(why),
+            Err(why) => return (None, Some(why)),
+        }
     }
     let one = match any.len() {
-        0 => return Ok(None),
+        0 => return (None, unread),
         1 => any.remove(0),
         _ => Expr::Any(any),
     };
-    Ok(Some(if not { Expr::Not(Box::new(one)) } else { one }))
+    let one = if not { Expr::Not(Box::new(one)) } else { one };
+    (Some(one), unread)
 }
 
 fn read_keyed(key: &str, value: &str, today: i64) -> Result<Expr, String> {
@@ -435,6 +475,18 @@ fn read_keyed(key: &str, value: &str, today: i64) -> Result<Expr, String> {
             "no" => Test::Marked(false),
             _ => return Err(pick(&["yes", "no"])),
         },
+        "audio" | "subs" => {
+            let wanted = tracks::Wanted::named(&v).ok_or_else(|| {
+                format!(
+                    "no language '{v}': a code or its English name, {}",
+                    known.example
+                )
+            })?;
+            match key {
+                "audio" => Test::Audio(wanted),
+                _ => Test::Subs(wanted),
+            }
+        }
         // has, no
         _ => match v.as_str() {
             "rating" => Test::Rated,
@@ -578,7 +630,7 @@ pub struct Word {
     pub tells: &'static str,
 }
 
-pub const WORDS: [Word; 12] = [
+pub const WORDS: [Word; 14] = [
     Word {
         key: "rating",
         example: "rating:>=3",
@@ -618,6 +670,16 @@ pub const WORDS: [Word; 12] = [
         key: "format",
         example: "format:png",
         tells: "the file type",
+    },
+    Word {
+        key: "subs",
+        example: "subs:en|de",
+        tells: "a video's subtitles; any, none, und, unread",
+    },
+    Word {
+        key: "audio",
+        example: "audio:japanese",
+        tells: "a video's sound tracks; any, none, und, unread",
     },
     Word {
         key: "path",
@@ -675,6 +737,11 @@ pub fn suggest(line: &str) -> Vec<Suggestion> {
             })
             .collect();
     };
+    let typed = keyed(last).map_or(last, |(_, v)| v);
+    let low = typed.to_lowercase();
+    if matches!(key.as_str(), "audio" | "subs") {
+        return suggest_language(typed);
+    }
     let values: Vec<&str> = match key.as_str() {
         "label" => LABELS.to_vec(),
         "kind" => KINDS.iter().map(|k| k.0).collect(),
@@ -683,8 +750,6 @@ pub fn suggest(line: &str) -> Vec<Suggestion> {
         "has" | "no" => vec!["rating", "label"],
         _ => Vec::new(),
     };
-    let typed = keyed(last).map_or(last, |(_, v)| v);
-    let low = typed.to_lowercase();
     values
         .into_iter()
         .filter(|v| v.starts_with(&low) && *v != low)
@@ -693,6 +758,33 @@ pub fn suggest(line: &str) -> Vec<Suggestion> {
             tells: String::new(),
             typed: typed.len(),
         })
+        .collect()
+}
+
+/// The most languages offered at once.
+const LANGUAGES_MOST: usize = 10;
+
+/// `any`, `none`, `und`, `unread`, and once a letter is typed the languages whose code or name begins so.
+fn suggest_language(typed: &str) -> Vec<Suggestion> {
+    let low = typed.to_lowercase();
+    let one = |text: &str, tells: &str| Suggestion {
+        text: text.to_string(),
+        tells: format!("{text}   {tells}"),
+        typed: typed.len(),
+    };
+    let words = tracks::WORDS
+        .iter()
+        .filter(|(w, ..)| w.starts_with(&low) && *w != low)
+        .map(|(w, _, tells)| one(w, tells));
+    let said = tracks::named(typed);
+    let begins = |l: &&tracks::Language| {
+        !low.is_empty()
+            && said.as_deref() != Some(l.code)
+            && (l.code.starts_with(&low) || l.name.to_lowercase().starts_with(&low))
+    };
+    let languages = tracks::languages().iter().filter(begins);
+    words
+        .chain(languages.take(LANGUAGES_MOST).map(|l| one(l.code, l.name)))
         .collect()
 }
 
@@ -805,7 +897,7 @@ mod tests {
     struct Pic {
         path: &'static str,
         side: filter::Facts,
-        file: cell_name::Facts,
+        file: FileFacts,
         marked: bool,
         shot: Option<bool>,
     }
@@ -814,10 +906,13 @@ mod tests {
         Pic {
             path,
             side: filter::Facts::default(),
-            file: cell_name::Facts {
-                bytes: Some(3 << 20),
-                dims: Some((4000, 3000)),
-                taken: Some(date(2026, 10, 14)),
+            file: FileFacts {
+                cell: cell_name::Facts {
+                    bytes: Some(3 << 20),
+                    dims: Some((4000, 3000)),
+                    taken: Some(date(2026, 10, 14)),
+                },
+                tracks: None,
             },
             marked: false,
             shot: Some(false),
@@ -867,6 +962,104 @@ mod tests {
     fn today_is_the_day_the_tests_count_from() {
         assert_eq!(day_of(&date(2026, 12, 22)), TODAY);
         assert!(today() > 20_000);
+    }
+
+    #[test]
+    fn a_video_by_its_languages() {
+        let list = |l: &[&str]| l.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        let video = |audio: &[&str], subs: &[&str], files: &[&str]| {
+            let mut p = pic("/v/clip.mkv");
+            p.file.tracks = Some(Tracks {
+                read: true,
+                audio: list(audio),
+                subs: list(subs),
+                files: list(files),
+                ..Tracks::default()
+            });
+            p
+        };
+        let mut broken = pic("/v/broken.mkv");
+        broken.file.tracks = Some(Tracks {
+            files: list(&["de"]),
+            ..Tracks::default()
+        });
+        let all = [
+            video(&["ja"], &["en"], &[]),
+            video(&["en"], &["fr", ""], &[]),
+            video(&[""], &[], &[]),
+            video(&[], &[], &[]),
+            video(&["pt-br"], &[], &["pt"]),
+            broken,
+            pic("/v/photo.jpg"),
+        ];
+        // the media library organizer's own cases (its TestTrackTokens)
+        for (line, want) in [
+            ("subs:en", "0"),
+            ("subs:eng", "0"),
+            ("subs:English", "0"),
+            ("subs:fr", "1"),
+            ("subs:de", "5"),
+            ("subs:pt", "4"),
+            ("audio:pt", "4"),
+            ("audio:pt-br", "4"),
+            ("subs:pt-br", ""),
+            ("subs:en|fr", "01"),
+            ("subs:en|subs:fr", "01"),
+            ("subs:und", "1"),
+            ("subs:any", "0145"),
+            ("subs:none", "23"),
+            ("subs:none|en", "023"),
+            ("subs:unread", "5"),
+            ("-subs:en", "123456"),
+            ("-subs:any", "236"),
+            ("-subs:none", "01456"),
+            ("audio:ja -audio:en", "0"),
+            ("audio:none", "3"),
+            ("audio:any", "0124"),
+            ("subs:en | subs:de", "05"),
+        ] {
+            let q = ok(line);
+            assert!(q.needs().tracks && q.needs().file(), "{line}");
+            let got: String = (0..all.len())
+                .filter(|i| q.shows(&all[*i].facts()).unwrap())
+                .map(|i| i.to_string())
+                .collect();
+            assert_eq!(got, want, "{line}");
+        }
+        // a value that names no language filters nothing and says so, the ones beside it stand
+        assert!(why("subs:klingonish").contains("klingonish"));
+        assert!(why("audio:").contains("needs a value"));
+        let q = Query::parse("subs:klingonish|en", TODAY);
+        assert_eq!(q.problems.len(), 1);
+        assert!(q.same(&ok("subs:en")));
+        // not read yet: a video is shown, a picture is known
+        let waits = |p: &Pic, line: &str| {
+            ok(line).shows(&Facts {
+                file: None,
+                ..p.facts()
+            })
+        };
+        assert_eq!(waits(&all[0], "subs:en"), None);
+        assert_eq!(waits(&all[0], "-subs:unread"), None);
+        assert_eq!(waits(&all[6], "subs:en"), Some(false));
+    }
+
+    #[test]
+    fn languages_are_offered_by_code_and_name() {
+        let texts = |line: &str| {
+            let s = suggest(line);
+            s.iter().map(|s| s.text.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(texts("subs:"), ["any", "none", "und", "unread"]);
+        assert_eq!(texts("subs:ger"), [""; 0], "named: nothing to offer");
+        assert_eq!(texts("subs:germ"), ["de"]);
+        assert_eq!(texts("-audio:en|jap"), ["ja"]);
+        assert_eq!(texts("subs:e").first().map(String::as_str), Some("en"));
+        assert!(texts("subs:s").len() <= LANGUAGES_MOST);
+        let s = suggest("coast subs:germ");
+        assert_eq!(s[0].take("coast subs:germ"), "coast subs:de");
+        assert_eq!(s[0].tells, "de   German");
+        assert!(half_typed("subs:germ") && !half_typed("subs:german") && !half_typed("subs:de"));
     }
 
     #[test]
@@ -1078,7 +1271,7 @@ mod tests {
         assert_eq!(ok("hill | rating:3").shows(&blank), None);
         // read, and there is none: a no, and with a dash a yes
         let mut bare = pic("/a.svg");
-        bare.file = cell_name::Facts::default();
+        bare.file = FileFacts::default();
         assert!(!shows("res:>=10", &bare) && shows("-res:>=10", &bare));
         assert!(!shows("orient:portrait", &bare) && shows("-orient:portrait", &bare));
     }

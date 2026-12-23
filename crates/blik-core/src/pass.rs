@@ -28,7 +28,7 @@ impl<T: Send + 'static> Pass<T> {
         name: &str,
         paths: Vec<PathBuf>,
         workers: usize,
-        read: impl Fn(&Path) -> T + Copy + Send + 'static,
+        read: impl Fn(&Path) -> T + Clone + Send + 'static,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Pass<T>> {
         let (tx, rx) = channel();
@@ -38,7 +38,8 @@ impl<T: Send + 'static> Pass<T> {
         let next = Arc::new(AtomicUsize::new(0));
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         for _ in 0..workers.clamp(1, total.max(1)) {
-            let (stop, paths, next, wake, tx) = (
+            let (read, stop, paths, next, wake, tx) = (
+                read.clone(),
                 cancel.clone(),
                 paths.clone(),
                 next.clone(),

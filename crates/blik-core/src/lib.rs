@@ -80,6 +80,7 @@ mod testutil;
 pub mod thumb_cache;
 pub mod thumbs;
 pub mod tiles;
+pub mod tracks;
 pub mod tree;
 pub mod units;
 pub mod videotools;
