@@ -3,6 +3,7 @@
 //! What is done with the state is in `app`, one file a topic (DESIGN section 4 has the map, `just code-map` prints
 //! it). The command line is read in `app/flags.rs`, its help is `app/args.rs`; the keys are the table of
 //! blik-core's `input/keymap.rs`.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
 mod bursts;
@@ -38,6 +39,7 @@ mod notice;
 mod palette_ui;
 mod picture_strip;
 mod rename;
+#[cfg_attr(windows, path = "signals_none.rs")]
 mod signals;
 #[cfg(feature = "video")]
 mod single_strip;
@@ -56,6 +58,7 @@ mod video;
 #[cfg(feature = "video")]
 mod video_tiles;
 mod waits;
+#[cfg_attr(windows, path = "wide_colour_none.rs")]
 mod wide_colour;
 
 #[cfg(all(feature = "video", feature = "ipc"))]
@@ -935,6 +938,8 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 fn main() -> eframe::Result<()> {
+    #[cfg(windows)]
+    blik_core::os::join_terminal();
     pwd_follows_cwd();
     name_x_authority();
     pin_malloc_mmap_threshold();
@@ -1028,6 +1033,10 @@ fn main() -> eframe::Result<()> {
     if let (false, Err(e)) = (gpu, &run) {
         eprintln!("blik: --no-gpu / [perf] gpu = false: {e}");
         std::process::exit(1);
+    }
+    #[cfg(windows)]
+    if let Err(e) = &run {
+        blik_core::os::say_in_window(&format!("blik has no window to draw in: {e}"));
     }
     run
 }

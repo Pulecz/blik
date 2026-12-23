@@ -155,6 +155,11 @@ public-copy *ARGS:
     python -I scripts/public_copy.py --selftest | (! grep -v '^PASS')
     python -I scripts/public_copy.py {{ARGS}}
 
+# compile blik.exe for Windows on this PC, in a podman container; the first run makes its image (T-541, D-451)
+windows-build *ARGS:
+    sh scripts/target-cap.sh
+    bash scripts/windows-build.sh {{ARGS}}
+
 # fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')

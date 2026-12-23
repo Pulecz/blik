@@ -25,8 +25,7 @@ pub struct Place {
 
 /// The user's home, `/` when there is none.
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
+    crate::os::home()
         .filter(|h| h.is_absolute())
         .unwrap_or_else(|| PathBuf::from("/"))
 }
@@ -97,8 +96,31 @@ pub fn list(home: &Path, pictures: Option<&Path>, mounts: &HashSet<PathBuf>) -> 
     for (name, path) in named(&disks(mounts, home)) {
         add(name, path, Kind::Disk);
     }
-    add("Computer".into(), PathBuf::from("/"), Kind::Computer);
+    for p in computer() {
+        add(p.name, p.path, p.kind);
+    }
     out
+}
+
+/// The computer from its top: `/`, on Windows each drive.
+#[cfg(unix)]
+pub fn computer() -> Vec<Place> {
+    vec![Place {
+        name: "Computer".into(),
+        path: "/".into(),
+        kind: Kind::Computer,
+    }]
+}
+
+/// The computer from its top: `/`, on Windows each drive.
+#[cfg(windows)]
+pub fn computer() -> Vec<Place> {
+    let drive = |path: PathBuf| Place {
+        name: path.display().to_string(),
+        path,
+        kind: Kind::Computer,
+    };
+    crate::os::drives().into_iter().map(drive).collect()
 }
 
 /// This user's places now.

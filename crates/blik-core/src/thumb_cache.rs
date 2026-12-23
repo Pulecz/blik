@@ -16,8 +16,6 @@
 //!   app that deletes).
 
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -39,7 +37,8 @@ fn bucket(px: u32) -> Option<&'static str> {
     }
 }
 
-/// The cache's root folder, `<XDG_CACHE_HOME or ~/.cache>/thumbnails`. Unit tests use a scratch folder
+/// The cache's root folder, `<XDG_CACHE_HOME or ~/.cache>/thumbnails`; on Windows, which has no shared one,
+/// `%LOCALAPPDATA%/blik/thumbnails`. Unit tests use a scratch folder
 /// for the whole test binary, so no test reads or deletes in the real cache.
 pub fn root() -> Option<PathBuf> {
     if cfg!(test) {
@@ -47,7 +46,10 @@ pub fn root() -> Option<PathBuf> {
     }
     let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
-        None => PathBuf::from(std::env::var_os("HOME").filter(|v| !v.is_empty())?).join(".cache"),
+        None if cfg!(windows) => {
+            PathBuf::from(std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?).join("blik")
+        }
+        None => crate::os::home()?.join(".cache"),
     };
     Some(base.join("thumbnails"))
 }
@@ -57,8 +59,9 @@ pub fn root() -> Option<PathBuf> {
 /// ASCII letters, digits and `!$&'()*+,-./:=@_~`.
 pub fn uri(path: &Path) -> String {
     let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut out = String::from("file://");
-    for &b in abs.as_os_str().as_bytes() {
+    let mut out = String::from(if cfg!(windows) { "file:///" } else { "file://" });
+    for &b in crate::os::bytes(abs.as_os_str()) {
+        let b = if cfg!(windows) && b == b'\\' { b'/' } else { b };
         if b.is_ascii_alphanumeric() || b"!$&'()*+,-./:=@_~".contains(&b) {
             out.push(b as char);
         } else {
@@ -164,11 +167,7 @@ fn store_in(
 ) -> Result<(), String> {
     static TMP: AtomicUsize = AtomicUsize::new(0);
     let dir = root.join(bucket(px).ok_or_else(|| format!("no cache bucket for {px} px"))?);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .map_err(|e| format!("create {}: {e}", dir.display()))?;
+    crate::os::private_dir(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     let uri = uri(path);
     let name = file_name(&uri);
     let tmp = dir.join(format!(
@@ -185,10 +184,8 @@ fn store_in(
 }
 
 fn write_png(tmp: &Path, uri: &str, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    let mut options = std::fs::OpenOptions::new();
+    let file = crate::os::private(options.write(true).create_new(true))
         .open(tmp)
         .map_err(|e| e.to_string())?;
     let mut w = std::io::BufWriter::new(file);

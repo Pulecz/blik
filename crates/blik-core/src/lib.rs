@@ -50,6 +50,7 @@ pub mod lut;
 mod manual;
 pub mod open_with;
 pub mod organize;
+pub mod os;
 pub mod pack;
 pub mod palette;
 pub mod pass;

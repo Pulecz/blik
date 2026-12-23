@@ -397,17 +397,14 @@ pub(crate) fn key_profile(name: &str) -> KeyProfile {
 /// only while it names the cwd (POSIX `cd`); blik does the same: a `PWD` that is the cwd by another
 /// name (a symlink) stays, any other becomes the real cwd. Runs first in `main`, before any thread.
 pub(crate) fn pwd_follows_cwd() {
-    use std::os::unix::fs::MetadataExt;
     let Ok(cwd) = std::env::current_dir() else {
         return;
     };
     let Some(pwd) = std::env::var_os("PWD") else {
         return;
     };
-    let same =
-        |a: &std::fs::Metadata, b: &std::fs::Metadata| a.dev() == b.dev() && a.ino() == b.ino();
     match (std::fs::metadata(&pwd), std::fs::metadata(&cwd)) {
-        (Ok(p), Ok(c)) if Path::new(&pwd).is_absolute() && same(&p, &c) => {}
+        (Ok(p), Ok(c)) if Path::new(&pwd).is_absolute() && blik_core::os::same_file(&p, &c) => {}
         _ => std::env::set_var("PWD", &cwd),
     }
 }
@@ -454,11 +451,13 @@ pub(crate) fn pin_malloc_mmap_threshold() {
 /// video tile holds about 16 files (`blik_core::tiles::FILES_PER_TILE`), so the 1024 a systemd
 /// unit or a desktop launcher hands down allows about 60 tiles; 8192 holds 99 five times over,
 /// and keeps cheap a library that closes every descriptor up to the limit before a spawn.
+#[cfg(unix)]
 const OPEN_FILES_WANT: libc::rlim_t = 8192;
 
 /// T-417 (D-393): the soft RLIMIT_NOFILE raised to `OPEN_FILES_WANT`, at most the hard limit. At
 /// 1024 the 59th tile took the whole tiles window down on testpc (`XIO: fatal IO error 24 (Too
 /// many open files)`). A refusal stays loud: the line names the limit kept.
+#[cfg(unix)]
 pub(crate) fn raise_open_files() {
     let mut lim = libc::rlimit {
         rlim_cur: 0,
@@ -485,6 +484,10 @@ pub(crate) fn raise_open_files() {
         );
     }
 }
+
+/// Windows has no such limit.
+#[cfg(windows)]
+pub(crate) fn raise_open_files() {}
 
 /// (this process's open files, its soft limit on them), for `blik-tile-open`'s room (T-417, D-393).
 /// `blik-tile-open` is behind `ipc` as well (video_tiles.rs), so `video` alone has no caller.

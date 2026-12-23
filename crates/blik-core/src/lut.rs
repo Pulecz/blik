@@ -10,7 +10,6 @@
 
 use std::fs::OpenOptions;
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// The largest `.cube` file read: a 65-point LUT is about 7 MB of text.
@@ -155,9 +154,7 @@ pub fn load_dir(dir: &Path) -> Vec<(String, Result<Lut, String>)> {
 
 /// A regular file of at most `MAX_BYTES`, opened non-blocking (a FIFO under the name returns at once).
 fn read_small(path: &Path) -> Result<String, String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+    let file = crate::os::never_waits(OpenOptions::new().read(true))
         .open(path)
         .map_err(|e| e.to_string())?;
     let meta = file.metadata().map_err(|e| e.to_string())?;

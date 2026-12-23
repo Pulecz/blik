@@ -13,7 +13,6 @@
 
 use std::fs::OpenOptions;
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// The largest sidecar read; a real one is a few KiB.
@@ -81,9 +80,7 @@ pub fn sidecar_path(image: &Path) -> PathBuf {
 /// The file's text when it is a regular file of at most `MAX_BYTES`. Opened non-blocking, so a
 /// FIFO under the name returns at once instead of waiting for a writer.
 fn read_small(path: &Path) -> Option<String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+    let file = crate::os::never_waits(OpenOptions::new().read(true))
         .open(path)
         .ok()?;
     let meta = file.metadata().ok()?;

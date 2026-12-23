@@ -5163,10 +5163,10 @@ hidden ones by, and the plate counts the marked: "12, 10 marked".
 pictures (PNG, JPEG, WebP, GIF, SVG, camera previews), has the grid, the folder tree, sorting into numbered folders
 and its undo. Closest tools: qView and ImageGlass run there; none of them sorts by keys.
 
-**What it leaves out, each with its row:** videos (T-543, after T-542), JPEG XL, HEIC, lossless turns, archives
-(T-545), a list that follows its folder (T-544), an undo out of the Recycle Bin (T-546), the control socket (no row:
-only the media library organizer uses it, a Linux program). blik says so where one of them is asked for; nothing looks
-as if it had worked.
+**What it leaves out, each with its row:** videos (T-543), JPEG XL, HEIC, lossless turns, archives (T-545), a list
+that follows its folder (T-544), an undo out of the Recycle Bin (T-546), the control socket (no row: only the media
+library organizer uses it, a Linux program). blik says so where one of them is asked for; nothing looks as if it had
+worked.
 
 **One source.** What the two systems do differently is in `crates/blik-core/src/os.rs`, and nowhere else unless a
 whole file has no meaning there: `watch/none.rs`, `signals_none.rs`, `wide_colour_none.rs`. Linux runs the code it ran
@@ -5185,6 +5185,13 @@ any two files are the same one.
 **The drawing** is DirectX 12, `[perf] renderer = "dx12"`, the default there and refused on Linux. On the test PC
 Vulkan died in Intel's driver before the first frame. `--no-gpu` takes the processor's own DirectX 12 device.
 
+**OpenGL works there too.** S18's white window had one cause: the PC had no screen at all, not even a virtual one.
+With one the same driver draws every picture through `renderer = "glow"`, so videos can come the way they do on Linux
+(T-543).
+
+**Keys.** egui makes a "cut" of Shift+Delete on Windows and sends no key; blik gives the keymap its Shift+Delete back
+while Shift is held. A tap so short that Shift is up before the frame deletes nothing.
+
 **No terminal window.** blik.exe is a window program. Started from a terminal it writes there, but the terminal does
 not wait for it, as with every such program. Started by a double click it has no terminal: a config it refuses has its
 own window already (D-340), and a start without a graphics device says so in a small window.
@@ -5193,7 +5200,8 @@ own window already (D-340), and a start without a graphics device says so in a s
 copy that must not exist yet, then the delete. Delete goes to the Recycle Bin; `u` after it says that the file is to
 be restored there.
 
-**The tree** has each drive as a root, by the system's table; no drive is looked at before it is opened.
+**The tree** has each drive as a root, by the system's table; no drive is looked at before it is opened. A folder's
+hidden attribute counts as a dot in front of its name does.
 
 **The build** is `just windows-build`: a container on this PC, `x86_64-pc-windows-gnu`, one `blik.exe` without other
 files.

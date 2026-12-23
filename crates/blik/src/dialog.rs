@@ -129,9 +129,7 @@ fn expand_home(p: &Path) -> PathBuf {
     let parts: Vec<_> = p.components().collect();
     match parts.iter().rposition(|c| c.as_os_str() == "~") {
         Some(i) => {
-            let home = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("/"));
+            let home = blik_core::os::home().unwrap_or_else(|| PathBuf::from("/"));
             parts[i + 1..].iter().fold(home, |acc, c| acc.join(c))
         }
         None => p.to_path_buf(),

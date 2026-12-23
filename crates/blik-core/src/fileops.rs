@@ -39,6 +39,7 @@ pub fn trash(path: &Path) -> Result<(), String> {
 /// an item [`trash_with_id`] could not tell apart. It reads only the `.trashinfo` files named like the
 /// file in the two places its trash can be ([`trash_places`]), never the whole trash: the crate's
 /// `list()` stats every mount and waits for good on a dead one (T-162).
+#[cfg(unix)]
 pub fn untrash(original: &Path) -> Result<(), String> {
     let name = original
         .file_name()
@@ -71,8 +72,8 @@ pub fn untrash(original: &Path) -> Result<(), String> {
 
 /// The original path a `.trashinfo` names (`Path=`, percent-encoded; a relative one is relative to
 /// the trash's mount, `top`).
+#[cfg(unix)]
 fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
     let encoded = text.lines().find_map(|l| l.strip_prefix("Path="))?.trim();
     let mut bytes = Vec::with_capacity(encoded.len());
     let mut it = encoded.bytes();
@@ -84,7 +85,7 @@ fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
             bytes.push(b);
         }
     }
-    let path = PathBuf::from(OsString::from_vec(bytes));
+    let path = PathBuf::from(crate::os::name_of(bytes)?);
     if path.is_absolute() {
         Some(path)
     } else {
@@ -99,6 +100,7 @@ fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
 /// away) made it wait for good, so a Delete or an undo never ended (scripts/dead-mount-test.py). A
 /// place that does not exist yet stays in the list; its readers skip it, and the first delete on a new
 /// drive creates `.Trash-$uid`, which the read after that delete then finds.
+#[cfg(unix)]
 fn trash_places(path: &Path) -> Vec<PathBuf> {
     let home = std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
@@ -120,6 +122,7 @@ fn trash_places(path: &Path) -> Vec<PathBuf> {
 
 /// The mount point that holds `path`: the longest one in /proc/self/mounts, read as text, that its
 /// canonical path starts with. No mount point is stat-ed (a dead one would hang the call).
+#[cfg(unix)]
 fn mount_of(path: &Path) -> Option<PathBuf> {
     let canonical = canonical_or_parents(path)?;
     let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
@@ -133,8 +136,8 @@ fn mount_of(path: &Path) -> Option<PathBuf> {
 
 /// A mount table field with its octal escapes (`\040` a space, `\011` a tab, `\012` a newline,
 /// `\134` a backslash) turned back into bytes.
+#[cfg(unix)]
 fn unescape_mount_field(field: &str) -> PathBuf {
-    use std::os::unix::ffi::OsStringExt;
     let raw = field.as_bytes();
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
@@ -153,11 +156,14 @@ fn unescape_mount_field(field: &str) -> PathBuf {
             }
         }
     }
-    PathBuf::from(OsString::from_vec(out))
+    crate::os::name_of(out)
+        .map(PathBuf::from)
+        .unwrap_or_default()
 }
 
 /// `path` canonicalized, or, while it does not exist (a trashed file), its nearest existing parent
 /// canonicalized with the missing names put back.
+#[cfg(unix)]
 fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
     let mut missing = Vec::new();
     let mut at = path;
@@ -171,6 +177,21 @@ fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
             Err(_) => return None,
         }
     }
+}
+
+/// On Windows blik puts files into the Recycle Bin and takes none out yet (T-546).
+#[cfg(windows)]
+pub fn untrash(original: &Path) -> Result<(), String> {
+    Err(format!(
+        "{}: restore it from the Recycle Bin, blik cannot do that yet",
+        original.display()
+    ))
+}
+
+/// Windows keeps its own list of what is in the Recycle Bin: no places to read here.
+#[cfg(windows)]
+fn trash_places(_path: &Path) -> Vec<PathBuf> {
+    Vec::new()
 }
 
 /// The `.trashinfo` files in `folders` whose name could belong to `name` (`name.trashinfo`,
@@ -477,7 +498,7 @@ fn move_noclobber_inner(from: &Path, to: &Path) -> Result<(), NoClobber> {
             Ok(())
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(NoClobber::Taken),
-        Err(e) if e.raw_os_error() == Some(EXDEV) => copy_then_remove(from, to),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => copy_then_remove(from, to),
         Err(_) => {
             // No hard links here (FAT / exFAT): check, then rename.
             if occupied(to) {
@@ -628,9 +649,6 @@ pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf, String> {
     std::fs::create_dir(&path).map_err(|e| format!("mkdir {}: {e}", path.display()))?;
     Ok(path)
 }
-
-/// `EXDEV` errno on Linux (cross-device link). blik targets Linux (DESIGN).
-const EXDEV: i32 = 18;
 
 #[cfg(test)]
 mod tests {

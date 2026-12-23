@@ -68,24 +68,37 @@ fn resolve_from(
         .map(|h| PathBuf::from(h).join(home_tail))
 }
 
-fn resolve(own_var: &str, xdg_var: &str, home_tail: &str) -> Option<PathBuf> {
+/// Where a folder is when neither variable names it: the variable with its parent, and the way from there.
+type Base = (&'static str, &'static str);
+const CONFIG_BASE: Base = if cfg!(windows) {
+    ("APPDATA", "blik")
+} else {
+    ("HOME", ".config/blik")
+};
+const STATE_BASE: Base = if cfg!(windows) {
+    ("LOCALAPPDATA", "blik/state")
+} else {
+    ("HOME", ".local/state/blik")
+};
+
+fn resolve(own_var: &str, xdg_var: &str, (parent_var, tail): Base) -> Option<PathBuf> {
     resolve_from(
         std::env::var_os(own_var).as_deref(),
         std::env::var_os(xdg_var).as_deref(),
-        std::env::var_os("HOME").as_deref(),
-        home_tail,
+        std::env::var_os(parent_var).as_deref(),
+        tail,
     )
 }
 
-/// Config dir: `BLIK_CONFIG_HOME` > `XDG_CONFIG_HOME`/blik > `~/.config/blik`.
+/// Config dir: `BLIK_CONFIG_HOME` > `XDG_CONFIG_HOME`/blik > `~/.config/blik` (Windows: `%APPDATA%/blik`).
 pub fn config_dir() -> Option<PathBuf> {
-    resolve("BLIK_CONFIG_HOME", "XDG_CONFIG_HOME", ".config/blik")
+    resolve("BLIK_CONFIG_HOME", "XDG_CONFIG_HOME", CONFIG_BASE)
 }
 
 /// State dir (the upgrade marker lives here - state, not config/data): `BLIK_STATE_HOME` >
-/// `XDG_STATE_HOME`/blik > `~/.local/state/blik`.
+/// `XDG_STATE_HOME`/blik > `~/.local/state/blik` (Windows: `%LOCALAPPDATA%/blik/state`).
 pub fn state_dir() -> Option<PathBuf> {
-    resolve("BLIK_STATE_HOME", "XDG_STATE_HOME", ".local/state/blik")
+    resolve("BLIK_STATE_HOME", "XDG_STATE_HOME", STATE_BASE)
 }
 
 /// The user config file: `<config_dir>/config.toml`.

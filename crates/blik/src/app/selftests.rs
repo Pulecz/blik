@@ -800,6 +800,7 @@ impl CullTest<'_> {
             std::fs::write(f, bytes_of(i))
                 .unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
         }
+        #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
             let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();

@@ -26,7 +26,7 @@ pub struct Node {
     pub symlink: bool,
     /// A mount point: another filesystem starts here. Never auto-descended, never counted.
     pub other_fs: bool,
-    /// A dot-directory; hidden unless [`Tree::show_hidden`].
+    /// A dot-directory, on Windows one with the hidden attribute too; hidden unless [`Tree::show_hidden`].
     pub hidden: bool,
 }
 
@@ -166,11 +166,13 @@ impl Tree {
     pub fn set_places(&mut self, places: Vec<Place>, mounts: HashSet<PathBuf>) {
         self.places = match self.start {
             Start::Places => places,
-            Start::Root | Start::Folder => vec![Place {
-                name: "/".into(),
-                path: "/".into(),
-                kind: Kind::Computer,
-            }],
+            Start::Root | Start::Folder => crate::places::computer()
+                .into_iter()
+                .map(|p| Place {
+                    name: p.path.display().to_string(),
+                    ..p
+                })
+                .collect(),
         };
         if !self
             .places
@@ -560,7 +562,7 @@ pub fn read_children(dir: &Path, mounts: &HashSet<PathBuf>) -> Children {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let hidden = name.starts_with('.');
+        let hidden = crate::os::hidden(&entry, &name);
         let other_fs = mounts.contains(&path);
         nodes.push(Node {
             path,

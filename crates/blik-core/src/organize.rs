@@ -74,14 +74,18 @@ pub fn mtime_date(path: &Path) -> Option<CaptureDate> {
     local_time(secs)
 }
 
-/// Seconds since the epoch -> local calendar time (libc `localtime_r`; no date crate).
+/// Seconds since the epoch -> local calendar time (libc `localtime_r`, on Windows `localtime_s`; no date crate).
 pub fn local_time(secs: i64) -> Option<CaptureDate> {
     let t: libc::time_t = secs;
     // SAFETY: `tm` is a plain C struct that localtime_r fully writes on success; both pointers are to
     // live locals; localtime_r is the thread-safe variant (no shared static buffer).
     let tm = unsafe {
         let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&t, &mut tm).is_null() {
+        #[cfg(unix)]
+        let failed = libc::localtime_r(&t, &mut tm).is_null();
+        #[cfg(windows)]
+        let failed = libc::localtime_s(&mut tm, &t) != 0;
+        if failed {
             return None;
         }
         tm

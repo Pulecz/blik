@@ -25,6 +25,7 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 17. [The command line](#17-the-command-line)
 18. [Driving blik from a script](#18-driving-blik-from-a-script)
 19. [Files blik writes](#19-files-blik-writes)
+20. [The Windows version](#20-the-windows-version)
 
 ## 1. Start
 
@@ -671,7 +672,7 @@ Each is a part of blik that can be switched off.
 | `cache_mb` | `256` | memory for pictures read ahead, in MiB, at least 32 |
 | `decode_max_mb` | `2048` | the largest picture, in MiB once decoded, 256 to 65536; the first start writes a quarter of the memory |
 | `gpu` | `true` | false draws on the processor and takes no graphics memory |
-| `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos |
+| `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos. On Windows also `"dx12"`, the default there |
 | `thumb_cache` | `false` | true keeps thumbnails on disk; worth it for a slow or network folder |
 
 ### [http]
@@ -1045,3 +1046,23 @@ blik quits. `[ipc] server = "auto"` opens one at every start.
 | `~/.cache/thumbnails/` | thumbnails, only with `[perf] thumb_cache = true` |
 
 Deleted pictures go to the desktop's trash.
+
+## 20. The Windows version
+A version to try. Linux is the system blik is made for and tested on.
+
+It shows pictures, the grid and the folder tree, sorts into folders and undoes a move. These parts are not there
+yet, and blik says so where one is asked for:
+- videos, JPEG XL, HEIC, comic books, and turning a JPEG without loss;
+- a folder does not follow what other programs do to it: F5 reads it again;
+- Delete puts a picture into the Recycle Bin, but `u` cannot take it out: restore it there;
+- a script cannot drive it (chapter 18).
+
+| where | what |
+|---|---|
+| `%APPDATA%\blik\config.toml` | yours, as in chapter 14 |
+| `%LOCALAPPDATA%\blik\state\` | what chapter 19 lists under `~/.local/state/blik` |
+| `%LOCALAPPDATA%\blik\thumbnails\` | thumbnails, only with `[perf] thumb_cache = true` |
+
+The tree starts with the drives. Folders that Windows hides are hidden there too, until `.` shows them. In `config.toml`
+write a folder with `/` or in single quotes, since `\` means something else between double ones: `1 = "D:/photos/keep"`.
+blik.exe started from a terminal writes there, but the terminal does not wait for it.

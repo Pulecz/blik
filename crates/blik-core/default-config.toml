@@ -1185,6 +1185,7 @@
 ##   "glow" (the default of a build with videos): eframe's own OpenGL renderer, the only one videos play
 ##     through. Against "vulkan" (2026-10-16, journal 0170): the picture opens about 20 % sooner; next
 ##     image and zoom about the same; VRAM 16 % more on camera photos, 38 % less on mixed sizes.
+##   "dx12": DirectX 12, on Windows only and the default there.
 ##   Unset, blik uses the build's default; a wrong value warns and uses the build's default.
 ## thumb_cache: true keeps the grid's thumbnails on disk, in the freedesktop shared cache
 ##   (~/.cache/thumbnails/large, the one file managers use - blik reads theirs too), so a folder seen

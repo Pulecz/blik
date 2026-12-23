@@ -1162,7 +1162,6 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
 /// entries are skipped, a CR before a newline is kept (it can be part of a Linux file name).
 fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
     use std::io::Read;
-    use std::os::unix::ffi::OsStringExt;
     let mut bytes = Vec::new();
     if src == "-" {
         std::io::stdin()
@@ -1172,11 +1171,20 @@ fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
         bytes = std::fs::read(src).map_err(|e| e.to_string())?;
     }
     let sep = if nul { 0 } else { b'\n' };
-    Ok(bytes
+    bytes
         .split(|b| *b == sep)
+        .map(|p| match p {
+            // a list written on Windows ends its lines with CR LF, and no name there holds a CR
+            [name @ .., b'\r'] if cfg!(windows) => name,
+            _ => p,
+        })
         .filter(|p| !p.is_empty())
-        .map(|p| PathBuf::from(std::ffi::OsString::from_vec(p.to_vec())))
-        .collect())
+        .map(|p| {
+            blik_core::os::name_of(p.to_vec())
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("no path: {}", String::from_utf8_lossy(p)))
+        })
+        .collect()
 }
 
 fn inspect_usage(sub: &str, e: &str) -> i32 {

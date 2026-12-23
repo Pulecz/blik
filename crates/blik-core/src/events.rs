@@ -14,7 +14,6 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -221,7 +220,7 @@ fn write(g: &mut Option<Log>, ev: Event, fields: &[(&'static str, Val)]) {
 fn rotate(log: &mut Log) -> std::io::Result<()> {
     let mine = log.file.metadata()?;
     match std::fs::metadata(&log.path) {
-        Ok(m) if m.ino() == mine.ino() && m.dev() == mine.dev() => {
+        Ok(m) if crate::os::same_file(&m, &mine) => {
             if m.len() >= CAP {
                 std::fs::rename(&log.path, log.path.with_extension("log.1"))?;
                 log.file = append(&log.path)?;
@@ -275,6 +274,13 @@ fn cpu_ticks_of(stat: &str) -> Option<u64> {
     Some(f.get(11)?.parse::<u64>().ok()? + f.get(12)?.parse::<u64>().ok()?)
 }
 
+/// Never asked on Windows: `cpu_ticks` reads /proc, so it has no answer there.
+#[cfg(windows)]
+fn clock_ticks() -> f64 {
+    100.0
+}
+
+#[cfg(unix)]
 fn clock_ticks() -> f64 {
     // SAFETY: sysconf has no preconditions
     let t = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
@@ -285,7 +291,14 @@ fn clock_ticks() -> f64 {
     }
 }
 
+/// Not known on Windows: the line goes without it.
+#[cfg(windows)]
+fn rss_mb() -> Option<i64> {
+    None
+}
+
 /// The resident set in MB (`/proc/self/statm`'s second field, in pages).
+#[cfg(unix)]
 fn rss_mb() -> Option<i64> {
     let raw = std::fs::read(Path::new("/proc/self/statm")).ok()?;
     let pages: i64 = String::from_utf8_lossy(&raw)

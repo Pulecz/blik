@@ -1144,6 +1144,17 @@ fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
                     ),
                     false,
                 )),
+                // on Windows it makes a Cut of shift+Delete (DESIGN 47)
+                egui::Event::Cut if cfg!(windows) && i.modifiers.shift => Some((
+                    KeyChord::new(
+                        Key::Delete,
+                        Mods {
+                            shift: true,
+                            ..Mods::NONE
+                        },
+                    ),
+                    false,
+                )),
                 _ => None,
             })
             .collect()

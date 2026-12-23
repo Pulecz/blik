@@ -690,8 +690,11 @@ fn thumbnailer(
 }
 
 /// The message when no CPU renderer is installed.
-const NO_CPU_RENDERER: &str =
-    "no CPU renderer found - install Mesa's lavapipe (pacman -S vulkan-swrast)";
+const NO_CPU_RENDERER: &str = if cfg!(windows) {
+    "no CPU renderer found - DirectX 12 names none on this PC"
+} else {
+    "no CPU renderer found - install Mesa's lavapipe (pacman -S vulkan-swrast)"
+};
 
 /// Which adapter `--no-gpu` takes: the first CPU device (Mesa lavapipe), never a GPU.
 fn pick_cpu(types: &[eframe::wgpu::DeviceType]) -> Result<usize, String> {
@@ -717,7 +720,10 @@ pub(crate) fn gpu_renderer(
         // glow does not use wgpu at all; the default is never read
         Renderer::VulkanPerformance | Renderer::Glow => return WgpuConfiguration::default(),
         Renderer::Gl => setup.instance_descriptor.backends = wgpu::Backends::GL,
-        Renderer::Vulkan => {
+        Renderer::Vulkan | Renderer::Dx12 => {
+            if renderer == Renderer::Dx12 {
+                setup.instance_descriptor.backends = wgpu::Backends::DX12;
+            }
             let base = setup.device_descriptor.clone();
             setup.device_descriptor = std::sync::Arc::new(move |adapter| wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -739,7 +745,11 @@ pub(crate) fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;
     let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+    setup.instance_descriptor.backends = if cfg!(windows) {
+        wgpu::Backends::DX12
+    } else {
+        wgpu::Backends::VULKAN
+    };
     setup.native_adapter_selector = Some(std::sync::Arc::new(
         |adapters: &[wgpu::Adapter], _surface: Option<&wgpu::Surface<'_>>| {
             let types: Vec<_> = adapters.iter().map(|a| a.get_info().device_type).collect();

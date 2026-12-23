@@ -785,6 +785,8 @@ pub enum Renderer {
     Gl,
     /// eframe's own OpenGL renderer (glow), not wgpu: what videos play through (D-179, T-117).
     Glow,
+    /// DirectX 12, Windows only and the default there (D-451): Intel's Vulkan driver crashed in S18.
+    Dx12,
 }
 
 impl FromStr for Renderer {
@@ -795,8 +797,10 @@ impl FromStr for Renderer {
             "vulkan-performance" => Ok(Renderer::VulkanPerformance),
             "gl" => Ok(Renderer::Gl),
             "glow" => Ok(Renderer::Glow),
+            "dx12" if cfg!(windows) => Ok(Renderer::Dx12),
             other => Err(format!(
-                "renderer '{other}' is not one of vulkan | vulkan-performance | gl | glow"
+                "renderer '{other}' is not one of {}vulkan | vulkan-performance | gl | glow",
+                if cfg!(windows) { "dx12 | " } else { "" }
             )),
         }
     }

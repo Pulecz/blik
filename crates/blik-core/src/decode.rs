@@ -276,8 +276,16 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
 /// [`decode`] for bytes already in memory (`ext` lowercase, without the dot) - the batch commands read
 /// a file once and need its bytes again for metadata and the byte-for-byte copy.
 pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
-    guarded(|| decode_dispatch(ext, bytes, max_mb()))
+    guarded(|| decode_dispatch(ext, bytes, max_mb())).map_err(|e| match (e, ext) {
+        (DecodeError::Format(_), Some(ext)) if crate::scan::VIDEO_EXTS.contains(&ext) => {
+            DecodeError::Format(NOTE_VIDEO.into())
+        }
+        (e, _) => e,
+    })
 }
+
+/// What a video says that comes here as a picture: a build without videos has nothing else to open it with.
+pub const NOTE_VIDEO: &str = "a video, no picture (videos need the cargo feature `video`)";
 
 /// The colour profile `bytes` carry, for the viewer's colour management (T-052, D-285): ICC from a
 /// JPEG's APP2, a PNG / WebP / TIFF through the image crate, a HEIF / AVIF's ICC or colour tag
@@ -1677,6 +1685,17 @@ mod tests {
             );
         }
         assert_eq!(crate::clipboard::mime_of(&[0xFF, 0x0A, 0]), "image/jxl");
+    }
+
+    #[test]
+    fn a_video_opened_as_a_picture_is_called_one() {
+        let of = |ext| {
+            decode_bytes(Some(ext), b"no film at all")
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(of("mp4").contains(NOTE_VIDEO));
+        assert!(!of("png").contains(NOTE_VIDEO));
     }
 
     #[cfg(not(feature = "jxl"))]

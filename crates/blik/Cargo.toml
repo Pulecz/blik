@@ -49,6 +49,7 @@ egui-phosphor = { version = "=0.15.0", default-features = false, features = ["re
 raw-window-handle = "=0.6.2"
 # Wide colours on screen (T-460, D-436): wp_color_manager_v1 spoken on winit's own connection. All three are in
 # the tree through winit; `client_system` is winit's choice too (libwayland-client, opened at run time).
+[target.'cfg(unix)'.dependencies]
 wayland-client = "=0.31.15"
 wayland-backend = { version = "=0.3.17", features = ["client_system"] }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }

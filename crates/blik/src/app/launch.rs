@@ -313,6 +313,8 @@ fn renderer_of(loaded: &LoadedConfig) -> Renderer {
     // D-179, T-117 (journal 0170): glow is the default only in builds that play videos.
     loaded.perf_renderer.unwrap_or(if cfg!(feature = "video") {
         Renderer::Glow
+    } else if cfg!(windows) {
+        Renderer::Dx12
     } else {
         Renderer::Vulkan
     })

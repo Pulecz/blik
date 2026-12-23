@@ -4,7 +4,6 @@
 //! decision covers).
 
 use std::io::Read;
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 /// The first line of every mpv EDL file (mpv's DOCS/edl-mpv.rst).
@@ -38,7 +37,8 @@ pub fn check(path: &Path) -> Result<(), String> {
     for name in files_of(&bytes)? {
         // a line end of two bytes leaves one on the name
         for name in [name, name.trim_ascii()] {
-            no_list(&folder.join(std::ffi::OsStr::from_bytes(name)))?;
+            let name = crate::os::name_of(name.to_vec()).ok_or("EDL: a name that is no text")?;
+            no_list(&folder.join(name))?;
         }
     }
     Ok(())
