@@ -11,13 +11,13 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104 .. 0.6.152, 2026-11-14 .. 2026-12-23)
+## What has been checked (0.6.104 .. 0.6.153, 2026-11-14 .. 2026-12-23)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
   (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 292 sites (0.6.152) carries a SAFETY note, listed in
+- `unsafe`: each of the 292 sites (0.6.153) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just
   unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
