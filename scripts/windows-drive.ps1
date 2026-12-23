@@ -17,7 +17,7 @@ public static class Desk {
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
   [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
   // looks at one spot of the screen as often as the screen changes, from its own thread. Windows fades a new window in, so a
-  // white one shows as the desktop getting light: all three colours over the half counts (the spot of the desktop is sand)
+  // white one shows as the desktop getting light: all three colours over the half counts (the desktop is dark at the spot)
   static volatile bool looking; static Thread eye;
   public static volatile int Looks, White; public static volatile uint Now; public static string Colours = "";
   public static void Look(int x, int y) {
@@ -71,8 +71,10 @@ try {
                 Until "a window" { $blik.Refresh(); $blik.MainWindowTitle.StartsWith("blik") -and [Desk]::Seen($blik.MainWindowHandle) } 30
             }
             "watched" {
-                # as start, with an eye on a spot in the middle of the new window all the while: it may never be white
-                [Desk]::Look(600, 700); $desktop = [Desk]::Now
+                # as start, with an eye on a spot of the new window all the while: it may never be white. Windows puts each new
+                # window 26 pixels further on; this spot is in it every time, and never on the first start's question
+                [Desk]::Look(300, 600); $desktop = [Desk]::Now
+                if (($desktop -band 0x808080) -eq 0x808080) { throw "the desktop itself is light at the spot" }
                 $blik = Start-Process "$Folder\blik\blik.exe" $rest -PassThru -RedirectStandardOutput "$Folder\out.txt" -RedirectStandardError "$Folder\err.txt"
                 Until "the first picture" { [Desk]::Now -ne $desktop -and (Said).Contains("shown index=") } 30
                 [Desk]::LookAway()
