@@ -1,0 +1,31 @@
+# 0544 - The window's long functions cut (T-532, D-445)
+
+- **Date:** 2026-12-23
+- **Commits:** the picture page; then the frame, the commands, the start, the tiles, the video, each its own
+- **Tier:** 2
+- **Decisions:** D-445
+
+> Plain English for an owner who does not read Rust fluently. Explain the WHY and the
+> idioms; do NOT restate the commit diff.
+
+## What + why
+**The picture page.** `content` painted everything you see in the viewer: 1,110 lines, one after another. It is now a list of
+steps in the order they are painted, about 100 lines, and each step is a function: the wheel, the clicks, the picture up onto
+the graphics card, the picture drawn, the info panel, the lines at the bottom. The steps lie in three files:
+`picture_view.rs` (the page and what the mouse does), `picture_paint.rs` (from a decoded picture to the screen),
+`picture_over.rs` (what stands over it).
+
+The old function kept about forty local values alive from top to bottom. Two small structs carry what the steps share now:
+`Area` says where this frame paints, `Now` says which picture it found and what of it is decoded. A step that wants neither
+does not get them, so its signature says what it depends on.
+
+**An idiom: borrowing.** Rust lets one function change the window's state only while nobody else reads it. In one long
+function the compiler sees every line and sorts that out alone. Across functions a value read before and used after a change
+must be copied or handed over. That is why the picture's decode is held as a counted handle (`Arc`): copying it copies a
+pointer, not the pixels.
+
+## Decision ledger
+- **Assumed:** the order of the steps is the order of the old lines. The headless suites read the screen back pixel by pixel
+  (look 230 checks, ipc 287, plugin 174), so a step painted too early or too late would show.
+- **Would break it:** a new step put in the middle without looking at what the later ones read. The list in `content` is
+  where to look first.

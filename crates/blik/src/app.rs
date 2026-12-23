@@ -11,6 +11,8 @@ pub(crate) mod folder;
 pub(crate) mod frame;
 pub(crate) mod help;
 pub(crate) mod order;
+mod picture_over;
+mod picture_paint;
 pub(crate) mod picture_view;
 pub(crate) mod previews;
 pub(crate) mod quit;
