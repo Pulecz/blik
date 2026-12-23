@@ -86,6 +86,22 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
 
   `_features=(...)` lists features exactly and overrides the preset.
 
+## Windows
+A version to try, not a supported one. A release on GitHub has a zip that GitHub built from the tag
+(`.github/workflows/windows.yml`): unpack it and start `blik.exe`, nothing is installed. It is not signed, so Windows
+warns at the first start, and a PC with Smart App Control on refuses it. MANUAL.md chapter 20 says what differs.
+
+To build it yourself on Windows you need [Rust](https://rustup.rs) with Microsoft's C++ build tools, which its installer
+offers. In a copy of this repo:
+
+    cargo build --release -p blik --no-default-features --features chrome-icons,http,video,comics
+
+`target\release\blik.exe` then runs by itself. For videos and comic books put the `lib` folder of the zip beside it. This
+build has no HEIC, AVIF or JPEG XL, no lossless JPEG turns and no plugins: they need libraries that Windows does not have.
+
+The same zip as GitHub's comes from `bash scripts/windows-zip.sh` on Linux with podman: 24 libraries from their pinned
+sources, then blik, all in one container; 10 minutes the first time, about 1 after that.
+
 ## Known limits
 - A picture on a network mount (sshfs, NFS, SMB) opens after its whole file is read (a 7.5 MB photo
   35-49 ms over sshfs here, 1.7 ms from the local disk; B-89). Its folder is not watched.

@@ -160,7 +160,12 @@ windows-build *ARGS:
     sh scripts/target-cap.sh
     bash scripts/windows-build.sh {{ARGS}}
 
-# test the program of windows-build on the Windows PC: sorting, undo, videos, every format, three ways of drawing; about a minute (T-547)
+# the zip people download: windows-build, then target/windows/blik-VERSION-windows-x86_64.zip with every licence (T-548, D-452)
+windows-zip:
+    sh scripts/target-cap.sh
+    bash scripts/windows-zip.sh
+
+# test the zip of windows-zip on the Windows PC (--folder target/windows/blik: windows-build's folder): sorting, undo, videos, every format, three ways of drawing; about a minute (T-547)
 windows-test *ARGS:
     python -I scripts/windows-test.py {{ARGS}}
 

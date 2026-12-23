@@ -1,10 +1,13 @@
 #!/usr/bin/env python
-"""blik on Windows, tested from here in one command (T-547): the program of `just windows-build` goes to the fleet's Windows PC,
-opens a folder there, steps, shows the grid, moves a file to a numbered folder, undoes it, deletes, and keeps a setting over a
-restart; DirectX 12, OpenGL and the processor each draw once. What is checked is on the PC's disk, in the window's title and
+"""blik on Windows, tested from here in one command (T-547): the zip of `just windows-zip`, unpacked, goes to the fleet's Windows
+PC, opens a folder there, steps, shows the grid, moves a file to a numbered folder, undoes it, deletes, undoes that, follows its
+folder and keeps a setting over a restart; two clips play to their end, every format of the lib folder opens, and all but it
+without that folder; DirectX 12, OpenGL and the processor each draw once. What is checked is on the PC's disk, in the window's title and
 in blik's own --verbose lines. The PC is booked for the run and released after it; blik's folder there goes away again.
 
   python -I scripts/windows-test.py [--folder DIR] [--shots DIR] [--break]      (or: just windows-test)
+
+--folder tests a folder as it is, target/windows/blik of `just windows-build` for one, instead of the zip.
 
 --break points key 1 at another folder than the check looks in: the run must then FAIL (the test of this test).
 Exit 0: all passed. 1: a check failed. 2: the PC could not be used.
@@ -18,6 +21,7 @@ import struct
 import subprocess
 import sys
 import time
+import tomllib
 import zipfile
 import zlib
 from pathlib import Path
@@ -27,6 +31,20 @@ KIT, EXARCH = ROOT.parent / "bench_kit", ROOT.parent / "exarch"
 HOST, NAME = "winpc", "blik-windows-test"
 THERE = rf"C:\exarch\work\{NAME}"
 FOLDER = ROOT / "target/windows/blik"
+
+
+def unpacked():
+    """The folder in this version's zip, unpacked anew."""
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    file = ROOT / f"target/windows/blik-{version}-windows-x86_64.zip"
+    if not file.is_file():
+        refuse(f"no {file.name} in target/windows: run `just windows-zip` first, or name a folder with --folder")
+    into = ROOT / "target/windows/unpacked"
+    if into.exists():
+        shutil.rmtree(into)
+    with zipfile.ZipFile(file) as z:
+        z.extractall(into)
+    return into / file.stem
 
 # one start of blik a paragraph; pics holds p1 to p4; a folder opened again opens at the file shown last
 STEPS = rf"""
@@ -263,15 +281,16 @@ def pictures(d):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--folder", type=Path, default=FOLDER)
+    ap.add_argument("--folder", type=Path)
     ap.add_argument("--break", dest="broken", action="store_true")
     ap.add_argument("--shots", type=Path, help="write the pictures of the `shot` steps and what blik said last into this folder")
     a = ap.parse_args()
-    if not (a.folder / "blik.exe").is_file():
-        refuse(f"no blik.exe in {a.folder}: run `just windows-build` first")
+    folder = a.folder or unpacked()
+    if not (folder / "blik.exe").is_file():
+        refuse(f"no blik.exe in {folder}")
     began = time.monotonic()
     slot = f"{THERE}/{'elsewhere' if a.broken else 'kept'}".replace("\\", "/")
-    lines = session(a.folder, STEPS.replace("@SLOT@", slot), pictures, a.shots)
+    lines = session(folder, STEPS.replace("@SLOT@", slot), pictures, a.shots)
     good = [ln for ln in lines if ln.startswith("ok ")]
     if "DONE 0" in lines:
         looked = next(ln for ln in lines if ln.startswith("looked")).split(";")[0]

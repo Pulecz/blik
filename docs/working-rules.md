@@ -388,9 +388,10 @@ that commit, pointing to the new place.
   run (it chmods, TODO_human).
 - `just names-check` - a private project's name in any file or path fails, by file and line (D-388; the map is the owner's).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails; names-check runs with it.
-- `just windows-build` - blik and its libraries in a container, about a minute (10 the first time); `just
-  windows-test` - sorting, undo, videos and every format on the Windows PC, 45 s (T-541, T-547). Both for a change
-  to paths, file operations, videos, the window or os.rs.
+- `just windows-zip` - blik for Windows with its libraries and licences as one zip, made in a container, about a
+  minute (10 the first time; `just windows-build` is the folder alone); `just windows-test` - sorting, undo, videos
+  and every format from that zip on the Windows PC, 45 s (T-541, T-547, T-548). Both for a change to paths, file
+  operations, videos, the window or os.rs, and at a release.
 - `just pkg-extract` - dist's package of this version unpacked into bench/scratch/pkg-VERSION, every
   older pkg-* there but the newest two removed; its scratch-tree selftest first (T-466).
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
