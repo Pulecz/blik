@@ -41,12 +41,12 @@ mkdir -p bench/scratch
 tag=$(git describe --tags --abbrev=0 --exclude="v$v" 2>/dev/null || true)
 area() {
     case "$1" in
-        video) echo crates/blik/src/video.rs crates/blik/src/video_tiles.rs crates/blik/src/video_tiles/ \
+        video) echo crates/blik/src/video.rs crates/blik/src/video/ crates/blik/src/video_tiles.rs crates/blik/src/video_tiles/ \
             crates/blik/src/tile_into.rs \
             crates/blik-core/src/videotools.rs scripts/video-test.py ;;
         plugin) echo plugins crates/blik-core/src/plugin.rs crates/blik-core/src/sharpness.rs \
             crates/blik-core/src/lut.rs crates/blik-core/src/xmp.rs scripts/plugin-test.py ;;
-        ipc) echo crates/blik-core/src/ipc.rs crates/blik/src/ipc.rs crates/blik-core/src/input.rs \
+        ipc) echo crates/blik-core/src/ipc.rs crates/blik/src/ipc.rs crates/blik-core/src/input.rs crates/blik-core/src/input/ \
             scripts/ipc-test.py ;;
         compare) echo crates/blik/src/compare.rs crates/blik-core/src/compare.rs scripts/compare-test.py ;;
         collage) echo crates/blik/src/collage.rs crates/blik-core/src/collage.rs \
@@ -59,8 +59,11 @@ area() {
 main_items() {
     hit=
     [ "$1" = video ] && return 1
-    git diff --quiet "$tag"..HEAD -- crates/blik/src/main.rs && return 1
-    hit=$(ITEMS=$1 SINCE=$tag python -I scripts/video-test.py crates/blik/src/main.rs)
+    # main.rs and what was split out of it (T-531)
+    changed=$(git diff --name-only "$tag"..HEAD -- crates/blik/src/main.rs crates/blik/src/app.rs crates/blik/src/app/)
+    [ -n "$changed" ] || return 1
+    # shellcheck disable=SC2086 # one path a word
+    hit=$(ITEMS=$1 SINCE=$tag python -I scripts/video-test.py $changed)
     rc=$?
     if [ "$rc" -gt 1 ]; then
         echo "CHECK FAIL: main.rs's items for the $1 suite (exit $rc): $hit"

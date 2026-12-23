@@ -10718,6 +10718,21 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
+# T-531 (D-445): the big files are split; a part above names the first file, and a change in one that came out of it counts
+# as a change in it. video/ and video_tiles/ hold files with rows of their own (_RING, _TILES), so theirs are named.
+_CONFIG, _INPUT = "crates/blik-core/src/config.rs", "crates/blik-core/src/input.rs"
+SPLIT_OUT = ((_MAIN, re.compile(r"crates/blik/src/app(?:\.rs|/)")),
+             (_CONFIG, re.compile(r"crates/blik-core/src/config/")),
+             (_INPUT, re.compile(r"crates/blik-core/src/input/")),
+             (_VIDEO, re.compile(r"crates/blik/src/video/(?:ffi|mirror|core|frame|stills)\.rs")),
+             ("crates/blik/src/video_tiles.rs", re.compile(r"crates/blik/src/video_tiles/(?:socket|screens)\.rs")))
+
+
+def first_file(path):
+    """The file whose rows in PART_AREAS stand for `path`: itself, or the big one it was split out of."""
+    return next((head for head, out in SPLIT_OUT if out.match(path)), path)
+
+
 # D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
 # the file only inside an item whose text names video
 VIDEO_WORDS = re.compile(r"video|tile|mpv|vframe", re.IGNORECASE)
@@ -10943,7 +10958,9 @@ def file_items(path, since, words=VIDEO_WORDS, until="HEAD"):
     diff = git("diff", "-U0", f"{since}..{until}", "--", path)
     old = subprocess.run(["git", "show", f"{since}:{path}"], cwd=ROOT, stdin=subprocess.DEVNULL,
                          capture_output=True, text=True, check=False).stdout
-    return touched_items(old, git("show", f"{until}:{path}"), diff, words)
+    new = subprocess.run(["git", "show", f"{until}:{path}"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, check=False).stdout  # empty for a file that is gone
+    return touched_items(old, new, diff, words)
 
 
 def items_main(word, paths, since, until="HEAD"):
@@ -11063,6 +11080,10 @@ def rule_b_selftest():
          draw.replace("+= 1", "+= 2"), {"next": False}, SUITE_WORDS["collage"]),
     ]
     failed = 0
+    for path, head in (("crates/blik/src/app/frame.rs", _MAIN), ("crates/blik/src/app.rs", _MAIN), ("crates/blik/src/apply.rs", "crates/blik/src/apply.rs"),
+                       ("crates/blik-core/src/config/read.rs", _CONFIG), ("crates/blik/src/video/ring.rs", _RING), ("crates/blik/src/video/core.rs", _VIDEO)):
+        failed += first_file(path) != head
+        print(f"{'PASS' if first_file(path) == head else 'FAIL'}  rule B: {path} counts as {head}")
     for name, before, diff, after, want, *words in cases:
         got, _ = touched_items(before, after, diff, *words)
         ok = got == want
@@ -11081,12 +11102,16 @@ def part_pick():
         out = subprocess.run(["git", "diff", "--name-only", f"{since}..HEAD"], cwd=ROOT,
                              stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout
         changed = set(out.split())
-        for path in ITEM_FILES:
-            if path in changed:
+        counts = set()
+        for path in sorted(changed):
+            head = first_file(path)
+            if head in ITEM_FILES:
                 video, lines = file_video(path, since)
                 notes += lines
                 if not video:
-                    changed.discard(path)
+                    continue
+            counts |= {path, head}
+        changed = counts
     run, skipped = [], list(notes)
     if only and os.environ.get("AS_GIVEN"):
         # T-228: AS_GIVEN=1 runs PARTS in the order given, a name twice runs twice (a part placed
