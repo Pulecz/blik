@@ -11,13 +11,13 @@ should not run code in blik or exhaust the machine. It is not "blik is safe on h
 input". The threat model, what blik trusts and where each input is held, is DESIGN.md
 section 34.
 
-## What has been checked (0.6.104 .. 0.6.155, 2026-11-14 .. 2026-12-23)
+## What has been checked (0.6.104 .. 0.6.156, 2026-11-14 .. 2026-12-23)
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
   crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
   0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
   (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 292 sites (0.6.155) carries a SAFETY note, listed in
+- `unsafe`: each of the 305 sites (0.6.156) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just
   unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
@@ -56,6 +56,11 @@ section 34.
 - A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an
   HLS list or an EDL named as a video is not followed, and the files an `.edl` names are looked
   at before libmpv gets it.
+- What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
+  its lines, before the reply; a line that is not understood refuses the whole menu.
+- On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
+  beside blik.exe, and what those need comes from that folder or from Windows' own, never from the folder blik was started
+  in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
 - Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the
   decoders, the first 26 each run 15 minutes (the EDL and the filter's words, new in 0.6.155, one
   minute so far) with libFuzzer's value profile and no crash left open. 25 of
