@@ -780,9 +780,10 @@ impl App {
                 let text =
                     std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
-                let sources = proto::playlist_lines(&text)
+                let sources = blik_core::turns::list_lines(&text)
+                    .map_err(|e| format!("loadlist {path}: {e}"))?
                     .iter()
-                    .map(|l| self.ipc_source(l, base.as_deref()))
+                    .map(|l| self.ipc_source(&l.target, base.as_deref()).turned(l.turn))
                     .collect();
                 self.ipc_load(sources, mode)
             }

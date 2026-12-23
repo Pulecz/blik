@@ -12,7 +12,6 @@ use eframe::egui;
 
 use blik_core::history::{Action, Redo};
 use blik_core::organize::{self, Move, Plan};
-use blik_core::Source;
 
 use crate::{style, App};
 
@@ -93,10 +92,7 @@ impl App {
         let paths: Vec<PathBuf> = targets
             .iter()
             .filter_map(|id| self.playlist.get(*id))
-            .filter_map(|it| match &it.source {
-                Source::File(p) => Some(p.clone()),
-                _ => None,
-            })
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
             .collect();
         if paths.is_empty() {
             self.alert(if kind_name == DATEFOLDERS {
@@ -547,7 +543,7 @@ impl App {
             .find(|it| it.source.path() == Some(from))
             .map(|it| it.id);
         if let Some(id) = id {
-            self.playlist.set_source(id, Source::File(to.to_path_buf()));
+            self.playlist.set_file(id, to.to_path_buf());
             self.after_disk_edit(id);
         }
     }

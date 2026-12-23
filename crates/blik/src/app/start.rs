@@ -483,6 +483,7 @@ impl App {
             crop_thirds: loaded.edit_crop_thirds,
             crop_waits: None,
             undo_policy,
+            turns: blik_core::turns::Turns::default(),
             history: {
                 let mut h = History::new(loaded.undo_depth, undo_policy.memory_cap_bytes);
                 if let Some(rec) = edit_undo::load() {

@@ -271,7 +271,7 @@ pub fn apply(
                 if let Some(other) = at.get(to).copied().filter(|o| *o != id) {
                     leave.insert(other); // the rename replaced another listed file
                 }
-                list.set_source(id, Source::File(to.clone()));
+                list.set_file(id, to.clone());
                 at.remove(from);
                 at.insert(to.clone(), id);
                 done.renamed.push(id);

@@ -9,6 +9,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
+use crate::edit::Orient;
+
 /// The default cap on a URL picture, `[http] max_mb = 200` (D-134).
 pub const HTTP_MAX_MB_DEFAULT: u64 = 200;
 
@@ -181,6 +183,9 @@ pub enum Source {
         entry: u32,
         name: Arc<str>,
     },
+    /// One of the above that its list shows turned (T-553): made by [`Source::turned`] only, so `of` is never one
+    /// itself and `turn` never nothing.
+    Turned { of: Box<Source>, turn: Orient },
     // Planned, not yet wired (pipelines):
     //   Bytes(std::sync::Arc<[u8]>),
     //   Stdin,
@@ -199,12 +204,47 @@ impl Source {
         }
     }
 
+    /// The same picture shown with `turn`, after its own EXIF one. A video stays as it is.
+    pub fn turned(self, turn: Orient) -> Source {
+        let of = match self {
+            Source::Turned { of, .. } => of,
+            plain => Box::new(plain),
+        };
+        let video = |ext: String| crate::scan::VIDEO_EXTS.contains(&ext.as_str());
+        if turn == Orient::IDENTITY || of.ext().is_some_and(video) {
+            return *of;
+        }
+        Source::Turned { of, turn }
+    }
+
+    /// How its list shows it (T-553); nothing for most.
+    pub fn turn(&self) -> Orient {
+        match self {
+            Source::Turned { turn, .. } => *turn,
+            _ => Orient::IDENTITY,
+        }
+    }
+
+    /// Where the bytes come from, without the turn.
+    pub fn plain(&self) -> &Source {
+        match self {
+            Source::Turned { of, .. } => of,
+            plain => plain,
+        }
+    }
+
+    /// This picture's file is at `to` now; how it is shown stays.
+    pub fn moved(&self, to: PathBuf) -> Source {
+        Source::File(to).turned(self.turn())
+    }
+
     /// Read the raw encoded bytes for this source: the file contents, or the URL's body.
     ///
     /// Reading fully into memory (rather than streaming from the path) keeps the URL / bytes variants on
     /// the same code path; the streaming/scaled-decode fast path is O-8, deferred.
     pub fn read_bytes(&self) -> std::io::Result<Vec<u8>> {
         match self {
+            Source::Turned { of, .. } => of.read_bytes(),
             // A comic book in a folder's list (T-182): its cover, the first page.
             Source::File(p) if crate::archive::is_book_name(p) => crate::archive::cover(p),
             // the shown file's early read when this is it (T-386, D-370)
@@ -222,6 +262,7 @@ impl Source {
     /// A short human label (the file name, a URL's last path segment) for window titles and status.
     pub fn label(&self) -> String {
         match self {
+            Source::Turned { of, .. } => of.label(),
             Source::File(p) => p
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -235,6 +276,7 @@ impl Source {
     /// Where it is, to show or to log: the file's path, or the URL without its login (auditer 2b78bc36).
     pub fn location(&self) -> String {
         match self {
+            Source::Turned { of, .. } => of.location(),
             Source::Url { url, .. } => without_login(url),
             other => other.address(),
         }
@@ -244,6 +286,7 @@ impl Source {
     /// in a log.
     pub fn address(&self) -> String {
         match self {
+            Source::Turned { of, .. } => of.address(),
             Source::File(p) => p.display().to_string(),
             Source::Url { url, .. } => url.clone(),
             Source::Archive { book, name, .. } => format!("{}:{name}", book.display()),
@@ -255,6 +298,7 @@ impl Source {
     /// archive (DESIGN 26).
     pub fn path(&self) -> Option<&std::path::Path> {
         match self {
+            Source::Turned { of, .. } => of.path(),
             Source::File(p) => Some(p.as_path()),
             Source::Url { .. } | Source::Archive { .. } => None,
         }
@@ -263,19 +307,20 @@ impl Source {
     /// Whether this is a page inside a comic archive (T-086): the cull keys and Delete refuse it with
     /// [`crate::archive::VIEW_ONLY`].
     pub fn is_page(&self) -> bool {
-        matches!(self, Source::Archive { .. })
+        matches!(self.plain(), Source::Archive { .. })
     }
 
     /// Whether this is a comic book file in a folder's list (T-182, D-237): shown by its cover,
     /// opened by Enter, culled as a file, refused by the picture tools.
     pub fn is_book(&self) -> bool {
-        matches!(self, Source::File(p) if crate::archive::is_book_name(p))
+        matches!(self.plain(), Source::File(p) if crate::archive::is_book_name(p))
     }
 
     /// The lowercase file extension, if any - a hint for decode-backend dispatch (decode sniffs the
     /// bytes too, so a controller `/blob/<hash>` URL with none decodes all the same).
     pub fn ext(&self) -> Option<String> {
         match self {
+            Source::Turned { of, .. } => of.ext(),
             Source::File(p) => p
                 .extension()
                 .and_then(|e| e.to_str())
@@ -299,7 +344,7 @@ impl Source {
     /// The `user:password@` goes first (T-375): a password may hold `?` or `#`, so cutting at those
     /// before the `@` painted the user and part of the password in the waiting line.
     pub fn host(&self) -> Option<&str> {
-        let Source::Url { url, .. } = self else {
+        let Source::Url { url, .. } = self.plain() else {
             return None;
         };
         url_host(url)
@@ -309,7 +354,7 @@ impl Source {
     /// in (`bytes_in` false) is still being fetched, from its host; anything else is decoding.
     /// `position` is the "N of M" of the list.
     pub fn waiting_line(&self, bytes_in: bool, position: &str) -> String {
-        match (self, self.host()) {
+        match (self.plain(), self.host()) {
             (Source::Url { .. }, Some(host)) if !bytes_in => {
                 format!("fetching {position} from {host} ...")
             }

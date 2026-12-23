@@ -147,6 +147,9 @@ pub(crate) const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest; a right click pauses, a middle click is the previous picture
+  --playlist=FILE  the files and URLs a list names, one a line, in its order; a line `#BLIK-VIEW turn=90
+                   mirror=1` before a picture shows it so (turn 0, 90, 180, 270 clockwise, mirror
+                   0 or 1, done first), its file untouched
   --config PATH    use this config file for the run
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)
@@ -327,6 +330,8 @@ pub(crate) fn features_line() -> String {
         // T-530 (D-442): `--clips-by-time[=SECONDS]`, `loadlist FILE clip-screens-by-time [SECONDS]`, the
         // list's third field
         ("clips-by-time", cfg!(feature = "video")),
+        // T-553: `#BLIK-VIEW turn=90 mirror=1` before a picture in `loadlist` and `--playlist`
+        ("list-view", true),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {

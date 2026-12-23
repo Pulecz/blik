@@ -695,6 +695,8 @@ struct App {
     /// The undo / redo history of cull ops and on-disk edits (D-061). The newest edit record is
     /// also persisted, and loaded at start, so it survives a restart (D-053).
     history: History,
+    /// The turns of the list that writes took over (T-553).
+    turns: blik_core::turns::Turns,
     /// A lossy re-encode waiting for its confirming second key press: (image, op). Cleared by any other
     /// command and by navigation, so a stale confirm can never fire.
     pending_lossy: Option<(ItemId, EditOp)>,

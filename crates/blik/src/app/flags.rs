@@ -50,6 +50,8 @@ pub(crate) struct Flags {
     pub(crate) keys: Option<KeyProfile>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) paths: Vec<PathBuf>,
+    /// `--playlist=FILE` (T-553): the list's files, as `loadlist` takes them.
+    pub(crate) playlist: Option<PathBuf>,
     pub(crate) mpv: MpvFlags,
 }
 
@@ -115,6 +117,10 @@ impl Flags {
                     let file = value("--clip-screens needs the screens' list file");
                     f.clip_screens = Some(PathBuf::from(file));
                 }
+                "--playlist" => {
+                    let file = value("--playlist needs the list file");
+                    f.playlist = Some(PathBuf::from(file));
+                }
                 "--clips-by-time" => f.clips_by_time = Some(0.0),
                 "--clip-picks" => {
                     let file = value("--clip-picks needs the file the picks go to");
@@ -176,6 +182,7 @@ impl Flags {
             "--tiles" => self.tiles = Some(Some(tiles_layout(value))),
             "--tile-into" => self.tile_into = Some(PathBuf::from(value)),
             "--clip-screens" => self.clip_screens = Some(PathBuf::from(value)),
+            "--playlist" => self.playlist = Some(PathBuf::from(value)),
             "--clips-by-time" => match value.parse() {
                 Ok(s) if f64::is_finite(s) && s >= 0.0 => self.clips_by_time = Some(s),
                 _ => usage_error("--clips-by-time=SECONDS: a number of seconds, 0 or more"),
@@ -203,7 +210,9 @@ impl Flags {
     /// An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063);
     /// clip screens show their own files over an empty list (T-216), no session resumed.
     pub(crate) fn idle(&self) -> bool {
-        (self.mpv.ipc.is_some() || self.clip_screens.is_some()) && self.paths.is_empty()
+        (self.mpv.ipc.is_some() || self.clip_screens.is_some())
+            && self.paths.is_empty()
+            && self.playlist.is_none()
     }
 
     /// URLs on the command line (T-074): one list in the given order, files among them as named.
@@ -266,6 +275,11 @@ impl Flags {
         if window.as_os_str().is_empty() {
             usage_error("--tile-into needs the tiles window's socket");
         }
+        if self.playlist.is_some() {
+            usage_error(
+                "--tile-into takes no --playlist: send the list to the tile's socket (loadlist)",
+            );
+        }
         if self.tiles.is_some()
             || self.clip_screens.is_some()
             || self.clip_picks.is_some()
@@ -307,6 +321,17 @@ impl Flags {
         let video = cfg!(feature = "video");
         if self.paths.is_empty() && self.any_selftest() {
             usage_error("a self-test needs the folder or the file to test on");
+        }
+        if self.playlist.is_some()
+            && (!self.paths.is_empty()
+                || self.tiles.is_some()
+                || self.clip_screens.is_some()
+                || self.compare_pairs
+                || self.single
+                || self.recursive
+                || self.any_selftest())
+        {
+            usage_error("--playlist takes no other file, --tiles, --clip-screens, --compare-pairs, --single, --recursive or self-test");
         }
         // `--compare-pairs` (T-159, D-217): every argument one picture, in pairs, nothing scanned.
         if self.compare_pairs {

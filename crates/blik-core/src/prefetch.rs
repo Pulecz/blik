@@ -152,6 +152,29 @@ pub struct Limits {
     pub reach: Reach,
 }
 
+impl Ready {
+    /// Every frame with `turn` on it, and the sizes with them.
+    fn turned(mut self, turn: crate::edit::Orient) -> Ready {
+        if turn == crate::edit::Orient::IDENTITY {
+            return self;
+        }
+        let frames = Arc::unwrap_or_clone(self.frames);
+        self.frames = Arc::new(Frames {
+            frames: (frames.frames.into_iter())
+                .map(|f| crate::Frame {
+                    image: crate::exif::apply_orientation(f.image, turn.exif()),
+                    ..f
+                })
+                .collect(),
+            ..frames
+        });
+        if turn.swaps_axes() {
+            self.full_dims = (self.full_dims.1, self.full_dims.0);
+        }
+        self
+    }
+}
+
 impl Limits {
     /// The size the cached copy of a `w` x `h` still must have: fit-size under `fit`, else the max-dim clamp.
     /// The app compares a zoom against it: only a view past this size needs the full decode (T-166).
@@ -513,6 +536,16 @@ fn decode_entry(
     on_read: &dyn Fn(),
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
+    // the list's turn (T-553) is put on last, so the room to fill is turned for the decode
+    let turn = source.turn();
+    let limits = if turn.swaps_axes() {
+        Limits {
+            fit: (limits.fit.1, limits.fit.0),
+            ..limits
+        }
+    } else {
+        limits
+    };
     // One read: the decode and the colour profile (T-052) take the same bytes. A URL's bytes kept
     // from its first decode are read again from memory, never fetched again (T-297). A URL's body
     // moves into the kept copy before the decode (T-378): the read buffer is gone by then, so a body
@@ -529,7 +562,7 @@ fn decode_entry(
                 Ok(b) => b,
                 Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
             };
-            if matches!(source, Source::Url { .. }) {
+            if matches!(source.plain(), Source::Url { .. }) {
                 on_read();
                 read = Vec::new();
                 Some(Arc::from(b))
@@ -549,12 +582,10 @@ fn decode_entry(
     // colour management read the file's bytes too, and a panic in any of them would end this
     // worker, after which no picture decodes again in the session.
     let (entry, fit_copy) = crate::decode::guarded(|| {
-        Ok(decode_read(
-            source.ext(),
-            bytes,
-            limits,
-            full_first,
-            t_decode,
+        let (entry, fit_copy) = decode_read(source.ext(), bytes, limits, full_first, t_decode);
+        Ok((
+            entry.map(|r| r.turned(turn)),
+            fit_copy.map(|r| r.turned(turn)),
         ))
     })
     .unwrap_or_else(|e| (Err(e), None));
@@ -872,6 +903,64 @@ mod tests {
         let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
         let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false, None, &|| {});
         assert!(entry.is_ok(), "the next file decodes");
+        crate::testutil::remove_tree(&dir);
+    }
+
+    /// T-553: the list's turn comes after the file's own, on both of the viewer's paths, and the fit copy fills the
+    /// room as it is seen.
+    #[test]
+    fn a_turned_picture_fills_its_room_as_it_is_seen() {
+        use crate::edit::Orient;
+        let dir = std::env::temp_dir().join(format!("blik_prefetch_turned_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        // 640 x 320 as stored, its left half red; the camera says a quarter turn: red on top, 320 x 640
+        let img = DecodedImage {
+            width: 640,
+            height: 320,
+            rgba: (0..640 * 320)
+                .flat_map(|i| {
+                    if i % 640 < 320 {
+                        [255, 0, 0, 255]
+                    } else {
+                        [0, 0, 255, 255]
+                    }
+                })
+                .collect(),
+        };
+        let settings = crate::encode::Settings {
+            quality: 95,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let jpeg = crate::encode::encode(&img, crate::encode::Format::Jpeg, settings, None);
+        let mut bytes = jpeg.unwrap().bytes;
+        bytes.splice(2..2, crate::raw::orientation_app1(6));
+        let path = dir.join("a.jpg");
+        std::fs::write(&path, bytes).unwrap();
+        let turn = Orient {
+            flip: true,
+            quarters: 1,
+        };
+        for scaled_jpeg in [true, false] {
+            let limits = Limits {
+                fit: (160, 1000),
+                max_dim: 4096,
+                scaled_jpeg,
+                ..Limits::default()
+            };
+            let src = Source::File(path.clone()).turned(turn);
+            let (entry, _) = decode_entry(&src, limits, false, None, &|| {});
+            let r = entry.unwrap();
+            assert_eq!(
+                r.full_dims,
+                (640, 320),
+                "upright 320 x 640, then a quarter turn"
+            );
+            assert_eq!(r.cached_dims(), (160, 80), "scaled {scaled_jpeg}");
+            // red on top, mirrored, turned right: red at the right
+            let at = |x: usize| r.frames.frames[0].image.rgba[(40 * 160 + x) * 4];
+            assert!(at(10) < 40 && at(150) > 200, "{} {}", at(10), at(150));
+        }
         crate::testutil::remove_tree(&dir);
     }
 

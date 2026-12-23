@@ -268,6 +268,13 @@ impl Playlist {
         }
     }
 
+    /// `id`'s file is at `to` now, shown as before. The caller's part is the one of [`Self::set_source`].
+    pub fn set_file(&mut self, id: ItemId, to: std::path::PathBuf) {
+        if let Some(source) = self.get(id).map(|it| it.source.moved(to)) {
+            self.set_source(id, source);
+        }
+    }
+
     /// Take the items `hide` names out of the list (a filter hides them, T-200, D-279), each with
     /// whether it was marked, in list order. The shown item stays shown when it stays; when it
     /// leaves, the next item that stays takes its place (the last one at the end).

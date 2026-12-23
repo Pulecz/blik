@@ -124,7 +124,7 @@ impl FilterRun {
                 if it.source.path() != Some(from.as_path()) {
                     return true;
                 }
-                it.source = blik_core::Source::File(to.clone());
+                it.source = it.source.moved(to.clone());
                 listed
             });
         }

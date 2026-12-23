@@ -898,15 +898,6 @@ pub fn ass_to_plain(s: &str) -> String {
     out
 }
 
-/// The entries of a playlist file: one per line, blank lines and `#` comments (`#EXTM3U`) skipped.
-pub fn playlist_lines(text: &str) -> Vec<String> {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(str::to_string)
-        .collect()
-}
-
 /// Split an input.conf command line (`script-message ctl rate 1`, `show-text "a b" 500`) into words:
 /// whitespace separated, double quotes group, a backslash escapes inside quotes.
 pub fn split_words(s: &str) -> Vec<Value> {
@@ -1368,11 +1359,7 @@ mod tests {
     }
 
     #[test]
-    fn playlist_files_and_input_conf_words() {
-        assert_eq!(
-            playlist_lines("#EXTM3U\n\nhttp://h/blob/1\n  /p/a.jpg  \n# note\n"),
-            vec!["http://h/blob/1".to_string(), "/p/a.jpg".to_string()]
-        );
+    fn input_conf_words() {
         assert_eq!(
             split_words(r#"script-message ctl rate 1"#),
             vec![

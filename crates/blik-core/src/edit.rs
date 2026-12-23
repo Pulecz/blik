@@ -41,6 +41,13 @@ pub struct Orient {
     pub quarters: u8,
 }
 
+/// A view rotation's clockwise quarter turns.
+impl From<u8> for Orient {
+    fn from(quarters: u8) -> Orient {
+        Orient::from_quarters(quarters)
+    }
+}
+
 impl Orient {
     pub const IDENTITY: Orient = Orient {
         flip: false,
@@ -61,6 +68,36 @@ impl Orient {
             _ => (false, 0),
         };
         Orient { flip, quarters }
+    }
+
+    /// The EXIF orientation that shows a picture so: [`Orient::from_exif`] the other way round.
+    pub fn exif(self) -> u32 {
+        match (self.flip, self.quarters % 4) {
+            (false, 0) => 1,
+            (true, 0) => 2,
+            (false, 2) => 3,
+            (true, 2) => 4,
+            (true, 1) => 5,
+            (false, 1) => 6,
+            (true, _) => 7,
+            (false, _) => 8,
+        }
+    }
+
+    /// Whether it swaps width and height.
+    pub fn swaps_axes(self) -> bool {
+        self.quarters % 2 == 1
+    }
+
+    /// `turned 90 degrees, mirrored`; nothing without a turn.
+    pub fn words(self) -> Option<String> {
+        let turned = (self.quarters > 0)
+            .then(|| format!("turned {} degrees", u32::from(self.quarters) * 90));
+        let words: Vec<String> = turned
+            .into_iter()
+            .chain(self.flip.then(|| "mirrored".to_string()))
+            .collect();
+        (!words.is_empty()).then(|| words.join(", "))
     }
 
     /// A pure view rotation (0..3 clockwise quarter turns).
@@ -154,7 +191,7 @@ pub enum WriteOutcome {
 }
 
 /// Rotate/flip `path` on disk so the result shows what the user sees plus `op`: the net transform is
-/// (EXIF orientation to upright) then (`view_quarters` clockwise view rotation) then `op`. Returns a short
+/// (EXIF orientation to upright) then `view` (the list's turn, the view's clockwise quarters) then `op`. Returns a short
 /// status message for the status line; every failure is a `String` the status line can show verbatim
 /// (never a panic - the file is the user's).
 ///
@@ -164,10 +201,10 @@ pub enum WriteOutcome {
 pub fn write_transform(
     path: &Path,
     op: EditOp,
-    view_quarters: u8,
+    view: impl Into<Orient>,
     options: &EditOptions,
 ) -> Result<WriteOutcome, String> {
-    write_transform_undoable(path, op, view_quarters, options, UndoPolicy::OFF, &NoTrash)
+    write_transform_undoable(path, op, view, options, UndoPolicy::OFF, &NoTrash)
         .map(|(outcome, _)| outcome)
 }
 
@@ -177,12 +214,12 @@ pub fn write_transform(
 pub fn write_transform_undoable(
     path: &Path,
     op: EditOp,
-    view_quarters: u8,
+    view: impl Into<Orient>,
     options: &EditOptions,
     policy: UndoPolicy,
     bin: &dyn TrashBin,
 ) -> Result<(WriteOutcome, Option<EditUndo>), String> {
-    let extra = Orient::from_quarters(view_quarters).then(op.orient());
+    let extra = view.into().then(op.orient());
     let mut sink = Sink::new(policy, bin);
     let outcome = write_extra(path, op, extra, options, &mut sink)?;
     Ok((outcome, sink.record))
@@ -241,16 +278,16 @@ pub enum BulkClass {
     Unsupported(String),
 }
 
-/// Classify `path` for `op` (with no view rotation) without decoding it: the JPEG header's size and
+/// Classify `path`, shown with its list's `turn`, for `op` without decoding it: the JPEG header's size and
 /// MCU against libjpeg-turbo's perfect-transform rule, after the file's own EXIF orientation.
-pub fn bulk_class(path: &Path, op: EditOp) -> BulkClass {
+pub fn bulk_class(path: &Path, turn: Orient, op: EditOp) -> BulkClass {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     match ext.as_str() {
-        "jpg" | "jpeg" => jpeg::bulk_class(path, op),
+        "jpg" | "jpeg" => jpeg::bulk_class(path, turn, op),
         "png" => BulkClass::Png,
         _ => BulkClass::Unsupported(format!(".{ext} is not written back")),
     }
@@ -292,7 +329,7 @@ impl BulkResult {
 /// re-encoded where it does not and `lossy` is set (else skipped), PNG losslessly, others skipped.
 /// `progress` is called once per file. A failure leaves that file as it was and the run goes on.
 pub fn write_bulk(
-    paths: &[PathBuf],
+    paths: &[(PathBuf, Orient)],
     op: EditOp,
     options: &EditOptions,
     lossy: bool,
@@ -308,8 +345,8 @@ pub fn write_bulk(
     // Memory mode keeps every original of the run in RAM until the history lets go; the cap is the
     // run's total, so a 1000-photo run cannot hold 1000 originals (D-108).
     let mut held = 0u64;
-    for path in paths {
-        let class = bulk_class(path, op);
+    for (path, turn) in paths {
+        let class = bulk_class(path, *turn, op);
         let skip = match &class {
             BulkClass::Unsupported(_) => true,
             BulkClass::Reencode => !(lossy && options.jpeg_lossy_fallback),
@@ -325,7 +362,7 @@ pub fn write_bulk(
                 policy.memory_cap_bytes / (1024 * 1024)
             ));
         } else {
-            match write_transform_undoable(path, op, 0, &options, policy, bin) {
+            match write_transform_undoable(path, op, *turn, &options, policy, bin) {
                 Ok((WriteOutcome::Done(_), rec)) => {
                     if class == BulkClass::Reencode {
                         r.reencoded += 1;
@@ -370,26 +407,26 @@ pub struct CropRect {
 /// The grid the crop ORIGIN must sit on in display space, for the UI to snap to. JPEG: the MCU size of
 /// the file's subsampling, axes swapped when the net transform (EXIF x view rotation) swaps them (spike
 /// S9 R2c). Everything else (PNG, or a build without `turbo`): (1, 1) - pixel-exact.
-pub fn crop_grid(path: &Path, view_quarters: u8) -> (u32, u32) {
+pub fn crop_grid(path: &Path, view: impl Into<Orient>) -> (u32, u32) {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     if ext == "jpg" || ext == "jpeg" {
-        jpeg::crop_grid(path, view_quarters).unwrap_or((1, 1))
+        jpeg::crop_grid(path, view.into()).unwrap_or((1, 1))
     } else {
         (1, 1)
     }
 }
 
-/// Crop `path` on disk to `rect`, framed on what the user SEES (EXIF orientation + `view_quarters`
+/// Crop `path` on disk to `rect`, framed on what the user SEES (EXIF orientation + `view`
 /// baked in, like [`write_transform`]). JPEG = one lossless turbojpeg transform (op + dest-space crop,
 /// `perfect`); the UI snaps the origin to [`crop_grid`], and an off-grid rect is refused here as
 /// defense. PNG = decode, orient, pixel crop, re-encode. A crop changes WHAT the photo is, so the
 /// mtime always updates - no config key (owner ruling 2026-09-16).
-pub fn write_crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
-    write_crop_undoable(path, rect, view_quarters, UndoPolicy::OFF, &NoTrash).map(|(msg, _)| msg)
+pub fn write_crop(path: &Path, rect: CropRect, view: impl Into<Orient>) -> Result<String, String> {
+    write_crop_undoable(path, rect, view, UndoPolicy::OFF, &NoTrash).map(|(msg, _)| msg)
 }
 
 /// [`write_crop`] that keeps the original in the `policy` store first (D-048, D-053) and returns
@@ -397,7 +434,7 @@ pub fn write_crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<Stri
 pub fn write_crop_undoable(
     path: &Path,
     rect: CropRect,
-    view_quarters: u8,
+    view: impl Into<Orient>,
     policy: UndoPolicy,
     bin: &dyn TrashBin,
 ) -> Result<(String, Option<EditUndo>), String> {
@@ -411,8 +448,8 @@ pub fn write_crop_undoable(
         .unwrap_or_default();
     let mut sink = Sink::new(policy, bin);
     let msg = match ext.as_str() {
-        "jpg" | "jpeg" => jpeg::crop(path, rect, view_quarters, &mut sink),
-        "png" => crop_png(path, rect, view_quarters, &mut sink),
+        "jpg" | "jpeg" => jpeg::crop(path, rect, view.into(), &mut sink),
+        "png" => crop_png(path, rect, view.into(), &mut sink),
         _ => Err(format!(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
@@ -422,15 +459,10 @@ pub fn write_crop_undoable(
 
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
-fn crop_png(
-    path: &Path,
-    rect: CropRect,
-    view_quarters: u8,
-    sink: &mut Sink,
-) -> Result<String, String> {
+fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Result<String, String> {
     let img =
         crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let oriented = apply_orient_dynamic(&img, Orient::from_quarters(view_quarters));
+    let oriented = apply_orient_dynamic(&img, view);
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
         return Err("crop region is outside the image - file kept as is".to_string());
     }
@@ -631,7 +663,7 @@ mod jpeg {
     }
 
     /// [`super::bulk_class`] for a JPEG: the first 512 KiB hold the EXIF and the frame header.
-    pub fn bulk_class(path: &Path, op: EditOp) -> super::BulkClass {
+    pub fn bulk_class(path: &Path, turn: Orient, op: EditOp) -> super::BulkClass {
         use std::io::Read;
         let mut head = Vec::new();
         let read =
@@ -643,7 +675,7 @@ mod jpeg {
             return super::BulkClass::Unsupported("not a readable JPEG".into());
         };
         let o = crate::exif::read_orientation_bytes(&head).unwrap_or(1);
-        let net = Orient::from_exif(o).then(op.orient());
+        let net = Orient::from_exif(o).then(turn).then(op.orient());
         let (mw, mh) = (header.subsamp.mcu_width(), header.subsamp.mcu_height());
         if perfect_possible(net, header.width, header.height, mw, mh) {
             super::BulkClass::Lossless
@@ -793,20 +825,20 @@ mod jpeg {
         })
     }
 
-    /// The net transform a view of this file shows: EXIF orientation to upright, then the view rotation.
-    fn net_orient(bytes: &[u8], view_quarters: u8) -> (Orient, u32) {
+    /// The net transform a view of this file shows: EXIF orientation to upright, then the view's.
+    fn net_orient(bytes: &[u8], view: Orient) -> (Orient, u32) {
         let exif_orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
-        let net = Orient::from_exif(exif_orientation).then(Orient::from_quarters(view_quarters));
+        let net = Orient::from_exif(exif_orientation).then(view);
         (net, exif_orientation)
     }
 
     /// The display-space grid the crop origin must sit on: the MCU size of the file's subsampling,
     /// axes swapped when the net transform turns the image 90 degrees (spike S9 R2c: turbojpeg checks
     /// the crop region against the DESTINATION image's grid).
-    pub fn crop_grid(path: &Path, view_quarters: u8) -> Option<(u32, u32)> {
+    pub fn crop_grid(path: &Path, view: Orient) -> Option<(u32, u32)> {
         let bytes = std::fs::read(path).ok()?;
         let header = turbojpeg::read_header(&bytes).ok()?;
-        let (net, _) = net_orient(&bytes, view_quarters);
+        let (net, _) = net_orient(&bytes, view);
         let (mw, mh) = (
             header.subsamp.mcu_width() as u32,
             header.subsamp.mcu_height() as u32,
@@ -825,7 +857,7 @@ mod jpeg {
     pub fn crop(
         path: &Path,
         rect: CropRect,
-        view_quarters: u8,
+        view: Orient,
         sink: &mut Sink,
     ) -> Result<String, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -834,7 +866,7 @@ mod jpeg {
         // T-421: the lossless crop's transform is held to the ceiling too
         within_ceiling(&bytes, crate::decode::max_mb())
             .map_err(|e| format!("{e} - file kept as is"))?;
-        let (net, exif_orientation) = net_orient(&bytes, view_quarters);
+        let (net, exif_orientation) = net_orient(&bytes, view);
         let (mw, mh) = (
             header.subsamp.mcu_width() as u32,
             header.subsamp.mcu_height() as u32,
@@ -895,7 +927,7 @@ mod jpeg {
         )
     }
 
-    pub fn crop(_: &Path, _: CropRect, _: u8, _: &mut Sink) -> Result<String, String> {
+    pub fn crop(_: &Path, _: CropRect, _: Orient, _: &mut Sink) -> Result<String, String> {
         Err(
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
@@ -906,11 +938,11 @@ mod jpeg {
         Ok(None)
     }
 
-    pub fn bulk_class(_: &Path, _: EditOp) -> super::BulkClass {
+    pub fn bulk_class(_: &Path, _: Orient, _: EditOp) -> super::BulkClass {
         super::BulkClass::Unsupported("this build lacks lossless JPEG support".into())
     }
 
-    pub fn crop_grid(_: &Path, _: u8) -> Option<(u32, u32)> {
+    pub fn crop_grid(_: &Path, _: Orient) -> Option<(u32, u32)> {
         None
     }
 
@@ -1292,6 +1324,51 @@ mod tests {
         crate::testutil::remove_tree(&dir);
     }
 
+    fn as_they_are(paths: &[PathBuf]) -> Vec<(PathBuf, Orient)> {
+        paths
+            .iter()
+            .map(|p| (p.clone(), Orient::IDENTITY))
+            .collect()
+    }
+
+    #[test]
+    fn an_orient_and_its_exif_number_are_the_same() {
+        for o in 1..=8 {
+            assert_eq!(Orient::from_exif(o).exif(), o);
+        }
+        let words = |o: u32| Orient::from_exif(o).words();
+        assert_eq!(words(1), None);
+        assert_eq!(words(2).unwrap(), "mirrored");
+        assert_eq!(words(5).unwrap(), "turned 90 degrees, mirrored");
+    }
+
+    /// T-553: a write bakes in what is seen: the camera's turn, the list's, then the key's.
+    #[test]
+    fn a_marked_set_is_written_as_its_list_shows_it() {
+        let dir = scratch_dir("bulk-turned");
+        let path = dir.join("p.png");
+        probe().save(&path).unwrap();
+        let turn = Orient {
+            flip: true,
+            quarters: 1,
+        };
+        let r = write_bulk(
+            &[(path.clone(), turn)],
+            EditOp::Rotate180,
+            &EditOptions::new(true),
+            false,
+            UndoPolicy::OFF,
+            &NoTrash,
+            &|| {},
+        );
+        assert_eq!(r.written.len(), 1, "{:?}", r.failed);
+        let want = apply_orient_dynamic(
+            &image::DynamicImage::from(probe()),
+            turn.then(EditOp::Rotate180.orient()),
+        );
+        assert_eq!(image::open(&path).unwrap().to_rgba8(), want.to_rgba8());
+    }
+
     /// D-108: memory mode caps the bulk run's originals in total, not per file. The files past the
     /// cap are refused (untouched), so every written file keeps its undo.
     #[test]
@@ -1309,7 +1386,7 @@ mod tests {
             memory_cap_bytes: 2 * one,
         };
         let r = write_bulk(
-            &paths,
+            &as_they_are(&paths),
             EditOp::RotateCW,
             &EditOptions::new(true),
             false,
@@ -1436,8 +1513,13 @@ mod tests {
                 w: 16,
                 h: 16,
             };
-            let e =
-                jpeg::crop(&path, rect, 0, &mut Sink::new(UndoPolicy::OFF, &NoTrash)).unwrap_err();
+            let e = jpeg::crop(
+                &path,
+                rect,
+                Orient::IDENTITY,
+                &mut Sink::new(UndoPolicy::OFF, &NoTrash),
+            )
+            .unwrap_err();
             assert!(refused(e.clone()) && e.ends_with("file kept as is"), "{e}");
             assert_eq!(std::fs::read(&path).unwrap(), huge);
             crate::testutil::remove_tree(&dir);
@@ -1642,16 +1724,25 @@ mod tests {
                 .iter()
                 .map(|n| dir.join(n))
                 .collect();
-            assert_eq!(bulk_class(&paths[0], EditOp::RotateCW), BulkClass::Lossless);
-            assert_eq!(bulk_class(&paths[1], EditOp::RotateCW), BulkClass::Reencode);
-            assert_eq!(bulk_class(&paths[2], EditOp::RotateCW), BulkClass::Png);
+            assert_eq!(
+                bulk_class(&paths[0], Orient::IDENTITY, EditOp::RotateCW),
+                BulkClass::Lossless
+            );
+            assert_eq!(
+                bulk_class(&paths[1], Orient::IDENTITY, EditOp::RotateCW),
+                BulkClass::Reencode
+            );
+            assert_eq!(
+                bulk_class(&paths[2], Orient::IDENTITY, EditOp::RotateCW),
+                BulkClass::Png
+            );
             assert!(matches!(
-                bulk_class(&paths[3], EditOp::RotateCW),
+                bulk_class(&paths[3], Orient::IDENTITY, EditOp::RotateCW),
                 BulkClass::Unsupported(_)
             ));
             // Flipping top-bottom needs the height aligned: 70 is not a multiple of 16.
             assert_eq!(
-                bulk_class(&paths[1], EditOp::FlipVertical),
+                bulk_class(&paths[1], Orient::IDENTITY, EditOp::FlipVertical),
                 BulkClass::Reencode
             );
 
@@ -1662,7 +1753,7 @@ mod tests {
             };
             let opts = EditOptions::new(true);
             let r = write_bulk(
-                &paths,
+                &as_they_are(&paths),
                 EditOp::RotateCW,
                 &opts,
                 false,
@@ -1689,7 +1780,7 @@ mod tests {
                 .starts_with("rotated CW 2: 2 lossless, 0 re-encoded, 2 skipped"));
 
             let lossy = write_bulk(
-                &paths[1..2],
+                &as_they_are(&paths[1..2]),
                 EditOp::RotateCW,
                 &opts,
                 true,

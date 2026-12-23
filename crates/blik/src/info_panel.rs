@@ -138,7 +138,7 @@ fn halves(line: &str) -> (String, String) {
 
 /// Where a source lies: a file's last two folders, a page's book, a URL's host.
 fn folder(src: &Source) -> Option<String> {
-    match src {
+    match src.plain() {
         Source::File(p) => {
             let names: Vec<String> = p
                 .parent()?
@@ -156,6 +156,7 @@ fn folder(src: &Source) -> Option<String> {
             let rest = url.split("://").nth(1)?;
             Some(rest.split('/').next()?.to_string())
         }
+        Source::Turned { .. } => None, // `plain` is never one
     }
 }
 

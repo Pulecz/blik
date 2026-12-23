@@ -24,7 +24,8 @@ D-238): a plate in the cover's corner in the viewer and on the books' grid cells
 the same colour, and the book line on screen until it fades; an opened book's line names alt+up
 back (T-189, D-239), from the command line and by Enter; a held Right over pictures slower to read
 than the key repeat shows each one in turn, none skipped (T-185, D-240); nothing is written under
-the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+the scratch HOME; a list with `#BLIK-VIEW` lines shows its pictures turned alone, in the grid, a collage, a
+compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this). Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -1211,6 +1212,179 @@ def run(rig, kb):
             b.stop()
 
 
+# ---- T-553: a list that shows its pictures turned ----
+CORNERS = [(200, 40, 40), (40, 200, 40), (40, 40, 200), (200, 200, 40)]
+TURNS = [(mirror, turn) for mirror in (0, 1) for turn in (0, 90, 180, 270)]
+
+
+def turned_corners(mirror, turn):
+    """The corners' numbers, top left, top right, bottom left, bottom right: mirrored first, then clockwise."""
+    a, b, c, d = 0, 1, 2, 3
+    if mirror:
+        a, b, c, d = b, a, d, c
+    for _ in range(turn // 90):
+        a, b, c, d = c, a, d, b
+    return a, b, c, d
+
+
+def corners_seen(shot, box):
+    """The corners' numbers of the four-coloured picture inside `box`; None where it is not all there."""
+    w, h, px = shot
+    x0, y0, x1, y1 = (round(v) for v in box)
+
+    def which(x, y):
+        i = (y * w + x) * 3
+        return next((n for n, c in enumerate(CORNERS) if all(abs(px[i + k] - c[k]) <= 30 for k in range(3))), None)
+    hits = [(x, y) for y in range(max(0, y0), min(h, y1), 6) for x in range(max(0, x0), min(w, x1), 6) if which(x, y) is not None]
+    if not hits:
+        return None
+    l, r = min(x for x, _ in hits), max(x for x, _ in hits)
+    t, b = min(y for _, y in hits), max(y for _, y in hits)
+    at = [which(l + (r - l) * i // 5, t + (b - t) * j // 5) for j in (1, 4) for i in (1, 4)]
+    return tuple(at) if None not in at else None
+
+
+def turned(rig):
+    """One list with all eight positions, right in each place a picture is shown: alone, grid, collage, compare, a view tile."""
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-turned", fresh=True), rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    folder = SCRATCH / "turned"
+    folder.mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGB", (900, 600))
+    for i, c in enumerate(CORNERS):
+        img.paste(c, (450 * (i % 2), 300 * (i // 2), 450 * (i % 2) + 450, 300 * (i // 2) + 300))
+    pics, lines = [], ["#EXTM3U"]
+    for i, (mirror, turn) in enumerate(TURNS):
+        p = folder / f"t{i}.png"
+        img.save(p)
+        pics.append(p)
+        lines += [f"#BLIK-VIEW turn={turn} mirror={mirror}", p.name]
+    want = [turned_corners(*t) for t in TURNS]
+    check("turned: the eight positions differ", len(set(want)) == 8, str(want))
+    listing = folder / "eight.txt"
+    listing.write_text("\n".join(lines) + "\n")
+    before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in pics}
+    started, clients = [], []
+
+    def start(sock, *extra):
+        started.append(Blik(env, sock, *extra))
+        clients.append(Client(sock))
+        return started[-1], clients[-1]
+
+    def seen(b, places, good):
+        """The corners in each of `places` (x, y, w, h in the window), once they are `good` or 5 s are over."""
+        node = wait_for(lambda: sway_node(drv, b.proc.pid))
+
+        def look():
+            shot = grab(drv, node["rect"])
+            return [corners_seen(shot, (x, y, x + w, y + h)) for x, y, w, h in places]
+        return suite_waits.grab_until(look, lambda got: got == good, 5)
+
+    try:
+        b, c = start(rt / "blik-t.sock", f"--playlist={listing}")
+        check("turned: --playlist opens the list, paths beside it", wait_for(lambda: b.showing(pics[0]))
+              and c.cmd("get_property", "playlist-count").get("data") == 8, str(b.err[-3:]))
+        size = sway_node(drv, b.proc.pid)["rect"]
+        whole = [(0, 0, size["width"], size["height"])]
+        got = []
+        for i in range(8):
+            if i:
+                c.cmd("set_property", "playlist-pos", i)
+            wait_for(lambda i=i: b.showing(pics[i]))
+            got += seen(b, whole, [want[i]])
+        check("turned: alone, each picture as its line says", got == want, str(got))
+        n0 = len(b.out)
+        c.ok("turned: r", "blik", "rotate_cw")
+        check("turned: r goes on from there", seen(b, whole, [turned_corners(1, 0)]) == [turned_corners(1, 0)])
+        check("turned: nothing was written", {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in pics} == before)
+        n0 = len(b.out)
+        c.ok("turned: the grid", "blik", "toggle_grid")
+        places = wait_for(lambda: (g := suite_waits.grid_places(b.out[n0:])) and len(g) >= 8 and g) or {}
+        cells = [places[i] for i in sorted(places)[:8]]
+        got = seen(b, cells, want)
+        check("turned: the grid", got == want, str(got))
+        c.ok("turned: the grid again", "blik", "toggle_grid")
+        c.cmd("set_property", "playlist-pos", 0)
+        c.ok("turned: the collage", "blik", "collage")
+
+        def page():
+            line = next((x for x in reversed(b.out) if x.startswith("blik: collage ") and " cells cursor " in x), "")
+            return [tuple(map(float, r.split(","))) for r in line.split(": ")[-1].split()]
+        for _ in range(8):
+            if len(page()) >= 8:
+                break
+            n = len(page())
+            c.cmd("blik", "collage_more")
+            wait_for(lambda n=n: len(page()) != n, 3)
+        got = seen(b, page()[:8], want)
+        check("turned: the collage", got == want, str(got))
+        c.ok("turned: the collage off", "blik", "collage")
+
+        pairs = []
+        c.ok("turned: loadlist compare-pairs", "loadlist", str(listing), "compare-pairs")
+        half = size["width"] // 2
+        for i in range(0, 8, 2):
+            c.cmd("set_property", "playlist-pos", i)
+            pairs += seen(b, [(0, 0, half, size["height"]), (half, 0, half, size["height"])], want[i:i + 2][::-1])
+        # the pair's second is the active pane, at the left
+        check("turned: a compare, both panes", pairs == [want[i ^ 1] for i in range(8)], str(pairs))
+        bad = folder / "bad.txt"
+        bad.write_text(f"#BLIK-VIEW turn=45\n{pics[0]}\n")
+        r = c.cmd("loadlist", str(bad), "replace")
+        check("turned: a wrong line is refused with its number, the list stays", "line 1: #BLIK-VIEW turn=45" in str(r.get("error"))
+              and c.cmd("get_property", "playlist-count").get("data") == 8, json.dumps(r))
+
+        # a write puts what is seen into the file, once; undo and redo follow
+        c.ok("turned: the list again", "loadlist", str(listing), "replace")
+        c.cmd("set_property", "playlist-pos", 5)
+        wait_for(lambda: b.showing(pics[5]))
+        seen(b, whole, [want[5]])
+        for what, action, corners in (("alt+r writes the turn and the key's", "write_rotate_cw", turned_corners(1, 180)),
+                                      ("u gives both back", "undo", want[5]), ("U does it again", "redo", turned_corners(1, 180)),
+                                      ("u once more", "undo", want[5])):
+            c.ok(f"turned: {action}", "blik", action)
+            got = seen(b, whole, [corners])
+            stored = Image.open(pics[5]).convert("RGB")
+            w, h = stored.size
+            file = tuple(CORNERS.index(stored.getpixel((x, y))) for y in (h // 4, 3 * h // 4) for x in (w // 4, 3 * w // 4))
+            file_want = corners if "write" in action or action == "redo" else (0, 1, 2, 3)
+            check(f"turned: {what}, on screen and in the file", got == [corners] and file == file_want, f"{got} file {file}")
+        c.ok("turned: quit", "quit")
+
+        # a tile that is a whole blik view, then a plain one, libmpv's own
+        win = rt / "blik-tw.sock"
+        tw, cw = start(win, "--tiles")
+
+        def tile(sock, *view):
+            h = subprocess.Popen([str(BLIK), f"--tile-into={win}", *view, f"--input-ipc-server={sock}"], env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            launch_ledger.started(h.pid, "blik")
+            wait_for(sock.exists)
+            clients.append(Client(sock))
+            return h, clients[-1]
+        helper, ct = tile(rt / "blik-t1.sock", "--tile-view")
+        ct.ok("turned: loadlist on a view tile's socket", "loadlist", str(listing), "replace")
+        got = []
+        for i in range(8):
+            ct.cmd("set_property", "playlist-pos", i)
+            got += seen(tw, whole, [want[i]])
+        check("turned: a view tile", got == want, str(got))
+        plain, cp = tile(rt / "blik-t0.sock")
+        cp.ok("turned: loadlist on a plain tile", "loadlist", str(listing), "replace")
+        check("turned: a plain tile says that it does not turn", wait_for(lambda: "blik: tile 2: 7 picture(s) not turned: only a --tile-view tile does" in tw.out),
+              str([x for x in tw.out if "turned" in x]))
+        cp.ok("turned: the plain tile closes", "quit")
+        plain.wait(10)
+        cw.ok("turned: the tiles window quits", "quit")
+        helper.wait(10)
+    finally:
+        for x in clients:
+            x.close()
+        for x in started:
+            x.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1228,7 +1402,10 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        run(rig, kb)
+        # IPC=turned runs that part alone
+        if os.environ.get("IPC") != "turned":
+            run(rig, kb)
+        turned(rig)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

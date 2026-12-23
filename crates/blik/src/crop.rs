@@ -170,7 +170,7 @@ impl App {
             ));
             return;
         }
-        let id = item.id;
+        let (id, turn) = (item.id, item.source.turn());
         if !self.picture_is_up(id) {
             self.crop_waits = Some(id);
             self.status =
@@ -186,7 +186,7 @@ impl App {
         } else {
             (w, h)
         };
-        let grid = crop_grid(&path, self.view.rotation_quarters);
+        let grid = crop_grid(&path, turn.then(self.view.rotation_quarters.into()));
         // the crop's own line stands there now
         self.status = None;
         if self.verbose {
@@ -222,14 +222,9 @@ impl App {
             return;
         };
         let (quarters, policy) = (self.view.rotation_quarters, self.undo_policy);
+        let seen = item.source.turn().then(quarters.into());
         self.run_edit(id, quarters, ctx, move || {
-            EditDone::Crop(write_crop_undoable(
-                &path,
-                rect,
-                quarters,
-                policy,
-                &SystemTrash,
-            ))
+            EditDone::Crop(write_crop_undoable(&path, rect, seen, policy, &SystemTrash))
         });
     }
 

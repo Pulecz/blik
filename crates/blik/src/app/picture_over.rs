@@ -313,8 +313,17 @@ impl App {
                 }
                 None => self.view.mode.words().to_string(),
             }),
-            F::Rotation => (self.view.rotation_quarters != 0)
-                .then(|| format!("turned {} degrees", self.view.rotation_quarters as u32 * 90)),
+            F::Rotation => {
+                let listed = self
+                    .playlist
+                    .current()
+                    .and_then(|it| it.source.turn().words());
+                let here = blik_core::Orient::from(self.view.rotation_quarters).words();
+                let words: Vec<String> = (listed.map(|w| format!("{w} by the list")).into_iter())
+                    .chain(here)
+                    .collect();
+                (!words.is_empty()).then(|| words.join(", then "))
+            }
             F::Frame => frames.as_ref().filter(|f| f.is_animated()).map(|f| {
                 let paused = if self.playing { "" } else { " paused" };
                 format!(

@@ -48,7 +48,7 @@ pub(crate) struct FolderShape {
     /// Width over height of each picture asked about, `None` where the header does not tell.
     ratios: HashMap<ItemId, Option<f32>>,
     /// The pictures of the pass that runs, by their file.
-    ids: HashMap<PathBuf, ItemId>,
+    ids: HashMap<PathBuf, (ItemId, bool)>,
     /// Pictures blik turned or cropped: to be read again.
     again: Vec<ItemId>,
     /// The size of one of them came in, so its row changes though it is on screen.
@@ -143,12 +143,12 @@ impl FolderShape {
 
     /// Start reading the sizes of the first `most` of `items` not asked about yet.
     fn ask<'a>(&mut self, items: impl Iterator<Item = &'a Item>, most: usize, ctx: &egui::Context) {
-        let asked: Vec<(PathBuf, ItemId)> = items
+        let asked: Vec<(PathBuf, (ItemId, bool))> = items
             .filter(|it| !self.ratios.contains_key(&it.id) || self.again.contains(&it.id))
-            .filter_map(|it| Some((it.source.path()?, it.id)))
+            .filter_map(|it| Some((it.source.path()?, (it.id, it.source.turn().swaps_axes()))))
             .filter(|(p, _)| !blik_core::scan::is_video(p))
             .take(most)
-            .map(|(p, id)| (p.to_path_buf(), id))
+            .map(|(p, it)| (p.to_path_buf(), it))
             .collect();
         if asked.is_empty() {
             return;
@@ -174,8 +174,12 @@ impl FolderShape {
     fn take(&mut self, verbose: bool) {
         let Some(pass) = &mut self.pass else { return };
         for r in pass.take() {
-            let ratio = r.got.map(|(w, h)| w as f32 / h.max(1) as f32);
-            if let Some(id) = self.ids.get(&r.path) {
+            let asked = self.ids.get(&r.path);
+            // turned by its list (T-553): the header does not know
+            let on_side = asked.is_some_and(|(_, on_side)| *on_side);
+            let got = (r.got).map(|(w, h)| if on_side { (h, w) } else { (w, h) });
+            let ratio = got.map(|(w, h)| w as f32 / h.max(1) as f32);
+            if let Some((id, _)) = asked {
                 self.ratios.insert(*id, ratio);
                 if let Some(i) = self.again.iter().position(|a| a == id) {
                     self.again.swap_remove(i);
@@ -184,7 +188,7 @@ impl FolderShape {
             }
             self.reads += u64::from(ratio.is_some());
             if !self.known {
-                self.got.extend(r.got);
+                self.got.extend(got);
             }
         }
         if !pass.finished() {

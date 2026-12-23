@@ -84,6 +84,7 @@ pub mod thumbs;
 pub mod tiles;
 pub mod tracks;
 pub mod tree;
+pub mod turns;
 pub mod units;
 pub mod videotools;
 pub mod view;

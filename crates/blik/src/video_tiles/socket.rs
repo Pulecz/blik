@@ -306,9 +306,11 @@ impl App {
                 let text =
                     std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
-                let files = proto::playlist_lines(&text)
-                    .iter()
-                    .map(|l| entry(l, base.as_deref()))
+                let lines = blik_core::turns::list_lines(&text)
+                    .map_err(|e| format!("loadlist {path}: {e}"))?;
+                self.tile_turns_nothing(n, &lines);
+                let files = (lines.iter())
+                    .map(|l| entry(&l.target, base.as_deref()))
                     .collect();
                 self.tile_load(n, files, mode)
             }
@@ -418,6 +420,22 @@ impl App {
 
     /// Tile `n`'s list from a `loadlist` / `loadfile`: an EDL blik's check refuses stays out
     /// (D-211); replace plays the first, append adds to mpv's own playlist.
+    /// A plain tile is libmpv's own window: it shows a picture as its file is, and says so of a turned one (T-553).
+    fn tile_turns_nothing(&mut self, n: usize, lines: &[blik_core::turns::ListLine]) {
+        let turned = (lines.iter())
+            .filter(|l| l.turn != blik_core::Orient::IDENTITY)
+            .filter(|l| !blik_core::scan::is_video(Path::new(&l.target)))
+            .count();
+        if turned > 0 {
+            let why =
+                format!("tile {n}: {turned} picture(s) not turned: only a --tile-view tile does");
+            if self.verbose {
+                println!("blik: {why}");
+            }
+            self.alert(why);
+        }
+    }
+
     fn tile_load(&mut self, n: usize, files: Vec<String>, mode: LoadMode) -> Result<Value, String> {
         if mode == LoadMode::ComparePairs {
             return Err("compare pairs: not in a video tile".to_string());

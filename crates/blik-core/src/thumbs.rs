@@ -29,6 +29,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use crate::decode::DecodeError;
+use crate::edit::Orient;
 use crate::jpeg_thumb::Served;
 use crate::playlist::ItemId;
 use crate::source::Source;
@@ -389,13 +390,18 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             }
             continue;
         }
+        // the list's turn (T-553) goes on last: the cache on the disk has the file as it is
         let result = decode_thumb(
             &source,
             tier,
             &shared.stats,
             shared.disk_cache,
             shared.video.get(),
-        );
+        )
+        .map(|img| match source.turn() {
+            Orient::IDENTITY => img,
+            turn => crate::exif::apply_orientation(img, turn.exif()),
+        });
         {
             let mut w = shared.want.lock().unwrap();
             w.in_flight.remove(&(id, tier));

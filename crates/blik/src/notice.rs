@@ -26,7 +26,7 @@ pub(crate) struct FailUi {
 /// Where a picture is, for the box: a file's path, a page's book and name; of a URL its last part and
 /// its host only, for a URL may carry a login.
 fn place(src: &Source) -> String {
-    match src {
+    match src.plain() {
         Source::Url { .. } => match src.host() {
             Some(host) => format!("{} at {host}", src.label()),
             None => src.label(),

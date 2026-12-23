@@ -105,6 +105,9 @@ pub(crate) fn open_list(
     } else {
         Default::default()
     };
+    if let Some(list) = &flags.playlist {
+        return open_playlist(list, flags, headers);
+    }
     let bare = flags.paths.is_empty() && !flags.idle();
     let resumed = bare.then(|| resume(flags, loaded, &session));
     flags.recursive |= loaded.view_recursive;
@@ -147,6 +150,46 @@ fn open_book(path: &Path, verbose: bool) -> Opened {
         on_dir: false,
         folder_list: false,
         book: Some((path, order)),
+    }
+}
+
+/// `--playlist=FILE`: what the list names, in its order; a relative path is one beside the list, as mpv has it.
+fn list_sources(list: &Path, headers: &Headers) -> Result<Vec<Source>, String> {
+    let text = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
+    let beside = list.parent().unwrap_or(Path::new(""));
+    let lines = blik_core::turns::list_lines(&text)?;
+    let source = |l: &blik_core::turns::ListLine| match Source::from_arg(&l.target, headers) {
+        Source::File(p) => Source::File(beside.join(p)),
+        url => url,
+    };
+    let sources: Vec<Source> = lines.iter().map(|l| source(l).turned(l.turn)).collect();
+    if sources.is_empty() {
+        return Err("no item in it".to_string());
+    }
+    if !cfg!(feature = "http") && sources.iter().any(|s| s.path().is_none()) {
+        return Err(blik_core::source::NOTE_NO_HTTP.to_string());
+    }
+    Ok(sources)
+}
+
+fn open_playlist(list: &Path, flags: &Flags, headers: &Headers) -> Opened {
+    let sources = list_sources(list, headers)
+        .unwrap_or_else(|e| usage_error(&format!("--playlist {}: {e}", list.display())));
+    if flags.verbose {
+        println!(
+            "blik: {} items of the list {}",
+            sources.len(),
+            list.display()
+        );
+    }
+    let first = sources.iter().find_map(|s| s.path()?.parent());
+    Opened {
+        cur_dir: absolute_dir(first.unwrap_or(Path::new("."))),
+        sources,
+        start: 0,
+        on_dir: false,
+        folder_list: false,
+        book: None,
     }
 }
 

@@ -5,7 +5,7 @@ use crate::{style, App};
 use blik_core::edit_undo::{EditUndo, SystemTrash};
 use blik_core::history::{Action, Redo};
 use blik_core::{
-    batch, cull, edit_undo, write_transform_undoable, EditOp, EditOptions, ItemId, Mode,
+    batch, cull, edit_undo, write_transform_undoable, EditOp, EditOptions, ItemId, Mode, Orient,
     WriteOutcome,
 };
 use eframe::egui;
@@ -28,7 +28,8 @@ enum BulkMsg {
 /// The count prompt before a bulk write, shown only when some JPEG cannot turn losslessly.
 pub(crate) struct BulkPrompt {
     op: EditOp,
-    paths: Vec<PathBuf>,
+    /// Each with its list's turn.
+    paths: Vec<(PathBuf, Orient)>,
     lossless: usize,
     reencode: usize,
     unsupported: usize,
@@ -97,6 +98,7 @@ impl App {
             0
         };
         // A second press of the SAME op on the SAME image confirms a pending lossy re-encode.
+        let seen = item.source.turn().then(view_quarters.into());
         let allow_lossy = self.pending_lossy == Some((id, op));
         self.pending_lossy = None;
         let options = EditOptions {
@@ -108,14 +110,7 @@ impl App {
         let policy = self.undo_policy;
         self.run_edit(id, view_quarters, ctx, move || EditDone::Transform {
             op,
-            result: write_transform_undoable(
-                &path,
-                op,
-                view_quarters,
-                &options,
-                policy,
-                &SystemTrash,
-            ),
+            result: write_transform_undoable(&path, op, seen, &options, policy, &SystemTrash),
         });
     }
 
@@ -186,6 +181,7 @@ impl App {
             if app.playlist.current_id() == Some(id) {
                 app.view.rotation_quarters = (app.view.rotation_quarters + 4 - quarters) % 4;
             }
+            app.turn_written(id);
             app.after_disk_edit(id);
             app.status = Some(app.record_edit_undo(rec, msg));
         };
@@ -212,14 +208,14 @@ impl App {
     /// Classify the marked files by header (T-046): all lossless = write at once; otherwise the
     /// count prompt decides (Enter all / s lossless only / Esc).
     fn start_bulk(&mut self, op: EditOp, ids: &[ItemId], ctx: &egui::Context) {
-        let paths: Vec<PathBuf> = ids
+        let paths: Vec<(PathBuf, Orient)> = ids
             .iter()
             .filter_map(|id| self.playlist.get(*id))
-            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .filter_map(|it| Some((it.source.path()?.to_path_buf(), it.source.turn())))
             .collect();
         let (mut lossless, mut reencode, mut unsupported) = (0, 0, 0);
-        for p in &paths {
-            match blik_core::bulk_class(p, op) {
+        for (p, turn) in &paths {
+            match blik_core::bulk_class(p, *turn, op) {
                 blik_core::BulkClass::Lossless | blik_core::BulkClass::Png => lossless += 1,
                 blik_core::BulkClass::Reencode => reencode += 1,
                 blik_core::BulkClass::Unsupported(_) => unsupported += 1,
@@ -239,7 +235,13 @@ impl App {
     }
 
     /// Write `op` into `paths` on a worker; `lossy` = re-encode the unaligned JPEGs too.
-    fn run_bulk(&mut self, op: EditOp, paths: Vec<PathBuf>, lossy: bool, ctx: &egui::Context) {
+    fn run_bulk(
+        &mut self,
+        op: EditOp,
+        paths: Vec<(PathBuf, Orient)>,
+        lossy: bool,
+        ctx: &egui::Context,
+    ) {
         // The count prompt can be answered after a tree drop started a move (D-107).
         if self.disk_busy() {
             return;
@@ -294,7 +296,10 @@ impl App {
                 }
                 Ok(BulkMsg::Finished(r)) => {
                     for p in &r.written {
-                        self.refresh_path(p);
+                        if let Some(id) = self.listed(p) {
+                            self.turn_written(id);
+                            self.after_disk_edit(id);
+                        }
                     }
                     let mut status = r.line(run.op);
                     if !r.records.is_empty() {
@@ -428,7 +433,7 @@ impl App {
                 let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, false);
                 self.stamp_undo("undo edits", reverses.len(), recs.len());
                 for r in &reverses {
-                    self.refresh_path(r.path());
+                    self.edit_reversed(r.path(), false);
                 }
                 if !retry.is_empty() {
                     self.history
@@ -443,7 +448,7 @@ impl App {
                 Ok((msg, reverse)) => {
                     self.stamp_undo("undo edit", 1, 1);
                     edit_undo::clear();
-                    self.refresh_path(rec.path());
+                    self.edit_reversed(rec.path(), false);
                     self.history.push_redo(Redo::Edit(reverse));
                     self.status = Some(msg);
                 }
@@ -497,7 +502,7 @@ impl App {
                 let (mut msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, true);
                 self.stamp_undo("redo edits", reverses.len(), recs.len());
                 for r in &reverses {
-                    self.refresh_path(r.path());
+                    self.edit_reversed(r.path(), true);
                 }
                 if !retry.is_empty() {
                     self.history.push_redo(Redo::Edits(retry));
@@ -516,7 +521,7 @@ impl App {
                         Ok(()) => msg,
                         Err(e) => format!("{msg}  (u to undo until quit: {e})"),
                     };
-                    self.refresh_path(rec.path());
+                    self.edit_reversed(rec.path(), true);
                     let note = self.history.push_keep_redo(Action::Edit(reverse));
                     self.status = Some(match note {
                         Some(n) => format!("{msg}  ({n})"),
@@ -541,16 +546,45 @@ impl App {
         }
     }
 
-    /// The file at `path` changed on disk: if it is in the list, drop its cached pixels.
-    fn refresh_path(&mut self, path: &Path) {
-        let id = self
-            .playlist
-            .items()
-            .iter()
-            .find(|it| it.source.path() == Some(path))
-            .map(|it| it.id);
-        if let Some(id) = id {
-            self.after_disk_edit(id);
+    fn listed(&self, path: &Path) -> Option<ItemId> {
+        let mut items = self.playlist.items().iter();
+        let it = items.find(|it| it.source.path() == Some(path))?;
+        Some(it.id)
+    }
+
+    /// A write to `path` was undone, or done `again`: its turn by the list follows (T-553), its old pixels go.
+    fn edit_reversed(&mut self, path: &Path, again: bool) {
+        let Some(id) = self.listed(path) else {
+            return;
+        };
+        let now = self.list_turn(id);
+        let then = if again {
+            self.turns.redone(id, now)
+        } else {
+            self.turns.undone(id, now)
+        };
+        if let Some(turn) = then {
+            self.set_list_turn(id, turn);
+        }
+        self.after_disk_edit(id);
+    }
+
+    /// What was seen of `id` is in its file now, its list's turn too (T-553).
+    fn turn_written(&mut self, id: ItemId) {
+        self.turns.written(id, self.list_turn(id));
+        self.set_list_turn(id, Orient::IDENTITY);
+    }
+
+    fn list_turn(&self, id: ItemId) -> Orient {
+        self.playlist
+            .get(id)
+            .map_or(Orient::IDENTITY, |it| it.source.turn())
+    }
+
+    fn set_list_turn(&mut self, id: ItemId, turn: Orient) {
+        if let Some(it) = self.playlist.get(id).filter(|it| it.source.turn() != turn) {
+            let source = it.source.clone().turned(turn);
+            self.playlist.set_source(id, source);
         }
     }
 

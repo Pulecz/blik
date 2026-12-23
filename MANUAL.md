@@ -981,6 +981,7 @@ others say where they hold.
 | `--recursive`, `-r` | folders with their subfolders |
 | `--single` | only the named file |
 | `--compare-pairs` | the files as pairs to compare |
+| `--playlist=FILE` | the files and addresses a list names, one a line (chapter 18) |
 | `--tiles` | the videos side by side; `--tiles=grid`, `centre` or `best` |
 | `--tile-sound` | `all` or `focused`, for this window |
 | `--clip-screens`, `--clip-picks` | screens of labelled clips, and where the picks are written |
@@ -1031,6 +1032,17 @@ Nothing writes over an existing file.
 `pause`, `path` and others, `keybind`, `show-text`, `quit`. `["blik", "NAME"]` runs any command of
 chapter 16. With nothing named, blik starts empty and waits. The socket is yours alone and goes when
 blik quits. `[ipc] server = "auto"` opens one at every start.
+
+A list for `loadlist` or `--playlist=FILE` has one path or address a line; a path without a `/` in front is
+beside the list. A line that begins with `#` is a comment, but for this one, which says how the next picture is shown:
+
+```
+#BLIK-VIEW turn=90 mirror=1
+/pictures/a.jpg
+```
+
+`turn` is 0, 90, 180 or 270, clockwise; `mirror` 0 or 1, done first. The file stays as it is until you turn or crop it
+yourself; then it gets what you see. A plain tile does not turn pictures, one opened with `--tile-view` does.
 
 ## 19. Files blik writes
 
