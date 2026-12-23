@@ -44,6 +44,8 @@ Name: Czech "blik", a flash of light.
 blik exists for one way of working: riffle through a folder, and send each file to one of nine numbered folders with a single
 key. Who wants a viewer that people wrote and read takes one of the others.
 
+XnView MP inspired blik; no code was taken from it.
+
 | | blik | [swayimg](https://github.com/artemsen/swayimg) | [qView](https://github.com/jurplel/qView) | [Geeqie](https://github.com/BestImageViewer/geeqie) |
 |---|---|---|---|---|
 | a 17.7 MP photo on screen (B-87, 2026-11-24) | 91 ms (0.6.122) | 141 ms (5.7) | 117 ms (7.1) | not measured since 2026-09 |

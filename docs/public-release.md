@@ -12,7 +12,9 @@ The README has six pictures and a film (`docs/media`, CC0 material, `just demo` 
 ## The copy
 `just public-copy` makes or extends `../blik_public` (D-450): a clone of its own, the public name and the noreply address from
 the git config of the standard's public repo, the owner's label map with this PC's name and every other spelling of each name
-added, `release-drops.py` and the owner's own drop list, then `scrub-history`. Nobody commits in the copy. Its report, and the
+added, the owner's words and phrases for this repo (`blik-words.tsv`), `release-drops.py` and the owner's own drop list
+(`blik-drop.tsv`), then `scrub-history`. The three lists are in `~/.config/public_release_standard/`, outside the repo; every id
+depends on them, so they belong in the owner's backup. Nobody commits in the copy. Its report, and the
 map of old to new ids, are in `bench/scratch/public/`. The names of this PC and the like never go into the owner's own map:
 `just names-check` would refuse every commit here.
 
@@ -38,3 +40,8 @@ commits and 135 tags; every check of its report ok. `release-check` before and a
 1777 commits and 138 tags in 10 minutes (347 s of it the rewrite, the rest its checks), every check of the report ok; the
 program's source in the copy is byte for byte the one here, 910 other files differ. `release-check`: 24 failures, the ones of
 the rehearsal; 20 have their row in `.release-check` now. The branch `spike/t256` is not on `main` and stays here.
+
+## The read-through (2026-12-23, journal 0551)
+The owner ruled the session's list; what it held stands in no file here. By rule of `release-drops.py`, so for later commits too: the lists of
+every installed package beside a benchmark record stay out (the record keeps their count and checksum), programs a benchmark does not need are
+numbered in the records, a link to a private page of claude.ai becomes "a private page".

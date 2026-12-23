@@ -13,9 +13,10 @@ again from nothing (the old one is moved to bench/scratch/public/); after the pu
   python -I scripts/public_copy.py --anew      make it again, every id may change
   python -I scripts/public_copy.py --selftest  the rules above on a made-up repo, about 10 s
 
-Read, never printed: ~/.config/public_release_standard/labels.tsv (names and their labels) and blik-drop.tsv beside it (lines
-the owner wants out, in scrub-history's drop form; it must be kept, every id depends on it). Added to the names: this PC's
-own, and each name in the other spellings (capitals) that the history has, since scrub-history looks for a name as written.
+Read, never printed, from ~/.config/public_release_standard: labels.tsv (names and their labels); blik-words.tsv (words and
+phrases of this repo only, `text<TAB>what stands there instead`); blik-drop.tsv (files and lines the owner wants out, in
+scrub-history's drop form). All three must be kept: every id depends on them. Added to the names: this PC's own, and each name
+and phrase in the other spellings (capitals) that the history has, since scrub-history looks for a text as written.
 Left in bench/scratch/public/: commit-map and tag-map (`old new`), report.
 """
 
@@ -60,12 +61,17 @@ def spellings(repo, names):
     return found
 
 
-def write_map(repo, source, host, out):
-    """The names for this run: the owner's rows, this PC's, and the other spellings of both."""
+def write_map(repo, source, words, host, out):
+    """The names for this run: the owner's rows, this repo's words, this PC's, and the other spellings of all."""
     rows = []
     for line in Path(source).read_text().splitlines():
         if line and line[0] != "#":
             rows.append((line + "\t\t").split("\t")[:3])
+    for line in words.read_text().splitlines() if words.exists() else []:
+        if line and line[0] != "#":
+            if line.count("\t") != 1:
+                raise Refused("a row of blik-words.tsv is not `text<TAB>text`")
+            rows.append([*line.split("\t"), ""])
     have = {r[0] for r in rows}
     if host and host not in have:
         rows.append([host, "main-pc", ""])
@@ -99,7 +105,7 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
         people = git(src, "log", "--all", "--format=%an\t%ae%n%cn\t%ce").splitlines()
         people += [t.replace("<", "").replace(">", "") for t in git(src, "for-each-ref", "refs/tags", "--format=%(taggername)\t%(taggeremail)").splitlines()]
         (run / "owners").write_text("".join(a + "\n" for a in sorted({p.split("\t")[1] for p in people if p.split("\t")[0] == me})))
-        names, extra = write_map(src, lists / "labels.tsv", host, run / "map")
+        names, extra = write_map(src, lists / "labels.tsv", lists / "blik-words.tsv", host, run / "map")
         drops = subprocess.run([sys.executable, "-I", str(HERE / "release-drops.py"), str(src)], capture_output=True, text=True, check=True).stdout
         own = lists / "blik-drop.tsv"
         (run / "drop").write_text(drops + (own.read_text() if own.exists() else ""))
@@ -197,11 +203,34 @@ def selftest():
         (lists / "blik-drop.tsv").write_text("line\tb.md\t/home/user/x\n")
         say("matched nothing" in run(), "a drop row that matches nothing is refused")
         (lists / "blik-drop.tsv").unlink()
+        (lists / "blik-words.tsv").write_text("a rude word\ta word\n")
+        commit("d.md", "\ta rude word after a tab\nA rude word first\n", "fourth, a rude word in it")
+        head = git(dest, "rev-parse", "HEAD")
+        say("4 commits, 1 new" in run() and git(dest, "rev-parse", "HEAD~1") == head, "a word no old text holds changes no id")
+        text = git(dest, "log", "-1", "-p", "--format=%B")
+        say("rude" not in text and text.count("a word") == 3, "a word goes from files, messages, lines with a tab, in any spelling")
+        (lists / "blik-words.tsv").write_text("a rude word\ta word\na quiet\ta silent\n")
+        say("4 of the copy's 4 commits" in run(), "a new word that old text holds is refused")
+        (lists / "blik-words.tsv").write_text("a rude word\n")
+        say("not `text<TAB>text`" in run(), "a broken row of the words is refused")
+        (lists / "blik-words.tsv").write_text("a rude word\ta word\n")
+        page = "a private page"
+        record = ["{", " \"top\": [", "  \"mpv 4.0%\",", "  \"a game 3.0%\",", "  \"chess 2.0%\"", " ],", " \"by_app_id\": {", "  \"chess\": 2,",
+                  "  \"foot\": 1", " },", " \"chess\": 7", "}"]
+        (repo / "x.packages.txt").write_text("everything 1.0\n")
+        git(repo, "add", "x.packages.txt")
+        commit("x.manifest.json", "\n".join(record) + "\n", "fifth")
+        commit("e.md", f"see {page}, private\n", "sixth")
+        said = run()
+        got = (dest / "x.manifest.json").read_text() if (dest / "x.manifest.json").exists() else said
+        want = "\n".join(record).replace("a game 3", "program-1 3").replace("chess 2", "program-2 2").replace("chess\": 2", "program-2\": 2") + "\n"
+        say(got == want and "6 commits, 2 new" in said, "a benchmark record keeps the programs it needs, the others are numbered")
+        say(not (dest / "x.packages.txt").exists() and (dest / "e.md").read_text() == "see a private page, private\n", "no package list, no private page")
         (dest / "c.md").write_text("x\n")
         say("changes of its own" in run(), "an edited copy is refused")
         git(dest, "add", "c.md")
         git(dest, "commit", "-q", "-m", "by hand")
-        say("1 of the copy's 4 commits" in run(), "a commit made in the copy is refused")
+        say("1 of the copy's 7 commits" in run(), "a commit made in the copy is refused")
         want = state[0].splitlines()
         now = git(repo, "show-ref").splitlines()
         say(want[1:] == now[1:] and git(repo, "config", "--list", "--local") == state[1], "the repo itself is untouched")

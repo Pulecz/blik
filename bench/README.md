@@ -67,7 +67,7 @@ chunk runner (journal 0099). Before each chunk the kit's preflight wants the `pe
 load1 under 1.5 and no process over 25 % of a core (both waited for), DP-1 powered at 3440x1440, no
 swayidle or screen locker, and no contender already running. `--rig headless` chunks skip the display
 checks. Compare steps write PASS / FAIL into `bench/results/RUN.verdict.md`. Every bench.py run
-now writes `<csv stem>.manifest.json` + `.packages.txt` beside its CSV: kernels, governor,
+now writes `<csv stem>.manifest.json` + `.packages.txt` (not in the public copy) beside its CSV: kernels, governor,
 RAM / swap / load / temperatures, GPU drivers, open windows per app, blik's git state and binary
 hash, the bench files' hashes, every package. `compare.py` diffs two manifests too.
 
