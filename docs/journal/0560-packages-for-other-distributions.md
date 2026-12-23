@@ -17,8 +17,8 @@ there: a red picture, then a clip that is blue and turns green.
 |---|---|---|
 | Fedora 45 | PASS | 19 min, held to 10 threads |
 | openSUSE Tumbleweed | PASS | 8 min at full speed |
-| Debian 13 | tests and lintian without errors, PASS | 10 min on testpc, before the fast tests |
-| Debian testing | the same, PASS | 11 min on testpc, before the fast tests |
+| Debian 13 | PASS | 12 min on testpc, side by side with the next |
+| Debian testing | PASS | 12 min; one after the other and with slow tests the two took 22 |
 | Nix | PASS, on testpc | 11 min |
 
 ## Concepts explained
