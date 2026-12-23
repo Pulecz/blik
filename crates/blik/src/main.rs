@@ -821,6 +821,9 @@ struct App {
     /// A view tile's view: the window's tile button IDs, set before each socket pass (T-402).
     #[cfg(all(feature = "video", feature = "ipc"))]
     ctl_outer: Vec<String>,
+    /// A view tile's view: the menus its socket asked for (T-552); the window takes and draws them.
+    #[cfg(all(feature = "video", feature = "ipc"))]
+    menus_asked: Vec<blik_core::tile_menu::Menu>,
     /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Enter, Esc).
     first_run: bool,
     /// The mode the first-run question shows behind it (1-4), written on OK / Enter.

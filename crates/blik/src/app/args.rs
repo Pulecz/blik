@@ -330,6 +330,8 @@ pub(crate) fn features_line() -> String {
         // T-530 (D-442): `--clips-by-time[=SECONDS]`, `loadlist FILE clip-screens-by-time [SECONDS]`, the
         // list's third field
         ("clips-by-time", cfg!(feature = "video")),
+        // T-552 (D-454): `["blik", "menu_open", ID, TITLE, FILE]` on a tile's socket
+        ("tile-menu", cfg!(all(feature = "video", feature = "ipc"))),
         // T-553: `#BLIK-VIEW turn=90 mirror=1` before a picture in `loadlist` and `--playlist`
         ("list-view", true),
     ];

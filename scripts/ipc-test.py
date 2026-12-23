@@ -41,6 +41,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1385,6 +1386,206 @@ def turned(rig):
             x.stop()
 
 
+MENU = "\tOn this file\n7\tRed Car\t12\n9\tBlue car\t340\n\tAll tags\n3\tHarbour\t5\n8\tred boat\t1\n"
+
+
+def menu(rig, kb):
+    """A menu a controller opens on a tile (T-552, D-454): what its keys, clicks and words do, and one event for each."""
+    from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+    env, drv = rig.env_for("blik-menu", fresh=True), rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    folder = SCRATCH / "menu"
+    folder.mkdir(parents=True, exist_ok=True)
+    clip = folder / "clip.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=60", "-c:v", "libx264",
+                    "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(clip)], check=True, timeout=60)
+    make_pictures(folder)
+    pic = sorted(folder.glob("*.png"))[0]
+    lines = folder / "tags.menu"
+    lines.write_text(MENU)
+    many = folder / "many.menu"
+    many.write_text("".join(f"k{i}\tTag number {i}\t{5000 - i}\n" for i in range(5000)))
+    win = rt / "blik-mw.sock"
+    w = Blik(env, win, "--tiles")
+    ptr = VirtualPointer(drv)
+    clients, helpers = [Client(win)], []
+    opened = {}  # socket: how many menus it accepted
+
+    def tile(name, *args):
+        sock = rt / name
+        h = subprocess.Popen([str(BLIK), f"--tile-into={win}", *args, f"--input-ipc-server={sock}"], env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        launch_ledger.started(h.pid, "blik")
+        helpers.append(h)
+        wait_for(sock.exists)
+        clients.append(Client(sock))
+        opened[clients[-1]] = 0
+        return clients[-1]
+
+    def said():
+        """The menu as last said: (id, box, shown, of, marked key, its line), None when it closed since."""
+        for x in reversed(w.out):
+            m = re.match(r"blik: tile \d+ menu (\S+) at (\S+), (\d+) of (\d+), on (\S+) at (\S+)$", x)
+            if m:
+                box = tuple(int(v) for v in m[2].split(","))
+                line = None if m[6] == "none" else tuple(int(v) for v in m[6].split(","))
+                return m[1], box, int(m[3]), int(m[4]), m[5], line
+            if re.match(r"blik: tile \d+ menu \S+ (picked|closed)", x):
+                return None
+        return None
+
+    def answers(c):
+        with c.lock:
+            return [e["args"][2:] for e in c.events if e.get("event") == "client-message" and e["args"][:2] == ["ctl", "menu"]]
+
+    def show(c, ident, path=lines, title="A new tile from a tag"):
+        r = c.cmd("blik", "menu_open", ident, title, str(path))
+        opened[c] += r.get("error") == "success"
+        return r.get("error") == "success" and wait_for(lambda: (said() or [None])[0] == ident)
+
+    def typed(keys, some, key):
+        for k in keys:
+            kb.tap(k)
+        return wait_for(lambda: said() is not None and (said()[2], said()[4]) == (some, key), 3)
+
+    def ends(c, answer):
+        return wait_for(lambda: said() is None and answers(c)[-1:] == [answer] and len(answers(c)) == opened[c], 3)
+
+    def inside(box, r):
+        return box[0] >= r[0] and box[1] >= r[1] and box[0] + box[2] <= r[0] + r[2] and box[1] + box[3] <= r[1] + r[3]
+
+    def tiles():
+        x = next(x for x in reversed(w.out) if re.match(r"blik: tiles \d+ .*focus", x))
+        return [tuple(int(float(v)) for v in r.split(",")) for r in x.rsplit(": ", 1)[1].split(" ")]
+
+    def click(x, y):
+        node = sway_node(drv, w.proc.pid)["rect"]
+        ptr.move_to(node["x"] + x, node["y"] + y)
+        ptr.click("left")
+
+    try:
+        version = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=20).stdout
+        check("menu: --version lists tile-menu", " tile-menu" in version)
+        a = tile("blik-m1.sock", str(clip))
+        wait_for(lambda: (a.cmd("get_property", "time-pos").get("data") or 0) > 0.2)
+        a.ok("menu: a slow button on the tile", "blik", "button_add", "ctl-tag", "tile", "U+E3D4", "A tag", "ctl tag", "slow=5")
+        whole = tiles()[0]
+
+        # under its button, whose row shows although the pointer is elsewhere
+        t0 = time.monotonic()
+        r = a.cmd("blik", "menu_open", "ctl-tag", "A new tile from a tag", str(lines))
+        ms = (time.monotonic() - t0) * 1000
+        opened[a] += 1
+        check("menu: the reply comes at once", r.get("error") == "success" and ms < 500, f"{r} {ms:.0f} ms")
+        up = wait_for(lambda: said() is not None)
+        row = next((x for x in reversed(w.out) if x.startswith("blik: tile 1 buttons ")), "")
+        m = re.search(r"ctl:ctl-tag at (\d+),(\d+),(\d+),(\d+)", row)
+        bx, by, bw, bh = (int(v) for v in m.groups()) if m else (0, 0, 0, 0)
+        box = said()[1] if up else (0, 0, 0, 0)
+        check("menu: under its button, inside the tile", up and m and by + bh <= box[1] <= by + bh + 12 and inside(box, whole)
+              and box[0] <= bx + bw and box[0] + box[2] >= bx, f"{said()} button {bx},{by},{bw},{bh} tile {whole}")
+        check("menu: all entries, the first one marked", up and said()[2:5] == (4, 4, "7"), str(said()))
+        check("menu: no event before it ends", answers(a) == [])
+        check("menu: Down and Up step over the heading and stop at the ends",
+              typed(["Down"], 4, "9") and typed(["Down"], 4, "3") and typed(["Up"], 4, "9") and typed(["Page_Down", "Page_Down"], 4, "8")
+              and typed(["Down"], 4, "8") and typed(["Page_Up", "Page_Up"], 4, "7"), str(said()))
+        at = a.cmd("get_property", "time-pos").get("data")
+        check("menu: a letter leaves the lines with it, the first marked", typed(["Down", "r", "e", "d"], 2, "7"), str(said()))
+        check("menu: every word counts, case does not, order stays", typed(["space", "b"], 1, "8"), str(said()))
+        check("menu: the box keeps its size while the list shrinks", said() is not None and said()[1] == box, str(said()))
+        check("menu: no line with these words, Enter does nothing", typed(["x", "Return"], 0, "none") and answers(a) == [], str(said()))
+        check("menu: the video plays on, no key reached it", a.cmd("get_property", "pause").get("data") is False
+              and wait_for(lambda: a.cmd("get_property", "time-pos").get("data") > at + 0.3), str(at))
+        n0 = len(w.out)
+        check("menu: Enter picks", typed(["BackSpace"], 1, "8") and (kb.tap("Return") or ends(a, ["ctl-tag", "8"])), str(answers(a)))
+        check("menu: the slow button rings from the pick", wait_for(lambda: "blik: tile 1 ring ctl-tag start" in w.out[n0:], 2))
+        a.ok("menu: its answer", "blik", "button_done", "ctl-tag", "12 files")
+
+        check("menu: Esc ends it with an empty KEY", show(a, "ctl-tag") and (kb.tap("Escape") or ends(a, ["ctl-tag", ""])), str(answers(a)))
+        n1 = len(w.out)
+        up = show(a, "ctl-tag")
+        box = said()[1]
+        click(whole[0] + 40, whole[1] + whole[3] - 60)
+        check("menu: a click beside it ends it, the tile does not see the click", up and ends(a, ["ctl-tag", ""])
+              and a.cmd("get_property", "pause").get("data") is False and not [x for x in w.out[n1:] if "ring" in x or "tile fill" in x], str(answers(a)))
+        up = show(a, "ctl-tag") and typed(["Down", "Down"], 4, "3")
+        x, y, lw, lh = said()[5]
+        click(x + lw // 2, y + lh // 2)
+        check("menu: a click on a line picks it", up and ends(a, ["ctl-tag", "3"]), str(answers(a)))
+        a.cmd("blik", "button_done", "ctl-tag", "x")
+
+        # an ID that is no button: the middle; a second menu takes its place
+        up = show(a, "ctl-tag-key")
+        box = said()[1]
+        mid = [box[0] + box[2] / 2 - whole[0] - whole[2] / 2, box[1] + box[3] / 2 - whole[1] - whole[3] / 2]
+        check("menu: no such button, the middle of the tile", up and max(abs(v) for v in mid) <= 3, f"{box} {mid}")
+        up = show(a, "ctl-tag", many)
+        check("menu: another menu ends the first without a pick", up and answers(a)[-1] == ["ctl-tag-key", ""], str(answers(a)))
+        n2 = len(w.out)
+        first = said()
+        page = first[1][3] // 28 - 4  # at least: the box without its title, search and last line
+        for _ in range(3):
+            kb.tap("Page_Down")
+        paged = wait_for(lambda: said()[4] != "k0" and int(said()[4][1:]) >= 3 * page and int(said()[4][1:]) % 3 == 0, 3)
+        check("menu: 5,000 lines, PageDown three times, the marked line in the box", first[2:5] == (5000, 5000, "k0") and paged
+              and inside(said()[5], said()[1]), f"{first} {page} {said()}")
+        check("menu: 5,000 lines, searched", typed(["4", "9", "9", "9"], 1, "k4999"), str(said()))
+        gaps = sorted(float(m[1]) for x in w.out[n2:] if (m := re.search(r"since_ms=([\d.]+) keys=", x)))
+        print(f"NOTE  5,000 lines: {len(gaps)} frames, median {gaps[len(gaps) // 2]:.1f} ms, longest {gaps[-1]:.1f} ms")
+        check("menu: 5,000 lines, Enter picks the last", (kb.tap("Return") or True) and ends(a, ["ctl-tag", "k4999"]), str(answers(a)))
+        a.cmd("blik", "button_done", "ctl-tag", "x")
+
+        # a view tile, and tiles too small for the whole box
+        b = tile("blik-m2.sock", "--tile-view", str(pic))
+        wait_for(lambda: len(tiles()) == 2)
+        up = show(b, "ctl-pic")
+        check("menu: on a view tile, inside it", up and inside(said()[1], tiles()[1]), f"{said()} {tiles()}")
+        check("menu: a view tile\x27s keys go to the search", typed(["h", "a"], 1, "3"), str(said()))
+        up = show(a, "ctl-tag")
+        check("menu: one menu a window, the other tile\x27s ends", up and answers(b) == [["ctl-pic", ""]], str(answers(b)))
+        kb.tap("Escape")
+        ends(a, ["ctl-tag", ""])
+        for i in range(3, 13):
+            tile(f"blik-m{i}.sock", str(clip))
+        wait_for(lambda: len(tiles()) == 12)
+        small = tiles()
+        got = []
+        for c, r in ((a, small[0]), (b, small[1]), (clients[-1], small[-1])):
+            for ident in ("ctl-tag", "ctl-none"):
+                up = show(c, ident, many)
+                got.append((up, bool(up) and inside(said()[1], r), said() and said()[1], r))
+        check("menu: twelve tiles, never past a small tile\x27s edges", all(x[0] and x[1] for x in got), str(got))
+        kb.tap("Escape")
+        wait_for(lambda: said() is None)
+
+        # refusals: a reason, no menu, no event
+        bad = folder / "bad.menu"
+        bad.write_text("7\tRed\n8\n")
+        counts = {c: len(answers(c)) for c in opened}
+        got = [c.cmd(*words).get("error") for c, *words in (
+            (a, "blik", "menu_open", "ctl-tag", "T"), (a, "blik", "menu_open", "ctl-tag", "T", str(folder / "none.menu")),
+            (a, "blik", "menu_open", "ctl-tag", "T", str(folder)), (b, "blik", "menu_open", "ctl-tag", "T", str(bad)),
+            (clients[0], "blik", "menu_open", "ctl-tag", "T", str(lines)))]
+        want = ("ID TITLE FILE, got 2 words", "No such file", "not a file", "line 2: KEY, TEXT and NOTE", "send it to a tile\x27s socket")
+        check("menu: a refusal says why, no menu opens", all(str(e).startswith("invalid parameter: menu_open: ") and x in str(e)
+              for e, x in zip(got, want)) and said() is None and counts == {c: len(answers(c)) for c in opened}, str(got))
+
+        up = show(b, "ctl-pic")
+        b.cmd("quit")
+        check("menu: its tile closes, the event still comes", up and wait_for(lambda: answers(b)[-1] == ["ctl-pic", ""]
+              and len(answers(b)) == opened[b], 3), str(answers(b)))
+        check("menu: one event for each accepted menu, on its own socket", all(wait_for(lambda c=c: len(answers(c)) == opened[c], 3) for c in opened),
+              str([(len(answers(c)), opened[c]) for c in opened]))
+        clients[0].cmd("quit")
+        for h in helpers:
+            h.wait(10)
+    finally:
+        ptr.close()
+        for x in clients:
+            x.close()
+        w.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1402,10 +1603,10 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned runs that part alone
-        if os.environ.get("IPC") != "turned":
-            run(rig, kb)
-        turned(rig)
+        # IPC=turned or IPC=menu runs that part alone
+        parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb)}
+        for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
+            parts[name]()
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

@@ -140,6 +140,32 @@ pub fn modal<R>(
         })
 }
 
+/// A list at `at` that owns every click while it is open and dims nothing: a controller's menu over a
+/// video (T-552). `pad` is the room inside its frame; the content gets the frame's margins in all.
+#[cfg(feature = "video")]
+pub fn modal_list<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    at: egui::Pos2,
+    pad: f32,
+    content: impl FnOnce(&mut egui::Ui, egui::Vec2) -> R,
+) -> egui::ModalResponse<R> {
+    let area = egui::Area::new(id)
+        .kind(egui::UiKind::Modal)
+        .sense(egui::Sense::hover())
+        .order(egui::Order::Foreground)
+        .fixed_pos(at);
+    egui::Modal::new(id)
+        .area(area)
+        .backdrop_color(Color32::TRANSPARENT)
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            let front = list_frame(ui).inner_margin(pad);
+            let around = front.total_margin().sum();
+            floating(ui, Level::Menu, front, |ui| content(ui, around)).inner
+        })
+}
+
 /// The frame of a list at `Level::Menu` (`floating` gives it its shadow): a tile's more list.
 pub fn list_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::popup(ui.style())

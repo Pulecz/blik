@@ -237,11 +237,17 @@ impl App {
             .filter(|b| !b.bar())
             .map(|b| b.id.clone())
             .collect();
+        let mut asked = Vec::new();
         for tile in &mut t.tiles {
             if let Some(v) = tile.view.as_mut() {
                 v.ctl_outer.clone_from(&outer);
                 v.ipc_logic(ctx);
+                let menus = std::mem::take(&mut v.menus_asked);
+                asked.extend(menus.into_iter().map(|m| (tile.n, m)));
             }
+        }
+        for (n, menu) in asked {
+            self.menu_put(n, menu, ctx);
         }
     }
 
@@ -376,6 +382,9 @@ impl App {
             // T-481 (D-404): the answer to a click of a button on this tile
             IpcCommand::ButtonDone { id, text, fail } => {
                 self.button_done(target, &id, &text, fail, ctx)
+            }
+            IpcCommand::MenuOpen { id, title, path } => {
+                self.menu_open(target, &id, &title, &path, ctx)
             }
             // the window's screens on a tile's socket too, as its layout (T-216)
             IpcCommand::Set(SetProp::ClipScreen(k)) => {

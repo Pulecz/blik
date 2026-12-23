@@ -482,6 +482,17 @@ impl App {
                 }
             }
         }
+        // T-552: a menu under its button, or under the more button while the button waits in the list
+        if let Some(m) = self
+            .video_tiles
+            .as_mut()
+            .and_then(|t| t.menu.as_mut())
+            .filter(|m| m.n == n)
+        {
+            let named = |x: &str| placed.iter().find(|(name, _)| name == x).map(|(_, at)| *at);
+            let at = named(&format!("ctl:{}", m.menu.id)).or_else(|| named("more"));
+            m.anchor = at.filter(|_| m.button).or(m.anchor);
+        }
         // the presses the row keeps from the tile: where its buttons are, inside the tile
         let rect = placed
             .iter()

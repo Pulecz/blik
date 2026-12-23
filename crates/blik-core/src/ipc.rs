@@ -330,6 +330,12 @@ pub enum IpcCommand {
         id: String,
         state: ButtonSet,
     },
+    /// `blik menu_open ID TITLE FILE` (T-552, D-454): a menu on this tile, its lines from FILE.
+    MenuOpen {
+        id: String,
+        title: String,
+        path: String,
+    },
     /// `blik button_done ID TEXT [fail]` (T-481, D-404): a controller's answer to a click of its
     /// button ID, on the socket the click's message went to: ends its ring, shows TEXT on a plate.
     ButtonDone {
@@ -727,6 +733,20 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
                         ));
                     }
                     IpcCommand::ButtonState { id, state }
+                }
+                "menu_open" => {
+                    let words: Vec<String> =
+                        args[2..].iter().map(word).collect::<Result<_, _>>()?;
+                    let n = words.len();
+                    let [id, title, path] = <[String; 3]>::try_from(words).map_err(|_| {
+                        format!("{ERR_PARAM}: menu_open: ID TITLE FILE, got {n} words")
+                    })?;
+                    if id.is_empty() || id.len() > MAX_ID || id.chars().any(char::is_whitespace) {
+                        return Err(format!(
+                            "{ERR_PARAM}: menu_open: an ID is 1 .. {MAX_ID} bytes, no spaces"
+                        ));
+                    }
+                    IpcCommand::MenuOpen { id, title, path }
                 }
                 // T-481 (D-404): the reasons after mpv's word, as `button_add`'s (D-390)
                 "button_done" => {
@@ -1579,6 +1599,26 @@ mod tests {
         assert_eq!(shown_of(&other), None);
         let short = json!({"event": "blik-shown", "index": 1, "kind": "video"});
         assert_eq!(shown_of(&short), None);
+    }
+
+    #[test]
+    fn menu_open_takes_an_id_a_title_and_a_file() {
+        assert_eq!(
+            cmd(r#"{"command":["blik","menu_open","ctl-tag","Tags","/run/t.menu"]}"#),
+            Ok(IpcCommand::MenuOpen {
+                id: "ctl-tag".into(),
+                title: "Tags".into(),
+                path: "/run/t.menu".into()
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","menu_open","ctl-tag","Tags"]}"#),
+            Err("invalid parameter: menu_open: ID TITLE FILE, got 2 words".into())
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik","menu_open","a b","Tags","/f"]}"#),
+            Err("invalid parameter: menu_open: an ID is 1 .. 64 bytes, no spaces".into())
+        );
     }
 
     #[test]

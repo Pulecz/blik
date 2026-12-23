@@ -115,6 +115,13 @@ impl Answers {
         self.rings.insert(id.to_string(), (now, wait));
     }
 
+    /// A menu opened for button ID (T-552): its ring ends without a plate, it starts again at the pick.
+    #[cfg(feature = "ipc")]
+    pub(crate) fn stop(&mut self, id: &str) {
+        self.rings.remove(id);
+        self.plates.remove(id);
+    }
+
     /// `button_done ID TEXT [fail]`: its ring ends (true when one ran) and its plate shows, a late
     /// one in place of "no answer".
     #[cfg(any(feature = "ipc", test))]
@@ -229,6 +236,20 @@ pub(crate) enum To {
     Tile(usize),
 }
 
+#[cfg(feature = "ipc")]
+impl super::Tile {
+    /// One event line to every client of this tile's own socket (a view tile's is its view's).
+    pub(super) fn send(&self, line: &str) {
+        let st = match self.view.as_ref() {
+            Some(v) => v.ipc.as_ref(),
+            None => self.ipc.as_ref(),
+        };
+        if let Some(st) = st {
+            st.server.broadcast(line);
+        }
+    }
+}
+
 impl App {
     /// The controller's buttons for tile `i`'s row, left to right: the window's (every tile with a
     /// socket of its own, since its message goes there), then the tile's own (a plain tile's socket,
@@ -275,7 +296,7 @@ impl App {
 
     /// The answers a click `to` rings in, and what `--verbose` calls their place ("tile N", "tiles
     /// bar").
-    fn answers_to(&mut self, to: &To) -> Option<(&mut Answers, String)> {
+    pub(super) fn answers_to(&mut self, to: &To) -> Option<(&mut Answers, String)> {
         match *to {
             To::Window => Some((&mut self.ctl_answers, "tiles bar".to_string())),
             To::Tile(i) => {
@@ -400,19 +421,17 @@ impl App {
         #[cfg(feature = "ipc")]
         {
             let line = blik_core::ipc::event_client_message(&b.message);
-            let st = match to {
-                To::Window => self.ipc.as_ref(),
-                To::Tile(i) => self
-                    .video_tiles
-                    .as_ref()
-                    .and_then(|t| t.tiles.get(i))
-                    .and_then(|tile| match tile.view.as_ref() {
-                        Some(v) => v.ipc.as_ref(),
-                        None => tile.ipc.as_ref(),
-                    }),
-            };
-            if let Some(st) = st {
-                st.server.broadcast(&line);
+            match to {
+                To::Window => {
+                    if let Some(st) = self.ipc.as_ref() {
+                        st.server.broadcast(&line);
+                    }
+                }
+                To::Tile(i) => {
+                    if let Some(tile) = self.video_tiles.as_ref().and_then(|t| t.tiles.get(i)) {
+                        tile.send(&line);
+                    }
+                }
             }
         }
     }

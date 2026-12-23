@@ -1868,6 +1868,7 @@ missing here.
 | D-450 | 2026-12-23 | The public copy is made, never edited: `just public-copy` writes this repo's whole history into `../blik_public` through `scrub-history` (names and addresses by the owner's lists, this PC's name, the drop list). This repo stays the one that is worked in; `.release-check`, auditer's stamp and the read-through row are committed here too and come across with the next run. The same commits always get the same ids, so a later run only adds, and a run that would change an id is refused; `--anew` is for the time before the first push only. The order: the copy, `release-check`, the owner's read-through, the last copy, then auditer. Against: a run takes minutes for one new commit, since every commit is written again; the ids depend on three private files outside the repo (`labels.tsv`, and since journal 0551 `blik-words.tsv` with the words and phrases of this repo beside `blik-drop.tsv` with its files and lines), and losing them ends the copy's growth. The rules of `release-drops.py` count too: after the first push they only grow for text that no commit has yet. Not taken: moving the work into the rewritten repo (every note, handoff and id of the past year names the old commits); a fresh repo with one commit, as auditer and bench_kit have it (the owner wants the history); auditer before the read-through (a line taken out afterwards changes every id after it, and the stamp with them). | D-127, D-130, D-446, D-449, T-069, T-107 | the owner, 2026-12-23 ("ok so blik_public and 1750 commits get there, we can clean most of the private things, right?"; the plan approved) |
 | D-451 | 2026-12-23 | blik for Windows is one source with Linux: what the two systems do differently is in `os.rs` and three files for what has no meaning there; a question Windows cannot answer is answered "not known". It draws through DirectX 12, keeps its files in Windows' own folders, opens no terminal window, and is built on this PC in a container (`just windows-build`). Against: every change to a path, a file or a window now has a second system it can break, and no suite runs there before T-547; a build of the GNU kind is not what most Windows programs are made with. Not taken: a second front-end or a fork (two programs to fix); Vulkan there (Intel's driver crashed, S18); OpenGL as the default (nothing plays videos there yet, and DirectX is what the drivers are tested with); building on the Windows PC itself (slow, and a release would depend on it); `XDG` folders in the user's home (no Windows program looks there). | D-449, S18, T-541, T-545, T-547 | the owner, 2026-12-23 ("let's do windows version, let's work on it"; the plan approved) |
 | D-453 | 2026-12-23 | A list can say how a picture is shown (T-553): a comment line `#BLIK-VIEW turn=90 mirror=1` before an item, which mpv and every older blik skip. The turn belongs to the item's source and is put on where the picture is decoded, so no place that draws one knows about it; the files and the thumbnail cache stay as they are. A write (alt+r, a crop, a marked set) puts what is seen into the file and the item loses its turn; undo gives it back. A line with a mistake refuses the whole list, for a picture shown the wrong way round says nothing about why. Against: a second truth beside EXIF, and a list made before a write is wrong after it, since only its maker can know. Not taken: a turn at the draw, as the key r does (the grid, the collage, the tiles and compare would each need it, and r has no mirror); the turn in a plain tile (libmpv's own window, where EXIF and a mirror do not add up; it says that it does not turn, and the organizer opens pictures in view tiles); a second file format (XSPF, JSON). |
+| D-454 | 2026-12-23 | A controller opens a menu on a tile (T-552, DESIGN 49): `menu_open ID TITLE FILE` on the tile's socket, the lines in a file, one event `NAME menu ID KEY` for each menu it took. blik draws it with the list the owner approved for "Open with..." under a search line. NAME is the ID up to its first dash, so blik knows no controller by name. A menu that cannot be shown now (its tile is behind a filled one, a prompt of blik is up) is taken and ends at once with an empty KEY, for a view tile's socket cannot see either. Against: a second way for a controller to draw in blik's window; whoever holds the socket can take the keyboard until Esc. Not taken: the lines as words of the command (5,000 of them in one line); a menu for the bar's buttons (nobody asked). |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5217,7 +5218,9 @@ The media library organizer keeps a turn for a picture without touching its file
 
 ```
 #BLIK-VIEW turn=90 mirror=1
-/pictures/a.jpg /pictures/b.jpg ```
+/pictures/a.jpg
+/pictures/b.jpg
+```
 
 **The line.** `turn` is 0, 90, 180 or 270, clockwise; `mirror` is 0 or 1 and is done first; both come after the file's
 own EXIF turn. It is for the next path or URL only, here `a.jpg`. A word or a number blik does not know refuses the
@@ -5237,3 +5240,39 @@ it is, as it always was with `r`.
 
 **Done when** (T-553): one list with all eight positions is right in each place, by the colours of the four corners on
 the screen, in the ipc suite.
+
+## 49. A menu a controller opens on a tile (T-552; D-454) - DESIGNED 2026-12-23
+The media library organizer's user presses a tile's button or a key, picks a tag, and a new tile plays its files. The
+organizer knows the tags; blik has the screen and the keyboard.
+
+`["blik", "menu_open", ID, TITLE, FILE]` on a tile's own socket. FILE is read before the reply, so it may go right after:
+
+```
+<TAB>On this file
+7<TAB>Harbour<TAB>12
+9<TAB>Red car<TAB>340
+```
+
+**The file.** UTF-8, one `KEY<TAB>TEXT<TAB>NOTE` a line, 5,000 lines at most. KEY is 1 to 64 ASCII characters, TEXT 1 to
+200, NOTE up to 20 and grey at the right. An empty KEY makes a heading; it shows while one of its entries does.
+
+**The box.** The list of "Open with..." (`list_box`), a search line over it, the title above, and below it how many
+entries show. It hangs under the button ID of that tile, whose row stays; under the more button while ID waits in the
+list; in the tile's middle when ID is no button. It never leaves the tile: a low tile loses the last line, then the
+title. It is as high as the whole list wants, so it stands still while the search shortens it.
+
+**The keys.** All of them are the menu's, and the video plays on. Typed words filter: each must be in TEXT, in any
+place, case ignored, the file's order kept. The first entry is marked at the start and after each letter. Up, Down,
+PageUp, PageDown move the mark, Enter or a click picks, Esc or a click beside the box ends it.
+
+**The answer.** For each command that got `success` exactly one `client-message` event on the same socket, `[NAME,
+"menu", ID, KEY]`. NAME is the ID up to its first dash. KEY is empty when nothing was picked: Esc, a click beside it,
+another menu in the window, its tile closed or behind a filled one, a prompt of blik. A `slow` button's ring stops when
+its menu opens and starts at the pick, for the wait is the controller's from there (40.12).
+
+**A refusal** is `invalid parameter: menu_open: REASON`, with the line's number for a wrong FILE, and no event comes.
+
+**Feature word:** `tile-menu`. **`--verbose`:** `blik: tile N menu ID at X,Y,W,H, S of T, on KEY at X,Y,W,H` when it
+changes, `... picked KEY`, `... closed: WHY`.
+
+**Done when** (T-552): each sentence above is a check in the ipc suite.

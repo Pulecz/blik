@@ -73,8 +73,11 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        // T-552: a tile's open menu has the pointer and the keys, no tile sees either
+        if t.menu.is_some() {
+            self.tile_menu(ctx, rect);
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
-        if t.reorder.is_some() {
+        } else if t.reorder.is_some() {
             self.reorder_click(reorder_resp.as_ref().unwrap_or(resp), rect);
             ctx.request_repaint();
         } else {
@@ -117,6 +120,9 @@ impl App {
         {
             t.more = None;
         }
+        // so does one with a menu under a button of its row (T-552)
+        let menu = t.menu.as_ref().filter(|m| m.button).map(|m| m.n);
+        let listed = listed.or_else(|| t.tiles.iter().position(|x| Some(x.n) == menu));
         match listed {
             Some(i) => t.shown(i, rect).map(|r| (i, r, std::time::Instant::now())),
             // T-447 (D-397): a row and its strip under a resting pointer stay
@@ -295,7 +301,7 @@ impl Tiles {
         rect: egui::Rect,
         sound_all: bool,
     ) -> Option<(usize, buttons::TileButton)> {
-        let hidden = self.reorder.is_some().then(|| hide_pointer(ctx));
+        let hidden = (self.reorder.is_some() || self.menu.is_some()).then(|| hide_pointer(ctx));
         // a press or the wheel on the row, its more list or the bar's is theirs, never a view's (T-390)
         let over: Vec<egui::Rect> = self
             .row_prev

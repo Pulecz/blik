@@ -7,7 +7,7 @@ use eframe::egui;
 
 use crate::{color, style};
 
-const LINE_H: f32 = 28.0;
+pub(crate) const LINE_H: f32 = 28.0;
 const KEY: egui::Vec2 = egui::vec2(20.0, 18.0);
 
 /// One line of a list.
@@ -29,36 +29,44 @@ pub(crate) struct Listed {
 }
 
 /// `lines` over the box's width, the one the keyboard is on filled; the words start in one column, `names_w`
-/// wide for the names, or right after each name. Longer than 60 % of the window it scrolls, to `on` when
-/// a key moved it (`moved`).
+/// wide for the names, or right after each name. Longer than `high` it scrolls, to line `to` when a key
+/// moved the mark there. Only the lines in sight are drawn: a tile's menu has up to 5,000 (T-552).
 pub(crate) fn list(
     ui: &mut egui::Ui,
     lines: &[Line],
     on: usize,
     names_w: Option<f32>,
-    moved: bool,
+    to: Option<usize>,
+    high: f32,
     p: &Palette,
 ) -> Listed {
     let mut out = Listed {
         clicked: None,
-        rects: Vec::new(),
+        rects: Vec::with_capacity(lines.len()),
     };
-    let high = ui.ctx().content_rect().height() * 0.6;
+    // no keys at all: the names begin at the edge
+    let keys = lines.iter().any(|l| !l.key.is_empty());
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
         .max_height(high)
         .show(ui, |ui| {
+            let size = egui::vec2(ui.available_width(), LINE_H * lines.len() as f32);
+            let (whole, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let one = egui::Rect::from_min_size(whole.min, egui::vec2(whole.width(), LINE_H));
             for (i, line) in lines.iter().enumerate() {
-                let size = egui::vec2(ui.available_width(), LINE_H);
-                let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-                draw(ui, rect, line, i == on, resp.hovered(), names_w, p);
+                let rect = one.translate(egui::vec2(0.0, LINE_H * i as f32));
+                out.rects.push(rect);
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
+                let resp = ui.interact(rect, ui.scope_id().with(("line", i)), egui::Sense::click());
+                draw(ui, rect, line, i == on, resp.hovered(), (names_w, keys), p);
                 if resp.clicked() && !line.off {
                     out.clicked = Some(i);
                 }
-                if moved && i == on {
-                    ui.scroll_to_rect(rect, None);
-                }
-                out.rects.push(rect);
+            }
+            if let Some(rect) = to.and_then(|i| out.rects.get(i)) {
+                ui.scroll_to_rect(*rect, None);
             }
         });
     out
@@ -70,7 +78,7 @@ fn draw(
     line: &Line,
     on: bool,
     hovered: bool,
-    names_w: Option<f32>,
+    (names_w, keys): (Option<f32>, bool),
     p: &Palette,
 ) {
     let painter = ui.painter();
@@ -114,7 +122,7 @@ fn draw(
         painter.galley(egui::pos2(x, mid - galley.size().y / 2.0), galley, ink);
         x + w
     };
-    let start = left + KEY.x + 10.0;
+    let start = if keys { left + KEY.x + 10.0 } else { left };
     let ink = if line.off { faint } else { style::text(p) };
     let after = put(start, end, &line.name, &body, ink);
     let words_at = names_w.map_or(after + 12.0, |w| start + w);
@@ -151,7 +159,9 @@ impl ListBox<'_> {
                     let title = egui::RichText::new(self.title).size(style::TITLE);
                     ui.label(title.color(style::text(p)));
                     ui.add_space(6.0);
-                    let r = list(ui, self.lines, self.on, self.names_w, self.moved, p);
+                    let to = self.moved.then_some(self.on);
+                    let high = ui.ctx().content_rect().height() * 0.6;
+                    let r = list(ui, self.lines, self.on, self.names_w, to, high, p);
                     ui.add_space(8.0);
                     ui.label(egui::RichText::new(self.below).size(style::SUB));
                     r

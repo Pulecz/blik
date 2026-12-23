@@ -815,6 +815,14 @@ impl App {
             IpcCommand::ButtonDone { id, text, fail } => {
                 self.button_done(target, &id, &text, fail, ctx)
             }
+            #[cfg(feature = "video")]
+            IpcCommand::MenuOpen { id, title, path } => {
+                self.menu_open(target, &id, &title, &path, ctx)
+            }
+            #[cfg(not(feature = "video"))]
+            IpcCommand::MenuOpen { .. } => {
+                Err("menu_open: videos not compiled in (cargo feature `video`)".to_string())
+            }
             #[cfg(not(feature = "video"))]
             IpcCommand::ButtonAdd(_)
             | IpcCommand::ButtonRemove(_)
@@ -1323,6 +1331,7 @@ impl App {
                 | IpcCommand::ButtonRemove(_)
                 | IpcCommand::ButtonState { .. }
                 | IpcCommand::ButtonDone { .. }
+                | IpcCommand::MenuOpen { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1373,6 +1382,7 @@ impl App {
                 | IpcCommand::ButtonRemove(_)
                 | IpcCommand::ButtonState { .. }
                 | IpcCommand::ButtonDone { .. }
+                | IpcCommand::MenuOpen { .. }
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

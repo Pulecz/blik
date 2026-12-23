@@ -9,6 +9,7 @@ pub(crate) mod buttons;
 mod clip_transport;
 mod clip_view;
 mod ctl;
+mod menu;
 mod more;
 mod pointer;
 mod screens;
@@ -332,6 +333,8 @@ pub(crate) struct Tiles {
     row_logged: Option<String>,
     /// The open more list (T-390, D-374): a tile row's or the bar's; None = closed.
     pub(crate) more: Option<more::MoreOpen>,
+    /// The menu a controller opened on a tile (T-552, D-454); None = none open.
+    pub(crate) menu: Option<menu::OpenMenu>,
     /// The row's rect (its list's included) as last drawn: a view tile, drawn before the row, sees no
     /// press there (its video would pass it to its mpv).
     row_prev: Option<egui::Rect>,
@@ -495,6 +498,7 @@ impl Tiles {
             line_prev: None,
             row_logged: None,
             more: None,
+            menu: None,
             row_prev: None,
             said: Default::default(),
             line_sent: None,
@@ -575,6 +579,9 @@ impl Tiles {
     /// socket (`shutdown` to its clients, the file removed) and tell its helper.
     fn close(&mut self, i: usize, verbose: bool) {
         let mut t = self.tiles.remove(i);
+        if let Some(m) = self.menu.take_if(|m| m.n == t.n) {
+            m.answer(&t, None, "its tile closed", verbose);
+        }
         if let Some(v) = t.video.as_mut() {
             v.close(&format!("tile {}", t.n));
         }
@@ -1714,6 +1721,7 @@ mod tests {
             line_prev: None,
             row_logged: None,
             more: None,
+            menu: None,
             row_prev: None,
             said: Default::default(),
             line_sent: None,

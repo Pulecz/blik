@@ -541,6 +541,8 @@ impl App {
             ctl_answers: video_tiles::Answers::default(),
             #[cfg(all(feature = "video", feature = "ipc"))]
             ctl_outer: Vec::new(),
+            #[cfg(all(feature = "video", feature = "ipc"))]
+            menus_asked: Vec::new(),
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             first_run_said: false,

@@ -1044,6 +1044,11 @@ beside the list. A line that begins with `#` is a comment, but for this one, whi
 `turn` is 0, 90, 180 or 270, clockwise; `mirror` 0 or 1, done first. The file stays as it is until you turn or crop it
 yourself; then it gets what you see. A plain tile does not turn pictures, one opened with `--tile-view` does.
 
+A program that fills a tiles window can open a menu on one of its tiles, on that tile's socket:
+`["blik", "menu_open", ID, TITLE, FILE]`, FILE with one `KEY<TAB>TEXT<TAB>NOTE` a line. You type to search, the arrows,
+PageUp and PageDown move, Enter or a click picks, Esc closes it. What you picked comes back as mpv's `client-message`
+event with the words NAME, `menu`, ID and KEY: NAME is the ID up to its first dash, KEY is empty when you picked nothing.
+
 ## 19. Files blik writes
 
 | where | what |

@@ -179,9 +179,11 @@ impl Tiles {
     fn views_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame, sound: TileSound) {
         let window_focused = ctx.input(|i| i.focused);
         let focus = self.focus;
+        // a menu's search line has the keyboard while it is open (T-552)
+        let menu = self.menu.is_some();
         for (i, tile) in self.tiles.iter_mut().enumerate() {
             if let Some(v) = tile.view.as_mut() {
-                v.tile_focused = window_focused && i == focus;
+                v.tile_focused = window_focused && i == focus && !menu;
                 if sound == TileSound::Focused {
                     v.tile_mute(i != focus);
                 }

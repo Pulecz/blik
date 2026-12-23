@@ -52,6 +52,11 @@ pub(crate) fn key_texts(keymap: &Keymap, mode: Mode) -> HashMap<&'static str, St
 impl App {
     /// A prompt with a text field is up (egui's widget focus is its).
     pub(crate) fn prompt_open(&self) -> bool {
+        // a controller's menu has a search line (T-552)
+        #[cfg(feature = "video")]
+        if self.tile_menu_open() {
+            return true;
+        }
         self.tree.prompt_open()
             || self.shrink_prompt.is_some()
             || self.dialog.is_some()
