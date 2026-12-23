@@ -190,8 +190,12 @@ def sleep_guard(src):
     return bad
 
 
-def guard_or_exit(path):
-    """At a suite's start: exit 2 naming each bare sleep in its own source (D-290)."""
+def guard_or_exit(path, arguments=False):
+    """At a suite's start: exit naming each bare sleep in its own source (D-290). A suite takes its choices from the
+    environment, so a word on its command line stops it before a rig starts: `--help` used to run the whole suite."""
+    if sys.argv[1:] and not arguments:
+        raise SystemExit(f"{Path(path).name} takes no arguments (got {' '.join(sys.argv[1:])}); its choices are "
+                         "environment variables, named at the top of the file")
     bad = sleep_guard(open(path).read())
     if bad:
         raise SystemExit("a check waits on its event, never a fixed sleep (D-290):\n  " + "\n  ".join(bad))

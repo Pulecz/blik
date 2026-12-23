@@ -437,7 +437,7 @@ def take(rig, kb, ptr, size_dir, name, cfg, argv, keys, wait, library):
 def main():
     if os.environ.get("SELFTEST"):  # D-290's guard: this script holds no plain sleep
         return 1 if suite_waits.guard_selftest(__file__) else 0
-    suite_waits.guard_or_exit(__file__)
+    suite_waits.guard_or_exit(__file__, arguments=True)
     if not BLIK.exists():
         print(f"no {BLIK}: name a build with the package's features in BLIK=", file=sys.stderr)
         return 2

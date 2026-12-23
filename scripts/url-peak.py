@@ -59,7 +59,7 @@ def vmhwm_kb(pid):
 def main():
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
-    suite_waits.guard_or_exit(__file__)
+    suite_waits.guard_or_exit(__file__, arguments=True)
     bliks = [Path(b).resolve() for b in sys.argv[1:]]  # blik runs in the scratch folder
     if not bliks or not all(b.exists() for b in bliks):
         print("usage: python -I scripts/url-peak.py BLIK [BLIK ...]", file=sys.stderr)
