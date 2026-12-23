@@ -1,3 +1,11 @@
 # rulings for release-check (D-444): fields separated by tabs
 accept	licence	Cargo.lock:epaint_default_fonts	1	the fonts egui draws with, each under its own font licence (OFL-1.1, Ubuntu-font-1.0), bundled and not linked; texts in crates/blik/assets (D-444)
 accept	licence	fuzz/Cargo.lock:epaint_default_fonts	1	the fonts egui draws with, each under its own font licence (OFL-1.1, Ubuntu-font-1.0), bundled and not linked; texts in crates/blik/assets (D-444)
+accept	mail	vendor/eframe/Cargo.toml	1	the author line of eframe 0.36, vendored until T-017 and gone since; other people's text
+accept	mail	vendor/eframe/LICENSE-MIT	1	the copyright line its MIT licence asks to keep; vendored until T-017
+accept	metadata	crates/blik/assets/Phosphor.ttf	1	the font's own copyright field, which its licence asks to keep
+accept	path	crates/blik-core/src/thumb_cache.rs	10	the thumbnail specification's own example, whose hash is known
+accept	path	vendor/eframe/src/native/file_storage.rs	3	examples in eframe's comments; vendored until T-017
+accept	path	vendor/eframe/src/web/web_logger.rs	2	examples in eframe's tests; vendored until T-017
+accept	path	crates/blik/src/info_view.rs	1	a test's made-up path, cut in the middle by the code it tests
+accept	path	crates/blik/src/fit.rs	1	the same test before it moved

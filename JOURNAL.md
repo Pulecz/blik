@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0550 | 2026-12-23 | The copy that goes public, one command | this commit | D-450, T-069 |
 | 0549 | 2026-12-23 | The first public release is 0.7, and what it needs | this commit | D-449, T-541 to T-555 |
 | 0548 | 2026-12-23 | blik starts on Windows (S18) | this commit | T-071, T-541, H-204 |
 | 0547 | 2026-12-23 | Six pictures and a film for the README | this commit | T-069, T-538, T-539, T-540 |

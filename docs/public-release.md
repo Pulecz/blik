@@ -9,18 +9,20 @@ README (who wrote it, why not the others, licences), `LICENSE`, the built-in fon
 The README has six pictures and a film (`docs/media`, CC0 material, `just demo` makes them again).
 `python -I scripts/aur-pkgbuild.py URL` writes the AUR's PKGBUILD from `dist/PKGBUILD`.
 
-## The day
-1. The addresses (D-446): the source at https://git.pulec.foo/blik, a mirror at https://github.com/Pulecz/blik. The public name
-   and the account's noreply address are public_release_standard's (its STANDARD.md, section 2): never in a file, only in the
-   release clone's git config.
-2. The session clones the repo into a folder of its own, sets that name and address there, copies the
-   label map beside it and adds one row to the copy, for this PC's name: `NAME<TAB>main-pc<TAB>`. The name stands in the
-   tables of BENCHMARKS.md, in 882 file names of the history and in 144 commit messages. The row goes into the owner's own
-   map only after that day: `just names-check` reads it and would refuse every commit here until then. The session writes the
-   list of what must not go out at all (the 24 photographs of `bench/charts/proof-*.jpg`, D-130) and runs `scrub-history`.
-3. `release-check` on the new history; what stays is ruled in `.release-check`, each row with its reason.
-4. auditer's review and stamp (T-107), the owner's read-through, the signed tag.
-5. The owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
+## The copy
+`just public-copy` makes or extends `../blik_public` (D-450): a clone of its own, the public name and the noreply address from
+the git config of the standard's public repo, the owner's label map with this PC's name and every other spelling of each name
+added, `release-drops.py` and the owner's own drop list, then `scrub-history`. Nobody commits in the copy. Its report, and the
+map of old to new ids, are in `bench/scratch/public/`. The names of this PC and the like never go into the owner's own map:
+`just names-check` would refuse every commit here.
+
+## The order
+1. The copy, then `release-check` on it; what is right and still fails gets its row with a reason in `.release-check`, here.
+2. The owner's read-through: the session lists candidates in chat, never in a file. What goes out of the history is a row of
+   `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy with `--anew`, the last time that ids may change.
+3. auditer's large review and its stamp (T-107), on the copy. Whatever is built later is a second, smaller one from that commit
+   on.
+4. The signed tag of 0.7.0. The owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746
@@ -32,6 +34,7 @@ commits and 135 tags; every check of its report ok. `release-check` before and a
 | the files done, the map with this PC's name | 2,894 | names that begin with a capital, made-up homes and an address in old versions |
 | and `scripts/release-drops.py`, and the capital spellings in the map | 24 | 20 to accept with a reason (other people's text, a font, two texts of tests), the read-through, the audit stamp, 2 sums the AUR recipe gets after the tag |
 
-For step 2 this means: the copy of the map also gets each name's capital spelling as a row of its own, until `scrub-history`
-matches without case (asked of its makers, 2026-12-23), and `python -I scripts/release-drops.py > drop.tsv` writes the drop
-list.
+## The first copy (2026-12-23, a4bede1, journal 0550)
+1777 commits and 138 tags in 10 minutes (347 s of it the rewrite, the rest its checks), every check of the report ok; the
+program's source in the copy is byte for byte the one here, 910 other files differ. `release-check`: 24 failures, the ones of
+the rehearsal; 20 have their row in `.release-check` now. The branch `spike/t256` is not on `main` and stays here.

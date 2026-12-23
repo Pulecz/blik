@@ -150,6 +150,11 @@ code-map WORD="":
 demo *PARTS:
     python -I scripts/demo-shots.py {{PARTS}}
 
+# make or extend ../blik_public, the copy that goes public: this repo's history without private names, about 5 min; --anew makes it again (D-450)
+public-copy *ARGS:
+    python -I scripts/public_copy.py --selftest | (! grep -v '^PASS')
+    python -I scripts/public_copy.py {{ARGS}}
+
 # fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')
