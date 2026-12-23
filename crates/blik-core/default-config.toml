@@ -657,13 +657,16 @@
 # strip_detect = true         # a tall strip (height >= 3 x width and >= 3000 px) opens fitted to the
 ##                             # width at its top: the wheel scrolls, ctrl+wheel zooms; false = as any picture
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
-##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
-##                             # and CMYK show as decoded with a note; false = every picture as decoded
+##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG,
+##                             # but see hdr) and CMYK show as decoded with a note; false = every picture as decoded
 # wide_colour = "auto"        # T-460: a photo's colours past sRGB (Display P3, Adobe RGB) on a screen that can show
 ##                             # them, in the picture view: auto = while the screen is in HDR | on = always, for a
 ##                             # wide screen without HDR (sway: color_profile --device-primaries), which the
 ##                             # compositor does not tell | off. Wayland, [perf] renderer = "glow", the Vulkan
 ##                             # renderer of sway 1.12 or newer
+# hdr = "auto"                # T-526: an HDR video or photo (PQ, HLG) with its real brightness, alone in the window:
+##                             # auto = while the screen is in HDR (sway: output NAME hdr on), else tone-mapped as
+##                             # before | off. blik never switches the screen. Needs what wide_colour needs
 # picture_strip = true        # T-483: a strip along a picture's bottom while the pointer moves near it (in a
 ##                             # view tile: over the tile), gone 2 s after it stops: previous, the slideshow,
 ##                             # next, the place in the folder (press or drag to go there; a plate shows the

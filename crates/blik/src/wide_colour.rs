@@ -1,6 +1,7 @@
-//! Wide colours on screen (T-460, D-436, DESIGN 30.1): blik speaks Wayland's `wp_color_manager_v1` on
-//! eframe's own window, since egui and eframe do not. While a picture with colours past sRGB is the
-//! one shown, the window is tagged BT.2020 with gamma 2.2; otherwise it carries no tag, as before.
+//! Wide colours and HDR on screen (T-460, D-436, DESIGN 30.1; T-526, D-439, DESIGN 30.2): blik speaks Wayland's
+//! `wp_color_manager_v1` on eframe's own window, since egui and eframe do not. While a picture with colours past
+//! sRGB is the one shown, the window is tagged BT.2020 with gamma 2.2, for an HDR one BT.2020 with PQ;
+//! otherwise it carries no tag, as before.
 //!
 //! - The tag is double-buffered: it goes with the frame that draws the converted picture.
 //! - The whole window has one colour space, so blik's own colours are converted on the finished shapes.
@@ -9,8 +10,9 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
+use blik_core::colour::{Reach, Space};
 use blik_core::config::WideColour as Setting;
 use eframe::egui::{self, Color32};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -31,12 +33,16 @@ use wayland_protocols::wp::color_management::v1::client::{
 /// the window is on its screen, maybe after that picture's frame, and an idle window draws none to hear it.
 const LISTEN: [u64; 3] = [0, 50, 250];
 
-/// blik's one window is tagged BT.2020.
-static TAGGED: AtomicBool = AtomicBool::new(false);
+/// The space blik's one window is tagged with, as `Space as u8`.
+static TAGGED: AtomicU8 = AtomicU8::new(Space::Srgb as u8);
 
-/// Whether the window is tagged BT.2020 now: an sRGB texture made for it is converted (`wide::from_srgb`).
-pub(crate) fn tagged() -> bool {
-    TAGGED.load(Ordering::Relaxed)
+/// The space the window is tagged with now: an sRGB texture made for it is converted (`Space::from_srgb`).
+pub(crate) fn space() -> Space {
+    let code = TAGGED.load(Ordering::Relaxed);
+    [Space::Wide, Space::Hdr]
+        .into_iter()
+        .find(|s| *s as u8 == code)
+        .unwrap_or(Space::Srgb)
 }
 
 /// The window's display and surface, as winit owns them.
@@ -77,11 +83,13 @@ enum Link {
 
 pub(crate) struct WideColour {
     setting: Setting,
+    /// `[view] hdr = "auto"`.
+    hdr: bool,
     link: Link,
-    /// A picture with colours past sRGB has been here: before it nothing is said.
+    /// A picture past sRGB has been here: before it nothing is said.
     met: bool,
-    /// This frame draws a wide picture.
-    drawn: bool,
+    /// The space of what this frame draws.
+    drawn: Space,
     /// How many of [`LISTEN`] are left.
     listen: usize,
     verbose: bool,
@@ -92,9 +100,10 @@ impl WideColour {
     pub(crate) fn off() -> WideColour {
         WideColour {
             setting: Setting::Off,
+            hdr: false,
             link: Link::None(String::new()),
             met: false,
-            drawn: false,
+            drawn: Space::Srgb,
             listen: 0,
             verbose: false,
         }
@@ -105,10 +114,11 @@ impl WideColour {
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         setting: Setting,
+        hdr: bool,
         verbose: bool,
     ) -> WideColour {
-        let made = if setting == Setting::Off {
-            Err("wide_colour = \"off\"".to_string())
+        let made = if setting == Setting::Off && !hdr {
+            Err("wide_colour and hdr are \"off\"".to_string())
         } else if cc.gl.is_none() {
             Err("the renderer is not glow".to_string())
         } else {
@@ -125,9 +135,10 @@ impl WideColour {
         };
         WideColour {
             setting,
+            hdr,
             link,
             met: false,
-            drawn: false,
+            drawn: Space::Srgb,
             listen: 0,
             verbose,
         }
@@ -135,7 +146,7 @@ impl WideColour {
 
     /// The frame starts: what the compositor said since the last one.
     pub(crate) fn begin(&mut self, ctx: &egui::Context) {
-        self.drawn = false;
+        self.drawn = Space::Srgb;
         let Link::Made(m) = &mut self.link else {
             return;
         };
@@ -158,58 +169,65 @@ impl WideColour {
         }
     }
 
-    /// A picture with colours past sRGB is here: the first one makes blik look for the compositor's word.
+    /// A picture past sRGB is here: the first one makes blik look for the compositor's word.
     pub(crate) fn met(&mut self, ctx: &egui::Context) {
         if self.met {
             return;
         }
         self.met = true;
         self.say_screen();
-        if matches!(self.link, Link::Made(_)) && !self.wanted() {
+        let now = self.reach();
+        let more = (self.setting != Setting::Off && !now.wide) || (self.hdr && !now.hdr);
+        if matches!(self.link, Link::Made(_)) && more {
             self.listen = LISTEN.len();
             ctx.request_repaint();
         }
     }
 
-    /// Whether the window should show colours past sRGB now, as far as the screen goes.
-    pub(crate) fn wanted(&self) -> bool {
-        match &self.link {
-            Link::Made(m) => self.setting == Setting::On || m.state.screen == Screen::Hdr,
-            _ => false,
+    /// What the window should show past sRGB now, as far as the settings and the screen go.
+    pub(crate) fn reach(&self) -> Reach {
+        let Link::Made(m) = &self.link else {
+            return Reach::default();
+        };
+        let in_hdr = m.state.screen == Screen::Hdr;
+        Reach {
+            wide: self.setting == Setting::On || (self.setting == Setting::Auto && in_hdr),
+            hdr: self.hdr && in_hdr && m.pq.is_some(),
         }
     }
 
-    /// The frame draws a wide picture: the whole window is BT.2020.
-    pub(crate) fn drew(&mut self) {
-        self.drawn = true;
+    /// The frame draws a picture in `space`: the whole window is in it.
+    pub(crate) fn drew(&mut self, space: Space) {
+        self.drawn = space;
     }
 
-    /// Whether this frame has drawn a wide picture so far: an sRGB texture beside it is converted.
-    pub(crate) fn in_this_frame(&self) -> bool {
+    /// The space of what this frame has drawn so far: an sRGB texture beside it is converted.
+    pub(crate) fn in_this_frame(&self) -> Space {
         self.drawn
     }
 
     /// The frame ends, before its buffer goes out: the tag it needs.
     pub(crate) fn end(&mut self) {
-        if TAGGED.load(Ordering::Relaxed) == self.drawn {
+        if space() == self.drawn {
             return;
         }
         let Link::Made(m) = &self.link else {
             return;
         };
-        if self.drawn {
-            m.tag
-                .set_image_description(&m.bt2020, manager::RenderIntent::Perceptual);
-        } else {
-            m.tag.unset_image_description();
+        let (tag, what) = match self.drawn {
+            Space::Srgb => (None, "sRGB, no tag"),
+            Space::Wide => (Some(&m.bt2020), "BT.2020"),
+            // nothing is decoded or drawn for HDR without the description (`reach`)
+            Space::Hdr => (m.pq.as_ref(), "BT.2020 PQ, HDR"),
+        };
+        match tag {
+            Some(t) => m
+                .tag
+                .set_image_description(t, manager::RenderIntent::Perceptual),
+            None => m.tag.unset_image_description(),
         }
-        TAGGED.store(self.drawn, Ordering::Relaxed);
+        TAGGED.store(self.drawn as u8, Ordering::Relaxed);
         if self.verbose {
-            let what = if self.drawn {
-                "BT.2020"
-            } else {
-                "sRGB, no tag"
-            };
             println!("blik: window colours {what}");
         }
     }
@@ -229,8 +247,10 @@ impl WideColour {
             Screen::Hdr => "the screen is in HDR",
             Screen::Srgb => "the screen is sRGB, says the compositor",
         };
-        let does = if self.wanted() { "wide" } else { "sRGB" };
-        println!("blik: wide colour: {screen}: {does}");
+        let reach = self.reach();
+        let does = if reach.wide { "wide" } else { "sRGB" };
+        let hdr = if reach.hdr { ", HDR as HDR" } else { "" };
+        println!("blik: wide colour: {screen}: {does}{hdr}");
     }
 }
 
@@ -241,11 +261,14 @@ struct Made {
     tag: Tag,
     feedback: Feedback,
     bt2020: Description,
+    /// BT.2020 with PQ, where the compositor takes it.
+    pq: Option<Description>,
 }
 
 struct State {
     parametric: bool,
     gamma22: bool,
+    pq: bool,
     primaries_2020: bool,
     /// The answer about blik's own description.
     ready: Option<Result<(), String>>,
@@ -271,6 +294,7 @@ impl Made {
         let mut state = State {
             parametric: false,
             gamma22: false,
+            pq: false,
             primaries_2020: false,
             ready: None,
             screen: Screen::Srgb,
@@ -287,25 +311,41 @@ impl Made {
         let surface = WlSurface::from_id(&conn, id.map_err(|e| said(&e))?).map_err(|e| said(&e))?;
         let tag = manager.get_surface(&surface, &qh, ());
         let feedback = manager.get_surface_feedback(&surface, &qh, ());
-        let creator = manager.create_parametric_creator(&qh, ());
-        creator.set_primaries_named(manager::Primaries::Bt2020);
-        creator.set_tf_named(manager::TransferFunction::Gamma22);
-        let bt2020 = creator.create(&qh, Whose::Ours);
+        let describe = |tf| {
+            let creator = manager.create_parametric_creator(&qh, ());
+            creator.set_primaries_named(manager::Primaries::Bt2020);
+            creator.set_tf_named(tf);
+            creator.create(&qh, Whose::Ours)
+        };
+        let bt2020 = describe(manager::TransferFunction::Gamma22);
         let mut made = Made {
             queue,
             state,
             tag,
             feedback,
             bt2020,
+            pq: None,
         };
         made.ask()?;
-        while made.state.ready.is_none() {
-            made.queue
-                .blocking_dispatch(&mut made.state)
-                .map_err(|e| said(&e))?;
+        made.answer()?;
+        if made.state.pq {
+            let pq = describe(manager::TransferFunction::St2084Pq);
+            // refused after all: colours past sRGB still work
+            made.pq = made.answer().is_ok().then_some(pq);
         }
-        made.state.ready.clone().unwrap_or(Ok(()))?;
         Ok(made)
+    }
+
+    /// Wait for the compositor's answer about the description made last.
+    fn answer(&mut self) -> Result<(), String> {
+        loop {
+            if let Some(said) = self.state.ready.take() {
+                return said;
+            }
+            self.queue
+                .blocking_dispatch(&mut self.state)
+                .map_err(|e| e.to_string())?;
+        }
     }
 
     /// Ask what the window's screen is, and wait for the answer (70 us, S36).
@@ -368,6 +408,7 @@ impl Dispatch<Manager, ()> for State {
             }
             manager::Event::SupportedTfNamed { tf } => {
                 s.gamma22 |= matches!(tf, WEnum::Value(TransferFunction::Gamma22));
+                s.pq |= matches!(tf, WEnum::Value(TransferFunction::St2084Pq));
             }
             manager::Event::SupportedPrimariesNamed { primaries } => {
                 s.primaries_2020 |= matches!(primaries, WEnum::Value(Primaries::Bt2020));
@@ -471,13 +512,58 @@ impl egui::Plugin for OwnColours {
     }
 
     fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
-        if !tagged() {
-            return;
-        }
-        for s in &mut output.shapes {
-            egui::epaint::shape_transform::adjust_colors(&mut s.shape, own_colour);
+        match space() {
+            Space::Srgb => {}
+            Space::Wide => {
+                for s in &mut output.shapes {
+                    egui::epaint::shape_transform::adjust_colors(&mut s.shape, own_colour);
+                }
+            }
+            Space::Hdr => {
+                for s in &mut output.shapes {
+                    in_pq(&mut s.shape);
+                }
+            }
         }
     }
+}
+
+/// A shape's own colours in PQ. A picture's tint stays: its pixels are in PQ already, and white means "as it
+/// is" there, where a button's white means SDR's white.
+fn in_pq(shape: &mut egui::Shape) {
+    use egui::epaint::shape_transform::adjust_colors;
+    let own_atlas = egui::TextureId::default();
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter_mut().for_each(in_pq),
+        egui::Shape::Mesh(m) if m.texture_id != own_atlas => {}
+        egui::Shape::Rect(r) if r.brush.is_some() => own_pq(&mut r.stroke.color),
+        other => adjust_colors(other, own_pq),
+    }
+}
+
+thread_local! {
+    /// As `KNOWN`, for a window in PQ.
+    static KNOWN_PQ: RefCell<HashMap<Color32, Color32>> = RefCell::default();
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a role's colour in the window's colour space, not a new colour"
+)]
+fn own_pq(c: &mut Color32) {
+    if c.a() == 0 || *c == Color32::PLACEHOLDER {
+        return;
+    }
+    KNOWN_PQ.with_borrow_mut(|known| {
+        if known.len() > 4096 {
+            known.clear();
+        }
+        *c = *known.entry(*c).or_insert_with(|| {
+            let [r, g, b, a] = c.to_srgba_unmultiplied();
+            let [r, g, b, a] = blik_core::hdr::own_see_through([r, g, b], a);
+            Color32::from_rgba_premultiplied(r, g, b, a)
+        });
+    });
 }
 
 thread_local! {
@@ -537,10 +623,42 @@ mod tests {
         let ctx = egui::Context::default();
         w.begin(&ctx);
         w.met(&ctx);
-        assert!(!w.wanted());
-        w.drew();
-        assert!(w.in_this_frame());
+        assert_eq!(w.reach(), Reach::default());
+        w.drew(Space::Hdr);
+        assert_eq!(w.in_this_frame(), Space::Hdr);
         w.end();
-        assert!(!tagged());
+        assert_eq!(space(), Space::Srgb);
+    }
+
+    #[test]
+    fn in_pq_a_button_moves_and_a_picture_does_not() {
+        let r = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(9.0, 9.0));
+        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        let white = |s: &egui::Shape| match s {
+            egui::Shape::Rect(r) => r.fill,
+            egui::Shape::Mesh(m) => m.vertices[0].color,
+            other => panic!("{other:?}"),
+        };
+        let mut button = egui::Shape::rect_filled(r, 0.0, Color32::WHITE);
+        in_pq(&mut button);
+        assert_eq!(white(&button).to_array(), [148, 148, 148, 255]);
+        let mut picture = egui::Shape::image(egui::TextureId::User(7), r, whole, Color32::WHITE);
+        in_pq(&mut picture);
+        assert_eq!(white(&picture), Color32::WHITE);
+        let mut quad = egui::Mesh::with_texture(egui::TextureId::User(7));
+        quad.add_rect_with_uv(r, whole, Color32::WHITE);
+        let mut both = egui::Shape::Vec(vec![
+            quad.into(),
+            egui::Shape::rect_filled(r, 0.0, Color32::WHITE),
+        ]);
+        in_pq(&mut both);
+        let egui::Shape::Vec(v) = &both else {
+            panic!("{both:?}")
+        };
+        assert_eq!(white(&v[0]), Color32::WHITE);
+        assert_eq!(white(&v[1]).to_array(), [148, 148, 148, 255]);
+        let mut mark = Color32::PLACEHOLDER;
+        own_pq(&mut mark);
+        assert_eq!(mark, Color32::PLACEHOLDER);
     }
 }

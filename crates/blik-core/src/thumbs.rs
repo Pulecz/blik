@@ -528,7 +528,7 @@ fn decode_bytes_thumb(
         .fetch_add(1, Ordering::Relaxed);
         // the thumb in sRGB like the viewer's picture (T-052, D-285): an EXIF preview is in the
         // file's colour space too
-        crate::colour::manage_image(&mut t, ext.as_deref(), bytes, false);
+        crate::colour::manage_image(&mut t, ext.as_deref(), bytes, Default::default());
         return Ok(t);
     }
     let frames = crate::decode::decode_bytes(ext.as_deref(), bytes)?;
@@ -538,7 +538,7 @@ fn decode_bytes_thumb(
         .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
     stats.full.fetch_add(1, Ordering::Relaxed);
     let mut thumb = downscale_to_fit(&first.image, px);
-    crate::colour::manage_image(&mut thumb, ext.as_deref(), bytes, false);
+    crate::colour::manage_image(&mut thumb, ext.as_deref(), bytes, Default::default());
     Ok(thumb)
 }
 

@@ -243,9 +243,9 @@ compare-test: bench-build
     python -I scripts/compare-test.py
 
 # T-460: wide colours read from an HDR screen, in a headless sway of its own with Vulkan; on this PC when wide.rs,
-# wide_colour.rs or colour.rs moved
-wide-test: bench-build
-    python -I scripts/wide-test.py
+# wide_colour.rs, colour.rs or an hdr.rs moved; PARTS: compare wide hdr
+wide-test *PARTS: bench-build
+    python -I scripts/wide-test.py {{PARTS}}
 
 # T-065: drive the collage, its slideshow and progress bar by keys, read back by pixels in the kit's headless sway
 collage-test: bench-build

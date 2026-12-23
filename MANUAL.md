@@ -87,8 +87,14 @@ Colours past sRGB are cut to it, unless the screen can show them. While the scre
 `[view] wide_colour = "on"` does the same on a wide screen without HDR, which sway does not tell to
 programs; `"off"` never does. It needs Wayland, sway 1.12 or newer with its Vulkan renderer
 (`WLR_RENDERER=vulkan`) and `[perf] renderer = "glow"`. A comparison, a collage, a spread, tiles,
-the grid, a slideshow with a fade and a LUT preview stay in sRGB, and no picture gets brighter than
-before.
+the grid, a slideshow with a fade and a LUT preview stay in sRGB.
+
+**HDR.** While the screen is in HDR, an HDR video or photo (PQ, HLG) alone in the window has its real
+brightness; blik's own buttons and texts stay as bright as they are. i says `HDR`, or `-> SDR` when the
+video is squeezed for a screen without HDR. blik never switches the screen; in sway that is
+`swaymsg output DP-1 hdr on`. `[view] hdr = "off"` squeezes always. It needs what wide colours need.
+Highlights brighter than your screen are cut by the screen. To squeeze them instead, tell mpv what it can
+do, in `~/.config/blik/mpv/mpv.conf`: `target-peak=455`, with your screen's number of nits.
 
 A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
 the file (i). c copies the error.
@@ -474,6 +480,7 @@ written. On a video a freed key goes to mpv.
 | `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
 | `colour_management` | `true` | a picture's colour profile is converted for the screen |
 | `wide_colour` | `"auto"` | colours past sRGB in the picture view and in compare: `"auto"` while the screen is in HDR, `"on"` always, `"off"` |
+| `hdr` | `"auto"` | an HDR video or photo alone in the window has its real brightness: `"auto"` while the screen is in HDR, `"off"` |
 | `picture_strip` | `true` | the strip at a picture's bottom (chapter 3) |
 | `strip_height` | `32` | the strip's height in the window, 24 to 64; its buttons, icons, words and lists grow with it (a tile's stays 24) |
 | `strip_neighbour_preview` | `false` | a plate over the strip's `<` and `>` with the picture each goes to |

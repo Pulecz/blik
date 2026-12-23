@@ -69,18 +69,14 @@ pub(crate) struct Seen<'a> {
     pub(crate) img: Option<&'a DecodedImage>,
     /// The picture's own size.
     pub(crate) dims: (u32, u32),
-    /// The decode is in BT.2020 (T-460): the numbers and the squares are its sRGB ones, as elsewhere.
-    pub(crate) wide: bool,
+    /// The decode's space (T-460, T-526): the numbers and the squares are its sRGB ones, as elsewhere.
+    pub(crate) space: blik_core::colour::Space,
 }
 
 impl Seen<'_> {
     fn pixel(&self, at: (u32, u32)) -> Option<[u8; 4]> {
         let [r, g, b, a] = pixel(self.img?, at)?;
-        let [r, g, b] = if self.wide {
-            blik_core::wide::to_srgb([r, g, b])
-        } else {
-            [r, g, b]
-        };
+        let [r, g, b] = self.space.to_srgb([r, g, b]);
         Some([r, g, b, a])
     }
 }
@@ -281,25 +277,31 @@ mod tests {
     }
 
     #[test]
-    fn a_wide_pictures_pixel_says_its_srgb_numbers() {
-        // blik's own accent as a window in BT.2020 holds it comes back as it is written in the config
+    fn a_picture_past_srgb_says_its_srgb_numbers() {
+        use blik_core::colour::Space;
+        // blik's own accent as a window past sRGB holds it comes back as it is written in the config
         let accent = [0x54, 0xa0, 0xf0];
-        let [r, g, b] = blik_core::wide::own_colour(accent);
-        let img = DecodedImage {
-            width: 1,
-            height: 1,
-            rgba: vec![r, g, b, 200],
-        };
-        let seen = |wide| Seen {
-            img: Some(&img),
-            dims: (1, 1),
-            wide,
-        };
-        assert_eq!(seen(false).pixel((0, 0)), Some([r, g, b, 200]));
-        let [r, g, b, a] = seen(true).pixel((0, 0)).unwrap();
-        assert_eq!(a, 200);
-        for (got, want) in [r, g, b].into_iter().zip(accent) {
-            assert!(got.abs_diff(want) <= 1, "{r} {g} {b}");
+        // PQ's 8 bits are coarser than gamma's
+        for (space, within) in [(Space::Wide, 1), (Space::Hdr, 3)] {
+            let mut rgba = vec![accent[0], accent[1], accent[2], 200];
+            space.from_srgb(&mut rgba);
+            let held = [rgba[0], rgba[1], rgba[2], 200];
+            let img = DecodedImage {
+                width: 1,
+                height: 1,
+                rgba,
+            };
+            let seen = |space| Seen {
+                img: Some(&img),
+                dims: (1, 1),
+                space,
+            };
+            assert_eq!(seen(Space::Srgb).pixel((0, 0)), Some(held));
+            let [r, g, b, a] = seen(space).pixel((0, 0)).unwrap();
+            assert_eq!(a, 200);
+            for (got, want) in [r, g, b].into_iter().zip(accent) {
+                assert!(got.abs_diff(want) <= within, "{space:?}: {r} {g} {b}");
+            }
         }
     }
 

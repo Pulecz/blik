@@ -33,6 +33,7 @@ pub mod exif;
 pub mod fileops;
 pub mod filter;
 pub mod grid_layout;
+pub mod hdr;
 #[cfg(feature = "heif")]
 mod heif_tiles;
 pub mod history;

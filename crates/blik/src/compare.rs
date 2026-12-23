@@ -8,6 +8,7 @@ use blik_core::compare::{self, Compare, Pane};
 use blik_core::{base_scale, Command, ItemId, Mode};
 
 use crate::{color, draw_image_quad, style, texture_of, App};
+use blik_core::colour::Space;
 
 /// Points of the one-line strip under each pane.
 pub(crate) const STRIP_H: f32 = 26.0;
@@ -16,9 +17,9 @@ fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
 
-/// What a pane's texture holds: the item, its frame, whether that is the full decode, and whether its
-/// pixels are for a wide window (T-527).
-pub(crate) type PaneKey = (ItemId, usize, bool, bool);
+/// What a pane's texture holds: the item, its frame, whether that is the full decode, and the space of the
+/// window its pixels are for (T-527).
+pub(crate) type PaneKey = (ItemId, usize, bool, Space);
 
 /// What a strip shows of one picture, read once per picture: its file size and the date taken.
 pub(crate) struct Facts {
@@ -398,11 +399,11 @@ impl App {
         Some(c.slots.iter().map(|s| cells[*s]).collect())
     }
 
-    /// The decoded picture of a pane; a wide one only in a wide window.
+    /// The decoded picture of a pane; one past sRGB only in a window of its space.
     fn pane_ready(&self, id: ItemId) -> Option<blik_core::prefetch::Ready> {
         self.prefetch
             .get(id)
-            .filter(|r| self.wide.in_this_frame() || !r.is_wide())
+            .filter(|r| [Space::Srgb, self.wide.in_this_frame()].contains(&r.space()))
     }
 
     /// The reference pane, the blink and both strips, after the active pane is drawn. `act` is the
@@ -446,7 +447,7 @@ impl App {
                     &r.frames.frames[fidx].image,
                     self.max_tex,
                     self.want_nearest,
-                    key.3 && !r.is_wide(),
+                    key.3.unless(r.space()),
                 );
                 self.ref_tex = Some(tex);
                 self.ref_tex_key = Some(key);
@@ -549,7 +550,7 @@ impl App {
                         &r.frames.frames[fidx].image,
                         self.max_tex,
                         self.want_nearest,
-                        key.3 && !r.is_wide(),
+                        key.3.unless(r.space()),
                     );
                     self.pin_tex.retain(|(k, _)| k.0 != id);
                     self.pin_tex.push((key, tex));

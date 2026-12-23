@@ -1827,6 +1827,7 @@ missing here.
 | D-436 | 2026-12-22 | Wide colours on screen (T-460): a photo whose profile is wider than sRGB goes to the compositor in BT.2020 instead of being brought to sRGB, through the Wayland colour-management protocol spoken by blik on eframe's own window. Only the picture view, only while such a photo shows, only with the glow renderer; everything else stays sRGB. `[view] wide_colour`: `"auto"` while the compositor says the screen is in HDR (S36: colours are right without asking, but on a plain screen 8 bits over BT.2020 lose up to 6 levels for nothing), `"on"` for a wide screen without HDR, which sway does not tell, `"off"`. Against: BT.2020 at 8 bits has coarser steps, so a sky can band; the whole window has one colour space, so blik's own colours are converted too; on a plain sRGB screen nothing is gained | T-460, D-285, S36 | the owner, 2026-12-22: "Build it, detect HDR, I can enable HDR on this monitor. Philips Evnia 34M2C6500." and "do we even need to detect it?" |
 | D-437 | 2026-12-22 | Dependencies (standard rule 20): `wayland-client` =0.31.15, `wayland-backend` =0.3.17 (`client_system`) and `wayland-protocols` =0.32.13 (`client`, `staging`) named in crates/blik, `raw-window-handle` no longer optional. All four are in the tree through winit at these versions, so Cargo.lock gains no package. They speak `wp_color_manager_v1` (DESIGN 30.1). MIT; no network, no build script beyond winit's own. Against: pinned to winit's versions, so an eframe bump moves them too; hand-written protocol code would need none and be ours to keep | T-460, D-436 | DESIGN 30.1 |
 | D-438 | 2026-12-23 | Wide colours in compare, and nowhere else (T-527; amends D-436): while the reference, a pinned or the active picture holds colours past sRGB and the screen is in HDR, the whole compare goes out in BT.2020 and its sRGB pictures are converted with it. There colours are judged side by side, and until now `d` on a wide photo took them away. The grid, collage, slideshow fades, spreads and the Vulkan renderer stay sRGB and get no row: the owner called the difference slight and picked the photo without wide colours in the blind test (H-200, journal 0528). Against: an sRGB photo beside a wide one moves by up to 2 levels, since 8 bits over BT.2020 are coarser; its conversion costs time on every upload in such a compare | T-527, D-436, D-136 | the owner approved the plan, 2026-12-23, with the rest closed as not worth it |
+| D-439 | 2026-12-23 | An HDR video or photo keeps its real brightness on a screen in HDR (T-526, S37; amends D-384 and D-285 there): the window goes out as PQ in BT.2020, mpv draws PQ, blik's own colours follow with white at 203 nits. `[view] hdr = "auto"` (default) or `"off"`; only for one video or photo alone in the window; `target-peak` is the user's, unset by default. Why: with HDR on, blik still squeezed HDR into SDR, so the one thing the screen can do more was thrown away. `auto` and not off by default: it acts only while the owner has HDR switched on, and there the file's own brightness is what was asked for. Against: sway tells no panel's peak (it says 10,000 nits for every screen), so highlights above the panel are cut by the panel, not rolled off, unless `target-peak` is set; HDR switched on at a desk makes one window much brighter than the rest; blik's letters get slightly thinner edges. Rejected: a peak read from the EDID (455 for the owner's Philips, but a full white screen reaches 254, so one number is wrong in most scenes); an `"on"` without an HDR screen (sway would squeeze it back); a separate surface for the video under the window (egui has none, and the controls would need a second one) | T-526, D-436, D-384, D-285, S37 | the owner asked for it on 2026-12-23 ("T-526 when?") and approved the plan |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -3733,7 +3734,7 @@ on a screen that can show them, it is shown whole.
   grid, a slideshow with a fade, a LUT and the peaking marks stay sRGB, ruled (D-438): the window has one colour
   space. Only with the glow renderer. An sRGB photo takes the tag off and has the same pixels as before.
 - **In compare** one wide picture, held or active, makes the whole window wide; the sRGB ones are converted at their
-  upload (`wide::picture_from_srgb`) and move by up to 2 levels. A pane's texture is keyed by it, so it is made anew
+  upload (`Space::picture_from_srgb`) and move by up to 2 levels. A pane's texture is keyed by it, so it is made anew
   when the riffle meets the first wide photo or leaves the last one.
 - **The conversion** (`blik-core/src/wide.rs`): the profile's curves and primaries to linear sRGB past 0..1 (Display
   P3's red fits no space there is a profile for, so moxcms's own transform cuts it), sRGB's encoding, decoded with
@@ -3748,8 +3749,35 @@ on a screen that can show them, it is shown whole.
 - **`i`** says `colour: Display P3, wide`; `--verbose` says what the screen is and each change of the tag.
 - **Proof.** `just wide-test`: 8 P3 colours read from an HDR screen within 2 of the calculated value. The screen is a
   headless one that a preload lets claim HDR; the owner's monitor is H-200.
-Against: 106 against 87 ms for a 24 MP JPEG's decode; no picture gets brighter (T-526); soft edges of coloured icons
+Against: 106 against 87 ms for a 24 MP JPEG's decode; no picture gets brighter (that is 30.2); soft edges of coloured icons
 move by up to 10 levels beside a wide photo, since the card blends them in the other primaries.
+
+### 30.2 HDR on screen (T-526; D-439; spike S37)
+An HDR video or photo says how bright each spot is, in nits (PQ, or HLG after a formula). Alone in a window on a
+screen that is in HDR it is shown with that brightness; everywhere else a video is tone-mapped by mpv (D-384) and a
+photo shown as decoded, as before.
+- **The way.** 30.1's window tag, with PQ in place of gamma 2.2. A video: mpv draws PQ in BT.2020 (`target-trc=pq`,
+  `target-prim=bt.2020`). A photo: PQ in BT.2020 goes up as it is, other primaries and HLG are converted
+  (`blik-core/src/hdr.rs`; HLG for a 1,000 nits screen, as mpv does). `colour::Space` is the one word for what
+  pixels and window are in: sRGB, wide, HDR.
+- **When.** `[view] hdr = "auto"`: while the compositor says the window's screen is in HDR. `"off"`: never. blik never
+  switches the screen. Only one video or photo alone in the window: no tiles, collage, compare, spread or fade.
+- **How bright.** blik sends the file's light and squeezes nothing; what the panel cannot show is the compositor's and
+  the panel's to cut. `target-peak=455` in blik's mpv.conf makes mpv squeeze only what is above 455 nits instead
+  (`bt.2390`; a `tone-mapping` of the user's own stays). SDR's white is 203 nits, where sway puts it in any window.
+- **When to switch (`video/hdr.rs`).** mpv says what a file is, and takes options, when its own thread gets to it. So
+  blik asks without waiting, the tag follows mpv's answer, and until then a new frame is taken undrawn (S37: waiting
+  for the draw costs 600 ms). At most 500 ms; on a screen without HDR nothing waits.
+- **blik's own colours** become PQ as 30.1's do, white included, but a picture's tint stays: its white means "as it is".
+  A see-through plate gets a colour and an alpha that come out exact over black and over a middle grey, because the
+  card mixes PQ codes, which are spread otherwise.
+- **`i`** says `HDR pq bt.2020`, with ` -> SDR` when it is tone-mapped, and `colour: ..., HDR` for a photo.
+- **Which photos.** A colour tag (HEIF, AVIF) or a profile with one (`cicp`). A PNG's `cICP` chunk is not read.
+- **Proof.** `just wide-test hdr`: eight patches from 0 to 400 nits, as PQ and HLG, video and photo, within 2 of the
+  calculated code; a ramp without steps; 10 changes between HDR and SDR without a wrong screen; SDR files to the pixel
+  as with `"off"`. The owner's panel is H-201.
+Against: letters' soft edges come out slightly thinner in an HDR window; an HDR file opens one refresh later; a paused
+window follows a switched screen at its next frame; mpv's `screenshot` of an HDR video is not tone-mapped (D-387).
 
 ## 31. RAW files by their embedded preview (T-053; D-286, D-288)
 A camera RAW (CR2, CR3, NEF, ARW, RW2, ORF, RAF, PEF, DNG) opens by the largest JPEG the camera

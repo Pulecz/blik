@@ -248,7 +248,7 @@ impl App {
                 &r.frames.frames[0].image,
                 self.max_tex,
                 self.want_nearest,
-                false,
+                blik_core::colour::Space::Srgb,
             );
             self.spread_tex = Some(tex);
             self.spread_tex_key = Some(key);

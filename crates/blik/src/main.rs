@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::batch;
+use blik_core::colour::{Reach, Space};
 use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
 use blik_core::history::{Action, History, Redo};
 use blik_core::{
@@ -412,8 +413,8 @@ struct App {
     filter: Filter,
     want_nearest: bool,
     tex_nearest: bool,
-    /// T-460: the uploaded texture holds BT.2020 pixels, and the window that draws it is tagged so.
-    tex_wide: bool,
+    /// T-460, T-526: the space of the uploaded texture's pixels, and of the window that draws it.
+    tex_space: Space,
     wide: wide_colour::WideColour,
     /// F11 (T-009): `[view] fullscreen_fit`, and the mode to restore while fullscreen is on.
     fullscreen_fit: ScaleMode,
@@ -1314,7 +1315,7 @@ impl App {
             #[cfg(feature = "video")]
             video_setup: video_setup(cc),
         };
-        let wide_setting = loaded.view_wide_colour;
+        let (wide_setting, hdr_setting) = (loaded.view_wide_colour, loaded.view_hdr);
         // the tiles window builds each view tile from the window's config (T-208, D-260)
         #[cfg(feature = "video")]
         let view_cfg = Box::new(loaded.clone());
@@ -1332,7 +1333,7 @@ impl App {
         {
             app.view_seed = Some((seed, view_cfg));
         }
-        app.wide = wide_colour::WideColour::new(cc, wide_setting, verbose);
+        app.wide = wide_colour::WideColour::new(cc, wide_setting, hdr_setting, verbose);
         app
     }
 
@@ -1553,7 +1554,7 @@ impl App {
             filter: Filter::Auto,
             want_nearest: false,
             tex_nearest: false,
-            tex_wide: false,
+            tex_space: Space::Srgb,
             wide: wide_colour::WideColour::off(),
             fullscreen_fit,
             pre_fullscreen_mode: None,
@@ -1985,6 +1986,8 @@ impl App {
                     .as_ref()
                     .and_then(|m| m.modified().ok())
                     .map(fmt_mtime_utc),
+                // T-526: an HDR video whose window is not in HDR is tone-mapped
+                F::Colour => (!v.in_hdr()).then(|| " -> SDR".to_string()),
                 _ => None,
             }
         };
@@ -3734,9 +3737,14 @@ impl App {
                 println!("blik: video screenshot, transfer {transfer}{toned}");
             }
         }
+        let may_hdr = self.reach().hdr;
         let Some(v) = self.video.as_mut() else {
             return;
         };
+        if v.hdr() == Some(true) {
+            self.wide.met(ctx);
+        }
+        v.allow_hdr(may_hdr);
         let ppp = ctx.pixels_per_point();
         // A view tile's area is its cell, known once its content has run (T-208): it never renders
         // at the window's size first. libmpv drew broken frames for good after a first render at the
@@ -3895,6 +3903,9 @@ impl App {
         match self.video_tex {
             Some(id) => {
                 self.video_text_said = false;
+                if self.video.as_ref().is_some_and(video::Video::in_hdr) {
+                    self.wide.drew(Space::Hdr);
+                }
                 // libmpv draws the framebuffer top row first and letterboxes inside it
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                 painter.image(id, rect, uv, egui::Color32::WHITE);
@@ -7362,28 +7373,57 @@ impl App {
             && !(self.slideshow && self.slideshow_cfg.fade_ms.is_some())
     }
 
-    /// Whether this frame's window is wide: one of the pictures it shows is decoded for that.
-    fn frame_is_wide(&mut self, ctx: &egui::Context) -> bool {
-        use blik_core::colour::Colour;
+    /// What this view may show past sRGB: its kind, the settings and the screen. HDR only for one picture or
+    /// video alone in the window (T-526, D-439).
+    fn reach(&self) -> Reach {
         if !self.may_be_wide() {
-            return false;
+            return Reach::default();
+        }
+        let r = self.wide.reach();
+        Reach {
+            hdr: r.hdr && self.compare.is_none() && self.mode == Mode::Viewer,
+            ..r
+        }
+    }
+
+    /// The space of this frame's window: of the pictures it shows, the one decoded past sRGB.
+    fn frame_space(&mut self, ctx: &egui::Context) -> Space {
+        use blik_core::colour::Colour;
+        // not the screen: a wide picture still on it when HDR goes off is right until its new decode is there
+        if !self.may_be_wide() {
+            return Space::Srgb;
         }
         let mut ids: Vec<ItemId> = self.playlist.current_id().into_iter().collect();
         ids.extend(self.compare.iter().flat_map(|c| c.held()));
-        let mut wide = false;
+        let mut space = Space::Srgb;
         for r in ids.into_iter().filter_map(|id| self.prefetch.get(id)) {
-            wide |= r.is_wide();
-            if let Some(Colour::Clipped(_) | Colour::Wide(_)) = r.frames.colour {
+            if r.space() != Space::Srgb && self.may_draw(r.space()) {
+                space = r.space();
+            }
+            let colour = r.frames.colour.as_ref();
+            if colour.is_some_and(|c| {
+                c.space() != Space::Srgb
+                    || matches!(c, Colour::Clipped(_) | Colour::HdrAsDecoded(_))
+            }) {
                 // the first picture past sRGB: say, and look for, what the compositor told of the screen
                 self.wide.met(ctx);
             }
         }
-        wide
+        space
     }
 
-    /// The decoded picture `id` when its pixels are sRGB; None as long as only its wide copy is there.
+    /// Whether this view can draw pixels of `space`, whatever the screen is now.
+    fn may_draw(&self, space: Space) -> bool {
+        match space {
+            Space::Srgb => true,
+            Space::Wide => self.may_be_wide(),
+            Space::Hdr => self.may_be_wide() && self.compare.is_none(),
+        }
+    }
+
+    /// The decoded picture `id` when its pixels are sRGB; None as long as only its copy past sRGB is there.
     fn ready_srgb(&self, id: ItemId) -> Option<blik_core::prefetch::Ready> {
-        self.prefetch.get(id).filter(|r| !r.is_wide())
+        self.prefetch.get(id).filter(|r| r.space() == Space::Srgb)
     }
 
     /// One frame of a blik view, drawn into `ui`: the whole window, or a view tile's rectangle inside
@@ -7427,7 +7467,7 @@ impl App {
                 max_dim: self.max_tex,
                 scaled_jpeg: self.jpeg_scaled_first_paint,
                 strips: self.strip_detect,
-                wide: self.may_be_wide() && self.wide.wanted(),
+                reach: self.reach(),
             };
             self.prefetch.set_limits(self.limits);
             self.refocus();
@@ -8161,13 +8201,12 @@ impl App {
                 .fold((1.0f32, 1.0f32), |(w, h), p| (w.max(p.w), h.max(p.h))),
             None => (rect.width(), rect.height()),
         };
-        let may_be_wide = self.may_be_wide();
-        if self.tex_wide && !may_be_wide {
-            // a wide picture cannot stay in a view whose others are sRGB: decoded again for sRGB
+        if !self.may_draw(self.tex_space) {
+            // a picture past sRGB cannot stay in a view whose others are sRGB: decoded again for it
             self.tex = None;
             self.tiles = None;
             self.tex_key = None;
-            self.tex_wide = false;
+            self.tex_space = Space::Srgb;
         }
         self.limits = Limits {
             fit: (
@@ -8181,7 +8220,7 @@ impl App {
             scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
             // T-085: a tall strip is kept at the window's width, not as a fit sliver.
             strips: self.strip_detect && collage_rects.is_none(),
-            wide: may_be_wide && self.wide.wanted(),
+            reach: self.reach(),
         };
         // T-166: a grown region re-fits now; before, nothing asked until a key or the draw path's full
         // request below, whose full frame then stayed the entry (70 MB, radius 1, a LUT on 17.7 MP).
@@ -8425,10 +8464,10 @@ impl App {
         // --- resolve the current image's active frame + upload it if changed ---
         // T-180 (D-241): a spread waits for its second page's size, drawn as a decode in progress
         let spread_wait = self.spread_pending();
-        let wide = self.frame_is_wide(&ctx);
+        let space = self.frame_space(&ctx);
         let ready = cur_id
             .and_then(|id| self.prefetch.get(id))
-            .filter(|r| may_be_wide || !r.is_wide())
+            .filter(|r| self.may_draw(r.space()))
             .filter(|_| !spread_wait);
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
@@ -8443,7 +8482,8 @@ impl App {
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
             // an sRGB picture compared with a wide one goes up converted (T-527)
-            let to_wide = wide && !ready.as_ref().is_some_and(|r| r.is_wide());
+            let have = ready.as_ref().map_or(Space::Srgb, |r| r.space());
+            let to_space = space.unless(have);
             let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
             #[cfg(feature = "wasm")]
             let lut_changed = self.lut_on != self.tex_lut || self.peaking_on != self.tex_peaking;
@@ -8465,7 +8505,7 @@ impl App {
                         || f != fidx
                         || (is_full && !tex_full)
                         || self.want_nearest != self.tex_nearest
-                        || wide != self.tex_wide
+                        || space != self.tex_space
                         || tile_rows.is_some() != self.tiles.is_some()
                         || lut_changed
                         || refit
@@ -8509,7 +8549,7 @@ impl App {
                         shown,
                         self.max_tex,
                         self.want_nearest,
-                        to_wide,
+                        to_space,
                     );
                     self.tex = Some(tex);
                     self.tiles = None;
@@ -8521,7 +8561,7 @@ impl App {
                     self.tex_peaking = self.peaking_on;
                 }
                 self.tex_nearest = self.want_nearest;
-                self.tex_wide = wide;
+                self.tex_space = space;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));
                 self.tex_dims = ready
@@ -8624,9 +8664,7 @@ impl App {
         }
 
         // --- paint ---
-        if wide {
-            self.wide.drew();
-        }
+        self.wide.drew(space);
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, color(self.palette.background));
 
@@ -9093,10 +9131,9 @@ impl App {
             let seen = loupe::Seen {
                 img: kept.as_ref().map(|k| &k.frames[at].image),
                 dims: r.full_dims,
-                wide: matches!(
-                    kept.as_ref().and_then(|k| k.colour.as_ref()),
-                    Some(blik_core::colour::Colour::Wide(_))
-                ),
+                space: (kept.as_ref())
+                    .and_then(|k| k.colour.as_ref())
+                    .map_or(Space::Srgb, blik_core::colour::Colour::space),
             };
             self.draw_loupe(painter, rect, p, &mut info, &seen);
         }
@@ -9459,11 +9496,12 @@ fn video_info_text(
                             .into_iter()
                             .flatten()
                             .collect();
-                        Some(format!(
-                            "{} {}",
-                            if hdr { "HDR" } else { "SDR" },
-                            rest.join(" ")
-                        ))
+                        let (is, to) = if hdr {
+                            ("HDR", own(F::Colour).unwrap_or_default())
+                        } else {
+                            ("SDR", String::new())
+                        };
+                        Some(format!("{is} {}{to}", rest.join(" ")))
                     }
                 }
             }
@@ -9547,14 +9585,15 @@ fn tile_rows_knob() -> Option<u32> {
 }
 
 /// A decoded frame as a GPU texture, downscaled first when it is over the GPU's `max_tex` limit (the
-/// real dims stay with the caller for the fit); returns the handle and the texture's pixels.
+/// real dims stay with the caller for the fit), and converted from sRGB to `to` when its window needs that;
+/// returns the handle and the texture's pixels.
 fn texture_of(
     ctx: &egui::Context,
     name: &str,
     img: &blik_core::DecodedImage,
     max_tex: u32,
     nearest: bool,
-    to_wide: bool,
+    to: Space,
 ) -> (egui::TextureHandle, (u32, u32)) {
     let (downscaled, converted);
     let mut src = if img.width > max_tex || img.height > max_tex {
@@ -9563,8 +9602,8 @@ fn texture_of(
     } else {
         img
     };
-    if to_wide {
-        converted = blik_core::wide::picture_from_srgb(src);
+    if to != Space::Srgb {
+        converted = to.picture_from_srgb(src);
         src = &converted;
     }
     let color = egui::ColorImage::from_rgba_unmultiplied(
@@ -9649,7 +9688,7 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         max_dim: 8192,
         scaled_jpeg: false,
         strips: false,
-        wide: false,
+        reach: Reach::default(),
     };
     pf.set_limits(limits);
     println!(
@@ -9762,7 +9801,7 @@ fn run_selftest_collage(dir: &Path, count: usize, config_path: Option<&Path>) ->
             max_dim: 8192,
             scaled_jpeg: true,
             strips: false,
-            wide: false,
+            reach: Reach::default(),
         });
         let t = Instant::now();
         pf.set_want(
@@ -12458,6 +12497,7 @@ mod tests {
         let own = |f: F| match f {
             F::Name => Some("clip.mkv".to_string()),
             F::Index => Some("2 / 5".to_string()),
+            F::Colour => Some(" -> SDR".to_string()),
             _ => None,
         };
         let all = blik_core::default_video_info_fields();
@@ -12482,7 +12522,7 @@ mod tests {
                 "video 8120 kbps",
                 "audio opus stereo",
                 "hwdec vaapi",
-                "HDR pq bt.2020",
+                "HDR pq bt.2020 -> SDR",
             ]
         );
         // the order is the fields'; an unavailable value shows no line (no audio, no size here)

@@ -899,7 +899,7 @@ impl App {
         self.tex = None;
         self.tiles = None;
         self.tex_key = None;
-        self.tex_wide = false;
+        self.tex_space = blik_core::colour::Space::Srgb;
         self.spread_tex = None;
         self.spread_tex_key = None;
         self.ref_tex = None;

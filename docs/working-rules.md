@@ -321,8 +321,9 @@ file in the KB's root: the KB pulls it with `make intake`.
   D-nnn, never restate the diff; each entry carries the assumptions + risks ledger.
 
 ## Tests
-- `just wide-test` (T-460, 2 s, this PC only: Vulkan and wlroots' headers) when wide.rs, wide_colour.rs or colour.rs
-  moved: wide colours read from an HDR screen of its own headless sway.
+- `just wide-test [compare] [wide] [hdr]` (T-460, T-526; 45 s in all, this PC only: Vulkan and wlroots' headers) when
+  wide.rs, wide_colour.rs, colour.rs, hdr.rs, video/hdr.rs or a video's drawing moved: wide colours and HDR's light read
+  from an HDR screen of its own headless sway.
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
 - Code commits: `just test` (the package's feature set, heif + libwebp + wasm included),
   `just test-minimal` (the `--no-default-features` build, D-087), `just clippy` (`cargo clippy

@@ -512,7 +512,7 @@ impl App {
                             &ready.frames.frames[0].image,
                             self.max_tex,
                             false,
-                            false,
+                            blik_core::colour::Space::Srgb,
                         );
                         self.cell_tex.insert(*id, (tex, key));
                     }

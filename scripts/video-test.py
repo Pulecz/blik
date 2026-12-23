@@ -6794,7 +6794,8 @@ def info_reference(clip, env, folder):
         if gamma or prim:
             hdr = gamma in ("pq", "hlg")
             rest = [x for x in ((gamma, prim) if hdr else (prim, gamma)) if x]
-            out.append(("HDR " if hdr else "SDR ") + " ".join(rest))
+            # the rig's screen has no HDR, so blik says that it tone-maps (T-526)
+            out.append(("HDR " if hdr else "SDR ") + " ".join(rest) + (" -> SDR" if hdr else ""))
         ipc.close()
         return out
     finally:

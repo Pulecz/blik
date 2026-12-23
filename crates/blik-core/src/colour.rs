@@ -28,6 +28,78 @@ pub fn enabled() -> bool {
     ON.load(Ordering::Relaxed)
 }
 
+/// The colour space of blik's window, and of pixels made for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Space {
+    #[default]
+    Srgb,
+    /// BT.2020 with gamma 2.2: colours past sRGB (`crate::wide`, T-460).
+    Wide,
+    /// BT.2020 with PQ: light past SDR's white (`crate::hdr`, T-526).
+    Hdr,
+}
+
+impl Space {
+    /// sRGB pixels (RGBA8, alpha untouched) for a window in this space.
+    pub fn from_srgb(self, rgba: &mut [u8]) {
+        match self {
+            Space::Srgb => {}
+            Space::Wide => crate::wide::from_srgb(rgba),
+            Space::Hdr => crate::hdr::from_srgb(rgba),
+        }
+    }
+
+    /// What pixels in `have` still need for a window in this space: nothing when they are for it already.
+    pub fn unless(self, have: Space) -> Space {
+        if have == Space::Srgb {
+            self
+        } else {
+            Space::Srgb
+        }
+    }
+
+    /// An sRGB picture for a window in this space: a pane of the compare beside a wide one (T-527).
+    pub fn picture_from_srgb(self, img: &DecodedImage) -> DecodedImage {
+        let mut out = img.clone();
+        let threads = threads_for(img);
+        let done = crate::srgb::in_bands(&mut out.rgba, img.width as usize * 4, threads, |band| {
+            self.from_srgb(band);
+            Ok(())
+        });
+        debug_assert!(done.is_ok(), "from_srgb never fails: {done:?}");
+        out
+    }
+
+    /// A pixel of this space in sRGB's numbers, cut to what sRGB holds.
+    pub fn to_srgb(self, rgb: [u8; 3]) -> [u8; 3] {
+        match self {
+            Space::Srgb => rgb,
+            Space::Wide => crate::wide::to_srgb(rgb),
+            Space::Hdr => crate::hdr::to_srgb(rgb),
+        }
+    }
+}
+
+/// What the window may show past sRGB now: the settings, the screen and the view together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// Colours past sRGB ([`Space::Wide`]).
+    pub wide: bool,
+    /// Light past SDR's white ([`Space::Hdr`]).
+    pub hdr: bool,
+}
+
+impl Reach {
+    /// Whether the window can be in `space`.
+    pub fn holds(self, space: Space) -> bool {
+        match space {
+            Space::Srgb => true,
+            Space::Wide => self.wide,
+            Space::Hdr => self.hdr,
+        }
+    }
+}
+
 /// A picture's colour profile as the file carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Profile {
@@ -50,6 +122,10 @@ pub enum Colour {
     Clipped(String),
     /// In BT.2020 with gamma 2.2 (`crate::wide`), for a window that tells the compositor so (T-460).
     Wide(String),
+    /// An HDR picture (PQ, HLG) in PQ, for a window that tells the compositor so (T-526).
+    Hdr(String),
+    /// An HDR picture shown as decoded, so pale: the window or the screen is not in HDR.
+    HdrAsDecoded(String),
     /// Shown as decoded: the profile's name and why it was not converted.
     Refused(String, String),
     /// `[view] colour_management = false`.
@@ -64,7 +140,10 @@ impl Colour {
             Colour::Srgb(name) => format!("colour: {name}"),
             Colour::Converted(name) | Colour::Clipped(name) => format!("colour: {name} -> sRGB"),
             Colour::Wide(name) => format!("colour: {name}, wide"),
-            Colour::Refused(name, _) => format!("colour: {name}, shown as decoded"),
+            Colour::Hdr(name) => format!("colour: {name}, HDR"),
+            Colour::Refused(name, _) | Colour::HdrAsDecoded(name) => {
+                format!("colour: {name}, shown as decoded")
+            }
             Colour::Off => "colour: not managed ([view] colour_management = false)".into(),
         }
     }
@@ -73,7 +152,30 @@ impl Colour {
     pub fn note(&self) -> Option<String> {
         match self {
             Colour::Refused(name, why) => Some(format!("colour: {name} shown as decoded: {why}")),
+            Colour::HdrAsDecoded(name) => Some(format!(
+                "colour: {name} shown as decoded: an HDR picture (PQ / HLG) needs an HDR screen"
+            )),
             _ => None,
+        }
+    }
+
+    /// The space the picture's pixels are in.
+    pub fn space(&self) -> Space {
+        match self {
+            Colour::Wide(_) => Space::Wide,
+            Colour::Hdr(_) => Space::Hdr,
+            _ => Space::Srgb,
+        }
+    }
+
+    /// Whether a decode for `reach` would give other pixels.
+    pub fn differs_for(&self, reach: Reach) -> bool {
+        match self {
+            Colour::Wide(_) => !reach.wide,
+            Colour::Clipped(_) => reach.wide,
+            Colour::Hdr(_) => !reach.hdr,
+            Colour::HdrAsDecoded(_) => reach.hdr,
+            _ => false,
         }
     }
 }
@@ -173,7 +275,7 @@ fn resolve(profile: &Profile) -> Result<(ColorProfile, String), Colour> {
         } => {
             let name = format!("{} (colour tag)", primaries_name(*primaries));
             // unspecified or BT.709 primaries: sRGB's gamut, shown as decoded (no gamut change)
-            if matches!(*primaries, 0..=2) {
+            if matches!(*primaries, 0..=2) && !(*primaries == 1 && matches!(*transfer, 16 | 18)) {
                 return Err(Colour::Srgb(name));
             }
             let Ok(cp) = CicpColorPrimaries::try_from(*primaries) else {
@@ -211,12 +313,12 @@ pub(crate) fn threads_for(img: &DecodedImage) -> usize {
         .clamp(1, 4)
 }
 
-/// Bring `images` to sRGB from `profile` (one profile for every frame of the file), or with `wide` to
-/// BT.2020 when the profile holds colours sRGB does not.
+/// Bring `images` to sRGB from `profile` (one profile for every frame of the file), or, when `reach` allows it,
+/// to BT.2020 from a profile with colours sRGB does not hold and to PQ from an HDR one.
 fn manage_images<'a>(
     images: impl IntoIterator<Item = &'a mut DecodedImage>,
     profile: Option<&Profile>,
-    wide: bool,
+    reach: Reach,
 ) -> Colour {
     if !enabled() {
         return Colour::Off;
@@ -228,12 +330,24 @@ fn manage_images<'a>(
         Ok(found) => found,
         Err(said) => return said,
     };
+    if let Some(source) = crate::hdr::source(&p) {
+        // into sRGB it would need tone mapping, which blik does not do for a photo
+        if !reach.hdr {
+            return Colour::HdrAsDecoded(name);
+        }
+        for img in images {
+            let threads = threads_for(img);
+            if let Err(why) = crate::hdr::convert(img, source, threads) {
+                return Colour::Refused(name, why);
+            }
+        }
+        return Colour::Hdr(name);
+    }
     if is_srgb(&p) {
         return Colour::Srgb(name);
     }
-    // an HDR profile (PQ, HLG) is refused by the sRGB conversion, on every screen
-    let past = crate::srgb::refused(&p).is_none() && crate::wide::exceeds_srgb(&p);
-    let convert = if past && wide {
+    let past = crate::wide::exceeds_srgb(&p);
+    let convert = if past && reach.wide {
         crate::wide::convert
     } else {
         crate::srgb::convert
@@ -244,7 +358,7 @@ fn manage_images<'a>(
             return Colour::Refused(name, why);
         }
     }
-    match (past, wide) {
+    match (past, reach.wide) {
         (true, true) => Colour::Wide(name),
         (true, false) => Colour::Clipped(name),
         (false, _) => Colour::Converted(name),
@@ -252,8 +366,8 @@ fn manage_images<'a>(
 }
 
 /// The viewer's colour management of a decoded file: every frame brought to sRGB from the file's
-/// profile (read from `bytes`), or to BT.2020 for a wide window, and what was done recorded on the frames.
-pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8], wide: bool) -> Colour {
+/// profile (read from `bytes`), or to what the window shows past it, and what was done recorded on the frames.
+pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8], reach: Reach) -> Colour {
     let profile = if enabled() {
         crate::decode::profile_of(ext, bytes)
     } else {
@@ -262,26 +376,44 @@ pub fn manage(frames: &mut Frames, ext: Option<&str>, bytes: &[u8], wide: bool) 
     let colour = manage_images(
         frames.frames.iter_mut().map(|f| &mut f.image),
         profile.as_ref(),
-        wide,
+        reach,
     );
     frames.colour = Some(colour.clone());
     colour
 }
 
-/// One picture (a thumb, a fit copy) brought to sRGB from the profile in `bytes`, or to BT.2020 for a wide
-/// window (never a thumb).
-pub fn manage_image(img: &mut DecodedImage, ext: Option<&str>, bytes: &[u8], wide: bool) -> Colour {
+/// One picture (a thumb, a fit copy) brought to sRGB from the profile in `bytes`, or to what the window shows
+/// past it (never a thumb).
+pub fn manage_image(
+    img: &mut DecodedImage,
+    ext: Option<&str>,
+    bytes: &[u8],
+    reach: Reach,
+) -> Colour {
     let profile = if enabled() {
         crate::decode::profile_of(ext, bytes)
     } else {
         None
     };
-    manage_images([img], profile.as_ref(), wide)
+    manage_images([img], profile.as_ref(), reach)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PLAIN: Reach = Reach {
+        wide: false,
+        hdr: false,
+    };
+    const WIDE: Reach = Reach {
+        wide: true,
+        hdr: false,
+    };
+    const HDR: Reach = Reach {
+        wide: true,
+        hdr: true,
+    };
 
     fn picture(colours: &[[u8; 3]]) -> DecodedImage {
         DecodedImage {
@@ -298,7 +430,7 @@ mod tests {
     fn a_wide_window_gets_bt2020_only_where_srgb_is_too_small() {
         let icc = |p: ColorProfile| Profile::Icc(p.encode().unwrap());
         let mut img = picture(&[[255, 0, 0]]);
-        let c = manage_images([&mut img], Some(&icc(ColorProfile::new_display_p3())), true);
+        let c = manage_images([&mut img], Some(&icc(ColorProfile::new_display_p3())), WIDE);
         assert!(matches!(c, Colour::Wide(_)), "{c:?}");
         assert!(c.line().ends_with(", wide"), "{}", c.line());
         let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
@@ -310,27 +442,43 @@ mod tests {
             None,
         ] {
             let (mut a, mut b) = (picture(&[[90, 90, 90]]), picture(&[[90, 90, 90]]));
-            let wide = manage_images([&mut a], p.as_ref(), true);
-            assert_eq!(wide, manage_images([&mut b], p.as_ref(), false));
+            let wide = manage_images([&mut a], p.as_ref(), WIDE);
+            assert_eq!(wide, manage_images([&mut b], p.as_ref(), PLAIN));
             assert!(
                 !matches!(wide, Colour::Wide(_) | Colour::Clipped(_)),
                 "{wide:?}"
             );
             assert_eq!(a.rgba, b.rgba);
         }
-        // HDR stays refused: brightness is not colour (T-526)
-        let mut pq = ColorProfile::new_display_p3_pq();
-        pq.description = None;
+        // brightness is not colour: an HDR picture needs a window in HDR (T-526)
+        let pq = icc(ColorProfile::new_bt2020_pq());
         let mut img = picture(&[[200, 100, 0]]);
-        let c = manage_images([&mut img], Some(&icc(pq)), true);
-        assert!(matches!(c, Colour::Refused(..)), "{c:?}");
+        let c = manage_images([&mut img], Some(&pq), WIDE);
+        assert!(matches!(c, Colour::HdrAsDecoded(_)), "{c:?}");
+        assert!(c.differs_for(HDR) && !c.differs_for(WIDE));
+        let c = manage_images([&mut img], Some(&pq), HDR);
+        assert!(matches!(c, Colour::Hdr(_)), "{c:?}");
+        assert!(c.line().ends_with(", HDR") && c.note().is_none());
+        assert!(c.space() == Space::Hdr && c.differs_for(WIDE) && !c.differs_for(HDR));
+        assert_eq!(
+            &img.rgba[..3],
+            &[200, 100, 0],
+            "PQ in BT.2020 keeps its codes"
+        );
+        // a colour tag with PQ over BT.709's primaries is HDR too
+        let tag = Profile::Cicp {
+            primaries: 1,
+            transfer: 16,
+        };
+        let c = manage_images([&mut img], Some(&tag), PLAIN);
+        assert!(matches!(c, Colour::HdrAsDecoded(_)), "{c:?}");
     }
 
     #[test]
     fn a_display_p3_profile_converts_and_says_so() {
         let mut img = picture(&[[200, 100, 0], [128, 128, 128]]);
         let icc = Profile::Icc(ColorProfile::new_display_p3().encode().unwrap());
-        let c = manage_images([&mut img], Some(&icc), false);
+        let c = manage_images([&mut img], Some(&icc), PLAIN);
         assert!(matches!(c, Colour::Clipped(_)), "{c:?}");
         assert!(c.line().ends_with("-> sRGB"), "{}", c.line());
         // S13's lcms2 reference for P3 (200, 100, 0): (215, 93, 0)
@@ -346,10 +494,10 @@ mod tests {
     fn srgb_and_no_profile_leave_the_pixels() {
         let mut img = picture(&[[200, 100, 0]]);
         let srgb = Profile::Icc(ColorProfile::new_srgb().encode().unwrap());
-        let c = manage_images([&mut img], Some(&srgb), false);
+        let c = manage_images([&mut img], Some(&srgb), PLAIN);
         assert_eq!(c, Colour::Srgb("sRGB IEC61966-2.1".into()));
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
-        assert_eq!(manage_images([&mut img], None, false), Colour::NoProfile);
+        assert_eq!(manage_images([&mut img], None, PLAIN), Colour::NoProfile);
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
     }
 
@@ -357,15 +505,16 @@ mod tests {
     fn hdr_and_unreadable_profiles_are_shown_as_decoded_with_a_note() {
         let mut img = picture(&[[200, 100, 0]]);
         let pq = Profile::Icc(ColorProfile::new_bt2020_pq().encode().unwrap());
-        let c = manage_images([&mut img], Some(&pq), false);
+        let c = manage_images([&mut img], Some(&pq), PLAIN);
+        assert!(matches!(&c, Colour::HdrAsDecoded(_)), "{c:?}");
+        let note = c.note().unwrap();
         assert!(
-            matches!(&c, Colour::Refused(_, why) if why.contains("HDR")),
-            "{c:?}"
+            note.contains("shown as decoded") && note.contains("HDR"),
+            "{note}"
         );
-        assert!(c.note().is_some_and(|n| n.contains("shown as decoded")));
         let bad = Profile::Icc(b"not a profile".to_vec());
         assert!(matches!(
-            manage_images([&mut img], Some(&bad), false),
+            manage_images([&mut img], Some(&bad), PLAIN),
             Colour::Refused(..)
         ));
         assert_eq!(
@@ -382,7 +531,7 @@ mod tests {
             primaries: 12,
             transfer: 13,
         };
-        let c = manage_images([&mut img], Some(&p3), false);
+        let c = manage_images([&mut img], Some(&p3), PLAIN);
         assert_eq!(c, Colour::Clipped("Display P3 (colour tag)".into()));
         assert!(img.rgba[0].abs_diff(215) <= 1, "{:?}", img.rgba);
         let mut img = picture(&[[200, 100, 0]]);
@@ -391,7 +540,7 @@ mod tests {
             transfer: 1,
         };
         assert!(matches!(
-            manage_images([&mut img], Some(&bt709), false),
+            manage_images([&mut img], Some(&bt709), PLAIN),
             Colour::Srgb(_)
         ));
         assert_eq!(&img.rgba[..3], &[200, 100, 0]);
@@ -400,8 +549,8 @@ mod tests {
             transfer: 18,
         };
         assert!(matches!(
-            manage_images([&mut img], Some(&hlg), false),
-            Colour::Refused(..)
+            manage_images([&mut img], Some(&hlg), PLAIN),
+            Colour::HdrAsDecoded(_)
         ));
     }
 
@@ -447,7 +596,7 @@ mod tests {
             "{ext}: profile found"
         );
         let mut frames = crate::decode::decode_bytes(Some(ext), bytes).unwrap();
-        let c = manage(&mut frames, Some(ext), bytes, false);
+        let c = manage(&mut frames, Some(ext), bytes, PLAIN);
         assert!(
             matches!(&c, Colour::Clipped(n) if n.contains("P3")),
             "{ext}: {c:?}"

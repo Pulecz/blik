@@ -745,6 +745,8 @@ pub struct LoadedConfig {
     pub view_colour_management: bool,
     /// `[view] wide_colour` (T-460, D-436, default "auto"): a photo's colours past sRGB on a wide screen.
     pub view_wide_colour: WideColour,
+    /// `[view] hdr` (T-526, D-439, default "auto" = true): an HDR video or photo as HDR while the screen is in it.
+    pub view_hdr: bool,
     /// `[view] picture_strip` (T-483, D-412, default true): a picture's strip, as the pointer moves near
     /// the bottom of the view or over a view tile.
     pub view_picture_strip: bool,
@@ -1016,6 +1018,7 @@ impl LoadedConfig {
             view_remember: false,
             view_colour_management: true,
             view_wide_colour: WideColour::Auto,
+            view_hdr: true,
             view_picture_strip: true,
             view_strip_height: DEFAULT_STRIP_HEIGHT,
             view_strip_neighbour_preview: false,
@@ -1322,6 +1325,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("strip_detect", Kind::Bool),
             ("colour_management", Kind::Bool),
             ("wide_colour", Kind::Str),
+            ("hdr", Kind::Str),
             ("picture_strip", Kind::Bool),
             ("strip_height", Kind::Int),
             ("strip_neighbour_preview", Kind::Bool),
@@ -1645,6 +1649,8 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
             "off" => WideColour::Off,
             _ => WideColour::Auto,
         };
+    let hdrs = &["auto", "off"];
+    cfg.view_hdr = section_choice(&table, "view", "hdr", hdrs, "auto", label, w) == "auto";
     cfg.view_picture_strip = section_bool(&table, "view", "picture_strip", true, label, w);
     cfg.view_strip_height = section_integer(
         &table,
@@ -5459,7 +5465,7 @@ mod tests {
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
          view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
-         view.colour_management view.wide_colour view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
+         view.colour_management view.wide_colour view.hdr view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \
          info.video_fields info.full_fields info.shows mouse.click_navigates tree.counts \

@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use blik_core::DecodeError;
 
+mod hdr;
 mod ring;
 
 /// The libmpv calls blik makes, from /usr/include/mpv/{client,render,render_gl}.h (mpv 0.41,
@@ -122,6 +123,7 @@ mod ffi {
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
     pub const EVENT_FILE_LOADED: c_int = 8;
+    pub const EVENT_VIDEO_RECONFIG: c_int = 17;
     pub const EVENT_PLAYBACK_RESTART: c_int = 21;
     pub const FORMAT_FLAG_OBSERVE: c_int = 3;
     pub const FORMAT_INT64_OBSERVE: c_int = 4;
@@ -615,6 +617,8 @@ const VO_ID: u64 = 11;
 const CLOSE_ACK_ID: u64 = 12;
 /// `volume` (T-369, D-394): a tile's volume control shows it.
 const VOLUME_ID: u64 = 13;
+/// The last of the options an HDR switch sets (T-526), a reply id as `CLOSE_ACK_ID`.
+const HDR_ID: u64 = 14;
 /// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
 /// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
 /// observed as plain strings (an event only when the value changes) and the event thread reads each
@@ -704,6 +708,10 @@ struct Mirror {
     /// T-486 (D-405): the core's last `START_FILE` in unix ms (0: none since the last first frame),
     /// a tile's `shown` line's `asked` for its list's next items.
     started_unix: AtomicU64,
+    /// T-526: what mpv says the file is (`hdr::Kind::code`), unknown again at each load and START_FILE.
+    kind: AtomicU8,
+    /// T-526: the HDR switches the core has carried out.
+    hdr_done: AtomicU64,
 }
 
 /// The keys blik knows the meaning of from mpv's own bindings (`bound_keys`).
@@ -781,6 +789,8 @@ impl Mirror {
             starts: Mutex::new(Vec::new()),
             started: Mutex::new(None),
             started_unix: AtomicU64::new(0),
+            kind: AtomicU8::new(hdr::Kind::Unknown.code()),
+            hdr_done: AtomicU64::new(0),
         }
     }
 
@@ -1387,6 +1397,28 @@ pub struct Video {
     /// D-328: nothing to wait on for the reply to the close's `vid no`: the core quit by itself, or
     /// libmpv refused the submit.
     close_answered: bool,
+    /// T-526: whether this core draws PQ for a window in HDR.
+    hdr: hdr::Switch,
+    /// `HDR_OPTS` as the config and the profile left them.
+    sdr_opts: [String; HDR_OPTS.len()],
+}
+
+/// T-526 (S37): what makes mpv draw PQ. `target-peak` stays the user's own; at mpv's own no light is squeezed.
+const HDR_OPTS: [(&str, &str); 3] = [
+    ("tone-mapping", "bt.2390"),
+    ("target-prim", "bt.2020"),
+    ("target-trc", "pq"),
+];
+
+/// The value of an `HDR_OPTS` option: `pq` while the window is in HDR, else `sdr`, what it was before. A
+/// `tone-mapping` of the user's own stays in HDR too; hable (D-384) darkens all of it under a `target-peak`,
+/// where bt.2390 squeezes only what is above.
+fn hdr_value<'a>(name: &str, pq: &'a str, sdr: &'a str, on: bool) -> &'a str {
+    if on && (name != "tone-mapping" || sdr == "hable") {
+        pq
+    } else {
+        sdr
+    }
 }
 
 /// T-256: what a core's texture needs before libmpv draws into it at `size`.
@@ -1688,6 +1720,8 @@ impl Video {
                 return Err(e);
             }
         }
+        // T-526: what an HDR switch puts back
+        let sdr_opts = HDR_OPTS.map(|(k, _)| get(h, k).unwrap_or_else(|| "auto".into()));
         // T-504: what the folder and the profile would have loaded
         let idle_scripts = if role == Role::Strip {
             let named = get(handle.0, "scripts").unwrap_or_default();
@@ -1847,6 +1881,9 @@ impl Video {
                         ffi::EVENT_START_FILE => {
                             playing.store(false, Ordering::Release);
                             heard.eof.store(false, Ordering::Release);
+                            heard
+                                .kind
+                                .store(hdr::Kind::Unknown.code(), Ordering::Release);
                             // T-486: when, before the path's read below calls into the core
                             let now = crate::unix_ms_now();
                             heard.started_unix.store(now as u64, Ordering::Release);
@@ -1874,6 +1911,14 @@ impl Video {
                         }
                         // a script's message to its own clients: nothing of blik's
                         ffi::EVENT_CLIENT_MESSAGE => wake = Wake2::No,
+                        // T-526: sent once the new file's video is set up, before its first frame
+                        ffi::EVENT_VIDEO_RECONFIG => {
+                            let kind = hdr::Kind::of(get(h.0, "video-params/gamma").as_deref());
+                            heard.kind.store(kind.code(), Ordering::Release);
+                        }
+                        ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == HDR_ID => {
+                            heard.hdr_done.fetch_add(1, Ordering::AcqRel);
+                        }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
                         ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == CLOSE_ACK_ID => {
                             heard.close_ack.store(true, Ordering::Release);
@@ -2133,6 +2178,8 @@ impl Video {
             video_drawn: false,
             close_began: None,
             close_answered: false,
+            hdr: hdr::Switch::default(),
+            sdr_opts,
         })
     }
 
@@ -2530,6 +2577,10 @@ impl Video {
         self.current = Some(path.to_path_buf());
         self.started.store(false, Ordering::Release);
         self.mirror.eof.store(false, Ordering::Release);
+        self.mirror
+            .kind
+            .store(hdr::Kind::Unknown.code(), Ordering::Release);
+        self.hdr.new_file();
         // the last file's position and length are not this one's (T-197)
         self.mirror
             .time_pos
@@ -2916,6 +2967,48 @@ impl Video {
         gone
     }
 
+    /// T-526: whether the window can be in HDR for this core's video. The next `frame` acts on it.
+    pub fn allow_hdr(&mut self, may: bool) {
+        self.hdr.may = may;
+    }
+
+    /// The texture is PQ in BT.2020: the window that draws it needs the tag.
+    pub fn in_hdr(&self) -> bool {
+        self.hdr.on
+    }
+
+    /// T-526: ask mpv for the drawing the file and the window need (`hdr`). True: nothing new is drawn yet.
+    fn hdr_hold(&mut self) -> bool {
+        let kind = hdr::Kind::from_code(self.mirror.kind.load(Ordering::Acquire));
+        let done = self.mirror.hdr_done.load(Ordering::Acquire);
+        let was = self.hdr.on;
+        let now = Instant::now();
+        let step = self.hdr.step(kind, done, now);
+        if let Some(on) = step.ask {
+            let last = HDR_OPTS.len() - 1;
+            for (i, ((name, pq), sdr)) in HDR_OPTS.iter().zip(&self.sdr_opts).enumerate() {
+                let value = hdr_value(name, pq, sdr, on);
+                let id = if i == last { HDR_ID } else { 0 };
+                let r = command_async_id(self.h.0, id, &["set", name, value]);
+                if r < 0 {
+                    eprintln!("blik: libmpv refused {name}={value}: {}", err(r));
+                }
+            }
+        }
+        if step.hold {
+            // taken, not drawn: mpv's core answers nothing while its frame waits (`take_hidden_frame`)
+            if self.wake.pending.swap(false, Ordering::AcqRel) && self.take_undrawn() {
+                (self.hdr.took, self.had_frame) = (true, true);
+            }
+            self.wake.ctx.request_repaint_after(self.hdr.left(now));
+        }
+        self.redraw |= step.redraw;
+        if self.verbose && self.hdr.on != was {
+            println!("blik: video drawn as {}", if was { "SDR" } else { "HDR" });
+        }
+        step.hold
+    }
+
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
         self.note_pass();
         // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
@@ -2928,23 +3021,31 @@ impl Video {
         if fresh {
             self.note_size(was, size);
         }
+        if self.hdr_hold() {
+            // a new target is black until the draw after the wait
+            self.redraw |= fresh;
+            return id;
+        }
         // a new or resized texture holds only black (cleared in `target`): draw mpv's current frame
         // into it now, since a resize is no new frame and mpv sets no UPDATE_FRAME for it; a picture
         // or a paused video would show black (before T-179 the GPU's leftovers) until its next frame
         let mut draw = fresh || std::mem::take(&mut self.redraw);
-        let mut new_frame = false;
+        // a frame taken while mpv was asked about HDR is drawn now, as new as it was then
+        let took = std::mem::take(&mut self.hdr.took);
+        let mut new_frame = took;
         if self.wake.pending.swap(false, Ordering::AcqRel) {
             // SAFETY: valid render context
             let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
-            new_frame = flags & ffi::UPDATE_FRAME != 0;
-            draw |= new_frame;
+            new_frame |= flags & ffi::UPDATE_FRAME != 0;
         }
+        draw |= new_frame;
         // T-266 (D-311): whether this render is a new video frame, not a redraw or a repeat
-        let video_frame = new_frame && {
-            let f = next_frame_flags(self.rc);
-            f & ffi::FRAME_INFO_PRESENT != 0
-                && f & (ffi::FRAME_INFO_REDRAW | ffi::FRAME_INFO_REPEAT) == 0
-        };
+        let video_frame = took
+            || new_frame && {
+                let f = next_frame_flags(self.rc);
+                f & ffi::FRAME_INFO_PRESENT != 0
+                    && f & (ffi::FRAME_INFO_REDRAW | ffi::FRAME_INFO_REPEAT) == 0
+            };
         if let Some(r) = self.ring.as_mut() {
             // a new size holds none of the kept copies; a new video frame is never hidden
             if fresh || video_frame {
@@ -4765,8 +4866,10 @@ impl PlaceFrames {
         }
         while let Ok(got) = self.rx.try_recv() {
             self.failed = got.is_none();
-            if let Some(img) = got {
+            if let Some(mut img) = got {
                 let size = [img.width as usize, img.height as usize];
+                // the frame is SDR; the window may be in HDR for the video under it (T-526)
+                crate::wide_colour::space().from_srgb(&mut img.rgba);
                 let color = egui::ColorImage::from_rgba_unmultiplied(size, &img.rgba);
                 let how = egui::TextureOptions::LINEAR;
                 match &mut self.tex {
@@ -4901,6 +5004,20 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hdr_takes_blik_s_curve_and_leaves_the_users() {
+        assert_eq!(
+            hdr_value("tone-mapping", "bt.2390", "hable", true),
+            "bt.2390"
+        );
+        assert_eq!(
+            hdr_value("tone-mapping", "bt.2390", "mobius", true),
+            "mobius"
+        );
+        assert_eq!(hdr_value("target-trc", "pq", "auto", true), "pq");
+        assert_eq!(hdr_value("target-trc", "pq", "srgb", false), "srgb");
+    }
 
     #[test]
     fn a_motion_at_the_last_pixel_sends_no_mouse_until_a_leave() {

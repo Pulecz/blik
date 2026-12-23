@@ -11,16 +11,16 @@ use moxcms::{ColorProfile, DataColorSpace, Layout, RenderingIntent, TransformOpt
 
 use crate::DecodedImage;
 
-type Matrix = [[f32; 3]; 3];
+pub(crate) type Matrix = [[f32; 3]; 3];
 
 /// Linear sRGB to linear BT.2020, both D65.
-const TO_2020: Matrix = [
+pub(crate) const TO_2020: Matrix = [
     [0.627_403_9, 0.329_283_04, 0.043_313_067],
     [0.069_097_29, 0.919_540_4, 0.011_362_316],
     [0.016_391_44, 0.088_013_31, 0.895_595_25],
 ];
 /// The inverse of [`TO_2020`].
-const TO_SRGB: Matrix = [
+pub(crate) const TO_SRGB: Matrix = [
     [1.660_491, -0.587_641_1, -0.072_849_86],
     [-0.124_550_47, 1.132_899_9, -0.008_349_423],
     [-0.018_150_763, -0.100_578_9, 1.118_729_7],
@@ -29,7 +29,7 @@ const TO_SRGB: Matrix = [
 /// How far past 0..1 (linear) a profile's strongest colours must reach to count as wider than sRGB.
 const PAST: f32 = 0.005;
 
-fn mul(m: &Matrix, v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn mul(m: &Matrix, v: [f32; 3]) -> [f32; 3] {
     [0, 1, 2].map(|r| m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2])
 }
 
@@ -193,18 +193,6 @@ pub fn from_srgb(rgba: &mut [u8]) {
     }
 }
 
-/// An sRGB picture for a window tagged BT.2020: a pane of the compare beside a wide one (T-527).
-pub fn picture_from_srgb(img: &DecodedImage) -> DecodedImage {
-    let mut out = img.clone();
-    let threads = crate::colour::threads_for(img);
-    let done = crate::srgb::in_bands(&mut out.rgba, img.width as usize * 4, threads, |band| {
-        from_srgb(band);
-        Ok(())
-    });
-    debug_assert!(done.is_ok(), "from_srgb never fails: {done:?}");
-    out
-}
-
 /// A wide pixel's sRGB numbers, cut to what sRGB holds: what the loupe says and draws.
 pub fn to_srgb(rgb: [u8; 3]) -> [u8; 3] {
     let lin = rgb.map(|v| (f32::from(v) / 255.0).powf(2.2));
@@ -337,7 +325,7 @@ mod tests {
         (img.width, img.height) = (2048, 1024);
         img.rgba = img.rgba.repeat(1 << 20);
         let before = img.clone();
-        let out = picture_from_srgb(&img);
+        let out = crate::colour::Space::Wide.picture_from_srgb(&img);
         assert_eq!(img.rgba, before.rgba);
         let mut one = img.rgba[..8].to_vec();
         from_srgb(&mut one);

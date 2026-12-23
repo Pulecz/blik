@@ -155,9 +155,10 @@ impl Preview {
             Some(img) => {
                 let size = [img.width as usize, img.height as usize];
                 let mut rgba = std::borrow::Cow::Borrowed(&img.rgba);
-                if crate::wide_colour::tagged() {
-                    // the picture behind the dialog has the window in BT.2020 (T-460)
-                    blik_core::wide::from_srgb(rgba.to_mut());
+                let space = crate::wide_colour::space();
+                if space != blik_core::colour::Space::Srgb {
+                    // the picture behind the dialog has the window in its space (T-460, T-526)
+                    space.from_srgb(rgba.to_mut());
                 }
                 let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
                 let how = egui::TextureOptions::LINEAR;

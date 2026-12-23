@@ -40,6 +40,22 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
+- **H-201** (2026-12-23, T-526, D-439) 0.6.152: install it, then say whether an HDR video is as bright in blik as in mpv.
+  Every light level was measured on a headless screen that only claims to be in HDR; what your panel makes of it only you
+  can see.
+  1. Install:
+     ```
+     sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.152-1-x86_64.pkg.tar.zst
+     ```
+     you should see: pacman ends with `upgrading blik` and no error.
+  2. In a terminal on the Philips:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h194-hdr-video.sh
+     ```
+     you should see: the monitor goes black for a moment and comes back in HDR, two players side by side above the
+     terminal with the same still picture, then one question, answered with l, r or n. The script switches HDR off again at
+     its end, also after ctrl+c. If the picture stays wrong, `swaymsg -- output DP-1 hdr off` does the same by hand.
+  Report back: "done"; the session reads h194.log.
 ## Parked
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
   facing, so your accounts post them. (a) PipeWire already fixed its part on master (issue 5581, commit
