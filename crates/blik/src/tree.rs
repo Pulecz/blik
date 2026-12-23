@@ -348,8 +348,13 @@ impl Panel {
         self.rows_dirty = true;
     }
 
-    /// Forget one folder's listing and count (a folder was created or a cull moved files) so the next
-    /// paint re-reads it.
+    /// Files came into `dir` or left it: its number is counted again. The folders in it are as they were, so
+    /// nothing is read here; the old number stands until the new one is there.
+    pub fn recount(&mut self, dir: &Path) {
+        self.counts.recount(dir);
+    }
+
+    /// Forget one folder's listing and count (a folder was created in it) so the next paint re-reads it.
     pub fn refresh_dir(&mut self, dir: &Path) {
         self.model.invalidate(dir);
         self.counts.forget(dir);

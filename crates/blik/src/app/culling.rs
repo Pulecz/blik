@@ -156,6 +156,9 @@ impl App {
     }
 
     fn land_cull(&mut self, done: cull::CullDone, after: CullAfter) {
+        for dir in done.folders() {
+            self.tree.recount(&dir);
+        }
         let (mut o, redo) = cull::apply(&mut self.playlist, &mut self.last_undo, done);
         match after {
             CullAfter::Act => self.apply_outcome(o),
@@ -164,9 +167,6 @@ impl App {
                     println!("blik: drop {n} -> {}: {}", dir.display(), o.status);
                 }
                 self.apply_outcome(o);
-                self.tree.refresh_dir(&dir);
-                let cur = self.cur_dir.clone();
-                self.tree.refresh_dir(&cur);
             }
             CullAfter::Undo { attached } => {
                 // What did not come back stays on top (`u` retries it), not as a new action.

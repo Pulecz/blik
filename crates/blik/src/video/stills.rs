@@ -1,6 +1,6 @@
 //! Pictures out of a video without playing it: the grid's cells, contact sheets, the grid's slideshow.
 
-use super::calls::{command, FOLLOW};
+use super::calls::{command, get, FOLLOW};
 use super::{err, ffi};
 use blik_core::DecodeError;
 use eframe::egui;
@@ -40,6 +40,8 @@ struct ThumbCore {
     /// The longest side its frames are fit into, in pixels: `THUMB_PX`, or the grid's tier
     /// (T-307, D-324).
     px: f64,
+    /// The loaded file is HDR: mpv's names of its curve and its primaries.
+    hdr: Option<(String, String)>,
 }
 
 /// The options a core that gathers keyframes adds (D-201, spike S23: thumbfast's; 6 keyframes of a
@@ -146,6 +148,7 @@ impl ThumbCore {
             dur: 0.0,
             rot: 0.0,
             px: THUMB_PX,
+            hdr: None,
         })
     }
 
@@ -156,7 +159,30 @@ impl ThumbCore {
         path: &Path,
         at: Option<f64>,
     ) -> Result<blik_core::DecodedImage, String> {
-        self.load(path, at.map(|t| format!("start={t:.3},hr-seek=yes")))?;
+        self.first_frame(path, at.map(|t| format!("start={t:.3},hr-seek=yes")))
+    }
+
+    /// The first frame of `path` loaded with `opts`. libmpv's software renderer brings an HDR file's light into
+    /// sRGB by cutting off all above its white; such a file is loaded again with its two tags of light set to
+    /// SDR's, which leaves the codes alone, and blik bends the light (T-538).
+    fn first_frame(
+        &mut self,
+        path: &Path,
+        opts: Option<String>,
+    ) -> Result<blik_core::DecodedImage, String> {
+        const CODES: &str = "vf=format:gamma=bt.1886:primaries=bt.709";
+        self.hdr = None;
+        self.load(path, opts.clone())?;
+        let img = self.take_frame(true)?;
+        // the frame is taken, so the core does not wait for this thread and answers at once
+        let Some(gamma) = get(self.h, "video-params/gamma").filter(|g| g == "pq" || g == "hlg")
+        else {
+            return Ok(img);
+        };
+        let primaries = get(self.h, "video-params/primaries").unwrap_or_default();
+        let opts = opts.map_or(CODES.to_string(), |o| format!("{o},{CODES}"));
+        self.load(path, Some(opts))?;
+        self.hdr = Some((gamma, primaries));
         self.take_frame(true)
     }
 
@@ -167,8 +193,7 @@ impl ThumbCore {
         path: &Path,
         percent: f64,
     ) -> Result<blik_core::DecodedImage, String> {
-        self.load(path, Some(format!("start={percent:.4}%")))?;
-        self.take_frame(true)
+        self.first_frame(path, Some(format!("start={percent:.4}%")))
     }
 
     /// The loaded file's keyframe before `percent` of its length (the next of a slideshow).
@@ -299,11 +324,14 @@ impl ThumbCore {
                 px[3] = 255;
             }
         }
-        let img = blik_core::DecodedImage {
+        let mut img = blik_core::DecodedImage {
             width: w as u32,
             height: hgt as u32,
             rgba,
         };
+        if let Some((gamma, primaries)) = &self.hdr {
+            blik_core::hdr::frame_to_sdr(&mut img, gamma, primaries);
+        }
         // the file's flag as an EXIF orientation: 90 / 180 / 270 degrees clockwise
         Ok(match (self.rot.round() as i64).rem_euclid(360) {
             90 => blik_core::exif::apply_orientation(img, 6),

@@ -24,7 +24,9 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy with `--anew`, the last time that ids may change.
 3. auditer's large review and its stamp (T-107), on the copy. Whatever is built later is a second, smaller one from that commit
    on.
-4. The signed tag of 0.7.0. The owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
+4. The signed tag of 0.7.0. The bump turns the event log's default off by itself (T-555); the default config's `# events = true`
+   and MANUAL.md's default follow by hand, and a test fails until they do. The owner pushes: zabagit first, then the mirror.
+   Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746

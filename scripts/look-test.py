@@ -1993,7 +1993,7 @@ def tree(k):
         pointer.click("left")
 
     try:
-        b, _ = begin("places")
+        b, pics = begin("places")
         head, rows = when(b, lambda _, r: {"1", "3"} <= {x[6] for x in r if x[0] in ("_keep", "mixed")})
         by = {r[0]: r[1:] for r in rows}
         want = ["Pictures", "2024", "2025", "2026", "coast", "garden", "_keep", "_print", "mixed", "Home", "Computer"]
@@ -2020,6 +2020,28 @@ def tree(k):
         check(f"tree: the digits stand on a plate in the marks' colour ({plate('_keep')} px)", plate("_keep") >= 16 and not plate("2024"),
               (plate("_keep"), plate("2024")))
         check("tree: rows are 24 px high", {r[1][3] for r in rows} == {24}, rows[:2])
+
+        # T-539: every move, delete and undo, and another program's file, reaches the numbers
+        coast = pics / "2026" / "coast"
+        cell = grid_places(b.out)[0]
+        n0 = len(b.out)
+        click(b, (cell[0], cell[1], cell[2], cell[3]), dx=cell[2] // 2)  # the keys are the grid's now, not the tree's
+        wait_for(lambda: len(b.out) > n0, 3)
+
+        def numbers(do, want):
+            """The numbers of coast and _keep after `do`, and what the disk holds."""
+            n0 = len(b.out)
+            do()
+            wait_for(lambda: any(TREE_ROW.match(x) for x in b.out[n0:]), 5)
+            got = {r[0]: r[6] for r in when(b, lambda _, r: {x[0]: x[6] for x in r}.items() >= want.items(), n0)[1]}
+            disk = {d.name: str(sum(1 for f in d.iterdir() if f.suffix == ".png")) for d in (coast, pics / "_keep")}
+            return {n: got.get(n) for n in want} == want == disk, got, disk
+        for what, do, want in (("a digit", lambda: k.key("1"), {"coast": "3", "_keep": "2"}), ("its undo", lambda: k.key("u"), {"coast": "4", "_keep": "1"}),
+                               ("Delete", lambda: k.key("Delete"), {"coast": "3", "_keep": "1"}), ("its undo", lambda: k.key("u"), {"coast": "4", "_keep": "1"}),
+                               ("another program's copy", lambda: shutil.copy(coast / "1.png", coast / "9.png"), {"coast": "5", "_keep": "1"}),
+                               ("its delete by that program", lambda: (coast / "9.png").unlink(), {"coast": "4", "_keep": "1"})):
+            good, *seen = numbers(do, want)
+            check(f"tree: after {what} the numbers are what the folders hold", good, seen)
 
         # the arrow opens a branch and loads nothing; a folder clicked there opens and no row moves
         n0 = len(b.out)

@@ -198,11 +198,21 @@ pub const DEFAULT_SESSION_REMEMBER: usize = 50;
 /// `[cull] group_gap_s` default (T-328, D-341 R5): 3 s; a slow burst at one frame in 3 s stays one group.
 pub const DEFAULT_GROUP_GAP_S: u32 = 3;
 
-/// `[log] events`' default (D-380): on while blik's version major is 0 (a development version, every
-/// build before the public release), off from 1.0, where only an explicit `events = true` turns it on.
-/// default-config.toml's commented line says the same; `template_reproduces_defaults` fails at 1.0
-/// until the template's `# events = true` becomes `# events = false`.
-pub const LOG_EVENTS_DEFAULT: bool = matches!(env!("CARGO_PKG_VERSION_MAJOR").as_bytes(), [b'0']);
+/// `[log] events`' default (D-380, D-449): on in the versions before the first public one, off from 0.7.0 on, where
+/// only an explicit `events = true` turns it on. default-config.toml's commented line says the same;
+/// `template_reproduces_defaults` fails at 0.7.0 until the template's `# events = true` becomes `# events = false`.
+pub const LOG_EVENTS_DEFAULT: bool = log_events_in(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    env!("CARGO_PKG_VERSION_MINOR"),
+);
+
+/// Whether version `major`.`minor` comes before the first public one, 0.7.
+pub(crate) const fn log_events_in(major: &str, minor: &str) -> bool {
+    matches!(
+        (major.as_bytes(), minor.as_bytes()),
+        ([b'0'], [b'0'..=b'6'])
+    )
+}
 
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read. Clone: the tiles window

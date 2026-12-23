@@ -238,6 +238,45 @@ enum Work {
 /// What a [`CullJob`] did on disk, waiting for [`apply`].
 pub struct CullDone(Done);
 
+impl CullDone {
+    /// The folders whose files it changed, each once.
+    pub fn folders(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = Vec::new();
+        let mut add = |dir: Option<&Path>| {
+            if let Some(d) = dir.filter(|d| !out.iter().any(|o| o == d)) {
+                out.push(d.to_path_buf());
+            }
+        };
+        let home = |item: &Item| {
+            item.source
+                .path()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        };
+        match &self.0 {
+            Done::Trash { entries, .. } => {
+                entries.iter().for_each(|e| add(home(&e.item).as_deref()));
+            }
+            Done::Moved { entries, .. } => entries.iter().for_each(|e| {
+                add(home(&e.item).as_deref());
+                add(e.dest.parent());
+            }),
+            Done::Copied { made, .. } => made.iter().for_each(|(p, _)| add(p.parent())),
+            Done::UndoTrash { restored, .. } => {
+                restored
+                    .iter()
+                    .for_each(|(e, _)| add(home(&e.item).as_deref()));
+            }
+            Done::UndoMove { restored, .. } => restored.iter().for_each(|(e, _)| {
+                add(home(&e.item).as_deref());
+                add(e.dest.parent());
+            }),
+            Done::UndoCopy { dir, .. } => add(Some(dir)),
+        }
+        out
+    }
+}
+
 /// The first label (a single image is named in the status line), the companions that went along,
 /// and the failures with the first error.
 #[derive(Default)]
@@ -1109,6 +1148,31 @@ mod tests {
         for d in dirs {
             crate::testutil::remove_tree(d);
         }
+    }
+
+    #[test]
+    fn a_run_names_the_folders_it_changed() {
+        let rule = CompanionRule::builtin();
+        let (inbox, bin, mut pl, _) = setup(3, 0);
+        let both = vec![inbox.clone(), bin.clone()];
+        let mut slot = None;
+        let marked: Vec<ItemId> = ids(&pl)[..2].to_vec();
+        let run = |job: Result<CullJob, Outcome>| match job {
+            Ok(j) => j.run(&|| {}),
+            Err(o) => panic!("{}", o.status),
+        };
+        let done = run(plan_send(&pl, &marked, &bin, false, "", &rule));
+        assert_eq!(done.folders(), both);
+        apply(&mut pl, &mut slot, done);
+        let done = run(plan_undo(&mut slot, true));
+        assert_eq!(done.folders(), both);
+        apply(&mut pl, &mut slot, done);
+        let done = run(plan_send(&pl, &marked, &bin, true, "", &rule));
+        let one = std::slice::from_ref(&bin);
+        assert_eq!(done.folders(), one, "a copy leaves its folder as it was");
+        apply(&mut pl, &mut slot, done);
+        assert_eq!(run(plan_undo(&mut slot, true)).folders(), one);
+        cleanup(&[&inbox, &bin]);
     }
 
     #[test]

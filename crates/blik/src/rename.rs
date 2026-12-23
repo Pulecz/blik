@@ -435,6 +435,7 @@ impl App {
                     for m in moved.iter().filter(|m| !m.companion) {
                         self.follow_rename(&m.from, &m.to);
                     }
+                    self.tree_follows(&moved);
                     if self.verbose {
                         println!(
                             "blik: {kind} applied {} moved {} failed",
@@ -487,6 +488,7 @@ impl App {
                             self.follow_rename(&m.to, &m.from);
                         }
                     }
+                    self.tree_follows(&moves);
                     if self.verbose {
                         println!(
                             "blik: {kind} undone {} restored {} refused",
@@ -517,6 +519,22 @@ impl App {
                     self.alert(format!("{kind} undo: {e}"));
                 }
             },
+        }
+    }
+
+    /// The tree after files went from folder to folder: their numbers, and the folders made for them.
+    fn tree_follows(&mut self, moves: &[Move]) {
+        let mut dirs = std::collections::HashSet::new();
+        for m in moves.iter().filter(|m| m.from.parent() != m.to.parent()) {
+            dirs.extend([m.from.parent(), m.to.parent()].into_iter().flatten());
+        }
+        let above: std::collections::HashSet<&Path> =
+            dirs.iter().filter_map(|d| d.parent()).collect();
+        for dir in above {
+            self.tree.refresh_dir(dir);
+        }
+        for dir in dirs {
+            self.tree.recount(dir);
         }
     }
 

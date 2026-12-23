@@ -1306,8 +1306,10 @@ mod tests {
         assert_eq!(cfg.cull_group_gap_s, DEFAULT_GROUP_GAP_S);
         assert!(cfg.files_watch);
         assert!(!parse("[files]\nwatch = false\n", "t").files_watch);
-        // T-399 (D-380): on in a 0.x build, off from 1.0; either way a setting wins
-        assert_eq!(cfg.log_events, env!("CARGO_PKG_VERSION_MAJOR") == "0");
+        // T-399 (D-380), T-555: on before 0.7, off from there; either way a setting wins
+        assert_eq!(cfg.log_events, LOG_EVENTS_DEFAULT);
+        let logs = |major, minor| super::super::settings::log_events_in(major, minor);
+        assert!(logs("0", "6") && !logs("0", "7") && !logs("0", "10") && !logs("1", "0"));
         assert!(!parse("[log]\nevents = false\n", "t").log_events);
         assert!(parse("[log]\nevents = true\n", "t").log_events);
         // T-328: 0 .. a day; past that it warns and keeps 3

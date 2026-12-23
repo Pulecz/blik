@@ -49,6 +49,8 @@ struct Want {
     /// Each folder on screen, and whether what lies below it is wanted.
     wanted: HashMap<PathBuf, bool>,
     order: Vec<(PathBuf, bool)>,
+    /// Counted before their files changed ([`Counter::recount`]).
+    stale: HashSet<PathBuf>,
     mounts: Arc<HashSet<PathBuf>>,
     stop: bool,
 }
@@ -132,6 +134,25 @@ impl Counter {
         self.shared.want.lock().unwrap().order.clear();
     }
 
+    /// Count `dir` again (a file came or went), its number from before standing until then. A folder nobody
+    /// asked for has none and stays that way.
+    pub fn recount(&self, dir: &Path) {
+        let mut done = self.shared.done.lock().unwrap();
+        for above in dir.ancestors().skip(1) {
+            if let Some(Ok(c)) = done.get_mut(above) {
+                c.below = None;
+            }
+        }
+        let known = done.contains_key(dir);
+        drop(done);
+        let mut w = self.shared.want.lock().unwrap();
+        // on screen without a number: a worker may be reading it just now
+        if known || w.wanted.contains_key(dir) {
+            w.stale.insert(dir.to_path_buf());
+        }
+        w.order.clear();
+    }
+
     /// `(counted, queued)` for `--verbose` diagnostics.
     pub fn stats(&self) -> (usize, usize) {
         let done = self.shared.done.lock().unwrap().len();
@@ -185,7 +206,9 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
         match job {
             Job::Count(dir) => {
                 // another worker (or an earlier window) may have counted it
+                let stale = shared.want.lock().unwrap().stale.remove(&dir);
                 let known = shared.done.lock().unwrap().get(&dir).cloned();
+                let known = known.filter(|_| !stale);
                 let (result, new) = match known {
                     Some(k) => (k, false),
                     None => (count_dir(&dir), true),
@@ -359,6 +382,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(counter.get(&dir), Some(Ok(count(3, 1))));
+        // recount: the old number stands until the new one is there
+        std::fs::write(dir.join("d.gif"), b"").unwrap();
+        counter.recount(&dir);
+        assert_eq!(counter.get(&dir), Some(Ok(count(3, 1))));
+        counter.set_want(vec![(dir.clone(), false)]);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while counter.get(&dir) != Some(Ok(count(4, 1))) {
+            assert!(Instant::now() < deadline, "recount never landed");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // a folder nobody looks at stays without one
+        counter.recount(&dir.join("sub"));
+        assert_eq!(counter.get(&dir.join("sub")), Some(Ok(count(0, 0))));
+        assert_eq!(counter.get(&dir.join("never")), None);
         drop(counter);
         crate::testutil::remove_tree(&dir);
     }

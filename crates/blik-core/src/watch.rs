@@ -100,6 +100,13 @@ pub struct Change {
 }
 
 impl Change {
+    /// The folders a file came into or left, each once.
+    pub fn folders(&self) -> HashSet<&Path> {
+        let renamed = self.renamed.iter().flat_map(|(a, b)| [a, b]);
+        let all = self.appeared.iter().chain(&self.vanished).chain(renamed);
+        all.filter_map(|p| p.parent()).collect()
+    }
+
     /// Nothing to tell.
     pub fn is_empty(&self) -> bool {
         self.appeared.is_empty()

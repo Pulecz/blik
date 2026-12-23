@@ -193,6 +193,9 @@ impl App {
 
     /// Put one change into the list, the filter's hidden pictures and the caches.
     fn take_change(&mut self, change: &Change, filtered: bool) {
+        for dir in change.folders() {
+            self.tree.recount(dir);
+        }
         let shown = self.playlist.current_id();
         let done = watch::apply(
             &mut self.playlist,

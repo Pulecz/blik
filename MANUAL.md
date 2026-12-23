@@ -688,7 +688,7 @@ Each is a part of blik that can be switched off.
 ### [log]
 | key | default | what it does |
 |---|---|---|
-| `events` | `true` | a log of numbers only: starts, times, stalls, memory; no names, no paths; off by itself from 1.0 |
+| `events` | `true` | a log of numbers only: starts, times, stalls, memory; no names, no paths; off by itself from 0.7.0 |
 
 ### [advanced]
 | key | default | what it does |

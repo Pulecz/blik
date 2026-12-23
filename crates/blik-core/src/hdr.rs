@@ -45,6 +45,13 @@ fn hlg_scene(code: f32) -> f32 {
     }
 }
 
+/// HLG's scene light to nits: BT.2100's system gamma for a 1000 nits screen.
+fn hlg_light(scene: [f32; 3]) -> [f32; 3] {
+    let seen: f32 = scene.iter().zip(LUMA).map(|(s, l)| s * l).sum();
+    let gain = HLG_PEAK * seen.max(1e-6).powf(0.2);
+    scene.map(|s| s * gain)
+}
+
 /// Steps of [`Tables::encode8`], over the fourth root of the light: fine near black, where PQ is steep.
 const STEPS: usize = 8192;
 
@@ -125,13 +132,7 @@ pub fn convert(img: &mut DecodedImage, source: Source, threads: usize) -> Result
             let codes = [p[0], p[1], p[2]].map(usize::from);
             let mut light = match source.curve {
                 Curve::Pq => codes.map(|c| tab.pq[c]),
-                Curve::Hlg => {
-                    // BT.2100's system gamma for a 1000 nits screen
-                    let scene = codes.map(|c| tab.hlg[c]);
-                    let seen: f32 = scene.iter().zip(LUMA).map(|(s, l)| s * l).sum();
-                    let gain = HLG_PEAK * seen.max(1e-6).powf(0.2);
-                    scene.map(|s| s * gain)
-                }
+                Curve::Hlg => hlg_light(codes.map(|c| tab.hlg[c])),
             };
             if let Some(m) = &source.matrix {
                 light = mul(m, light);
@@ -185,6 +186,78 @@ pub fn to_srgb(rgb: [u8; 3]) -> [u8; 3] {
     let tab = tables();
     let light = rgb.map(|v| tab.pq[usize::from(v)] / WHITE);
     mul(&TO_SRGB, light).map(|v| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8)
+}
+
+/// How far light above SDR's white is bent down to it: Hable's curve, not yet scaled to its end.
+fn hable(v: f32) -> f32 {
+    let v = v.max(0.0);
+    (v * (0.15 * v + 0.05) + 0.004) / (v * (0.15 * v + 0.5) + 0.06) - 0.02 / 0.3
+}
+
+/// A small frame of an HDR video (RGBA8, its codes as the file has them) into sRGB, as mpv draws it in a plain
+/// window with `tone-mapping=hable` (T-538, D-384): libmpv's software renderer, which makes the grid's frames, cuts
+/// all light above SDR's white off instead. `gamma` and `primaries` are mpv's names of them. False: not HDR,
+/// nothing touched.
+pub fn frame_to_sdr(img: &mut DecodedImage, gamma: &str, primaries: &str) -> bool {
+    let curve = match gamma {
+        "pq" => Curve::Pq,
+        "hlg" => Curve::Hlg,
+        _ => return false,
+    };
+    let tab = tables();
+    // 1.0 is SDR's white
+    let light = |p: &[u8; 4]| {
+        let codes = [p[0], p[1], p[2]].map(usize::from);
+        match curve {
+            Curve::Pq => codes.map(|c| tab.pq[c] / WHITE),
+            Curve::Hlg => hlg_light(codes.map(|c| tab.hlg[c])).map(|v| v / WHITE),
+        }
+    };
+    let most = |c: [f32; 3]| c[0].max(c[1]).max(c[2]);
+    // how bright this frame gets, and is in the middle: mpv measures both too
+    let (mut peak, mut logs) = (1.0f32, 0.0f64);
+    for p in img.rgba.as_chunks::<4>().0 {
+        let m = most(light(p));
+        peak = peak.max(m);
+        logs += f64::from(m.max(1e-3).ln());
+    }
+    let average = (logs / (img.rgba.len() / 4).max(1) as f64).exp() as f32;
+    let slope = (0.25 / average.max(1e-3)).min(1.0);
+    let end = hable(peak * slope);
+    for p in img.rgba.as_chunks_mut::<4>().0 {
+        let c = light(p);
+        let brightest = most(c);
+        let bent = c.map(|v| hable(v * slope) / end);
+        // between one factor for all three, which keeps the hue, and each bent alone, which pales the brightest
+        let to = most(bent);
+        let factor = if brightest > 0.0 { to / brightest } else { 0.0 };
+        let pale = 0.9 * ((to - 0.18).max(1e-6) / to.max(1.0)).powf(0.2);
+        let mut rgb = [0, 1, 2].map(|i| c[i] * factor * (1.0 - pale) + bent[i] * pale);
+        if primaries == "bt.2020" {
+            rgb = into_srgb(mul(&TO_SRGB, rgb));
+        }
+        for (code, v) in p.iter_mut().zip(rgb) {
+            *code = (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8;
+        }
+    }
+    true
+}
+
+/// A colour sRGB cannot hold moved toward its own grey until it can, then darkened if it is still too bright.
+fn into_srgb(c: [f32; 3]) -> [f32; 3] {
+    const LUMA_SRGB: [f32; 3] = [0.2126, 0.7152, 0.0722];
+    let mut c = c;
+    let least = c[0].min(c[1]).min(c[2]);
+    if least < 0.0 {
+        let grey: f32 = c.iter().zip(LUMA_SRGB).map(|(v, l)| v * l).sum();
+        let share = least / (least - grey);
+        c = c.map(|v| v + (grey - v) * share);
+    }
+    let most = c[0].max(c[1]).max(c[2]);
+    if most > 1.0 {
+        c = c.map(|v| v / most);
+    }
+    c
 }
 
 #[cfg(test)]
@@ -326,6 +399,33 @@ mod tests {
             img.rgba
         );
         assert_eq!(&img.rgba[8..11], &[0; 3]);
+    }
+
+    #[test]
+    fn an_hdr_frame_becomes_sdr_and_any_other_stays() {
+        let mut img = image(&[[191, 191, 191], [255, 255, 255], [0, 0, 0], [120, 60, 60]]);
+        let before = img.clone();
+        assert!(!frame_to_sdr(&mut img, "bt.1886", "bt.709"));
+        assert_eq!(img.rgba, before.rgba);
+        assert!(frame_to_sdr(&mut img, "hlg", "bt.2020"));
+        let px = img.rgba.as_chunks::<4>().0;
+        // grey stays grey, the brightest is white, black is black, a colour keeps its order
+        assert_eq!(px[1][..3], [255; 3]);
+        assert_eq!(px[2][..3], [0; 3]);
+        assert!(
+            near(&px[0][..3], [px[0][0]; 3], 1) && px[0][0] < 255,
+            "{px:?}"
+        );
+        assert!(px[3][0] > 2 * px[3][1].max(px[3][2]), "{px:?}");
+        assert_eq!(px[3][3], 77, "alpha untouched");
+        // BT.2020's pure green is outside sRGB: it comes out as a green, not cut to a wrong hue
+        let mut green = image(&[[0, 200, 0], [255; 3]]);
+        assert!(frame_to_sdr(&mut green, "pq", "bt.2020"));
+        assert!(
+            green.rgba[1] > 100 && green.rgba[1] > green.rgba[0],
+            "{:?}",
+            green.rgba
+        );
     }
 
     #[test]
