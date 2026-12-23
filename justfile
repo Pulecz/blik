@@ -146,6 +146,10 @@ clean:
 code-map WORD="":
     @python -I scripts/code-map.py {{quote(WORD)}}
 
+# make the README's pictures and film again (docs/media), headless, on CC0 material: just demo [stills] [film]; about 80 s (T-069)
+demo *PARTS:
+    python -I scripts/demo-shots.py {{PARTS}}
+
 # fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')

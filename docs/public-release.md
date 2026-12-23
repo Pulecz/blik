@@ -6,6 +6,7 @@ Nothing here is done without the owner's yes to that step: the history rewrite, 
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
 `SECURITY.md`, the issue and pull request forms, no home folder and no mail address in any file.
+The README has six pictures and a film (`docs/media`, CC0 material, `just demo` makes them again).
 `python -I scripts/aur-pkgbuild.py URL` writes the AUR's PKGBUILD from `dist/PKGBUILD`.
 
 ## The day
@@ -18,7 +19,7 @@ README (who wrote it, why not the others, licences), `LICENSE`, the built-in fon
    map only after that day: `just names-check` reads it and would refuse every commit here until then. The session writes the
    list of what must not go out at all (the 24 photographs of `bench/charts/proof-*.jpg`, D-130) and runs `scrub-history`.
 3. `release-check` on the new history; what stays is ruled in `.release-check`, each row with its reason.
-4. auditer's review and stamp (T-107), the owner's read-through, screenshots, the signed tag.
+4. auditer's review and stamp (T-107), the owner's read-through, the signed tag.
 5. The owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)

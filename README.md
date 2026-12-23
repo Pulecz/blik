@@ -16,6 +16,21 @@ plays videos in the same window through libmpv, one or many side by side, compar
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is
 GIMP/Krita) and NOT a photo-management DAM.
 
+[![Four videos playing side by side in one blik window](docs/media/film.webp)](docs/media/film.webm)
+
+The film (40 seconds, no sound, a click opens it): from picture to picture, the facts about one, the folder tree, two pictures
+sorted into numbered folders and one of them back, the grid, two pictures compared, a video, four videos. The line at the
+bottom names each key.
+
+| | |
+|---|---|
+| ![A castle filling the window under a menu bar and a row of buttons](docs/media/viewer.webp) One picture, with the toolbar; without it the picture has the whole window. | ![Twenty-two thumbnails beside a folder tree](docs/media/grid.webp) Enter: the folder as a grid, and t: the folder tree. |
+| ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.webp) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky](docs/media/compare.webp) d: two pictures side by side, zoomed and moved together. |
+| ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.webp) Shift+W: videos side by side, each with its own controls. | ![A search field with the commands that contain the word grid](docs/media/commands.webp) `:` finds a command by its name. |
+
+The pictures and videos in them are CC0 or in the public domain; `bench/sets/SOURCES.toml` and `SOURCES-videos.toml` name
+their authors. `just demo` makes all of it again.
+
 **[MANUAL.md](MANUAL.md) is the manual**: every part, every setting, every command and its keys
 (installed as `/usr/share/doc/blik/MANUAL.md`). In blik `?` lists the keys of what is on screen and
 `:` finds a command by name.

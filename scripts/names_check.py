@@ -54,11 +54,17 @@ def find(repo, names):
                input="\n".join(rx for _, _, _, rx in names))
     if grep.returncode > 1:
         raise SystemExit(f"names-check: git grep failed: {grep.stderr.strip()[:200]}")
+    # another project's handoff in the root is never committed, and a pending one never blocks a commit (rule 24)
+    foreign = set(git("ls-files", "--others", "--exclude-standard", ":(glob)*_handoff.md").stdout.splitlines())
     hits = []
     for line in grep.stdout.splitlines():
         path, number, text = line.split(":", 2)
+        if path in foreign:
+            continue
         hits += [(f"{path}:{number}", k) for k, rx in each if rx.search(text)]
     for path in git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines():
+        if path in foreign:
+            continue
         hits += [(f"the path of a file in {Path(path).parent}/", k) for k, rx in each if rx.search(path)]
     tag = git("describe", "--tags", "--abbrev=0", "HEAD~1").stdout.strip()
     for said in git("log", "--format=%h %B%x00", f"{tag}..HEAD").stdout.split("\0") if tag else ():
