@@ -161,7 +161,7 @@ struct Lib {
 
 static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
 
-/// Loads libmpv.so.2 (the mpv package) once; every later call returns the first answer. The error
+/// Loads libmpv (the mpv package's libmpv.so.2; on Windows the one beside blik.exe) once; every later call returns the first answer. The error
 /// names the library and the loader's reason, for the plate.
 pub fn load() -> Result<(), String> {
     LIB.get_or_init(open)
@@ -178,14 +178,13 @@ fn lib() -> &'static Lib {
 }
 
 fn open() -> Result<Lib, String> {
-    // SAFETY: a NUL-terminated name; the handle stays open for the life of the process
-    let h = unsafe { libc::dlopen(c"libmpv.so.2".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-    if h.is_null() {
-        return Err(format!(
-            "cannot load libmpv.so.2 (the mpv package): {}",
-            dlerror()
-        ));
-    }
+    #[cfg(unix)]
+    let h = blik_core::module::open("libmpv.so.2".as_ref())
+        .map_err(|e| format!("cannot load libmpv.so.2 (the mpv package): {e}"))?;
+    #[cfg(windows)]
+    let h = blik_core::module::beside("libmpv-2.dll")
+        .and_then(|p| blik_core::module::open(&p))
+        .map_err(|e| format!("videos need the lib folder beside blik.exe: {e}"))?;
     Ok(Lib {
         mpv_create: sym(h, c"mpv_create")?,
         mpv_initialize: sym(h, c"mpv_initialize")?,
@@ -214,30 +213,9 @@ fn open() -> Result<Lib, String> {
 }
 
 /// One libmpv symbol as a function pointer of type `T`.
-fn sym<T: Copy>(h: *mut c_void, name: &CStr) -> Result<T, String> {
-    assert_eq!(size_of::<T>(), size_of::<*mut c_void>());
-    // SAFETY: a live handle from dlopen and a NUL-terminated name
-    let p = unsafe { libc::dlsym(h, name.as_ptr()) };
-    if p.is_null() {
-        return Err(format!(
-            "libmpv.so.2 has no {}: {}",
-            name.to_string_lossy(),
-            dlerror()
-        ));
-    }
+fn sym<T: Copy>(h: blik_core::module::Module, name: &CStr) -> Result<T, String> {
     // SAFETY: T is the function pointer type client.h / render.h give this symbol (the fields above)
-    Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
-}
-
-fn dlerror() -> String {
-    // SAFETY: dlerror's text is NUL-terminated and valid until the next dl call on this thread
-    let e = unsafe { libc::dlerror() };
-    if e.is_null() {
-        "no reason given".into()
-    } else {
-        // SAFETY: non-null and NUL-terminated (above)
-        unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
-    }
+    unsafe { h.function(name) }.map_err(|e| format!("libmpv: {e}"))
 }
 
 /// # Safety: the caller keeps libmpv's contract for `mpv_create` (client.h, render.h).

@@ -48,6 +48,7 @@ pub mod jxl;
 pub mod lut;
 #[cfg(test)]
 mod manual;
+pub mod module;
 pub mod open_with;
 pub mod organize;
 pub mod os;
@@ -64,6 +65,8 @@ pub mod query;
 pub mod raw;
 pub mod recent;
 pub mod recompress;
+#[cfg(any(windows, test))]
+mod recycled;
 pub mod save;
 pub mod scan;
 pub mod session;

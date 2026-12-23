@@ -210,8 +210,7 @@ impl ThumbCore {
 
     /// `loadfile path replace` with per-file `opts` (mpv 0.38's fourth argument), if any.
     pub(crate) fn load(&mut self, path: &Path, opts: Option<String>) -> Result<(), String> {
-        use std::os::unix::ffi::OsStrExt;
-        let file = CString::new(path.as_os_str().as_bytes())
+        let file = CString::new(blik_core::os::bytes(path.as_os_str()))
             .map_err(|_| "a NUL in the path".to_string())?;
         // a frame the core still holds out (from the file before) would block the command below
         self.take_pending()?;

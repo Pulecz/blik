@@ -101,7 +101,7 @@ pub fn drives() -> Vec<PathBuf> {
 }
 
 /// Text goes to the terminal blik was started from. A Windows program without a terminal window of its own is not
-/// connected to one; started by a double click there is none, and the text goes nowhere.
+/// connected to one; started by a double click there is none, and the text goes nowhere ([`end_start`] minds that).
 #[cfg(windows)]
 pub fn join_terminal() {
     #[link(name = "kernel32")]
@@ -110,7 +110,22 @@ pub fn join_terminal() {
     }
     const PARENT: u32 = u32::MAX;
     // SAFETY: AttachConsole takes a number; a failure means there is no terminal to join and changes nothing
-    unsafe { AttachConsole(PARENT) };
+    let joined = unsafe { AttachConsole(PARENT) } != 0;
+    HAS_TERMINAL.store(joined, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(windows)]
+static HAS_TERMINAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ends a start that cannot go on, before blik has a window: the reason goes to the terminal, and on Windows, when there is
+/// none (a double click), into a small window.
+pub fn end_start(why: &str, code: i32) -> ! {
+    eprintln!("blik: {why}");
+    #[cfg(windows)]
+    if !HAS_TERMINAL.load(std::sync::atomic::Ordering::Relaxed) {
+        say_in_window(why);
+    }
+    std::process::exit(code)
 }
 
 /// A small window with `text`, for a start that fails before blik has one: a double click has no terminal to read.
@@ -139,6 +154,175 @@ pub fn say_in_window(text: &str) {
     };
 }
 
+/// What OpenGL this PC has, as its driver says it (`4.6.0 - Build 31.0.101.2115`), asked in a window nobody sees. Videos
+/// play through it (T-543); without a driver of its own Windows answers with 1.1, which draws nothing of blik's.
+#[cfg(windows)]
+pub fn opengl_version() -> Option<String> {
+    use core::ffi::{c_char, c_void, CStr};
+    type H = *mut c_void;
+    /// wingdi.h's PIXELFORMATDESCRIPTOR.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Pixels {
+        size: u16,
+        version: u16,
+        flags: u32,
+        kind: u8,
+        colour_bits: u8,
+        rest: [u8; 16],
+        layer: u8,
+        reserved: u8,
+        masks: [u32; 3],
+    }
+    const { assert!(size_of::<Pixels>() == 40) };
+    #[link(name = "user32")]
+    extern "system" {
+        #[rustfmt::skip]
+        fn CreateWindowExW(
+            ex: u32,
+            class: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            parent: H,
+            menu: H,
+            instance: H,
+            param: H,
+        ) -> H;
+        fn DestroyWindow(w: H) -> i32;
+        fn GetDC(w: H) -> H;
+        fn ReleaseDC(w: H, dc: H) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn ChoosePixelFormat(dc: H, p: *const Pixels) -> i32;
+        fn SetPixelFormat(dc: H, format: i32, p: *const Pixels) -> i32;
+    }
+    #[link(name = "opengl32")]
+    extern "system" {
+        fn wglCreateContext(dc: H) -> H;
+        fn wglMakeCurrent(dc: H, context: H) -> i32;
+        fn wglDeleteContext(context: H) -> i32;
+        fn glGetString(name: u32) -> *const c_char;
+    }
+    const DRAW_TO_WINDOW: u32 = 0x4;
+    const OPENGL: u32 = 0x20;
+    const DOUBLE_BUFFER: u32 = 0x1;
+    const VERSION: u32 = 0x1f02;
+    let pixels = Pixels {
+        size: size_of::<Pixels>() as u16,
+        version: 1,
+        flags: DRAW_TO_WINDOW | OPENGL | DOUBLE_BUFFER,
+        colour_bits: 32,
+        ..Default::default()
+    };
+    let class: Vec<u16> = "STATIC".encode_utf16().chain([0]).collect();
+    let no = std::ptr::null_mut();
+    let mut version = None;
+    // SAFETY: a window of a class Windows itself has, never shown; each handle is looked at before it is used, and given
+    // back in the reverse order; the version text is the driver's, NUL-terminated, copied while its context is current
+    unsafe {
+        let w = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            class.as_ptr(),
+            0,
+            0,
+            0,
+            1,
+            1,
+            no,
+            no,
+            no,
+            no,
+        );
+        if w.is_null() {
+            return None;
+        }
+        let dc = GetDC(w);
+        let format = ChoosePixelFormat(dc, &pixels);
+        if format != 0 && SetPixelFormat(dc, format, &pixels) != 0 {
+            let gl = wglCreateContext(dc);
+            if !gl.is_null() {
+                if wglMakeCurrent(dc, gl) != 0 {
+                    let text = glGetString(VERSION);
+                    if !text.is_null() {
+                        version = Some(CStr::from_ptr(text).to_string_lossy().into_owned());
+                    }
+                    wglMakeCurrent(no, no);
+                }
+                wglDeleteContext(gl);
+            }
+        }
+        ReleaseDC(w, dc);
+        DestroyWindow(w);
+    }
+    version
+}
+
+/// Keeps a new window out of sight for its first frames (T-556): Windows draws it white until blik's first picture is in it.
+/// The desktop's own cloak does it: the window is there and drawn into, just not shown.
+#[cfg(windows)]
+pub struct Curtain {
+    window: *mut core::ffi::c_void,
+    frames: u8,
+}
+
+#[cfg(windows)]
+impl Curtain {
+    /// `window` is an HWND of this program.
+    pub fn over(window: isize) -> Curtain {
+        let c = Curtain {
+            window: window as *mut core::ffi::c_void,
+            frames: 4,
+        };
+        c.cloak(true);
+        c
+    }
+
+    /// A frame was drawn; true once enough were, and the window may be seen.
+    pub fn drawn(&mut self) -> bool {
+        self.frames = self.frames.saturating_sub(1);
+        self.frames == 0
+    }
+
+    fn cloak(&self, on: bool) {
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(
+                window: *mut core::ffi::c_void,
+                what: u32,
+                value: *const i32,
+                size: u32,
+            ) -> i32;
+        }
+        const CLOAK: u32 = 13;
+        let on = i32::from(on);
+        // SAFETY: a number for a window and a live BOOL with its size; a window that is gone gives an error, which
+        // leaves nothing to hide
+        unsafe { DwmSetWindowAttribute(self.window, CLOAK, &on, 4) };
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Curtain {
+    fn drop(&mut self) {
+        self.cloak(false);
+    }
+}
+
+/// Whether an OpenGL of this version draws what blik needs: 3.0, for textures that can be drawn into.
+pub fn opengl_is_enough(version: &str) -> bool {
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|m| m.trim().parse::<u32>().ok());
+    major.is_some_and(|m| m >= 3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +335,15 @@ mod tests {
         let look = |n: &str| std::fs::metadata(d.join(n)).unwrap();
         assert!(same_file(&look("a"), &look("a")));
         assert!(!same_file(&look("a"), &look("b")));
+    }
+
+    #[test]
+    fn windows_own_opengl_is_not_enough() {
+        assert!(opengl_is_enough("4.6.0 - Build 31.0.101.2115"));
+        assert!(opengl_is_enough("3.0"));
+        assert!(!opengl_is_enough("1.1.0"));
+        assert!(!opengl_is_enough("2.1 Mesa 20.0"));
+        assert!(!opengl_is_enough(""));
     }
 
     #[cfg(unix)]

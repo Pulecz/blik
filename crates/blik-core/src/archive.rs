@@ -175,8 +175,7 @@ mod imp {
         is_comicinfo_name, is_page_name, sort_pages, Book, Page, COMICINFO_MAX_BYTES,
         PAGE_MAX_BYTES,
     };
-    use std::ffi::{c_char, c_int, c_void, CStr, CString};
-    use std::os::unix::ffi::OsStrExt;
+    use std::ffi::{c_char, c_int, c_void, CStr};
     use std::path::Path;
     use std::sync::OnceLock;
 
@@ -189,6 +188,33 @@ mod imp {
     /// libarchive's own block size for `archive_read_open_filename`.
     const BLOCK: usize = 64 * 1024;
 
+    /// What a path is made of where libarchive opens it: bytes, on Windows UTF-16.
+    #[cfg(unix)]
+    type PathUnit = c_char;
+    #[cfg(windows)]
+    type PathUnit = u16;
+
+    /// The book's path for `open_filename`, with its closing zero.
+    #[cfg(unix)]
+    fn path_units(book: &Path) -> Option<Vec<PathUnit>> {
+        let bytes = crate::os::bytes(book.as_os_str());
+        let path = std::ffi::CString::new(bytes).ok()?;
+        Some(
+            path.as_bytes_with_nul()
+                .iter()
+                .map(|b| *b as c_char)
+                .collect(),
+        )
+    }
+
+    /// The book's path for `open_filename`, with its closing zero.
+    #[cfg(windows)]
+    fn path_units(book: &Path) -> Option<Vec<PathUnit>> {
+        use std::os::windows::ffi::OsStrExt;
+        let path: Vec<u16> = book.as_os_str().encode_wide().collect();
+        (!path.contains(&0)).then(|| path.into_iter().chain([0]).collect())
+    }
+
     /// The functions blik calls, looked up once at the first book.
     struct Lib {
         read_new: unsafe extern "C" fn() -> *mut c_void,
@@ -197,13 +223,16 @@ mod imp {
         /// outside programs fed the book's bytes, and `_format_all` a dozen readers (cab, lha, xar,
         /// iso9660, ...) no book needs.
         support_formats: [unsafe extern "C" fn(*mut c_void) -> c_int; 5],
-        open_filename: unsafe extern "C" fn(*mut c_void, *const c_char, usize) -> c_int,
+        open_filename: unsafe extern "C" fn(*mut c_void, *const PathUnit, usize) -> c_int,
         next_header: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> c_int,
         read_data: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) -> isize,
         read_free: unsafe extern "C" fn(*mut c_void) -> c_int,
         error_string: unsafe extern "C" fn(*mut c_void) -> *const c_char,
         entry_pathname_utf8: unsafe extern "C" fn(*mut c_void) -> *const c_char,
         entry_pathname: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+        /// Windows: a name libarchive holds in UTF-16, which it turns into UTF-8 only by the user's code page.
+        #[cfg(windows)]
+        entry_pathname_w: unsafe extern "C" fn(*mut c_void) -> *const u16,
         entry_size: unsafe extern "C" fn(*mut c_void) -> i64,
         entry_size_is_set: unsafe extern "C" fn(*mut c_void) -> c_int,
         entry_filetype: unsafe extern "C" fn(*mut c_void) -> u32,
@@ -217,19 +246,13 @@ mod imp {
     }
 
     fn open_lib() -> Result<Lib, String> {
-        // SAFETY: a NUL-terminated name; the handle stays open for the life of the process
-        let h = unsafe {
-            libc::dlopen(
-                c"libarchive.so.13".as_ptr(),
-                libc::RTLD_NOW | libc::RTLD_LOCAL,
-            )
-        };
-        if h.is_null() {
-            return Err(format!(
-                "cannot load libarchive.so.13 (the libarchive package): {}",
-                dlerror()
-            ));
-        }
+        #[cfg(unix)]
+        let h = crate::module::open("libarchive.so.13".as_ref())
+            .map_err(|e| format!("cannot load libarchive.so.13 (the libarchive package): {e}"))?;
+        #[cfg(windows)]
+        let h = crate::module::beside("libarchive-13.dll")
+            .and_then(|p| crate::module::open(&p))
+            .map_err(|e| format!("comic books need the lib folder beside blik.exe: {e}"))?;
         Ok(Lib {
             read_new: sym(h, c"archive_read_new")?,
             support_formats: [
@@ -239,13 +262,22 @@ mod imp {
                 sym(h, c"archive_read_support_format_tar")?,
                 sym(h, c"archive_read_support_format_7zip")?,
             ],
-            open_filename: sym(h, c"archive_read_open_filename")?,
+            open_filename: sym(
+                h,
+                if cfg!(windows) {
+                    c"archive_read_open_filename_w"
+                } else {
+                    c"archive_read_open_filename"
+                },
+            )?,
             next_header: sym(h, c"archive_read_next_header")?,
             read_data: sym(h, c"archive_read_data")?,
             read_free: sym(h, c"archive_read_free")?,
             error_string: sym(h, c"archive_error_string")?,
             entry_pathname_utf8: sym(h, c"archive_entry_pathname_utf8")?,
             entry_pathname: sym(h, c"archive_entry_pathname")?,
+            #[cfg(windows)]
+            entry_pathname_w: sym(h, c"archive_entry_pathname_w")?,
             entry_size: sym(h, c"archive_entry_size")?,
             entry_size_is_set: sym(h, c"archive_entry_size_is_set")?,
             entry_filetype: sym(h, c"archive_entry_filetype")?,
@@ -254,40 +286,21 @@ mod imp {
     }
 
     /// One libarchive symbol as a function pointer of type `T`.
-    fn sym<T: Copy>(h: *mut c_void, name: &CStr) -> Result<T, String> {
-        assert_eq!(size_of::<T>(), size_of::<*mut c_void>());
-        // SAFETY: a live handle from dlopen and a NUL-terminated name
-        let p = unsafe { libc::dlsym(h, name.as_ptr()) };
-        if p.is_null() {
-            return Err(format!(
-                "libarchive.so.13 has no {}: {}",
-                name.to_string_lossy(),
-                dlerror()
-            ));
-        }
+    fn sym<T: Copy>(h: crate::module::Module, name: &CStr) -> Result<T, String> {
         // SAFETY: T is the function pointer type archive.h / archive_entry.h give this symbol
-        Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
-    }
-
-    fn dlerror() -> String {
-        // SAFETY: dlerror's text is NUL-terminated and valid until the next dl call on this thread
-        let e = unsafe { libc::dlerror() };
-        if e.is_null() {
-            "no reason given".into()
-        } else {
-            // SAFETY: non-null, NUL-terminated (above)
-            unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
-        }
+        unsafe { h.function(name) }.map_err(|e| format!("libarchive: {e}"))
     }
 
     /// This thread reads in a UTF-8 character type while it is alive (the Rust KB: a Rust binary
     /// runs C libraries in the "C" locale, and libarchive then drops every 7z name and every name of
     /// a UTF-8-flagged zip it cannot convert). Per thread (`uselocale`), so the process's locale and
     /// the other threads (libmpv's) are untouched.
+    #[cfg(unix)]
     struct Utf8Ctype {
         old: libc::locale_t,
     }
 
+    #[cfg(unix)]
     impl Utf8Ctype {
         fn set() -> Option<Utf8Ctype> {
             static LOC: OnceLock<usize> = OnceLock::new();
@@ -311,10 +324,22 @@ mod imp {
         }
     }
 
+    #[cfg(unix)]
     impl Drop for Utf8Ctype {
         fn drop(&mut self) {
             // SAFETY: the locale this thread had before `set` (LC_GLOBAL_LOCALE or a live object)
             unsafe { libc::uselocale(self.old) };
+        }
+    }
+
+    /// Windows: names are read as UTF-16 (`wide_name`), so no locale has a say.
+    #[cfg(windows)]
+    struct Utf8Ctype;
+
+    #[cfg(windows)]
+    impl Utf8Ctype {
+        fn set() -> Option<Utf8Ctype> {
+            None
         }
     }
 
@@ -335,8 +360,8 @@ mod imp {
         fn open(book: &Path) -> Result<Reader, Fail> {
             let lib = lib().map_err(Fail::Other)?;
             let ctype = Utf8Ctype::set();
-            let path = CString::new(book.as_os_str().as_bytes())
-                .map_err(|_| Fail::Other("the path holds a NUL byte".into()))?;
+            let path =
+                path_units(book).ok_or_else(|| Fail::Other("the path holds a NUL byte".into()))?;
             // SAFETY: plain constructor; checked for null below
             let a = unsafe { (lib.read_new)() };
             if a.is_null() {
@@ -400,6 +425,10 @@ mod imp {
 
         /// The entry's name: UTF-8 when libarchive has it, else its raw bytes made lossy.
         fn name(&self, e: *mut c_void) -> Option<String> {
+            #[cfg(windows)]
+            if let Some(name) = self.wide_name(e) {
+                return Some(name);
+            }
             // SAFETY: a live entry of this reader; the texts are NUL-terminated and owned by it
             unsafe {
                 let p = (self.lib.entry_pathname_utf8)(e);
@@ -409,6 +438,20 @@ mod imp {
                     p
                 };
                 (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
+            }
+        }
+
+        /// The entry's name from its UTF-16.
+        #[cfg(windows)]
+        fn wide_name(&self, e: *mut c_void) -> Option<String> {
+            // SAFETY: a live entry of this reader; the text ends in a zero and is owned by it
+            unsafe {
+                let p = (self.lib.entry_pathname_w)(e);
+                if p.is_null() {
+                    return None;
+                }
+                let len = (0..).take_while(|i| *p.add(*i) != 0).count();
+                Some(String::from_utf16_lossy(std::slice::from_raw_parts(p, len)))
             }
         }
 

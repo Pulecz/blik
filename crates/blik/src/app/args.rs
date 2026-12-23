@@ -363,8 +363,7 @@ pub(crate) fn auto_socket_path() -> Result<PathBuf, String> {
 
 /// Print a usage error + the usage text to stderr and exit 2.
 pub(crate) fn usage_error(msg: &str) -> ! {
-    eprintln!("blik: {msg}\n{USAGE}");
-    std::process::exit(2);
+    blik_core::os::end_start(&format!("{msg}\n{USAGE}"), 2)
 }
 
 /// `--tiles=LAYOUT` (T-161, D-226; centre and best D-229): a tile layout, or a usage error naming them.

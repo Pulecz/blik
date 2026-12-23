@@ -29,12 +29,14 @@ use crate::ItemId;
 
 #[cfg(unix)]
 mod inotify;
-#[cfg(not(unix))]
-mod none;
+#[cfg(any(windows, test))]
+mod news;
+#[cfg(windows)]
+mod windows;
 #[cfg(unix)]
 pub use inotify::{fs_type, FolderWatch};
-#[cfg(not(unix))]
-pub use none::FolderWatch;
+#[cfg(windows)]
+pub use windows::FolderWatch;
 
 /// A batch is sent once the folder was quiet this long.
 pub const QUIET: Duration = Duration::from_millis(100);
@@ -48,8 +50,6 @@ pub enum Unwatched {
     Mount(&'static str),
     /// The system's inotify limits (`fs.inotify.max_user_watches`, `max_user_instances`).
     Limit,
-    /// blik cannot follow a folder on this system yet (Windows, T-544).
-    System,
     /// Any other error, with its text.
     Error(String),
 }
@@ -60,9 +60,6 @@ impl Unwatched {
         match self {
             Unwatched::Mount(kind) => format!("not watched: {kind}"),
             Unwatched::Limit => "not watched: the system's inotify limit is reached".to_string(),
-            Unwatched::System => {
-                "not watched: on Windows a folder is read when it is opened".to_string()
-            }
             Unwatched::Error(e) => format!("not watched: {e}"),
         }
     }

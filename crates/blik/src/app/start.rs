@@ -31,12 +31,13 @@ pub(crate) struct ViewSeed {
 }
 
 /// What the mpv core needs from eframe at start: its OpenGL context, the GL loader and the window's
-/// Wayland display (T-116). None on wgpu or off Wayland: videos then show why they cannot play.
+/// Wayland display (T-116). None on wgpu, and on Linux off Wayland: videos then show why they cannot play.
 #[cfg(feature = "video")]
 pub(crate) fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlSetup> {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     let wl_display = match cc.display_handle().map(|d| d.as_raw()) {
-        Ok(RawDisplayHandle::Wayland(h)) => h.display.as_ptr() as usize,
+        Ok(RawDisplayHandle::Wayland(h)) => Some(h.display.as_ptr() as usize),
+        Ok(RawDisplayHandle::Windows(_)) => None,
         _ => return None,
     };
     Some(video::GlSetup {
@@ -44,6 +45,16 @@ pub(crate) fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlS
         get_proc_address: cc.get_proc_address.clone()?,
         wl_display,
     })
+}
+
+/// The new window stays out of sight until its first frames are drawn (T-556).
+#[cfg(windows)]
+fn curtain(cc: &eframe::CreationContext<'_>) -> Option<blik_core::os::Curtain> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match cc.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(w) => Some(blik_core::os::Curtain::over(w.hwnd.get())),
+        _ => None,
+    }
 }
 
 impl App {
@@ -56,6 +67,8 @@ impl App {
         start_grid: bool,
         started: Instant,
     ) -> Self {
+        #[cfg(windows)]
+        let curtain = curtain(cc);
         // O-13 stamp: eframe has the window, the wgpu adapter / device / surface up by now; everything
         // before this line is toolkit init, everything after is blik's own.
         if verbose {
@@ -136,6 +149,10 @@ impl App {
             app.view_seed = Some((seed, view_cfg));
         }
         app.wide = wide_colour::WideColour::new(cc, wide_setting, hdr_setting, verbose);
+        #[cfg(windows)]
+        {
+            app.curtain = curtain;
+        }
         app
     }
 
@@ -304,6 +321,8 @@ impl App {
             session_remember: loaded.session_remember,
             cur_recursive: false,
             folder_watch: None,
+            #[cfg(windows)]
+            curtain: None,
             files_watch: loaded.files_watch,
             wake_ctx: seed.ctx,
             book_return: None,

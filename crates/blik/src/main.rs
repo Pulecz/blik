@@ -784,6 +784,9 @@ struct App {
     files_watch: bool,
     /// The context, for a repaint wake from a thread started after `App::new` (the folder watch).
     wake_ctx: egui::Context,
+    /// Over the window until its first frames are drawn (T-556).
+    #[cfg(windows)]
+    curtain: Option<blik_core::os::Curtain>,
     /// Inside a comic book (T-182, D-237): the folder list it was opened from, for alt+Up.
     book_return: Option<BookReturn>,
     /// `[open_with]` (T-021, D-089): the user's programs; `e` runs the first.

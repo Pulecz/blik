@@ -189,6 +189,13 @@ impl eframe::App for App {
         self.wide.begin(ui.ctx());
         self.frame_ui(ui, Some(frame));
         self.wide.end();
+        #[cfg(windows)]
+        if let Some(c) = self.curtain.as_mut() {
+            if c.drawn() {
+                self.curtain = None;
+            }
+            ui.ctx().request_repaint();
+        }
         self.note_pass(t0);
     }
 }

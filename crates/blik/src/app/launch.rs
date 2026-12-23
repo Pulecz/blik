@@ -131,10 +131,7 @@ fn open_book(path: &Path, verbose: bool) -> Opened {
         usage_error(blik_core::archive::NOTE_NO_COMICS);
     }
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let (sources, order) = book_sources(&path).unwrap_or_else(|e| {
-        eprintln!("blik: {e}");
-        std::process::exit(1);
-    });
+    let (sources, order) = book_sources(&path).unwrap_or_else(|e| blik_core::os::end_start(&e, 1));
     if verbose {
         println!("blik: book {} pages {}:", path.display(), sources.len());
         for (i, p) in sources.iter().enumerate() {
@@ -248,8 +245,7 @@ fn open_files(
     // else that resolved to nothing is an error as before.
     let on_dir = alone && paths[0].is_dir();
     if files.is_empty() && !on_dir {
-        eprintln!("blik: no images in {}", paths[0].display());
-        std::process::exit(1);
+        blik_core::os::end_start(&format!("no images in {}", paths[0].display()), 1);
     }
     let cur_dir = if on_dir {
         absolute_dir(&paths[0])
@@ -351,10 +347,24 @@ pub(crate) fn ipc_socket(
     }
 }
 
+/// Whether this build and this PC can play videos, which needs OpenGL.
+pub(crate) fn plays_videos() -> bool {
+    #[cfg(windows)]
+    {
+        static ENOUGH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        cfg!(feature = "video")
+            && *ENOUGH.get_or_init(|| {
+                blik_core::os::opengl_version().is_some_and(|v| blik_core::os::opengl_is_enough(&v))
+            })
+    }
+    #[cfg(not(windows))]
+    cfg!(feature = "video")
+}
+
 /// The renderer the window gets, when the graphics card draws.
 fn renderer_of(loaded: &LoadedConfig) -> Renderer {
     // D-179, T-117 (journal 0170): glow is the default only in builds that play videos.
-    loaded.perf_renderer.unwrap_or(if cfg!(feature = "video") {
+    loaded.perf_renderer.unwrap_or(if plays_videos() {
         Renderer::Glow
     } else if cfg!(windows) {
         Renderer::Dx12
@@ -415,7 +425,7 @@ impl TilesStart {
             let why = if !loaded.plugins_video {
                 Some("videos are off ([plugins] video = false)")
             } else if !on_glow(loaded) {
-                Some(video_tiles::NEED_GLOW)
+                Some(video_tiles::need_glow())
             } else if files.is_empty() && !flags.idle() {
                 Some("none of the files is a video")
             } else {
@@ -452,7 +462,7 @@ fn clip_screens(
         refuse("videos are off ([plugins] video = false)");
     }
     if !on_glow(loaded) {
-        refuse(video_tiles::NEED_GLOW);
+        refuse(video_tiles::need_glow());
     }
     let text = std::fs::read_to_string(f).unwrap_or_else(|e| refuse(&e.to_string()));
     let most = loaded.video_tiles.clamp(LEAST, MOST);

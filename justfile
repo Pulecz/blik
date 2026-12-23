@@ -155,12 +155,12 @@ public-copy *ARGS:
     python -I scripts/public_copy.py --selftest | (! grep -v '^PASS')
     python -I scripts/public_copy.py {{ARGS}}
 
-# compile blik.exe for Windows on this PC, in a podman container; the first run makes its image (T-541, D-451)
+# compile blik for Windows on this PC, in a podman container, into target/windows/blik; the first run makes the image and the libraries, about 10 min (T-541, D-451, D-456)
 windows-build *ARGS:
     sh scripts/target-cap.sh
     bash scripts/windows-build.sh {{ARGS}}
 
-# test the program of windows-build on the Windows PC: opens, steps, sorts, undoes, draws three ways; about half a minute (T-547)
+# test the program of windows-build on the Windows PC: sorting, undo, videos, every format, three ways of drawing; about a minute (T-547)
 windows-test *ARGS:
     python -I scripts/windows-test.py {{ARGS}}
 

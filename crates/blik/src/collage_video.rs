@@ -173,10 +173,7 @@ impl App {
             };
             let Some(setup) = self.video_setup.as_ref() else {
                 self.cell_cores.failed = true;
-                self.alert(
-                    "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
-                        .to_string(),
-                );
+                self.alert(crate::video::need_glow());
                 break;
             };
             self.cell_cores.started += 1;

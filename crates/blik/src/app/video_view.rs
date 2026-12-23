@@ -359,9 +359,7 @@ impl App {
     #[cfg(feature = "video")]
     fn start_core(&mut self, ctx: &egui::Context) {
         let made = match &self.video_setup {
-            None => Err(
-                "videos play on the OpenGL renderer: set [perf] renderer = \"glow\"".to_string(),
-            ),
+            None => Err(video::need_glow().to_string()),
             Some(setup) => video::Video::new(
                 setup,
                 ctx,

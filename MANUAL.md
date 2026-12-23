@@ -676,7 +676,7 @@ Each is a part of blik that can be switched off.
 | `cache_mb` | `256` | memory for pictures read ahead, in MiB, at least 32 |
 | `decode_max_mb` | `2048` | the largest picture, in MiB once decoded, 256 to 65536; the first start writes a quarter of the memory |
 | `gpu` | `true` | false draws on the processor and takes no graphics memory |
-| `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos. On Windows also `"dx12"`, the default there |
+| `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos. On Windows also `"dx12"`, which blik takes by itself where the PC has no OpenGL 3 |
 | `thumb_cache` | `false` | true keeps thumbnails on disk; worth it for a slow or network folder |
 
 ### [http]
@@ -1076,16 +1076,20 @@ Deleted pictures go to the desktop's trash.
 ## 20. The Windows version
 A version to try. Linux is the system blik is made for and tested on.
 
-It shows pictures, the grid and the folder tree, sorts into folders and undoes a move. These parts are not there
-yet, and blik says so where one is asked for:
-- videos, JPEG XL, HEIC, comic books, and turning a JPEG without loss;
-- a folder does not follow what other programs do to it: F5 reads it again;
-- Delete puts a picture into the Recycle Bin, but `u` cannot take it out: restore it there;
-- a script cannot drive it (chapter 18).
+It does what this manual says, with these differences:
+- a script cannot drive it (chapter 18);
+- colours are shown as sRGB, and an HDR video in the range of a normal screen;
+- the trash is the Recycle Bin; `u` takes a picture out of it again;
+- if another program renames the folder you are in, blik does not notice.
+
+Keep the `lib` folder beside `blik.exe`: videos, comic books and JPEG XL need it. Without it the other pictures still
+show. Videos also need OpenGL 3 or newer, which the maker's graphics driver brings; where it is missing, blik says so.
+If pictures look wrong, try `renderer = "dx12"` under `[perf]`; videos do not play with it.
 
 | where | what |
 |---|---|
 | `%APPDATA%\blik\config.toml` | yours, as in chapter 14 |
+| `%APPDATA%\blik\mpv\` | yours: `mpv.conf` and `input.conf` for videos |
 | `%LOCALAPPDATA%\blik\state\` | what chapter 19 lists under `~/.local/state/blik` |
 | `%LOCALAPPDATA%\blik\thumbnails\` | thumbnails, only with `[perf] thumb_cache = true` |
 

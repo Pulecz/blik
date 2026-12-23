@@ -14,8 +14,7 @@
 use crate::decode::{check_size, DecodeError};
 use crate::DecodedImage;
 use blik_jxl_abi as abi;
-use std::ffi::{c_void, CStr, CString};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -39,11 +38,19 @@ fn module() -> Result<&'static abi::Vtable, String> {
 
 /// The line every JPEG XL shows while the module cannot be used (DESIGN 37.1).
 fn paused(why: &str) -> String {
+    if cfg!(windows) {
+        return format!("JPEG XL needs the lib folder beside blik.exe: {why}");
+    }
     format!("JPEG XL paused: {why} (a blik rebuild brings it back)")
 }
 
 /// Where the module is looked for, in order (the module doc).
 fn candidates(exe: Option<&Path>) -> Vec<PathBuf> {
+    if cfg!(windows) {
+        // the lib folder beside blik.exe (DESIGN 47)
+        let dir = exe.and_then(Path::parent).unwrap_or(Path::new(""));
+        return vec![dir.join("lib").join(abi::FILE_NAME)];
+    }
     let mut out = Vec::new();
     if let Some(dir) = exe
         .filter(|e| *e != Path::new("/usr/bin/blik"))
@@ -69,26 +76,18 @@ fn open() -> Result<&'static abi::Vtable, String> {
     let path = candidates(exe.as_deref())
         .into_iter()
         .find(|p| p.exists())
-        .ok_or_else(|| paused(&format!("{INSTALLED} is missing")))?;
-    let c = CString::new(path.as_os_str().as_bytes())
-        .map_err(|_| paused("a module path with a NUL"))?;
-    // SAFETY: a NUL-terminated path; the handle stays open for the life of the process, so every
-    // pointer into the module stays valid
-    let h = unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-    if h.is_null() {
-        return Err(paused(&dlerror()));
-    }
-    // SAFETY: a live handle and a NUL-terminated name
-    let sym = unsafe { libc::dlsym(h, abi::ENTRY.as_ptr()) };
-    if sym.is_null() {
-        return Err(paused(&format!(
-            "{} has no {}",
-            path.display(),
-            abi::ENTRY.to_string_lossy()
-        )));
-    }
+        .ok_or_else(|| {
+            let name = if cfg!(windows) {
+                abi::FILE_NAME
+            } else {
+                INSTALLED
+            };
+            paused(&format!("{name} is missing"))
+        })?;
+    let m = crate::module::open(&path).map_err(|e| paused(&e))?;
     // SAFETY: the module exports ENTRY as abi::EntryFn (crates/blik-jxl, one build with this binary)
-    let entry: abi::EntryFn = unsafe { std::mem::transmute::<*mut c_void, abi::EntryFn>(sym) };
+    let entry: abi::EntryFn = unsafe { m.function(abi::ENTRY) }
+        .map_err(|e| paused(&format!("{}: {e}", path.display())))?;
     // SAFETY: the module's own entry point; it returns a static vtable or null
     let vt = unsafe { entry(abi::ABI) };
     if vt.is_null() {
@@ -100,17 +99,6 @@ fn open() -> Result<&'static abi::Vtable, String> {
     }
     // SAFETY: non-null and static inside a module that is never closed
     Ok(unsafe { &*vt })
-}
-
-fn dlerror() -> String {
-    // SAFETY: dlerror's text is NUL-terminated and valid until the next dl call on this thread
-    let e = unsafe { libc::dlerror() };
-    if e.is_null() {
-        "no reason given".into()
-    } else {
-        // SAFETY: non-null, NUL-terminated (above)
-        unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
-    }
 }
 
 /// A module `Buf` copied into blik's own bytes, then given back to the module.

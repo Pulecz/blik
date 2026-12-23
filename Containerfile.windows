@@ -1,10 +1,12 @@
-# The image `just windows-build` compiles blik for Windows in (T-541); the pattern is the Rust GUI study's.
-# Pinned to the Rust version of this PC, so a build months later is the same one. Nothing is installed on the host.
+# The image `just windows-build` compiles blik and its libraries for Windows in (T-541, T-543, T-545). Pinned to the Rust
+# version of this PC, so a build months later is the same one. Nothing is installed on the host.
 FROM docker.io/library/rust:1.100.1-trixie
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 \
+    && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+        cmake meson ninja-build nasm pkgconf python3-jinja2 xz-utils zip \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add x86_64-pc-windows-gnu wasm32-unknown-unknown
 
 WORKDIR /project
+

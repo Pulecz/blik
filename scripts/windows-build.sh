@@ -1,26 +1,47 @@
 #!/bin/bash
-# blik for Windows, compiled on this PC in a podman container (T-541, D-449): scripts/windows-build.sh [CARGO ARGUMENTS]
-# Output: target/windows/x86_64-pc-windows-gnu/release/blik.exe. The source is mounted read-only; nothing is installed on the host.
-# WINDOWS_FEATURES names what is built in: no library that Linux takes from the system (T-545), no videos (T-543), no control
-# socket. WINDOWS_SRC builds another tree than this one. At most JOBS (default 12) processes, at low priority.
+# blik for Windows, compiled on this PC in a podman container (T-541, D-449, D-452): scripts/windows-build.sh [CARGO COMMAND]
+# Output: target/windows/blik/, the folder that the zip is made of: blik.exe, and lib/ with what is loaded when it is needed
+# (videos, comic books, JPEG XL). blik.exe starts without lib/. The source is mounted read-only; nothing is installed on the host.
+# WINDOWS_FEATURES names other features than the release's. WINDOWS_SRC builds another tree than this one. At most JOBS
+# (default 12) processes, at low priority.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 src=${WINDOWS_SRC:-$root}
-features=${WINDOWS_FEATURES-chrome-icons,http,wasm}
-image=blik-windows-builder:$(sed -n "s/^FROM .*rust:\([0-9.]*\).*/\1/p" "$root/Containerfile.windows")
+features=${WINDOWS_FEATURES-chrome-icons,http,wasm,video,comics,turbo,heif,libwebp,jxl,avif-out,png-squeeze}
+target=$root/target/windows
 [ -f "$src/Cargo.lock" ] || { echo "windows-build: no Cargo.lock in $src" >&2; exit 1; }
-if ! podman image exists "$image"; then
-    echo "windows-build: building the image $image"
-    podman build -q -t "$image" - < "$root/Containerfile.windows"
-fi
-mkdir -p "$root/target/windows"
+libs=$(bash "$root/scripts/windows-libs.sh")
+# shellcheck source=scripts/windows-image.sh
+. "$root/scripts/windows-image.sh"
+mkdir -p "$target/blik/lib"
+pc=/pkgconfig-${libs##*/} # other libraries, another path: cargo then links them anew
+# -static: gcc's own libraries go into the program. The .pc files name the folder the libraries were made in, /work/prefix.
+# shellcheck disable=SC2154 # windows-image.sh sets it
 podman run --rm \
     -v "$src":/project:ro \
-    -v "$root/target/windows":/target \
+    -v "$target":/target \
+    -v "$libs/prefix":/work/prefix:ro -v "$libs/prefix/lib/pkgconfig":"$pc":ro \
     -v blik-windows-cargo-registry:/usr/local/cargo/registry \
     -e CARGO_TARGET_DIR=/target \
+    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-posix \
+    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static -C strip=symbols" \
+    -e CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc-posix \
+    -e CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++-posix \
+    -e PKG_CONFIG_ALLOW_CROSS=1 -e PKG_CONFIG_ALL_STATIC=1 -e PKG_CONFIG_LIBDIR="$pc" \
     -w /project \
     "$image" \
-    nice -n 15 cargo "${@:-build}" --release --locked -j "${JOBS:-12}" --target x86_64-pc-windows-gnu \
-    --package blik --no-default-features --features "$features"
+    nice -n 15 cargo "${1:-build}" --release --locked -j "${JOBS:-12}" --target x86_64-pc-windows-gnu \
+    --package blik --package blik-jxl --no-default-features --features "blik/${features//,/,blik/}"
+[ "${1:-build}" = build ] || exit 0
+made=$target/x86_64-pc-windows-gnu/release
+cp "$made/blik.exe" "$target/blik/"
+cp "$made/blik_jxl.dll" "$libs"/out/lib/*.dll "$target/blik/lib/"
+# only what every Windows has may be missing in the folder
+if missing=$(for f in "$target"/blik/blik.exe "$target"/blik/lib/*.dll; do objdump -p "$f" | sed -n "s/.*DLL Name: //p"; done |
+    sort -u | grep -iE "^(lib|zlib)|gcc|stdc|winpthread|vulkan"); then
+    echo "windows-build: needed and not in the folder: $missing" >&2
+    exit 1
+fi
+du -h "$target/blik/blik.exe" "$target"/blik/lib/*
+

@@ -33,13 +33,21 @@ const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,oss,jack,sndio";
 /// bench_kit's rig, 0 of 40 with pipewire out of the list), the core never drew. So
 /// the cores leave pipewire out of their `ao` list there; an mpv.conf in blik's mpv folder still
 /// sets its own. Asked once per process: one connect to each socket, closed at once.
+#[cfg(unix)]
 fn pipewire_down() -> bool {
     static DOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *DOWN
         .get_or_init(|| pipewire_sockets(|k| std::env::var_os(k)).is_some_and(|s| !any_answers(&s)))
 }
 
+/// Windows has no PipeWire.
+#[cfg(windows)]
+fn pipewire_down() -> bool {
+    false
+}
+
 /// Whether a server accepts a connection on one of `socks` (the connection is closed at once).
+#[cfg(unix)]
 fn any_answers(socks: &[PathBuf]) -> bool {
     socks
         .iter()
@@ -51,6 +59,7 @@ fn any_answers(socks: &[PathBuf]) -> bool {
 /// else the first of PIPEWIRE_RUNTIME_DIR, XDG_RUNTIME_DIR and USERPROFILE that is set (an empty
 /// one counts, as getenv's), then /run/pipewire. None for an abstract name (`@...`) or a JSON list
 /// (`[...]`): blik cannot tell those, and leaves mpv's list alone.
+#[cfg(unix)]
 fn pipewire_sockets(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<Vec<PathBuf>> {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStrExt;
@@ -92,8 +101,12 @@ pub struct MpvConfig {
 }
 
 impl MpvConfig {
-    /// blik's own mpv folder: `$XDG_CONFIG_HOME/blik/mpv` (else ~/.config/blik/mpv).
+    /// blik's own mpv folder: `$XDG_CONFIG_HOME/blik/mpv` (else ~/.config/blik/mpv); on Windows `mpv` beside
+    /// its config.toml.
     pub fn default_dir() -> Option<PathBuf> {
+        if cfg!(windows) {
+            return blik_core::config::config_dir().map(|d| d.join("mpv"));
+        }
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
@@ -428,14 +441,10 @@ fn renderer(
         get_proc_address_ctx: (&gpa as *const ProcFn<'_>) as *mut c_void,
     };
     let api = CString::new("opengl").unwrap();
-    let mut params = [
+    let mut params = vec![
         ffi::mpv_render_param {
             type_: ffi::PARAM_API_TYPE,
             data: api.as_ptr() as *mut c_void,
-        },
-        ffi::mpv_render_param {
-            type_: ffi::PARAM_WL_DISPLAY,
-            data: setup.wl_display as *mut c_void,
         },
         ffi::mpv_render_param {
             type_: ffi::PARAM_OPENGL_INIT_PARAMS,
@@ -446,6 +455,16 @@ fn renderer(
             data: std::ptr::null_mut(),
         },
     ];
+    if let Some(wl) = setup.wl_display {
+        // before the closing PARAM_INVALID
+        params.insert(
+            1,
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_WL_DISPLAY,
+                data: wl as *mut c_void,
+            },
+        );
+    }
     let mut rc: *mut ffi::mpv_render_context = std::ptr::null_mut();
     standard_state(&setup.gl);
     // SAFETY: valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here)

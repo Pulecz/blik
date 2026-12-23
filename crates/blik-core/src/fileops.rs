@@ -179,25 +179,23 @@ fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// On Windows blik puts files into the Recycle Bin and takes none out yet (T-546).
+/// The same out of the Recycle Bin, for a file [`trash_with_id`] could not tell apart: Windows lists the whole bin.
 #[cfg(windows)]
 pub fn untrash(original: &Path) -> Result<(), String> {
-    Err(format!(
-        "{}: restore it from the Recycle Bin, blik cannot do that yet",
-        original.display()
-    ))
-}
-
-/// Windows keeps its own list of what is in the Recycle Bin: no places to read here.
-#[cfg(windows)]
-fn trash_places(_path: &Path) -> Vec<PathBuf> {
-    Vec::new()
+    let original = std::path::absolute(original).map_err(|e| format!("untrash: {e}"))?;
+    let same = |i: &trash::TrashItem| crate::recycled::same_path(&i.original_path(), &original);
+    let all = trash::os_limited::list().map_err(|e| format!("the Recycle Bin: {e}"))?;
+    match all.into_iter().filter(same).max_by_key(|i| i.time_deleted) {
+        Some(item) => trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}")),
+        None => Err(format!("not in the Recycle Bin: {}", original.display())),
+    }
 }
 
 /// The `.trashinfo` files in `folders` whose name could belong to `name` (`name.trashinfo`,
 /// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
 /// through the crate (what [`untrash`] did until T-162) cost 0.7-2 s on a desktop (1,700 items across
 /// the mounts' trashes, measured 2026-10-06); this costs milliseconds.
+#[cfg(unix)]
 fn info_files_named(
     folders: &[PathBuf],
     name: &std::ffi::OsStr,
@@ -224,6 +222,7 @@ fn info_files_named(
 /// return it, and older items may share the name, so the id is the info file that was not there
 /// before. `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
 /// [`untrash`]). `Err`: nothing was trashed.
+#[cfg(unix)]
 pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     let name = path
         .file_name()
@@ -239,12 +238,28 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     })
 }
 
-/// Restore the trash item `id` (a `.trashinfo` path from [`trash_with_id`]) to `original`, without
-/// listing the trash. Refuses an occupied original (the crate's RestoreCollision).
+/// The same on Windows: the id is where the file lies in the Recycle Bin (T-546).
+#[cfg(windows)]
+pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+    let whole = std::path::absolute(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
+    let bins = crate::recycled::bins(&whole);
+    let before = crate::recycled::notes(&bins);
+    trash(path)?;
+    // the drive's first deleted file makes its bin
+    let after = crate::recycled::notes(&crate::recycled::bins(&whole));
+    Ok(crate::recycled::new_item(&before, &after, &whole))
+}
+
+/// Restore the trash item `id` (a `.trashinfo` path from [`trash_with_id`]; on Windows the file in the
+/// Recycle Bin) to `original`, without listing the trash. Refuses an occupied original (the crate's
+/// RestoreCollision).
 pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
     if !Path::new(id).exists() {
         return Err(format!("not in the trash any more: {}", original.display()));
     }
+    // Windows finds a folder only by its whole path
+    #[cfg(windows)]
+    let original = &std::path::absolute(original).map_err(|e| format!("restore: {e}"))?;
     let item = trash::TrashItem {
         id: id.into(),
         name: original.file_name().unwrap_or_default().to_os_string(),

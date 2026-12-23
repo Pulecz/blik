@@ -1,7 +1,7 @@
 //! Clip screens (`--clip-screens FILE`, DESIGN 27): a list of screens, each a few clips side by side in step, the one shown and
 //! the picks made on it.
 
-use super::{clip_transport, clip_view, Tile, Tiles, NEED_GLOW};
+use super::{clip_transport, clip_view, need_glow, Tile, Tiles};
 use crate::App;
 use blik_core::collage::Layout;
 use blik_core::{clip_screens, Mode};
@@ -77,7 +77,7 @@ impl App {
             return refuse("videos are off ([plugins] video = false)");
         }
         if self.video_setup.is_none() {
-            return Err(NEED_GLOW.to_string());
+            return Err(need_glow().to_string());
         }
         if self.compare.is_some() || self.collage.is_some() {
             return refuse("close the compare view (d) or the collage (w) first");

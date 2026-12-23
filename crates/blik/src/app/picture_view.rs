@@ -473,6 +473,8 @@ impl App {
         };
         self.draw_status_line(ui.painter(), above);
         self.draw_list_end(ui.painter(), above);
+        let source = self.playlist.current().map(|it| it.source.clone());
+        self.set_title(ctx, source.as_ref());
     }
 
     /// A press or a drag: a cell of the collage, the crop's frame, else the picture moves.
@@ -643,7 +645,7 @@ impl App {
         }
     }
 
-    /// The window's title names the picture (a string compare: a rename or a cull changes it with the
+    /// The window's title names the picture or the video (a string compare: a rename or a cull changes it with the
     /// same id; a socket can force it). A view tile's picture names no window (T-208).
     fn set_title(&mut self, ctx: &egui::Context, source: Option<&Source>) {
         let title = match (&self.forced_title, source) {

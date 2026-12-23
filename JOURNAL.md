@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0558 | 2026-12-23 | Windows: videos, every format, a folder that is followed, undo out of the Recycle Bin, no white window | this commit | D-456, T-543 to T-546, T-556, DESIGN 47 |
 | 0557 | 2026-12-23 | Brightness and contrast on screen: alt+1 to alt+4, alt+0 back | this commit | D-455, T-554, DESIGN 50 |
 | 0556 | 2026-12-23 | A controller opens a menu with a search line on a tile: `menu_open ID TITLE FILE` | this commit | D-454, T-552, DESIGN 49 |
 | 0555 | 2026-12-23 | A list says how its pictures are shown: `#BLIK-VIEW turn=90 mirror=1`, and `--playlist=FILE` | this commit | D-453, T-553, DESIGN 48 |

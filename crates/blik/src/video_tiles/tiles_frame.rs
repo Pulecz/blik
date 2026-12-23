@@ -2,7 +2,7 @@
 //! video into its own texture.
 
 use super::{
-    collage, snap_px, to_pane, to_rect, Tile, Tiles, TilesCfg, GAP, NEED_GLOW, UNKNOWN_ASPECT,
+    collage, need_glow, snap_px, to_pane, to_rect, Tile, Tiles, TilesCfg, GAP, UNKNOWN_ASPECT,
 };
 use crate::{video, App};
 use blik_core::config::TileSound;
@@ -93,7 +93,7 @@ impl App {
         }
         let mut errors: Vec<String> = Vec::new();
         if !self.start_tiles(ctx, &mut errors) {
-            return self.alert(NEED_GLOW);
+            return self.alert(need_glow());
         }
         let Some(t) = self.video_tiles.as_mut() else {
             return;

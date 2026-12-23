@@ -62,8 +62,13 @@ pub(crate) const NO_TILES: &str =
     "blik-tile-open: this window shows no tiles (start it with --tiles)";
 
 /// The refusal on wgpu (videos play on the OpenGL renderer, D-179).
-pub(crate) const NEED_GLOW: &str =
-    "tiles play on the OpenGL renderer: set [perf] renderer = \"glow\" (and no --no-gpu)";
+pub(crate) fn need_glow() -> &'static str {
+    if crate::app::launch::plays_videos() {
+        "tiles play on the OpenGL renderer: set [perf] renderer = \"glow\" (and no --no-gpu)"
+    } else {
+        crate::video::NO_OPENGL
+    }
+}
 
 /// `[video] tiles`, `tiles_layout` and `tile_sound`.
 #[derive(Debug, Clone, Copy)]
@@ -390,8 +395,15 @@ impl Starter {
     }
 }
 
+/// Windows has no control socket, and with it no helper that starts a window (D-451).
+#[cfg(windows)]
+fn watch_until_gone(_pid: u32) -> bool {
+    false
+}
+
 /// Blocks until process `pid`, this window's parent, ends: true then; false (with its line) when it
 /// cannot be watched, and the window waits for tiles as one started by hand does.
+#[cfg(unix)]
 fn watch_until_gone(pid: u32) -> bool {
     let Ok(raw) = libc::pid_t::try_from(pid) else {
         return false;
@@ -1097,7 +1109,7 @@ impl App {
             return self.alert("tiles: videos are off ([plugins] video = false)");
         }
         if self.video_setup.is_none() {
-            return self.alert(NEED_GLOW);
+            return self.alert(need_glow());
         }
         if self.compare.is_some() || self.collage.is_some() {
             return self.alert("tiles: close the compare view (d) or the collage (w) first");

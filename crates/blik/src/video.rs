@@ -61,14 +61,26 @@ fn err(code: c_int) -> String {
         .into_owned()
 }
 
+/// What a Windows PC without a graphics driver of its own says to a video (T-543).
+pub(crate) const NO_OPENGL: &str = "videos need OpenGL 3, and this PC's graphics driver has none";
+
+/// Why the window has no OpenGL to play a video through (D-179).
+pub(crate) fn need_glow() -> &'static str {
+    if crate::app::launch::plays_videos() {
+        "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
+    } else {
+        NO_OPENGL
+    }
+}
+
 /// What eframe hands over at start that the core needs later, when the first video comes. Clone: a
 /// view tile's core starts on the window's (T-208).
 #[derive(Clone)]
 pub struct GlSetup {
     pub gl: Arc<glow::Context>,
     pub get_proc_address: Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>,
-    /// The window's `wl_display`, as an address (VA-API builds its display from it).
-    pub wl_display: usize,
+    /// The window's `wl_display`, as an address (VA-API builds its display from it); none on Windows.
+    pub wl_display: Option<usize>,
 }
 
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.

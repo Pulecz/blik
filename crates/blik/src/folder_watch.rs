@@ -51,10 +51,6 @@ impl App {
                 if self.verbose {
                     println!("blik: watch off: {}", why.plate());
                 }
-                // it will be the same for every folder: said once, then not tried again (DESIGN 47)
-                if why == watch::Unwatched::System {
-                    self.files_watch = false;
-                }
                 Some(why.plate())
             }
         }

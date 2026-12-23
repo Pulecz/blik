@@ -795,7 +795,7 @@ pub enum Renderer {
     Gl,
     /// eframe's own OpenGL renderer (glow), not wgpu: what videos play through (D-179, T-117).
     Glow,
-    /// DirectX 12, Windows only and the default there (D-451): Intel's Vulkan driver crashed in S18.
+    /// DirectX 12, Windows only: the default on a PC without OpenGL 3 (D-456), where no video plays.
     Dx12,
 }
 
