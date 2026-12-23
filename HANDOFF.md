@@ -48,7 +48,8 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
    full-rect canvas via the fork's `ui()`. S6 proved `egui::Panel::left(..).show(ui, ..)` +
    `CentralPanel` work inside that root `Ui` - there is no `SidePanel` in egui 0.36 - which
    is how v0.5 added the tree panel: `crates/blik/src/tree.rs` paints the panel,
-   `App::content` in main.rs paints the viewer / grid into the `CentralPanel`.)
+   `App::content` in app/picture_view.rs paints the viewer / grid into the `CentralPanel`; where
+   what lies: DESIGN section 4 and `just code-map`.)
 4. Can you run a 50k-image scan benchmark yourself and paste the numbers? (Answer: not on
    the owner's REAL folders - write the code + exact command, the owner runs it and reports.
    Bounded, self-exiting checks on a sandbox - unit tests, `--selftest*` on generated

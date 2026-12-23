@@ -1,9 +1,26 @@
 # How blik's big files would be split (T-109)
 
 The owner chose the split on 2026-12-23 (D-445); this is what the choice was made on. Measured at 357ac78, 2026-12-23, after
-`../research_readable_rust/GUIDE.md`. Only a map: no code was moved.
+`../research_readable_rust/GUIDE.md`. It was only a map then: no code had moved.
 
-## Where it stands
+## What came out (2026-12-23)
+Split in two releases on one day: 0.6.154 moved whole functions, every text compared (`scripts/moved-only.py`); 0.6.155 cut the
+long ones. The map as it is now: DESIGN section 4, and `just code-map`.
+
+| | 0.6.153 | 0.6.155 |
+|---|---|---|
+| `main.rs` | 12,608 lines | 1,100 |
+| `video.rs`, `video_tiles.rs`, `config.rs`, `input.rs` | 5,604, 3,879, 5,648, 3,987 | 235, 1,866, 151, 21 |
+| function lines in functions over 100 lines | 25.2 % | 14.3 % |
+| functions over 200 lines | 25 | 11: `App::build` (a list) and ten in files not touched (T-533) |
+| lines of Rust, tests too | 110,963 | 111,789, 0.7 % more, before the four fixes of T-534 to T-537 |
+| next picture x100, testpc | 498 ms | 498 ms |
+
+What it cost: about 3 hours of a session, and one more place to look up where a function went (`git blame -C -C` finds it).
+Two faults came in and the checks caught both before a release: imports only the video build needs, in builds without it. One
+old fault came to light: a self-test without a folder panicked.
+
+## Where it stood
 - 111,116 lines of Rust, 26,444 of them in test modules; 2,935 functions, 65 of them over 100 lines. Those 65 hold 24.5 % of the
   function lines; the guide, with its own counter, found 15.4 % in twenty known crates.
 - Five files hold 31,700 of the 111,000 lines. Every other file is under 2,000 lines.

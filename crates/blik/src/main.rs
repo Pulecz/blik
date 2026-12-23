@@ -1,28 +1,8 @@
-//! blik - v0.2 viewer + cull (walking skeleton + the O-1 input architecture).
+//! blik, an image viewer and light organizer: [`App`], the state of its window, and `main`, the order of a start.
 //!
-//! `blik <path...>`: one DIRECTORY opens its images; one FILE opens its folder positioned at that file
-//! (riffle); several FILES are an explicit playlist (mpv-style). `--single` opens just the one file without
-//! scanning its folder (fast on huge/slow dirs). The folder scan is non-recursive (immediate dir only).
-//! Open fit-to-window (upright via EXIF), riffle with a background prefetch window, basic zoom/pan/rotate;
-//! reactive GPU render (egui/eframe 0.36.2, which carries PR #8398).
-//!
-//! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
-//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f fit, 0 / shift+0 cycle scale mode, r / shift+r
-//! rotate, p play/pause, i info overlay, Shift+arrows pan, q/Esc quit. Cull (v0.2): Delete trashes,
-//! Shift+Delete deletes permanently, u undoes; c arms the 1-9 move keys (locked by default, v0.4 safety),
-//! then 1-9 move the current/marked image into target slot N (shift+1-9 copies); target dirs are set under
-//! `[targets]` in the config. Override keys under `[keys.viewer]`
-//! (`blik init` seeds the config); `--config PATH` for a one-off. Held nav / zoom / pan keys auto-repeat;
-//! cull keys never do. Mouse (never required): drag pans, wheel zooms at the pointer, middle click fits,
-//! left / right click next / prev (`[mouse] click_navigates`); in the grid click selects, double-click
-//! opens, right-click marks; ctrl + right click opens a menu (`context_menu`).
-//!
-//! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
-//! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
-//! READ-ONLY grid-thumbnail benchmark (scan + decode throughput + flat RSS); `blik --selftest-cull
-//! <sandbox>` is a headless, DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
-//!
-//! This file holds [`App`], the state of the window, and `main`. What is done with the state is in `app`, one file a topic.
+//! What is done with the state is in `app`, one file a topic (DESIGN section 4 has the map, `just code-map` prints
+//! it). The command line is read in `app/flags.rs`, its help is `app/args.rs`; the keys are the table of
+//! blik-core's `input/keymap.rs`.
 
 mod app;
 mod bursts;

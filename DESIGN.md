@@ -282,6 +282,33 @@ pixels-on-a-specific-toolkit.
   cases.
 - blik (TUI, later, gated on S4): ratatui + ratatui-image.
 
+Map of the code (T-109; 2026-12-23). Every file says at its top what it owns; `just code-map` prints them all with
+their lengths, `just code-map WORD` those that name a word. Where to start reading:
+
+| place | what it owns |
+|---|---|
+| `blik/src/main.rs` | `App`, the state of the window, and `main`: the order of a start in about 100 lines |
+| `blik/src/app/flags.rs`, `launch.rs`, `start.rs` | the command line; what the window opens on; `App` built from the config |
+| `blik/src/app/frame.rs` | one pass of the window (`frame_ui`), about sixty a second while something moves; who has the keyboard |
+| `blik/src/app/commands.rs` | what each command does, one line a command (`execute`) |
+| `blik/src/app/picture_view.rs`, `picture_paint.rs`, `picture_over.rs` | the picture page: its order (`content`), the picture itself, what stands over it |
+| `blik/src/app/video_view.rs` | the video page: eight steps a frame (`video_frame`) |
+| `blik/src/app/`, the rest | one topic a file: culling, edits, exports, order, books, help, quit |
+| `blik/src/video/` | one player, libmpv: `setup.rs` starts it, `player.rs` uses it, `render.rs` draws it, `mirror.rs` keeps what it last said, `close.rs` ends it; `stills.rs` takes pictures out of videos |
+| `blik/src/video_tiles/` | many players in a window: `tiles_frame.rs` what they do, `tiles_draw.rs` what is painted, `tiles_mouse.rs` whose click it is, `socket.rs` a tile's own socket |
+| `blik/src/grid.rs`, `collage.rs`, `tree.rs`, `palette_ui.rs`, ... | one view or one box a file |
+| `blik/src/cli.rs` | the subcommands that open no window |
+| `blik-core/src/input/` | `command.rs` the table of all commands, `keymap.rs` the default keys by place |
+| `blik-core/src/config/` | `settings.rs` the fields, `read.rs` one reader a table, `strict.rs` what is refused |
+| `blik-core/src/decode.rs` and its neighbours | bytes to pixels, each format under a memory limit (`svg_cost.rs`, `heif_tiles.rs`) |
+| `blik-core/src/fileops.rs`, `cull.rs` | moving, copying, trashing, undo; nothing is overwritten |
+
+What must stay so: blik-core knows no toolkit; no file operation overwrites; the window thread never waits for libmpv
+(`video/threads.rs`) or for a disk (`prefetch.rs`, `thumbs.rs`, `app/culling.rs`); a private field is seen only by the file
+that defines it and the files below it, so `App`, `Video` and `Tiles` stay in the file above their folder. A long function that
+stays on purpose: `App::build`, a list of 323 fields the compiler checks. `git blame -C -C` follows a line through the split of
+2026-12-23.
+
 Invocation (north-star UX):
 - `blik pic.png` -> riffle pic.png's folder (immediate dir, NON-recursive) positioned at it;
   `blik a.png b.png ...` -> exactly those, in order (mpv-style playlist); `--single pic.png`

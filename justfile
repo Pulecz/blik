@@ -142,6 +142,10 @@ clean:
     (cd fuzz && cargo clean)
     rm -rf bench/scratch
 
+# every source file with its length and what it owns, or only those that name WORD (T-109)
+code-map WORD="":
+    @python -I scripts/code-map.py {{quote(WORD)}}
+
 # fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')
