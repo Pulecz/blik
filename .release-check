@@ -9,3 +9,4 @@ accept	path	vendor/eframe/src/native/file_storage.rs	3	examples in eframe's comm
 accept	path	vendor/eframe/src/web/web_logger.rs	2	examples in eframe's tests; vendored until T-017
 accept	path	crates/blik/src/info_view.rs	1	a test's made-up path, cut in the middle by the code it tests
 accept	path	crates/blik/src/fit.rs	1	the same test before it moved
+read-through	96fa4208d83f30f2ab55319b15ffea0279765d13	2026-12-23
