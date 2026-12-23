@@ -1,0 +1,470 @@
+//! Asking libmpv: commands, properties, its key list, and the questions a tile's socket sends ([`Asker`]).
+
+use super::ffi;
+use super::mirror::{BoundKeys, Mirror};
+use std::ffi::{c_char, c_int, CStr, CString};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+/// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
+/// may wait on the core, so the window thread never does.
+pub(crate) enum Call {
+    Command(Vec<String>),
+    /// A tile's files after its first, `loadfile FILE MODE` each, in order, while list `epoch` is the
+    /// current one (T-270): 50000 of them held the window thread 0.5 s.
+    Append {
+        files: Vec<String>,
+        mode: &'static str,
+        epoch: u64,
+    },
+    Observe(u64, String),
+    /// Play from this moment on (T-530): the thread waits for it.
+    PlayAt(std::time::Instant),
+    /// An audio or a subtitle file, by mpv's command for it (T-496): a refusal is kept for the window.
+    AddTrack(&'static str, String),
+    /// A socket request libmpv answers (T-264), answered from the calls thread.
+    #[cfg(feature = "ipc")]
+    Ask(Ask, Answering),
+}
+
+/// A socket request that libmpv answers (T-264, D-310): `get_property`, `get_property_string`,
+/// `set_property` and a command passed to the core. It runs on `blik-mpv-calls`, never on the window
+/// thread: mpv's core holds a reply until its first frame after a load or seek is shown, and that
+/// frame needs the window thread's render (D-243).
+#[cfg(feature = "ipc")]
+pub enum Ask {
+    Get(String),
+    GetString(String),
+    Set(String, String),
+    Command(Vec<String>),
+}
+
+/// libmpv's answer to an `Ask`, in the form of its call: a value, a string, a code.
+#[cfg(feature = "ipc")]
+pub enum Answer {
+    Value(Option<serde_json::Value>),
+    Text(Option<String>),
+    Code(i32),
+}
+
+#[cfg(feature = "ipc")]
+impl Ask {
+    pub(crate) fn run(&self, h: *mut ffi::mpv_handle) -> Answer {
+        match self {
+            Ask::Get(name) => Answer::Value(get_json(h, name)),
+            Ask::GetString(name) => Answer::Text(get(h, name)),
+            Ask::Set(name, value) => Answer::Code(set(h, name, value)),
+            Ask::Command(args) => {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                Answer::Code(command(h, &a))
+            }
+        }
+    }
+}
+
+/// Who takes an `Ask`'s answer: called exactly once, with libmpv's answer, or with `unanswered`
+/// when the call is dropped before it ran (a core closed with calls queued, the calls thread gone),
+/// so a socket client never waits for a reply that cannot come.
+#[cfg(feature = "ipc")]
+pub struct Answering {
+    take: Option<Box<dyn FnOnce(Answer) + Send>>,
+    unanswered: fn() -> Answer,
+}
+
+#[cfg(feature = "ipc")]
+impl Answering {
+    pub fn new(take: impl FnOnce(Answer) + Send + 'static) -> Answering {
+        Answering {
+            take: Some(Box::new(take)),
+            unanswered: || Answer::Code(UNINITIALIZED),
+        }
+    }
+
+    pub(crate) fn answer(mut self, a: Answer) {
+        if let Some(t) = self.take.take() {
+            t(a);
+        }
+    }
+}
+
+#[cfg(feature = "ipc")]
+impl Drop for Answering {
+    fn drop(&mut self) {
+        if let Some(t) = self.take.take() {
+            t((self.unanswered)());
+        }
+    }
+}
+
+/// A handle on a core's calls thread for socket requests (T-264): taken on the window thread while
+/// the video is there, used without borrowing it.
+#[cfg(feature = "ipc")]
+pub struct Asker {
+    pub(crate) calls: std::sync::mpsc::Sender<Call>,
+    pub(crate) mirror: Arc<Mirror>,
+}
+
+#[cfg(feature = "ipc")]
+impl Asker {
+    /// Hand `ask` to the core; `answering` takes libmpv's answer on the calls thread. A `pause` set
+    /// is known to the window thread at once, as `Video::set` makes it (T-192).
+    pub fn ask(&self, ask: Ask, mut answering: Answering) {
+        if let Ask::Set(name, value) = &ask {
+            if name == "pause" {
+                self.mirror
+                    .pause
+                    .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
+            }
+        }
+        // the answer of a core that is gone: unavailable, or mpv's "uninitialized"
+        answering.unanswered = match ask {
+            Ask::Get(_) => || Answer::Value(None),
+            Ask::GetString(_) => || Answer::Text(None),
+            Ask::Set(..) | Ask::Command(_) => || Answer::Code(UNINITIALIZED),
+        };
+        // a closed channel hands the call back: dropped here, its `Answering` answers `unanswered`
+        #[expect(
+            let_underscore_drop,
+            reason = "a call the gone thread cannot take is answered by its Answering's drop"
+        )]
+        let _ = self.calls.send(Call::Ask(ask, answering));
+    }
+}
+
+/// libmpv's MPV_ERROR_INVALID_PARAMETER: a word with a NUL in it (from the IPC socket) never reaches
+/// libmpv.
+const INVALID_PARAMETER: c_int = -4;
+
+/// libmpv's MPV_ERROR_UNINITIALIZED: the answer to a socket request whose core closed first (T-264).
+#[cfg(feature = "ipc")]
+const UNINITIALIZED: c_int = -3;
+
+/// A libmpv command queued without waiting for it (`mpv_command_async`); its reply event is ignored.
+pub(crate) fn command_async(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
+    command_async_id(h, 0, args)
+}
+
+/// `command_async` whose reply event carries `id` (`CLOSE_ACK_ID`: a close waits for it, D-328).
+pub(crate) fn command_async_id(h: *mut ffi::mpv_handle, id: u64, args: &[&str]) -> i32 {
+    let Ok(owned) = args
+        .iter()
+        .map(|a| CString::new(*a))
+        .collect::<Result<Vec<CString>, _>>()
+    else {
+        return INVALID_PARAMETER;
+    };
+    let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+    ptrs.push(std::ptr::null());
+    // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies
+    // before it returns
+    unsafe { ffi::mpv_command_async(h, id, ptrs.as_mut_ptr()) }
+}
+
+/// T-270: `files` through `add` in order while list `epoch` is the current one, the lock held over each
+/// add, so a `load_list` that takes the next number waits at most for one add, and none of this list's
+/// lands after its replace. Returns (added, refused); the rest were dropped.
+pub(crate) fn append_files(
+    current: &Mutex<u64>,
+    epoch: u64,
+    files: &[String],
+    mut add: impl FnMut(&str) -> i32,
+) -> (usize, usize) {
+    let (mut added, mut refused) = (0, 0);
+    for f in files {
+        let now = current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *now != epoch {
+            break;
+        }
+        if add(f) < 0 {
+            refused += 1;
+        } else {
+            added += 1;
+        }
+        drop(now);
+    }
+    (added, refused)
+}
+
+pub(crate) fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
+    let Ok(owned) = args
+        .iter()
+        .map(|a| CString::new(*a))
+        .collect::<Result<Vec<CString>, _>>()
+    else {
+        return INVALID_PARAMETER;
+    };
+    let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+    ptrs.push(std::ptr::null());
+    // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call
+    unsafe { ffi::mpv_command(h, ptrs.as_mut_ptr()) }
+}
+
+/// libmpv's flags for the frame the renderer has next (`mpv_render_frame_info`), 0 on a failure.
+pub(crate) fn next_frame_flags(rc: *mut ffi::mpv_render_context) -> u64 {
+    let mut info = ffi::mpv_render_frame_info {
+        flags: 0,
+        target_time: 0,
+    };
+    let param = ffi::mpv_render_param {
+        type_: ffi::PARAM_NEXT_FRAME_INFO,
+        data: (&mut info as *mut ffi::mpv_render_frame_info).cast(),
+    };
+    // SAFETY: a live render context; `info` outlives the call
+    let r = unsafe { ffi::mpv_render_context_get_info(rc, param) };
+    if r < 0 {
+        0
+    } else {
+        info.flags
+    }
+}
+
+pub(crate) fn set(h: *mut ffi::mpv_handle, name: &str, value: &str) -> i32 {
+    let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else {
+        return INVALID_PARAMETER;
+    };
+    // SAFETY: valid handle, NUL-terminated strings
+    unsafe { ffi::mpv_set_property_string(h, n.as_ptr(), v.as_ptr()) }
+}
+
+pub(crate) fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
+    let n = CString::new(name).ok()?;
+    // SAFETY: valid handle; the returned string is ours to free
+    let p = unsafe { ffi::mpv_get_property_string(h, n.as_ptr()) };
+    if p.is_null() {
+        return None;
+    }
+    // SAFETY: a non-null answer is a NUL-terminated string that lives until mpv_free
+    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    // SAFETY: libmpv's own allocation, freed once, not read after (copied into `s` above)
+    unsafe { ffi::mpv_free(p.cast()) };
+    Some(s)
+}
+
+/// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable now).
+pub(crate) fn get_json(h: *mut ffi::mpv_handle, name: &str) -> Option<serde_json::Value> {
+    let n = CString::new(name).ok()?;
+    let mut node = std::mem::MaybeUninit::<ffi::Node>::uninit();
+    // SAFETY: valid handle; libmpv fills the node on success and we free it once below
+    let r =
+        unsafe { ffi::mpv_get_property(h, n.as_ptr(), ffi::FORMAT_NODE, node.as_mut_ptr().cast()) };
+    if r < 0 {
+        return None;
+    }
+    // SAFETY: filled by libmpv above (r >= 0)
+    let mut node = unsafe { node.assume_init() };
+    // SAFETY: a node libmpv made, read before it is freed
+    let v = unsafe { node_json(&node) };
+    // SAFETY: freed once, by the library that made it
+    unsafe { ffi::mpv_free_node_contents(&mut node) };
+    Some(v)
+}
+
+/// What mpv's `input-bindings` (a list of `{key, cmd, priority, is_weak, section}`) says of the keys. Per key
+/// the active binding wins (priority >= 0, the highest; a strong one, input.conf's, over mpv's weak
+/// default); prefixes as `no-osd` do not count. It seeks ahead by N seconds (T-197) when its command is one
+/// relative `seek N` with N > 0 (flags as `exact` allowed; `absolute` or a percent, a `;` list or any other
+/// command never). It changes the volume (T-524) when one of its commands is an `add`, `set`, `multiply` or
+/// `cycle` of `volume`.
+pub(crate) fn bound_keys(bindings: &serde_json::Value) -> BoundKeys {
+    let mut best: std::collections::HashMap<String, (i64, bool, String)> = Default::default();
+    for b in bindings.as_array().into_iter().flatten() {
+        let (Some(key), Some(cmd)) = (b["key"].as_str(), b["cmd"].as_str()) else {
+            continue;
+        };
+        let priority = b["priority"].as_i64().unwrap_or(-1);
+        if priority < 0 {
+            continue; // an inactive section
+        }
+        let strong = !b["is_weak"].as_bool().unwrap_or(false);
+        let better = best
+            .get(key)
+            .is_none_or(|(p, s, _)| (priority, strong) > (*p, *s));
+        if better {
+            best.insert(key.to_owned(), (priority, strong, cmd.to_owned()));
+        }
+    }
+    const PREFIXES: [&str; 10] = [
+        "no-osd",
+        "osd-auto",
+        "osd-bar",
+        "osd-msg",
+        "osd-msg-bar",
+        "raw",
+        "expand-properties",
+        "repeatable",
+        "async",
+        "sync",
+    ];
+    let words_of = |cmd: &str| -> Vec<String> {
+        let words = cmd.split_whitespace();
+        words
+            .skip_while(|w| PREFIXES.contains(w))
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut out = BoundKeys::default();
+    for (key, (_, _, cmd)) in best {
+        let sets_volume = |one: &str| {
+            let w = words_of(one);
+            w.get(1).is_some_and(|x| x == "volume")
+                && ["add", "set", "multiply", "cycle"].contains(&w[0].as_str())
+        };
+        if cmd.split(';').any(sets_volume) {
+            out.volume.insert(key.clone());
+        }
+        if cmd.contains(';') {
+            continue;
+        }
+        let words = words_of(&cmd);
+        let mut words = words.iter().map(String::as_str);
+        if words.next() != Some("seek") {
+            continue;
+        }
+        let Some(secs) = words.next().and_then(|n| n.parse::<f64>().ok()) else {
+            continue;
+        };
+        let flags = words.next().unwrap_or("relative");
+        if secs > 0.0 && !flags.contains("absolute") && !flags.contains("percent") {
+            out.ahead.insert(key, secs);
+        }
+    }
+    out
+}
+
+/// An mpv_node as JSON, the way mpv's own IPC writes it.
+///
+/// # Safety
+/// `node` is a node libmpv returned and has not freed yet.
+pub(crate) unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
+    use serde_json::Value;
+    let text = |p: *const c_char| {
+        if p.is_null() {
+            String::new()
+        } else {
+            // SAFETY: a NUL-terminated string inside the node
+            unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+        }
+    };
+    // SAFETY: each union field is read only under its format
+    unsafe {
+        match node.format {
+            ffi::FORMAT_STRING => Value::String(text(node.u.string)),
+            ffi::FORMAT_FLAG => Value::Bool(node.u.flag != 0),
+            ffi::FORMAT_INT64 => Value::from(node.u.int64),
+            ffi::FORMAT_DOUBLE => {
+                serde_json::Number::from_f64(node.u.double).map_or(Value::Null, Value::Number)
+            }
+            ffi::FORMAT_NODE_ARRAY | ffi::FORMAT_NODE_MAP if !node.u.list.is_null() => {
+                let list = &*node.u.list;
+                let n = usize::try_from(list.num).unwrap_or(0);
+                let values = if n == 0 || list.values.is_null() {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(list.values, n)
+                };
+                if node.format == ffi::FORMAT_NODE_ARRAY {
+                    Value::Array(values.iter().map(|v| node_json(v)).collect())
+                } else {
+                    let keys = if n == 0 || list.keys.is_null() {
+                        &[][..]
+                    } else {
+                        std::slice::from_raw_parts(list.keys, n)
+                    };
+                    Value::Object(
+                        keys.iter()
+                            .zip(values)
+                            .map(|(k, v)| (text(*k), node_json(v)))
+                            .collect(),
+                    )
+                }
+            }
+            _ => Value::Null,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An `Answering` that sends what it was given on a channel, so a test can read it.
+    #[cfg(feature = "ipc")]
+    fn answering() -> (Answering, std::sync::mpsc::Receiver<Answer>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let a = Answering::new(move |a| {
+            tx.send(a).unwrap();
+        });
+        (a, rx)
+    }
+
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn a_socket_request_is_answered_once_even_when_its_core_is_gone() {
+        // the calls thread is gone before the ask: the get is unavailable, the set uninitialized
+        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
+        drop(inbox);
+        let asker = Asker {
+            calls,
+            mirror: Arc::new(Mirror::new()),
+        };
+        let (a, rx) = answering();
+        asker.ask(Ask::Get("time-pos".into()), a);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Value(None))));
+        assert!(rx.try_recv().is_err(), "answered once");
+        let (a, rx) = answering();
+        asker.ask(Ask::Set("pause".into(), "yes".into()), a);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Code(UNINITIALIZED))));
+        // the pause is known to the window thread at once, as `Video::set` makes it
+        assert_eq!(asker.mirror.pause.load(Ordering::Acquire), 2);
+
+        // queued, then the thread ends without running it: the queue's drop answers
+        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
+        let asker = Asker {
+            calls,
+            mirror: Arc::new(Mirror::new()),
+        };
+        let (a, rx) = answering();
+        asker.ask(Ask::GetString("path".into()), a);
+        assert!(rx.try_recv().is_err(), "not answered while queued");
+        drop(inbox);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Text(None))));
+
+        // answered by the calls thread: the drop after it adds nothing
+        let (a, rx) = answering();
+        a.answer(Answer::Code(0));
+        assert!(matches!(rx.try_recv(), Ok(Answer::Code(0))));
+        assert!(rx.try_recv().is_err(), "answered once");
+    }
+
+    /// T-524: the keys that change the volume: mpv's own, one inside a list of commands, not mute and not a
+    /// key input.conf gave another meaning.
+    #[test]
+    fn bound_keys_names_the_volumes_keys() {
+        let line = |key: &str, cmd: &str, weak: bool| serde_json::json!({"key": key, "cmd": cmd, "is_weak": weak, "priority": 0, "section": "default"});
+        let b = serde_json::Value::Array(vec![
+            line("WHEEL_UP", "add volume 2", true),
+            line("WHEEL_DOWN", "add volume -2", true),
+            line("9", "add volume -2", true),
+            line("0", "add volume 2", true),
+            line("m", "cycle mute", true),
+            line("v", "no-osd set volume 30; show-text quiet", false),
+            // input.conf seeks with the wheel
+            line("WHEEL_DOWN", "seek -5", false),
+            line("x", "show-text volume", false),
+        ]);
+        let mut got: Vec<String> = bound_keys(&b).volume.into_iter().collect();
+        got.sort();
+        assert_eq!(got, ["0", "9", "WHEEL_UP", "v"]);
+    }
+
+    #[test]
+    fn a_word_with_a_nul_is_refused_before_libmpv() {
+        // the handle is never touched: the null pointer would crash libmpv
+        assert_eq!(
+            command(std::ptr::null_mut(), &["seek", "1\0"]),
+            INVALID_PARAMETER
+        );
+    }
+}

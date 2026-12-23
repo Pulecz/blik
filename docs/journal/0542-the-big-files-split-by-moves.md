@@ -30,3 +30,9 @@ counts a file that came out of a big one as that one.
 822 (which keys exist), `config/read.rs` 2,572 (text to settings; half of it tests), `config/write.rs` 480 (what blik writes
 there). `config.rs` keeps the search for the folders. The theme files are read into the program by a path relative to the
 source file, so those four paths went one folder deeper: the only lines that changed.
+
+**`video.rs`** (5,604 lines) keeps the player's state (234 lines); around it `video/ffi.rs` (the libmpv calls), `mirror.rs`
+(what libmpv last said), `calls.rs` (asking it), `start.rs`, `player.rs` (a player in use), `frame.rs` (drawing), `close.rs` and
+`stills.rs` (pictures without playing). The struct stays in the parent file on purpose: a private field is seen in its own file
+and the files below it, so nothing had to be opened up. One test reads the source text for a rule about OpenGL (T-529); it
+reads the four files that draw now.

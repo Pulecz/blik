@@ -10724,7 +10724,7 @@ _CONFIG, _INPUT = "crates/blik-core/src/config.rs", "crates/blik-core/src/input.
 SPLIT_OUT = ((_MAIN, re.compile(r"crates/blik/src/app(?:\.rs|/)")),
              (_CONFIG, re.compile(r"crates/blik-core/src/config/")),
              (_INPUT, re.compile(r"crates/blik-core/src/input/")),
-             (_VIDEO, re.compile(r"crates/blik/src/video/(?:ffi|mirror|core|frame|stills)\.rs")),
+             (_VIDEO, re.compile(r"crates/blik/src/video/(?:ffi|mirror|calls|start|close|player|frame|stills)\.rs")),
              ("crates/blik/src/video_tiles.rs", re.compile(r"crates/blik/src/video_tiles/(?:socket|screens)\.rs")))
 
 
@@ -11081,7 +11081,7 @@ def rule_b_selftest():
     ]
     failed = 0
     for path, head in (("crates/blik/src/app/frame.rs", _MAIN), ("crates/blik/src/app.rs", _MAIN), ("crates/blik/src/apply.rs", "crates/blik/src/apply.rs"),
-                       ("crates/blik-core/src/config/read.rs", _CONFIG), ("crates/blik/src/video/ring.rs", _RING), ("crates/blik/src/video/core.rs", _VIDEO)):
+                       ("crates/blik-core/src/config/read.rs", _CONFIG), ("crates/blik/src/video/ring.rs", _RING), ("crates/blik/src/video/player.rs", _VIDEO)):
         failed += first_file(path) != head
         print(f"{'PASS' if first_file(path) == head else 'FAIL'}  rule B: {path} counts as {head}")
     for name, before, diff, after, want, *words in cases:
