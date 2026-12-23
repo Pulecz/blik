@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0543 | 2026-12-23 | The core's long functions cut | (this) | T-532, D-445 |
 | 0542 | 2026-12-23 | The big files split, by moves alone | (this and the moves) | T-531, D-445 |
 | 0541 | 2026-12-23 | The history rewrite, rehearsed | (this) | T-069 |
 | 0540 | 2026-12-23 | Standard 2.38.0 | (this) | - |

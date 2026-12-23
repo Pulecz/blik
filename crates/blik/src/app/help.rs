@@ -18,7 +18,7 @@ impl App {
         // pass, as egui's Grid knows it only from the frame before (T-321)
         enum Line {
             Group(&'static str),
-            Key(String, String, &'static str),
+            Key(String, &'static str, &'static str),
         }
         let mut lines: Vec<Line> = Vec::new();
         let rows = self.keymap.bindings(mode);
@@ -47,7 +47,7 @@ impl App {
             };
             lines.push(Line::Group("with the mouse"));
             let what = "a menu: move, copy, edit, open with, information, trash";
-            lines.push(Line::Key(click.to_string(), what.to_string(), ""));
+            lines.push(Line::Key(click.to_string(), what, ""));
         }
         #[cfg(feature = "video")]
         if self.help_video {
@@ -56,10 +56,10 @@ impl App {
                 "on a video, mpv's keys (its defaults and input.conf)",
             ));
             for (keys, what) in self.keymap.mpv_video_keys(self.cull_armed) {
-                lines.push(Line::Key(keys.join("  "), what.to_string(), ""));
+                lines.push(Line::Key(keys.join("  "), what, ""));
             }
             for (what_in, what) in blik_core::input::video_pointer(self.vid_strip.has) {
-                lines.push(Line::Key(what_in.to_string(), what.to_string(), ""));
+                lines.push(Line::Key(what_in.to_string(), what, ""));
             }
         }
         let max_h = ctx.content_rect().height() * 0.75;
@@ -129,7 +129,7 @@ impl App {
                                     let r = ui.monospace(keys.as_str()).rect;
                                     key_x.push(r.min.x);
                                     ui.add_space((key_w - r.width()).max(0.0));
-                                    ui.label(what.as_str());
+                                    ui.label(*what);
                                     if !id.is_empty() {
                                         ui.label(egui::RichText::new(*id).monospace().color(weak));
                                     }

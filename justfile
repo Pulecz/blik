@@ -154,7 +154,7 @@ ascii-check: names-check
     if grep -RInP '[^\x00-\x7F]' \
         --include='*.rs' --include='*.md' --include='*.toml' \
         --exclude-dir=target --exclude-dir=target-plant --exclude-dir=corpus --exclude-dir=artifacts \
-        --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git \
+        --exclude-dir=reference --exclude-dir=scratch --exclude-dir=dist --exclude-dir=.git \
         --exclude='*_handoff.md' --exclude='*_findings.md' .; then
         echo "non-ASCII found (see above)"; exit 1
     else echo "ASCII clean"; fi

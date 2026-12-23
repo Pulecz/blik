@@ -13,8 +13,6 @@ mod command;
 mod key;
 mod keymap;
 
-#[cfg(test)]
-pub(crate) use command::tests::every_command;
 pub use command::{Command, OrderPick, ThemePick};
 pub use key::{Key, KeyChord, Mods};
 pub use keymap::{

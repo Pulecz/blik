@@ -649,3 +649,7 @@ one video in any frame rate play in step by time, over the command line and the 
 the package (T-069, D-444, 0539) = 0.6.153 (built 2026-12-23; testpc's suites on the package look 236, ipc 287, plugin 174,
 chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; the side suites took a second too long, look-test
 was rebalanced and all seven ran again green, 122 s of 128; `just wide-test` 58/58 on desktop) = 0.6.153 TAGGED (D-399).
+The five big source files split by moves alone, every function compared before and after (T-531, D-445, journal 0542); the
+public addresses filed (D-446) = 0.6.154 (built 2026-12-23; testpc's suites on the package look 231, ipc 287, plugin 174,
+chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; `just wide-test` 58/58 on desktop) = 0.6.154 TAGGED
+(D-399).

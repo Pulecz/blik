@@ -759,7 +759,7 @@ impl App {
         };
         let r = &b.rows[i];
         let text = if b.extra[i].is_empty() {
-            r.phrase.clone()
+            r.phrase.to_string()
         } else {
             format!("{} {}", r.phrase, b.extra[i])
         };

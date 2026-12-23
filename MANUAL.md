@@ -778,6 +778,10 @@ others say where they hold.
 | `theme_high_contrast` | theme: high contrast |  |
 | `colour_management_toggle` | colour management (embedded profiles to sRGB) |  |
 | `stats_report` | stats: a report on the marked or the list |  |
+| `chrome_minimal` | chrome: minimal |  |
+| `chrome_menus` | chrome: menus |  |
+| `chrome_toolbar` | chrome: toolbar |  |
+| `chrome_full` | chrome: full |  |
 
 ### compare
 | command | what it does | keys |
@@ -808,6 +812,10 @@ others say where they hold.
 | `collage_page_prev` | previous page | collage: `backspace` |
 | `collage_slideshow_mode` | slideshow: pages / rolling | collage: `r` |
 | `collage_open` | the picture full size, and back | collage: `enter` |
+| `collage_layout_justified` | collage layout: justified |  |
+| `collage_layout_grid` | collage layout: grid |  |
+| `collage_layout_masonry` | collage layout: masonry |  |
+| `collage_layout_featured` | collage layout: featured |  |
 
 ### tiles
 | command | what it does | keys |
@@ -839,11 +847,13 @@ others say where they hold.
 | `clip_pick_same` | no visible difference | tiles: `equals` |
 | `tile_sound_focused` | tile sound: the focused tile only |  |
 | `tile_sound_all` | tile sound: every tile |  |
+| `tiles_layout_grid` | tiles layout: grid |  |
+| `tiles_layout_centre` | tiles layout: centre |  |
+| `tiles_layout_best` | tiles layout: best |  |
 
 ### cull
 | command | what it does | keys |
 |---|---|---|
-| `burst_swap_marks` | swap the marks inside this burst | `ctrl+g` |
 | `trash` | to the trash | `delete` |
 | `delete_permanent` | delete for good (no undo) | `shift+delete` |
 | `undo` | undo | `u` |
@@ -852,28 +862,29 @@ others say where they hold.
 | `mark_clear` | clear the marks | `shift+m` |
 | `mark_range` | mark from the last marked to here | `alt+shift+m` |
 | `mark_invert` | invert the marks | `ctrl+shift+m` |
+| `burst_swap_marks` | swap the marks inside this burst | `ctrl+g` |
 | `mark_below` | mark the less sharp ones | `alt+m` |
 | `mark_dupes_keep_sharpest` | mark near duplicates but the sharpest | `alt+d` |
 | `rename_marked` | rename | `f2` |
 | `datefolders_marked` | move into date folders |  |
 | `toggle_cull_arm` | arm / disarm the digit keys | `c` |
 | `move_to_1` | move to target 1 | `1` |
-| `move_to_2` | move to target 2 | `2` |
-| `move_to_3` | move to target 3 | `3` |
-| `move_to_4` | move to target 4 | `4` |
-| `move_to_5` | move to target 5 | `5` |
-| `move_to_6` | move to target 6 | `6` |
-| `move_to_7` | move to target 7 | `7` |
-| `move_to_8` | move to target 8 | `8` |
-| `move_to_9` | move to target 9 | `9` |
 | `copy_to_1` | copy to target 1 | `shift+1` |
+| `move_to_2` | move to target 2 | `2` |
 | `copy_to_2` | copy to target 2 | `shift+2` |
+| `move_to_3` | move to target 3 | `3` |
 | `copy_to_3` | copy to target 3 | `shift+3` |
+| `move_to_4` | move to target 4 | `4` |
 | `copy_to_4` | copy to target 4 | `shift+4` |
+| `move_to_5` | move to target 5 | `5` |
 | `copy_to_5` | copy to target 5 | `shift+5` |
+| `move_to_6` | move to target 6 | `6` |
 | `copy_to_6` | copy to target 6 | `shift+6` |
+| `move_to_7` | move to target 7 | `7` |
 | `copy_to_7` | copy to target 7 | `shift+7` |
+| `move_to_8` | move to target 8 | `8` |
 | `copy_to_8` | copy to target 8 | `shift+8` |
+| `move_to_9` | move to target 9 | `9` |
 | `copy_to_9` | copy to target 9 | `shift+9` |
 
 ### edit the file

@@ -195,6 +195,434 @@ pub fn video_click_pauses(profile: Option<KeyProfile>, button: MouseButton) -> b
     profile == Some(KeyProfile::Mpv) && button == MouseButton::Right
 }
 
+/// A key alone, and with shift, ctrl, alt, alt+shift, ctrl+shift: the default tables below read as one line a key.
+fn p(k: Key) -> KeyChord {
+    KeyChord::plain(k)
+}
+
+fn with(k: Key, ctrl: bool, alt: bool, shift: bool) -> KeyChord {
+    KeyChord::new(
+        k,
+        Mods {
+            ctrl,
+            alt,
+            shift,
+            ..Mods::NONE
+        },
+    )
+}
+
+fn s(k: Key) -> KeyChord {
+    with(k, false, false, true)
+}
+
+fn c(k: Key) -> KeyChord {
+    with(k, true, false, false)
+}
+
+fn a(k: Key) -> KeyChord {
+    with(k, false, true, false)
+}
+
+fn as_(k: Key) -> KeyChord {
+    with(k, false, true, true)
+}
+
+fn cs(k: Key) -> KeyChord {
+    with(k, true, false, true)
+}
+
+type Binds = HashMap<KeyChord, Command>;
+
+/// The digit row: N one command, shift+N another (slots 1..=9).
+fn digits(plain: fn(u8) -> Command, shifted: Option<fn(u8) -> Command>) -> Binds {
+    let mut out = Binds::new();
+    for (n, key) in (1..=9u8).zip('1'..='9') {
+        out.insert(p(Key::Char(key)), plain(n));
+        if let Some(shifted) = shifted {
+            out.insert(s(Key::Char(key)), shifted(n));
+        }
+    }
+    out
+}
+
+/// The keys a picture and the grid share: what they do goes for the marked pictures, else for the one under the cursor.
+fn picture_and_grid_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    // N moves into target slot N, shift+N copies
+    let mut keys = digits(MoveToTarget, Some(CopyToTarget));
+    keys.extend([
+        // write-back (v0.6): alt = "act on the file". alt+r / alt+shift+r rotate ON DISK,
+        // alt+h / alt+v flip ON DISK (h/l alone stay navigation).
+        (a(Char('r')), WriteRotateCW),
+        (as_(Char('r')), WriteRotateCCW),
+        (a(Char('h')), WriteFlipHorizontal),
+        (a(Char('v')), WriteFlipVertical),
+        // batch exports (v0.7): copies into [batch] export_dir, originals untouched
+        (a(Char('s')), Shrink),
+        (as_(Char('s')), ShrinkPrompt),
+        (a(Char('x')), Convert),
+        (p(Char('i')), ToggleInfo),
+        (p(Char('s')), ToggleSlideshow),
+        // video tiles (T-161, D-226): the videos as tiles, each its own mpv
+        (s(Char('w')), TilesToggle),
+        (p(F(11)), ToggleFullscreen),
+        // the menu bar in the `toolbar` chrome mode (T-062, D-124)
+        (p(F(10)), MenuBar),
+        (c(Char('c')), CopyImage),
+        // the file dialogs (T-079, D-145)
+        (c(Char('o')), OpenFile),
+        (cs(Char('o')), OpenFolder),
+        (c(Char('s')), SaveCopy),
+        (cs(Char('c')), CopyPath),
+        // cull (v0.2): Delete trashes, Shift+Delete permanently deletes, u undoes
+        (p(Delete), Trash),
+        (s(Delete), DeletePermanent),
+        (p(Char('u')), Undo),
+        (s(Char('u')), Redo),
+        (p(Char('m')), MarkToggle),
+        (s(Char('m')), MarkClear),
+        // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
+        (as_(Char('m')), MarkRange),
+        (cs(Char('m')), MarkInvert),
+        // T-463 (D-424): the marks of this burst swapped
+        (c(Char('g')), BurstSwapMarks),
+        // T-164 (D-253): sort by sharpness, mark below the shown picture
+        (s(Char('o')), SortNext),
+        // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
+        (c(Right), GroupNext),
+        (c(Left), GroupPrev),
+        (a(Char('m')), MarkBelow),
+        // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
+        (a(Char('d')), MarkDupesKeepSharpest),
+        // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
+        (c(Char('f')), FilterBar),
+        (a(Char('f')), FilterStars),
+        (p(F(2)), RenameMarked),
+        // T-459: the shown picture from the disk again
+        (p(F(5)), Reload),
+        // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
+        (p(Char('c')), ToggleCullArm),
+        // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
+        (p(Enter), ToggleGrid),
+        (s(Enter), ToggleGrid),
+        // folder tree (v0.5): t shows the panel and focuses it, Tab hops focus, ctrl+r = recent dirs
+        // (`r` is rotate here)
+        (p(Char('t')), ToggleTree),
+        (p(Tab), TreeHop),
+        (c(Char('r')), Recent),
+        // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
+        (a(Up), LeaveBook),
+        // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
+        (p(Char('o')), OpenWithMenu),
+        (p(Char('e')), OpenWith(1)),
+        // key help (T-028): `?` (some layouts send shift+/), F1
+        (p(Char('?')), Help),
+        (s(Char('/')), Help),
+        (p(F(1)), Help),
+        // the command palette (T-332, D-330)
+        (p(Char(':')), Palette),
+        (c(Char('p')), Palette),
+        // quit
+        (p(Char('q')), Quit),
+        (p(Esc), Quit),
+    ]);
+    keys
+}
+
+/// The keys on a picture.
+fn viewer_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    let mut keys = picture_and_grid_keys();
+    keys.extend([
+        // navigation
+        (p(Right), Next),
+        (p(Char('l')), Next),
+        (p(Char('j')), Next),
+        (p(Space), ScrollPageDown),
+        (p(PageDown), ScrollPageDown),
+        (p(PageUp), ScrollPageUp),
+        (p(Left), Prev),
+        (p(Char('h')), Prev),
+        (p(Char('k')), Prev),
+        (p(Backspace), Prev),
+        // mpv's playlist keys, the same on pictures and videos (D-185): hold > through a folder
+        (p(Char('<')), Prev),
+        (p(Char('>')), Next),
+        (p(Home), ScrollTop),
+        (p(Char('g')), First),
+        (p(End), ScrollBottom),
+        (s(Char('g')), Last),
+        // zoom
+        (p(Plus), ZoomIn),
+        (p(Equals), ZoomIn),
+        (p(Minus), ZoomOut),
+        // view reset + scale-mode cycle (0 / shift+0). The four exact modes (scale_actual/fill/width/
+        // height) stay config-bindable but are off the digit row - the digits are cull target slots.
+        (p(Char('f')), Fit),
+        (p(Char('0')), ScaleCycleNext),
+        (s(Char('0')), ScaleCyclePrev),
+        // rotate (view only)
+        (p(Char('r')), RotateCW),
+        (s(Char('r')), RotateCCW),
+        // crop the file: only here, it needs the full-size view; `c` alone stays the cull arm toggle
+        (a(Char('c')), Crop),
+        // animation + info + slideshow
+        (p(Char('p')), TogglePlay),
+        (p(Char(',')), FramePrev),
+        (p(Char('.')), FrameNext),
+        // a LUT preview over the picture (T-093): shift+l, l being next
+        (s(Char('l')), LutNext),
+        // focus peaking + clipping (T-092): shift+f, f being fit
+        (s(Char('f')), PeakingToggle),
+        // the loupe (T-461): shift+z, z being the compare view's same pixel
+        (s(Char('z')), Loupe),
+        // slideshow speed and order (D-141): mpv's `[` / `]`
+        (p(Char('[')), SlideshowSlower),
+        (p(Char(']')), SlideshowFaster),
+        (s(Char('s')), SlideshowShuffle),
+        // collage (T-065, D-141): w for wall; its own keys are in the collage table below
+        (p(Char('w')), CollageToggle),
+        // compare view (T-051, D-136): d as in `vim -d`; its own keys are in the compare table below
+        (p(Char('d')), CompareToggle),
+        (p(Char('n')), ToggleFilter),
+        // pan
+        (s(Left), PanLeft),
+        (s(Right), PanRight),
+        (s(Up), PanUp),
+        (s(Down), PanDown),
+        // two-page spreads (T-180, D-241): b on / off, shift+b shifts the pairing by a page
+        (p(Char('b')), SpreadToggle),
+        (s(Char('b')), SpreadShift),
+        // right to left (T-181, D-242): alt+b flips the reading order for the session
+        (a(Char('b')), ReadingOrder),
+    ]);
+    keys
+}
+
+/// The grid overview's keys (v0.3): the grid cursor IS the playlist cursor. Enter returns to the viewer at the selected cell;
+/// left/right (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page.
+fn grid_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    let mut keys = picture_and_grid_keys();
+    keys.extend([
+        // cell + row + page nav
+        (p(Right), Next),
+        (p(Char('l')), Next),
+        (p(Left), Prev),
+        (p(Char('h')), Prev),
+        (p(Up), GridUp),
+        (p(Char('k')), GridUp),
+        (p(Down), GridDown),
+        (p(Char('j')), GridDown),
+        (p(PageUp), GridPageUp),
+        (p(PageDown), GridPageDown),
+        // the cells' size (T-307, D-324): + / = larger, - smaller; ctrl+wheel and a pinch too
+        (p(Plus), GridLarger),
+        (p(Equals), GridLarger),
+        (p(Minus), GridSmaller),
+        // T-514 (D-422): the names under the pictures
+        (s(Char('n')), GridNames),
+        // T-463 (D-424): every burst in one cell
+        (a(Char('g')), BurstFold),
+        (p(Home), First),
+        (p(Char('g')), First),
+        (p(End), Last),
+        (s(Char('g')), Last),
+    ]);
+    keys
+}
+
+/// The folder tree's keys (v0.5, DESIGN sec 5 "Folder TREE"): live only while the panel has the focus. vim-style + arrows for the
+/// cursor, l/h expand-or-child / collapse-or-parent, Enter loads the folder, DIGITS SET TARGET N (never cull - the split the
+/// spike proved), n new folder, `.` hidden dirs, c counts, Tab / Escape hop back to the content, t hides the panel, q quits.
+fn tree_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    let mut keys = digits(SetTarget, None);
+    keys.extend([
+        (p(Down), TreeDown),
+        (p(Char('j')), TreeDown),
+        (p(Up), TreeUp),
+        (p(Char('k')), TreeUp),
+        (p(Right), TreeExpand),
+        (p(Char('l')), TreeExpand),
+        (p(Left), TreeCollapse),
+        (p(Char('h')), TreeCollapse),
+        (p(PageUp), TreePageUp),
+        (p(PageDown), TreePageDown),
+        (p(Home), TreeHome),
+        (p(Char('g')), TreeHome),
+        (p(End), TreeEnd),
+        (s(Char('g')), TreeEnd),
+        (p(Space), TreeToggleExpand),
+        (p(Enter), TreeOpen),
+        (s(Enter), TreeOpenRecursive),
+        (p(Char('n')), TreeNewFolder),
+        (p(Char('.')), TreeToggleHidden),
+        (p(Char('c')), TreeToggleCounts),
+        (p(Char('r')), Recent),
+        (c(Char('r')), Recent),
+        (p(Tab), TreeHop),
+        (p(Esc), TreeHop),
+        (p(Char('t')), ToggleTree),
+        (p(F(10)), MenuBar),
+        // key help (T-028): `?` (some layouts send shift+/), F1
+        (p(Char('?')), Help),
+        (s(Char('/')), Help),
+        (p(F(1)), Help),
+        // the command palette (T-332, D-330)
+        (p(Char(':')), Palette),
+        (c(Char('p')), Palette),
+        (p(Char('q')), Quit),
+    ]);
+    keys
+}
+
+/// The compare view's own keys (T-051, D-136), over the viewer's; Esc closes compare instead of quitting.
+fn compare_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    Binds::from([
+        (p(Char('d')), CompareToggle),
+        (p(Esc), CompareToggle),
+        (p(Char('x')), CompareSwap),
+        (s(Char('x')), ComparePromote),
+        (p(Char('b')), CompareBlink),
+        (p(Char('v')), CompareFlip),
+        (s(Char('d')), CompareLink),
+        (p(Char('z')), CompareLinkMode),
+        (p(Char('a')), ComparePin),
+        (s(Char('a')), CompareUnpin),
+        (c(Tab), CompareNextPane),
+    ])
+}
+
+/// The collage's own keys (T-065, D-141), over the viewer's; Esc closes the collage.
+fn collage_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    Binds::from([
+        (p(Char('w')), CollageToggle),
+        (p(Esc), CollageToggle),
+        (p(Left), CollageLeft),
+        (p(Char('h')), CollageLeft),
+        (p(Right), CollageRight),
+        (p(Char('l')), CollageRight),
+        (p(Up), CollageUp),
+        (p(Char('k')), CollageUp),
+        (p(Down), CollageDown),
+        (p(Char('j')), CollageDown),
+        (p(Space), CollagePageNext),
+        (p(Backspace), CollagePagePrev),
+        (p(Plus), CollageMore),
+        (p(Equals), CollageMore),
+        (p(Minus), CollageFewer),
+        (p(Char('v')), CollageLayout),
+        (p(Char('r')), CollageSlideshowMode),
+        (p(Enter), CollageOpen),
+    ])
+}
+
+/// A video's keys (T-116, D-180): blik keeps its file actions, mpv gets every other key. m is mpv's mute, so the mark moves to
+/// ctrl+m; the digits move / copy only while the cull is armed (the front-end hands them to mpv otherwise).
+fn video_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    let mut keys = digits(MoveToTarget, Some(CopyToTarget));
+    keys.extend([
+        (p(Char('<')), Prev),
+        (p(Char('>')), Next),
+        (p(Delete), Trash),
+        (s(Delete), DeletePermanent),
+        (p(Char('u')), Undo),
+        (s(Char('u')), Redo),
+        (c(Char('m')), MarkToggle),
+        (a(Char('x')), VideoTools),
+        // D-274: i is blik's info on a video as on a picture, shift+i mpv's stats page (its I)
+        (p(Char('i')), ToggleInfo),
+        (s(Char('i')), VideoStats),
+        (p(Char('c')), ToggleCullArm),
+        (p(Enter), ToggleGrid),
+        (s(Enter), ToggleGrid),
+        (p(Char('t')), ToggleTree),
+        (p(Tab), TreeHop),
+        // the collage from a video too (D-264): mpv's w (panscan -0.1) is given up, W stays mpv's
+        (p(Char('w')), CollageToggle),
+        (p(F(10)), MenuBar),
+        (p(F(11)), ToggleFullscreen),
+        (p(Char('?')), Help),
+        (p(F(1)), Help),
+        // the palette on `:` only: ctrl+p stays mpv's menu (D-330)
+        (p(Char(':')), Palette),
+        (c(Char('o')), OpenFile),
+        (cs(Char('o')), OpenFolder),
+        (p(Char('q')), Quit),
+        (p(Esc), Quit),
+    ]);
+    keys
+}
+
+/// The video tiles' keys (T-161, D-226): the focus, fill and close stay blik's, mpv gets every other key of the focused tile. q
+/// closes one tile as q closes an mpv window.
+fn tiles_keys() -> Binds {
+    use Command::*;
+    use Key::*;
+    Binds::from([
+        (p(Tab), TileNext),
+        (s(Tab), TilePrev),
+        // a controller may bind Tab on a tile (its info panel); mpv 0.41 binds no Ctrl+Tab (D-277)
+        (c(Tab), TileNext),
+        (cs(Tab), TilePrev),
+        (a(Left), TileLeft),
+        (a(Right), TileRight),
+        (a(Up), TileUp),
+        (a(Down), TileDown),
+        (a(Enter), TileFill),
+        (p(Char('q')), TileClose),
+        // mpv 0.41 binds no Alt+l (D-229)
+        (a(Char('l')), TilesLayout),
+        // the tiles' order (T-225, D-275): mpv 0.41 binds no Alt+b and no Alt+Shift+arrows
+        (a(Char('b')), TileBig),
+        (as_(Left), TileMoveLeft),
+        (as_(Right), TileMoveRight),
+        (as_(Up), TileMoveUp),
+        (as_(Down), TileMoveDown),
+        // the size (T-226, D-276): mpv 0.41 binds no Alt+[ and no Alt+]
+        (a(Char(']')), TileGrow),
+        (a(Char('[')), TileShrink),
+        // the bar's buttons (T-364, D-363): mpv 0.42 binds no Alt+p and no Alt+a
+        (a(Char('p')), TilesPauseAll),
+        (a(Char('a')), TilesSound),
+        // the reorder mode (T-365, D-363): mpv 0.42 binds no Alt+o
+        (a(Char('o')), TilesReorder),
+        // close every tile (T-388, D-375): mpv 0.42 binds no Alt+q
+        (a(Char('q')), TilesCloseAll),
+        // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
+        (p(PageDown), ClipScreenNext),
+        (p(PageUp), ClipScreenPrev),
+        // the pick (T-219): only while screens are open; mpv 0.41 binds neither y nor =
+        (p(Char('y')), ClipPick),
+        (p(Equals), ClipPickSame),
+        (s(Char('w')), TilesToggle),
+        // a tile's info as a single video's (T-231, D-278): i blik's panel, shift+i mpv's stats
+        (p(Char('i')), ToggleInfo),
+        (s(Char('i')), VideoStats),
+        (p(F(10)), MenuBar),
+        (p(F(11)), ToggleFullscreen),
+        (p(Char('?')), Help),
+        (p(F(1)), Help),
+        // the palette on `:` only: ctrl+p stays the tile's mpv menu (D-330)
+        (p(Char(':')), Palette),
+        // Esc never quits the tiles window, with either key set (T-207, D-259): it leaves a
+        // filled tile, else fullscreen, else nothing; q closes one tile at a time.
+        (p(Esc), FullscreenOff),
+    ])
+}
+
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keymap {
@@ -217,557 +645,14 @@ impl Keymap {
     /// The built-in defaults: discoverable (arrows, Home/End, +/-, f, digits for scale modes, q/Esc) with
     /// vim-style extras (hjkl, g/G) bound alongside. Preset packs (vim/mc/emacs) come later, on top of this.
     pub fn defaults() -> Self {
-        use Command::*;
-        use Key::*;
-        let p = KeyChord::plain;
-        let s = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    shift: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let c = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    ctrl: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let cs = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    ctrl: true,
-                    shift: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let a = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    alt: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let as_ = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    alt: true,
-                    shift: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let binds: &[(KeyChord, Command)] = &[
-            // navigation
-            (p(Right), Next),
-            (p(Char('l')), Next),
-            (p(Char('j')), Next),
-            (p(Space), ScrollPageDown),
-            (p(PageDown), ScrollPageDown),
-            (p(PageUp), ScrollPageUp),
-            (p(Left), Prev),
-            (p(Char('h')), Prev),
-            (p(Char('k')), Prev),
-            (p(Backspace), Prev),
-            // mpv's playlist keys, the same on pictures and videos (D-185): hold > through a folder
-            (p(Char('<')), Prev),
-            (p(Char('>')), Next),
-            (p(Home), ScrollTop),
-            (p(Char('g')), First),
-            (p(End), ScrollBottom),
-            (s(Char('g')), Last),
-            // zoom
-            (p(Plus), ZoomIn),
-            (p(Equals), ZoomIn),
-            (p(Minus), ZoomOut),
-            // view reset + scale-mode cycle (0 / shift+0). The four exact modes (scale_actual/fill/width/
-            // height) stay config-bindable but are off the digit row - the digits are cull target slots.
-            (p(Char('f')), Fit),
-            (p(Char('0')), ScaleCycleNext),
-            (s(Char('0')), ScaleCyclePrev),
-            // rotate (view only)
-            (p(Char('r')), RotateCW),
-            (s(Char('r')), RotateCCW),
-            // write-back (v0.6): alt = "act on the file". alt+r / alt+shift+r rotate ON DISK,
-            // alt+h / alt+v flip ON DISK (h/l alone stay navigation), alt+c crops (viewer only -
-            // the crop needs the full-size view; `c` alone stays the cull arm toggle).
-            (a(Char('r')), WriteRotateCW),
-            (as_(Char('r')), WriteRotateCCW),
-            (a(Char('h')), WriteFlipHorizontal),
-            (a(Char('v')), WriteFlipVertical),
-            (a(Char('c')), Crop),
-            // batch exports (v0.7): copies into [batch] export_dir, originals untouched
-            (a(Char('s')), Shrink),
-            (as_(Char('s')), ShrinkPrompt),
-            (a(Char('x')), Convert),
-            // animation + info + slideshow
-            (p(Char('p')), TogglePlay),
-            (p(Char(',')), FramePrev),
-            (p(Char('.')), FrameNext),
-            (p(Char('i')), ToggleInfo),
-            // a LUT preview over the picture (T-093): shift+l, l being next
-            (s(Char('l')), LutNext),
-            // focus peaking + clipping (T-092): shift+f, f being fit
-            (s(Char('f')), PeakingToggle),
-            // the loupe (T-461): shift+z, z being the compare view's same pixel
-            (s(Char('z')), Loupe),
-            (p(Char('s')), ToggleSlideshow),
-            // slideshow speed and order (D-141): mpv's `[` / `]`
-            (p(Char('[')), SlideshowSlower),
-            (p(Char(']')), SlideshowFaster),
-            (s(Char('s')), SlideshowShuffle),
-            // collage (T-065, D-141): w for wall; its own keys are in the collage table below
-            (p(Char('w')), CollageToggle),
-            // video tiles (T-161, D-226): the videos as tiles, each its own mpv
-            (s(Char('w')), TilesToggle),
-            // compare view (T-051, D-136): d as in `vim -d`; its own keys are in the compare table below
-            (p(Char('d')), CompareToggle),
-            (p(Char('n')), ToggleFilter),
-            (p(F(11)), ToggleFullscreen),
-            // the menu bar in the `toolbar` chrome mode (T-062, D-124)
-            (p(F(10)), MenuBar),
-            (c(Char('c')), CopyImage),
-            // the file dialogs (T-079, D-145)
-            (c(Char('o')), OpenFile),
-            (cs(Char('o')), OpenFolder),
-            (c(Char('s')), SaveCopy),
-            (
-                KeyChord::new(
-                    Char('c'),
-                    Mods {
-                        ctrl: true,
-                        shift: true,
-                        ..Mods::NONE
-                    },
-                ),
-                CopyPath,
-            ),
-            // pan
-            (s(Left), PanLeft),
-            (s(Right), PanRight),
-            (s(Up), PanUp),
-            (s(Down), PanDown),
-            // cull (v0.2): Delete trashes, Shift+Delete permanently deletes, u undoes. The digit-row
-            // move/copy binds (1..9 move, shift+1..9 copy) are added by the loop below.
-            (p(Delete), Trash),
-            (s(Delete), DeletePermanent),
-            (p(Char('u')), Undo),
-            (s(Char('u')), Redo),
-            (p(Char('m')), MarkToggle),
-            (s(Char('m')), MarkClear),
-            // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
-            (as_(Char('m')), MarkRange),
-            (cs(Char('m')), MarkInvert),
-            // T-463 (D-424): the marks of this burst swapped
-            (c(Char('g')), BurstSwapMarks),
-            // T-164 (D-253): sort by sharpness, mark below the shown picture
-            (s(Char('o')), SortNext),
-            // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
-            (c(Right), GroupNext),
-            (c(Left), GroupPrev),
-            (a(Char('m')), MarkBelow),
-            // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
-            (a(Char('d')), MarkDupesKeepSharpest),
-            // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
-            (c(Char('f')), FilterBar),
-            (a(Char('f')), FilterStars),
-            (p(F(2)), RenameMarked),
-            // T-459: the shown picture from the disk again
-            (p(F(5)), Reload),
-            // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
-            (p(Char('c')), ToggleCullArm),
-            // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
-            (p(Enter), ToggleGrid),
-            (s(Enter), ToggleGrid),
-            // folder tree (v0.5): t shows the panel and focuses it, Tab hops focus, ctrl+r = recent dirs
-            // (`r` is rotate here)
-            (p(Char('t')), ToggleTree),
-            (p(Tab), TreeHop),
-            (c(Char('r')), Recent),
-            // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
-            (a(Up), LeaveBook),
-            // two-page spreads (T-180, D-241): b on / off, shift+b shifts the pairing by a page
-            (p(Char('b')), SpreadToggle),
-            (s(Char('b')), SpreadShift),
-            // right to left (T-181, D-242): alt+b flips the reading order for the session
-            (a(Char('b')), ReadingOrder),
-            // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
-            (p(Char('o')), OpenWithMenu),
-            (p(Char('e')), OpenWith(1)),
-            // key help (T-028): `?` (some layouts send shift+/), F1
-            (p(Char('?')), Help),
-            (s(Char('/')), Help),
-            (p(F(1)), Help),
-            // the command palette (T-332, D-330)
-            (p(Char(':')), Palette),
-            (c(Char('p')), Palette),
-            // quit
-            (p(Char('q')), Quit),
-            (p(Esc), Quit),
-        ];
-        let mut viewer = HashMap::new();
-        for (chord, cmd) in binds {
-            viewer.insert(*chord, *cmd);
-        }
-        // Digit row: N moves the current/marked to target slot N; shift+N copies (slots 1..=9).
-        for n in 1..=9u8 {
-            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
-            viewer.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
-            viewer.insert(
-                KeyChord::new(
-                    Key::Char(c),
-                    Mods {
-                        shift: true,
-                        ..Mods::NONE
-                    },
-                ),
-                Command::CopyToTarget(n),
-            );
-        }
-        // Grid overview keymap (v0.3): the grid cursor IS the playlist cursor. Enter returns to the viewer
-        // at the selected cell; left/right (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a
-        // page. Cull keys mirror the viewer - they act on the marked-or-current set, same as in the viewer.
-        let grid_binds: &[(KeyChord, Command)] = &[
-            (p(Enter), ToggleGrid),
-            (s(Enter), ToggleGrid),
-            // video tiles (T-161, D-226): the marked videos, else the videos from the cursor on
-            (s(Char('w')), TilesToggle),
-            // cell + row + page nav
-            (p(Right), Next),
-            (p(Char('l')), Next),
-            (p(Left), Prev),
-            (p(Char('h')), Prev),
-            (p(Up), GridUp),
-            (p(Char('k')), GridUp),
-            (p(Down), GridDown),
-            (p(Char('j')), GridDown),
-            (p(PageUp), GridPageUp),
-            (p(PageDown), GridPageDown),
-            // the cells' size (T-307, D-324): + / = larger, - smaller; ctrl+wheel and a pinch too
-            (p(Plus), GridLarger),
-            (p(Equals), GridLarger),
-            (p(Minus), GridSmaller),
-            // T-514 (D-422): the names under the pictures
-            (s(Char('n')), GridNames),
-            // T-463 (D-424): every burst in one cell
-            (a(Char('g')), BurstFold),
-            (p(Home), First),
-            (p(Char('g')), First),
-            (p(End), Last),
-            (s(Char('g')), Last),
-            (p(Char('s')), ToggleSlideshow),
-            (p(F(11)), ToggleFullscreen),
-            // the menu bar in the `toolbar` chrome mode (T-062, D-124)
-            (p(F(10)), MenuBar),
-            (c(Char('c')), CopyImage),
-            // the file dialogs (T-079, D-145)
-            (c(Char('o')), OpenFile),
-            (cs(Char('o')), OpenFolder),
-            (c(Char('s')), SaveCopy),
-            (
-                KeyChord::new(
-                    Char('c'),
-                    Mods {
-                        ctrl: true,
-                        shift: true,
-                        ..Mods::NONE
-                    },
-                ),
-                CopyPath,
-            ),
-            // write-back on the cursor image (v0.6)
-            (a(Char('r')), WriteRotateCW),
-            (as_(Char('r')), WriteRotateCCW),
-            (a(Char('h')), WriteFlipHorizontal),
-            (a(Char('v')), WriteFlipVertical),
-            // batch exports (v0.7) of the marked-or-current set
-            (a(Char('s')), Shrink),
-            (as_(Char('s')), ShrinkPrompt),
-            (a(Char('x')), Convert),
-            // cull from the grid (marked-or-current set)
-            (p(Delete), Trash),
-            (s(Delete), DeletePermanent),
-            (p(Char('u')), Undo),
-            (s(Char('u')), Redo),
-            (p(Char('m')), MarkToggle),
-            (s(Char('m')), MarkClear),
-            // T-329 (D-341 R1): a range from the last marked picture, the list's marks inverted
-            (as_(Char('m')), MarkRange),
-            (cs(Char('m')), MarkInvert),
-            // T-463 (D-424): the marks of this burst swapped
-            (c(Char('g')), BurstSwapMarks),
-            // T-164 (D-253): sort by sharpness, mark below the shown picture
-            (s(Char('o')), SortNext),
-            // T-328 (D-341 R5): time group to time group; on a video ctrl+arrows stay mpv's
-            (c(Right), GroupNext),
-            (c(Left), GroupPrev),
-            (a(Char('m')), MarkBelow),
-            // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
-            (a(Char('d')), MarkDupesKeepSharpest),
-            // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
-            (c(Char('f')), FilterBar),
-            (a(Char('f')), FilterStars),
-            (p(F(2)), RenameMarked),
-            // T-459: the shown picture from the disk again
-            (p(F(5)), Reload),
-            (p(Char('c')), ToggleCullArm),
-            // folder tree (v0.5)
-            // T-106 (D-282): the selected picture's panel, as [info] shows says
-            (p(Char('i')), ToggleInfo),
-            (p(Char('t')), ToggleTree),
-            (p(Tab), TreeHop),
-            (c(Char('r')), Recent),
-            // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
-            (a(Up), LeaveBook),
-            // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
-            (p(Char('o')), OpenWithMenu),
-            (p(Char('e')), OpenWith(1)),
-            // key help (T-028): `?` (some layouts send shift+/), F1
-            (p(Char('?')), Help),
-            (s(Char('/')), Help),
-            (p(F(1)), Help),
-            // the command palette (T-332, D-330)
-            (p(Char(':')), Palette),
-            (c(Char('p')), Palette),
-            // quit
-            (p(Char('q')), Quit),
-            (p(Esc), Quit),
-        ];
-        let mut grid = HashMap::new();
-        for (chord, cmd) in grid_binds {
-            grid.insert(*chord, *cmd);
-        }
-        // Digit row in the grid too: N moves the current/marked into slot N; shift+N copies (slots 1..=9).
-        for n in 1..=9u8 {
-            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
-            grid.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
-            grid.insert(
-                KeyChord::new(
-                    Key::Char(c),
-                    Mods {
-                        shift: true,
-                        ..Mods::NONE
-                    },
-                ),
-                Command::CopyToTarget(n),
-            );
-        }
-        // Folder-tree keymap (v0.5, DESIGN sec 5 "Folder TREE"): live only while the panel has the focus.
-        // vim-style + arrows for the cursor, l/h expand-or-child / collapse-or-parent, Enter loads the
-        // folder, DIGITS SET TARGET N (never cull - the split the spike proved), n new folder, `.` hidden
-        // dirs, c counts, Tab / Escape hop back to the content, t hides the panel, q quits.
-        let tree_binds: &[(KeyChord, Command)] = &[
-            (p(Down), TreeDown),
-            (p(Char('j')), TreeDown),
-            (p(Up), TreeUp),
-            (p(Char('k')), TreeUp),
-            (p(Right), TreeExpand),
-            (p(Char('l')), TreeExpand),
-            (p(Left), TreeCollapse),
-            (p(Char('h')), TreeCollapse),
-            (p(PageUp), TreePageUp),
-            (p(PageDown), TreePageDown),
-            (p(Home), TreeHome),
-            (p(Char('g')), TreeHome),
-            (p(End), TreeEnd),
-            (s(Char('g')), TreeEnd),
-            (p(Space), TreeToggleExpand),
-            (p(Enter), TreeOpen),
-            (s(Enter), TreeOpenRecursive),
-            (p(Char('n')), TreeNewFolder),
-            (p(Char('.')), TreeToggleHidden),
-            (p(Char('c')), TreeToggleCounts),
-            (p(Char('r')), Recent),
-            (c(Char('r')), Recent),
-            (p(Tab), TreeHop),
-            (p(Esc), TreeHop),
-            (p(Char('t')), ToggleTree),
-            (p(F(10)), MenuBar),
-            // key help (T-028): `?` (some layouts send shift+/), F1
-            (p(Char('?')), Help),
-            (s(Char('/')), Help),
-            (p(F(1)), Help),
-            // the command palette (T-332, D-330)
-            (p(Char(':')), Palette),
-            (c(Char('p')), Palette),
-            (p(Char('q')), Quit),
-        ];
-        let mut tree = HashMap::new();
-        for (chord, cmd) in tree_binds {
-            tree.insert(*chord, *cmd);
-        }
-        for n in 1..=9u8 {
-            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
-            tree.insert(KeyChord::plain(Key::Char(c)), Command::SetTarget(n));
-        }
-        // Compare view (T-051, D-136): these over the viewer's keys; Esc closes compare instead of quitting.
-        let compare_binds: &[(KeyChord, Command)] = &[
-            (p(Char('d')), CompareToggle),
-            (p(Esc), CompareToggle),
-            (p(Char('x')), CompareSwap),
-            (s(Char('x')), ComparePromote),
-            (p(Char('b')), CompareBlink),
-            (p(Char('v')), CompareFlip),
-            (s(Char('d')), CompareLink),
-            (p(Char('z')), CompareLinkMode),
-            (p(Char('a')), ComparePin),
-            (s(Char('a')), CompareUnpin),
-            (c(Tab), CompareNextPane),
-        ];
-        let compare = compare_binds.iter().copied().collect();
-        // Collage (T-065, D-141): these over the viewer's keys; Esc closes the collage.
-        let collage_binds: &[(KeyChord, Command)] = &[
-            (p(Char('w')), CollageToggle),
-            (p(Esc), CollageToggle),
-            (p(Left), CollageLeft),
-            (p(Char('h')), CollageLeft),
-            (p(Right), CollageRight),
-            (p(Char('l')), CollageRight),
-            (p(Up), CollageUp),
-            (p(Char('k')), CollageUp),
-            (p(Down), CollageDown),
-            (p(Char('j')), CollageDown),
-            (p(Space), CollagePageNext),
-            (p(Backspace), CollagePagePrev),
-            (p(Plus), CollageMore),
-            (p(Equals), CollageMore),
-            (p(Minus), CollageFewer),
-            (p(Char('v')), CollageLayout),
-            (p(Char('r')), CollageSlideshowMode),
-            (p(Enter), CollageOpen),
-        ];
-        let collage = collage_binds.iter().copied().collect();
-        // A video (T-116, D-180): blik keeps its file actions, mpv gets every other key. m is mpv's
-        // mute, so the mark moves to ctrl+m; the digits move / copy only while the cull is armed (the
-        // front-end hands them to mpv otherwise).
-        let ctrl = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    ctrl: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let ctrl_shift = |k: Key| {
-            KeyChord::new(
-                k,
-                Mods {
-                    ctrl: true,
-                    shift: true,
-                    ..Mods::NONE
-                },
-            )
-        };
-        let mut video: HashMap<KeyChord, Command> = [
-            (p(Char('<')), Prev),
-            (p(Char('>')), Next),
-            (p(Delete), Trash),
-            (s(Delete), DeletePermanent),
-            (p(Char('u')), Undo),
-            (s(Char('u')), Redo),
-            (ctrl(Char('m')), MarkToggle),
-            (a(Char('x')), VideoTools),
-            // D-274: i is blik's info on a video as on a picture, shift+i mpv's stats page (its I)
-            (p(Char('i')), ToggleInfo),
-            (s(Char('i')), VideoStats),
-            (p(Char('c')), ToggleCullArm),
-            (p(Enter), ToggleGrid),
-            (s(Enter), ToggleGrid),
-            (p(Char('t')), ToggleTree),
-            (p(Tab), TreeHop),
-            // the collage from a video too (D-264): mpv's w (panscan -0.1) is given up, W stays mpv's
-            (p(Char('w')), CollageToggle),
-            (p(F(10)), MenuBar),
-            (p(F(11)), ToggleFullscreen),
-            (p(Char('?')), Help),
-            (p(F(1)), Help),
-            // the palette on `:` only: ctrl+p stays mpv's menu (D-330)
-            (p(Char(':')), Palette),
-            (ctrl(Char('o')), OpenFile),
-            (ctrl_shift(Char('o')), OpenFolder),
-            (p(Char('q')), Quit),
-            (p(Esc), Quit),
-        ]
-        .into_iter()
-        .collect();
-        for n in 1..=9u8 {
-            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
-            video.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
-            video.insert(s(Key::Char(c)), Command::CopyToTarget(n));
-        }
-        // Video tiles (T-161, D-226): the focus, fill and close stay blik's, mpv gets every other key
-        // of the focused tile. q closes one tile as q closes an mpv window.
-        let tiles: HashMap<KeyChord, Command> = [
-            (p(Tab), TileNext),
-            (s(Tab), TilePrev),
-            // a controller may bind Tab on a tile (its info panel); mpv 0.41 binds no Ctrl+Tab (D-277)
-            (c(Tab), TileNext),
-            (cs(Tab), TilePrev),
-            (a(Left), TileLeft),
-            (a(Right), TileRight),
-            (a(Up), TileUp),
-            (a(Down), TileDown),
-            (a(Enter), TileFill),
-            (p(Char('q')), TileClose),
-            // mpv 0.41 binds no Alt+l (D-229)
-            (a(Char('l')), TilesLayout),
-            // the tiles' order (T-225, D-275): mpv 0.41 binds no Alt+b and no Alt+Shift+arrows
-            (a(Char('b')), TileBig),
-            (as_(Left), TileMoveLeft),
-            (as_(Right), TileMoveRight),
-            (as_(Up), TileMoveUp),
-            (as_(Down), TileMoveDown),
-            // the size (T-226, D-276): mpv 0.41 binds no Alt+[ and no Alt+]
-            (a(Char(']')), TileGrow),
-            (a(Char('[')), TileShrink),
-            // the bar's buttons (T-364, D-363): mpv 0.42 binds no Alt+p and no Alt+a
-            (a(Char('p')), TilesPauseAll),
-            (a(Char('a')), TilesSound),
-            // the reorder mode (T-365, D-363): mpv 0.42 binds no Alt+o
-            (a(Char('o')), TilesReorder),
-            // close every tile (T-388, D-375): mpv 0.42 binds no Alt+q
-            (a(Char('q')), TilesCloseAll),
-            // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
-            (p(PageDown), ClipScreenNext),
-            (p(PageUp), ClipScreenPrev),
-            // the pick (T-219): only while screens are open; mpv 0.41 binds neither y nor =
-            (p(Char('y')), ClipPick),
-            (p(Equals), ClipPickSame),
-            (s(Char('w')), TilesToggle),
-            // a tile's info as a single video's (T-231, D-278): i blik's panel, shift+i mpv's stats
-            (p(Char('i')), ToggleInfo),
-            (s(Char('i')), VideoStats),
-            (p(F(10)), MenuBar),
-            (p(F(11)), ToggleFullscreen),
-            (p(Char('?')), Help),
-            (p(F(1)), Help),
-            // the palette on `:` only: ctrl+p stays the tile's mpv menu (D-330)
-            (p(Char(':')), Palette),
-            // Esc never quits the tiles window, with either key set (T-207, D-259): it leaves a
-            // filled tile, else fullscreen, else nothing; q closes one tile at a time.
-            (p(Esc), FullscreenOff),
-        ]
-        .into_iter()
-        .collect();
         Keymap {
-            viewer,
-            grid,
-            tree,
-            compare,
-            collage,
-            video,
-            tiles,
+            viewer: viewer_keys(),
+            grid: grid_keys(),
+            tree: tree_keys(),
+            compare: compare_keys(),
+            collage: collage_keys(),
+            video: video_keys(),
+            tiles: tiles_keys(),
             profile: None,
         }
     }

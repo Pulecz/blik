@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::config::{COLOR_KEYS, KNOWN_TABLES};
-use crate::input::every_command;
 use crate::input::{Command, Keymap, Mode};
 use crate::DEFAULT_CONFIG;
 
@@ -126,7 +125,7 @@ fn commands() -> String {
         out.join("; ")
     };
     let mut groups: Vec<(&str, Vec<Command>)> = Vec::new();
-    let mut all = every_command();
+    let mut all = Command::all();
     let rank = |c: &Command| Command::GROUPS.iter().position(|g| *g == c.group());
     all.sort_by_key(rank);
     for c in all {

@@ -13,7 +13,7 @@ pub const RECENT: usize = 5;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub cmd: Command,
-    pub phrase: String,
+    pub phrase: &'static str,
     pub id: &'static str,
     pub keys: String,
     /// The lower-cased words of the phrase and the id, for the match.
@@ -24,7 +24,7 @@ impl Row {
     pub fn new(cmd: Command, keys: String) -> Row {
         let phrase = cmd.phrase();
         let id = cmd.name();
-        let mut words = words_of(&phrase);
+        let mut words = words_of(phrase);
         words.extend(words_of(id));
         Row {
             cmd,
