@@ -22,11 +22,16 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 1. The copy, then `release-check` on it; what is right and still fails gets its row with a reason in `.release-check`, here.
 2. The owner's read-through: the session lists candidates in chat, never in a file. What goes out of the history is a row of
    `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy with `--anew`, the last time that ids may change.
-3. auditer's large review and its stamp (T-107), on the copy. Whatever is built later is a second, smaller one from that commit
-   on.
-4. The signed tag of 0.7.0. The bump turns the event log's default off by itself (T-555); the default config's `# events = true`
-   and MANUAL.md's default follow by hand, and a test fails until they do. The owner pushes: zabagit first, then the mirror.
-   Then `updpkgsums` and the AUR.
+3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, the icon (T-540), Windows, the
+   packages of DESIGN 51 (D-458: this is when they are built and tried). The bump turns the event log's default off by itself
+   (T-555); the default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do.
+   Then the copy once more: new commits on top, no id changes.
+4. auditer's large review and its stamp (T-107), on that copy: 118 calls, about 10M tokens, up to 2 hours; the owner starts it
+   (auditer:H-33). Its letter gets the new commit and the files where a stranger's input enters on Windows: paths, the recycle bin and
+   programs started in `crates/blik-core/src/os.rs`, the folder watch in `watch/windows.rs`; there is no control socket there. Its findings are fixed on top and get a small review.
+5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
+   the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
+   owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746
@@ -55,6 +60,6 @@ is f92778f), auditer's stamp and the two sums that exist after the tag. A second
 every tag.
 
 A run takes about 24 minutes since the rules of the read-through (one process per commit and per text); llm_vibecoding_standard
-is asked to make it fast. The Windows version (D-451) and the packages come to the copy with a later run; auditer reads them as
-a second, small review.
+is asked to make it fast. The Windows version (D-451) and the packages come to the copy with a later run, before auditer's large
+review: one review then reads all that is pushed (its advice of 2026-12-23).
 
