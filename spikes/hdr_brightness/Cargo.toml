@@ -1,0 +1,23 @@
+[package]
+name = "blik-spike-s37-hdr-brightness"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-hdr-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# The versions of blik's Cargo.lock; libmpv itself is linked by hand (ffi.rs, S22's).
+eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland"] }
+wayland-client = "=0.31.15"
+wayland-backend = { version = "=0.3.17", features = ["client_system"] }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+raw-window-handle = "0.6"
+
+[profile.release]
+opt-level = 3

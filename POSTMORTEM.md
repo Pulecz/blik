@@ -46,6 +46,16 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-23 - A trial took 33 GB of memory on the owner's PC (short)
+- What failed: S37's switching part kept every screen grab until its end: 1483 of them, 22 MB each, 33 GB in all;
+  the 8 GB of swap were full afterwards. Nothing was killed by the kernel (journal looked through), the run ended by itself.
+- Caught by: the owner: "check how much this HDR spike ate RAM, horrid man!" and "HOW MUCH RAM DO YOU NEED".
+- Cause: the list was copied from S36's run.py, whose grabs were an eighth of the size and a fifth of the number, and the
+  run had no cap. Rule 35 asks for one (2 GB for a probe) and for the peak on a small input first; neither was done.
+- Fix: spikes/hdr_brightness/run.py judges a grab and drops it, and starts itself inside `systemd-run` with 2 GB. Peak 253 MB.
+- Lesson: a script that grabs or decodes in a loop keeps the verdict, never the picture, and caps itself in its own
+  code, so that no one has to remember the cap.
+
 ## 2026-12-22 - Three rows waited for nothing: one on a toolkit it did not need, two on a crash already on disk (short)
 - What failed: T-460 (wide colour) stood four days as "waits on the toolkit's colour management", T-381 four weeks and
   T-485 three days as "waits on its next FAIL". None of the three had to wait.
