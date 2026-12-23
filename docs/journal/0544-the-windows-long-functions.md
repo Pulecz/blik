@@ -39,6 +39,10 @@ fields, and Rust refuses to build when one is forgotten. Cutting it would take t
 together; `app/launch.rs` finds the list, the socket and the renderer. Proof: 3,279 command lines, wrong ones and right ones,
 given to the old program and the new one without a screen: the same words, the same exit codes, the same files written.
 
+**The tiles.** `tiles_content` (514 lines) and `tiles_frame` (246) are three files now, one question each: `tiles_frame.rs`,
+what the players do before anything is painted; `tiles_draw.rs`, what is painted over the videos and in which order;
+`tiles_mouse.rs`, whose click it is. `video_tiles.rs` went from 2,634 lines to 1,866.
+
 ## Decision ledger
 - **Assumed:** the order of the steps is the order of the old lines. The headless suites read the screen back pixel by pixel
   (look 230 checks, ipc 287, plugin 174), so a step painted too early or too late would show.

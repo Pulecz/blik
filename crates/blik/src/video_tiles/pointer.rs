@@ -83,6 +83,17 @@ pub(crate) struct PressRects {
     pub(crate) bar: Option<egui::Rect>,
 }
 
+impl PressRects {
+    /// Whether a press at `p` is blik's own: the row, the strip, its slider, an open list, the bar.
+    pub(crate) fn covers(&self, p: egui::Pos2) -> bool {
+        let row = self.row.map(|(_, r)| r);
+        [row, self.line, self.column, self.list, self.bar]
+            .into_iter()
+            .flatten()
+            .any(|r| r.contains(p))
+    }
+}
+
 /// T-471: what a press or release at `p` lands on, said under `--verbose` so a lost row click names
 /// where it went: `under` the tile under it, `moved` the tile the pointer last moved over and how
 /// many ms ago (the row shows `SHOWN_FOR` after a move).
