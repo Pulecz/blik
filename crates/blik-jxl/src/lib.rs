@@ -146,7 +146,7 @@ pub fn decode_into(
                 // SAFETY: a live decoder asking for its buffer; `format` and `need` are live locals
                 let status = unsafe { JxlDecoderImageOutBufferSize(dec.0, &format, &mut need) };
                 ok(status, "size the picture's buffer")?;
-                if need as u64 != u64::from(w) * u64::from(h) * 4 {
+                if need as u64 != (u64::from(w) * u64::from(h)).saturating_mul(4) {
                     return Err(fail(format!("jxl: {need} bytes for {w}x{h}")));
                 }
                 let ptr = match out {

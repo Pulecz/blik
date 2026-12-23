@@ -124,10 +124,15 @@ fn side_recent(recent: &[PathBuf], here: &Path) -> Vec<(String, PathBuf)> {
 
 /// The picker joins a typed name onto its folder, `~` and all: `~/Desktop/x.jpg` typed in the name
 /// field arrives as `<folder>/~/Desktop/x.jpg`. A `~` component means home from there on (an absolute
-/// typed path replaces the folder by itself).
+/// typed path replaces the folder by itself), but not where a folder really has that name: a downloaded
+/// tree can hold one, and what was picked inside it is not in the home (T-561).
 fn expand_home(p: &Path) -> PathBuf {
     let parts: Vec<_> = p.components().collect();
-    match parts.iter().rposition(|c| c.as_os_str() == "~") {
+    let typed = |i: usize| {
+        let there: PathBuf = parts[..=i].iter().collect();
+        parts[i].as_os_str() == "~" && std::fs::symlink_metadata(there).is_err()
+    };
+    match (0..parts.len()).rev().find(|i| typed(*i)) {
         Some(i) => {
             let home = blik_core::os::home().unwrap_or_else(|| PathBuf::from("/"));
             parts[i + 1..].iter().fold(home, |acc, c| acc.join(c))
@@ -605,5 +610,23 @@ mod tests {
             PathBuf::from("/pics/x.jpg")
         );
         assert_eq!(expand_home(Path::new("/a/~")), home);
+    }
+
+    /// T-561: a real folder named `~` keeps what was picked inside it; a `~` typed there still means home.
+    #[test]
+    fn a_real_folder_named_tilde_is_not_home() {
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into()));
+        let real = std::env::temp_dir()
+            .join(format!("blik-tilde-{}", std::process::id()))
+            .join("~");
+        std::fs::create_dir_all(&real).unwrap();
+        let inside = expand_home(&real.join("x.jpg"));
+        let folder = expand_home(&real);
+        let typed = expand_home(&real.join("~/x.jpg"));
+        std::fs::remove_dir(&real).unwrap();
+        std::fs::remove_dir(real.parent().unwrap()).unwrap();
+        assert_eq!(inside, real.join("x.jpg"));
+        assert_eq!(folder, real);
+        assert_eq!(typed, home.join("x.jpg"));
     }
 }

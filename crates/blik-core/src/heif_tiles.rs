@@ -264,8 +264,9 @@ impl<'a> Opened<'a> {
 /// What a whole picture's decode may take: `max_mb`, or what a picture of the declared size needs when
 /// that is more (its planes, libheif's RGBA, some room).
 fn whole_budget(width: u32, height: u32, max_mb: usize) -> u64 {
-    let rgba = u64::from(width) * u64::from(height) * 4;
-    (max_mb as u64 * 1024 * 1024).max(rgba * 3 + 64 * 1024 * 1024)
+    let rgba = crate::decode::rgba_bytes(width, height);
+    let planes = rgba.saturating_mul(3).saturating_add(64 * 1024 * 1024);
+    (max_mb as u64 * 1024 * 1024).max(planes)
 }
 
 /// The file opened for a whole picture's decode, its declared size checked against blik's ceiling and
@@ -556,6 +557,13 @@ mod tests {
 
     /// T-373: a grid is cut in bands only when its columns and rows are exactly the picture's; a
     /// phone's 512 px grid with a cropped last row and column is one.
+    /// T-561: a declared size past 64 bits gives the largest budget, not a small one.
+    #[test]
+    fn a_whole_budget_never_wraps() {
+        assert_eq!(whole_budget(1 << 31, 1 << 31, 512), u64::MAX);
+        assert_eq!(whole_budget(10, 10, 512), 512 * 1024 * 1024);
+    }
+
     #[test]
     fn a_grid_is_taken_only_when_its_tiles_cover_the_picture_exactly() {
         assert!(usable(&grid(8, 6, (512, 512), (4032, 3024))));

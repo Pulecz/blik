@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Commits:** this commit
 - **Tier:** 2
-- **Tasks:** T-558, T-559, T-560
+- **Tasks:** T-558, T-559, T-560, T-561
 - **Decisions:** D-459, D-460 (DESIGN 51)
 
 ## What + why
@@ -23,6 +23,11 @@ before.
 **Packages to download.** The README told people on Debian to build blik in podman first. Now GitHub does that on a
 release's tag: `scripts/release-file.sh` runs the recipe of one system, which ends with the trial, and gives the file a
 name that says what it is for. The workflow only calls it for five systems and puts the files into one draft.
+
+**Two faults found by reading** (T-561, llm_lessons_learned's handoff of 2026-12-24). A picture's size in bytes was taken in
+64 bits, so a header that claims 2^31 by 2^31 pixels needed "0 bytes" and passed the limit; `rgba_bytes` stops at the
+largest number instead. And a real folder named `~`, which a downloaded tree can hold, was taken for the home by the file
+picker; `~` means home only where no such folder is. A test for each fails on the code before.
 
 ## Concepts explained
 - **A draft release** is on GitHub, but only the owner of the repository sees it until it is published.

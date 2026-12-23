@@ -40,10 +40,16 @@ pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicIm
     reader.decode()
 }
 
+/// The bytes of a picture's RGBA pixels. A header can claim sides whose product passes 64 bits (2^31 x 2^31 x 4
+/// came out as 0, under every limit): then it is the most there is (T-561).
+pub(crate) fn rgba_bytes(width: u32, height: u32) -> u64 {
+    (u64::from(width) * u64::from(height)).saturating_mul(4)
+}
+
 /// Refuse a picture whose RGBA pixels alone pass the ceiling, before a decoder allocates them; the
 /// message names the size, the need, the limit and the key that moves it.
 pub(crate) fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), DecodeError> {
-    let need = u64::from(width) * u64::from(height) * 4;
+    let need = rgba_bytes(width, height);
     if need > max_mb as u64 * 1024 * 1024 {
         return Err(DecodeError::Format(format!(
             "{width} x {height} needs {} MB decoded, over the {max_mb} MB limit ([perf] decode_max_mb)",
@@ -519,7 +525,7 @@ mod svg {
                         return embedded(mime, data, opts);
                     }
                     let (w, h) = super::header_size(&data)?;
-                    if !charge(&used, u64::from(w) * u64::from(h) * 4, ceiling) {
+                    if !charge(&used, super::rgba_bytes(w, h), ceiling) {
                         return None;
                     }
                     Some(ImageKind::PNG(Arc::new(as_png(&data, max_mb)?)))
@@ -827,7 +833,7 @@ mod anim {
             let (num, den) = frame.delay().numer_denom_ms();
             let buf = frame.into_buffer();
             let (w, h) = (buf.width(), buf.height());
-            kept += u64::from(w) * u64::from(h) * 4;
+            kept += super::rgba_bytes(w, h);
             if kept > ceiling {
                 return Err(DecodeError::Format(format!(
                     "{} frames of {w} x {h} need more than {max_mb} MB decoded, over the limit \
@@ -870,6 +876,19 @@ mod tests {
 
     /// T-298: the fuzzer's 72-byte GIF (a 1 x 0 screen, one frame placed far off it) asked 2.2 GB
     /// of the allocator; under blik's ceiling it is refused before the frame's buffer exists.
+    /// T-561: sides whose product passes 64 bits are over every limit, not 0 bytes.
+    #[test]
+    fn a_size_past_64_bits_is_over_every_limit() {
+        for (w, h) in [(1 << 31, 1 << 31), (u32::MAX, u32::MAX)] {
+            assert_eq!(rgba_bytes(w, h), u64::MAX);
+            let said = check_size(w, h, 1 << 20).unwrap_err().to_string();
+            assert!(said.contains("[perf] decode_max_mb"), "{said}");
+        }
+        assert_eq!(rgba_bytes(3, 2), 24);
+        assert!(check_size(512, 512, 1).is_ok());
+        assert!(check_size(513, 512, 1).is_err());
+    }
+
     #[test]
     fn a_gif_frame_far_off_its_screen_is_refused_by_the_ceiling() {
         const GIF: [u8; 72] = [
