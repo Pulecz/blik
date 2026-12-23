@@ -53,7 +53,7 @@ One line each; the text that binds is in `docs/working-rules.md` under the word 
 - **ASCII only** in code, docs and output, stricter than the standard (D-045); "land" never means ships; blik docs
   are wrapped at 92.
 - **Labels, never names**: the three projects public_release_standard relabels are written as their labels in every
-  tracked file and commit (D-388); `just names-check`, part of ascii-check, reads the files, nobody the commit message.
+  tracked file and commit (D-388); `just names-check`, part of ascii-check, reads the files and the messages since the last tag.
 - **Sharing the box**: `python -I ../bench_kit/tools/marker.py` before a check that loads the machine, builds and
   tests under `python -I ../bench_kit/tools/busy.py --` (bench_kit:D-022); multi-run DP-1 benches go to bench_kit.
 - **RESEARCH docs are living inventories** with `Last verified:` + `Changelog:` (D-028).

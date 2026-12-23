@@ -5,7 +5,8 @@ The map is the owner's, outside the repo: `~/.config/public_release_standard/lab
 name<TAB>label<TAB>flag; a name whose label is itself is public. Without the map (someone else's clone) there is nothing
 to check and the check says so. A name counts as release-check counts it: where it starts a word, one under six letters
 only where it ends one too, a row flagged `stamp` only before a version; not as the beginning of a public name of the
-map. Files git ignores are left out, new ones not.
+map. Files git ignores are left out, new ones not. The messages of the commits since the last tag are read too: nothing
+of them is pushed yet, so the last one can still be amended.
 
 A bench run's record gets its labels from bench_kit (bench/manifest.py, bench_kit:D-163).
 
@@ -59,6 +60,9 @@ def find(repo, names):
         hits += [(f"{path}:{number}", k) for k, rx in each if rx.search(text)]
     for path in git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines():
         hits += [(f"the path of a file in {Path(path).parent}/", k) for k, rx in each if rx.search(path)]
+    tag = git("describe", "--tags", "--abbrev=0", "HEAD~1").stdout.strip()
+    for said in git("log", "--format=%h %B%x00", f"{tag}..HEAD").stdout.split("\0") if tag else ():
+        hits += [(f"the message of commit {said.split()[0]}", k) for k, rx in each if rx.search(said)]
     return hits
 
 
@@ -82,6 +86,17 @@ def selftest():
         got = find(d, names)
         checks.append(("a planted name is found by file and line, one in a path too, an unrelated word is not",
                        got == [("a.md:2", 3), ("the path of a file in ./", 3)]))
+    with tempfile.TemporaryDirectory() as d:
+        def git(*args):
+            return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null",
+                                   "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, text=True).stdout
+        git("init", "-q")
+        for message in ("old zorb", "clean", "for\n\nzorb's sake"):
+            git("commit", "-q", "--allow-empty", "-m", message)
+            if message == "old zorb":
+                git("tag", "v1")
+        checks.append(("a name in a commit message since the last tag is found, one before it is not",
+                       find(d, names) == [(f"the message of commit {git('log', '-1', '--format=%h').strip()}", 3)]))
     for what, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {what}")
     return 0 if all(ok for _, ok in checks) else 1
@@ -97,7 +112,7 @@ def main():
     hits = find(REPO, names)
     for place, k in hits:
         print(f"names-check: {place}: the name on line {k} of the label map (write its label)")
-    print(f"names-check: {len(hits)} places" if hits else f"names-check: ok, none of {len(names)} names in the tree")
+    print(f"names-check: {len(hits)} places" if hits else f"names-check: ok, none of {len(names)} names in the tree or the commits since the last tag")
     return 1 if hits else 0
 
 

@@ -142,7 +142,7 @@ clean:
     (cd fuzz && cargo clean)
     rm -rf bench/scratch
 
-# fail if a private project's name is in the tree (D-388): file and line, never the name; the map is the owner's, outside
+# fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')
     python -I scripts/names_check.py
