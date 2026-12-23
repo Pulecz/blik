@@ -116,6 +116,7 @@ fn two_parts(p: &Path) -> String {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     match parts.len() {
+        0 if cfg!(windows) => p.display().to_string(),
         0 => "/".to_string(),
         n => parts[n.saturating_sub(2)..].join(" / "),
     }

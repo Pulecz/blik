@@ -160,6 +160,10 @@ windows-build *ARGS:
     sh scripts/target-cap.sh
     bash scripts/windows-build.sh {{ARGS}}
 
+# test the program of windows-build on the Windows PC: opens, steps, sorts, undoes, draws three ways; about half a minute (T-547)
+windows-test *ARGS:
+    python -I scripts/windows-test.py {{ARGS}}
+
 # fail if a private project's name is in the tree or a commit since the last tag (D-388): file and line, never the name; the map is the owner's, outside
 names-check:
     python -I scripts/names_check.py --selftest | (! grep -v '^PASS')

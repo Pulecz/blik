@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0553 | 2026-12-23 | A test of blik on Windows in one command, `just windows-test` | this commit | T-547 |
 | 0552 | 2026-12-23 | blik on Windows, the first version: pictures, grid, tree, sorting, undo; `just windows-build` | 875b040, this commit | D-451, T-541, T-542 |
 | 0551 | 2026-12-23 | The owner's read-through becomes rules of the public copy; README says what inspired blik | this commit | D-450, T-069 |
 | 0550 | 2026-12-23 | The copy that goes public, one command | this commit | D-450, T-069 |
