@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::config::{COLOR_KEYS, KNOWN_TABLES};
-use crate::input::tests::every_command;
+use crate::input::every_command;
 use crate::input::{Command, Keymap, Mode};
 use crate::DEFAULT_CONFIG;
 

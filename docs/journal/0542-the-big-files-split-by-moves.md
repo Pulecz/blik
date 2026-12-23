@@ -22,3 +22,6 @@ function that moved out and is called from elsewhere needs the word; it is still
 
 **The suites' picker.** A release runs only the test suites whose files changed. The picker knows the old names, so it now
 counts a file that came out of a big one as that one.
+
+**`input.rs`** (3,987 lines): `input/command.rs` 1,694 (what can be done), `input/key.rs` 380 (how a key is written),
+`input/keymap.rs` 1,927 (which key does what). `input.rs` keeps 23 lines that name them, so every old path holds.
