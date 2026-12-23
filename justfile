@@ -89,10 +89,12 @@ test-features: _target-cap
 clippy-features: _target-cap
     sh scripts/clippy-features.sh
 
-# both clippy runs a code commit needs, zero warnings: the package's features, then the minimal build
+# both clippy runs a code commit needs, zero warnings: the package's features, then the minimal build; then that the fuzz
+# targets still compile (a crate of its own, 2 s; a function they call was renamed and nothing said so)
 clippy: _target-cap
     cargo clippy --workspace --all-targets --features blik/heif,blik/libwebp,blik/wasm -- -D warnings
     cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+    cargo check --manifest-path fuzz/Cargo.toml --bins --locked
 
 # the target/ cap (owner 2026-11-24, scripts/target-cap.sh): every building recipe runs it first
 _target-cap:

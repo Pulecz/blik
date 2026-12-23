@@ -5234,13 +5234,16 @@ hidden attribute counts as a dot in front of its name does.
 the window's title, blik's own lines, the frames of two clips counted, the middle of a new window looked at 60 times a
 second.
 
-**How people get it** (T-548, D-452): `just windows-zip` makes `blik-VERSION-windows-x86_64.zip`, one folder to unpack
-and start: blik.exe, `lib`, MANUAL.md, a README.txt, and every licence (blik, the 24 libraries with the addresses of
-their sources, each crate, the fonts, gcc and MinGW-w64). The same commit gives the same zip, byte for byte. On a
-release tag GitHub runs the same script (`.github/workflows/windows.yml`) and puts the zip with its checksum into a draft
-release, which is out only when the owner publishes it. The README says how to build it at home: with Rust and Microsoft's
-compiler on Windows (what needs no other library), or the very same zip on Linux with podman. `just windows-test` tests
-the unpacked zip.
+**How people get it** (T-548, D-452): `just windows-zip` makes
+`blik-VERSION-windows-x86_64.zip`, one folder to unpack and start: blik.exe, `lib`,
+MANUAL.md, a README.txt, and every licence (blik, the 24 libraries with the addresses of
+their sources, each crate, the fonts, gcc and MinGW-w64). The same commit gives the same
+`blik.exe`, byte for byte, on any PC; the libraries differ from build to build, since some
+of them write down when they were made. On a release tag GitHub runs the same script
+(`.github/workflows/windows.yml`) and puts the zip with its checksum into a draft release,
+which is out only when the owner publishes it. The README says how to build it at home: with
+Rust and Microsoft's compiler on Windows (what needs no other library), or the same zip on
+Linux with podman. `just windows-test` tests the unpacked zip.
 
 **Done when** (T-541): on the Windows PC a folder opens, next and previous, the grid, a move to a numbered folder and
 its undo work, and a setting is still there after a restart, each with a screenshot or the files on its disk; Linux'

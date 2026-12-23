@@ -25,7 +25,7 @@ podman run --rm \
     -v blik-windows-cargo-registry:/usr/local/cargo/registry \
     -e CARGO_TARGET_DIR=/target \
     -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-posix \
-    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static -C strip=symbols" \
+    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static -C link-arg=-Wl,--no-insert-timestamp -C strip=symbols" \
     -e CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc-posix \
     -e CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++-posix \
     -e PKG_CONFIG_ALLOW_CROSS=1 -e PKG_CONFIG_ALL_STATIC=1 -e PKG_CONFIG_LIBDIR="$pc" \

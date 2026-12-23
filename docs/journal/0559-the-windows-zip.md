@@ -15,8 +15,11 @@ at home. One script makes the zip, here and there, so what is tested here is wha
 - **A workflow** is a file GitHub reads from the tag it was pushed with. This one runs only for tags from v0.7 on, may write
   nothing but a release, and uses no ready-made step of a stranger, only git, podman and gh.
 - **A draft release** is seen by the owner alone until they publish it. A wrong build is deleted there and nobody had it.
-- **The same bytes twice.** A zip holds the time and the order of its files. Both come from the commit here, so two builds can
-  be compared by their checksum, and anybody can check GitHub's zip against their own.
+- **The same bytes twice.** A zip holds the time and the order of its files; both come from the commit here. Two builds of
+  blik.exe in two folders differed in six bytes, the time the linker writes into a program; it does not write it any more, so
+  anybody can check GitHub's blik.exe against their own. libmpv and libarchive still differ from build to build: some of their
+  parts write down when they were made. (This entry first said that the whole zip is the same: the two runs behind that had
+  shared one build. A fresh clone showed it.)
 - **Licences.** Who gives out a program gives out the texts of what is in it. cargo knows the crates; each text is printed once,
   above it the crates that carry it. 42 crates ship no text of their own and are listed with their address.
 
@@ -29,7 +32,7 @@ at home. One script makes the zip, here and there, so what is tested here is wha
   pictures, and plays a clip and opens a book with the zip's `lib` beside it.
 
 ## How to verify
-`just windows-zip`, twice: the checksum is the same. `just windows-test` tests what is in it.
+`just windows-zip` here and in a fresh clone: `blik.exe` has the same checksum. `just windows-test` tests what is in it.
 
 ## What this unlocks / next
 The first public release (T-069) can name a Windows version. After it: SignPath Foundation, if the owner wants the warning gone.
