@@ -1030,10 +1030,14 @@ def tone(k):
         k.key("d")
         wide = mid[0] * 2
         left, right = (wide // 4, mid[1]), (3 * wide // 4, mid[1])
-        both = sorted((v, at) for at in (left, right) for v in (100, 60) if seen(at, v))
-        check("tone: compare, both pictures", [v for v, _ in both] == [60, 100], both)
+        def panes():
+            s = k.shot()  # one look for both panes: asked one grey at a time, each wrong one waits its 5 s
+            return sorted((pixel(s, *at)[0], at) for at in (left, right))
+        is_both = lambda p: near([v for v, _ in p], (60, 100), 1)  # noqa: E731
+        both = suite_waits.grab_until(panes, is_both, 5)
+        check("tone: compare, both pictures", is_both(both), both)
         press("alt+2", 10)
-        check("tone: compare, both panes at +50", all(seen(at, v * 3 // 2) for v, at in both))
+        check("tone: compare, both panes at +50", all(seen(at, v * 3 // 2) for v, (_, at) in zip((60, 100), both)))
         press("alt+0")
         k.key("d")
 
@@ -2227,7 +2231,7 @@ def tree(k):
 PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, tone, end, info, menus, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree", "zoom", "tone"), ("waiting", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
 
 
 def lanes():
