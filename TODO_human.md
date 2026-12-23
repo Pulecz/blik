@@ -89,3 +89,17 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
 
 ## Decide
+- **H-202** (2026-12-23, T-109) What happens to the big source files before 1.0? Five files hold 31,700 of the 111,000 lines,
+  and one function of `main.rs` is 1,110 lines long. Three ways:
+  (a) Split them: about 30,000 lines move into smaller files, nothing changes for the user, a release after every file. Against:
+  the types stay as they grew, and `git blame` stops at the move.
+  (b) Write blik fresh, as you ruled on 2026-11-11 to consider after all tasks. Against: 111,000 lines that took four months, no
+  feature until all of it is done, and every fix has to be found again.
+  (c) Leave them. Against: `main.rs` is the first file an outside reader opens, and it still grows.
+  Proposal: (a), smallest risk first, `main.rs` last.
+  Report back: a, b or c. Done when: the answer is a decision in DESIGN and the work has its rows in TASKS.
+- **H-203** (2026-12-23, T-069) Which GitHub account and which repository address will blik have? The history rewrite needs the
+  account's noreply address, the AUR's recipe needs the repository. Nothing is pushed by answering.
+  1. In your browser open https://github.com/settings/emails while signed in to that account.
+     You should see: under "Keep my email addresses private" an address that ends in `@users.noreply.github.com`.
+  2. Report back: that address, and the repository's address as you want it.
