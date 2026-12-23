@@ -538,9 +538,9 @@ journal 0446), T-011 parked after the public release, eframe and egui 0.38.1 wit
 0.17.0 (T-464, journal 0447), bench_kit 0.3.2's scoped fit and CPU check and B-96 on testpc's and
 laptop's screens (T-417, T-434, journal 0448), the toolbar's icons from egui-phosphor 0.15.0 again
 (T-314, journal 0449), T-369's rulings (D-394), an HDR video's screenshot says it is not tone-mapped
-(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package) = 0.6.137 TAGGED (H-181: the warning read on the owner's screen).
-auditer's review of 404f1cd answered: a RAW whose preview offset lies past its end no longer panics the
-picture-loading thread (T-467), a worker's whole per-item decode guarded (T-468), a URL's authority ended at
+(T-409, D-387, journal 0450) = 0.6.137 (built 2026-12-19; testpc's suites 1291 of 1291 on the package) = 0.6.137 TAGGED (H-181:
+the warning read on the owner's screen). auditer's review of 404f1cd answered: a RAW whose preview offset lies past its end no
+longer panics the picture-loading thread (T-467), a worker's whole per-item decode guarded (T-468), a URL's authority ended at
 its first / ? or # for the header fields' guard (T-469; journal 0451), T-334 parked with T-011 = 0.6.138
 (built 2026-12-19; testpc's suites 576 of 576 on the package, url-test 39 of 39; h182's replay FAILed on
 0.6.137 with the prefetch panic) = 0.6.138 TAGGED (H-182: the broken RAF said why and the next picture
@@ -636,10 +636,16 @@ TAGGED (D-399).
 The tiles keep their places when the tiles bar hides (T-525, journal 0526); a photo in colours past sRGB is shown
 whole on an HDR screen (T-460, D-436, spike S36, 0527); T-485 and T-381 closed from testpc's core dumps (libXau,
 0525); bench.py's own title bar switch out for the kit's (T-490) = 0.6.151 (built 2026-12-22; testpc's suites on the
-package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no fail; `just wide-test` 17/17 on desktop; h192's routes
-10/10, h193's script replayed on a headless HDR screen) = 0.6.151 TAGGED (D-399).
+package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no fail; `just
+wide-test` 17/17 on desktop; h192's routes 10/10, h193's script replayed on a headless HDR screen) = 0.6.151 TAGGED (D-399).
 HDR videos and photos keep their real brightness on an HDR screen (T-526, D-439, spike S37, journals 0530, 0532); libmpv
 draws with blending off, the likely cause of every black video since 0.6.89 (0531; the workarounds come out with T-529);
 wide colours in compare (T-527, D-438, 0529); one answer plate at a time on a tile = 0.6.152 (built 2026-12-23;
-testpc's suites on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts 597, no fail; `just wide-test` 58/58 on desktop; h194's script
-replayed on a headless HDR screen) = 0.6.152 TAGGED (D-399).
+testpc's suites on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts
+597, no fail; `just wide-test` 58/58 on desktop; h194's script replayed on a headless HDR screen) = 0.6.152 TAGGED (D-399).
+The workarounds for black videos come out, the cause shown on the driver it showed on (T-529, D-441, journal 0535); copies of
+one video in any frame rate play in step by time, over the command line and the socket (T-530, D-442, S38, 0536, 0537);
+`subs:` and `audio:` in the filter (T-528, D-443, 0538); the files of a public repository, and the built-in fonts' licences in
+the package (T-069, D-444, 0539) = 0.6.153 (built 2026-12-23; testpc's suites on the package look 236, ipc 287, plugin 174,
+chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; the side suites took a second too long, look-test
+was rebalanced and all seven ran again green, 122 s of 128; `just wide-test` 58/58 on desktop) = 0.6.153 TAGGED (D-399).

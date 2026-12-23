@@ -18,3 +18,17 @@ README (who wrote it, why not the others, licences), `LICENSE`, the built-in fon
 3. `release-check` on the new history; what stays is ruled in `.release-check`, each row with its reason.
 4. auditer's review and stamp (T-107), the owner's read-through, screenshots, the signed tag.
 5. The owner pushes. Then `updpkgsums` and the AUR.
+
+## The rehearsal (2026-12-23, journal 0541)
+On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746
+commits and 135 tags; every check of its report ok. `release-check` before and after:
+
+| | failures | what is left |
+|---|---|---|
+| before any work (5560773) | 139,596 | |
+| the files done, the map with this PC's name | 2,894 | names that begin with a capital, made-up homes and an address in old versions |
+| and `scripts/release-drops.py`, and the capital spellings in the map | 24 | 20 to accept with a reason (other people's text, a font, two texts of tests), the read-through, the audit stamp, 2 sums the AUR recipe gets after the tag |
+
+For step 2 this means: the copy of the map also gets each name's capital spelling as a row of its own, until `scrub-history`
+matches without case (asked of its makers, 2026-12-23), and `python -I scripts/release-drops.py > drop.tsv` writes the drop
+list.
