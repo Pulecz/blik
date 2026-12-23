@@ -107,8 +107,7 @@ section 34.
   server's reply (only the URL text is), and the GUI's input.
 
 ## How to report
-- GitHub: the mirror's Security tab, "Report a vulnerability" (the mirror's address comes
-  with the first public push, T-069).
+- GitHub: the mirror's Security tab, "Report a vulnerability" (https://github.com/Pulecz/blik).
 
 Include what you found, how to reproduce it (a file or a request that triggers it), and
 which version (`blik --version`).

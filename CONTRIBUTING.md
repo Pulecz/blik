@@ -13,8 +13,7 @@ anything.
 - Supported: Arch Linux. Other platforms only where `DESIGN.md` has a decision for them.
 
 ## Issues
-- Report on zabagit or on the GitHub mirror (both addresses come with the first public push,
-  T-069).
+- Report at https://git.pulec.foo/blik/issue-new.html, or on the mirror, https://github.com/Pulecz/blik.
 - One problem per issue: what you did, what happened, what you expected, `blik --version`,
   your Arch version, and your GPU and its driver (for a display problem).
 - Written with an LLM? Say so, and check that it is true before you send it.
@@ -39,7 +38,7 @@ Quality decides, not who wrote it. If another PR for the same issue does better,
 linked to it and you may add commits there. Nothing is merged automatically.
 
 ## Working with an LLM or a coding agent
-Your agent follows llm_slop_rules, like pulec's own sessions: point it at
+Your agent follows [llm_slop_rules](https://git.pulec.foo/llm_slop_rules), like pulec's own sessions: point it at
 `AGENTS.md`. On top of the baseline: `Reasoning:` and `Tier:` in commit bodies, a journal
 entry for tier 2 and up, and a `Co-Authored-By:` trailer naming the model. It proposes
 decisions in the PR text; pulec rules them.

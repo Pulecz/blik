@@ -9,15 +9,17 @@ README (who wrote it, why not the others, licences), `LICENSE`, the built-in fon
 `python -I scripts/aur-pkgbuild.py URL` writes the AUR's PKGBUILD from `dist/PKGBUILD`.
 
 ## The day
-1. The owner names the GitHub account and the repository's address (H-203).
-2. The session clones the repo into a folder of its own, sets the public name and the noreply address there, copies the
+1. The addresses (D-446): the source at https://git.pulec.foo/blik, a mirror at https://github.com/Pulecz/blik. The public name
+   and the account's noreply address are public_release_standard's (its STANDARD.md, section 2): never in a file, only in the
+   release clone's git config.
+2. The session clones the repo into a folder of its own, sets that name and address there, copies the
    label map beside it and adds one row to the copy, for this PC's name: `NAME<TAB>main-pc<TAB>`. The name stands in the
    tables of BENCHMARKS.md, in 882 file names of the history and in 144 commit messages. The row goes into the owner's own
    map only after that day: `just names-check` reads it and would refuse every commit here until then. The session writes the
    list of what must not go out at all (the 24 photographs of `bench/charts/proof-*.jpg`, D-130) and runs `scrub-history`.
 3. `release-check` on the new history; what stays is ruled in `.release-check`, each row with its reason.
 4. auditer's review and stamp (T-107), the owner's read-through, screenshots, the signed tag.
-5. The owner pushes. Then `updpkgsums` and the AUR.
+5. The owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746

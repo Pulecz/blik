@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""The AUR's PKGBUILD, written from dist/PKGBUILD (T-069): python -I scripts/aur-pkgbuild.py URL > PKGBUILD
+"""The AUR's PKGBUILD, written from dist/PKGBUILD (T-069): python -I scripts/aur-pkgbuild.py https://git.pulec.foo/blik > PKGBUILD
 
 One recipe, two sources: dist/PKGBUILD builds from the committed tree, the AUR's from the release tag of URL. What
 differs is replaced here, and a line that is no longer there stops the script. The checksum is `updpkgsums`' work, once
@@ -20,7 +20,7 @@ def main():
     url = sys.argv[1].removesuffix(".git")
     text = (ROOT / "dist/PKGBUILD").read_text()
     readme = " ".join((ROOT / "README.md").read_text().split("## ")[0].split())
-    credit = re.search(r"(\w+) had it written by (.+?), following llm_slop_rules", readme)
+    credit = re.search(r"(\w+) had it written by (.+?), following .?llm_slop_rules", readme)
     if not credit:
         print("aur-pkgbuild: README.md's first block names no models", file=sys.stderr)
         return 1

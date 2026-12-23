@@ -19,8 +19,8 @@ of kindred users: it views, riffles and culls (numbered-target moves, trash, und
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2026-12-23):** 0.6.153 TAGGED: copies of one video in step by time (T-530, DESIGN 27), `subs:` / `audio:` in the
-filter (T-528), the black videos' workarounds out (T-529), the public release's files (T-069, docs/public-release.md). H-202:
-the owner picks what happens to the big source files (T-109, docs/module-map.md). The organizer has 0.6.153's handoff.
+filter (T-528), the black videos' workarounds out (T-529), the public release's files (T-069, docs/public-release.md). The big
+source files are being split (T-531, T-532, D-445, docs/module-map.md). The organizer has 0.6.153's handoff.
 Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
 D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 

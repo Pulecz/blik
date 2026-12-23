@@ -1,6 +1,6 @@
 # How blik's big files would be split (T-109)
 
-For the owner's decision: split the big files, write blik fresh (D-293), or leave them. Measured at 357ac78, 2026-12-23, after
+The owner chose the split on 2026-12-23 (D-445); this is what the choice was made on. Measured at 357ac78, 2026-12-23, after
 `../research_readable_rust/GUIDE.md`. Only a map: no code was moved.
 
 ## Where it stands
@@ -52,8 +52,9 @@ Lines are today's, rounded, cut from the outline of each file; tests in brackets
 | what a reader gets | functions under about 100 lines, one topic a file | the same, and types chosen anew (states as enums, ids as types) | nothing new |
 | against it | `git blame` stops at the move; the types stay as they grew | no feature until it is done; the new code is written by the same models and has no users yet | an outside reader has to get through `content` and `main` first, and both still grow (`content` was 773 lines on 2026-11-05) |
 
-**The session's pick: split.** It gives a reader most of what a fresh writing would, blik keeps shipping, and it can stop after any
-file. Fresh is the better choice only if the types themselves are what is wrong, and the guide's measurements do not say that.
+**The session's pick: split.** It gives a reader most of what a fresh writing would, blik keeps shipping, and it can stop after
+any file. Fresh is the better choice only if the types themselves are what is wrong, and the guide's measurements do not say
+that.
 
 The order for a split, each its own commit and release: input.rs (the table), config.rs, video.rs, video_tiles.rs, main.rs last,
 from the leaves (`selftests`, `books`, `previews`) to `content` and `frame_ui`.
