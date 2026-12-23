@@ -82,6 +82,12 @@ pub enum Command {
     ScaleHeight,
     RotateCW,
     RotateCCW,
+    /// Contrast and brightness of what is on screen (T-554), until the next picture; the file stays.
+    ContrastDown,
+    ContrastUp,
+    BrightnessDown,
+    BrightnessUp,
+    ToneReset,
     // --- write-back (v0.6): rotate/flip the FILE on disk (JPEG lossless / PNG re-encode; EXIF and the
     // view rotation are baked in, see `edit::write_transform`) ---
     WriteRotateCW,
@@ -436,6 +442,11 @@ commands! {
     ScaleHeight                         "scale_height"             "view"          "scale: the height";
     RotateCW                            "rotate_cw"                "view"          "turn the view right";
     RotateCCW                           "rotate_ccw"               "view"          "turn the view left";
+    ContrastDown                        "contrast_down"            "view"          "less contrast on screen";
+    ContrastUp                          "contrast_up"              "view"          "more contrast on screen";
+    BrightnessDown                      "brightness_down"          "view"          "darker on screen";
+    BrightnessUp                        "brightness_up"            "view"          "brighter on screen";
+    ToneReset                           "tone_reset"               "view"          "brightness and contrast as the file is";
     WriteRotateCW                       "write_rotate_cw"          "edit the file" "turn the file right";
     WriteRotateCCW                      "write_rotate_ccw"         "edit the file" "turn the file left";
     WriteFlipHorizontal                 "write_flip_horizontal"    "edit the file" "flip the file left to right";
@@ -714,6 +725,10 @@ impl Command {
                 | Command::GridPageDown
                 | Command::ZoomIn
                 | Command::ZoomOut
+                | Command::ContrastDown
+                | Command::ContrastUp
+                | Command::BrightnessDown
+                | Command::BrightnessUp
                 | Command::GridLarger
                 | Command::GridSmaller
                 | Command::PanLeft

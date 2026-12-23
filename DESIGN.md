@@ -1869,6 +1869,7 @@ missing here.
 | D-451 | 2026-12-23 | blik for Windows is one source with Linux: what the two systems do differently is in `os.rs` and three files for what has no meaning there; a question Windows cannot answer is answered "not known". It draws through DirectX 12, keeps its files in Windows' own folders, opens no terminal window, and is built on this PC in a container (`just windows-build`). Against: every change to a path, a file or a window now has a second system it can break, and no suite runs there before T-547; a build of the GNU kind is not what most Windows programs are made with. Not taken: a second front-end or a fork (two programs to fix); Vulkan there (Intel's driver crashed, S18); OpenGL as the default (nothing plays videos there yet, and DirectX is what the drivers are tested with); building on the Windows PC itself (slow, and a release would depend on it); `XDG` folders in the user's home (no Windows program looks there). | D-449, S18, T-541, T-545, T-547 | the owner, 2026-12-23 ("let's do windows version, let's work on it"; the plan approved) |
 | D-453 | 2026-12-23 | A list can say how a picture is shown (T-553): a comment line `#BLIK-VIEW turn=90 mirror=1` before an item, which mpv and every older blik skip. The turn belongs to the item's source and is put on where the picture is decoded, so no place that draws one knows about it; the files and the thumbnail cache stay as they are. A write (alt+r, a crop, a marked set) puts what is seen into the file and the item loses its turn; undo gives it back. A line with a mistake refuses the whole list, for a picture shown the wrong way round says nothing about why. Against: a second truth beside EXIF, and a list made before a write is wrong after it, since only its maker can know. Not taken: a turn at the draw, as the key r does (the grid, the collage, the tiles and compare would each need it, and r has no mirror); the turn in a plain tile (libmpv's own window, where EXIF and a mirror do not add up; it says that it does not turn, and the organizer opens pictures in view tiles); a second file format (XSPF, JSON). |
 | D-454 | 2026-12-23 | A controller opens a menu on a tile (T-552, DESIGN 49): `menu_open ID TITLE FILE` on the tile's socket, the lines in a file, one event `NAME menu ID KEY` for each menu it took. blik draws it with the list the owner approved for "Open with..." under a search line. NAME is the ID up to its first dash, so blik knows no controller by name. A menu that cannot be shown now (its tile is behind a filled one, a prompt of blik is up) is taken and ends at once with an empty KEY, for a view tile's socket cannot see either. Against: a second way for a controller to draw in blik's window; whoever holds the socket can take the keyboard until Esc. Not taken: the lines as words of the command (5,000 of them in one line); a menu for the bar's buttons (nobody asked). |
+| D-455 | 2026-12-23 | Brightness and contrast of what is on screen (T-554, DESIGN 50): alt+1 / alt+2 less and more contrast, alt+3 / alt+4 darker and brighter, alt+0 as the file is; mpv's keys with alt, because 1 to 9 sort. mpv's numbers and arithmetic too (-100 to 100, contrast multiplies, brightness adds), 5 a press, so a picture and a video answer alike. It is gone at the next picture; in compare it stays and is on every pane, as the zoom. Against: a setting that vanishes must be pressed again for each dark picture of a folder. Not taken: gamma, which would lift the shadows better but was not asked for; a line in the panel that says it is on (the status line says it at each press); numbers kept per picture. |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5276,3 +5277,28 @@ its menu opens and starts at the pick, for the wait is the controller's from the
 changes, `... picked KEY`, `... closed: WHY`.
 
 **Done when** (T-552): each sentence above is a check in the ipc suite.
+
+## 50. Brightness and contrast on screen (T-554; D-455) - DESIGNED 2026-12-23
+For a picture too dark to judge, asked for by the media library organizer's user. Nothing is written.
+
+| key | what |
+|---|---|
+| alt+1, alt+2 | less, more contrast |
+| alt+3, alt+4 | darker, brighter |
+| alt+0 | as the file is |
+
+**The numbers** are mpv's: brightness and contrast from -100 to 100, 5 a press, a held key goes on. A colour value
+becomes `value * (100 + contrast) / 100 + brightness * 2.55`, cut to 0 to 255.
+
+**Where it happens:** in the copy of the picture that goes to the graphics card (`texture_of`, and the tiles of a tall
+strip). The decoded picture stays as it is, and with it all that reads it: the histogram, the main colours, the loupe,
+the clipping marks, every copy and every edit of the file. A video gets it from mpv, by `add brightness` and `add
+contrast`, so what the user's `mpv.conf` sets stays under it.
+
+**How long:** until the next picture. In compare it is on all panes and stays while candidates go by, as the zoom does.
+Not in the grid and not in a collage.
+
+**HDR:** an HDR picture is shown as on a screen without HDR while either number is set, for HDR has another scale.
+
+**Done when** (T-554): each value above is read off the screen in the look suite, and the panel and a copy are the same
+with it and without.

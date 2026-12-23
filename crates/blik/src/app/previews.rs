@@ -1,10 +1,67 @@
 //! The colour table and the focus peaking tried on a picture without writing it.
 
 use crate::App;
+use blik_core::tone::Tone;
 #[cfg(feature = "wasm")]
 use std::time::Instant;
 
 impl App {
+    /// Brightness and contrast of what is on screen (T-554), more or less by so much: the picture's, every pane's
+    /// in compare, or the video's through mpv. The file stays.
+    pub(crate) fn tone_by(&mut self, brightness: i32, contrast: i32) {
+        #[cfg(feature = "video")]
+        if self.video_shown().is_some() {
+            let next = self.video_tone.plus(brightness, contrast);
+            self.tone_video(next);
+            self.tone_said(next);
+            return;
+        }
+        self.tone = self.tone.plus(brightness, contrast);
+        self.tone_panes();
+        self.tone_said(self.tone);
+    }
+
+    /// Both as they were: alt+0, and at the next picture.
+    pub(crate) fn tone_reset(&mut self) {
+        #[cfg(feature = "video")]
+        self.tone_video(Tone::default());
+        if !self.tone.is_plain() {
+            self.tone = Tone::default();
+            self.tone_panes();
+        }
+    }
+
+    fn tone_said(&mut self, tone: Tone) {
+        if self.verbose {
+            println!("blik: tone {}", tone.words());
+        }
+        self.status = Some(format!("{} (on screen only)", tone.words()));
+    }
+
+    /// The other pictures beside the current one are made again with it.
+    fn tone_panes(&mut self) {
+        self.ref_tex_key = None;
+        self.pin_tex.clear();
+        self.spread_tex_key = None;
+    }
+
+    /// The core's own numbers moved by the difference, so what the user's mpv.conf set stays under it.
+    #[cfg(feature = "video")]
+    fn tone_video(&mut self, next: Tone) {
+        let have = std::mem::replace(&mut self.video_tone, next);
+        let Some(v) = self.video.as_ref() else {
+            return;
+        };
+        for (name, by) in [
+            ("brightness", next.brightness - have.brightness),
+            ("contrast", next.contrast - have.contrast),
+        ] {
+            if by != 0 {
+                v.command_soon(&["add", name, &by.to_string()]);
+            }
+        }
+    }
+
     /// A line that stays until the next command: a failure, a refusal, a wait (H-59).
     /// shift+l (T-093): off, then each LUT in `luts/` by name, then off again; the status line
     /// names it. A preview only: the file on disk never changes.

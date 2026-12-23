@@ -448,6 +448,7 @@ impl App {
                     self.max_tex,
                     self.want_nearest,
                     key.3.unless(r.space()),
+                    self.tone,
                 );
                 self.ref_tex = Some(tex);
                 self.ref_tex_key = Some(key);
@@ -551,6 +552,7 @@ impl App {
                         self.max_tex,
                         self.want_nearest,
                         key.3.unless(r.space()),
+                        self.tone,
                     );
                     self.pin_tex.retain(|(k, _)| k.0 != id);
                     self.pin_tex.push((key, tex));

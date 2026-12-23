@@ -235,6 +235,13 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     if cmd == Loupe && (s.compare || s.collage || s.spread || s.grid || s.video) {
         return Some(format!("{id}: on one picture only"));
     }
+    let tone = matches!(
+        cmd,
+        ContrastDown | ContrastUp | BrightnessDown | BrightnessUp | ToneReset
+    );
+    if tone && (s.grid || s.collage) {
+        return Some(format!("{id}: on a picture, a video or in compare"));
+    }
     if s.grid && turns_the_view(cmd) {
         return Some(format!("{id}: on the picture, not in the grid"));
     }
@@ -400,6 +407,11 @@ fn need(cmd: Command) -> Need {
         | ScaleCyclePrev
         | RotateCW
         | RotateCCW
+        | ContrastDown
+        | ContrastUp
+        | BrightnessDown
+        | BrightnessUp
+        | ToneReset
         | WriteRotateCW
         | WriteRotateCCW
         | WriteFlipHorizontal

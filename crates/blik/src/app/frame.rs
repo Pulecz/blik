@@ -218,7 +218,11 @@ impl App {
         }
         let r = self.wide.reach();
         Reach {
-            hdr: r.hdr && self.compare.is_none() && self.mode == Mode::Viewer,
+            // brightness and contrast are counted in numbers that HDR has another scale for (T-554)
+            hdr: r.hdr
+                && self.compare.is_none()
+                && self.mode == Mode::Viewer
+                && self.tone.is_plain(),
             ..r
         }
     }
@@ -254,7 +258,7 @@ impl App {
         match space {
             Space::Srgb => true,
             Space::Wide => self.may_be_wide(),
-            Space::Hdr => self.may_be_wide() && self.compare.is_none(),
+            Space::Hdr => self.may_be_wide() && self.compare.is_none() && self.tone.is_plain(),
         }
     }
 

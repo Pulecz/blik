@@ -101,6 +101,7 @@ pub(crate) use app::video_view::{video_path, Host};
 use blik_core::colour::Space;
 use blik_core::edit_undo::UndoPolicy;
 use blik_core::history::History;
+use blik_core::tone::Tone;
 use blik_core::{
     batch, cull, prefetch_radius, Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode,
     Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState,
@@ -185,6 +186,12 @@ struct App {
     strip_prev: Option<(Instant, f32, bool)>,
     /// bench-knobs `BLIK_BENCH_TILE_ROWS` (D-176): tile every strip at this many rows (the seam check).
     tile_rows_knob: Option<u32>,
+    /// Brightness and contrast on screen (T-554), and those of the uploaded texture; what blik added to the
+    /// video core's own.
+    tone: Tone,
+    tex_tone: Tone,
+    #[cfg(feature = "video")]
+    video_tone: Tone,
     /// (image id, frame index, is_full) the current texture holds - keyed by stable id so a cull mutation
     /// re-uploads; `is_full` = the texture has every pixel (a fit-size upload is replaced when the full
     /// entry lands, a full texture is kept when the cache entry shrinks to its fit copy).

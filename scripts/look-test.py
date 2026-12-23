@@ -25,7 +25,8 @@ bottom, its band pressed and dragged, its plate's thumbnail, the seconds' wheel,
 under it, gone 2 s after the pointer stops and off with `picture_strip = false`; `strip_height` 24 and 64, every part in
 its place: T-505); `loupe` (T-461: the pixel
 under the pointer named and drawn, as a panel and as a lens, on a picture larger than the window and on
-the same one turned, and nothing drawn once off); `end` (T-458: the card at a folder's last and first
+the same one turned, and nothing drawn once off); `tone` (T-554: contrast and brightness by alt+1 to alt+4 on a picture,
+both panes of a compare, a tall strip and a video, off at the next picture; the panel and a copy as the file is); `end` (T-458: the card at a folder's last and first
 picture, what goes on past it and what does not, under each `list_end`; the neighbour's plate over `<` with
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
@@ -959,6 +960,114 @@ def loupe(k):
     finally:
         pointer.close()
         k.stop(b)
+
+
+def tone(k):
+    from PIL import Image  # noqa: PLC0415
+    d = fresh(k.rig, "tone")
+    grey = lambda v: (v, v, v)  # noqa: E731
+    for name, v, size in (("a", 100, (300, 900)), ("b", 60, (300, 900)), ("c", 80, (300, 20000))):
+        Image.new("RGB", size, grey(v)).save(d / f"{name}.png")
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0x646464:s=320x240:r=10:d=30", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", str(d / "d.mp4")], check=True, timeout=60)
+    b = k.start("tone", MINIMAL + "[view]\npicture_strip = false\n", d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+
+    def seen(at, want, by=1):
+        """The pixel at `at` of the window once it is the grey `want`."""
+        def look():
+            return pixel(k.shot(), *at)
+        return near(suite_waits.grab_until(look, lambda p: near(p, grey(want), by), 5), grey(want), by)
+
+    def told(words, n0):
+        return wait_for(lambda: f"blik: tone {words}" in b.out[n0:], 3)
+
+    def press(name, times=1):
+        n0 = len(b.out)
+        for _ in range(times):
+            k.key(name)
+        return n0
+    try:
+        mid = tuple(int(v) for v in last(b, DRAWN).groups()[:2])
+        check("tone: the picture as it is", seen(mid, 100))
+        # the panel over the black beside the narrow picture: what it shows is the file's
+        k.key("i")
+        wait_for(lambda: any(x.startswith("blik: plugin histogram") for x in b.out))
+        drawing_stopped(b, 0.3, 5)
+        panel = last(b, INFO)
+        box = tuple(int(panel[i]) for i in (1, 2, 3, 4)) if panel else (0, 0, 1, 1)
+        crop = lambda: (lambda s: s.img.crop((s.x + box[0], s.y + box[1], s.x + box[0] + box[2], s.y + box[1] + box[3])).tobytes())(k.shot())  # noqa: E731
+        plain = crop()
+        n0 = press("alt+2", 4)
+        check("tone: alt+2 four times, contrast +20, 100 is 120 on screen", told("brightness +0, contrast +20", n0) and seen(mid, 120))
+        n0 = press("alt+1", 8)
+        check("tone: alt+1 takes it back and goes below, 100 is 80", told("brightness +0, contrast -20", n0) and seen(mid, 80))
+        n0 = press("alt+4", 2)
+        check("tone: alt+4 twice adds 26 of 255", told("brightness +10, contrast -20", n0) and seen(mid, 106))
+        n0 = press("alt+3", 4)
+        check("tone: alt+3 darkens", told("brightness -10, contrast -20", n0) and seen(mid, 55))
+        check("tone: the panel and its histogram stay the file's", box[2] > 50 and crop() == plain, box)
+        k.key("alt+x")
+        wait_for(lambda: last(b, LIST))
+        k.key("p")
+        copy = d / "export" / "a.png"
+        wait_for(copy.exists, 5)
+        whole = wait_for(lambda: whole_grey(copy), 5)
+        check("tone: a copy has the file's colours", whole == grey(100), whole)
+        press("alt+0")
+        check("tone: alt+0, as the file is", seen(mid, 100))
+        k.key("i")
+
+        press("alt+2", 10)
+        check("tone: contrast +50 before the next picture", seen(mid, 150))
+        k.key("Right")
+        check("tone: the next picture has none", seen(mid, 60))
+        k.key("Left")
+        check("tone: nor has this one again", seen(mid, 100))
+
+        # in compare both panes have it, and keep it while candidates go by, as the zoom does
+        k.key("d")
+        wide = mid[0] * 2
+        left, right = (wide // 4, mid[1]), (3 * wide // 4, mid[1])
+        both = sorted((v, at) for at in (left, right) for v in (100, 60) if seen(at, v))
+        check("tone: compare, both pictures", [v for v, _ in both] == [60, 100], both)
+        press("alt+2", 10)
+        check("tone: compare, both panes at +50", all(seen(at, v * 3 // 2) for v, at in both))
+        press("alt+0")
+        k.key("d")
+
+        # a strip past the graphics card's limit goes up in tiles
+        k.key("Home")
+        for _ in range(2):
+            k.key("Right")
+        check("tone: a tall strip", seen(mid, 80))
+        press("alt+4", 4)
+        check("tone: a tall strip, brightness +20", seen(mid, 131))
+
+        k.key("Right")
+        check("tone: a video as it is", seen(mid, 100, 3))
+        n0 = press("alt+4", 4)
+        check("tone: a video brighter, by mpv", told("brightness +20, contrast +0", n0) and seen(mid, 151, 6))
+        k.key("shift+comma")  # the arrows seek in a video
+        check("tone: the picture before it has none", seen(mid, 80))
+        k.key("Right")
+        check("tone: and the video none again", seen(mid, 100, 3))
+        k.key("Return")
+        n0 = press("alt+2")
+        drawing_stopped(b, 0.2, 3)
+        check("tone: nothing in the grid", not any(x.startswith("blik: tone") for x in b.out[n0:]))
+    finally:
+        k.stop(b)
+
+
+def whole_grey(path):
+    """A picture's one colour; None while it is not whole yet."""
+    from PIL import Image  # noqa: PLC0415
+    try:
+        return Image.open(path).convert("RGB").getpixel((150, 450))
+    except (OSError, SyntaxError):
+        return None
 
 
 CARD = re.compile(r"blik: list end card at (-?\d+),(-?\d+),(\d+),(\d+): (.*)$")
@@ -2115,10 +2224,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, tone, end, info, menus, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree", "zoom"), ("waiting", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree", "zoom", "tone"), ("waiting", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
 
 
 def lanes():

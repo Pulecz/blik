@@ -76,6 +76,10 @@ place and the colour in numbers. First as a panel at the top left, shift+z again
 the pointer, once more off. It reads the picture itself, not the screen, so a zoom changes nothing
 in it. `[view] loupe` keeps it to one of the two.
 
+**Too dark to judge?** alt+4 makes the picture brighter, alt+3 darker; alt+2 gives it more contrast, alt+1 less; alt+0
+puts it back. Only the screen changes: the file, the histogram and every copy stay as they are, and the next picture
+starts without it. In compare all pictures get it. It works on videos too.
+
 **Previews that change nothing on disk:** shift+f marks sharp edges green, blown highlights red and
 crushed shadows blue. shift+l steps through your colour LUTs (`.cube` files in `luts/` beside the
 config file).
@@ -738,6 +742,11 @@ others say where they hold.
 | `scale_height` | scale: the height |  |
 | `rotate_cw` | turn the view right | `r` |
 | `rotate_ccw` | turn the view left | `shift+r` |
+| `contrast_down` | less contrast on screen | `alt+1` |
+| `contrast_up` | more contrast on screen | `alt+2` |
+| `brightness_down` | darker on screen | `alt+3` |
+| `brightness_up` | brighter on screen | `alt+4` |
+| `tone_reset` | brightness and contrast as the file is | `alt+0` |
 | `toggle_play` | play / pause | `p` |
 | `frame_prev` | a frame back | `,` |
 | `frame_next` | a frame forward | `.` |

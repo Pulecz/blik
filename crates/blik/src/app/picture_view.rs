@@ -6,6 +6,7 @@ use crate::{color, compare, grid, stays_for, style, App};
 use crate::{info_panel, video_tiles};
 use blik_core::colour::Space;
 use blik_core::compare::{Cell, Pane};
+use blik_core::tone::Tone;
 #[cfg(feature = "video")]
 use blik_core::ItemId;
 use blik_core::{base_scale, Command, Limits, Mode, ScaleMode, Source, ViewState};
@@ -661,18 +662,22 @@ impl App {
 pub(crate) fn tile_image(
     img: &blik_core::DecodedImage,
     r: blik_core::view::TileRows,
+    tone: Tone,
 ) -> Option<egui::ColorImage> {
     let row = img.width as usize * 4;
-    let px = img.rgba.get(r.t0 as usize * row..r.t1 as usize * row)?;
+    let mut px = std::borrow::Cow::from(img.rgba.get(r.t0 as usize * row..r.t1 as usize * row)?);
+    if !tone.is_plain() {
+        tone.over(px.to_mut());
+    }
     Some(egui::ColorImage::from_rgba_unmultiplied(
         [img.width as usize, (r.t1 - r.t0) as usize],
-        px,
+        &px,
     ))
 }
 
 /// A decoded frame as a GPU texture, downscaled first when it is over the GPU's `max_tex` limit (the
-/// real dims stay with the caller for the fit), and converted from sRGB to `to` when its window needs that;
-/// returns the handle and the texture's pixels.
+/// real dims stay with the caller for the fit), brightened by `tone`, and converted from sRGB to `to` when its
+/// window needs that; returns the handle and the texture's pixels.
 pub(crate) fn texture_of(
     ctx: &egui::Context,
     name: &str,
@@ -680,14 +685,19 @@ pub(crate) fn texture_of(
     max_tex: u32,
     nearest: bool,
     to: Space,
+    tone: Tone,
 ) -> (egui::TextureHandle, (u32, u32)) {
-    let (downscaled, converted);
+    let (downscaled, toned, converted);
     let mut src = if img.width > max_tex || img.height > max_tex {
         downscaled = blik_core::downscale_to_fit(img, max_tex);
         &downscaled
     } else {
         img
     };
+    if !tone.is_plain() {
+        toned = tone.picture(src);
+        src = &toned;
+    }
     if to != Space::Srgb {
         converted = to.picture_from_srgb(src);
         src = &converted;

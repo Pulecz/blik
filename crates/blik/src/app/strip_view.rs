@@ -125,18 +125,19 @@ impl App {
                         Ok(color) => Some(color),
                         Err(std::sync::mpsc::TryRecvError::Empty) if !visible => None,
                         // in view now, or the worker is gone: make it here
-                        _ => tile_image(img, *r),
+                        _ => tile_image(img, *r, st.tone),
                     },
-                    _ if visible => tile_image(img, *r),
+                    _ if visible => tile_image(img, *r, st.tone),
                     None => {
                         let (tx, rx) = std::sync::mpsc::channel();
                         let (frames, frame, rows, ctx) =
                             (std::sync::Arc::clone(&st.frames), st.frame, *r, ctx.clone());
+                        let tone = st.tone;
                         std::thread::spawn(move || {
                             if let Some(color) = frames
                                 .frames
                                 .get(frame)
-                                .and_then(|f| tile_image(&f.image, rows))
+                                .and_then(|f| tile_image(&f.image, rows, tone))
                             {
                                 // the receiver may be gone (the view moved on): nothing to do then
                                 let sent = tx.send(color);
@@ -280,6 +281,8 @@ pub(crate) struct StripTiles {
     pub(crate) frame: usize,
     pub(crate) rows: Vec<blik_core::view::TileRows>,
     pub(crate) tex: Vec<Option<egui::TextureHandle>>,
+    /// The brightness and contrast its tiles are made with (T-554).
+    pub(crate) tone: blik_core::tone::Tone,
     pub(crate) nearest: bool,
     /// The neighbour tile whose pixels a worker is preparing.
     pub(crate) pending: Option<(usize, std::sync::mpsc::Receiver<egui::ColorImage>)>,

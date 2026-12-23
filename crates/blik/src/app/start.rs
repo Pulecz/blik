@@ -189,6 +189,10 @@ impl App {
             keymap: loaded.keymap,
             mode: if start_grid { Mode::Grid } else { Mode::Viewer },
             tex: None,
+            tone: Default::default(),
+            tex_tone: Default::default(),
+            #[cfg(feature = "video")]
+            video_tone: Default::default(),
             tex_key: None,
             spreads: None,
             spread_tex: None,

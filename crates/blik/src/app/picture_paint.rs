@@ -134,6 +134,7 @@ impl App {
                     || space != self.tex_space
                     || tile_rows.is_some() != self.tiles.is_some()
                     || lut_changed
+                    || self.tone != self.tex_tone
                     || refit
             }
             None => true,
@@ -159,6 +160,7 @@ impl App {
             self.tex_peaking = self.peaking_on;
         }
         self.tex_nearest = self.want_nearest;
+        self.tex_tone = self.tone;
         self.tex_space = space;
         let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
         self.tex_key = Some((id, fidx, is_full));
@@ -202,6 +204,7 @@ impl App {
                 tex: vec![None; rows.len()],
                 rows,
                 nearest: self.want_nearest,
+                tone: self.tone,
                 pending: None,
             });
             (img.width, img.height)
@@ -218,6 +221,7 @@ impl App {
                 self.max_tex,
                 self.want_nearest,
                 to_space,
+                self.tone,
             );
             self.tex = Some(tex);
             self.tiles = None;

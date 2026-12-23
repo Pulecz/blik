@@ -513,6 +513,7 @@ impl App {
                             self.max_tex,
                             false,
                             blik_core::colour::Space::Srgb,
+                            Default::default(),
                         );
                         self.cell_tex.insert(*id, (tex, key));
                     }

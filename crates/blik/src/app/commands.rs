@@ -7,7 +7,7 @@ use super::picture_view::{fade_left, Filter};
 use super::video_view::video_path;
 use crate::tree::Focus;
 use crate::{grid, radius_for, window_items, App, PAN_STEP};
-use blik_core::{batch, cull, Command, EditOp, Mode, Nav, ScaleMode};
+use blik_core::{batch, cull, tone, Command, EditOp, Mode, Nav, ScaleMode};
 use eframe::egui;
 use std::time::Instant;
 
@@ -79,6 +79,7 @@ impl App {
         self.zoom_settle();
         // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
         if self.compare.is_none() {
+            self.tone_reset();
             self.keep_view();
             self.view.reset();
             self.recall_view();
@@ -207,6 +208,14 @@ impl App {
             Command::ScaleHeight => self.view.set_mode(ScaleMode::Height),
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
+            Command::ContrastDown => self.tone_by(0, -tone::STEP),
+            Command::ContrastUp => self.tone_by(0, tone::STEP),
+            Command::BrightnessDown => self.tone_by(-tone::STEP, 0),
+            Command::BrightnessUp => self.tone_by(tone::STEP, 0),
+            Command::ToneReset => {
+                self.tone_reset();
+                self.status = Some("brightness and contrast: as the file is".to_string());
+            }
             Command::WriteRotateCW => self.write_edit(EditOp::RotateCW, ctx),
             Command::WriteRotateCCW => self.write_edit(EditOp::RotateCCW, ctx),
             Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal, ctx),

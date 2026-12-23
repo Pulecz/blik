@@ -367,6 +367,12 @@ fn viewer_keys() -> Binds {
         // rotate (view only)
         (p(Char('r')), RotateCW),
         (s(Char('r')), RotateCCW),
+        // contrast and brightness on screen (T-554): mpv's 1 to 4, with alt since the digits sort
+        (a(Char('1')), ContrastDown),
+        (a(Char('2')), ContrastUp),
+        (a(Char('3')), BrightnessDown),
+        (a(Char('4')), BrightnessUp),
+        (a(Char('0')), ToneReset),
         // crop the file: only here, it needs the full-size view; `c` alone stays the cull arm toggle
         (a(Char('c')), Crop),
         // animation + info + slideshow
@@ -542,6 +548,12 @@ fn video_keys() -> Binds {
         (s(Char('u')), Redo),
         (c(Char('m')), MarkToggle),
         (a(Char('x')), VideoTools),
+        // as on a picture (T-554); mpv sizes its own window with alt+0 to alt+2, which blik's videos have not
+        (a(Char('1')), ContrastDown),
+        (a(Char('2')), ContrastUp),
+        (a(Char('3')), BrightnessDown),
+        (a(Char('4')), BrightnessUp),
+        (a(Char('0')), ToneReset),
         // D-274: i is blik's info on a video as on a picture, shift+i mpv's stats page (its I)
         (p(Char('i')), ToggleInfo),
         (s(Char('i')), VideoStats),

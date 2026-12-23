@@ -249,6 +249,7 @@ impl App {
                 self.max_tex,
                 self.want_nearest,
                 blik_core::colour::Space::Srgb,
+                self.tone,
             );
             self.spread_tex = Some(tex);
             self.spread_tex_key = Some(key);

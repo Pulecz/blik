@@ -83,6 +83,7 @@ pub mod thumb_cache;
 pub mod thumbs;
 pub mod tile_menu;
 pub mod tiles;
+pub mod tone;
 pub mod tracks;
 pub mod tree;
 pub mod turns;
