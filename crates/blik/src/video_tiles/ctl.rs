@@ -120,16 +120,22 @@ impl Answers {
     #[cfg(any(feature = "ipc", test))]
     pub(crate) fn done(&mut self, id: &str, text: &str, fail: bool, now: Instant) -> bool {
         let rang = self.rings.remove(id).is_some();
-        let until = now + if fail { FAIL_FOR } else { PLATE_FOR };
-        self.plates.insert(
-            id.to_string(),
-            Plate {
-                text: text.to_string(),
-                fail,
-                until,
-            },
+        self.show(
+            id,
+            text,
+            fail,
+            now + if fail { FAIL_FOR } else { PLATE_FOR },
         );
         rang
+    }
+
+    /// Button ID's plate shows, alone: a plate is wider than its button, so two neighbours' lay over
+    /// each other, and the newest answer is the true one. Rings stay.
+    fn show(&mut self, id: &str, text: &str, fail: bool, until: Instant) {
+        self.plates.clear();
+        let text = text.to_string();
+        self.plates
+            .insert(id.to_string(), Plate { text, fail, until });
     }
 
     /// At `now`: the rings whose wait ran out end in the "no answer" plate (their IDs returned, for
@@ -144,14 +150,7 @@ impl Answers {
             .collect();
         for id in &out {
             self.rings.remove(id);
-            self.plates.insert(
-                id.clone(),
-                Plate {
-                    text: NO_ANSWER.to_string(),
-                    fail: true,
-                    until: now + FAIL_FOR,
-                },
-            );
+            self.show(id, NO_ANSWER, true, now + FAIL_FOR);
         }
         self.plates.retain(|_, p| p.until > now);
         let next_quarter = self.rings.values().map(|(at, wait)| {
@@ -834,6 +833,25 @@ mod tests {
         // a click restarts a ring and takes its old plate away
         a.start("up", s(5), t0 + s(1));
         assert_eq!(a.plate("up", t0 + s(1)), None);
+    }
+
+    /// Rating up, then rating down within 1.5 s: one plate, the newer; a third button's ring stays.
+    #[test]
+    fn a_new_plate_takes_the_older_ones_of_its_list_away() {
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        let mut a = Answers::default();
+        a.start("new", s(2), t0);
+        a.done("up", "rating 4", false, t0);
+        a.done("down", "rating 3", false, t0 + s(1));
+        assert_eq!(a.plate("up", t0 + s(1)), None);
+        let text = |a: &Answers, id: &str, at| a.plate(id, at).map(|p| p.text.clone());
+        assert_eq!(text(&a, "down", t0 + s(1)).as_deref(), Some("rating 3"));
+        assert!(a.ringing("new"));
+        // "no answer" is an answer too
+        a.tick(t0 + s(2));
+        assert_eq!(text(&a, "new", t0 + s(2)).as_deref(), Some(NO_ANSWER));
+        assert_eq!(a.plate("down", t0 + s(2)), None);
     }
 
     /// T-445: the two trash icons a controller can name are the carried font's.

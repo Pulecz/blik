@@ -4731,7 +4731,8 @@ actors' pages in the browser).
   socket the click's message went to: a tile's socket for a tile button (the tile's own or one
   of the window's tile buttons, as `button_state`), the window's for a bar button. It ends a
   running ring and shows TEXT in a plate under the button, 1.5 s; with `fail` in the warning
-  look, 3 s. An
+  look, 3 s. A tile, and the bar, shows one plate at a time: a new one takes the older away
+  (0.6.152), another button's ring stays. An
   instant button gets it the same way (no ring before). One that comes after the wait ran out
   replaces the "no answer" plate (the work did finish). TEXT is 1 .. 60 characters on one line,
   refused past with its reason (D-390); an ID no `button_add` made is refused. A plain button
