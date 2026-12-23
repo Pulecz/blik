@@ -18,7 +18,6 @@ usage: python -I bench/manifest.py            print a manifest of the rig now (n
        python -I bench/manifest.py --selftest  the diff on two synthetic manifests
 """
 
-import hashlib
 import json
 import os
 import subprocess
@@ -34,9 +33,7 @@ try:
     from bench_kit import manifest as kit
 except ImportError as e:
     raise SystemExit(f"bench/manifest.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
-bench_kit.require("0.4.4")
-sys.path.insert(0, str(REPO / "scripts"))
-import names_check  # noqa: E402
+bench_kit.require("0.4.7")
 
 BUILD = "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video, comics)"
 
@@ -84,22 +81,9 @@ def static(blik_bin, set_toml, viewers_file, argv, viewer_versions):
     return doc, pk
 
 
-def labelled(doc, pk, names):
-    """A record and its package list with a private project's label in its name's place (D-388): process names, commit
-    subjects, packages; the count and the checksum are those of the list as saved."""
-    if not names:
-        return doc, pk
-    pk = names_check.label_packages(pk, names)
-    doc = json.loads(names_check.label_text(json.dumps(doc), names))
-    return {**doc, "packages_count": len(pk.splitlines()), "packages_sha256": hashlib.sha256(pk.encode()).hexdigest()}, pk
-
-
 def write(csv_path, static_part, pk, start, end, **kw):
-    """The kit's write of a labelled record."""
-    names = names_check.rows()
-    static_part, pk = labelled(static_part, pk, names)
-    start, end = (json.loads(names_check.label_text(json.dumps(d), names or [])) for d in (start, end))
-    return kit.write(csv_path, static_part, pk, start, end, **kw)
+    """The kit's write, with a private project's label in its name's place everywhere in the record (D-388; bench_kit:D-163)."""
+    return kit.write(csv_path, static_part, pk, start, end, labels="all", **kw)
 
 
 def diff(a_path, b_path):
@@ -135,11 +119,14 @@ def selftest():
             "graphics.open_windows.count: 26 -> 62", "other packages changed: 1", "  aom: 3.15.1 -> 3.15.2",
             "card1 dpm_level at start: auto -> high"]
     print(f"manifest selftest: {'ok' if got == want else f'FAIL {got}'}")
-    names = [(1, "zorb", "a made-up tool", names_check.pattern("zorb"))]
-    doc, pk = labelled({"top": ["zorb 9.0%"], "packages_count": 2, "packages_sha256": "old"}, "aom 1-1\nzorb 2-1", names)
-    lab = (pk == "aom 1-1\na-made-up-tool 2-1" and doc["top"] == ["a made-up tool 9.0%"]
-           and doc["packages_sha256"] == hashlib.sha256(pk.encode()).hexdigest())
-    print(f"manifest selftest, labels: {'ok' if lab else f'FAIL {doc} {pk!r}'}")
+    with tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "map.tsv").write_text("zorb\ta made-up tool\truled\n")
+        os.environ["PUBLIC_RELEASE_LABELS"] = f"{tmp}/map.tsv"
+        own = {"host": "box", "argv": ["--viewer", "zorb"]}
+        p = write(Path(tmp, "r.csv"), own, "aom 1-1\nzorb 2-1", {"top": ["zorb 9.0%"]}, {})
+        saved = p.read_text() + Path(tmp, "r.packages.txt").read_text()
+    lab = "zorb" not in saved and "a-made-up-tool 2-1" in saved and saved.count("a made-up tool") == 2
+    print(f"manifest selftest, labels: {'ok' if lab else f'FAIL {saved}'}")
     return 0 if got == want and lab else 1
 
 
