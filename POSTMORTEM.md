@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-23 - 29 GB of old test folders on the owner's disk (short)
+- What failed: bench/scratch had grown to 29 GB while the disk had 7 GB left. 28 folders of it no script reads: screen
+  shots, clips, copies of the repo, core dumps, one or more from nearly every session since 2026-11-24.
+- Caught by: the owner: "LOOK AT THE SIZE OF YOU BENCH FOLDER!!!!". The session knew: its own notes named 2.2 GB of it.
+- Cause: target/ has a cap since 2026-11-24 and bench/scratch had none. Scripts write there because git ignores it, and
+  "clean your leftovers before the close" depended on someone remembering.
+- Fix: scripts/target-cap.sh starts no build while bench/scratch holds 10 GB or more, and names the largest folders. The
+  28 went to the owner's NAS, each archive compared with its folder before that was removed; the build folders of the fuzz
+  targets and three spikes (11 GB) were cleaned.
+- Lesson: a folder a script may fill has a cap in code from its first day; a line in a report is not one.
+
 ## 2026-12-23 - Six weeks of black videos blamed on the driver (short)
 - What failed: videos black or in stripes for good, since 2026-11-10 (T-221, T-258, T-279, T-285), most often in tiles and
   the collage; three workarounds, two spikes, three parked rows, and none named the cause.

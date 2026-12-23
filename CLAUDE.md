@@ -48,8 +48,8 @@ One line each; the text that binds is in `docs/working-rules.md` under the word 
 - **Fail loudly**: strict config, no silent fallbacks; config.toml per rule 32 in blik's form (D-340, D-351); file
   ops never overwrite an existing file (D-019).
 - **MEASURE RELEASE**: performance is judged only on `--release` builds (D-009).
-- **The target/ cap**: builds go through the justfile, whose recipes clean target/ at 20 GB (scripts/target-cap.sh;
-  POSTMORTEM 2026-11-24).
+- **The disk caps**: builds go through the justfile, whose recipes clean target/ at 20 GB and refuse to start while
+  bench/scratch holds 10 GB (scripts/target-cap.sh; POSTMORTEM 2026-11-24, 2026-12-23).
 - **ASCII only** in code, docs and output, stricter than the standard (D-045); "land" never means ships; blik docs
   are wrapped at 92.
 - **Labels, never names**: the three projects public_release_standard relabels are written as their labels in every

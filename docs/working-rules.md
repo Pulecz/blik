@@ -179,7 +179,9 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   scripts/target-cap.sh first (target/, fuzz/target or dist/src at 20 GB or more is cleaned);
   a raw cargo build skips it, so `du -s target` before one. Reason: target/ filled the root
   filesystem three times (43 GB, 51 GB, 38 GB; POSTMORTEM 2026-11-24); the owner: "when cargo
-  runs over 20gb you have to run cargo clean allready".
+  runs over 20gb you have to run cargo clean allready". The same script starts no build while
+  bench/scratch holds 10 GB or more (SCRATCH_CAP_GB) and names its largest folders: delete what a
+  script makes again, move the rest off this disk (POSTMORTEM 2026-12-23).
 - `just docs-check` (from `standard.just`) passes before a commit that touches docs. It
   reads docs only; never chain tests or lint into it - code checks are `just check` /
   `just test` / clippy / `just fmt-check`. A commit the pre-commit fast pass blocks (exit 1)
