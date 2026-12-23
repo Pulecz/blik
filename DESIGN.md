@@ -25,8 +25,8 @@ lives in crates/ (blik-core + the egui bin); spikes still gate every NEW risky f
    next/prev (`[mouse] click_navigates`, opt-out), middle click = fit, drag = pan, wheel =
    zoom-at-cursor; grid click = select, double-click = open, right-click = mark. Held
    nav/zoom/pan keys auto-repeat (`Command::repeats`); cull keys never do.)
-6. Wayland-first Linux. Windows/macOS are a nice-to-have that the tech choices should not
-   preclude, but never a design constraint.
+6. Wayland-first Linux. Windows is a nice-to-have that the tech choices should not
+   preclude, but never a design constraint; macOS is ruled out (D-458).
 
 Searches: the Phase 1 sweep (2026-08-26) enumerated the Arch Wiki's
 List_of_applications/Multimedia (local snapshot dated 2025-07-02) into SURVEY.md, every tool a
@@ -1872,6 +1872,8 @@ missing here.
 | D-454 | 2026-12-23 | A controller opens a menu on a tile (T-552, DESIGN 49): `menu_open ID TITLE FILE` on the tile's socket, the lines in a file, one event `NAME menu ID KEY` for each menu it took. blik draws it with the list the owner approved for "Open with..." under a search line. NAME is the ID up to its first dash, so blik knows no controller by name. A menu that cannot be shown now (its tile is behind a filled one, a prompt of blik is up) is taken and ends at once with an empty KEY, for a view tile's socket cannot see either. Against: a second way for a controller to draw in blik's window; whoever holds the socket can take the keyboard until Esc. Not taken: the lines as words of the command (5,000 of them in one line); a menu for the bar's buttons (nobody asked). |
 | D-455 | 2026-12-23 | Brightness and contrast of what is on screen (T-554, DESIGN 50): alt+1 / alt+2 less and more contrast, alt+3 / alt+4 darker and brighter, alt+0 as the file is; mpv's keys with alt, because 1 to 9 sort. mpv's numbers and arithmetic too (-100 to 100, contrast multiplies, brightness adds), 5 a press, so a picture and a video answer alike. It is gone at the next picture; in compare it stays and is on every pane, as the zoom. Against: a setting that vanishes must be pressed again for each dark picture of a folder. Not taken: gamma, which would lift the shadows better but was not asked for; a line in the panel that says it is on (the status line says it at each press); numbers kept per picture. |
 | D-456 | 2026-12-23 | On Windows blik draws through OpenGL by default, as on Linux, and plays videos there (T-543; amends D-451, which had DirectX 12): libmpv has no other way to draw into blik's window. A PC whose driver has no OpenGL 3 gets DirectX 12 and is told why a video does not play. Every library blik uses there is compiled from its own pinned source in blik's container, two of them as files in a `lib` folder that blik.exe can do without. Against: OpenGL is what makers of graphics drivers for Windows test least, so an old driver may draw wrong where DirectX would not (`renderer = "dx12"` is the way out); 24 sources are 24 things to keep up to date by hand. Not taken: DirectX 12 with a second window for videos (blik's controls could not lie over it); ready-made libraries of MSYS2 (147 packages, 1.6 GB, Python among them, for mpv alone) or a stranger's one-file libmpv (gone after 30 days, and it needs Vulkan). | D-182, D-449, D-451, S18, T-543, T-545 | the owner, 2026-12-23 (the plan approved: "the default there changes from DirectX 12 to OpenGL") |
+| D-457 | 2026-12-23 | Packages for other distributions (T-549 to T-551, DESIGN 51): the recipes live in this repo, `pkg/rpm`, `pkg/deb` and `flake.nix` with `pkg/nix`, and each is built from a release tag in a container, without network where the distribution's tools allow it, then installed in a fresh one where blik has to show a picture and play a clip (`pkg/smoke.sh`). A distribution whose library is too old gets a blik without that feature, and the README says which: nothing is bundled. No file names an address: the rpm's changelog says `pulec`, the deb's maintainer comes from `DEBEMAIL` at build time, and blik's copy of skill_rpm's `build.sh` differs from the template in two lines, the address it allows (none; D-446) and a newer image of Tumbleweed, until the template has its own answer. Against: people on Debian 13 and Fedora get no JPEG XL until their distribution has libjxl 0.12; three more recipes to keep right at each release. Not taken: libjxl and libjpeg-turbo built into the package (their security fixes would be blik's to ship); a Flatpak (a viewer that moves files all over the disk needs the whole disk, so the sandbox would be open anyway). | T-549, T-550, T-551, D-446, D-449 | DESIGN 51 |
+| D-458 | 2026-12-23 | A release is the Arch package and nothing else: no rpm, no deb, no Nix and no Windows zip is built, tried or bumped for it. Those run once, at the public release, and there blik has a package for everyone: Arch, Fedora, openSUSE, Debian, Nix, Windows. Never for macOS. Why: each compiles blik from zero for one more system, and the first round took an evening while nobody but the owner installs a 0.6 version. Against: a change that breaks one of them is found late, at the public release, with several changes to look through. | D-449, D-452, D-457 | the owner, 2026-12-23: next release just Arch, the others only at the full public release; "we provide packages for everyone, except mac users" |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5338,3 +5340,40 @@ Not in the grid and not in a collage.
 
 **Done when** (T-554): each value above is read off the screen in the look suite, and the panel and a copy are the same
 with it and without.
+
+## 51. Packages: rpm, deb, Nix (T-549, T-550, T-551; D-449, D-457) - DESIGNED 2026-12-23
+Arch has `dist/PKGBUILD`; these are the others that 0.7.0 supports. One line builds each from a tag and tries it:
+
+| for | command | recipe |
+|---|---|---|
+| Fedora, openSUSE Tumbleweed | `just rpm v0.7.0` | `pkg/rpm/blik.spec`, one for both, `build.sh` from skill_rpm |
+| Debian 13, Debian testing | `just deb v0.7.0` | `pkg/deb/debian/`, one for both, `pkg/deb/build.sh` |
+| Nix, on any distribution | `just nix-check v0.7.0` | `flake.nix`, `flake.lock`, `pkg/nix/package.nix` |
+
+**What each leaves out**, because its library is older than blik needs, or is not there (measured 2026-12-23):
+
+| | JPEG XL (libjxl 0.12) | lossless JPEG turns (libjpeg-turbo 3) | plugins (Rust for wasm32) |
+|---|---|---|---|
+| Fedora 45 | no, 0.11 | yes | yes |
+| Tumbleweed | yes | yes | no |
+| Debian 13 | no, 0.11 | no, 2.1 | yes |
+| Debian testing, Nix | yes | yes | yes |
+
+The deb's rules ask pkg-config for the versions, so a Debian that gets a newer library gets the feature by itself. The
+spec names the features per distribution, for its `BuildRequires` have to be known before anything is installed.
+
+**HEVC:** neither Fedora nor openSUSE ships a decoder for it. iPhone photos and H.265 videos need the packages of RPM Fusion or
+Packman there; blik names the missing decoder.
+
+**What blik opens while it runs** (libmpv, libarchive, Wayland, OpenGL) no packaging tool sees, so each recipe names it.
+Nix has no common library folder: its `blik` is a wrapper that names them. On a distribution other than NixOS the
+wrapper also brings Mesa's OpenGL, for the system's own cannot be loaded into a Nix program; with Nvidia's driver that
+means drawing by the processor.
+
+**The tests** of blik and blik-core run in each build. Left out by name: two that want the mount table of a whole
+system, two that want libarchive 3.8.11 where it is older, and three that decode HEVC on Fedora and openSUSE.
+
+**The trial** (`pkg/smoke.sh`): in a fresh container with only the package and what it pulls in, blik starts on a
+headless sway, a red picture fills the middle pixel, then a clip that is blue and turns green has to be seen as both.
+
+**Done when** (T-549, T-550, T-551): each command above ends in PASS, and the deb was looked at once under GNOME.

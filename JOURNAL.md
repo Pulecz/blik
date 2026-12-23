@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0560 | 2026-12-23 | Packages for Fedora, openSUSE, Debian and Nix: built from a tag in containers, tried in fresh ones | this commit | D-457, T-549, T-550, T-551, DESIGN 51 |
 | 0559 | 2026-12-23 | The Windows zip: `just windows-zip`, the same script on GitHub, and how to build it at home | this commit | D-452, T-548, DESIGN 47 |
 | 0558 | 2026-12-23 | Windows: videos, every format, a folder that is followed, undo out of the Recycle Bin, no white window | this commit | D-456, T-543 to T-546, T-556, DESIGN 47 |
 | 0557 | 2026-12-23 | Brightness and contrast on screen: alt+1 to alt+4, alt+0 back | this commit | D-455, T-554, DESIGN 50 |

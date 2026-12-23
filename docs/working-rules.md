@@ -391,7 +391,11 @@ that commit, pointing to the new place.
 - `just windows-zip` - blik for Windows with its libraries and licences as one zip, made in a container, about a
   minute (10 the first time; `just windows-build` is the folder alone); `just windows-test` - sorting, undo, videos
   and every format from that zip on the Windows PC, 45 s (T-541, T-547, T-548). Both for a change to paths, file
-  operations, videos, the window or os.rs, and at a release.
+  operations, videos, the window or os.rs, and at the public release, not at others (D-458).
+- `just rpm TAG`, `just deb TAG`, `just nix-check TAG` - the packages for Fedora, openSUSE, Debian and Nix, built from a
+  tag in containers and tried in fresh ones (DESIGN 51). ONLY at the public release (D-458, the owner): every other release
+  is the Arch package alone. Before the run the version in `pkg/rpm/blik.spec` is raised, with a changelog line. They run on
+  testpc, side by side.
 - `just pkg-extract` - dist's package of this version unpacked into bench/scratch/pkg-VERSION, every
   older pkg-* there but the newest two removed; its scratch-tree selftest first (T-466).
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per

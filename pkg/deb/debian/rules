@@ -1,0 +1,55 @@
+#!/usr/bin/make -f
+# blik's deb (T-550). One recipe for Debian 13 and testing: a feature is built where the library is new enough. Debian 13 has
+# libjpeg-turbo 2.1 (3.0 needed: lossless JPEG turns and crops) and libjxl 0.11 (0.12 needed: JPEG XL); testing has all.
+# The crates are in vendor/, made from Cargo.lock by pkg/deb/build.sh; nothing here asks the network.
+has = $(shell pkg-config --atleast-version=$(2) $(1) && echo yes)
+TURBO := $(call has,libturbojpeg,3.0)
+JXL := $(call has,libjxl,0.12)
+comma := ,
+# tests that want the mount table of a whole system; and two that want libarchive 3.8.11, which refuses an encrypted book and
+# one part of several at once, where an older one lists the pages and fails at the first
+OLD_ARCHIVE := $(shell dpkg --compare-versions "$$(dpkg-query -W -f '$${Version}' libarchive13t64)" lt 3.8.11 && echo yes)
+SKIPS := --skip mountinfo_parses_and_unescapes --skip trash_places_read_the_mount_table \
+	$(if $(OLD_ARCHIVE),--skip damaged_and_multi_volume_books --skip encrypted_books_are_refused)
+FEATURES := avif-out,heif,libwebp,png-squeeze,ipc,http,chrome-icons,wasm,video,comics$(if $(TURBO),$(comma)turbo)$(if $(JXL),$(comma)jxl)
+
+export CARGO_HOME := $(CURDIR)/debian/cargo-home
+export CARGO_NET_OFFLINE := true
+# the plugins are WebAssembly; Debian has no rust-lld, its lld package has the same linker under this name
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER := wasm-ld
+export RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/usr/src/blik -C link-arg=-Wl,-z,relro,-z,now -C strip=none -C debuginfo=1
+
+%:
+	dh $@
+
+# crates bring files named Cargo.toml.orig, and cargo counts them
+override_dh_clean:
+	dh_clean -X.orig
+
+override_dh_auto_configure:
+	mkdir -p $(CARGO_HOME)
+	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "%s"\n' \
+		$(CURDIR)/vendor > $(CARGO_HOME)/config.toml
+
+override_dh_auto_build:
+	@echo "features: $(FEATURES)"
+	cargo build --locked --release --package blik --no-default-features --features $(FEATURES)
+	$(if $(JXL),cargo build --locked --release --package blik-jxl)
+	bash debian/crate-licences.sh $(CURDIR)/vendor $$(rustc -vV | sed -n 's/^host: //p') $(FEATURES) > debian/crates.txt
+
+# blik-core's and blik's own tests, with the same features; for JPEG XL they open the module from target/debug. The libraries are
+# compiled without optimisation for them, as in dist/PKGBUILD: otherwise that takes longer than the program itself
+DEPS_FAST := --config 'profile.dev.package."*".opt-level=0'
+override_dh_auto_test:
+	$(if $(JXL),cargo build --locked $(DEPS_FAST) --package blik-jxl)
+	cargo test --locked $(DEPS_FAST) --no-fail-fast --package blik --package blik-core --no-default-features --features $(FEATURES) \
+		-- $(SKIPS)
+
+override_dh_auto_install:
+	install -Dm755 target/release/blik debian/blik/usr/bin/blik
+	$(if $(JXL),install -Dm644 target/release/libblik_jxl.so debian/blik/usr/lib/blik/libblik_jxl.so)
+	install -Dm644 crates/blik-core/default-config.toml debian/blik/usr/share/doc/blik/config.toml.example
+
+# the manual is read as it is
+override_dh_compress:
+	dh_compress -X.md -X.example

@@ -211,6 +211,18 @@ _check-pkgver:
     @grep -qx 'pkgver={{PKGVER}}' {{DIST}}/PKGBUILD || { \
         echo "ERROR: Cargo.toml version ({{PKGVER}}) != dist/PKGBUILD pkgver - bump both."; exit 1; }
 
+# Fedora's and openSUSE's package of a release tag, built and tried in containers; about 15 minutes each (T-551)
+rpm TAG DISTRO="all": _target-cap
+    RPM_SMOKE="$(cat pkg/smoke.sh)" nice -n 15 sh pkg/rpm/build.sh --distro {{DISTRO}} {{TAG}}
+
+# Debian's package of a release tag, for Debian 13 and testing, built and tried in containers; about 10 minutes each (T-550)
+deb TAG SUITE="all": _target-cap
+    nice -n 15 bash pkg/deb/build.sh --suite {{SUITE}} {{TAG}}
+
+# the Nix flake at a release tag, built and tried in a container that has only Nix (T-549)
+nix-check TAG:
+    nice -n 15 bash pkg/nix/check.sh {{TAG}}
+
 # the agent's: build the package with makepkg inside dist/, no root (D-228; only the agent runs it there)
 build: _target-cap dist
     cd {{DIST}} && makepkg -f -C -c

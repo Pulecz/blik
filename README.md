@@ -75,7 +75,7 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
   blik itself links no libjxl: when a libjxl upgrade moves its library, JPEG XL pictures say
   "JPEG XL paused: ... (a blik rebuild brings it back)" and `--version` adds `jxl-paused`, while
   everything else runs. Comic archives need the system libarchive, opened at the first book.
-- Package it (Arch): `just build` stages `dist/` and runs makepkg, then
+- On Arch, `just build` makes a package: it stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `just` lists the recipes.
 
   | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit |
@@ -85,6 +85,22 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
   | `minimal` | none: the pure-Rust viewer | nothing |
 
   `_features=(...)` lists features exactly and overrides the preset.
+
+## Other distributions
+`TAG` is a release, `v0.7.0` for instance. The first two need podman and git, and leave the package in `pkg/*/out`; both
+try it in a fresh container before they say PASS.
+
+- **Fedora, openSUSE Tumbleweed:** `sh pkg/rpm/build.sh --distro fedora TAG`, or `--distro tumbleweed`.
+- **Debian 13, Debian testing:** `bash pkg/deb/build.sh --suite trixie TAG`, or `--suite testing`.
+- **Nix:** `nix run github:Pulecz/blik/TAG -- PICTURE`, with flakes on.
+
+Some have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it has:
+
+- Fedora 45: no JPEG XL. HEIC photos and H.265 videos need the decoders from RPM Fusion.
+- Tumbleweed: no histogram and no other plugin. HEIC photos and H.265 videos need the decoders from Packman.
+- Debian 13: no JPEG XL, no lossless turns and crops of JPEG files.
+- Debian testing and Nix: everything. With Nix on another distribution than NixOS and Nvidia's own driver, blik draws
+  with the processor.
 
 ## Windows
 A version to try, not a supported one. A release on GitHub has a zip that GitHub built from the tag
