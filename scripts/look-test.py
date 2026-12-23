@@ -1759,8 +1759,8 @@ def languages(k):
     k.key("Return")
     check("languages: the bar offers any, none, und, unread, then the language whose name is typed; Tab takes it",
           ok and named and wait_for(lambda: filters(n0)[-1:] == ["subs:de, 2 of 6"], 10), (offers(n0), filters(n0)))
-    for line, want in (("subs:german", 2), ("audio:en", 2), ("audio:ja|und", 2), ("audio:none", 1), ("subs:none", 1), ("subs:unread", 1), ("-subs:any", 3),
-                       ("-audio:en", 4), ("audio:english subs:de", 2), ("subs:klingon|pt", 1)):
+    # one line for each thing read from a file; what a word means for each kind of video is the unit tests' (query.rs, tracks.rs)
+    for line, want in (("audio:ja|und", 2), ("subs:unread", 1), ("-subs:any", 3), ("audio:english subs:de", 2)):
         n0 = len(b.out)
         k.key("ctrl+f")
         typed(line)
@@ -2096,7 +2096,7 @@ def tree(k):
 PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, end, info, menus, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree"), ("waiting", "zoom", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "tree", "zoom"), ("waiting", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
 
 
 def lanes():
