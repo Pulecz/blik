@@ -32,3 +32,9 @@ The tree's header said "in /" for a folder at the top of a drive; it says `S:\` 
 ## What this unlocks / next
 T-543 to T-546 have a place for their steps. The run belongs into a release once people get the Windows version (T-548).
 
+
+## GUI KB feedback
+Two citations of the KB point at lines of `main.rs` that T-109's split moved, and `make citations` fails on them:
+- lessons/egui.md:234, `main.rs:11472`: now `crates/blik/src/main.rs:1049`.
+- lessons/frame-pacing.md:233, `main.rs:2047`: now `crates/blik/src/app/video_view.rs:761`.
+

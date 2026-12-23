@@ -150,7 +150,7 @@ code-map WORD="":
 demo *PARTS:
     python -I scripts/demo-shots.py {{PARTS}}
 
-# make or extend ../blik_public, the copy that goes public: this repo's history without private names, about 10 min; --anew makes it again (D-450)
+# make or extend ../blik_public, the copy that goes public: this repo's history without private names, about 25 min in the background; --anew makes it again (D-450)
 public-copy *ARGS:
     python -I scripts/public_copy.py --selftest | (! grep -v '^PASS')
     python -I scripts/public_copy.py {{ARGS}}

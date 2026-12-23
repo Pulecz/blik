@@ -42,6 +42,17 @@ program's source in the copy is byte for byte the one here, 910 other files diff
 the rehearsal; 20 have their row in `.release-check` now. The branch `spike/t256` is not on `main` and stays here.
 
 ## The read-through (2026-12-23, journal 0551)
-The owner ruled the session's list; what it held stands in no file here. By rule of `release-drops.py`, so for later commits too: the lists of
-every installed package beside a benchmark record stay out (the record keeps their count and checksum), programs a benchmark does not need are
-numbered in the records, a link to a private page of claude.ai becomes "a private page".
+The owner ruled the session's list; what it held stands in no file here. By rule of `release-drops.py`, so for later commits
+too: the lists of every installed package beside a benchmark record stay out (the record keeps their count and checksum),
+programs a benchmark does not need are numbered in the records, a link to a private page of claude.ai becomes "a private page".
+
+## The last copy (2026-12-23, f92778f, journals 0551 and 0553)
+1779 commits and 138 tags, every one of the read-through's points searched again in all lines ever added, all messages, tag
+texts and path names: nothing left. All 196 benchmark records load. `release-check`: four failures, the read-through (its row
+is f92778f), auditer's stamp and the two sums that exist after the tag. A second run with one commit more kept all 1779 ids and
+every tag.
+
+A run takes about 24 minutes since the rules of the read-through (one process per commit and per text); llm_vibecoding_standard
+is asked to make it fast. The Windows version (D-451) and the packages come to the copy with a later run; auditer reads them as
+a second, small review.
+
