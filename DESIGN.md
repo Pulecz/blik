@@ -1828,6 +1828,7 @@ missing here.
 | D-437 | 2026-12-22 | Dependencies (standard rule 20): `wayland-client` =0.31.15, `wayland-backend` =0.3.17 (`client_system`) and `wayland-protocols` =0.32.13 (`client`, `staging`) named in crates/blik, `raw-window-handle` no longer optional. All four are in the tree through winit at these versions, so Cargo.lock gains no package. They speak `wp_color_manager_v1` (DESIGN 30.1). MIT; no network, no build script beyond winit's own. Against: pinned to winit's versions, so an eframe bump moves them too; hand-written protocol code would need none and be ours to keep | T-460, D-436 | DESIGN 30.1 |
 | D-438 | 2026-12-23 | Wide colours in compare, and nowhere else (T-527; amends D-436): while the reference, a pinned or the active picture holds colours past sRGB and the screen is in HDR, the whole compare goes out in BT.2020 and its sRGB pictures are converted with it. There colours are judged side by side, and until now `d` on a wide photo took them away. The grid, collage, slideshow fades, spreads and the Vulkan renderer stay sRGB and get no row: the owner called the difference slight and picked the photo without wide colours in the blind test (H-200, journal 0528). Against: an sRGB photo beside a wide one moves by up to 2 levels, since 8 bits over BT.2020 are coarser; its conversion costs time on every upload in such a compare | T-527, D-436, D-136 | the owner approved the plan, 2026-12-23, with the rest closed as not worth it |
 | D-439 | 2026-12-23 | An HDR video or photo keeps its real brightness on a screen in HDR (T-526, S37; amends D-384 and D-285 there): the window goes out as PQ in BT.2020, mpv draws PQ, blik's own colours follow with white at 203 nits. `[view] hdr = "auto"` (default) or `"off"`; only for one video or photo alone in the window; `target-peak` is the user's, unset by default. Why: with HDR on, blik still squeezed HDR into SDR, so the one thing the screen can do more was thrown away. `auto` and not off by default: it acts only while the owner has HDR switched on, and there the file's own brightness is what was asked for. Against: sway tells no panel's peak (it says 10,000 nits for every screen), so highlights above the panel are cut by the panel, not rolled off, unless `target-peak` is set; HDR switched on at a desk makes one window much brighter than the rest; blik's letters get slightly thinner edges. Rejected: a peak read from the EDID (455 for the owner's Philips, but a full white screen reaches 254, so one number is wrong in most scenes); an `"on"` without an HDR screen (sway would squeeze it back); a separate surface for the video under the window (egui has none, and the controls would need a second one) | T-526, D-436, D-384, D-285, S37 | the owner asked for it on 2026-12-23 ("T-526 when?") and approved the plan |
+| D-440 | 2026-12-23 | The collage stays for viewing: the cull keys 1-9, Delete and u are refused there for good, and the line loses its "yet" (closes T-072, amends D-133). Why: after each key the page would be laid out again and the other pictures would jump while they are compared; the grid sorts with the same keys and shows more at once. Against: from the collage it is w, the key, w again | T-072, D-133, D-262 | the owner, 2026-12-23: "No, let's close it, we will implement it if someone requests it." |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -2356,7 +2357,7 @@ RULED 2026-10-11 (D-133, T-065's done-when agreed); BUILT 0.6.30 (journal 0129: 
 answers: several layouts, a
 key cycles them, more later; the slideshow gains collage pages, a rolling collage,
 transitions, order and timing control; pictures from the folder or the marks, a set over
-IPC, or an image set. Cull keys inside a collage wait until the owner has used it (T-072).
+IPC, or an image set. No cull keys inside a collage (D-440).
 
 - **Layouts** (a key cycles, `[collage] layouts` lists and orders them):
   - `justified`: rows of equal height, each picture at its own aspect, no cropping (Flickr /
@@ -2415,8 +2416,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
   cursor move as on every picture change today; `time-pos` stays null; the organizer needs
   no command for the layout or the count (blik's own keys); a page change in a slideshow of
   pages moves the cursor to the page's first picture (the organizer counts a view per
-  picture by its dwell rule, the pictures beside the cursor are not counted). Whether blik's
-  own cull keys act on that cell stays T-072 (after the owner has used it).
+  picture by its dwell rule, the pictures beside the cursor are not counted). blik's
+  own cull keys never act on that cell (D-440).
 - **The pictures on screen (T-158, D-211; the media library organizer's T-513):** the property
   `blik-collage` is a JSON array of the playlist indexes the collage draws, in placement order,
   `[]` when no collage page is up (the single viewer, compare, the grid, a cell open full size).
@@ -2451,7 +2452,7 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
     screen's, and a JPEG through libjpeg-turbo's 1/8-1/2 scaling when that covers its cell
     (six 24 MP JPEGs: a page in 48 ms instead of 194, 13 MB; `--selftest-collage`);
   - cull and edit keys, crop, compare and the grid are refused inside the collage, with a
-    status line, until the owner has used it (T-072);
+    status line (D-440);
   - a pause keeps the elapsed time of the picture or page, and resume continues from there.
 
 - **Video cells (T-209, D-262; the media library organizer's round 0342 item 4, its
@@ -2469,8 +2470,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
     hovers over to each tile and scrolls wheel down to lover their volume or mute them
     themselves").
   - A video loops in its cell (the owner: "Loop in its cell"); the page stays the page.
-  - The collage's keys are unchanged; marks act on the cursor's cell, the cull keys stay
-    refused as for pictures (T-072). Enter plays the cursor's video full size in the
+  - The collage's keys are unchanged; marks act on the cursor's cell, the cull keys are
+    refused as for pictures (D-440). Enter plays the cursor's video full size in the
     viewer's core, with mpv's keys, and back; the cells' cores close meanwhile and start
     again on return. While full size the collage's `collage_open` (Enter, back to the page)
     and `collage` (w, Esc, out) come before `[keys.video]`, where Enter opens the grid and Esc
@@ -4130,7 +4131,7 @@ in it is built; the owner's rulings are in 36.9, and where a part above them say
   the clip screens), cull 12, edit the file 5, export copies 7, open with 2, folders 21,
   app 2.
 - One sink runs them all: `execute` (crates/blik/src/main.rs). It already refuses with a
-  reason line ("crop: close compare first (d)", "...: not in the collage yet - close it first
+  reason line ("crop: close compare first (d)", "...: not in the collage - close it first
   (w)", a book's page is view-only). The menus go through it and bring three helpers in
   crates/blik/src/chrome.rs: `entry_label` (a target's folder name, "no target" greyed),
   `key_of` (the shortest key, rebinds included) and `command_on` (a toggle's state).

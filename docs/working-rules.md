@@ -101,6 +101,10 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   quit blik before mpv opened (2026-11-27: "I wanted to compare blik's window next to mpv side by
   side"); h176's replay read the curve another way and passed where the owner's run FAILed
   (POSTMORTEM 2026-11-27).
+  A script says at its start what is compared and which answer means that blik is right, and at its end
+  what the answer given means. Where knowing that would steer a blind answer, only the end says it.
+  Reason: h194 asked whether two pictures look the same and ended with "You said: n" (the owner,
+  2026-12-23: "What is the h-194 about? both look same.").
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, look, video on video changes, D-249; once per
   version), which the AGENT runs on the packaged binary it built, alongside the owner's test

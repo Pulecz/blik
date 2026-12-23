@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0534 | 2026-12-23 | Your HDR answer, and no sorting in the collage | (this) | T-526, T-072, D-440 |
 | 0533 | 2026-12-23 | 0.6.152, and the organizer's two requests | (this) | T-530 |
 | 0532 | 2026-12-23 | HDR videos and photos with their real brightness | (this) | T-526, D-439, S37 |
 | 0531 | 2026-12-23 | The black videos were blik's own fault: libmpv drew with blending on | (this) | T-529, D-305, D-316, D-317, D-391 |

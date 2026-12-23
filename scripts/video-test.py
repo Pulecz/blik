@@ -4365,7 +4365,7 @@ def collagevideo_part(rig, kb, ptr):
         tap(b, "m")
         marked = wait_for(lambda: b.lines("blik: marked 1"), 2)
         tap(b, "Delete")
-        refused = wait_for(lambda: any("not in the collage yet" in x for x in b.lines("blik: alert ")), 2)
+        refused = wait_for(lambda: any("not in the collage" in x for x in b.lines("blik: alert ")), 2)
         hold(1.0, "measured: 1 s after Delete in which no cell may stop")
         check("m marks the cursor's cell; Delete prints the collage's refusal (T-072) and no cell stops",
               marked and refused and len(b.lines("blik: collage cell stop ")) == stops,

@@ -250,7 +250,7 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     if s.collage
         && (cull || edit || matches!(cmd, CompareToggle | ToggleGrid | OpenFile | OpenFolder))
     {
-        return Some(format!("{id}: not in the collage yet - close it first (w)"));
+        return Some(format!("{id}: not in the collage - close it first (w)"));
     }
     if s.page && (cull || edit || export) {
         return Some(format!("{id}: {}", crate::archive::VIEW_ONLY));
@@ -774,7 +774,7 @@ mod tests {
         };
         assert_eq!(
             refusal(Command::Trash, &collage, "").as_deref(),
-            Some("trash: not in the collage yet - close it first (w)")
+            Some("trash: not in the collage - close it first (w)")
         );
         let book = State {
             book: true,
