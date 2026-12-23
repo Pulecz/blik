@@ -644,8 +644,8 @@ written. On a video a freed key goes to mpv.
 ### [clipboard]
 | key | default | what it does |
 |---|---|---|
-| `image_command` | `["wl-copy", "--type", "{mime}"]` | the program ctrl+c gives the picture to |
-| `text_command` | `["wl-copy"]` | the program ctrl+shift+c gives the path to |
+| `image_command` | `["wl-copy", "--type", "{mime}"]` | the program ctrl+c gives the picture to; on X11 `["xclip", "-selection", "clipboard", "-t", "{mime}"]` |
+| `text_command` | `["wl-copy"]` | the program ctrl+shift+c gives the path to; on X11 `["xclip", "-selection", "clipboard"]` |
 
 ### [plugins]
 Each is a part of blik that can be switched off.
@@ -692,7 +692,7 @@ Each is a part of blik that can be switched off.
 ### [log]
 | key | default | what it does |
 |---|---|---|
-| `events` | `true` | a log of numbers only: starts, times, stalls, memory; no names, no paths; off by itself from 0.7.0 |
+| `events` | `false` | a log of numbers only: starts, times, stalls, memory; no names, no paths (the versions before 0.7 had it on) |
 
 ### [advanced]
 | key | default | what it does |

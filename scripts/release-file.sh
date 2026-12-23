@@ -1,0 +1,38 @@
+#!/bin/bash
+# One file of a release as people download it (T-560, D-459): scripts/release-file.sh KIND TAG
+#   KIND   debian-13 | debian-testing | fedora | opensuse | windows
+# Runs that system's own recipe on the tag, which ends with a trial in a fresh container, then leaves the package under a name
+# that says what it is for, with its .sha256, in target/release-files. GitHub runs this on a release's tag
+# (.github/workflows/release.yml); it uploads nothing itself.
+set -euo pipefail
+kind=${1-} tag=${2-}
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+die() { echo "release-file: $*" >&2; exit 1; }
+[ -n "$tag" ] || die "usage: release-file.sh debian-13|debian-testing|fedora|opensuse|windows TAG"
+version=${tag#v}
+one() { # one FILE...: the only file that matches
+    [ $# = 1 ] && [ -f "$1" ] || die "$kind: wanted one package, found: $*"
+    echo "$1"
+}
+case $kind in
+    debian-13)
+        bash pkg/deb/build.sh --suite trixie "$tag"
+        made=$(one pkg/deb/out/trixie/blik_"$version"-*_amd64.deb) name=blik-$version-debian-13-ubuntu-26.04.deb ;;
+    debian-testing)
+        bash pkg/deb/build.sh --suite testing "$tag"
+        made=$(one pkg/deb/out/testing/blik_"$version"-*_amd64.deb) name=blik-$version-debian-testing.deb ;;
+    fedora | opensuse)
+        distro=$kind; [ "$kind" = opensuse ] && distro=tumbleweed
+        RPM_SMOKE=$(cat pkg/smoke.sh) sh pkg/rpm/build.sh --distro "$distro" "$tag"
+        made=$(one "$(find pkg/rpm/out/"$distro" -name "blik-$version-*.x86_64.rpm")") name=blik-$version-$kind.rpm ;;
+    windows)
+        # this one is built from the files here, so they have to be the tag's
+        [ "$(git rev-parse HEAD)" = "$(git rev-parse "$tag^{commit}")" ] || die "the files here are not those of $tag"
+        bash scripts/windows-zip.sh
+        made=$(one target/windows/blik-"$version"-windows-x86_64.zip) name=blik-$version-windows.zip ;;
+    *) die "no kind $kind" ;;
+esac
+mkdir -p target/release-files
+cp "$made" "target/release-files/$name"
+(cd target/release-files && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")

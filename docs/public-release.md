@@ -22,7 +22,7 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 1. The copy, then `release-check` on it; what is right and still fails gets its row with a reason in `.release-check`, here.
 2. The owner's read-through: the session lists candidates in chat, never in a file. What goes out of the history is a row of
    `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy with `--anew`, the last time that ids may change.
-3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, the icon (T-540), Windows, the
+3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, Windows, the
    packages of DESIGN 51 (D-458: this is when they are built and tried). The bump turns the event log's default off by itself
    (T-555); the default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do.
    Then the copy once more: new commits on top, no id changes.
@@ -31,7 +31,8 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    programs started in `crates/blik-core/src/os.rs`, the folder watch in `watch/windows.rs`; there is no control socket there. Its findings are fixed on top and get a small review.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
-   owner pushes: zabagit first, then the mirror. Then `updpkgsums` and the AUR.
+   owner pushes: zabagit first, then the mirror. On the tag GitHub builds the five files people download into a draft release
+   (D-459); the owner looks at it and publishes it. Then `updpkgsums` and the AUR.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746

@@ -32,6 +32,11 @@ Depends:
  libmpv2,
  libwayland-client0,
  libwayland-egl1,
+ libx11-6,
+ libx11-xcb1,
+ libxcursor1,
+ libxi6,
+ libxkbcommon-x11-0,
  libxkbcommon0,
 Recommends:
  libheif-plugin-dav1d,
@@ -45,4 +50,4 @@ Description: keyboard-driven viewer that sorts pictures and videos into folders
  100 steps of undo. It plays videos in the same window, one or many side by
  side, compares pictures, and makes smaller, converted or cleaned copies.
  .
- It is made for Wayland. The manual is /usr/share/doc/blik/MANUAL.md.
+ It is made for Wayland and runs on X11 too. The manual is /usr/share/doc/blik/MANUAL.md.

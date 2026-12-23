@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=blik
+GenericName=Image Viewer
+Comment=View pictures and videos and sort them into folders
+Exec=blik %F
+TryExec=blik
+# the generic picture of every icon theme, until blik has a logo of its own (T-540)
+Icon=image-x-generic
+Terminal=false
+StartupNotify=false
+StartupWMClass=blik
+Categories=Graphics;Viewer;
+Keywords=picture;photo;image;video;viewer;sort;cull;grid;comic;
+# every kind of file in blik-core's lists (a test compares them); some types have an older name too
+MimeType=image/jpeg;image/png;image/apng;image/gif;image/webp;image/bmp;image/tiff;image/svg+xml;image/svg+xml-compressed;image/heif;image/heic;image/avif;image/jxl;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-sony-arw;image/x-panasonic-rw2;image/x-olympus-orf;image/x-fuji-raf;image/x-pentax-pef;image/x-adobe-dng;video/mp4;video/matroska;video/x-matroska;video/webm;video/quicktime;video/vnd.avi;video/x-msvideo;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/3gpp;video/ogg;video/x-ogm+ogg;video/dv;application/vnd.rn-realmedia;application/vnd.ms-asf;video/x-ms-asf;application/mxf;application/vnd.comicbook+zip;application/x-cbz;application/vnd.comicbook-rar;application/x-cbr;application/x-cbt;application/x-cb7;

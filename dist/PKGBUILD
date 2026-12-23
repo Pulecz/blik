@@ -3,7 +3,7 @@
 # blik-$pkgver.tar.gz next to this file; the owner runs `makepkg -sircf` here. pkgver is the
 # Cargo.toml version, kept by hand; `just dist` refuses when the two differ.
 pkgname=blik
-pkgver=0.6.156
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="Fast keyboard-driven Wayland-native culling viewer for pictures and videos"
 arch=('x86_64')
@@ -24,6 +24,9 @@ depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif>=1.20' 'libwebp' 'libdeflate'
          'mpv' 'libarchive' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
 makedepends=('cargo' 'rust-wasm')
 optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default without `video`)'
+            'libxcursor: a desktop on X11'
+            'libxi: a desktop on X11'
+            'libxkbcommon-x11: a desktop on X11'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
             'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)')
 # !lto (T-064, journal 0128): the http feature's TLS uses ring, which compiles C. makepkg's
@@ -122,6 +125,7 @@ package() {
 	fi
 	install -Dm644 crates/blik-core/default-config.toml \
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
+	install -Dm644 pkg/blik.desktop -t "$pkgdir/usr/share/applications/"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 	install -Dm644 MANUAL.md "$pkgdir/usr/share/doc/$pkgname/MANUAL.md"
 	# the built-in fonts' own licences: egui's four and the toolbar's Phosphor icons (T-314, T-069)

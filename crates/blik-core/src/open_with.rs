@@ -692,6 +692,73 @@ mod tests {
         assert_eq!(exec_argv("   "), None);
     }
 
+    /// T-558: blik's own menu entry names a type for every extension blik lists, and blik leaves itself out
+    /// of its "Open with...".
+    #[test]
+    fn own_menu_entry_has_every_kind_of_file() {
+        let text = include_str!("../../../pkg/blik.desktop");
+        let types: Vec<&str> = text
+            .lines()
+            .find_map(|l| l.strip_prefix("MimeType="))
+            .expect("a MimeType line")
+            .split_terminator(';')
+            .collect();
+        let of = |ext: &str| match ext {
+            "jpg" | "jpeg" => "image/jpeg",
+            "tif" | "tiff" => "image/tiff",
+            "svg" => "image/svg+xml",
+            "svgz" => "image/svg+xml-compressed",
+            "heic" | "heif" | "hif" => "image/heif",
+            "png" => "image/png",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "bmp" => "image/bmp",
+            "avif" => "image/avif",
+            "jxl" => "image/jxl",
+            "cr2" => "image/x-canon-cr2",
+            "cr3" => "image/x-canon-cr3",
+            "nef" => "image/x-nikon-nef",
+            "arw" => "image/x-sony-arw",
+            "rw2" => "image/x-panasonic-rw2",
+            "orf" => "image/x-olympus-orf",
+            "raf" => "image/x-fuji-raf",
+            "pef" => "image/x-pentax-pef",
+            "dng" => "image/x-adobe-dng",
+            "mp4" | "m4v" => "video/mp4",
+            "mkv" => "video/matroska",
+            "webm" => "video/webm",
+            "mov" => "video/quicktime",
+            "avi" | "divx" => "video/vnd.avi",
+            "wmv" => "video/x-ms-wmv",
+            "flv" => "video/x-flv",
+            "mpg" | "mpeg" | "vob" => "video/mpeg",
+            "ts" | "mts" | "m2ts" => "video/mp2t",
+            "3gp" => "video/3gpp",
+            "ogv" => "video/ogg",
+            "ogm" => "video/x-ogm+ogg",
+            "rm" | "rmvb" => "application/vnd.rn-realmedia",
+            "asf" => "application/vnd.ms-asf",
+            "dv" => "video/dv",
+            "mxf" => "application/mxf",
+            "cbz" => "application/vnd.comicbook+zip",
+            "cbr" => "application/vnd.comicbook-rar",
+            "cbt" => "application/x-cbt",
+            "cb7" => "application/x-cb7",
+            other => panic!("pkg/blik.desktop has no type for .{other}: add it there and here"),
+        };
+        let lists = [
+            crate::scan::IMG_EXTS,
+            crate::raw::VIEW_RAW_EXTS,
+            crate::scan::VIDEO_EXTS,
+            crate::archive::BOOK_EXTS,
+        ];
+        // an edit list (edl) is mpv's own text file and has no type
+        for ext in lists.into_iter().flatten().filter(|e| **e != "edl") {
+            assert!(types.contains(&of(ext)), ".{ext}: {}", of(ext));
+        }
+        assert_eq!(parse_desktop(text), None);
+    }
+
     #[test]
     fn desktop_files_filter_to_runnable_image_apps() {
         let ok = "[Desktop Entry]\nType=Application\nName=Viewer\nName[cs]=Prohlizec\nExec=sh %f\n\

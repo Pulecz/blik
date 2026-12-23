@@ -24,7 +24,7 @@
 %global skips %{skips} --skip p3_heif_icc_and_avif_colour_tag --skip grid_heic_tile_by_tile --skip a_workers_context_holds_its_tiles
 
 Name:           blik
-Version:        0.6.156
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        Keyboard-driven viewer for pictures and videos that sorts them into folders
 # cargo2rpm license-summary of the vendored crates (skill_rpm D-018):
@@ -90,6 +90,7 @@ BuildRequires:  pkgconfig(libwebp)
 BuildRequires:  pkgconfig(libdeflate)
 # the tests pack comic books with it, and open the libarchive it brings
 BuildRequires:  bsdtar
+BuildRequires:  desktop-file-utils
 # opened while blik runs, so rpm does not find them: videos, comic books, the window
 Requires:       libmpv.so.2()(64bit)
 Requires:       libarchive.so.13()(64bit)
@@ -97,6 +98,12 @@ Requires:       libEGL.so.1()(64bit)
 Requires:       libwayland-client.so.0()(64bit)
 Requires:       libwayland-egl.so.1()(64bit)
 Requires:       libxkbcommon.so.0()(64bit)
+# the same for a desktop on X11
+Requires:       libX11.so.6()(64bit)
+Requires:       libX11-xcb.so.1()(64bit)
+Requires:       libXcursor.so.1()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libxkbcommon-x11.so.0()(64bit)
 
 %description
 blik opens a picture, goes through its folder, shows the folder as a grid
@@ -135,8 +142,10 @@ install -Dm0755 target/release/libblik_jxl.so %{buildroot}%{_prefix}/lib/blik/li
 %endif
 install -Dm0644 crates/blik-core/default-config.toml config.toml.example
 install -m0644 crates/blik/assets/LICENSE-* .
+install -Dm0644 pkg/blik.desktop %{buildroot}%{_datadir}/applications/blik.desktop
 
 %check
+desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop
 %if 0%{?fedora}
 %cargo_test -n -f %{features} -- --package blik --package blik-core -- %{skips}
 %endif
@@ -154,6 +163,7 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %license cargo-vendor.txt
 %endif
 %doc README.md MANUAL.md config.toml.example
+%{_datadir}/applications/blik.desktop
 %{_bindir}/blik
 %if 0%{?suse_version}
 %dir %{_prefix}/lib/blik
@@ -161,5 +171,5 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %endif
 
 %changelog
-* Wed Dec 23 2026 pulec - 0.6.156-1
-- Release 0.6.156
+* Thu Dec 24 2026 pulec - 0.7.0-1
+- Release 0.7.0

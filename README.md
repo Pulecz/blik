@@ -1,14 +1,14 @@
 # blik
 
-blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux/Wayland. It was vibecoded:
+blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded:
 pulec had it written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
 [llm_slop_rules](https://git.pulec.foo/llm_slop_rules). No human wrote it line by line. Treat it as potentially dangerous: it
 may contain hallucinated code.
 
 This repo's home is https://git.pulec.foo/blik; a copy on GitHub is a mirror of it.
 
-Supported: Arch Linux on Wayland. Licence: GPL-3.0-or-later (`LICENSE`). The design and every decision: `DESIGN.md`; what it
-defends against and what not: `SECURITY.md`.
+Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
+(`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
 
 blik opens a picture, riffles through its folder, shows the folder as a grid beside a folder tree,
 and sorts files into target folders by single keys, with 100 steps of undo. It
@@ -62,6 +62,35 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
 `DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik on a network disk loses most
 (123 ms, B-87), and its first version was the slowest of seven to open.
 
+## Install
+blik is made for Wayland. On a desktop with X11 it works too, but videos are decoded by the processor and there is no HDR.
+
+| system | how |
+|---|---|
+| Arch Linux and what is built on it | `blik` from the AUR |
+| Ubuntu 26.04, Debian 13 | `blik-VERSION-debian-13-ubuntu-26.04.deb`, then `sudo apt install ./blik-*.deb` |
+| Debian testing | `blik-VERSION-debian-testing.deb`, the same way |
+| Fedora 45 | `blik-VERSION-fedora.rpm`, then `sudo dnf install ./blik-*.rpm` |
+| openSUSE Tumbleweed | `blik-VERSION-opensuse.rpm`, then `sudo zypper install --allow-unsigned-rpm ./blik-*.rpm` |
+| Nix | `nix run github:Pulecz/blik/TAG -- PICTURE`, with flakes on |
+| Windows 10, 11 | `blik-VERSION-windows.zip`, a version to try: see Windows below |
+
+The files are on [GitHub's release page](https://github.com/Pulecz/blik/releases), each with its checksum. GitHub built them
+from the release's tag (`.github/workflows/release.yml`) and tried each in a fresh system. They are not signed, and they do
+not update themselves: a new version is a new download. Ubuntu before 26.04 has libraries too old for blik, and so has
+Debian 12.
+
+Some systems have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it has:
+
+- Fedora 45: no JPEG XL. HEIC photos and H.265 videos need the decoders from RPM Fusion.
+- Tumbleweed: no histogram and no other plugin. HEIC photos and H.265 videos need the decoders from Packman.
+- Debian 13, Ubuntu 26.04: no JPEG XL, no lossless turns and crops of JPEG files.
+- Debian testing and Nix: everything. With Nix on another distribution than NixOS and Nvidia's own driver, blik draws
+  with the processor.
+
+To build one of the files yourself, with podman and git: `bash scripts/release-file.sh KIND TAG`, where KIND is `debian-13`,
+`debian-testing`, `fedora`, `opensuse` or `windows`; it lands in `target/release-files`.
+
 ## Build / run
 - `cargo build --release`, then `target/release/blik <file...|dir>`. `blik --version` names the
   features a build has, `blik --help` every flag.
@@ -86,26 +115,10 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
 
   `_features=(...)` lists features exactly and overrides the preset.
 
-## Other distributions
-`TAG` is a release, `v0.7.0` for instance. The first two need podman and git, and leave the package in `pkg/*/out`; both
-try it in a fresh container before they say PASS.
-
-- **Fedora, openSUSE Tumbleweed:** `sh pkg/rpm/build.sh --distro fedora TAG`, or `--distro tumbleweed`.
-- **Debian 13, Debian testing:** `bash pkg/deb/build.sh --suite trixie TAG`, or `--suite testing`.
-- **Nix:** `nix run github:Pulecz/blik/TAG -- PICTURE`, with flakes on.
-
-Some have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it has:
-
-- Fedora 45: no JPEG XL. HEIC photos and H.265 videos need the decoders from RPM Fusion.
-- Tumbleweed: no histogram and no other plugin. HEIC photos and H.265 videos need the decoders from Packman.
-- Debian 13: no JPEG XL, no lossless turns and crops of JPEG files.
-- Debian testing and Nix: everything. With Nix on another distribution than NixOS and Nvidia's own driver, blik draws
-  with the processor.
-
 ## Windows
-A version to try, not a supported one. A release on GitHub has a zip that GitHub built from the tag
-(`.github/workflows/windows.yml`): unpack it and start `blik.exe`, nothing is installed. It is not signed, so Windows
-warns at the first start, and a PC with Smart App Control on refuses it. MANUAL.md chapter 20 says what differs.
+A version to try, not a supported one. Unpack the zip of a release and start `blik.exe`, nothing is installed. It is not
+signed, so Windows warns at the first start, and a PC with Smart App Control on refuses it. MANUAL.md chapter 20 says what
+differs.
 
 To build it yourself on Windows you need [Rust](https://rustup.rs) with Microsoft's C++ build tools, which its installer
 offers. In a copy of this repo:

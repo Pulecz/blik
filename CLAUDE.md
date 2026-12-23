@@ -14,15 +14,14 @@ then the rows they name), `TODO_human.md`, then `HANDOFF.md` (in-head knowledge;
 working), then the docs/journal/NNNN-*.md for the area you touch.
 
 ## Project
-A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland, for one owner and a handful
+A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux (Wayland first), for one owner and a handful
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-23):** 0.6.156 TAGGED: Windows plays videos, reads every format and comes as a zip (D-452, D-456), turned lists
-(T-553), a menu on a tile (T-552), brightness and contrast (T-554); before it the big source files split (T-109; the map: DESIGN
-sec 4, `just code-map`) and auditer's four findings fixed (T-534 to T-537). The organizer has 0.6.156's handoff.
-Next: the first public release is 0.7.0, an alpha (D-449): `../blik_public` for auditer (T-069, T-107); the other
-packages exist (DESIGN 51) and are built then, not before: a 0.6 release is the Arch package alone (D-458).
+**Status (2026-12-24):** 0.6.156 TAGGED: Windows with videos and every format, as a zip (D-452, D-456), turned lists (T-553), a menu
+on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, `just code-map`.
+Next: 0.7.0, the first public release, an alpha (D-449): its code is in, UNTAGGED until auditer has read `../blik_public` (T-107,
+T-069; docs/public-release.md has the order). The other packages (DESIGN 51) are built for a public release only (D-458).
 Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)

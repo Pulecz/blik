@@ -1874,6 +1874,8 @@ missing here.
 | D-456 | 2026-12-23 | On Windows blik draws through OpenGL by default, as on Linux, and plays videos there (T-543; amends D-451, which had DirectX 12): libmpv has no other way to draw into blik's window. A PC whose driver has no OpenGL 3 gets DirectX 12 and is told why a video does not play. Every library blik uses there is compiled from its own pinned source in blik's container, two of them as files in a `lib` folder that blik.exe can do without. Against: OpenGL is what makers of graphics drivers for Windows test least, so an old driver may draw wrong where DirectX would not (`renderer = "dx12"` is the way out); 24 sources are 24 things to keep up to date by hand. Not taken: DirectX 12 with a second window for videos (blik's controls could not lie over it); ready-made libraries of MSYS2 (147 packages, 1.6 GB, Python among them, for mpv alone) or a stranger's one-file libmpv (gone after 30 days, and it needs Vulkan). | D-182, D-449, D-451, S18, T-543, T-545 | the owner, 2026-12-23 (the plan approved: "the default there changes from DirectX 12 to OpenGL") |
 | D-457 | 2026-12-23 | Packages for other distributions (T-549 to T-551, DESIGN 51): the recipes live in this repo, `pkg/rpm`, `pkg/deb` and `flake.nix` with `pkg/nix`, and each is built from a release tag in a container, without network where the distribution's tools allow it, then installed in a fresh one where blik has to show a picture and play a clip (`pkg/smoke.sh`). A distribution whose library is too old gets a blik without that feature, and the README says which: nothing is bundled. No file names an address: the rpm's changelog says `pulec`, the deb's maintainer comes from `DEBEMAIL` at build time, and blik's copy of skill_rpm's `build.sh` differs from the template in two lines, the address it allows (none; D-446) and a newer image of Tumbleweed, until the template has its own answer. Against: people on Debian 13 and Fedora get no JPEG XL until their distribution has libjxl 0.12; three more recipes to keep right at each release. Not taken: libjxl and libjpeg-turbo built into the package (their security fixes would be blik's to ship); a Flatpak (a viewer that moves files all over the disk needs the whole disk, so the sandbox would be open anyway). | T-549, T-550, T-551, D-446, D-449 | DESIGN 51 |
 | D-458 | 2026-12-23 | A release is the Arch package and nothing else: no rpm, no deb, no Nix and no Windows zip is built, tried or bumped for it. Those run once, at the public release, and there blik has a package for everyone: Arch, Fedora, openSUSE, Debian, Nix, Windows. Never for macOS. Why: each compiles blik from zero for one more system, and the first round took an evening while nobody but the owner installs a 0.6 version. Against: a change that breaks one of them is found late, at the public release, with several changes to look through. | D-449, D-452, D-457 | the owner, 2026-12-23: next release just Arch, the others only at the full public release; "we provide packages for everyone, except mac users" |
+| D-459 | 2026-12-24 | GitHub builds what people download: the deb for Debian 13 and Ubuntu 26.04, the one for Debian testing, the rpms for Fedora and openSUSE and the Windows zip, each by the recipe of D-457 or D-452 on the release's tag, each tried there, all in one draft release that the owner publishes (T-560). Why: without it a user of Debian or Fedora would have to build blik in podman first, and hardly anybody does. Against: no update comes by itself, and nothing signs the files but GitHub's page; the first real run is on the release's day; public_release_standard:D-058 wants a distribution's own build service, so this is an exception like D-452. Not taken: openSUSE's build service (updates by itself, but an account whose login has no second factor), a repository of the owner's own (somebody has to host it), an AppImage or a Flatpak (D-457). | T-560, D-452, D-457 | the owner, 2026-12-24 ("get to work") |
+| D-460 | 2026-12-24 | Ubuntu 26.04 gets Debian 13's package, tried there at each build, and blik plays videos on X11 as well, decoded by the processor (T-559). Wayland stays what blik is made for: HDR and wide colours are there only. Why: Ubuntu and what is built on it are the largest desktop, and Linux Mint starts X11. Against: one more way to draw that nobody here uses daily, so its faults come from users; Ubuntu's next version may need a package of its own. Not taken: Ubuntu 24.04 (libheif 1.17, mpv 0.37), ARM (no machine to try it on). | T-559, D-457 | the owner, 2026-12-24 ("ok ubuntu then") |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5242,7 +5244,7 @@ MANUAL.md, a README.txt, and every licence (blik, the 24 libraries with the addr
 their sources, each crate, the fonts, gcc and MinGW-w64). The same commit gives the same
 `blik.exe`, byte for byte, on any PC; the libraries differ from build to build, since some
 of them write down when they were made. On a release tag GitHub runs the same script
-(`.github/workflows/windows.yml`) and puts the zip with its checksum into a draft release,
+(`.github/workflows/release.yml`, D-459) and puts the zip with its checksum into a draft release,
 which is out only when the owner publishes it. The README says how to build it at home: with
 Rust and Microsoft's compiler on Windows (what needs no other library), or the same zip on
 Linux with podman. `just windows-test` tests the unpacked zip.
@@ -5347,7 +5349,7 @@ Arch has `dist/PKGBUILD`; these are the others that 0.7.0 supports. One line bui
 | for | command | recipe |
 |---|---|---|
 | Fedora, openSUSE Tumbleweed | `just rpm v0.7.0` | `pkg/rpm/blik.spec`, one for both, `build.sh` from skill_rpm |
-| Debian 13, Debian testing | `just deb v0.7.0` | `pkg/deb/debian/`, one for both, `pkg/deb/build.sh` |
+| Debian 13 with Ubuntu 26.04, Debian testing | `just deb v0.7.0` | `pkg/deb/debian/`, one for all, `pkg/deb/build.sh` |
 | Nix, on any distribution | `just nix-check v0.7.0` | `flake.nix`, `flake.lock`, `pkg/nix/package.nix` |
 
 **What each leaves out**, because its library is older than blik needs, or is not there (measured 2026-12-23):
@@ -5356,7 +5358,7 @@ Arch has `dist/PKGBUILD`; these are the others that 0.7.0 supports. One line bui
 |---|---|---|---|
 | Fedora 45 | no, 0.11 | yes | yes |
 | Tumbleweed | yes | yes | no |
-| Debian 13 | no, 0.11 | no, 2.1 | yes |
+| Debian 13, Ubuntu 26.04 | no, 0.11 | no, 2.1 | yes |
 | Debian testing, Nix | yes | yes | yes |
 
 The deb's rules ask pkg-config for the versions, so a Debian that gets a newer library gets the feature by itself. The
@@ -5375,5 +5377,21 @@ system, two that want libarchive 3.8.11 where it is older, and three that decode
 
 **The trial** (`pkg/smoke.sh`): in a fresh container with only the package and what it pulls in, blik starts on a
 headless sway, a red picture fills the middle pixel, then a clip that is blue and turns green has to be seen as both.
+Then the same on an X11 screen (Xvfb and i3). Debian 13 and Ubuntu 26.04 draw it with Mesa's softpipe: llvmpipe leaves
+a clip that small black there, in mpv's own window too. With a graphics card both clips play on Ubuntu (testpc,
+2026-12-24).
+
+**Ubuntu** (T-559, D-460): its Rust is too old to build blik, but Debian 13's package installs on 26.04 and runs.
+24.04 has libheif 1.17 and mpv 0.37, too old for it.
+
+**X11** (T-559, D-460): blik gives libmpv no display there, as on Windows, so mpv decodes with the processor. Left
+out: HDR, wide colours. Copying needs `xclip` in `[clipboard]`; a file can be dragged in, which Wayland lacks.
+
+**The menu entry** (T-558): `pkg/blik.desktop`, in every package: blik in the application menu and under "Open with"
+for each kind of file it lists (a test compares the two). Its icon is the theme's generic picture until T-540.
+
+**How people get them** (T-560, D-459): GitHub runs `scripts/release-file.sh KIND TAG` for each on a release's tag,
+with the trial, and puts the package and its checksum into a draft release, which is out only when the owner publishes
+it.
 
 **Done when** (T-549, T-550, T-551): each command above ends in PASS, and the deb was looked at once under GNOME.

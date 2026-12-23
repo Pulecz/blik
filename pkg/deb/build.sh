@@ -5,6 +5,7 @@
 #
 # usage: bash pkg/deb/build.sh [--suite trixie|testing|all] [-C PROJECT] [--worktree] TAG
 #   --suite      default trixie, Debian 13. Its Rust comes from trixie-backports, everything else from Debian 13 itself.
+#                This package is also Ubuntu 26.04's, so it is tried there too.
 #   --worktree   the recipe (pkg/) as it is in the working tree, for a tag that has none yet; the run says so
 # DEBFULLNAME and DEBEMAIL name the maintainer in the package, as for every Debian tool; DEB_OUT is the output folder
 # (default pkg/deb/out), DEB_CARGO_CACHE keeps the downloaded crates (default ~/.cache/blik/deb-cargo).
@@ -55,8 +56,8 @@ git -C "$project" archive --format=tar.gz --prefix="$src/" -o "$work/blik_$versi
 as_me=(--userns=keep-id -e HOME=/tmp)
 for suite in $suites; do
     case $suite in
-        trixie) base=docker.io/library/debian:trixie-slim more="-t trixie-backports" rev=1~trixie1 ;;
-        testing) base=docker.io/library/debian:testing-slim more="" rev=1 ;;
+        trixie) base=docker.io/library/debian:trixie-slim more="-t trixie-backports" rev=1~trixie1 also=docker.io/library/ubuntu:26.04 ;;
+        testing) base=docker.io/library/debian:testing-slim more="" rev=1 also= ;;
         *) die "no suite $suite" ;;
     esac
     began=$SECONDS
@@ -105,9 +106,14 @@ for suite in $suites; do
     podman run --rm --network=none -v "$to":/out:ro "$image" lintian --suppress-tags bogus-mail-host,bogus-mail-host-in-debian-changelog --fail-on error \
         "/out/$deb" > "$to/lintian.txt" 2>&1 || { grep '^E' "$to/lintian.txt"; die "$suite: lintian errors, $to/lintian.txt"; }
 
-    podman run --rm -v "$to":/out:ro -v "$recipe/smoke.sh":/smoke.sh:ro "$base" sh -euc "
-        apt-get -qq update
-        DEBIAN_FRONTEND=noninteractive apt-get -qq -y install --no-install-recommends /out/$deb > /dev/null
-        sh /smoke.sh" > "$to/install.log" 2>&1 || { tail -n 20 "$to/install.log"; die "$suite: the installed blik failed, $to/install.log"; }
-    echo "$suite: PASS in $((SECONDS - began)) s: $deb; $(tail -n 1 "$to/install.log")"
+    # shellcheck disable=SC2086 # none or one more system
+    for on in $base $also; do
+        log=$to/install-$(basename "$on" | tr : -).log
+        podman run --rm -v "$to":/out:ro -v "$recipe/smoke.sh":/smoke.sh:ro "$on" sh -euc "
+            apt-get -qq update
+            DEBIAN_FRONTEND=noninteractive apt-get -qq -y install --no-install-recommends /out/$deb > /dev/null
+            sh /smoke.sh" > "$log" 2>&1 || { tail -n 20 "$log"; die "$suite: the installed blik failed on $on, $log"; }
+        echo "$suite: on $(basename "$on"): $(tail -n 1 "$log")"
+    done
+    echo "$suite: PASS in $((SECONDS - began)) s: $deb"
 done

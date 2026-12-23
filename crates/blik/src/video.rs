@@ -79,7 +79,7 @@ pub(crate) fn need_glow() -> &'static str {
 pub struct GlSetup {
     pub gl: Arc<glow::Context>,
     pub get_proc_address: Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>,
-    /// The window's `wl_display`, as an address (VA-API builds its display from it); none on Windows.
+    /// The window's `wl_display`, as an address (VA-API builds its display from it); none on X11 and Windows.
     pub wl_display: Option<usize>,
 }
 

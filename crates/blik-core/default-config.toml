@@ -808,9 +808,9 @@
 ## The event log (DESIGN 43): one line per event (a start, a picture shown, a video's first frame, a
 ## stall, a minute's memory and CPU, a quit, a panic's place in blik's code), numbers and fixed words
 ## only: no file names, paths or URLs. It goes to ~/.local/state/blik/events.log, 1 MB, then one old file.
-##   events: on before 0.7, the first public version; from there off unless set to true here.
+##   events: off unless set to true here (the versions before 0.7 had it on).
 # [log]
-# events = true
+# events = false
 
 ## Colors, as "#rrggbb" (the # is optional), each set over the [ui] theme's (dark's by default); a value
 ## that is not a hex color warns and keeps the theme's.

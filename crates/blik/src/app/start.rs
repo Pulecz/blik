@@ -31,13 +31,16 @@ pub(crate) struct ViewSeed {
 }
 
 /// What the mpv core needs from eframe at start: its OpenGL context, the GL loader and the window's
-/// Wayland display (T-116). None on wgpu, and on Linux off Wayland: videos then show why they cannot play.
+/// Wayland display (T-116). X11 and Windows have none to give, and mpv decodes on the processor there (T-559).
+/// None on wgpu: videos then show why they cannot play.
 #[cfg(feature = "video")]
 pub(crate) fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlSetup> {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     let wl_display = match cc.display_handle().map(|d| d.as_raw()) {
         Ok(RawDisplayHandle::Wayland(h)) => Some(h.display.as_ptr() as usize),
-        Ok(RawDisplayHandle::Windows(_)) => None,
+        Ok(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_) | RawDisplayHandle::Windows(_)) => {
+            None
+        }
         _ => return None,
     };
     Some(video::GlSetup {

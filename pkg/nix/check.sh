@@ -42,10 +42,10 @@ if [ -n "$worktree" ]; then
     cp "$root/pkg/smoke.sh" "$work/src/pkg/"
 fi
 began=$SECONDS log=$root/pkg/nix/check.log
-# sway and grim come from the same nixpkgs; `nix run` is what the README tells people to type
+# sway, grim, i3 and Xvfb come from the same nixpkgs; `nix run` is what the README tells people to type
 podman run --rm -v blik-nix:/nix -v "$work/src":/src:ro -w /tmp "$image" sh -euc "
     $nix build --no-link --print-build-logs path:/src
     $nix run path:/src -- --version
-    $nix shell --inputs-from path:/src path:/src nixpkgs#sway-unwrapped nixpkgs#grim --command sh /src/pkg/smoke.sh
+    $nix shell --inputs-from path:/src path:/src nixpkgs#sway-unwrapped nixpkgs#grim nixpkgs#i3 nixpkgs#xvfb --command sh /src/pkg/smoke.sh
 " > "$log" 2>&1 </dev/null || { tail -n 30 "$log"; die "failed, $log"; }
 echo "nix: PASS in $((SECONDS - began)) s: $(tail -n 1 "$log")"

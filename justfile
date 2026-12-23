@@ -215,7 +215,7 @@ _check-pkgver:
 rpm TAG DISTRO="all": _target-cap
     RPM_SMOKE="$(cat pkg/smoke.sh)" nice -n 15 sh pkg/rpm/build.sh --distro {{DISTRO}} {{TAG}}
 
-# Debian's package of a release tag, for Debian 13 and testing, built and tried in containers; about 10 minutes each (T-550)
+# Debian's package of a release tag, for Debian 13 with Ubuntu 26.04 and for testing, built and tried in containers; about 10 minutes each (T-550)
 deb TAG SUITE="all": _target-cap
     nice -n 15 bash pkg/deb/build.sh --suite {{SUITE}} {{TAG}}
 

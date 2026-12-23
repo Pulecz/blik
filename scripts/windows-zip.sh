@@ -2,7 +2,7 @@
 # The Windows version as people download it (T-548, D-452): scripts/windows-zip.sh
 # Builds blik (windows-build.sh) and writes target/windows/blik-VERSION-windows-x86_64.zip and its .sha256: one folder with
 # blik.exe, lib/, licenses/, the manual and a README.txt, to unpack and start. Names, order and times inside are those of the
-# commit. GitHub runs this same script on a release's tag (.github/workflows/windows.yml).
+# commit. GitHub runs this same script on a release's tag (scripts/release-file.sh).
 set -euo pipefail
 
 if [ "${1-}" != inside ]; then

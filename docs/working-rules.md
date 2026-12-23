@@ -396,6 +396,8 @@ that commit, pointing to the new place.
   tag in containers and tried in fresh ones (DESIGN 51). ONLY at the public release (D-458, the owner): every other release
   is the Arch package alone. Before the run the version in `pkg/rpm/blik.spec` is raised, with a changelog line. They run on
   testpc, side by side.
+- `bash scripts/release-file.sh KIND TAG` - one package as people download it, built, tried and named, in target/release-files;
+  GitHub runs it on a release's tag (D-459).
 - `just pkg-extract` - dist's package of this version unpacked into bench/scratch/pkg-VERSION, every
   older pkg-* there but the newest two removed; its scratch-tree selftest first (T-466).
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
