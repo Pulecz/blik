@@ -25,3 +25,8 @@ counts a file that came out of a big one as that one.
 
 **`input.rs`** (3,987 lines): `input/command.rs` 1,694 (what can be done), `input/key.rs` 380 (how a key is written),
 `input/keymap.rs` 1,927 (which key does what). `input.rs` keeps 23 lines that name them, so every old path holds.
+
+**`config.rs`** (5,648 lines): `config/theme.rs` 753 (colours), `config/settings.rs` 994 (what can be set), `config/strict.rs`
+822 (which keys exist), `config/read.rs` 2,572 (text to settings; half of it tests), `config/write.rs` 480 (what blik writes
+there). `config.rs` keeps the search for the folders. The theme files are read into the program by a path relative to the
+source file, so those four paths went one folder deeper: the only lines that changed.
