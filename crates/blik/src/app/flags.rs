@@ -305,6 +305,9 @@ impl Flags {
     /// What a window shows beside a plain list: compare pairs, tiles, clip screens. Each names its files.
     pub(crate) fn check_views(&self) {
         let video = cfg!(feature = "video");
+        if self.paths.is_empty() && self.any_selftest() {
+            usage_error("a self-test needs the folder or the file to test on");
+        }
         // `--compare-pairs` (T-159, D-217): every argument one picture, in pairs, nothing scanned.
         if self.compare_pairs {
             let n = self.paths.len();
