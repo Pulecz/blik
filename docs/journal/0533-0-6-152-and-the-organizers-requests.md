@@ -20,7 +20,7 @@ rate and counts frames, and frame 250 is second 10 in one copy and second 5 in a
 right. Filed as T-530, not built: how long an exact jump takes in a whole 4K film is unknown, so a trial (S38) comes first.
 
 **A name in a commit message.** The rule says labels, never the private projects' names, in files and commits, but the
-check read only files. I wrote a name into both, the check found the file, and the unpushed commit was amended. It reads
+check read only files. Today a name went into both; the check found the file, and the unpushed commit was amended. It reads
 the messages since the last tag too now.
 
 ## Assumptions + risks (the postmortem ledger)
