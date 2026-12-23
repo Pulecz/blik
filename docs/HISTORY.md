@@ -653,3 +653,10 @@ The five big source files split by moves alone, every function compared before a
 public addresses filed (D-446) = 0.6.154 (built 2026-12-23; testpc's suites on the package look 231, ipc 287, plugin 174,
 chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; `just wide-test` 58/58 on desktop) = 0.6.154 TAGGED
 (D-399).
+The long functions of those files cut at their own steps (T-532, journal 0543, 0544), a map of the code (T-109, 0546), and four
+fixes from auditer's review: what an SVG costs is counted first, a list with a video's name is not followed, a HEIF without a
+grid has a memory budget, a login in an address is never shown (T-534 to T-537, D-447, D-448, 0545) = 0.6.155 (built 2026-12-23;
+testpc's suites on the package look 230, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, no fail; the video
+parts 608 of 610: both misses were clipback waiting for a lost frame count that did not come in 9 s, on 0.6.154 as well; its
+clips are shorter now and the part passed on the package; `just wide-test` 58/58 on desktop; no slower than 0.6.153) = 0.6.155
+TAGGED (D-399).
