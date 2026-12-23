@@ -21,8 +21,8 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 **Status (2026-12-23):** 0.6.155 TAGGED: the five big source files are split and their long functions cut (T-109; the map:
 DESIGN sec 4, `just code-map`), auditer's four findings fixed (T-534 to T-537); before it copies of one video in step by time
 (T-530), `subs:` / `audio:` in the filter (T-528), the public release's files (T-069). The organizer has 0.6.153's handoff.
-Next: TASKS' ready rows, then the Before 1.0 group (T-107 security, T-108 community, T-069 the public release;
-D-127, D-170, D-171). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
+Next: the first public release is 0.7.0, an alpha (D-449): `../blik_public` for auditer (T-069, T-107), Windows (T-541 on),
+the packages (T-549 on). Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
