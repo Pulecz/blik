@@ -12,6 +12,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use blik_core::clip_screens::Match;
 use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp};
 use blik_core::{KeyChord, Source};
 use eframe::egui;
@@ -766,7 +767,12 @@ impl App {
                 path,
                 mode: LoadMode::ClipScreens,
             } => {
-                let r = self.clip_screens_load(&path);
+                let r = self.clip_screens_load(&path, Match::Frame);
+                ctx.request_repaint();
+                r
+            }
+            IpcCommand::ClipsByTime { path, start } => {
+                let r = self.clip_screens_load(&path, Match::Time { start });
                 ctx.request_repaint();
                 r
             }
@@ -1028,9 +1034,9 @@ impl App {
         Ok(Value::Null)
     }
 
-    /// `loadlist FILE clip-screens` (T-216, D-291): the list checked whole (a fault names its line and
+    /// `loadlist FILE clip-screens` (T-216, D-291) or `clip-screens-by-time` (T-530): the list checked whole (a fault names its line and
     /// changes nothing), then screen 1 as tiles; a relative path is read from FILE's folder.
-    fn clip_screens_load(&mut self, path: &str) -> Result<Value, String> {
+    fn clip_screens_load(&mut self, path: &str, how: Match) -> Result<Value, String> {
         #[cfg(feature = "video")]
         {
             let text =
@@ -1038,12 +1044,13 @@ impl App {
             let base = Path::new(path).parent().map(Path::to_path_buf);
             let screens = blik_core::clip_screens::parse(
                 &text,
+                how,
                 base.as_deref(),
                 self.clip_screens_most(),
                 |p| Path::new(p).is_file(),
             )
             .map_err(|e| format!("clip screens {path}: {e}"));
-            let opened = screens.and_then(|s| self.clip_screens_open(s, true));
+            let opened = screens.and_then(|s| self.clip_screens_open(s, how, true));
             if let Err(e) = &opened {
                 self.alert(e.clone());
             }
@@ -1051,7 +1058,7 @@ impl App {
         }
         #[cfg(not(feature = "video"))]
         {
-            let _ = path;
+            let _ = (path, how);
             Err("clip screens: this build plays no videos".to_string())
         }
     }
@@ -1321,6 +1328,7 @@ impl App {
                 | IpcCommand::ScriptMessage(_)
                 | IpcCommand::LoadList { .. }
                 | IpcCommand::LoadFile { .. }
+                | IpcCommand::ClipsByTime { .. }
                 | IpcCommand::Quit
                 | IpcCommand::Blik(_)
                 | IpcCommand::TileOpen { .. },
@@ -1374,7 +1382,11 @@ impl App {
                 | IpcCommand::Blik(_)
                 | IpcCommand::TileOpen { .. },
             ) => return None,
-            Ok(IpcCommand::LoadList { .. } | IpcCommand::LoadFile { .. }) if tiles => return None,
+            Ok(
+                IpcCommand::LoadList { .. }
+                | IpcCommand::LoadFile { .. }
+                | IpcCommand::ClipsByTime { .. },
+            ) if tiles => return None,
             Ok(_) if tiles => {}
             Ok(_) => return None,
             Err(_) => {}

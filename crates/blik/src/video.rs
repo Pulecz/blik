@@ -658,6 +658,8 @@ struct Mirror {
     pause: AtomicU8,
     /// `time-pos` as f64 bits, NaN while unknown.
     time_pos: AtomicU64,
+    /// The last `time-pos` and when it came (T-530): between two pictures the clock goes on.
+    stood_at: Mutex<Option<(f64, std::time::Instant)>>,
     /// `seeking`, from the same event as the seek count (T-188): a socket's observer reads this one,
     /// never a second observe of it, whose event can come before or after the count's.
     seeking: AtomicBool,
@@ -673,6 +675,8 @@ struct Mirror {
     drops: AtomicI64,
     /// Files loaded (`FILE_LOADED` events, T-217): a value read after a new count is the new file's.
     loads: AtomicU64,
+    /// T-530: how many starts and seeks have ended, their first frame shown.
+    seeks_ended: AtomicU64,
     /// Screenshots the core wrote (its "Screenshot: 'PATH'" log line, T-409): a key, uosc's menu or a
     /// socket's command alike.
     screenshots: AtomicU64,
@@ -769,6 +773,7 @@ impl Mirror {
             eof: AtomicBool::new(false),
             pause: AtomicU8::new(PAUSE_UNKNOWN),
             time_pos: AtomicU64::new(f64::NAN.to_bits()),
+            stood_at: Mutex::new(None),
             seeking: AtomicBool::new(false),
             fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
             mute: AtomicU8::new(PAUSE_UNKNOWN),
@@ -776,6 +781,7 @@ impl Mirror {
             volume: AtomicU64::new(f64::NAN.to_bits()),
             drops: AtomicI64::new(POS_UNKNOWN),
             loads: AtomicU64::new(0),
+            seeks_ended: AtomicU64::new(0),
             screenshots: AtomicU64::new(0),
             bound: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
@@ -907,6 +913,11 @@ impl Mirror {
                     _ => &self.volume,
                 };
                 to.store(t.to_bits(), Ordering::Release);
+                if id == TIME_POS_ID {
+                    if let Ok(mut at) = self.stood_at.lock() {
+                        *at = t.is_finite().then(|| (t, std::time::Instant::now()));
+                    }
+                }
             }
             _ => {}
         }
@@ -1052,6 +1063,8 @@ enum Call {
         epoch: u64,
     },
     Observe(u64, String),
+    /// Play from this moment on (T-530): the thread waits for it.
+    PlayAt(std::time::Instant),
     /// An audio or a subtitle file, by mpv's command for it (T-496): a refusal is kept for the window.
     AddTrack(&'static str, String),
     /// A socket request libmpv answers (T-264), answered from the calls thread.
@@ -1793,7 +1806,11 @@ impl Video {
                         ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == HDR_ID => {
                             heard.hdr_done.fetch_add(1, Ordering::AcqRel);
                         }
-                        ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
+                        ffi::EVENT_PLAYBACK_RESTART => {
+                            playing.store(true, Ordering::Release);
+                            heard.seeks_ended.fetch_add(1, Ordering::AcqRel);
+                            heard.nudge();
+                        }
                         ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == CLOSE_ACK_ID => {
                             heard.close_ack.store(true, Ordering::Release);
                             heard.nudge();
@@ -1974,6 +1991,12 @@ impl Video {
                                     );
                                 }
                             }
+                            Call::PlayAt(at) => {
+                                std::thread::sleep(
+                                    at.saturating_duration_since(std::time::Instant::now()),
+                                );
+                                command(h.0, &["set", "pause", "no"]);
+                            }
                             Call::Observe(id, name) => {
                                 if let Ok(n) = CString::new(name) {
                                     // SAFETY: valid handle, a NUL-terminated name
@@ -2106,6 +2129,27 @@ impl Video {
                 .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
         }
         self.call(&["set", name, value]);
+    }
+
+    /// Play from `at` on, a moment at most a few window frames away (T-530).
+    pub fn play_at(&self, at: std::time::Instant) {
+        self.mirror.pause.store(1, Ordering::Release);
+        if let Some(c) = &self.calls {
+            blik_core::besteffort::send(c, Call::PlayAt(at));
+        }
+    }
+
+    /// The second a core playing at `speed` is at now, to the millisecond and not to the picture (T-530);
+    /// None while its last picture is older than half a second.
+    pub fn time_now(&self, speed: f64) -> Option<f64> {
+        let (secs, at) = (*self.mirror.stood_at.lock().ok()?)?;
+        let since = at.elapsed().as_secs_f64();
+        (since < 0.5).then_some(secs + since * speed)
+    }
+
+    /// How many starts and seeks have ended on this core (T-530).
+    pub fn seeks_ended(&self) -> u64 {
+        self.mirror.seeks_ended.load(Ordering::Acquire)
     }
 
     /// `pause` as the event thread last heard it (T-192); None until libmpv said.

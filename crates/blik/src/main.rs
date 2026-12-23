@@ -10726,6 +10726,10 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    PATH<TAB>LABEL lines, a blank line between screens, 2 to 6 clips a screen, the
                    first the reference (REF); PageDown / PageUp the next / previous screen, y picks
                    the focused tile, = marks no visible difference
+  --clips-by-time[=SECONDS]  the clips of --clip-screens are whole videos of any frame rate: play,
+                   pause, seek and step keep them on one moment of the reference, not on one frame
+                   number, each screen begun SECONDS in; a line may be PATH<TAB>LABEL<TAB>OFFSET,
+                   the clip shown OFFSET seconds further than the reference (or less, below 0)
   --clip-picks FILE  append each pick on clip screens to FILE (made new; an existing file is
                    refused), a line SCREEN<TAB>TILE<TAB>LABEL<TAB>PATH or SCREEN<TAB>same
   --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
@@ -10919,6 +10923,9 @@ fn features_line() -> String {
         // T-486 (D-405): a helper's tile sends `blik-shown` at each item's first frame, the helper
         // prints `blik: shown ...` under `--verbose`; a window's own tile `blik: tile N shown ...`
         ("tile-shown", cfg!(all(feature = "video", feature = "ipc"))),
+        // T-530 (D-442): `--clips-by-time[=SECONDS]`, `loadlist FILE clip-screens-by-time [SECONDS]`, the
+        // list's third field
+        ("clips-by-time", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -11116,6 +11123,8 @@ fn main() -> eframe::Result<()> {
     let mut tile_into: Option<PathBuf> = None;
     // `--clip-screens FILE` (T-216, D-291): ffmpegger's screens of labelled clips, as tiles
     let mut clip_screens_file: Option<PathBuf> = None;
+    // `--clips-by-time[=SECONDS]` (T-530)
+    let mut clips_by_time: Option<f64> = None;
     // `--clip-picks FILE` (T-219): each pick on clip screens appended to FILE, made new
     let mut clip_picks_file: Option<PathBuf> = None;
     // `--tile-view` (T-208, D-260): the helper's tile is a blik view, not a bare mpv
@@ -11150,6 +11159,13 @@ fn main() -> eframe::Result<()> {
         }
         if let Some(path) = a.strip_prefix("--clip-screens=") {
             clip_screens_file = Some(PathBuf::from(path));
+            continue;
+        }
+        if let Some(start) = a.strip_prefix("--clips-by-time=") {
+            match start.parse() {
+                Ok(s) if f64::is_finite(s) && s >= 0.0 => clips_by_time = Some(s),
+                _ => usage_error("--clips-by-time=SECONDS: a number of seconds, 0 or more"),
+            }
             continue;
         }
         if let Some(path) = a.strip_prefix("--clip-picks=") {
@@ -11197,6 +11213,7 @@ fn main() -> eframe::Result<()> {
                 Some(p) => clip_screens_file = Some(PathBuf::from(p)),
                 None => usage_error("--clip-screens needs the screens' list file"),
             },
+            "--clips-by-time" => clips_by_time = Some(0.0),
             "--clip-picks" => match args.next() {
                 Some(p) => clip_picks_file = Some(PathBuf::from(p)),
                 None => usage_error("--clip-picks needs the file the picks go to"),
@@ -11420,6 +11437,9 @@ fn main() -> eframe::Result<()> {
         if tiles.is_some() || compare_pairs || start_grid || !paths.is_empty() {
             usage_error("--clip-screens takes no other file, --tiles, --compare-pairs or --grid");
         }
+    }
+    if clips_by_time.is_some() && clip_screens_file.is_none() {
+        usage_error("--clips-by-time needs --clip-screens FILE");
     }
     if clip_picks_file.is_some() {
         if !cfg!(feature = "video") {
@@ -11801,6 +11821,10 @@ fn main() -> eframe::Result<()> {
     }
     // `--clip-screens FILE` (T-216): the list checked whole before a window opens, a fault with its line
     #[cfg(feature = "video")]
+    let clips_match = clips_by_time.map_or(blik_core::clip_screens::Match::Frame, |start| {
+        blik_core::clip_screens::Match::Time { start }
+    });
+    #[cfg(feature = "video")]
     let clip_screens = clip_screens_file.as_ref().map(|f| {
         let refuse = |why: &str| -> ! {
             eprintln!("blik: --clip-screens {}: {why}", f.display());
@@ -11817,8 +11841,10 @@ fn main() -> eframe::Result<()> {
             blik_core::clip_screens::LEAST,
             blik_core::clip_screens::MOST,
         );
-        blik_core::clip_screens::parse(&text, f.parent(), most, |p| Path::new(p).is_file())
-            .unwrap_or_else(|e| refuse(&e))
+        blik_core::clip_screens::parse(&text, clips_match, f.parent(), most, |p| {
+            Path::new(p).is_file()
+        })
+        .unwrap_or_else(|e| refuse(&e))
     });
     // `--clip-picks FILE` (T-219): made new before a window opens; an existing file is refused (D-019)
     #[cfg(feature = "video")]
@@ -11925,7 +11951,7 @@ fn main() -> eframe::Result<()> {
                     app.tiles_open(tile_files, false);
                 }
                 if let Some(screens) = clip_screens {
-                    if let Err(e) = app.clip_screens_open(screens, false) {
+                    if let Err(e) = app.clip_screens_open(screens, clips_match, false) {
                         app.alert(e);
                     }
                 }

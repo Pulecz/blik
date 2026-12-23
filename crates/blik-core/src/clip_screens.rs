@@ -7,6 +7,9 @@
 //! line between screens; a relative path is read from the list's own folder. A screen with one clip,
 //! more than the cap or a file that is not there is refused with its line number, before anything
 //! opens.
+//!
+//! By time (T-530, D-442) a screen holds whole videos of other rates: a third field gives a clip's
+//! offset in seconds, and each clip shows its own frame at the reference's moment (`Pace`).
 
 use std::path::Path;
 
@@ -18,10 +21,21 @@ pub const LEAST: usize = 2;
 pub const MOST: usize = 9;
 
 /// One clip of a screen: the file and its label (the reference's without the `REF` prefix).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
     pub path: String,
     pub label: String,
+    /// By time: the clip shows its own second `t + offset` when the reference shows `t`.
+    pub offset: f64,
+}
+
+/// How the clips of a screen follow the reference.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Match {
+    /// ffmpegger's clips: one rate, the same frame number everywhere.
+    Frame,
+    /// Whole videos of any rate: the same moment, each screen begun `start` seconds into the reference.
+    Time { start: f64 },
 }
 
 /// One screen: its clips, the reference first.
@@ -37,7 +51,7 @@ pub fn plate_label(i: usize, clip: &Clip) -> String {
 }
 
 /// A pick on one screen (T-219): the tile preferred, or "no visible difference" between them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Pick {
     /// The tile, 1-based in the screen's order (the reference is 1), and its clip.
     Tile {
@@ -74,6 +88,7 @@ pub fn pick_line(k: usize, pick: &Pick) -> String {
 /// file (the tests pass their own). The first fault is the error, with its 1-based line number.
 pub fn parse(
     text: &str,
+    how: Match,
     base: Option<&Path>,
     most: usize,
     is_file: impl Fn(&str) -> bool,
@@ -103,9 +118,33 @@ pub fn parse(
             continue;
         }
         let (path, label) = match line.split_once('\t') {
-            Some((p, l)) => (p, l.trim()),
+            Some((p, l)) => (p, l),
             None => (line, ""),
         };
+        let (label, offset) = match label.split_once('\t') {
+            Some((l, o)) => (l.trim(), o.trim()),
+            None => (label.trim(), ""),
+        };
+        let offset = match offset {
+            "" => 0.0,
+            _ if how == Match::Frame => {
+                return Err(format!(
+                    "line {line_no}: an offset ({offset}) needs the clips matched by time (--clips-by-time)"
+                ));
+            }
+            o => o
+                .parse()
+                .ok()
+                .filter(|v: &f64| v.is_finite())
+                .ok_or_else(|| {
+                    format!("line {line_no}: the offset {o} is not a number of seconds")
+                })?,
+        };
+        if cur.is_empty() && offset != 0.0 {
+            return Err(format!(
+                "line {line_no}: the first clip is the reference, its offset is 0"
+            ));
+        }
         if path.contains("://") {
             return Err(format!(
                 "line {line_no}: {path}: clip screens take files, not URLs"
@@ -134,7 +173,11 @@ pub fn parse(
         } else {
             label.to_string()
         };
-        cur.push(Clip { path: full, label });
+        cur.push(Clip {
+            path: full,
+            label,
+            offset,
+        });
     }
     close(&mut cur, began, &mut screens)?;
     if screens.is_empty() {
@@ -214,6 +257,75 @@ pub fn secs_of(frame: i64, fps: f64) -> f64 {
 pub fn last_frame(duration: f64, fps: f64) -> i64 {
     ((duration * fps).round() as i64 - 1).max(0)
 }
+
+/// One clip's frames against the reference's (T-530): the reference's frame `k` is a moment, and the clip
+/// shows its own frame nearest to that moment and its offset.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pace {
+    /// The reference's rate and the clip's own.
+    pub reference: f64,
+    pub own: f64,
+    pub offset: f64,
+}
+
+impl Pace {
+    /// A clip counted in the reference's own frames.
+    pub fn same(fps: f64) -> Pace {
+        Pace {
+            reference: fps,
+            own: fps,
+            offset: 0.0,
+        }
+    }
+
+    /// The clip's second at the reference's frame `k`: below 0 the clip has not begun.
+    pub fn moment(&self, k: i64) -> f64 {
+        secs_of(k, self.reference) + self.offset
+    }
+
+    /// The clip's frame at the reference's frame `k`: its first before it begins, `last` after its end.
+    pub fn frame_at(&self, k: i64, last: Option<i64>) -> i64 {
+        if self.own == self.reference && self.offset == 0.0 {
+            return k;
+        }
+        frame_of(self.moment(k), self.own).clamp(0, last.unwrap_or(i64::MAX))
+    }
+
+    /// The reference's frame when the clip shows its second `secs`.
+    pub fn reference_at(&self, secs: f64) -> i64 {
+        frame_of(secs - self.offset, self.reference)
+    }
+}
+
+/// When each clip starts to play so that all show one moment (T-530, S38). A player starts from the frame
+/// it stands on, and that frame can lie `ahead` of the moment (its own frames fall elsewhere, or it has not
+/// begun): it waits that long, counted from the clip furthest behind. In seconds at speed 1.
+pub fn holds(ahead: &[f64]) -> Vec<f64> {
+    let first = ahead.iter().copied().fold(f64::INFINITY, f64::min);
+    ahead.iter().map(|a| a - first).collect()
+}
+
+/// How much faster (above 0) or slower a playing clip runs to come back to the reference, as a share of the
+/// speed (T-530): it is `off` seconds ahead and runs at `now` already. Two players part by milliseconds a
+/// minute, a sound card's clock against the system's, and an hour adds up. From 15 ms on, until within 4 ms, gone in about
+/// 4 s, at most 5 %.
+pub fn catch_up(off: f64, now: f64) -> f64 {
+    let done = if now == 0.0 { 0.015 } else { 0.004 };
+    if off.abs() <= done {
+        return 0.0;
+    }
+    (-off / 4.0).clamp(-0.05, 0.05)
+}
+
+/// The middle of some values; None without any.
+pub fn middle(values: &mut [f64]) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied()
+}
+
+/// An exact jump that took this long: the next ones on that screen show the nearest keyframe first (T-530;
+/// S38: six 4K videos up to 2.4 s, their keyframes in 0.07 s).
+pub const SLOW_JUMP: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// The A-B loop over every tile (`l`): the whole clip by default, then A set (A to the end), then A and B,
 /// then the whole clip again. Frames.
@@ -423,6 +535,99 @@ mod tests {
     }
 
     #[test]
+    fn by_time_a_line_has_an_offset_and_the_reference_none() {
+        let by_time = Match::Time { start: 0.0 };
+        let text = "a.mkv\tA\nb.mkv\tB\t-1.5\nc.mkv\t\t0.25\nd.mkv\tD\t\n";
+        let s = parse(text, by_time, None, 6, all).unwrap();
+        let offsets: Vec<f64> = s[0].iter().map(|c| c.offset).collect();
+        assert_eq!(offsets, [0.0, -1.5, 0.25, 0.0]);
+        assert_eq!(labels(&s[0]), ["A", "B", "c.mkv", "D"]);
+        for (text, how, why) in [
+            (
+                "a\tA\nb\tB\t2\n",
+                Match::Frame,
+                "line 2: an offset (2) needs",
+            ),
+            (
+                "a\tA\t1\nb\tB\n",
+                by_time,
+                "line 1: the first clip is the reference",
+            ),
+            (
+                "a\tA\nb\tB\tsoon\n",
+                by_time,
+                "line 2: the offset soon is not a number",
+            ),
+            (
+                "a\tA\nb\tB\tnan\n",
+                by_time,
+                "line 2: the offset nan is not a number",
+            ),
+        ] {
+            let e = parse(text, how, None, 6, all).unwrap_err();
+            assert!(e.starts_with(why), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_clip_shows_its_own_frame_at_the_reference_s_moment() {
+        let pace = |reference: f64, own: f64, offset: f64| Pace {
+            reference,
+            own,
+            offset,
+        };
+        // 25 beside 50: every second frame; 50 beside 25: each frame of the 25 twice
+        assert_eq!(pace(25.0, 50.0, 0.0).frame_at(10, None), 20);
+        assert_eq!(pace(50.0, 25.0, 0.0).frame_at(20, None), 10);
+        // 29.97 beside 30 after ten minutes: 18 frames fewer, where the frame number alone would be 0.6 s off
+        let ntsc = pace(30.0, 30000.0 / 1001.0, 0.0);
+        assert_eq!(ntsc.frame_at(18_000, None), 17_982);
+        for k in 0..20_000 {
+            let own = secs_of(ntsc.frame_at(k, None), ntsc.own);
+            assert!((own - ntsc.moment(k)).abs() <= 0.5 / ntsc.own + 1e-9);
+        }
+        // an offset either way; before its first frame it holds that one, after its last that one
+        assert_eq!(pace(25.0, 25.0, 2.0).frame_at(0, None), 50);
+        assert_eq!(pace(25.0, 25.0, -2.0).frame_at(25, None), 0);
+        assert_eq!(pace(25.0, 25.0, 0.4).frame_at(100, Some(90)), 90);
+        // back to the reference's own count
+        assert_eq!(pace(25.0, 50.0, 2.0).reference_at(2.4), 10);
+        // by frame number nothing is computed at all
+        assert_eq!(Pace::same(23.976).frame_at(123_456, Some(3)), 123_456);
+    }
+
+    #[test]
+    fn a_clip_that_drifted_comes_back_and_then_runs_as_the_others() {
+        assert_eq!(
+            catch_up(0.010, 0.0),
+            0.0,
+            "a picture's jitter is left alone"
+        );
+        assert_eq!(catch_up(0.020, 0.0), -0.005, "ahead: slower");
+        assert_eq!(catch_up(-0.020, 0.0), 0.005, "behind: faster");
+        assert_eq!(
+            catch_up(-0.010, 0.005),
+            0.0025,
+            "once begun it goes on below 15 ms"
+        );
+        assert_eq!(catch_up(0.003, -0.005), 0.0);
+        assert_eq!(catch_up(-9.0, 0.0), 0.05);
+        assert_eq!(middle(&mut [0.3, -0.1, 0.0]), Some(0.0));
+        assert_eq!(middle(&mut []), None);
+    }
+
+    #[test]
+    fn a_clip_ahead_of_the_moment_starts_later() {
+        assert_eq!(holds(&[0.0, 0.0]), [0.0, 0.0]);
+        // S38: the 29.97 copy stands 26.7 ms ahead; one that begins 2 s later waits for them
+        let h = holds(&[0.0, 0.0267, 2.0]);
+        assert!((h[1] - 0.0267).abs() < 1e-9 && (h[2] - 2.0).abs() < 1e-9);
+        // one behind the moment starts first, the others wait for it
+        assert_eq!(holds(&[0.0, -0.01]), [0.01, 0.0]);
+        assert!(holds(&[]).is_empty());
+    }
+
+    #[test]
     fn a_rings_budget_is_shared_by_the_tiles() {
         // D-308's sizing: 512 MiB holds 16 frames of a 4K window, 64 of a 1080p one
         assert_eq!(ring_frames(512, 1, 3840, 2160), 16);
@@ -535,6 +740,7 @@ mod tests {
         let clip = Clip {
             path: "/trial/crf28.mkv".into(),
             label: "CRF 28\t19 MB".into(),
+            offset: 0.0,
         };
         assert_eq!(
             pick_line(2, &Pick::Tile { tile: 3, clip }),
@@ -547,7 +753,7 @@ mod tests {
     fn screens_split_at_blank_lines_and_labels_follow_the_tab() {
         let text =
             "src.mkv\tsource\ncrf22.mkv\tCRF 22  41 MB  VMAF p1 94.1\n\n\nsrc.mkv\nb/crf28.mkv\t\n";
-        let s = parse(text, None, 6, all).unwrap();
+        let s = parse(text, Match::Frame, None, 6, all).unwrap();
         assert_eq!(s.len(), 2);
         assert_eq!(labels(&s[0]), ["source", "CRF 22  41 MB  VMAF p1 94.1"]);
         // no tab, or an empty label: the file's name
@@ -560,6 +766,7 @@ mod tests {
     fn a_relative_path_is_read_from_the_lists_folder() {
         let s = parse(
             "a.mkv\tA\n/abs/b.mkv\tB\n",
+            Match::Frame,
             Some(Path::new("/lists")),
             6,
             all,
@@ -573,6 +780,7 @@ mod tests {
     fn a_crlf_list_reads_as_a_plain_one() {
         let s = parse(
             "a.mkv\tA\r\nb.mkv\tB\r\n\r\nc.mkv\r\nd.mkv\r\n",
+            Match::Frame,
             None,
             6,
             all,
@@ -586,35 +794,42 @@ mod tests {
     #[test]
     fn each_fault_names_its_line() {
         // one clip on a screen: the screen's first line
-        let e = parse("a.mkv\nb.mkv\n\nc.mkv\n\nd.mkv\ne.mkv\n", None, 6, all).unwrap_err();
+        let e = parse(
+            "a.mkv\nb.mkv\n\nc.mkv\n\nd.mkv\ne.mkv\n",
+            Match::Frame,
+            None,
+            6,
+            all,
+        )
+        .unwrap_err();
         assert!(e.starts_with("line 4: screen 2 has 1 clip"), "{e}");
         // a last screen of one clip
-        let e = parse("a.mkv\nb.mkv\n\nc.mkv\n", None, 6, all).unwrap_err();
+        let e = parse("a.mkv\nb.mkv\n\nc.mkv\n", Match::Frame, None, 6, all).unwrap_err();
         assert!(e.starts_with("line 4: screen 2 has 1 clip"), "{e}");
         // more than the cap: the first clip past it
         let seven = "1.mkv\n2.mkv\n3.mkv\n4.mkv\n5.mkv\n6.mkv\n7.mkv\n";
-        let e = parse(seven, None, 6, all).unwrap_err();
+        let e = parse(seven, Match::Frame, None, 6, all).unwrap_err();
         assert!(
             e.starts_with("line 7: screen 1 has more than 6 clips"),
             "{e}"
         );
-        let e = parse("1.mkv\n2.mkv\n3.mkv\n", None, 2, all).unwrap_err();
+        let e = parse("1.mkv\n2.mkv\n3.mkv\n", Match::Frame, None, 2, all).unwrap_err();
         assert!(
             e.starts_with("line 3: screen 1 has more than 2 clips"),
             "{e}"
         );
         // a missing file
         let only_a = |p: &str| p.ends_with("a.mkv");
-        let e = parse("a.mkv\nmissing.mkv\tX\n", None, 6, only_a).unwrap_err();
+        let e = parse("a.mkv\nmissing.mkv\tX\n", Match::Frame, None, 6, only_a).unwrap_err();
         assert_eq!(e, "line 2: no such file: missing.mkv");
         // a URL
-        let e = parse("a.mkv\nhttps://h/x.mkv\n", None, 6, all).unwrap_err();
+        let e = parse("a.mkv\nhttps://h/x.mkv\n", Match::Frame, None, 6, all).unwrap_err();
         assert!(
             e.starts_with("line 2: https://h/x.mkv: clip screens take files"),
             "{e}"
         );
         // nothing at all
-        assert!(parse("\n\n", None, 6, all)
+        assert!(parse("\n\n", Match::Frame, None, 6, all)
             .unwrap_err()
             .contains("no screen"));
     }

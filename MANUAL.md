@@ -381,6 +381,13 @@ bottom has what acts on all tiles.
 **Clip screens.** `blik --clip-screens FILE` compares encodes: each line of the file is a path, a tab
 and a label, a blank line starts the next screen. PageDown and PageUp change the screen, y picks the
 tile with the keys, = says there is no visible difference; `--clip-picks FILE` writes the picks down.
+Play, pause, `.` `,`, the arrows and the speed keys act on every clip at once, by frame number.
+
+**Whole videos in step.** With `--clips-by-time` the clips may be copies of one video in other frame
+rates, sizes and lengths: every one shows the moment the first one (the reference) shows. A step is one
+picture of the reference; a copy that ends first stays on its last picture. A line of the list may end
+with a tab and a number of seconds, for a copy that starts later or earlier: with `2.5` it shows what
+lies 2.5 seconds further in its file. `--clips-by-time=60` begins a minute in.
 
 ## 12. Comic books, RAW, pictures from the web
 
@@ -953,6 +960,7 @@ others say where they hold.
 | `--tiles` | the videos side by side; `--tiles=grid`, `centre` or `best` |
 | `--tile-sound` | `all` or `focused`, for this window |
 | `--clip-screens`, `--clip-picks` | screens of labelled clips, and where the picks are written |
+| `--clips-by-time` | the clips are matched by time, `=SECONDS` for where they begin |
 | `--config` | another config file for this run |
 | `--keys=mpv` | mpv's keys where they show on a picture |
 | `--image-display-duration` | the slideshow's seconds, `inf` to hold |

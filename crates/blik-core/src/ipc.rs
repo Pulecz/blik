@@ -276,6 +276,12 @@ pub enum IpcCommand {
         target: String,
         mode: LoadMode,
     },
+    /// `loadlist FILE clip-screens-by-time [SECONDS]` (T-530): the clips of a screen matched by time, each
+    /// screen begun that far into its reference.
+    ClipsByTime {
+        path: String,
+        start: f64,
+    },
     PlaylistNext,
     PlaylistPrev,
     Set(SetProp),
@@ -624,6 +630,19 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
             .ok_or_else(|| format!("{name}: argument {i} missing"))
     };
     Ok(match name.as_str() {
+        "loadlist" if args.get(2).and_then(Value::as_str) == Some("clip-screens-by-time") => {
+            IpcCommand::ClipsByTime {
+                path: word(arg(1)?)?,
+                start: match args.get(3) {
+                    None => 0.0,
+                    Some(v) => v
+                        .as_f64()
+                        .or_else(|| v.as_str()?.trim().parse().ok())
+                        .filter(|s| s.is_finite() && *s >= 0.0)
+                        .ok_or(ERR_PARAM)?,
+                },
+            }
+        }
         "loadlist" => IpcCommand::LoadList {
             path: word(arg(1)?)?,
             mode: LoadMode::parse(args.get(2))?,
@@ -999,6 +1018,23 @@ mod tests {
                 mode: LoadMode::ComparePairs
             })
         );
+        for (start, secs) in [("", 0.0), (",90.5", 90.5), (",\"7\"", 7.0)] {
+            assert_eq!(
+                cmd(&format!(
+                    r#"{{"command":["loadlist","/run/copies.txt","clip-screens-by-time"{start}]}}"#
+                )),
+                Ok(IpcCommand::ClipsByTime {
+                    path: "/run/copies.txt".into(),
+                    start: secs
+                })
+            );
+        }
+        for start in ["-1", "\"soon\"", "null"] {
+            let line = format!(
+                r#"{{"command":["loadlist","/run/copies.txt","clip-screens-by-time",{start}]}}"#
+            );
+            assert_eq!(cmd(&line), Err(ERR_PARAM.to_string()), "{start}");
+        }
         assert_eq!(
             cmd(r#"{"command":["loadlist","/run/screens.txt","clip-screens"]}"#),
             Ok(IpcCommand::LoadList {

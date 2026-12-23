@@ -5,6 +5,10 @@
 //! the position alone, which S29c found lets the cores resume cold. Then every core plays again in one
 //! window frame. blik's own A-B loop wraps every tile through the same barrier. Each op prints its
 //! spread and time, and each core's drops summed per rise (D-296: reported, not a bar).
+//!
+//! By time (T-530, D-442) the clips are whole videos of any rate: an op still names a frame of the
+//! reference, and each tile goes to its own frame at that moment (`cs::Pace`). Everything a `CoreSync`
+//! holds counts in its own tile's frames.
 
 use std::time::{Duration, Instant};
 
@@ -20,12 +24,32 @@ const BARRIER_MAX: Duration = Duration::from_secs(6);
 const RESEND: Duration = Duration::from_secs(3);
 /// A pause's snap: the cores settle this long after `pause`, then the furthest frame is the target.
 const SNAP: Duration = Duration::from_millis(120);
+/// By time a barrier waits this long: whole 4K videos jump in up to 2.4 s here (S38), longer on a small PC.
+const BARRIER_MAX_BY_TIME: Duration = Duration::from_secs(20);
+/// `time-pos` follows a seek's end on another thread: this long after it, another frame than the one asked
+/// for is where the seek ended.
+const SETTLED: Duration = Duration::from_millis(50);
+/// A core's start this near is left to its calls thread, which waits for the moment itself: closer than
+/// the window's frames are apart.
+const NEAR: Duration = Duration::from_millis(40);
+/// By time, while playing: how long the clips are watched before one is told to catch up.
+const WATCH: Duration = Duration::from_secs(1);
+
+/// The command a core has not answered yet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Flight {
+    /// One frame on, from this one.
+    Step(i64),
+    Seek,
+    /// To the nearest keyframe, shown while the exact seek after it decodes (T-530).
+    Keyframe,
+}
 
 /// One core's part in the barrier (on its tile, so a moved tile keeps it).
 #[derive(Debug, Default)]
 pub(crate) struct CoreSync {
-    /// The command in flight: the position it was sent from (None: a seek), and when.
-    inflight: Option<(Option<i64>, Instant)>,
+    /// The command in flight, and when it was sent.
+    inflight: Option<(Flight, Instant)>,
     /// The frame (by position) last drawn, and whether it was drawn since the op began.
     drawn: Option<i64>,
     drawn_since_op: bool,
@@ -49,6 +73,22 @@ pub(crate) struct CoreSync {
     expect: Option<i64>,
     /// This op already sent the exact seek that anchors `known` (D-312; any op since D-364).
     anchor_sent: bool,
+    /// By time: the clip's offset in seconds. None: the clips share one frame number.
+    pub(crate) by_time: Option<f64>,
+    /// By time, this op: the frame asked for and the one the core stands on instead, where the video has none
+    /// there (uneven frame times, a last frame before the file's end).
+    stood: Option<(i64, i64)>,
+    /// How many seeks the core had ended when the one in flight was sent, and since when it has ended.
+    ended_before: u64,
+    ended_at: Option<Instant>,
+    /// This op's keyframe jump was sent.
+    keyframe_sent: bool,
+    /// By time: when this core starts to play, while the others do already.
+    start_at: Option<Instant>,
+    /// By time, while playing: how far ahead of the reference it was at each frame of the last `WATCH`, and
+    /// the share of the speed it runs faster or slower by to come back.
+    ahead: Vec<f64>,
+    nudge: f64,
 }
 
 impl CoreSync {
@@ -61,6 +101,45 @@ impl CoreSync {
         self.ready = false;
         self.known = None;
         self.expect = None;
+        self.start_at = None;
+    }
+
+    /// The core's frames against the reference's, `fps` a second; None until its rate is known.
+    fn pace(&self, v: &crate::video::Video, fps: f64) -> Option<cs::Pace> {
+        Some(match self.by_time {
+            None => cs::Pace::same(fps),
+            Some(offset) => cs::Pace {
+                reference: fps,
+                own: v.fps()?,
+                offset,
+            },
+        })
+    }
+
+    /// The core's own frame for the reference's frame `k`.
+    fn own(&self, v: &crate::video::Video, fps: f64, k: i64) -> Option<i64> {
+        let pace = self.pace(v, fps)?;
+        let last = v.duration().map(|d| cs::last_frame(d, pace.own));
+        let want = pace.frame_at(k, last);
+        Some(match self.stood {
+            Some((asked, stands)) if asked == want => stands,
+            _ => want,
+        })
+    }
+
+    fn send(&mut self, v: &crate::video::Video, flight: Flight) {
+        self.inflight = Some((flight, Instant::now()));
+        self.ended_before = v.seeks_ended();
+        self.ended_at = None;
+    }
+
+    /// Whether the seek in flight has ended, wherever it ended, for `SETTLED`.
+    fn seek_over(&mut self, v: &crate::video::Video) -> bool {
+        if v.seeking() || v.seeks_ended() == self.ended_before {
+            self.ended_at = None;
+            return false;
+        }
+        self.ended_at.get_or_insert_with(Instant::now).elapsed() >= SETTLED
     }
 }
 
@@ -83,9 +162,23 @@ pub(crate) struct Transport {
     /// T-266 (D-311): the frame shown from the tiles' rings, the cores paused elsewhere; None when
     /// every tile shows its core's own frame.
     kept_at: Option<i64>,
+    /// By time (T-530): the second a screen begins at, until its reference's rate is known.
+    pub(crate) begin: Option<f64>,
+    /// A jump on this screen took `cs::SLOW_JUMP`: the next ones show a keyframe first.
+    pub(crate) slow: bool,
+    /// By time, while playing: since when the clips are watched for drift.
+    watched: Option<Instant>,
 }
 
 impl Transport {
+    /// By time (T-530) a screen's first barrier goes to second `begin` of its reference.
+    pub(crate) fn beginning(begin: Option<f64>) -> Transport {
+        Transport {
+            begin,
+            ..Transport::default()
+        }
+    }
+
     /// A screen is being shown (opened, changed or returned to) and its barrier has not met: its
     /// tiles draw no picture until then, so the frames a core passes on its way (its file's first
     /// frame, a walk) never reach the screen (h129 2c).
@@ -102,6 +195,9 @@ impl Default for Transport {
             ab: AbLoop::Whole,
             op: None,
             kept_at: None,
+            begin: None,
+            slow: false,
+            watched: None,
         }
     }
 }
@@ -183,13 +279,21 @@ impl App {
         let clamp = |f: i64| f.clamp(0, last.unwrap_or(i64::MAX));
         match op {
             Op::SpeedMul(_) | Op::SpeedSet(_) => {
-                tr.speed = cs::speed_after(tr.speed, op);
+                let was = tr.speed;
+                tr.speed = cs::speed_after(was, op);
+                tr.watched = None;
                 let speed = format!("{:.6}", tr.speed);
                 let shown = tr.speed;
                 if let Some(t) = self.video_tiles.as_mut() {
+                    let now = Instant::now();
                     for tile in &mut t.tiles {
                         if let Some(v) = tile.video.as_ref() {
                             v.set_soon("speed", &speed);
+                        }
+                        tile.sync.nudge = 0.0;
+                        // what is left until its start passes at the new speed
+                        if let Some(at) = tile.sync.start_at.as_mut() {
+                            *at = now + at.saturating_duration_since(now).mul_f64(was / shown);
                         }
                     }
                 }
@@ -226,7 +330,7 @@ impl App {
         // T-266 (D-311): a paused step every tile has kept, or holds live, shows at once, nothing sent
         // to mpv
         if let (Op::Step(d), false, false, Some(b)) = (op, playing, op_running, base) {
-            if self.clip_show_kept(clamp(b + d), verbose) {
+            if self.clip_show_kept(clamp(b + d), fps, verbose) {
                 return true;
             }
         }
@@ -261,16 +365,17 @@ impl App {
 
     /// T-266 (D-311): show frame `want` on every clip tile from what it has, its ring or its core's
     /// own frame when the core sits there; false, and nothing changed, when a tile has neither.
-    fn clip_show_kept(&mut self, want: i64, verbose: bool) -> bool {
+    fn clip_show_kept(&mut self, want: i64, fps: f64, verbose: bool) -> bool {
         let t0 = Instant::now();
         let budget = self.tiles_cfg.clip_back_frames_mib;
         let Some(t) = self.video_tiles.as_mut() else {
             return false;
         };
         let has = |x: &crate::video_tiles::Tile| {
-            x.video
-                .as_ref()
-                .is_some_and(|v| x.sync.drawn == Some(want) || v.kept(want))
+            x.video.as_ref().is_some_and(|v| {
+                let own = x.sync.own(v, fps, want);
+                own.is_some_and(|k| x.sync.drawn == Some(k) || v.kept(k))
+            })
         };
         let clips = t.tiles.iter().filter(|x| x.clip.is_some());
         if clips.clone().next().is_none() || !clips.clone().all(has) {
@@ -281,9 +386,12 @@ impl App {
             let Some(v) = tile.video.as_mut() else {
                 continue;
             };
-            if tile.sync.drawn == Some(want) {
+            let Some(own) = tile.sync.own(v, fps, want) else {
+                continue;
+            };
+            if tile.sync.drawn == Some(own) {
                 v.show_live();
-            } else if v.show_kept(want) {
+            } else if v.show_kept(own) {
                 from_ring += 1;
             }
             let (k, b) = v.ring_use();
@@ -319,6 +427,7 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        let speed = t.screens.as_ref().map_or(1.0, |s| s.tr.speed);
         for tile in &mut t.tiles {
             if tile.clip.is_none() {
                 continue;
@@ -328,6 +437,15 @@ impl App {
                 v.show_live();
             }
             tile.sync.anchor_sent = false;
+            tile.sync.keyframe_sent = false;
+            tile.sync.stood = None;
+            tile.sync.start_at = None;
+            if tile.sync.nudge != 0.0 {
+                tile.sync.nudge = 0.0;
+                if let Some(v) = tile.video.as_ref() {
+                    v.set_soon("speed", &format!("{speed:.6}"));
+                }
+            }
             tile.sync.inflight = None;
             tile.sync.drawn_since_op = false;
             tile.sync.drops_at_op = tile.sync.drops.total;
@@ -336,7 +454,11 @@ impl App {
             return;
         };
         s.tr.playing = resume;
+        s.tr.watched = None;
         s.tr.kept_at = None;
+        if name != "show" {
+            s.tr.begin = None;
+        }
         let now = Instant::now();
         s.tr.op = Some(Barrier {
             name,
@@ -392,7 +514,10 @@ impl App {
                 continue;
             };
             v.ring_fit(budget, clips);
-            let pos = pos_of(v, &tile.sync, fps);
+            let Some(pace) = tile.sync.pace(v, fps) else {
+                continue;
+            };
+            let pos = pos_of(v, &tile.sync, pace.own);
             let drew = v.take_drawn();
             if let Some(d) = v.drops() {
                 tile.sync.drops.read(d);
@@ -448,7 +573,11 @@ impl App {
                     c.drawn_since_op = true;
                 }
             }
-            if !tile.sync.ready && pos.is_some() {
+            if tile.sync.by_time.is_some() {
+                // whole videos stay on the card's decoder, HDR too: D-292 is for two encodes of one clip,
+                // compared to the level
+                tile.sync.ready = pos.is_some();
+            } else if !tile.sync.ready && pos.is_some() {
                 let path = tile.files.first().cloned();
                 let hdr = v.hdr();
                 if hdr.is_some() && tile.sync.decided_for != path {
@@ -472,13 +601,15 @@ impl App {
         let Some(s) = t.screens.as_mut() else {
             return;
         };
+        let by_time = s.by_time.is_some();
         let Some(b) = s.tr.op.as_mut() else {
             // T-266: a tile that lost the frame shown from the rings (a zoom, a new size) walks there
             if let Some(k) = s.tr.kept_at {
                 let lost = t.tiles.iter().filter(|x| x.clip.is_some()).find(|x| {
-                    x.video
-                        .as_ref()
-                        .is_some_and(|v| v.showing_kept() != Some(k) && x.sync.drawn != Some(k))
+                    x.video.as_ref().is_some_and(|v| {
+                        let own = x.sync.own(v, fps, k);
+                        own.is_some() && v.showing_kept() != own && x.sync.drawn != own
+                    })
                 });
                 if let Some(x) = lost {
                     if verbose {
@@ -493,9 +624,20 @@ impl App {
             }
             // playing: the loop wraps every tile at B through the barrier
             if s.tr.playing {
+                start_when_due(&mut t.tiles);
+                if by_time {
+                    keep_together(&mut t.tiles, &mut s.tr, verbose);
+                }
                 if let (Some(at), Some(last)) = (ref_pos, last) {
                     let (a, end) = s.tr.ab.range(last);
-                    if at >= end {
+                    // by time: a file can be longer than its last picture (its sound goes on)
+                    let over = by_time
+                        && t.tiles
+                            .iter()
+                            .find(|x| x.clip == Some(0))
+                            .and_then(|x| x.video.as_ref())
+                            .is_some_and(crate::video::Video::at_end);
+                    if at >= end || over {
                         self.clip_op_start("loop", Some(a), 0, true);
                     }
                 }
@@ -504,6 +646,9 @@ impl App {
             return;
         };
         ctx.request_repaint();
+        if let Some(at) = s.tr.begin.take() {
+            b.want = Some(cs::frame_of(at, fps).clamp(0, last.unwrap_or(i64::MAX)));
+        }
         if b.want.is_none() {
             if b.snap_at.is_some_and(|at| Instant::now() < at) {
                 return;
@@ -512,7 +657,18 @@ impl App {
                 .tiles
                 .iter()
                 .filter(|x| x.clip.is_some())
-                .filter_map(|x| pos_of(x.video.as_ref()?, &x.sync, fps))
+                .filter_map(|x| {
+                    let v = x.video.as_ref()?;
+                    let pace = x.sync.pace(v, fps)?;
+                    let pos = pos_of(v, &x.sync, pace.own)?;
+                    // by time: one that has not begun or has ended does not say where the screen is
+                    let holds = v.at_end() || pos == 0 && pace.offset < 0.0;
+                    match by_time {
+                        true if x.clip != Some(0) && holds => None,
+                        true => v.time_pos().map(|s| pace.reference_at(s)),
+                        false => Some(pos),
+                    }
+                })
                 .max();
             let Some(f) = furthest else {
                 return;
@@ -535,29 +691,59 @@ impl App {
                 all = false;
                 continue;
             };
-            let pos = pos_of(v, &tile.sync, fps);
-            at.push(pos);
+            let Some(pace) = tile.sync.pace(v, fps) else {
+                all = false;
+                continue;
+            };
+            let pos = pos_of(v, &tile.sync, pace.own);
             let c = &mut tile.sync;
             if !c.ready {
+                at.push(None);
                 all = false;
                 continue;
             }
-            if let Some((from, sent)) = c.inflight {
-                let moved = from.is_some() && pos != from;
-                let landed = from.is_none() && pos == Some(want) && !v.seeking();
-                if moved || landed || sent.elapsed() > RESEND {
+            let Some(mut own) = c.own(v, fps, want) else {
+                all = false;
+                continue;
+            };
+            if let Some((flight, sent)) = c.inflight {
+                let over = c.seek_over(v);
+                let done = match flight {
+                    Flight::Step(from) => pos != Some(from),
+                    Flight::Seek => pos == Some(own) && !v.seeking(),
+                    Flight::Keyframe => over,
+                };
+                // by time a video may have no frame there: it stands on the first one after it, or on its last
+                let elsewhere = c.by_time.is_some()
+                    && !done
+                    && match flight {
+                        Flight::Step(_) => v.at_end() && sent.elapsed() > SETTLED,
+                        Flight::Seek => over,
+                        Flight::Keyframe => false,
+                    };
+                if let (true, Some(p)) = (elsewhere, pos) {
+                    c.stood = Some((own, p));
+                    own = p;
+                    c.known = Some(p);
+                    c.drops_at_known = c.drops.total;
+                    c.expect = None;
+                }
+                if done || elsewhere || sent.elapsed() > RESEND {
                     c.inflight = None;
                 }
             }
+            // each tile on its own frame is a spread of 0
+            at.push(pos.map(|p| p - own + want));
+            let want = own;
             if pos == Some(want) && !v.seeking() {
                 // D-312: a tile whose frame is unknown is anchored by one exact seek to the frame it is
                 // on, whose new frame is that frame by construction: a screen shown, and since D-364 any
                 // op, so a count stopped while playing (a late `time-pos`, a drop) fills the ring
                 // again from the next pause or step (T-372)
                 if c.known.is_none() && !c.anchor_sent && c.inflight.is_none() {
-                    let secs = format!("{:.6}", cs::secs_of(want, fps));
+                    let secs = format!("{:.6}", cs::secs_of(want, pace.own));
                     v.command_soon(&["seek", &secs, "absolute", "exact"]);
-                    c.inflight = Some((None, Instant::now()));
+                    c.send(v, Flight::Seek);
                     c.expect = Some(want);
                     c.anchor_sent = true;
                     all = false;
@@ -592,23 +778,37 @@ impl App {
                 Move::There => {}
                 Move::Step => {
                     v.command_soon(&["frame-step"]);
-                    c.inflight = Some((Some(now), Instant::now()));
+                    c.send(v, Flight::Step(now));
+                }
+                Move::Seek if s.tr.slow && b.name == "seek" && !c.keyframe_sent => {
+                    let secs = format!("{:.6}", cs::secs_of(want, pace.own));
+                    v.command_soon(&["seek", &secs, "absolute", "keyframes"]);
+                    c.send(v, Flight::Keyframe);
+                    c.expect = None;
+                    c.keyframe_sent = true;
                 }
                 Move::Seek => {
-                    let secs = format!("{:.6}", cs::secs_of(want, fps));
+                    let secs = format!("{:.6}", cs::secs_of(want, pace.own));
                     v.command_soon(&["seek", &secs, "absolute", "exact"]);
-                    c.inflight = Some((None, Instant::now()));
+                    c.send(v, Flight::Seek);
                     // D-312: the seek's new frame is `want`, by an exact seek
                     c.expect = Some(want);
                 }
             }
         }
         let waited = b.t0.elapsed();
-        if !all && waited < BARRIER_MAX {
+        let max = if by_time {
+            BARRIER_MAX_BY_TIME
+        } else {
+            BARRIER_MAX
+        };
+        if !all && waited < max {
             return;
         }
         let (name, resume) = (b.name, b.resume);
         s.tr.op = None;
+        s.tr.slow |= by_time && name == "seek" && waited >= cs::SLOW_JUMP;
+        let speed = s.tr.speed;
         // the drops since the op began, per core, read now
         let mut drops = Vec::new();
         for tile in &mut t.tiles {
@@ -621,13 +821,7 @@ impl App {
             drops.push(tile.sync.drops.total - tile.sync.drops_at_op);
         }
         if resume {
-            for tile in &t.tiles {
-                if tile.clip.is_some() {
-                    if let Some(v) = tile.video.as_ref() {
-                        v.set_soon("pause", "no");
-                    }
-                }
-            }
+            start_together(&mut t.tiles, fps, want, speed);
         }
         if verbose {
             let spread = cs::spread(&at).map_or("unknown".to_string(), |s| s.to_string());
@@ -646,6 +840,104 @@ impl App {
                 .fold((0, 0), |(k, b), (k2, b2)| (k + k2, b + b2));
             ring_line(kept, bytes, budget);
         }
+    }
+}
+
+/// Every clip plays from the reference's frame `k` on. By time a clip whose frame lies ahead of that moment
+/// starts so much later (`cs::holds`), and one past its end stays on its last frame.
+fn start_together(tiles: &mut [crate::video_tiles::Tile], fps: f64, k: i64, speed: f64) {
+    let mut starting = Vec::new();
+    let mut ahead = Vec::new();
+    for tile in tiles.iter_mut().filter(|x| x.clip.is_some()) {
+        let Some(v) = tile.video.as_ref() else {
+            continue;
+        };
+        if tile.sync.by_time.is_none() {
+            v.set_soon("pause", "no");
+            continue;
+        }
+        let (Some(pace), Some(at)) = (tile.sync.pace(v, fps), v.time_pos()) else {
+            continue;
+        };
+        let moment = pace.moment(k);
+        let last = v.duration().map(|d| cs::last_frame(d, pace.own));
+        if last.is_some_and(|l| cs::frame_of(moment, pace.own) > l) {
+            continue;
+        }
+        ahead.push(at - moment);
+        starting.push(tile);
+    }
+    let now = Instant::now();
+    for (tile, hold) in starting.into_iter().zip(cs::holds(&ahead)) {
+        tile.sync.start_at = Some(now + Duration::from_secs_f64(hold / speed));
+    }
+    start_when_due(tiles);
+}
+
+/// By time: the clips whose start is near play; the last bit is waited out off the window's thread.
+fn start_when_due(tiles: &mut [crate::video_tiles::Tile]) {
+    for tile in tiles.iter_mut() {
+        let (Some(at), Some(v)) = (tile.sync.start_at, tile.video.as_ref()) else {
+            continue;
+        };
+        if at.saturating_duration_since(Instant::now()) <= NEAR {
+            v.play_at(at);
+            tile.sync.start_at = None;
+        }
+    }
+}
+
+/// By time, while playing: each clip against the reference at one instant, every window frame; once a
+/// `WATCH` the middle of that says whether a clip has drifted, and it plays a little faster or slower
+/// until it is back.
+fn keep_together(tiles: &mut [crate::video_tiles::Tile], tr: &mut Transport, verbose: bool) {
+    let speed = tr.speed;
+    // the clip's second less its offset; None while it does not play (not begun, at its end)
+    let now = |x: &crate::video_tiles::Tile| {
+        let v = x.video.as_ref()?;
+        let plays = x.sync.start_at.is_none() && !v.at_end();
+        let secs = plays.then(|| v.time_now(speed)).flatten()?;
+        Some(secs - x.sync.by_time?)
+    };
+    let Some(reference) = tiles.iter().find(|x| x.clip == Some(0)).and_then(now) else {
+        return;
+    };
+    let since = *tr.watched.get_or_insert_with(|| {
+        for x in tiles.iter_mut() {
+            x.sync.ahead.clear();
+        }
+        Instant::now()
+    });
+    let over = since.elapsed() >= WATCH;
+    for x in tiles.iter_mut().filter(|x| x.clip.is_some_and(|i| i > 0)) {
+        if let Some(at) = now(x) {
+            x.sync.ahead.push(at - reference);
+        }
+        if !over {
+            continue;
+        }
+        let Some(off) = cs::middle(&mut x.sync.ahead) else {
+            continue;
+        };
+        let nudge = cs::catch_up(off, x.sync.nudge);
+        if nudge == x.sync.nudge {
+            continue;
+        }
+        x.sync.nudge = nudge;
+        if let Some(v) = x.video.as_ref() {
+            v.set_soon("speed", &format!("{:.6}", speed * (1.0 + nudge)));
+        }
+        if verbose {
+            println!(
+                "blik: clip transport: tile {} is {:+.0} ms from the reference, its speed {:+.2} %",
+                x.n,
+                off * 1000.0,
+                nudge * 100.0
+            );
+        }
+    }
+    if over {
+        tr.watched = None;
     }
 }
 

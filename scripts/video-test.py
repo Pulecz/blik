@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -9551,7 +9552,7 @@ def band_clip(path, crf, hdr=False, secs=10, fps=24):
         f.append("setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc")
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
                     f"testsrc2=s=640x360:r={fps}:d={secs}", "-vf", ",".join(f), "-c:v", "libx264", "-preset",
-                    "veryfast", "-crf", str(crf), "-g", str(fps * 2), str(path)],
+                    "veryfast", "-crf", str(crf), "-g", str(round(fps * 2)), str(path)],
                    check=True, stdin=subprocess.DEVNULL)
 
 
@@ -9574,6 +9575,210 @@ def band_of(grab, ww, rect, vw=640, vh=360):
         return None
     mid = (white + black) / 2
     return sum(1 << b for b in range(12) if lum(b + 1) > mid)
+
+
+# T-530: cliptime's copies: name, rate, seconds, offset. The rest of the list is the reference, 25 a second
+CLIPTIME_COPIES = (("c50", Fraction(50), 30, 0.0), ("c2997", Fraction(30000, 1001), 30, 0.0),
+                   ("c30", Fraction(30), 30, 1.5), ("later", Fraction(25), 30, -5.0), ("short", Fraction(50), 12, 0.0))
+
+
+def cliptime_part(rig, kb):
+    """T-530 (D-442): whole videos matched by time. Six band clips (each frame its own number, so its own
+    time) on one screen: the reference at 25 a second, copies at 50, 29.97 and 30, one with an offset of +1.5 s, one that
+    begins 5 s later, one that ends at 12 s. Begun at 3 s (`--clips-by-time=3`), then after a pause, three `.`,
+    three `,`, Right, the socket's seeks, a play at 2x and a loop wrap every tile shows its own frame at the
+    reference's moment, within half a frame at 25 a second; the one not begun holds its first frame, the ended one its last.
+    While playing, one moment must exist that every tile shows, within the same 20 ms: the late one starts by itself. A second
+    screen, sent to the socket, has a copy with uneven frame times: where it has no picture at the moment, the next one."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "cliptime"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    jobs = [("ref", Fraction(25), 30, 0.0), *CLIPTIME_COPIES]
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda j: band_clip(folder / f"{j[0]}.mkv", 24, secs=j[2], fps=j[1]), jobs))
+    # one picture in five of the reference left out, the times kept (never the first: mpv counts from a file's first)
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(folder / "ref.mkv"), "-vf", "select='not(eq(mod(n\\,5)\\,3))'",
+                    "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+                    str(folder / "uneven.mkv")], check=True, stdin=subprocess.DEVNULL)
+    lines = folder / "copies.txt"
+    lines.write_text("".join(f"{n}.mkv\t{n}{chr(9) + str(o) if o else ''}\n" for n, _f, _s, o in jobs))
+    (folder / "uneven.txt").write_text("ref.mkv\tref\nuneven.mkv\tuneven\n")
+    env = rig.env_for("blik-video-cliptime", fresh=True)
+    sock = folder / "c.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("cliptime")), "--clip-screens", str(lines), "--clips-by-time=3",
+              f"--input-ipc-server={sock}"], env)
+    ipc = None
+    half = 0.02
+
+    def bands():
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        g = pixels(drv, wx, wy, ww, wh)
+        return [band_of(g, ww, r) for r in tile_rects(b)[2]]
+
+    def op_done(n0, name, timeout=20):
+        pat = re.compile(rf"blik: clip transport {name}: spread (\S+) frames, (\d+) ms( \(not met\))?, frame (\d+)")
+        got = []
+
+        def seen():
+            got[:] = [m for m in (pat.match(x) for x in b.out[n0:]) if m]
+            return bool(got)
+        wait_for(seen, timeout)
+        return (int(got[0].group(4)), int(got[0].group(2)), got[0].group(1) == "0" and got[0].group(3) is None) if got else None
+
+    def moments(read, at):
+        """How far each tile's picture is from the moment `at` (s), an own frame it can only hold counted as right."""
+        off = []
+        for v, (_n, f, secs, o) in zip(read, jobs, strict=True):
+            if v is None:
+                off.append(None)
+                continue
+            last, own = round(secs * f) - 1, at + o
+            held = own < 0 and v == 0 or own * f > last and v == last
+            off.append(0.0 if held else round(float(v / f) - own, 4))
+        return off
+
+    def settled(op, name, want=None):
+        """The op's line, then every tile on its moment on the screen: (ok, detail)."""
+        n0 = len(b.out)
+        op()
+        done = op_done(n0, name)
+        if done is None:
+            return False, (name, "no line", b.out[-4:])
+        got = [None]
+
+        def right():
+            got[0] = moments(bands(), done[0] / 25)
+            return all(x is not None and abs(x) <= half + 0.0005 for x in got[0])
+        ok = wait_for(right, 3)
+        return ok and done[2] and want in (None, done[0]), {"frame": done[0], "ms": done[1], "met": done[2], "off, s": got[0]}
+
+    def tap(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"cliptime: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def one_moment(n, until=lambda v: True, jobs=jobs):
+        """`n` captures while playing, more until one is `until` (10 s): (the widest gap between what two tiles
+        show, 0 when one moment is in all; the captures read; the last one)."""
+        worst, read, last = 0.0, 0, None
+        end = time.monotonic() + 10
+        while time.monotonic() < end and (read < n or last is None or not until(last)):
+            v = bands()
+            if None in v:
+                continue
+            read, last = read + 1, v
+            spans = []
+            for x, (_n, f, secs, o) in zip(v, jobs, strict=True):
+                lo, hi = float(x / f) - o, float((x + 1) / f) - o
+                # the first frame stands since before the clip begins, the last one for ever
+                spans.append((float("-inf") if x == 0 else lo, float("inf") if x == round(secs * f) - 1 else hi))
+            worst = max(worst, max(a for a, _z in spans) - min(z for _a, z in spans))
+        return round(worst, 4), read, last
+
+    try:
+        up = wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 6 and len(tile_rects(b)[2]) == 6, 20)
+        if not up:
+            raise RuntimeError(f"cliptime: 6 tiles not up in 20 s, blik rc {b.proc.poll()}, its last lines {b.out[-8:]}")
+        has_focus(drv, b)
+        ipc = Ipc(sock, timeout=10)
+        begun = op_done(0, "show")
+        check("cliptime: --clips-by-time=3 begins at 3 s of the reference, every tile there (T-530)",
+              begun is not None and begun[0] == 75 and begun[2], (begun, b.out[-3:]))
+        # the late copy (5 s) starts by itself between these captures
+        worst, read, last = one_moment(40, lambda v: v[4] > 12)
+        late = last and last[4]
+        check("cliptime: playing, one moment is in every tile's picture, within 20 ms; the copy that begins at 5 s plays by then",
+              read >= 40 and worst <= half and (late or 0) > 12, {"widest gap, s": worst, "read": read, "late copy's frame": late})
+        ok, detail = settled(lambda: tap("space"), "pause")
+        check("cliptime: Space pauses every tile on one moment", ok, detail)
+        frame = detail["frame"] if isinstance(detail, dict) else 0
+        steps = []
+        for d in (1, 1, 1, -1, -1, -1):
+            frame += d
+            ok, detail = settled(lambda: tap("period" if d > 0 else "comma"), "step", frame)
+            steps.append((ok, detail))
+        check("cliptime: three . and three , are one picture of the reference each, every tile on its moment",
+              all(s[0] for s in steps), [s[1] for s in steps if not s[0]][:2] or [s[1]["ms"] for s in steps])
+        ok, detail = settled(lambda: tap("Right"), "seek", frame + 125)
+        check("cliptime: Right is 5 s further for every tile", ok, detail)
+        ok, detail = settled(lambda: ipc.cmd("seek", 1.0, "absolute"), "seek", 25)
+        check("cliptime: the socket's seek to 1 s: the copy that begins at 5 s holds its first picture", ok, detail)
+        ok, detail = settled(lambda: ipc.cmd("seek", 20.0, "absolute"), "seek", 500)
+        check("cliptime: ... to 20 s: the copy that ended at 12 s holds its last picture", ok, detail)
+        ok, detail = settled(lambda: ipc.cmd("seek", 6.0, "absolute"), "seek", 150)
+        check("cliptime: ... back to 6 s: every tile there again", ok, detail)
+        ipc.cmd("set_property", "speed", 2.0)
+        n0 = len(b.out)
+        tap("space")
+        op_done(n0, "play")
+        worst, read, _last = one_moment(20)
+        check("cliptime: at 2x one moment is in every tile's picture, within 40 ms (20 ms of the clock)",
+              read >= 15 and worst <= 2 * half, {"widest gap, s": worst, "read": read})
+        ok, detail = settled(lambda: tap("space"), "pause")
+        check("cliptime: ... and a pause finds every tile on one moment", ok, detail)
+        ipc.cmd("set_property", "speed", 1.0)
+        settled(lambda: ipc.cmd("seek", 28.5, "absolute"), "seek")
+        n0 = len(b.out)
+        tap("space")
+        loop = op_done(n0, "loop")
+        worst, read, _last = one_moment(15)
+        check("cliptime: at the reference's end every tile goes back to its start and plays on together, the ended one too",
+              loop is not None and loop[0] == 0 and loop[2] and read >= 10 and worst <= half,
+              {"loop": loop, "widest gap, s": worst, "read": read})
+        n0 = len(b.out)
+        r = ipc.cmd("loadlist", str(folder / "uneven.txt"), "clip-screens-by-time", 2.0)
+        shown = op_done(n0, "show")
+        n0 = len(b.out)
+        tap("space")
+        op_done(n0, "pause")
+        worst = []
+        for at in (2.12, 4.0, 7.32, 9.2):
+            n0 = len(b.out)
+            ipc.cmd("seek", at, "absolute")
+            done = op_done(n0, "seek")
+            got = [None]
+
+            def there():
+                got[0] = bands()
+                n = round(at * 25)
+                return got[0] == [n, n + (n % 5 == 3)]
+            worst.append((at, bool(done and done[2] and wait_for(there, 3)), got[0]))
+        check("cliptime: loadlist FILE clip-screens-by-time 2: a copy with uneven frame times stands on the moment's picture, or on "
+              "the next one where it has none", r.get("error") == "success" and shown is not None and shown[0] == 50
+              and all(m for _a, m, _g in worst), {"reply": r, "show": shown, "seeks": worst})
+        ipc.close()
+        ipc = None
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    # a copy that slipped: a key of the user's input.conf jumps the focused tile, the reference, 0.15 s ahead while it plays, as an
+    # hour of two clocks adds up; the copy is then behind
+    mpv = folder / "mpv"
+    mpv.mkdir()
+    (mpv / "input.conf").write_text("F9 seek 0.15 relative+exact\n")
+    pair = [jobs[0], jobs[1]]
+    (folder / "pair.txt").write_text("ref.mkv\tref\nc50.mkv\tc50\n")
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("cliptime-slip")), f"--mpv-config={mpv}",
+              "--clip-screens", str(folder / "pair.txt"), "--clips-by-time=4"], rig.env_for("blik-video-cliptime-slip", fresh=True))
+    try:
+        line = re.compile(r"blik: clip transport: tile 2 is -(\d+) ms from the reference, its speed \+(\S+) %")
+        op_done(0, "show")
+        # half a second of playing, by the reference's own picture: the key acts on a player that runs
+        wait_for(lambda: (bands()[0] or 0) >= 112, 5)
+        tap("F9")
+        slipped = wait_for(lambda: [m for m in map(line.match, b.out) if m and m.group(2) != "0.00"], 5)
+        out_by, _read, _last = one_moment(1, jobs=pair)
+        back = wait_for(lambda: any("tile 2 is" in x and x.endswith("its speed +0.00 %") for x in b.out), 15)
+        worst, read, _last = one_moment(30, jobs=pair)
+        said = [x for x in b.out if "from the reference" in x]
+        check("cliptime: a copy that fell behind while playing plays faster until it is back within 20 ms, without a pause",
+              slipped and back and out_by > half and worst <= half and read >= 30
+              and not any("clip transport pause" in x for x in b.out),
+              {"apart then, s": out_by, "after, s": worst, "said": said})
+    finally:
+        b.stop()
 
 
 def clipsync_part(rig, kb):
@@ -10498,6 +10703,8 @@ PART_AREAS = {
                           "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clipsync": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/clip_screens.rs",
                           "crates/blik-core/src/config.rs", _RING],
+    "cliptime": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/clip_screens.rs",
+                          "crates/blik-core/src/config.rs", _RING],
     "clipback": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/config.rs", _RING],
     "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs", _RING],
 }
@@ -10507,7 +10714,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "cliptime", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -10916,7 +11123,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
                 "collagevideo": 23, "collageload": 6, "blackheal": 15, "clipscreens": 2,
-                "clippick": 4, "clipsync": 12, "clipback": 9, "clipzoom": 4}
+                "clippick": 4, "clipsync": 12, "cliptime": 30, "clipback": 9, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -11125,6 +11332,7 @@ def main():
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),
+                 "cliptime": lambda: cliptime_part(rig, kb),
                  "clipback": lambda: clipback_part(rig, kb),
                  "clipzoom": lambda: clipzoom_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}

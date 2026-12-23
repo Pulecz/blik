@@ -607,6 +607,8 @@ pub(crate) enum NoScreen {
 struct ClipScreens {
     list: Vec<clip_screens::Screen>,
     at: usize,
+    /// By time (T-530): the second of the reference each screen begins at. None: by frame number.
+    by_time: Option<f64>,
     /// The last pick of each screen with its number (T-219); a new list starts afresh.
     picks: Vec<Option<(u64, clip_screens::Pick)>>,
     /// Picks made on this list: `blik-clip-pick`'s `n`, so a pick repeated still changes the value.
@@ -1383,6 +1385,7 @@ impl App {
     pub(crate) fn clip_screens_open(
         &mut self,
         screens: Vec<clip_screens::Screen>,
+        how: clip_screens::Match,
         from_viewer: bool,
     ) -> Result<(), String> {
         let refuse = |why: &str| Err(format!("clip screens: {why}"));
@@ -1407,6 +1410,10 @@ impl App {
             }
             None => from_viewer,
         };
+        let by_time = match how {
+            clip_screens::Match::Frame => None,
+            clip_screens::Match::Time { start } => Some(start),
+        };
         let tiles: Vec<Tile> = first
             .iter()
             .enumerate()
@@ -1415,6 +1422,7 @@ impl App {
                 tile.flags = self.tiles_flags.clone();
                 tile.label = Some(clip_screens::plate_label(i, clip));
                 tile.clip = Some(i);
+                tile.sync.by_time = by_time.map(|_| clip.offset);
                 tile
             })
             .collect();
@@ -1433,9 +1441,10 @@ impl App {
             left: vec![None; screens.len()],
             list: screens,
             at: 0,
+            by_time,
             n: 0,
             last: None,
-            tr: clip_transport::Transport::default(),
+            tr: clip_transport::Transport::beginning(by_time),
             view: clip_view::ClipView::default(),
         });
         self.video_tiles = Some(t);
@@ -1469,6 +1478,9 @@ impl App {
         }
         s.at = k;
         let back = s.left.get(k).copied().flatten();
+        let by_time = s.by_time;
+        s.tr.begin = by_time.filter(|_| back.is_none_or(|b| b.ended));
+        s.tr.slow = false;
         s.tr.speed = back.map_or(1.0, |b| b.speed);
         s.tr.ab = back.map_or(clip_screens::AbLoop::Whole, |b| b.ab);
         let speed = format!("{:.6}", s.tr.speed);
@@ -1491,6 +1503,7 @@ impl App {
             if let Some(tile) = t.tiles.get_mut(i) {
                 tile.label = label;
                 tile.clip = Some(i);
+                tile.sync.by_time = by_time.map(|_| clip.offset);
                 tile.files.clone_from(&files);
                 tile.held = None;
                 if let Some(v) = tile.video.as_mut() {
@@ -1510,6 +1523,7 @@ impl App {
                 tile.flags = flags.clone();
                 tile.label = label;
                 tile.clip = Some(i);
+                tile.sync.by_time = by_time.map(|_| clip.offset);
                 t.tiles.push(tile);
             }
         }
@@ -1758,7 +1772,14 @@ impl App {
                         if tile.clip.is_some() {
                             v.set("pause", "yes");
                             v.set("keep-open", "yes");
-                            v.set("framedrop", cfg.clip_framedrop);
+                            // by time (T-530) a core that falls behind catches up, as mpv does alone
+                            v.set(
+                                "framedrop",
+                                match tile.sync.by_time {
+                                    Some(_) => "vo",
+                                    None => cfg.clip_framedrop,
+                                },
+                            );
                             v.set("hdr-compute-peak", "no");
                             if let Some(sp) = clip_speed.as_deref() {
                                 v.set("speed", sp);
@@ -3195,6 +3216,8 @@ mod socket {
                     self.tile_load(n, files, mode)
                 }
                 IpcCommand::LoadFile { target: f, mode } => self.tile_load(n, vec![f], mode),
+                // the window's own, never one tile's
+                IpcCommand::ClipsByTime { .. } => Err(proto::ERR_COMMAND.to_string()),
                 IpcCommand::Get(Prop::Other(name)) => self
                     .tile_video(n)
                     .and_then(|v| v.get_json(&name))
