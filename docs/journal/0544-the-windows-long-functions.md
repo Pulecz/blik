@@ -24,6 +24,21 @@ function the compiler sees every line and sorts that out alone. Across functions
 must be copied or handed over. That is why the picture's decode is held as a counted handle (`Arc`): copying it copies a
 pointer, not the pixels.
 
+**One frame.** `frame_ui` runs sixty times a second while something moves: 735 lines, now 88 that name the order. What came in
+since the last frame, the keys, the slideshow, then the picture with its bars and the dialogs over it. A dozen things can own
+the keyboard (a prompt, the crop, the help ...); each is a small function that takes its keys and says whether it was up.
+`owners_take` asks them in the old order.
+
+**The commands.** `execute` is a list with one line a command. The compiler still refuses a command without a line.
+
+**The window's start.** `App::build` was 579 lines, a hundred of them copying one setting each into a local name. The settings
+stand in the list of the fields now. It stays the longest function in the program at 432 lines, on purpose: it is a list of 323
+fields, and Rust refuses to build when one is forgotten. Cutting it would take that check away.
+
+**The command line.** `main` was 877 lines and is 97. `app/flags.rs` reads the flags and refuses the pairs that do not go
+together; `app/launch.rs` finds the list, the socket and the renderer. Proof: 3,279 command lines, wrong ones and right ones,
+given to the old program and the new one without a screen: the same words, the same exit codes, the same files written.
+
 ## Decision ledger
 - **Assumed:** the order of the steps is the order of the old lines. The headless suites read the screen back pixel by pixel
   (look 230 checks, ipc 287, plugin 174), so a step painted too early or too late would show.

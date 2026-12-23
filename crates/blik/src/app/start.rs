@@ -17,7 +17,7 @@ use blik_core::history::{Action, History};
 use blik_core::{edit_undo, Limits, Mode, Playlist, Prefetcher, Thumbnailer, ViewState};
 use eframe::egui;
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// What a blik view takes from eframe's start: the context (repaint wakes), the texture limit and,
@@ -152,192 +152,41 @@ impl App {
         start_grid: bool,
         started: Instant,
     ) -> Self {
-        // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
-        let keymap = loaded.keymap;
-        let key_text = key_texts(&keymap, Mode::Viewer);
-        let grid_key_text = key_texts(&keymap, Mode::Grid);
+        let key_text = key_texts(&loaded.keymap, Mode::Viewer);
+        let grid_key_text = key_texts(&loaded.keymap, Mode::Grid);
         #[cfg(feature = "video")]
-        let tile_key_text = key_texts(&keymap, Mode::Tiles);
-        let ui_chrome = loaded.ui_chrome;
-        let plugins_video = loaded.plugins_video;
+        let tile_key_text = key_texts(&loaded.keymap, Mode::Tiles);
         #[cfg(feature = "video")]
-        let video_at_end = loaded.video_at_end;
-        #[cfg(feature = "video")]
-        let single_ui = loaded.video_single_ui;
-        #[cfg(feature = "video")]
-        let single_ui_named = loaded.video_single_ui_named;
-        #[cfg(feature = "video")]
-        let video_hint_once = loaded.video_hint_once;
-        #[cfg(feature = "video")]
-        let grid_slideshow = loaded.grid_video_slideshow;
-        let grid_cell = loaded.grid_cell;
-        let grid_stars = loaded.grid_stars;
-        let grid_rows = loaded.grid_rows;
-        let grid_line = loaded.grid_line;
-        let bursts = bursts::Bursts::new(loaded.grid_bursts, loaded.grid_burst_gap_s);
-        let grid_names = grid_names::Names::new(loaded.grid_names, loaded.grid_name_format);
-        #[cfg(feature = "video")]
-        let tiles_cfg = video_tiles::TilesCfg {
-            count: loaded.video_tiles,
-            layout: loaded.video_tiles_layout,
-            sound: loaded.video_tile_sound,
-            fill_pauses: loaded.video_tile_fill_pause,
-            clip_framedrop: loaded.video_clip_framedrop,
-            clip_back_frames_mib: loaded.video_clip_back_frames_mib,
-            pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
-            outline_hides: (loaded.video_tile_outline_secs > 0.0)
-                .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
-            bar: loaded.video_tiles_bar,
-            close_all_confirm: loaded.video_tiles_close_all_confirm,
-            bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
-                .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
-            bar_start_hidden: false,
-        };
-        #[cfg(feature = "video")]
-        let video_setup = seed.video_setup.clone();
-        let mut tree_panel = tree::Panel::new(
-            {
-                let ctx = seed.ctx.clone();
-                move || ctx.request_repaint()
-            },
-            tree::Settings {
-                start: loaded.tree_start,
-                counts: loaded.tree_counts,
-                count_below: loaded.tree_count_below,
-                show_hidden: loaded.tree_show_hidden,
-                width: loaded.tree_width,
-                recent: loaded.tree_recent,
-            },
-            verbose,
-        );
-        let targets = loaded.targets;
-        let thumb_workers = loaded.thumb_workers;
-        let thumb_cache = loaded.perf_thumb_cache;
+        let tiles_cfg = tiles_cfg(&loaded);
+        let tree_panel = tree_panel(&seed, host, &playlist, &loaded, &cur_dir, verbose);
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
-        let cull_arm_on_start = loaded.cull_arm_on_start;
-        let group_gap_s = loaded.cull_group_gap_s;
-        let companions = loaded.cull_companions;
-        let rename_pattern = loaded.organize_rename_pattern.clone();
-        let folder_pattern = loaded.organize_folder_pattern.clone();
-        let genre_on = cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre;
-        let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
-        let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
-        let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
-        let crop_aspects = loaded
-            .edit_crop_aspects
-            .iter()
-            .map(|&(a, b)| (a as f32, b as f32))
-            .collect();
+        let prefetch = prefetcher(&seed.ctx, cache_bytes, verbose);
+        let thumbs = thumbnailer(&seed.ctx, &loaded, verbose);
         let undo_policy = UndoPolicy::new(loaded.edit_undo, loaded.edit_undo_memory_mb);
-        let undo_depth = loaded.undo_depth;
-        let batch_cfg = loaded.batch.clone();
-        let palette = loaded.palette;
-        let slideshow_secs = loaded.slideshow_secs;
-        let checker = loaded.view_checker;
-        let fullscreen_fit = loaded.view_fullscreen_fit;
-        let view_recursive = loaded.view_recursive;
-        let open_folder_recursive = loaded.open_folder_recursive;
-        let open_folder_limit = loaded.open_folder_limit;
-        let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
-        let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
-        let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
-        let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
-        let show_assess = loaded.plugins_wasm && loaded.plugins_assess;
-        let show_brisque = loaded.plugins_wasm && loaded.plugins_brisque;
-        let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
-        let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
-        let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
-        let show_xmp = loaded.plugins_xmp;
-        let show_lut = loaded.plugins_wasm && loaded.plugins_lut;
-        let show_peaking = loaded.plugins_wasm && loaded.plugins_peaking;
-        let strip_detect = loaded.view_strip_detect;
-        let view_remember = loaded.view_remember;
-        let picker_path_line = loaded.ui_picker_path_line;
-        let open_with = loaded.open_with.clone();
-        let session_resume = loaded.session_resume;
-        let session_remember = loaded.session_remember;
-        let files_watch = loaded.files_watch;
-        let session = if session_resume {
+        let session = if loaded.session_resume {
             blik_core::session::load()
         } else {
             Default::default()
         };
-        let clipboard_image = loaded.clipboard_image.clone();
-        let clipboard_text = loaded.clipboard_text.clone();
-        let slideshow_loop = loaded.slideshow_loop;
-        let collage_cfg = loaded.collage.clone();
-        let slideshow_cfg = loaded.slideshow.clone();
         let slide_order = blik_core::slideshow::Order::new(
-            slideshow_cfg.shuffle,
+            loaded.slideshow.shuffle,
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(1, |d| d.as_nanos() as u64),
         );
-        let info_fields = loaded.info_fields;
-        let info_full_fields = loaded.info_full_fields.clone();
-        let video_info_fields = loaded.video_info_fields.clone();
-        let mouse_click_navigates = loaded.mouse_click_navigates;
-        let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
-        // A view tile has no tree and is no folder of the recent list (T-208, D-260).
-        if host == Host::Window {
-            // A folder with no images shows the panel regardless: the tree is how the user leaves it.
-            if loaded.tree_open_on_start || playlist.is_empty() {
-                tree_panel.show(&cur_dir);
-            }
-            // The start folder is the most recent one (unless `[tree] recent = 0`).
-            if let Some(e) = tree_panel.remember(&cur_dir) {
-                eprintln!("blik: recent: {e}");
-            }
-        }
-        // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
-        let ctx = seed.ctx.clone();
-        let wake_ctx = ctx.clone();
-        let max_tex = seed.max_tex;
-        let prefetch = Prefetcher::new(
-            {
-                let ctx = ctx.clone();
-                move || ctx.request_repaint()
-            },
-            cache_bytes,
-        );
-        if verbose {
-            // T-156: one line per decode that lands, read-ahead or the picture on screen; the bench counts
-            // the read-ahead ones that finished before its peak-memory read (bench.py `open_ahead_done`)
-            prefetch.set_on_landed(|l| {
-                let unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis())
-                    .unwrap_or(0);
-                println!(
-                    "blik: landed unix_ms={unix_ms} id={} center={} ok={} decode_ms={:.1}",
-                    l.id,
-                    u8::from(l.center),
-                    u8::from(l.ok),
-                    l.decode_ms
-                );
-            });
-        }
-        // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
-        // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
-        let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers, thumb_cache);
-        // T-124, D-186: a video's grid frame through libmpv in software, never its bytes
-        #[cfg(feature = "video")]
-        if plugins_video {
-            thumbs.set_video(std::sync::Arc::new(move |p: &std::path::Path, px: u32| {
-                video::grid_frame(p, px, verbose)
-            }));
-        }
-        let targets_loaded = targets.clone();
-        let app = App {
+        let targets = loaded.targets;
+        // One line a field, long as it is: a literal is a list, and the compiler refuses one that forgets a
+        // field. The first refocus is the first frame's, once the window's size is known (`want_pending`).
+        App {
             playlist,
             prefetch,
-            targets,
+            targets: targets.clone(),
             last_undo: None,
-            cull_armed: cull_arm_on_start,
-            mouse_click_navigates,
+            cull_armed: loaded.cull_arm_on_start,
+            mouse_click_navigates: loaded.mouse_click_navigates,
             status: None,
             view: ViewState::default(),
-            keymap,
+            keymap: loaded.keymap,
             mode: if start_grid { Mode::Grid } else { Mode::Viewer },
             tex: None,
             tex_key: None,
@@ -351,24 +200,26 @@ impl App {
             tile_rows_knob: tile_rows_knob(),
             tex_dims: (0, 0),
             tex_px: (0, 0),
-            checker,
+            checker: loaded.view_checker,
             checker_tex: None,
             filter: Filter::Auto,
             want_nearest: false,
             tex_nearest: false,
             tex_space: Space::Srgb,
             wide: wide_colour::WideColour::off(),
-            fullscreen_fit,
+            fullscreen_fit: loaded.view_fullscreen_fit,
             pre_fullscreen_mode: None,
-            view_recursive,
-            open_folder_recursive,
-            open_folder_limit,
-            jpeg_scaled_first_paint,
-            show_histogram,
-            strip_detect,
+            view_recursive: loaded.view_recursive,
+            open_folder_recursive: loaded.open_folder_recursive,
+            open_folder_limit: loaded.open_folder_limit,
+            jpeg_scaled_first_paint: loaded.jpeg_scaled_first_paint,
+            show_histogram: loaded.plugins_wasm && loaded.plugins_histogram,
+            strip_detect: loaded.view_strip_detect,
             strip_pending: true,
             strip_shown: false,
-            view_memory: view_remember.then(blik_core::view::ViewMemory::default),
+            view_memory: loaded
+                .view_remember
+                .then(blik_core::view::ViewMemory::default),
             view_of: None,
             drawn_said: None,
             view_area: (0.0, 0.0),
@@ -378,16 +229,16 @@ impl App {
             plugin_jobs: None,
             #[cfg(feature = "wasm")]
             histogram: None,
-            show_shake,
+            show_shake: loaded.plugins_wasm && loaded.plugins_shake,
             #[cfg(feature = "wasm")]
             shake: None,
-            show_tilt,
-            show_assess,
-            show_brisque,
-            show_phone,
-            show_colours,
-            show_screenshot,
-            show_xmp,
+            show_tilt: loaded.plugins_wasm && loaded.plugins_tilt,
+            show_assess: loaded.plugins_wasm && loaded.plugins_assess,
+            show_brisque: loaded.plugins_wasm && loaded.plugins_brisque,
+            show_phone: loaded.plugins_wasm && loaded.plugins_phone,
+            show_colours: loaded.plugins_wasm && loaded.plugins_colours,
+            show_screenshot: loaded.plugins_wasm && loaded.plugins_screenshot,
+            show_xmp: loaded.plugins_xmp,
             xmp: None,
             #[cfg(feature = "wasm")]
             tilt: None,
@@ -405,7 +256,7 @@ impl App {
             list_filter: list_filter::FilterRun::default(),
             filter_bar: filter_bar::Bar::default(),
             filter_bar_room: false,
-            grid_stars,
+            grid_stars: loaded.grid_stars,
             grid_stars_said: Vec::new(),
             grid_press_mods: egui::Modifiers::NONE,
             context_menu: None,
@@ -413,60 +264,60 @@ impl App {
             sort_by: SortBy::Sharp,
             cap_times: HashMap::new(),
             cap_changes: 0,
-            bursts,
-            group_gap_s,
+            bursts: bursts::Bursts::new(loaded.grid_bursts, loaded.grid_burst_gap_s),
+            group_gap_s: loaded.cull_group_gap_s,
             group_starts: Vec::new(),
             grid_breaks_said: Vec::new(),
             cap_pass: None,
             cap_note: None,
             rename: None,
-            rename_pattern,
-            folder_pattern,
-            genre_on,
+            rename_pattern: loaded.organize_rename_pattern.clone(),
+            folder_pattern: loaded.organize_folder_pattern.clone(),
+            genre_on: cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre,
             sharp_len: 0,
-            sharp_workers: thumb_workers,
+            sharp_workers: loaded.thumb_workers,
             #[cfg(feature = "wasm")]
             phone: None,
             #[cfg(feature = "wasm")]
             colours: None,
             #[cfg(feature = "wasm")]
             screenshot: None,
-            show_lut,
+            show_lut: loaded.plugins_wasm && loaded.plugins_lut,
             #[cfg(feature = "wasm")]
             luts: None,
             #[cfg(feature = "wasm")]
             lut_on: None,
             #[cfg(feature = "wasm")]
             tex_lut: None,
-            show_peaking,
+            show_peaking: loaded.plugins_wasm && loaded.plugins_peaking,
             #[cfg(feature = "wasm")]
             peaking_on: false,
             #[cfg(feature = "wasm")]
             tex_peaking: false,
-            picker_path_line,
+            picker_path_line: loaded.ui_picker_path_line,
             session,
-            session_resume,
-            session_remember,
+            session_resume: loaded.session_resume,
+            session_remember: loaded.session_remember,
             cur_recursive: false,
             folder_watch: None,
-            files_watch,
-            wake_ctx,
+            files_watch: loaded.files_watch,
+            wake_ctx: seed.ctx,
             book_return: None,
-            open_with,
+            open_with: loaded.open_with.clone(),
             open_menu: None,
             watch: None,
             png_copy: None,
             png_backs: Vec::new(),
-            clipboard_image,
-            clipboard_text,
+            clipboard_image: loaded.clipboard_image.clone(),
+            clipboard_text: loaded.clipboard_text.clone(),
             clipboard_rx: None,
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
             slideshow: false,
-            slideshow_secs,
-            slideshow_loop,
-            slideshow_cfg,
+            slideshow_secs: loaded.slideshow_secs,
+            slideshow_loop: loaded.slideshow_loop,
+            slideshow_cfg: loaded.slideshow,
             slide_order,
             slide_timer: blik_core::slideshow::Timer::new(Instant::now()),
             hover_held: false,
@@ -481,18 +332,18 @@ impl App {
             osd_overlays: BTreeMap::new(),
             #[cfg(feature = "ipc")]
             ipc: None,
-            videos_on: cfg!(feature = "video") && plugins_video,
+            videos_on: cfg!(feature = "video") && loaded.plugins_video,
             #[cfg(feature = "video")]
-            video_at_end,
+            video_at_end: loaded.video_at_end,
             #[cfg(feature = "video")]
-            single_ui,
+            single_ui: loaded.video_single_ui,
             #[cfg(feature = "video")]
-            single_ui_named,
+            single_ui_named: loaded.video_single_ui_named,
             #[cfg(feature = "video")]
             vid_strip: single_strip::VideoStrip::default(),
             controlled: false,
             #[cfg(feature = "video")]
-            grid_slideshow,
+            grid_slideshow: loaded.grid_video_slideshow,
             #[cfg(feature = "video")]
             grid_shows: video::GridShows::default(),
             #[cfg(feature = "video")]
@@ -500,7 +351,7 @@ impl App {
             #[cfg(feature = "video")]
             tiles_cfg,
             #[cfg(feature = "video")]
-            video_setup,
+            video_setup: seed.video_setup,
             #[cfg(feature = "video")]
             video: None,
             #[cfg(feature = "video")]
@@ -524,7 +375,7 @@ impl App {
             #[cfg(feature = "video")]
             video_hint_shown: false,
             #[cfg(feature = "video")]
-            video_hint_once,
+            video_hint_once: loaded.video_hint_once,
             #[cfg(feature = "video")]
             help_video: false,
             #[cfg(feature = "video")]
@@ -541,21 +392,21 @@ impl App {
             compare_blink: None,
             compare_facts: Vec::new(),
             collage: None,
-            collage_cfg,
+            collage_cfg: loaded.collage.clone(),
             cell_tex: HashMap::new(),
             collage_printed: String::new(),
             repaint_tally: RepaintTally::new(Instant::now()),
             show_info: false,
-            info_fields,
+            info_fields: loaded.info_fields,
             info_full: false,
             info_shows: loaded.info_shows,
-            info_full_fields,
+            info_full_fields: loaded.info_full_fields.clone(),
             info_facts: None,
             info_facts_rx: None,
             info_said: None,
             info_drawn: None,
             colour_said: None,
-            video_info_fields,
+            video_info_fields: loaded.video_info_fields.clone(),
             #[cfg(feature = "video")]
             video_info: None,
             verbose,
@@ -592,7 +443,7 @@ impl App {
             held_keys: held_keys::HeldKeys::default(),
             quit_at: None,
             ev_first_shown: false,
-            max_tex,
+            max_tex: seed.max_tex,
             cache_bytes,
             prefetch_radius: 0,
             limits: Limits::default(),
@@ -603,9 +454,9 @@ impl App {
             book_pages: HashMap::new(),
             grid_layout: blik_core::grid_layout::Layout::default(),
             grid_view_h: 0.0,
-            grid_shape: grid_shape::FolderShape::new(grid_rows),
-            grid_names,
-            grid_line,
+            grid_shape: grid_shape::FolderShape::new(loaded.grid_rows),
+            grid_names: grid_names::Names::new(loaded.grid_names, loaded.grid_name_format),
+            grid_line: loaded.grid_line,
             grid_line_on: false,
             grid_line_said: None,
             marked_size: grid_line::MarkedSize::default(),
@@ -616,20 +467,24 @@ impl App {
             grid_kept: 0..0,
             // `--grid` on one picture of a long list: that picture is on screen
             grid_scroll_to_cursor: start_grid,
-            grid_zoom: grid::Zoom::new(grid_cell),
+            grid_zoom: grid::Zoom::new(loaded.grid_cell),
             cur_dir,
-            sort,
-            sort_reverse,
-            companions,
-            rotate_keeps_mtime,
-            jpeg_lossy_fallback,
-            jpeg_fallback_quality,
-            crop_aspects,
+            sort: loaded.sort,
+            sort_reverse: loaded.sort_reverse,
+            companions: loaded.cull_companions,
+            rotate_keeps_mtime: loaded.edit_rotate_keeps_mtime,
+            jpeg_lossy_fallback: loaded.edit_jpeg_lossy_fallback,
+            jpeg_fallback_quality: loaded.edit_jpeg_fallback_quality,
+            crop_aspects: loaded
+                .edit_crop_aspects
+                .iter()
+                .map(|&(a, b)| (a as f32, b as f32))
+                .collect(),
             crop_thirds: loaded.edit_crop_thirds,
             crop_waits: None,
             undo_policy,
             history: {
-                let mut h = History::new(undo_depth, undo_policy.memory_cap_bytes);
+                let mut h = History::new(loaded.undo_depth, undo_policy.memory_cap_bytes);
                 if let Some(rec) = edit_undo::load() {
                     h.push(Action::Edit(rec));
                 }
@@ -637,11 +492,11 @@ impl App {
             },
             pending_lossy: None,
             crop: None,
-            palette,
+            palette: loaded.palette,
             tree: tree_panel,
-            targets_loaded,
+            targets_loaded: targets,
             exit_dialog: false,
-            batch_cfg,
+            batch_cfg: loaded.batch.clone(),
             export: None,
             bulk: None,
             bulk_prompt: None,
@@ -669,7 +524,7 @@ impl App {
             help_said: false,
             help_frames: 0,
             quit_confirmed: false,
-            chrome: ui_chrome,
+            chrome: loaded.ui_chrome,
             menu_bar_shown: false,
             icons_pass: None,
             chrome_logged: None,
@@ -696,7 +551,7 @@ impl App {
             dialog: None,
             preview_pool: None,
             window_w: 0.0,
-            thumb_cache,
+            thumb_cache: loaded.perf_thumb_cache,
             save_rx: None,
             last_open_dir: None,
             last_save_dir: None,
@@ -717,10 +572,121 @@ impl App {
             cell_cores: collage_video::CellCores::default(),
             #[cfg(feature = "video")]
             fill_held: None,
-        };
-        // No refocus here: the first frame does it once the window's size is known (`want_pending`).
-        app
+        }
     }
+}
+
+/// `[video] tiles` and its neighbours, for the tiles window.
+#[cfg(feature = "video")]
+fn tiles_cfg(loaded: &blik_core::LoadedConfig) -> video_tiles::TilesCfg {
+    video_tiles::TilesCfg {
+        count: loaded.video_tiles,
+        layout: loaded.video_tiles_layout,
+        sound: loaded.video_tile_sound,
+        fill_pauses: loaded.video_tile_fill_pause,
+        clip_framedrop: loaded.video_clip_framedrop,
+        clip_back_frames_mib: loaded.video_clip_back_frames_mib,
+        pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
+        outline_hides: (loaded.video_tile_outline_secs > 0.0)
+            .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
+        bar: loaded.video_tiles_bar,
+        close_all_confirm: loaded.video_tiles_close_all_confirm,
+        bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
+            .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
+        bar_start_hidden: false,
+    }
+}
+
+/// The folder tree, on the start folder: shown when the config says so. A view tile has none and is no
+/// folder of the recent list (T-208, D-260).
+fn tree_panel(
+    seed: &ViewSeed,
+    host: Host,
+    playlist: &Playlist,
+    loaded: &blik_core::LoadedConfig,
+    cur_dir: &Path,
+    verbose: bool,
+) -> tree::Panel {
+    let mut tree_panel = tree::Panel::new(
+        {
+            let ctx = seed.ctx.clone();
+            move || ctx.request_repaint()
+        },
+        tree::Settings {
+            start: loaded.tree_start,
+            counts: loaded.tree_counts,
+            count_below: loaded.tree_count_below,
+            show_hidden: loaded.tree_show_hidden,
+            width: loaded.tree_width,
+            recent: loaded.tree_recent,
+        },
+        verbose,
+    );
+    if host == Host::Window {
+        // A folder with no images shows the panel regardless: the tree is how the user leaves it.
+        if loaded.tree_open_on_start || playlist.is_empty() {
+            tree_panel.show(cur_dir);
+        }
+        // The start folder is the most recent one (unless `[tree] recent = 0`).
+        if let Some(e) = tree_panel.remember(cur_dir) {
+            eprintln!("blik: recent: {e}");
+        }
+    }
+    tree_panel
+}
+
+/// The picture decodes. A repaint wakes the window whenever one lands, so an idle window costs no CPU.
+fn prefetcher(ctx: &egui::Context, cache_bytes: usize, verbose: bool) -> Prefetcher {
+    let prefetch = Prefetcher::new(
+        {
+            let ctx = ctx.clone();
+            move || ctx.request_repaint()
+        },
+        cache_bytes,
+    );
+    if verbose {
+        // T-156: one line per decode that lands, read-ahead or the picture on screen; the bench counts
+        // the read-ahead ones that finished before its peak-memory read (bench.py `open_ahead_done`)
+        prefetch.set_on_landed(|l| {
+            let unix_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            println!(
+                "blik: landed unix_ms={unix_ms} id={} center={} ok={} decode_ms={:.1}",
+                l.id,
+                u8::from(l.center),
+                u8::from(l.ok),
+                l.decode_ms
+            );
+        });
+    }
+    prefetch
+}
+
+/// The grid pool, woken the same way (a repaint per landed thumbnail). Its width bounds peak RSS (each
+/// worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
+fn thumbnailer(
+    ctx: &egui::Context,
+    loaded: &blik_core::LoadedConfig,
+    verbose: bool,
+) -> Thumbnailer {
+    let ctx = ctx.clone();
+    let thumbs = Thumbnailer::new(
+        move || ctx.request_repaint(),
+        loaded.thumb_workers,
+        loaded.perf_thumb_cache,
+    );
+    // T-124, D-186: a video's grid frame through libmpv in software, never its bytes
+    #[cfg(feature = "video")]
+    if loaded.plugins_video {
+        thumbs.set_video(std::sync::Arc::new(move |p: &std::path::Path, px: u32| {
+            video::grid_frame(p, px, verbose)
+        }));
+    }
+    #[cfg(not(feature = "video"))]
+    let _ = verbose;
+    thumbs
 }
 
 /// The message when no CPU renderer is installed.

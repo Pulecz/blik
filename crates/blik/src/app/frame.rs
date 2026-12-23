@@ -15,9 +15,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
-/// plain named key first (right, delete, f11 - what a mouse user finds on the keyboard), then a plain
-/// letter, then a chord with modifiers; the shorter wins within each.
 /// egui's pointer button as blik-core names it (D-337); the video forwards are its users.
 #[cfg(feature = "video")]
 pub(crate) fn mouse_button(b: egui::PointerButton) -> blik_core::input::MouseButton {
@@ -31,6 +28,9 @@ pub(crate) fn mouse_button(b: egui::PointerButton) -> blik_core::input::MouseBut
     }
 }
 
+/// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
+/// plain named key first (right, delete, f11 - what a mouse user finds on the keyboard), then a plain
+/// letter, then a chord with modifiers; the shorter wins within each.
 pub(crate) fn key_texts(keymap: &Keymap, mode: Mode) -> HashMap<&'static str, String> {
     let rank = |chord: &str| match (chord.contains('+'), chord.chars().count() > 1) {
         (false, true) => 0,
@@ -263,60 +263,132 @@ impl App {
     /// leaves the window's title, close button, dropped files, tree and bars to the window.
     /// `frame` is None for a view tile: the tiles window renders its video frame earlier, in
     /// `tiles_frame`, where eframe's frame is at hand.
+    ///
+    /// Its order: what came in since the last one, the keys, the slideshow, then the picture with the bars
+    /// around it and the dialogs over it.
     pub(crate) fn frame_ui(&mut self, ui: &mut egui::Ui, frame: Option<&mut eframe::Frame>) {
         let window = self.host == Host::Window;
         self.frame_start = Instant::now();
         self.waits.begin(self.frame_start);
-        let ctx = ui.ctx().clone();
+        let ctx = &ui.ctx().clone();
         self.note_ask();
         // A video's frame, drawn into its texture before anything else paints (T-116); then the tiles'
         // cores, each drawing into its own texture (T-161), and the view tiles' videos (T-208).
         #[cfg(feature = "video")]
         if let Some(frame) = frame {
-            self.video_frame(&ctx, frame);
+            self.video_frame(ctx, frame);
             self.note_shown_video();
-            self.tiles_frame(&ctx, frame);
+            self.tiles_frame(ctx, frame);
             self.tiles_shown();
         }
         #[cfg(not(feature = "video"))]
         let _ = frame;
-        // The first frame knows the window: bound the first decodes by it before asking for any, so a
-        // big JPEG paints first from its scaled decode (T-081). The draw region set below is at most
-        // this size, so it never asks for a second decode.
-        if self.want_pending {
-            self.want_pending = false;
-            let ppp = ctx.pixels_per_point();
+        if std::mem::take(&mut self.want_pending) {
             let r = if window {
                 ctx.content_rect()
             } else {
                 ui.max_rect()
             };
-            self.limits = Limits {
-                fit: (
-                    (r.width() * ppp).round().max(1.0) as u32,
-                    (r.height() * ppp).round().max(1.0) as u32,
-                ),
-                max_dim: self.max_tex,
-                scaled_jpeg: self.jpeg_scaled_first_paint,
-                strips: self.strip_detect,
-                reach: self.reach(),
-            };
-            self.prefetch.set_limits(self.limits);
-            self.refocus();
+            self.first_limits(ctx, r);
         }
-        // T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
-        // draws no frame, so it prints nothing.
         if self.verbose && window {
-            for c in ctx.repaint_causes() {
-                let file = c.file.rsplit('/').next().unwrap_or(c.file);
-                self.repaint_tally.add(format!("{file}:{}", c.line));
-            }
-            let nr = (ctx.cumulative_frame_nr(), ctx.cumulative_pass_nr());
-            if let Some(line) = self.repaint_tally.flush(Instant::now(), nr) {
-                println!("blik: why: {line}");
-            }
+            self.tally_repaints(ctx);
         }
-        // A clipboard copy finished: say how it went (T-008).
+        self.poll_clipboard(ctx);
+        if window {
+            self.take_dropped(ctx);
+        }
+        if self.checker && self.checker_tex.is_none() {
+            self.checker_tex = Some(ctx.load_texture(
+                "checker",
+                checker_image(),
+                egui::TextureOptions::NEAREST_REPEAT,
+            ));
+        }
+        if !self.first_frame_done {
+            self.note_first_frame(window);
+        }
+        // The grid's geometry BEFORE the keys, so a row/page move on the first grid frame (or right after a
+        // resize) already knows the rows; the grid paints later this frame at the same size.
+        if self.mode == Mode::Grid {
+            let (w, h) = (
+                ui.available_width() - self.tree.last_width,
+                ui.available_height(),
+            );
+            self.grid_frame_h = h;
+            grid::lay(self, w, h - self.grid_bars_h, ctx);
+        }
+
+        if window && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
+            self.close_asked(ctx);
+        }
+
+        let prompt_open = self.prompt_open();
+        self.free_focus(ctx, window, prompt_open);
+        // A context menu owns the keyboard while it is open (Escape closes it, arrows walk it); so does
+        // the prompt's text field.
+        let menu_open = egui::Popup::is_any_open(ctx) || prompt_open;
+        let chords = if window {
+            window_chords(ctx)
+        } else {
+            std::mem::take(&mut self.fed_chords)
+        };
+        if self.verbose && window {
+            self.say_frame(&chords);
+        }
+        self.frame_prev_start = Some(self.frame_start);
+        let owned = self.owners_take(&chords, ctx, menu_open);
+        if self.run_keys(chords, ctx, owned) {
+            return;
+        }
+        self.slideshow_tick(ui, ctx, window);
+
+        self.layout(ui, ctx, window);
+        self.dialogs(ctx);
+        self.polls(ctx);
+        // Keys and the slideshow may have moved what a controller observes (T-063).
+        #[cfg(feature = "ipc")]
+        self.ipc_sync_all(ctx);
+        self.settle_status(ctx);
+        if let Some(left) = self.waits.wake() {
+            ctx.request_repaint_after(left);
+        }
+    }
+
+    /// The first frame knows the window: bound the first decodes by it before asking for any, so a big
+    /// JPEG paints first from its scaled decode (T-081). The draw region set later is at most this size,
+    /// so it never asks for a second decode.
+    fn first_limits(&mut self, ctx: &egui::Context, r: egui::Rect) {
+        let ppp = ctx.pixels_per_point();
+        self.limits = Limits {
+            fit: (
+                (r.width() * ppp).round().max(1.0) as u32,
+                (r.height() * ppp).round().max(1.0) as u32,
+            ),
+            max_dim: self.max_tex,
+            scaled_jpeg: self.jpeg_scaled_first_paint,
+            strips: self.strip_detect,
+            reach: self.reach(),
+        };
+        self.prefetch.set_limits(self.limits);
+        self.refocus();
+    }
+
+    /// T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
+    /// draws no frame, so it prints nothing.
+    fn tally_repaints(&mut self, ctx: &egui::Context) {
+        for c in ctx.repaint_causes() {
+            let file = c.file.rsplit('/').next().unwrap_or(c.file);
+            self.repaint_tally.add(format!("{file}:{}", c.line));
+        }
+        let nr = (ctx.cumulative_frame_nr(), ctx.cumulative_pass_nr());
+        if let Some(line) = self.repaint_tally.flush(Instant::now(), nr) {
+            println!("blik: why: {line}");
+        }
+    }
+
+    /// A clipboard copy finished: say how it went (T-008).
+    fn poll_clipboard(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.clipboard_rx {
             match rx.try_recv() {
                 Ok(Ok(done)) => {
@@ -331,80 +403,65 @@ impl App {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.clipboard_rx = None,
             }
         }
-        // Files dropped onto the window from outside (T-011); a drag from the grid onto the tree is a
-        // different path (egui's own drag and drop, `drop_onto`).
-        let dropped: Vec<PathBuf> = if !window {
-            Vec::new()
-        } else {
-            ctx.input(|i| {
-                i.raw
-                    .dropped_files
-                    .iter()
-                    .map(|f| f.path().to_path_buf())
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .collect()
-            })
-        };
+    }
+
+    /// Files dropped onto the window from outside (T-011); a drag from the grid onto the tree is a
+    /// different path (egui's own drag and drop, `drop_onto`).
+    fn take_dropped(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
         if !dropped.is_empty() && !self.exit_dialog {
             if self.verbose {
                 println!("blik: dropped {} path(s)", dropped.len());
             }
             self.open_dropped(dropped);
         }
-        if self.checker && self.checker_tex.is_none() {
-            self.checker_tex = Some(ctx.load_texture(
-                "checker",
-                checker_image(),
-                egui::TextureOptions::NEAREST_REPEAT,
-            ));
-        }
-        if !self.first_frame_done {
-            self.first_frame_done = true;
-            if self.verbose && window {
-                println!("blik: t_first_frame={}", self.started.elapsed().as_millis());
-            }
-            // T-399 (DESIGN 43.2): the window's first frame, ms from main()
-            if window {
-                use blik_core::events::{emit, Event, Val};
-                emit(
-                    Event::Start,
-                    &[
-                        ("ms", Val::Int(self.started.elapsed().as_millis() as i64)),
-                        ("v", Val::Word(env!("CARGO_PKG_VERSION"))),
-                    ],
-                );
-            }
-        }
+    }
 
-        // --- grid geometry BEFORE the key loop, so a row/page move on the first grid frame (or right after a
-        // resize) already knows the rows; the grid paints later this frame at the same size.
-        if self.mode == Mode::Grid {
-            let (w, h) = (
-                ui.available_width() - self.tree.last_width,
-                ui.available_height(),
-            );
-            self.grid_frame_h = h;
-            grid::lay(self, w, h - self.grid_bars_h, &ctx);
+    /// The first frame is there: its line under `--verbose`, its event.
+    fn note_first_frame(&mut self, window: bool) {
+        self.first_frame_done = true;
+        if !window {
+            return;
         }
-
-        // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
-        // prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
-        if window && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
-            if self.cull.is_some() || self.edit_run.is_some() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.wait_before_quit();
-            } else if self.targets != self.targets_loaded {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.exit_dialog = true;
-            } else {
-                self.quit_confirmed = true;
-            }
+        if self.verbose {
+            println!("blik: t_first_frame={}", self.started.elapsed().as_millis());
         }
+        // T-399 (DESIGN 43.2): the window's first frame, ms from main()
+        use blik_core::events::{emit, Event, Val};
+        emit(
+            Event::Start,
+            &[
+                ("ms", Val::Int(self.started.elapsed().as_millis() as i64)),
+                ("v", Val::Word(env!("CARGO_PKG_VERSION"))),
+            ],
+        );
+    }
 
-        // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
-        // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The
-        // one exception is the "new folder" text field while its prompt is up.
-        let prompt_open = self.prompt_open();
+    /// The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
+    /// prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
+    fn close_asked(&mut self, ctx: &egui::Context) {
+        if self.cull.is_some() || self.edit_run.is_some() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.wait_before_quit();
+        } else if self.targets != self.targets_loaded {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.exit_dialog = true;
+        } else {
+            self.quit_confirmed = true;
+        }
+    }
+
+    /// Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
+    /// traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The one
+    /// exception is the "new folder" text field while its prompt is up.
+    fn free_focus(&self, ctx: &egui::Context, window: bool, prompt_open: bool) {
         // another view's text field may hold it: a view tile without the focus, or the window over a
         // focused view tile with a prompt up (T-208)
         let held_elsewhere = if window {
@@ -417,98 +474,54 @@ impl App {
                 ctx.memory_mut(|m| m.surrender_focus(id));
             }
         }
-        // A context menu owns the keyboard while it is open (Escape closes it, arrows walk it); so does
-        // the prompt's text field.
-        let menu_open = egui::Popup::is_any_open(&ctx) || prompt_open;
+    }
 
-        // --- input: turn this frame's key presses into chords, look each up, run its command. A held key's
-        // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
-        // cull never does. RAW events, not the filtered `i.events`: egui's focus traversal claims Tab.
-        let chords: Vec<(KeyChord, bool)> = if !window {
-            std::mem::take(&mut self.fed_chords)
-        } else {
-            ctx.input(|i| {
-                // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
-                // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
-                // the same press sends on a US layout is dropped.
-                let typed = |c: &str| {
-                    i.raw
-                        .events
-                        .iter()
-                        .any(|e| matches!(e, egui::Event::Text(t) if t == c))
-                };
-                let (lt, gt) = (typed("<"), typed(">"));
-                i.raw
-                    .events
-                    .iter()
-                    .filter_map(|ev| match ev {
-                        egui::Event::Key {
-                            key,
-                            pressed: true,
-                            modifiers,
-                            ..
-                        } if modifiers.shift
-                            && ((*key == egui::Key::Comma && lt)
-                                || (*key == egui::Key::Period && gt)) =>
-                        {
-                            None
-                        }
-                        egui::Event::Text(t) if t == "<" || t == ">" => Some((
-                            KeyChord::plain(Key::Char(if t == "<" { '<' } else { '>' })),
-                            false,
-                        )),
-                        egui::Event::Key {
-                            key,
-                            pressed: true,
-                            repeat,
-                            modifiers,
-                            ..
-                        } => to_core_key(*key).map(|k| {
-                            let mut mods = to_core_mods(*modifiers);
-                            // `?`, `{` and `}` arrive with shift held on most layouts; the binding
-                            // and mpv's name are the plain character.
-                            if matches!(k, Key::Char('?' | '{' | '}' | ':')) {
-                                mods.shift = false;
-                            }
-                            (KeyChord::new(k, mods), *repeat)
-                        }),
-                        // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
-                        // no key event for it; give the keymap its chord back (T-008).
-                        egui::Event::Copy => Some((
-                            KeyChord::new(
-                                Key::Char('c'),
-                                Mods {
-                                    ctrl: true,
-                                    shift: i.modifiers.shift,
-                                    ..Mods::NONE
-                                },
-                            ),
-                            false,
-                        )),
-                        _ => None,
-                    })
-                    .collect()
-            })
-        };
-        // T-187: one line per frame under --verbose: when it started, the gap since the last one and
-        // the key events it took (presses, repeats), so a riffle on a real screen shows where its
-        // steps go (counts and times only). The window's frames only: a view tile is part of one.
-        if self.verbose && window {
-            let presses = chords.iter().filter(|(_, r)| !r).count();
-            let since_ms = self.frame_prev_start.map_or(0.0, |p| {
-                self.frame_start.duration_since(p).as_secs_f32() * 1000.0
-            });
-            println!(
-                "blik: frame unix_ms={} since_ms={since_ms:.1} keys={presses} repeats={}",
-                unix_ms_now(),
-                chords.len() - presses
-            );
-        }
-        self.frame_prev_start = Some(self.frame_start);
-        // The recent-folders picker owns the keyboard while it is up.
+    /// `--verbose` (T-187): when this frame started, the gap since the last one and the key events it took
+    /// (presses, repeats), so a riffle on a real screen shows where its steps go (counts and times only).
+    /// The window's frames only: a view tile is part of one.
+    fn say_frame(&self, chords: &[(KeyChord, bool)]) {
+        let presses = chords.iter().filter(|(_, r)| !r).count();
+        let since_ms = self.frame_prev_start.map_or(0.0, |p| {
+            self.frame_start.duration_since(p).as_secs_f32() * 1000.0
+        });
+        println!(
+            "blik: frame unix_ms={} since_ms={since_ms:.1} keys={presses} repeats={}",
+            unix_ms_now(),
+            chords.len() - presses
+        );
+    }
+
+    /// What is up over the picture takes the keys first; true when something did. Each says so from before
+    /// its keys ran: the Enter that applies a crop closes it, and must not reach the commands in the same
+    /// frame (it toggled the grid right after a crop wrote).
+    fn owners_take(
+        &mut self,
+        chords: &[(KeyChord, bool)],
+        ctx: &egui::Context,
+        menu_open: bool,
+    ) -> bool {
+        self.recent_keys(chords);
+        self.exit_keys(chords, ctx);
+        let mut owned = menu_open;
+        owned |= self.help_keys(chords);
+        owned |= self.stats_keys(chords);
+        owned |= self.fail_keys(chords, ctx);
+        owned |= self.bulk_keys(chords, ctx);
+        owned |= self.open_with_keys(chords, ctx);
+        owned |= self.chooser_keys(chords, ctx);
+        owned |= self.crop_keys(chords, ctx, menu_open);
+        owned |= self.rename_keys(chords, ctx, menu_open);
+        owned |= self.fix_keys(chords, ctx, menu_open);
+        owned |= self.first_run_keys(chords);
+        self.dialog_keys(chords);
+        owned
+    }
+
+    /// The recent-folders picker owns the keyboard while it is up.
+    fn recent_keys(&mut self, chords: &[(KeyChord, bool)]) {
         if !self.exit_dialog && self.tree.recent_open() {
             let mut chosen = None;
-            for (chord, _) in &chords {
+            for (chord, _) in chords {
                 if let Some(dir) = self.tree.recent_key(chord.key) {
                     chosen = Some(dir);
                 }
@@ -517,21 +530,27 @@ impl App {
                 self.open_folder(dir, false);
             }
         }
-        // The exit prompt owns the keyboard while it is up: s / f / Escape, nothing else.
+    }
+
+    /// So does the exit prompt: s / f / Escape, nothing else.
+    fn exit_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) {
         if self.exit_dialog {
-            for (chord, _) in &chords {
+            for (chord, _) in chords {
                 match chord.key {
-                    Key::Char('s') if chord.mods == Mods::NONE => self.save_targets_and_quit(&ctx),
-                    Key::Char('f') if chord.mods == Mods::NONE => self.quit_now(&ctx),
+                    Key::Char('s') if chord.mods == Mods::NONE => self.save_targets_and_quit(ctx),
+                    Key::Char('f') if chord.mods == Mods::NONE => self.quit_now(ctx),
                     Key::Esc => self.exit_dialog = false,
                     _ => {}
                 }
             }
         }
-        // The key help owns the keyboard while it is up: Esc or a help key closes it, nothing else runs.
+    }
+
+    /// The key help: Esc or a help key closes it, nothing else runs.
+    fn help_keys(&mut self, chords: &[(KeyChord, bool)]) -> bool {
         let help_owned_keys = self.help.is_some();
         if let Some(mode) = self.help.filter(|_| !self.exit_dialog) {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if !repeat
                     && (chord.key == Key::Esc
                         || self.keymap.lookup(mode, chord) == Some(Command::Help))
@@ -540,7 +559,11 @@ impl App {
                 }
             }
         }
-        // The stats report's box owns the keyboard while it is up: Esc closes it (T-339).
+        help_owned_keys
+    }
+
+    /// The stats report's box: Esc closes it (T-339).
+    fn stats_keys(&mut self, chords: &[(KeyChord, bool)]) -> bool {
         let stats_owned_keys = self.stats_shown();
         if stats_owned_keys
             && !self.exit_dialog
@@ -550,17 +573,23 @@ impl App {
         {
             self.close_stats();
         }
-        // T-459: so does the box on a picture that cannot open.
+        stats_owned_keys
+    }
+
+    /// The box on a picture that cannot open (T-459).
+    fn fail_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) -> bool {
         let fail_owned_keys = self.failure_up();
         if fail_owned_keys && !self.exit_dialog {
-            self.failure_keys(&chords, &ctx);
+            self.failure_keys(chords, ctx);
         }
-        // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
-        // the picking key cannot fall through to the command loop in the same frame).
-        // The bulk rotate prompt too (T-046): Enter all, s lossless only, Esc cancel.
+        fail_owned_keys
+    }
+
+    /// The bulk rotate prompt (T-046): Enter all, s lossless only, Esc cancel.
+    fn bulk_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) -> bool {
         let bulk_owned_keys = self.bulk_prompt.is_some();
         if bulk_owned_keys && !self.exit_dialog {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if *repeat || self.bulk_prompt.is_none() {
                     continue;
                 }
@@ -569,18 +598,22 @@ impl App {
                         self.bulk_prompt = None;
                         self.status = Some("bulk rotate / flip cancelled".to_string());
                     }
-                    Key::Enter if self.jpeg_lossy_fallback => self.confirm_bulk(true, &ctx),
+                    Key::Enter if self.jpeg_lossy_fallback => self.confirm_bulk(true, ctx),
                     Key::Char('s') if !chord.mods.ctrl && !chord.mods.alt => {
-                        self.confirm_bulk(false, &ctx)
+                        self.confirm_bulk(false, ctx)
                     }
                     _ => {}
                 }
             }
         }
-        // The open-with chooser too (T-021): 1-9 / a-z pick an entry, Esc closes.
+        bulk_owned_keys
+    }
+
+    /// The open-with chooser (T-021): 1-9 / a-z pick an entry, Esc closes.
+    fn open_with_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) -> bool {
         let menu_owned_keys = self.open_menu.is_some();
         if menu_owned_keys && !self.exit_dialog {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if *repeat || self.open_menu.is_none() {
                     continue;
                 }
@@ -589,22 +622,27 @@ impl App {
                     Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
                         let len = self.open_menu.as_ref().map_or(0, Vec::len);
                         if let Some(i) = blik_core::open_with::pick_index(c).filter(|i| *i < len) {
-                            self.pick_open_with(i, &ctx);
+                            self.pick_open_with(i, ctx);
                         }
                     }
                     _ => {}
                 }
             }
         }
+        menu_owned_keys
+    }
+
+    /// The convert chooser and the video's.
+    fn chooser_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) -> bool {
         let chooser_owned_keys = self.convert_chooser.is_some() || self.video_chooser_up();
         if chooser_owned_keys && !self.exit_dialog {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if *repeat || !(self.convert_chooser.is_some() || self.video_chooser_up()) {
                     continue;
                 }
                 #[cfg(feature = "video")]
                 if self.video_chooser {
-                    self.video_chooser_key(chord, &ctx);
+                    self.video_chooser_key(chord, ctx);
                     continue;
                 }
                 match chord.key {
@@ -618,7 +656,7 @@ impl App {
                     }
                     Key::Enter => {
                         if let Some(i) = self.convert_chooser {
-                            self.pick_format(i, &ctx);
+                            self.pick_format(i, ctx);
                         }
                     }
                     Key::Esc => {
@@ -627,26 +665,32 @@ impl App {
                     }
                     Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
                         if let Some(i) = blik_core::encode::chooser_pick(c, chord.mods.shift) {
-                            self.pick_format(i, &ctx);
+                            self.pick_format(i, ctx);
                         }
                     }
                     _ => {}
                 }
             }
         }
-        // Crop mode owns the keyboard too: Enter writes, Escape cancels, everything else is ignored
-        // (no quit-on-Esc surprise, no navigation under the overlay). Sampled BEFORE the handling
-        // runs: the Enter that applies (or the Esc that cancels) clears `self.crop`, and without the
-        // pre-sampled flag that same chord would fall through to the command loop below in the same
-        // frame - the GUI proof caught Enter toggling the grid right after a crop wrote.
+        chooser_owned_keys
+    }
+
+    /// Crop mode: Enter writes, Escape cancels, everything else is ignored (no quit-on-Esc surprise, no
+    /// navigation under the overlay).
+    fn crop_keys(
+        &mut self,
+        chords: &[(KeyChord, bool)],
+        ctx: &egui::Context,
+        menu_open: bool,
+    ) -> bool {
         let crop_owned_keys = self.crop.is_some();
         if crop_owned_keys && !self.exit_dialog && !menu_open {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if *repeat {
                     continue;
                 }
                 match chord.key {
-                    Key::Enter => self.apply_crop(&ctx),
+                    Key::Enter => self.apply_crop(ctx),
                     Key::Esc => {
                         self.crop = None;
                         self.status = Some("crop cancelled".to_string());
@@ -655,26 +699,47 @@ impl App {
                 }
             }
         }
-        // F2's plan owns the keyboard while it waits (T-227): Enter renames, any other key drops it;
-        // sampled before, so the Enter that renames never reaches the command loop
+        crop_owned_keys
+    }
+
+    /// F2's plan while it waits (T-227): Enter renames, any other key drops it.
+    fn rename_keys(
+        &mut self,
+        chords: &[(KeyChord, bool)],
+        ctx: &egui::Context,
+        menu_open: bool,
+    ) -> bool {
         let rename_owned_keys = self.rename_waits();
         if rename_owned_keys && !self.exit_dialog && !menu_open {
             if let Some((chord, _)) = chords.iter().find(|(_, repeat)| !repeat) {
-                self.rename_key(chord.key == Key::Enter && chord.mods == Mods::NONE, &ctx);
+                self.rename_key(chord.key == Key::Enter && chord.mods == Mods::NONE, ctx);
             }
         }
-        // A fix verb's confirm line owns the keyboard the same way (T-337): a fresh Enter runs it
+        rename_owned_keys
+    }
+
+    /// A fix verb's confirm line, the same way (T-337): a fresh Enter runs it.
+    fn fix_keys(
+        &mut self,
+        chords: &[(KeyChord, bool)],
+        ctx: &egui::Context,
+        menu_open: bool,
+    ) -> bool {
         let fix_owned_keys = self.fix_confirm.is_some();
         if fix_owned_keys && !self.exit_dialog && !menu_open {
             if let Some((chord, _)) = chords.iter().find(|(_, repeat)| !repeat) {
-                self.fix_key(chord.key == Key::Enter && chord.mods == Mods::NONE, &ctx);
+                self.fix_key(chord.key == Key::Enter && chord.mods == Mods::NONE, ctx);
             }
         }
-        // The first-run question owns the keyboard (D-125): 1-4 show a mode behind it, Enter writes
-        // the shown one, Esc writes minimal (H-59).
+        fix_owned_keys
+    }
+
+    /// The first-run question (D-125): 1-4 show a mode behind it, Enter writes the shown one, Esc writes
+    /// minimal (H-59).
+    fn first_run_keys(&mut self, chords: &[(KeyChord, bool)]) -> bool {
         let first_run_owned_keys = self.first_run;
         if first_run_owned_keys && !self.exit_dialog {
-            for (chord, repeat) in &chords {
+            for (chord, repeat) in chords {
                 if *repeat || !self.first_run || chord.mods != Mods::NONE {
                     continue;
                 }
@@ -689,8 +754,12 @@ impl App {
                 }
             }
         }
-        // The file picker (T-079) takes every key but Esc, which closes it in one press (egui's text
-        // field would take the first Esc to leave the name field).
+        first_run_owned_keys
+    }
+
+    /// The file picker (T-079) takes every key but Esc, which closes it in one press (egui's text field
+    /// would take the first Esc to leave the name field).
+    fn dialog_keys(&mut self, chords: &[(KeyChord, bool)]) {
         if self.dialog.is_some()
             && chords
                 .iter()
@@ -701,168 +770,181 @@ impl App {
                 println!("blik: dialog cancelled");
             }
         }
+    }
+
+    /// Something is up that takes the keys: a chord before this one may have opened it.
+    fn keys_taken(&self) -> bool {
+        self.exit_dialog
+            || self.quit_confirmed
+            || self.crop.is_some()
+            || self.convert_chooser.is_some()
+            || self.video_chooser_up()
+            || self.open_menu.is_some()
+            || self.bulk_prompt.is_some()
+            || self.help.is_some()
+            || self.stats_shown()
+            || self.failure_up()
+            || self.first_run
+            || self.dialog.is_some()
+            || self.strip_types()
+    }
+
+    /// Each chord looked up and its command run. A held key's auto-repeat only drives movement-like
+    /// commands (`Command::repeats`): riffle / zoom / pan repeat, cull never does. True: blik quits.
+    fn run_keys(
+        &mut self,
+        chords: Vec<(KeyChord, bool)>,
+        ctx: &egui::Context,
+        owned: bool,
+    ) -> bool {
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = self.key_mode();
         for (chord, repeat) in chords {
-            if menu_open
-                || self.exit_dialog
-                || self.quit_confirmed
-                || crop_owned_keys
-                || self.crop.is_some()
-                || chooser_owned_keys
-                || self.convert_chooser.is_some()
-                || self.video_chooser_up()
-                || menu_owned_keys
-                || self.open_menu.is_some()
-                || bulk_owned_keys
-                || self.bulk_prompt.is_some()
-                || help_owned_keys
-                || self.help.is_some()
-                || stats_owned_keys
-                || self.stats_shown()
-                || fail_owned_keys
-                || self.failure_up()
-                || first_run_owned_keys
-                || self.first_run
-                || self.dialog.is_some()
-                || rename_owned_keys
-                || fix_owned_keys
-                || self.strip_types()
-            {
+            if owned || self.keys_taken() {
                 break;
             }
-            // an open list of the video's strip moves, picks and closes by its own keys (T-496)
-            #[cfg(feature = "video")]
-            if self.strip_list_takes(&chord) {
-                continue;
-            }
-            self.key_now = Some(chord);
-            if !repeat {
-                self.presses += 1;
-                // Esc ends a crop's wait for its picture (T-508) and does nothing else
-                if chord.key == Key::Esc && chord.mods == Mods::NONE && self.end_crop_wait() {
-                    ctx.request_repaint();
-                    continue;
-                }
-                // Esc takes the card of the list's end away (T-458) and does nothing else
-                if chord.key == Key::Esc && chord.mods == Mods::NONE && self.list_end.is_some() {
-                    ctx.request_repaint();
-                    continue;
-                }
-            }
-            // Esc hides the F10 menu bar before it reaches the keymap (where it may quit).
-            if self.menu_bar_shown && chord.key == Key::Esc && chord.mods == Mods::NONE {
-                self.toggle_menu_bar(&ctx);
-                continue;
-            }
-            // A controller's `keybind` (T-063) owns its key while bound, over blik's own binding.
-            #[cfg(feature = "ipc")]
-            if self.ipc_key(&chord, repeat, &ctx) {
-                if self.quit_confirmed {
-                    return;
-                }
-                continue;
-            }
-            // T-388 (D-375): any key but close-all's own keeps the tiles the question asked about,
-            // and does nothing else
-            #[cfg(feature = "video")]
-            if key_mode == Mode::Tiles
-                && self.keymap.lookup(Mode::Tiles, &chord) != Some(Command::TilesCloseAll)
-                && self.tiles_close_all_keep()
-            {
-                continue;
-            }
-            // T-390 (D-374): Esc closes an open more list first, and does nothing else
-            #[cfg(feature = "video")]
-            if key_mode == Mode::Tiles
-                && chord.key == Key::Esc
-                && chord.mods == Mods::NONE
-                && self.tiles_more_close()
-            {
-                continue;
-            }
-            // Video tiles (T-161, D-226): the focused tile's mpv takes every key blik does not keep.
-            #[cfg(feature = "video")]
-            if key_mode == Mode::Tiles && self.tiles_key(&chord, repeat) {
-                continue;
-            }
-            // A collage cell's video full size (T-209, D-262): Enter back to the page, w / Esc out of
-            // the collage, as on a picture; [keys.video] would open the grid or quit.
-            #[cfg(feature = "video")]
-            if key_mode == Mode::Video && self.collage.is_some() {
-                if let Some(cmd) = self.keymap.collage_video_takes(&chord) {
-                    if !repeat {
-                        self.collage_command(cmd);
-                    }
-                    continue;
-                }
-            }
-            // A video (T-116, D-180): mpv takes every key blik does not keep.
-            #[cfg(feature = "video")]
-            if key_mode == Mode::Video && self.video_key(&chord, repeat, &ctx) {
-                if self.quit_confirmed {
-                    return;
-                }
-                continue;
-            }
-            if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
-                if repeat && !cmd.repeats() {
-                    continue;
-                }
-                // D-242 (T-181): right to left, the arrow keys trade next and previous; Page Down,
-                // the socket and a click keep their direction
-                let cmd = match cmd {
-                    Command::Next | Command::Prev
-                        if self.rtl
-                            && key_mode == Mode::Viewer
-                            && matches!(chord.key, Key::Left | Key::Right) =>
-                    {
-                        if cmd == Command::Next {
-                            Command::Prev
-                        } else {
-                            Command::Next
-                        }
-                    }
-                    c => c,
-                };
-                // D-240 (T-185): a held next / prev waits for the picture under the cursor, so a
-                // riffle never runs past what it showed; the first press always moves.
-                if repeat
-                    && key_mode == Mode::Viewer
-                    && matches!(cmd, Command::Next | Command::Prev)
-                    && self.picture_pending()
-                {
-                    if self.verbose {
-                        println!("blik: held {} waits for the picture", cmd.name());
-                    }
-                    continue;
-                }
-                if cmd == Command::CompareBlink {
-                    self.compare_blink = self.compare.as_ref().map(|_| chord.key);
-                }
-                let before = self.playlist.cursor();
-                self.key_held = repeat;
-                self.execute(cmd, &ctx);
-                self.key_held = false;
-                if self.quit_confirmed {
-                    return;
-                }
-                // A keyboard move of the grid cursor should scroll it into view (a wheel scroll must not).
-                if self.mode == Mode::Grid && self.playlist.cursor() != before {
-                    self.grid_scroll_to_cursor = true;
-                }
-            } else if !repeat && !self.tree.recent_open() {
-                // Satty-style discoverability (RESEARCH_satty sec 4): an unbound chord shows its own
-                // config spelling, so the user learns the `[keys.*]` string without docs.
-                self.status = Some(format!("unbound: {}", chord.config_name()));
+            if self.run_key(chord, repeat, key_mode, ctx) {
+                return true;
             }
         }
-
         self.key_now = None;
+        false
+    }
 
-        // Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
-        // so idle CPU stays ~0 (the reactive model). Works in either mode.
-        // IPC `pause` and `loop-file inf` hold it without switching it off.
+    /// One chord, true when it made blik quit.
+    fn run_key(
+        &mut self,
+        chord: KeyChord,
+        repeat: bool,
+        key_mode: Mode,
+        ctx: &egui::Context,
+    ) -> bool {
+        // an open list of the video's strip moves, picks and closes by its own keys (T-496)
+        #[cfg(feature = "video")]
+        if self.strip_list_takes(&chord) {
+            return false;
+        }
+        self.key_now = Some(chord);
+        if !repeat {
+            self.presses += 1;
+            // Esc ends a crop's wait for its picture (T-508) and does nothing else
+            if chord.key == Key::Esc && chord.mods == Mods::NONE && self.end_crop_wait() {
+                ctx.request_repaint();
+                return false;
+            }
+            // Esc takes the card of the list's end away (T-458) and does nothing else
+            if chord.key == Key::Esc && chord.mods == Mods::NONE && self.list_end.is_some() {
+                ctx.request_repaint();
+                return false;
+            }
+        }
+        // Esc hides the F10 menu bar before it reaches the keymap (where it may quit).
+        if self.menu_bar_shown && chord.key == Key::Esc && chord.mods == Mods::NONE {
+            self.toggle_menu_bar(ctx);
+            return false;
+        }
+        // A controller's `keybind` (T-063) owns its key while bound, over blik's own binding.
+        #[cfg(feature = "ipc")]
+        if self.ipc_key(&chord, repeat, ctx) {
+            return self.quit_confirmed;
+        }
+        // T-388 (D-375): any key but close-all's own keeps the tiles the question asked about,
+        // and does nothing else
+        #[cfg(feature = "video")]
+        if key_mode == Mode::Tiles
+            && self.keymap.lookup(Mode::Tiles, &chord) != Some(Command::TilesCloseAll)
+            && self.tiles_close_all_keep()
+        {
+            return false;
+        }
+        // T-390 (D-374): Esc closes an open more list first, and does nothing else
+        #[cfg(feature = "video")]
+        if key_mode == Mode::Tiles
+            && chord.key == Key::Esc
+            && chord.mods == Mods::NONE
+            && self.tiles_more_close()
+        {
+            return false;
+        }
+        // Video tiles (T-161, D-226): the focused tile's mpv takes every key blik does not keep.
+        #[cfg(feature = "video")]
+        if key_mode == Mode::Tiles && self.tiles_key(&chord, repeat) {
+            return false;
+        }
+        // A collage cell's video full size (T-209, D-262): Enter back to the page, w / Esc out of
+        // the collage, as on a picture; [keys.video] would open the grid or quit.
+        #[cfg(feature = "video")]
+        if key_mode == Mode::Video && self.collage.is_some() {
+            if let Some(cmd) = self.keymap.collage_video_takes(&chord) {
+                if !repeat {
+                    self.collage_command(cmd);
+                }
+                return false;
+            }
+        }
+        // A video (T-116, D-180): mpv takes every key blik does not keep.
+        #[cfg(feature = "video")]
+        if key_mode == Mode::Video && self.video_key(&chord, repeat, ctx) {
+            return self.quit_confirmed;
+        }
+        if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
+            if repeat && !cmd.repeats() {
+                return false;
+            }
+            // D-242 (T-181): right to left, the arrow keys trade next and previous; Page Down,
+            // the socket and a click keep their direction
+            let cmd = match cmd {
+                Command::Next | Command::Prev
+                    if self.rtl
+                        && key_mode == Mode::Viewer
+                        && matches!(chord.key, Key::Left | Key::Right) =>
+                {
+                    if cmd == Command::Next {
+                        Command::Prev
+                    } else {
+                        Command::Next
+                    }
+                }
+                c => c,
+            };
+            // D-240 (T-185): a held next / prev waits for the picture under the cursor, so a
+            // riffle never runs past what it showed; the first press always moves.
+            if repeat
+                && key_mode == Mode::Viewer
+                && matches!(cmd, Command::Next | Command::Prev)
+                && self.picture_pending()
+            {
+                if self.verbose {
+                    println!("blik: held {} waits for the picture", cmd.name());
+                }
+                return false;
+            }
+            if cmd == Command::CompareBlink {
+                self.compare_blink = self.compare.as_ref().map(|_| chord.key);
+            }
+            let before = self.playlist.cursor();
+            self.key_held = repeat;
+            self.execute(cmd, ctx);
+            self.key_held = false;
+            if self.quit_confirmed {
+                return true;
+            }
+            // A keyboard move of the grid cursor should scroll it into view (a wheel scroll must not).
+            if self.mode == Mode::Grid && self.playlist.cursor() != before {
+                self.grid_scroll_to_cursor = true;
+            }
+        } else if !repeat && !self.tree.recent_open() {
+            // Satty-style discoverability (RESEARCH_satty sec 4): an unbound chord shows its own
+            // config spelling, so the user learns the `[keys.*]` string without docs.
+            self.status = Some(format!("unbound: {}", chord.config_name()));
+        }
+        false
+    }
+
+    /// Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
+    /// so idle CPU stays ~0 (the reactive model). Works in either mode. A socket's `pause` and
+    /// `loop-file inf` hold it without switching it off.
+    fn slideshow_tick(&mut self, ui: &egui::Ui, ctx: &egui::Context, window: bool) {
         let now = Instant::now();
         // `[view] slideshow_hover_pause`: the pointer over the window holds the time like a pause.
         if self.slideshow && self.slideshow_cfg.hover_pause {
@@ -903,16 +985,17 @@ impl App {
                     wake = wake.max(Duration::from_millis(100));
                 }
                 // The progress bar moves: at most 30 repaints a second while it shows (D-138).
-                if self.progress_shows(&ctx) {
+                if self.progress_shows(ctx) {
                     wake = wake.min(Duration::from_millis(33));
                 }
                 ctx.request_repaint_after(wake);
             }
         }
+    }
 
-        // ----- layout: the tree panel (when shown) inside the fork's root Ui, then the content -----
-        // Focus follows a primary press by LOCATION (never "last egui focus"): a press in the panel
-        // focuses the tree, a press in the content focuses the content.
+    /// The bars, the tree panel (when shown), then the content. Focus follows a primary press by LOCATION
+    /// (never "last egui focus"): a press in the panel focuses the tree, a press in the content the content.
+    fn layout(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, window: bool) {
         let pressed_at = ctx.input(|i| {
             if i.pointer.primary_pressed() {
                 i.pointer.interact_pos()
@@ -923,8 +1006,8 @@ impl App {
         // The menu bar and the toolbar (T-062) above the tree and the content: the window's, never a
         // view tile's (T-208).
         if window {
-            self.draw_chrome(ui, &ctx);
-            self.draw_grid_line(ui, &ctx);
+            self.draw_chrome(ui, ctx);
+            self.draw_grid_line(ui, ctx);
         }
         // the tiles take the whole window (T-161): the tree stays hidden under them
         let tree_shown = self.tree.open && !self.tiles_on() && window;
@@ -938,50 +1021,58 @@ impl App {
                         .fill(color(self.palette.panel_background))
                         .inner_margin(egui::Margin::same(4)),
                 )
-                .show(ui, |ui| tree_rows::draw(self, ui, &ctx));
+                .show(ui, |ui| tree_rows::draw(self, ui, ctx));
             self.tree.last_width = inner.response.rect.width();
             if pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
                 self.tree.focus = Focus::Tree;
             }
         }
         if window {
-            self.draw_filter_bar(ui, &ctx);
+            self.draw_filter_bar(ui, ctx);
         }
         let inner = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| self.content(ui, &ctx));
+            .show(ui, |ui| self.content(ui, ctx));
         if tree_shown && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
             self.tree.focus = Focus::Content;
         }
-        tree_rows::draw_drag_ghost(&ctx);
-        self.show_context_menu(&ctx);
-        tree::show_prompt(self, &ctx);
-        tree::show_recent(self, &ctx);
-        self.show_exit_dialog(&ctx);
-        self.show_convert_chooser(&ctx);
+    }
+
+    /// Everything that opens over the picture, each drawn only while it is open.
+    fn dialogs(&mut self, ctx: &egui::Context) {
+        tree_rows::draw_drag_ghost(ctx);
+        self.show_context_menu(ctx);
+        tree::show_prompt(self, ctx);
+        tree::show_recent(self, ctx);
+        self.show_exit_dialog(ctx);
+        self.show_convert_chooser(ctx);
         #[cfg(feature = "video")]
-        self.show_video_chooser(&ctx);
-        self.show_bulk_prompt(&ctx);
-        self.show_open_menu(&ctx);
-        self.poll_watch(&ctx);
-        self.show_shrink_prompt(&ctx);
-        self.show_help(&ctx);
-        self.show_stats(&ctx);
-        self.show_failure(&ctx);
-        self.show_palette(&ctx);
-        self.show_first_run(&ctx);
-        self.show_dialog(&ctx);
+        self.show_video_chooser(ctx);
+        self.show_bulk_prompt(ctx);
+        self.show_open_menu(ctx);
+        self.poll_watch(ctx);
+        self.show_shrink_prompt(ctx);
+        self.show_help(ctx);
+        self.show_stats(ctx);
+        self.show_failure(ctx);
+        self.show_palette(ctx);
+        self.show_first_run(ctx);
+        self.show_dialog(ctx);
+    }
+
+    /// What ran beside the window since the last frame: its results.
+    fn polls(&mut self, ctx: &egui::Context) {
         self.poll_save();
         self.poll_export();
         self.poll_png_copy();
-        self.poll_png_backs(&ctx);
+        self.poll_png_backs(ctx);
         #[cfg(feature = "video")]
         self.poll_video_tool();
         self.poll_bulk();
-        self.poll_cull(&ctx);
+        self.poll_cull(ctx);
         self.poll_sharpness();
-        self.poll_bursts(&ctx);
-        self.poll_filter(&ctx);
+        self.poll_bursts(ctx);
+        self.poll_filter(ctx);
         self.poll_folder_watch();
         self.poll_rename();
         if let Some((_, line)) = &self.fix_confirm {
@@ -989,15 +1080,74 @@ impl App {
             self.status = Some(line.clone());
         }
         self.poll_info_facts();
-        self.poll_edit(&ctx);
-        // Keys and the slideshow may have moved what a controller observes (T-063).
-        #[cfg(feature = "ipc")]
-        self.ipc_sync_all(&ctx);
-        self.settle_status(&ctx);
-        if let Some(left) = self.waits.wake() {
-            ctx.request_repaint_after(left);
-        }
+        self.poll_edit(ctx);
     }
+}
+
+/// This frame's key presses as chords, and whether each is a held key's repeat. RAW events, not the
+/// filtered `i.events`: egui's focus traversal claims Tab.
+fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
+    ctx.input(|i| {
+        // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
+        // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
+        // the same press sends on a US layout is dropped.
+        let typed = |c: &str| {
+            i.raw
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Text(t) if t == c))
+        };
+        let (lt, gt) = (typed("<"), typed(">"));
+        i.raw
+            .events
+            .iter()
+            .filter_map(|ev| match ev {
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.shift
+                    && ((*key == egui::Key::Comma && lt) || (*key == egui::Key::Period && gt)) =>
+                {
+                    None
+                }
+                egui::Event::Text(t) if t == "<" || t == ">" => Some((
+                    KeyChord::plain(Key::Char(if t == "<" { '<' } else { '>' })),
+                    false,
+                )),
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } => to_core_key(*key).map(|k| {
+                    let mut mods = to_core_mods(*modifiers);
+                    // `?`, `{` and `}` arrive with shift held on most layouts; the binding
+                    // and mpv's name are the plain character.
+                    if matches!(k, Key::Char('?' | '{' | '}' | ':')) {
+                        mods.shift = false;
+                    }
+                    (KeyChord::new(k, mods), *repeat)
+                }),
+                // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
+                // no key event for it; give the keymap its chord back (T-008).
+                egui::Event::Copy => Some((
+                    KeyChord::new(
+                        Key::Char('c'),
+                        Mods {
+                            ctrl: true,
+                            shift: i.modifiers.shift,
+                            ..Mods::NONE
+                        },
+                    ),
+                    false,
+                )),
+                _ => None,
+            })
+            .collect()
+    })
 }
 
 /// Repaint causes counted per second (T-056): `add` each cause of a frame, `flush` once a second has
