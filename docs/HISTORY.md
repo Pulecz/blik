@@ -660,3 +660,9 @@ testpc's suites on the package look 230, ipc 287, plugin 174, chrome 119, dialog
 parts 608 of 610: both misses were clipback waiting for a lost frame count that did not come in 9 s, on 0.6.154 as well; its
 clips are shorter now and the part passed on the package; `just wide-test` 58/58 on desktop; no slower than 0.6.153) = 0.6.155
 TAGGED (D-399).
+Windows plays videos, reads every format and comes as a zip (T-543 to T-548, T-556, D-451, D-452, D-456); a list can say how a
+picture is turned (T-553, D-453), a controller opens a menu with a search line on a tile (T-552, D-454), brightness and
+contrast on alt+1 to alt+4 (T-554, D-455), the tree counts along (T-539), HDR thumbnails are not pale (T-538), the event log is
+off from 0.7.0 (T-555) = 0.6.156 (built 2026-12-23; testpc's suites on the package look 256, ipc 348, plugin 174, chrome 119,
+dialog 36, compare 80, collage 61, video 610, no fail; the first two runs were over their time: two test parts waited for nothing,
+fixed in 8613fb7 and 2547d38; `just wide-test` 58/58 on desktop; the zip passes `just windows-test`) = 0.6.156 TAGGED (D-399).
