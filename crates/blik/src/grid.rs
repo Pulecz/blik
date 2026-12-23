@@ -11,7 +11,7 @@
 //!
 //! The thumbnails themselves decode off-thread in [`blik_core::Thumbnailer`] (the CPU-side byte-budget bound).
 //! G3 adds the keyboard cursor (the grid cursor IS the playlist cursor), cursor + mark highlights, and cull
-//! from the grid (the same `cull::` functions as the viewer). Row/page nav is resolved in `main.rs` against
+//! from the grid (the same `cull::` functions as the viewer). Row/page nav is resolved in `app/commands.rs` against
 //! the grid's [`Layout`] (D-421: the cells have the folder's shape, `grid_shape.rs`). v0.4.1 adds the mouse: click selects a cell, double-click opens it in
 //! the viewer, right-click toggles its mark, ctrl + right click opens the menu (T-507; the same commands the
 //! keys run - the mouse is never required).

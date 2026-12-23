@@ -40,8 +40,8 @@ def parts(files):
                     over.append(line)
                     i += 1
                     continue
-                if not line.startswith("//"):  # they were no function's
-                    rest.update(bare(a) for a in over if a != "#[cfg(test)]")
+                if not line.startswith("//"):  # they were no function's; the ones over a `use` go with it
+                    rest.update(bare(a) for a in over if a != "#[cfg(test)]" and not re.match(r"(pub(\([a-z]+\))? )?use ", line))
                     over = []
                 used = used or line.startswith(("use ", "pub use ", "pub(crate) use ")) and not line.endswith(";")
                 if line and not used and not WRITTEN.search(line):

@@ -3,7 +3,7 @@
 use super::calls::{command_async_id, next_frame_flags};
 use super::close::CLOSE_WAIT;
 use super::mirror::{HDR_ID, INFO_PROPS};
-use super::start::{hdr_value, HDR_OPTS, START_LINES};
+use super::setup::{hdr_value, HDR_OPTS, START_LINES};
 use super::{err, ffi, hdr, ring, Video, Wake};
 use eframe::glow::HasContext;
 use eframe::{egui, glow};
@@ -664,7 +664,7 @@ impl Video {
     /// its `START_FILE`, the codec's word and the height class (numbers and blik's own words only).
     fn note_first_frame(&mut self) {
         let since = self.mirror.started.lock().ok().and_then(|mut at| at.take());
-        // T-418: the viewer's `shown` line for a video (main.rs `note_ask`) reads it
+        // T-418: the viewer's `shown` line for a video (app/shown.rs `note_ask`) reads it
         self.first_frame = Some((self.loads(), crate::unix_ms_now()));
         let asked = self.mirror.started_unix.swap(0, Ordering::AcqRel);
         self.first_asked = (asked > 0).then_some(u128::from(asked));

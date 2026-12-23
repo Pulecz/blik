@@ -40,3 +40,22 @@ reads the four files that draw now.
 **`video_tiles.rs`** (3,879 lines) to 2,633: out came `video_tiles/socket.rs` (what a tile answers on its own socket),
 `screens.rs` (clip screens) and `pointer.rs` (what a press landed on, when a row wakes). What is left is the tiles themselves
 and `tiles_content`, which T-532 cuts.
+
+**`main.rs`** (12,608 lines) to 1,892: the state (`App`), `main` and their few helpers. Everything done with the state is in
+`app/`, eighteen files of 162 to 1,512 lines: `args`, `start`, `quit`, `frame` (one pass of the window), `picture_view`,
+`video_view`, `strip_view`, `shown` (what stands on the screen), `commands`, `culling`, `edits`, `exports`, `order`, `previews`,
+`books`, `folder`, `help`, `selftests`. Each says at its top what it owns.
+
+Two things a plain build did not show. With only the `video` feature on, blik did not compile any more after the video commit:
+an import that only the socket code uses was asked for without the socket. `just clippy-features` builds each feature alone and
+named it; the imports now carry the feature that uses them. And three new files had the name of another file; the event log
+names a panic by file name alone, so `video/frame.rs`, `video/start.rs` and `app/cull.rs` became `render.rs`, `setup.rs` and
+`culling.rs`.
+
+## Decision ledger
+- **Assumed:** a function whose text is the same behaves the same. Two things could break that: a name that means another item
+  in the new file (the compiler finds a missing one, not a different one of the same name), and code that reads its own place
+  (`file!()`, `#[track_caller]`): only the log's file names change.
+- **Not done:** `git mv` for the history: git follows moved lines with `git blame -C -C`.
+- **Kept in one piece:** `struct App` with its 323 fields, `struct Video`, `struct Tiles`: a private field is seen by the files
+  below its own.

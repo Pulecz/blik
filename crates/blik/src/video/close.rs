@@ -1,8 +1,8 @@
 //! How a player ends: on a thread of its own, and left behind when libmpv does not come back in time.
 
 use super::calls::{command, command_async, command_async_id};
-use super::frame::retire;
 use super::mirror::CLOSE_ACK_ID;
+use super::render::retire;
 use super::{ffi, Video};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};

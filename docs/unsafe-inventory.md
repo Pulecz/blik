@@ -83,14 +83,14 @@ targets (T-295) run these libraries through blik's own wrappers.
 
 | file | kind | in | SAFETY note |
 |---|---|---|---|
+| crates/blik/src/app/args.rs | block | `pin_malloc_mmap_threshold` | mallopt only sets an allocator parameter; called first thing in main, before any thread. |
+| crates/blik/src/app/args.rs | block | `raise_open_files` | getrlimit writes only the struct we own; called first thing in main, before any thread |
+| crates/blik/src/app/args.rs | block | `raise_open_files` | setrlimit reads only the struct we own; a soft limit at most the hard one |
+| crates/blik/src/app/args.rs | block | `open_files` | getrlimit writes only the struct we own |
+| crates/blik/src/app/start.rs | block | `new` | a plain string query on eframe's current context |
+| crates/blik/src/app/start.rs | block | `new` | a plain integer query on eframe's current context |
 | crates/blik/src/ipc.rs | block | `bind` | umask only swaps the process's file-creation mask, put back at once; with 077 a file or folder another thread creates meanwhile is still its owner'... |
 | crates/blik/src/ipc.rs | block | `bind` | as above; the mask the swap returned goes back |
-| crates/blik/src/main.rs | block | `new` | a plain string query on eframe's current context |
-| crates/blik/src/main.rs | block | `new` | a plain integer query on eframe's current context |
-| crates/blik/src/main.rs | block | `pin_malloc_mmap_threshold` | mallopt only sets an allocator parameter; called first thing in main, before any thread. |
-| crates/blik/src/main.rs | block | `raise_open_files` | getrlimit writes only the struct we own; called first thing in main, before any thread |
-| crates/blik/src/main.rs | block | `raise_open_files` | setrlimit reads only the struct we own; a soft limit at most the hard one |
-| crates/blik/src/main.rs | block | `open_files` | getrlimit writes only the struct we own |
 | crates/blik/src/signals.rs | block | `on_signal` | write(2) on a valid fd from a stack byte is async-signal-safe; the write end is non-blocking, so a full pipe drops the byte instead of hanging the ... |
 | crates/blik/src/signals.rs | block | `install` | pipe2 fills the two-element array it is given. |
 | crates/blik/src/signals.rs | block | `install` | fcntl on the fd pipe2 just made. |
@@ -167,63 +167,63 @@ targets (T-295) run these libraries through blik's own wrappers.
 | crates/blik/src/video/ffi.rs | block | `mpv_render_context_get_info` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
 | crates/blik/src/video/ffi.rs | fn | `mpv_render_context_free` | the caller keeps libmpv's contract for `mpv_render_context_free` (client.h, render.h). |
 | crates/blik/src/video/ffi.rs | block | `mpv_render_context_free` | the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol |
-| crates/blik/src/video/frame.rs | fn | `on_update` | `data` is the leaked `Wake` given to `mpv_render_context_set_update_callback`; it lives for the process. |
-| crates/blik/src/video/frame.rs | block | `on_update` | `data` is the leaked `Wake` (this fn's contract above), never freed, only read |
-| crates/blik/src/video/frame.rs | fn | `get_proc` | libmpv's `get_proc_address` callback: `ctx` is the `ProcFn` `Video::new` passed in `mpv_opengl_init_params`, `name` a NUL-terminated GL function na... |
-| crates/blik/src/video/frame.rs | block | `get_proc` | `ctx` points at the `ProcFn` on `Video::new`'s stack, alive through the create call |
-| crates/blik/src/video/frame.rs | block | `get_proc` | libmpv passes a NUL-terminated name that lives through this call (render_gl.h) |
-| crates/blik/src/video/frame.rs | block | `retire` | our own framebuffer and texture on the current context |
-| crates/blik/src/video/frame.rs | block | `standard_state` | two switches of the current context |
-| crates/blik/src/video/frame.rs | block | `clear_black` | our own framebuffer on the current context; the scissor test is put back as found |
-| crates/blik/src/video/frame.rs | block | `take_undrawn` | valid render context |
-| crates/blik/src/video/frame.rs | block | `take_undrawn` | valid render context; as `frame`, each render call follows a reported swap |
-| crates/blik/src/video/frame.rs | block | `take_undrawn` | valid render context, params alive through the call |
-| crates/blik/src/video/frame.rs | block | `frame` | valid render context; tells libmpv a frame was presented (its timing) |
-| crates/blik/src/video/frame.rs | block | `frame` | valid render context |
-| crates/blik/src/video/frame.rs | block | `frame` | valid render context, params alive through the call |
-| crates/blik/src/video/frame.rs | block | `frame` | back to eframe's own framebuffer |
-| crates/blik/src/video/frame.rs | block | `read_lit` | a state query on the current context |
-| crates/blik/src/video/frame.rs | block | `read_lit` | a state query on the current context |
-| crates/blik/src/video/frame.rs | block | `read_lit` | our own framebuffer on the current context; `row` holds one row of RGBA8 |
-| crates/blik/src/video/frame.rs | block | `read_lit` | a state query on the current context |
-| crates/blik/src/video/frame.rs | block | `target` | our own texture on the current context |
-| crates/blik/src/video/frame.rs | block | `target` | plain object creation on the current context |
 | crates/blik/src/video/mirror.rs | fn | `store` | `prop` is the event's property, its data valid for its format until the next mpv_wait_event. |
 | crates/blik/src/video/mirror.rs | block | `store` | a FLAG's data points at an int |
 | crates/blik/src/video/mirror.rs | block | `store` | an INT64's data points at an int64 |
 | crates/blik/src/video/mirror.rs | block | `store` | a FLAG's data points at an int |
 | crates/blik/src/video/mirror.rs | block | `store` | a DOUBLE's data points at a double |
+| crates/blik/src/video/render.rs | fn | `on_update` | `data` is the leaked `Wake` given to `mpv_render_context_set_update_callback`; it lives for the process. |
+| crates/blik/src/video/render.rs | block | `on_update` | `data` is the leaked `Wake` (this fn's contract above), never freed, only read |
+| crates/blik/src/video/render.rs | fn | `get_proc` | libmpv's `get_proc_address` callback: `ctx` is the `ProcFn` `Video::new` passed in `mpv_opengl_init_params`, `name` a NUL-terminated GL function na... |
+| crates/blik/src/video/render.rs | block | `get_proc` | `ctx` points at the `ProcFn` on `Video::new`'s stack, alive through the create call |
+| crates/blik/src/video/render.rs | block | `get_proc` | libmpv passes a NUL-terminated name that lives through this call (render_gl.h) |
+| crates/blik/src/video/render.rs | block | `retire` | our own framebuffer and texture on the current context |
+| crates/blik/src/video/render.rs | block | `standard_state` | two switches of the current context |
+| crates/blik/src/video/render.rs | block | `clear_black` | our own framebuffer on the current context; the scissor test is put back as found |
+| crates/blik/src/video/render.rs | block | `take_undrawn` | valid render context |
+| crates/blik/src/video/render.rs | block | `take_undrawn` | valid render context; as `frame`, each render call follows a reported swap |
+| crates/blik/src/video/render.rs | block | `take_undrawn` | valid render context, params alive through the call |
+| crates/blik/src/video/render.rs | block | `frame` | valid render context; tells libmpv a frame was presented (its timing) |
+| crates/blik/src/video/render.rs | block | `frame` | valid render context |
+| crates/blik/src/video/render.rs | block | `frame` | valid render context, params alive through the call |
+| crates/blik/src/video/render.rs | block | `frame` | back to eframe's own framebuffer |
+| crates/blik/src/video/render.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video/render.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video/render.rs | block | `read_lit` | our own framebuffer on the current context; `row` holds one row of RGBA8 |
+| crates/blik/src/video/render.rs | block | `read_lit` | a state query on the current context |
+| crates/blik/src/video/render.rs | block | `target` | our own texture on the current context |
+| crates/blik/src/video/render.rs | block | `target` | plain object creation on the current context |
 | crates/blik/src/video/ring.rs | block | `free` | our own objects on the current context, deleted once |
 | crates/blik/src/video/ring.rs | block | `make_slot` | plain object creation on the current context |
 | crates/blik/src/video/ring.rs | block | `blit` | our own framebuffers on the current context; the scissor test (which clips a blit) is put back as found, and eframe's own framebuffer bound again |
-| crates/blik/src/video/start.rs | block | `new` | plain constructor; null on failure |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, NUL-terminated strings |
-| crates/blik/src/video/start.rs | block | `new` | the handle is ours and not yet shared |
-| crates/blik/src/video/start.rs | block | `new` | valid handle; reads the config in dir (if any) |
-| crates/blik/src/video/start.rs | block | `new` | the handle mpv_create gave, no render context on it yet, not used after this |
-| crates/blik/src/video/start.rs | block | `new` | valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here) |
-| crates/blik/src/video/start.rs | block | `new` | `wake` lives for the process |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, a NUL-terminated name |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, a NUL-terminated name |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, a NUL-terminated name |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, a NUL-terminated level name |
-| crates/blik/src/video/start.rs | block | `new` | the only thread that waits on this handle |
-| crates/blik/src/video/start.rs | block | `new` | a LOG_MESSAGE event's data is an mpv_event_log_message whose NUL-terminated strings stay valid until the next mpv_wait_event |
-| crates/blik/src/video/start.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
-| crates/blik/src/video/start.rs | block | `new` | the format says what the data points at (NONE: unavailable) |
-| crates/blik/src/video/start.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
-| crates/blik/src/video/start.rs | block | `new` | valid handle; the event's name is NUL-terminated and valid until the next mpv_wait_event |
-| crates/blik/src/video/start.rs | block | `new` | libmpv's NUL-terminated string, ours to free |
-| crates/blik/src/video/start.rs | block | `new` | allocated by libmpv for this call |
-| crates/blik/src/video/start.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
-| crates/blik/src/video/start.rs | block | `new` | a NODE's data points at an mpv_node, valid until the next mpv_wait_event |
-| crates/blik/src/video/start.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
-| crates/blik/src/video/start.rs | block | `new` | a DOUBLE's data points at a double |
-| crates/blik/src/video/start.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
-| crates/blik/src/video/start.rs | block | `new` | a FLAG's data points at an int |
-| crates/blik/src/video/start.rs | block | `new` | valid handle, a NUL-terminated name |
-| crates/blik/src/video/start.rs | block | `quit_and_destroy` | no event thread exists yet; the handle is destroyed once, after its start failed, and the window no longer uses it |
-| crates/blik/src/video/start.rs | block | `nodes_come_back_in_mpv_ipc_json` | every pointer above lives to the end of the test |
+| crates/blik/src/video/setup.rs | block | `new` | plain constructor; null on failure |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, NUL-terminated strings |
+| crates/blik/src/video/setup.rs | block | `new` | the handle is ours and not yet shared |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle; reads the config in dir (if any) |
+| crates/blik/src/video/setup.rs | block | `new` | the handle mpv_create gave, no render context on it yet, not used after this |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here) |
+| crates/blik/src/video/setup.rs | block | `new` | `wake` lives for the process |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, a NUL-terminated level name |
+| crates/blik/src/video/setup.rs | block | `new` | the only thread that waits on this handle |
+| crates/blik/src/video/setup.rs | block | `new` | a LOG_MESSAGE event's data is an mpv_event_log_message whose NUL-terminated strings stay valid until the next mpv_wait_event |
+| crates/blik/src/video/setup.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video/setup.rs | block | `new` | the format says what the data points at (NONE: unavailable) |
+| crates/blik/src/video/setup.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle; the event's name is NUL-terminated and valid until the next mpv_wait_event |
+| crates/blik/src/video/setup.rs | block | `new` | libmpv's NUL-terminated string, ours to free |
+| crates/blik/src/video/setup.rs | block | `new` | allocated by libmpv for this call |
+| crates/blik/src/video/setup.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video/setup.rs | block | `new` | a NODE's data points at an mpv_node, valid until the next mpv_wait_event |
+| crates/blik/src/video/setup.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video/setup.rs | block | `new` | a DOUBLE's data points at a double |
+| crates/blik/src/video/setup.rs | block | `new` | a PROPERTY_CHANGE event's data is an mpv_event_property |
+| crates/blik/src/video/setup.rs | block | `new` | a FLAG's data points at an int |
+| crates/blik/src/video/setup.rs | block | `new` | valid handle, a NUL-terminated name |
+| crates/blik/src/video/setup.rs | block | `quit_and_destroy` | no event thread exists yet; the handle is destroyed once, after its start failed, and the window no longer uses it |
+| crates/blik/src/video/setup.rs | block | `nodes_come_back_in_mpv_ipc_json` | every pointer above lives to the end of the test |
 | crates/blik/src/video/stills.rs | block | `with_options` | plain constructor; null on failure |
 | crates/blik/src/video/stills.rs | block | `with_options` | valid handle, NUL-terminated strings |
 | crates/blik/src/video/stills.rs | block | `with_options` | the handle mpv_create gave, no render context on it yet, not used after this |

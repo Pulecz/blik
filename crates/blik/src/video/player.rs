@@ -1,6 +1,10 @@
 //! A player in use: loading files, seeking, the keys and the mouse it is handed, what it answers about itself.
 
-use super::calls::{command, get, get_json, set, Asker, Call};
+#[cfg(feature = "ipc")]
+use super::calls::get_json;
+#[cfg(feature = "ipc")]
+use super::calls::Asker;
+use super::calls::{command, get, set, Call};
 use super::mirror::{
     late_stray, move_waits, moved_dir, stray_of, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN, POS_UNKNOWN,
 };
@@ -8,6 +12,7 @@ use super::{hdr, Video};
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+#[cfg(feature = "ipc")]
 use std::sync::Arc;
 use std::time::Instant;
 

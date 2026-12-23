@@ -2,12 +2,12 @@
 
 use super::calls::{append_files, bound_keys, command, get, get_json, node_json, Call};
 use super::close::close_detached;
-use super::frame::{get_proc, held_aspect, on_update, standard_state, ProcFn, RenderNote};
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
     FULLSCREEN_ID, HDR_ID, INFO_BASE, INFO_PROPS, MUTE_ID, OBSERVE_BASE, PAUSE_ID, PLAYLIST_POS_ID,
     SEEKING_ID, TIME_POS_ID, VOLUME_ID, VO_ID,
 };
+use super::render::{get_proc, held_aspect, on_update, standard_state, ProcFn, RenderNote};
 use super::{err, ffi, hdr, GlSetup, Handle, Video, Wake};
 use eframe::egui;
 use std::ffi::{c_int, c_void, CStr, CString};
@@ -856,6 +856,7 @@ fn missing_opts<'a>(have: &str, want: &'a [String]) -> Vec<&'a str> {
 mod tests {
     use super::*;
     use crate::video::tests::pw_env;
+    #[cfg(feature = "ipc")]
     use std::ffi::c_char;
     use std::sync::Mutex;
 

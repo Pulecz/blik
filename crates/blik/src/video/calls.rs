@@ -1,10 +1,15 @@
 //! Asking libmpv: commands, properties, its key list, and the questions a tile's socket sends ([`Asker`]).
 
 use super::ffi;
-use super::mirror::{BoundKeys, Mirror};
+use super::mirror::BoundKeys;
+#[cfg(feature = "ipc")]
+use super::mirror::Mirror;
 use std::ffi::{c_char, c_int, CStr, CString};
+#[cfg(feature = "ipc")]
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+#[cfg(feature = "ipc")]
+use std::sync::Arc;
+use std::sync::Mutex;
 
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
 /// may wait on the core, so the window thread never does.

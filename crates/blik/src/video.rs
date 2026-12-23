@@ -20,30 +20,31 @@
 mod calls;
 mod close;
 mod ffi;
-mod frame;
 mod hdr;
 mod mirror;
 mod player;
+mod render;
 mod ring;
-mod start;
+mod setup;
 mod stills;
 
 use calls::Call;
 use eframe::{egui, glow};
-use frame::{RenderNote, Target};
 use mirror::Mirror;
-use start::HDR_OPTS;
+use render::{RenderNote, Target};
+use setup::HDR_OPTS;
 use std::ffi::{c_int, c_void, CStr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::sync::Arc;
 use std::time::Instant;
 
+#[cfg(feature = "ipc")]
 pub(crate) use calls::{Answer, Answering, Ask, Asker};
 pub(crate) use close::wait_closes;
 pub(crate) use mirror::{OwnMute, INFO_PROPS};
 pub(crate) use player::button_name;
-pub(crate) use start::{tile_log, MpvConfig, Role};
+pub(crate) use setup::{tile_log, MpvConfig, Role};
 pub(crate) use stills::{grid_frame, write_sheet, GridShows, PlaceFrames};
 
 /// libmpv's error text for a negative return code (the IPC passes it on; a tile's flags say it).
@@ -203,8 +204,8 @@ mod tests {
     #[test]
     fn libmpv_draws_only_in_the_standard_state() {
         let code: String = [
-            include_str!("video/start.rs"),
-            include_str!("video/frame.rs"),
+            include_str!("video/setup.rs"),
+            include_str!("video/render.rs"),
             include_str!("video/player.rs"),
             include_str!("video/stills.rs"),
         ]

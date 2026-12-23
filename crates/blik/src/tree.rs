@@ -4,7 +4,7 @@
 //! - The model lives in blik-core (`blik_core::Tree`: lazy, path-keyed, pure nav); this file holds the panel's
 //!   state, its keys and its two prompts, `tree_rows.rs` paints the flattened rows and takes the clicks.
 //! - `egui::Panel::left(..).show(ui, ..)` inside the vendored fork's root `Ui` (there is no `SidePanel` in
-//!   egui 0.36); `CentralPanel` takes the remainder in `main.rs`.
+//!   egui 0.36); `CentralPanel` takes the remainder in `app/frame.rs`.
 //! - The per-folder counts come from `blik_core::counts::Counter`: the visible folder rows are handed to
 //!   it every frame; an unchanged list is a no-op, so a still tree costs no wakeups (D-010).
 
@@ -377,7 +377,7 @@ pub(crate) fn last_name(p: &Path) -> String {
     )
 }
 
-/// The recent-folders modal. Keys are handled in `main.rs` (raw chords -> `Panel::recent_key`); here
+/// The recent-folders modal. Keys are handled in `app/frame.rs` (raw chords -> `Panel::recent_key`); here
 /// the rows paint, a click opens one, and a click outside closes it.
 pub fn show_recent(app: &mut App, ctx: &egui::Context) {
     let Some(picker) = app.tree.recent.as_ref() else {

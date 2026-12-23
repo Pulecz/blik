@@ -29,6 +29,7 @@ use pointer::{
     take_presses_in, OutlineTimer, PressRects,
 };
 use screens::ClipScreens;
+#[cfg(feature = "ipc")]
 pub(crate) use screens::NoScreen;
 
 /// A tile's shape until mpv reports its video's (most videos are 16:9).

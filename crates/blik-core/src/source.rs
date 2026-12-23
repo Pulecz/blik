@@ -84,7 +84,7 @@ impl PreReadSlot {
             .spawn(move || {
                 // a slot that dropped its receiver (another file read first) wants nothing: the send
                 // fails and the bytes go with this thread (a picture file is mmapped under blik's
-                // pinned 1 MiB threshold, main.rs `pin_malloc_mmap_threshold`, so no arena keeps them)
+                // pinned 1 MiB threshold, app/args.rs `pin_malloc_mmap_threshold`, so no arena keeps them)
                 if tx.send(std::fs::read(&p)).is_err() {}
             });
         if spawned.is_ok() {
