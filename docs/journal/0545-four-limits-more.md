@@ -37,6 +37,11 @@ the one it declares, and libheif allocates it before blik sees it. The budget is
 three times the declared picture when that is more, so that nothing which opened before is refused.
 The Rust library blik used for this step has no such call, so the step went over to blik's own few lines beside the grid's.
 
+### A login in an address (T-537)
+The info panel's Path and the `--verbose` lines printed the address as it was given, `user:password@` included. There are two
+functions now: `location()` is for people and has no login in it, `address()` is for programs (libmpv, the socket). A password
+with a `/` in it fooled the window's title too: where the login ends cannot be told then, and blik says "picture from the web".
+
 ## Assumptions + risks
 - **Assumed:** the measured costs (75 bytes an element, 4 for each character of a drawn path) hold for usvg 0.44. **Would
   break if:** resvg is upgraded and its tree grows. Measure again then. **DESIGN bet:** D-447.
@@ -44,3 +49,5 @@ The Rust library blik used for this step has no such call, so the step went over
 - **Assumed:** libmpv asks the switch for every kind of list. **Would break if:** a new mpv adds one that does not; the suite's
   `edl` part has a server that counts requests, and mpv alone must send one for each file there. **DESIGN bet:** D-448.
 - **Assumed:** libheif counts all it allocates for a picture. **Would break if:** a decoder inside it allocates by itself.
+- **Assumed:** whoever asks the socket for `path` gave the address and may see its login. **Would break if:** the socket ever
+  answers someone else than the user's own programs.

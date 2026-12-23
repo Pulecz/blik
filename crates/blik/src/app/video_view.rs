@@ -471,7 +471,7 @@ impl App {
                         !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
                     })
                 })
-                .map(|it| it.source.location())
+                .map(|it| it.source.address())
         };
         // only for a new load (`load` ignores them otherwise): the EDL check reads a file
         let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(path));

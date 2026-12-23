@@ -232,8 +232,17 @@ impl Source {
         }
     }
 
-    /// A full human location for logs/verbose output: the file path, or the URL.
+    /// Where it is, to show or to log: the file's path, or the URL without its login (auditer 2b78bc36).
     pub fn location(&self) -> String {
+        match self {
+            Source::Url { url, .. } => without_login(url),
+            other => other.address(),
+        }
+    }
+
+    /// Where it is, for a program: the URL as it was given, its login included. Never on the screen or
+    /// in a log.
+    pub fn address(&self) -> String {
         match self {
             Source::File(p) => p.display().to_string(),
             Source::Url { url, .. } => url.clone(),
@@ -354,11 +363,11 @@ fn url_host(url: &str) -> Option<&str> {
     // (T-375), or a query built to look like one (T-469). The request goes to the authority, so a
     // host named from past it is wrong, and one named from before it shows part of the login: no
     // host then.
-    let to_path = rest.split('/').next().unwrap_or(rest);
-    if to_path
-        .strip_prefix(authority)
-        .is_some_and(|r| r.contains('@'))
-    {
+    // With a `:` in the authority the `/` may be the password's own (auditer 08aee62e): an `@`
+    // anywhere after it, then. `medium.com/@name` has none and keeps its host.
+    let past = rest.strip_prefix(authority).unwrap_or_default();
+    let to_path = past.split('/').next().unwrap_or(past);
+    if to_path.contains('@') || (authority.contains(':') && past.contains('@')) {
         return None;
     }
     Some(authority.rsplit_once('@').map_or(authority, |(_, h)| h))
@@ -366,6 +375,19 @@ fn url_host(url: &str) -> Option<&str> {
 
 /// The label of a URL whose host cannot be told from its login (T-520).
 const NAMELESS_URL: &str = "picture from the web";
+
+/// `url` without its login; [`NAMELESS_URL`] when the login cannot be told from the host.
+fn without_login(url: &str) -> String {
+    let Some(host) = url_host(url) else {
+        return NAMELESS_URL.to_string();
+    };
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (format!("{scheme}://"), rest),
+        None => (String::new(), url),
+    };
+    let path = rest.strip_prefix(authority_of(rest)).unwrap_or_default();
+    format!("{scheme}{host}{path}")
+}
 
 /// The last non-empty path segment of a URL (query and fragment dropped), else its host. No part of
 /// a login is ever in it: it goes into the window's title (T-520).
@@ -418,7 +440,11 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
             .build()
             .into()
     });
-    let err = |e: ureq::Error| std::io::Error::other(e.to_string());
+    let err = |e: ureq::Error| match e {
+        // its text quotes the whole address
+        ureq::Error::BadUri(_) => std::io::Error::other("the address has no host to ask"),
+        e => std::io::Error::other(e.to_string()),
+    };
     // T-374: the `--http-header-fields` (a login, an API key) go only to the first URL's scheme, host
     // and port; once a redirect leaves them they stay off, even when a later hop comes back
     let mut current = url.to_string();
@@ -825,11 +851,44 @@ mod tests {
             ("https://me:secret@example.org/a/b.jpg?w=1#x", "b.jpg"),
             ("https://me:se?cret@example.org/a.jpg", NAMELESS_URL),
             ("https://me:se#cret@example.org", NAMELESS_URL),
+            ("https://me:se/cret@example.org", NAMELESS_URL),
+            ("https://me:se/cret@example.org/a.jpg", NAMELESS_URL),
             ("https://example.org/u/@name", "@name"),
         ] {
             let s = Source::from_arg(url, &no_headers());
             assert_eq!(s.label(), want, "{url}");
         }
+    }
+
+    /// auditer 2b78bc36: the info panel and the log show a URL without its login; a program that asks
+    /// gets it as it was given.
+    #[test]
+    fn a_urls_location_never_shows_its_login() {
+        for (url, want) in [
+            (
+                "https://me:secret@example.org/a/b.jpg?w=1#x",
+                "https://example.org/a/b.jpg?w=1#x",
+            ),
+            ("http://me@example.org:8443", "http://example.org:8443"),
+            (
+                "https://example.org/u/@name/a.jpg",
+                "https://example.org/u/@name/a.jpg",
+            ),
+            ("https://me:se/cret@example.org/a.jpg", NAMELESS_URL),
+            ("https://me:se?cret@example.org/a.jpg", NAMELESS_URL),
+        ] {
+            let s = Source::from_arg(url, &no_headers());
+            assert_eq!(s.location(), want, "{url}");
+            assert_eq!(s.address(), url);
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn a_failed_request_never_quotes_a_login() {
+        let s = Source::from_arg("http://me:secret@", &no_headers());
+        let said = s.read_bytes().unwrap_err().to_string();
+        assert!(!said.contains("secret"), "{said}");
     }
 
     #[test]

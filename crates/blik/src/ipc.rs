@@ -1217,7 +1217,7 @@ impl App {
             Prop::Path => self
                 .playlist
                 .current()
-                .map_or(Value::Null, |it| json!(it.source.location())),
+                .map_or(Value::Null, |it| json!(it.source.address())),
             Prop::Pause => match self.video_value("pause", how) {
                 VideoValue::Pending => return None,
                 VideoValue::Is(v) if !v.is_null() => v,

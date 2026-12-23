@@ -52,7 +52,7 @@ section 34.
   host or from https to http; a URL's login never reaches the waiting line. Since 0.6.138 the
   host ends where the HTTP client ends it, so no spelling of a redirect passes for the first
   host (journal 0451); since 0.6.148 the window's title shows no part of a login either
-  (journal 0510).
+  (journal 0510), and since 0.6.155 neither do the info panel and the log (journal 0545).
 - A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an
   HLS list or an EDL named as a video is not followed, and the files an `.edl` names are looked
   at before libmpv gets it.
