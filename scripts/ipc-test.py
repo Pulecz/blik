@@ -1232,11 +1232,13 @@ def corners_seen(shot, box):
     """The corners' numbers of the four-coloured picture inside `box`; None where it is not all there."""
     w, h, px = shot
     x0, y0, x1, y1 = (round(v) for v in box)
+    # 40 looks across the shorter side: every sixth pixel of a whole screen took a third of a second
+    step = max(4, min(x1 - x0, y1 - y0) // 40)
 
     def which(x, y):
         i = (y * w + x) * 3
         return next((n for n, c in enumerate(CORNERS) if all(abs(px[i + k] - c[k]) <= 30 for k in range(3))), None)
-    hits = [(x, y) for y in range(max(0, y0), min(h, y1), 6) for x in range(max(0, x0), min(w, x1), 6) if which(x, y) is not None]
+    hits = [(x, y) for y in range(max(0, y0), min(h, y1), step) for x in range(max(0, x0), min(w, x1), step) if which(x, y) is not None]
     if not hits:
         return None
     l, r = min(x for x, _ in hits), max(x for x, _ in hits)
@@ -1606,7 +1608,9 @@ def main():
         # IPC=turned or IPC=menu runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
+            t0 = time.monotonic()
             parts[name]()
+            print(f"NOTE  part {name}: {time.monotonic() - t0:.1f} s")
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
