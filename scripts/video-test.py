@@ -81,15 +81,6 @@ def check(name, ok, detail=""):
     return ok
 
 
-def known(name, why, detail=""):
-    """A check's miss that matches a written limit's exact signature (D-315): counted as passed and printed as
-    KNOWN with the limit's row, so a release run stays green on it; any other miss of the check FAILs."""
-    RESULTS.append((name, True, detail))
-    launch_ledger.check()
-    print(f"KNOWN  {name}  -- {why}; {detail}", flush=True)
-    return True
-
-
 # the current part's processes, so a part that raises names how each of them ended (0.6.141's mute part on
 # testpc: a bare "BrokenPipeError", nothing to tell a blik that quit from a socket it closed)
 PART_PROCS = []
@@ -3962,13 +3953,11 @@ BLACKHEAL_CHECKS = {24: "space to page 2", 25: "Backspace to page 1"}
 
 
 def blackheal_part(rig, kb):
-    """T-285, D-316: libmpv's VA-API decoder gives black frames in the first core started after a close (the
-    owner's route, h140); blik switches such a core to software decoding. The route's 26 keys on T-209's page
+    """T-285, T-529: no cell of the collage stays black. On 0.6.97 the first core started after a close did (the
+    owner's route, h140), because libmpv drew with egui's blending on. The route's 26 keys on T-209's page
     with libmpv's log (each cell's `-cellN`): each key waits for its new cores' first frames and their 1 s lit
     sample, both events; after the two keys that blacked a core on 0.6.97, every playing cell must show lit on
-    screen within 6 s, and no core switched to software (D-317: the hidden current picture is no longer uploaded
-    in a page turn's frames, the trigger T-286 placed; on 0.6.97 the cell stays black, on 0.6.98 the heal
-    switches it: both FAIL). Then the pictures the collage held back: Right to a2.jpg, Enter shows it full size,
+    screen within 6 s. Then the pictures the collage held back (D-317): Right to a2.jpg, Enter shows it full size,
     lit; Enter back to the page, Left to a1.jpg, Esc closes the collage and the window shows a1, lit (Esc on a
     full-size cell would close the collage, D-262)."""
     drv = rig.driver_env()
@@ -3990,7 +3979,6 @@ def blackheal_part(rig, kb):
         x, y, _, _ = window_rect(drv, b.proc.pid)
         return (int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
 
-    heal = "blik: video: frames read black on hardware decoding ("
     try:
         wait_for(lambda: has_focus(drv, b), 10)
         wait_for(lambda: b.lines("blik: first-paint"), 15)
@@ -4024,11 +4012,8 @@ def blackheal_part(rig, kb):
                 return bool(playing) and all(v >= 0.85 for v in lit.values())
 
             ok = wait_for(all_lit, 6)
-            check(f"blackheal: after {BLACKHEAL_CHECKS[step]} every playing cell shows lit >= 0.85 within 6 s, no "
-                  f"core switched to software (T-285, D-316, D-317)", came and ok and not b.lines(heal),
-                  {"lit": lit, "first frames": came, "switched to software": len(b.lines(heal)),
-                   "lines": b.lines(heal)[:2]})
-        print(f"  blackheal: cores switched to software decoding {len(b.lines(heal))}", flush=True)
+            check(f"blackheal: after {BLACKHEAL_CHECKS[step]} every playing cell shows lit >= 0.85 within 6 s (T-285, "
+                  f"T-529)", came and ok, {"lit": lit, "first frames": came})
 
         def picture_lit():
             x, y, w, h = window_rect(drv, b.proc.pid)
@@ -4061,90 +4046,6 @@ def blackheal_part(rig, kb):
     finally:
         b.stop()
         (SCRATCH / "blackheal-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines, beside the logs
-
-
-def dark_open_clip(path, dark, secs=12):
-    """T-438: a clip that opens on `dark` seconds of black (each row read under 0.02) and is lit after it (a blue
-    field with moving noise, as lit_clip's), H.264 at 1280x720, 30 fps."""
-    cached_clip(path, ["ffmpeg", "-v", "error", "-nostdin", "-y",
-                       "-f", "lavfi", "-i", f"color=c=black:s=1280x720:r=30:d={dark}",
-                       "-f", "lavfi", "-i", f"color=c=0x3080c0:s=1280x720:r=30:d={secs - dark},noise=alls=30:allf=t+u",
-                       "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p",
-                       "-c:v", "libx264", "-preset", "veryfast", "-g", "30"])
-
-
-def darkopen_part(rig, kb):
-    """T-438 (D-391): a video that opens on black is no broken decoder. The owner's film (2.52 s of black at its
-    start, 2026-12-18) made 0.6.134's heal (D-316) switch a working VA-API core to software for its life. Now two
-    black samples on hardware start a check: software gets one sample, and black there too is the video's own
-    black, so the core goes back to its own decoder. Two clips in one viewer: 4 s of black (the check starts at
-    the first samples and ends in software's black) and, by the socket's `playlist-next` to the folder's next, 8 s
-    of black (the file's 1 s and 5 s samples start it again on the same core). Each must: start the check, end it as the
-    video's black, decode in hardware again (`hwdec-current` over the socket), show the lit part on screen, and
-    never print the keep-software line. A rig that decodes H.264 in software from the start has nothing to
-    check: a FAIL that says so."""
-    drv = rig.driver_env()
-    folder = SCRATCH / "darkopen"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    clips = [(folder / "a-dark4.mkv", 4), (folder / "b-dark8.mkv", 8)]
-    for clip, dark in clips:
-        dark_open_clip(clip, dark)
-    sock = folder / "d.sock"
-    env = rig.env_for("blik-video-darkopen", fresh=True)
-    # h180-dark-open.sh's command line exactly (no --config: the scratch home's defaults, the folder's list), so
-    # this part is that owner script's headless replay; a home with a config file, as the owner's is: with none,
-    # blik asks the chrome mode first (main.rs `ask_chrome`)
-    own = Path(env["XDG_CONFIG_HOME"]) / "blik" / "config.toml"
-    own.parent.mkdir(parents=True, exist_ok=True)
-    own.write_text("")
-    b = Proc([str(BLIK), "--verbose", f"--input-ipc-server={sock}", str(clips[0][0])], env)
-    start, dark_line = "blik: video: frames read black on hardware decoding (", "the video's own black"
-    keep = "drew black frames where software decoding drew the picture"
-    ipc = None
-    try:
-        ipc = Ipc(sock)
-        for n, (clip, dark) in enumerate(clips):
-            if n:
-                ipc.cmd("playlist-next")
-                wait_for(lambda: (ipc.get("filename") or "") == clip.name, 8)
-            hw0 = [None]
-
-            def first_hw():
-                hw0[0] = ipc.get("hwdec-current")
-                return hw0[0] not in (None, "")
-
-            wait_for(first_hw, 8)
-            began = wait_for(lambda: len(b.lines(start)) > n, dark + 2)
-            ended = wait_for(lambda: sum(dark_line in x for x in b.out) > n, dark + 3)
-            hw = [None]
-
-            def hardware():
-                hw[0] = ipc.get("hwdec-current")
-                return hw[0] not in (None, "", "no")
-
-            back = wait_for(hardware, 5)
-            lit = [0.0]
-
-            def shown():
-                if (ipc.get("time-pos") or 0) < dark + 0.5:
-                    return False
-                x, y, w, h = window_rect(drv, b.proc.pid)
-                lit[0] = lit_share(pixels(drv, int(x + w * 0.3), int(y + h * 0.3), int(w * 0.4), int(h * 0.4)))
-                return lit[0] >= 0.9
-
-            on_screen = wait_for(shown, dark + 6)
-            check(f"darkopen {clip.name}: {dark} s of black on hardware start the check, software reads black too, "
-                  f"the core decodes in hardware again, the lit part shows, no keep-software line (T-438, D-391)",
-                  began and ended and back and on_screen and not b.lines(keep) and hw0[0] not in (None, "", "no"),
-                  {"decoder at start": hw0[0], "check started": began, "the video's black": ended,
-                   "decoder after": hw[0], "lit": lit[0], "kept software": b.lines(keep)[:1],
-                   "lines": [x[:110] for x in b.out if x.startswith("blik: video: ")][-4:]})
-    finally:
-        if ipc is not None:
-            ipc.close()
-        b.stop()
-        (SCRATCH / "darkopen-blik.log").write_text("\n".join(b.out) + "\n")  # a FAIL's lines
 
 
 def lit_share(px):
@@ -4406,19 +4307,7 @@ def collagevideo_part(rig, kb, ptr):
         # T-283: a loop under CV_HWDEC shows the hwdec its cores took on every run, PASS or FAIL
         if os.environ.get("CV_HWDEC"):
             print(f"NOTE  collagevideo: CV_HWDEC={os.environ['CV_HWDEC']}: the viewer's hwdec-current {pos[2]}", flush=True)
-        # D-315: T-279's exact signature is KNOWN, not FAIL: everything else right (the cells' cores ended, the
-        # clip plays unmuted, its time-pos moves, hwdec vaapi, the window painted in the last 500 ms) and
-        # libmpv's own render of blik's framebuffer black at its 1 s sample (vaapi's GL interop on radeonsi, the
-        # GPU loaded by other videos); any other miss FAILs
-        frames = [int(x.split("unix_ms=")[1].split()[0]) for x in b.out[n_ret:] if suite_waits.FRAME.match(x)]
-        black = any(all(float(v) <= 0.05 for v in m.groups())
-                    for m in (re.match(r"blik: render \d+x\d+ lit ([\d.]+) ([\d.]+) ([\d.]+) after 1\.0 s$", x)
-                              for x in vlines) if m)
-        if (plays_ok and area_lit < 0.9 and pos[1] and pos[2] == "vaapi" and black and frames
-                and round(time.time() * 1000) - frames[-1] < 500):
-            known(enter, "T-279: libmpv's vaapi GL interop drew the viewer black (D-315, T-265)", detail)
-        else:
-            check(enter, plays_ok and area_lit >= 0.9, detail)
+        check(enter, plays_ok and area_lit >= 0.9, detail)
         # T-279: every run's order, so a PASS sets beside a FAIL
         print(f"NOTE  collagevideo: Enter's closes and start, in order: {core_order(b, n_ret)}", flush=True)
         tap(b, "Return")
@@ -4860,12 +4749,8 @@ def render_notes(log):
     """T-221: a libmpv log's `blik: render WxH (...)` sizes and `lit a b c` samples (the least of
     the three rows), as {"sizes": [...], "lit": [(size, least)]}; also when mpv's first `VO:` line
     came ("vo", s), whether blik made its texture before it ("new_before_vo": a frame drawn at a
-    guessed size, the race of h132), and the ms from `VO:` to the next size change ("gap"). T-256:
-    "realloc_before_vo", a size change before `VO:` that reallocated the texture (a `(was WxH)` note
-    with no `new texture before the first frame` line before it), the cause of h132's black tiles."""
-    out = {"sizes": [], "lit": [], "vo": None, "new_before_vo": False, "gap": None,
-           "realloc_before_vo": False}
-    replaced = False
+    guessed size, the race of h132), and the ms from `VO:` to the next size change ("gap")."""
+    out = {"sizes": [], "lit": [], "vo": None, "new_before_vo": False, "gap": None}
     if not log.exists():
         return out
     for line in log.read_text(errors="replace").splitlines():
@@ -4873,14 +4758,9 @@ def render_notes(log):
         at = float(ts.group(1)) if ts else None
         if out["vo"] is None and "[cplayer] VO: [libmpv] " in line:
             out["vo"] = at
-        if re.search(r"blik: render \d+x\d+ new texture before the first frame", line):
-            replaced = True
         m = re.search(r"blik: render (\d+x\d+) \((new|was \d+x\d+)\)", line)
         if m:
             out["sizes"].append(m.group(1))
-            if m.group(2) != "new" and out["vo"] is None:
-                out["realloc_before_vo"] |= not replaced
-            replaced = False
             if m.group(2) == "new" and out["vo"] is None:
                 out["new_before_vo"] = True
             elif out["vo"] is not None and out["gap"] is None and at is not None:
@@ -4889,23 +4769,6 @@ def render_notes(log):
         if m:
             out["lit"].append((m.group(1), min(float(m.group(k)) for k in (2, 3, 4))))
     return out
-
-
-def no_early_realloc_check(logs, what):
-    """T-256 (h132, T-221): no tile's texture reallocated before mpv's `VO:` line. On 0.6.89 a plain
-    tile's texture sized at the 16:9 guess and resized in place before `VO:` went black for good
-    (journal 0316: 49 of 49 such runs dark, 86 of 86 lit with one size or none; a new texture per size
-    lit 15 of 15; view tiles that resized in place stayed lit, T-258).
-    `Video::target` makes a new texture for a size before libmpv's first frame. Deterministic: the
-    named cause, never the race's outcome."""
-    notes = [render_notes(lg) for lg in logs]
-    bad = [k for k, n_ in enumerate(notes, 1) if n_["realloc_before_vo"]]
-    check(f"T-256: no tile's texture reallocated before mpv's VO line, a new size there a new texture "
-          f"({what})",
-          all(n_["vo"] is not None for n_ in notes) and not bad,
-          {"reallocated before VO, tiles": bad, "texture before VO, tiles":
-           [k for k, n_ in enumerate(notes, 1) if n_["new_before_vo"]], "VO at": [n_["vo"] for n_ in notes],
-           "VO to the first size change, ms": [n_["gap"] for n_ in notes]})
 
 
 def ctltiles_part(rig, kb):
@@ -5068,7 +4931,6 @@ def ctltiles_part(rig, kb):
                 hw = [ip.get("hwdec-current") for ip in ipcs]
                 print(f"      hwdec-current per tile: {hw}", flush=True)
                 if NOTES:
-                    no_early_realloc_check(logs, name)
                     notes = [render_notes(lg) for lg in logs]
                     lits = [v for n_ in notes for _sz, v in n_["lit"]]
                     check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
@@ -5100,8 +4962,8 @@ def onetile_part(rig, kb):
     profile with hwdec=vaapi. The owner saw "only few bottom lines of video show ... the rest to top is
     black" in 3 plays of 4, fine in blik alone; the tile logs put it on the reshape from the 16:9 guess
     to the clip's cell: 1-3 ms after mpv's VO line lit, 12-24 ms black for good; T-256 put it on a
-    texture reallocated before VO (journal 0316). ONETILE_RUNS fresh windows (default 20): the clip area
-    at least 90 % lit on four shots and in blik's own lit samples, no texture reallocated before VO, the
+    texture reallocated before VO (journal 0316), T-529 on egui's blending. ONETILE_RUNS fresh windows (default 20): the clip area
+    at least 90 % lit on four shots and in blik's own lit samples, the
     first frame on the screen within 50 ms of D-304's view tiles (median). Then ONETILE_RUNS
     // 2 runs of a two-file list, 1280x720 then 720x1280 (the held 16:9 shape, then the portrait's):
     the second clip's area after its reshape. By name only (PARTS=onetile), about 4 s a run."""
@@ -5195,9 +5057,6 @@ def onetile_part(rig, kb):
           f"at least 90 % lit on four shots and in blik's lit samples, in every run",
           not bad, {"dark runs": bad, "gap ms, dark": [one[k - 1][1]["gap"] for k in bad],
                     "gap ms, lit": [r[1]["gap"] for k, r in enumerate(one, 1) if k not in bad]})
-    early = [k for k, r in enumerate(one, 1) if r[1]["realloc_before_vo"] or r[1]["vo"] is None]
-    check("T-256: ... in every run no texture reallocated before mpv's VO line (the named cause of h132's "
-          "black tiles)", not early, {"runs": early})
     # T-256: D-304's view tiles drew their first frame 0.032 s after the loadlist (journal 0315); a plain
     # tile within 50 ms of that. 0.6.91 measured 0.278 s here (vo_libmpv's 200 ms wait, journal 0316).
     med = firsts[len(firsts) // 2] if firsts else None
@@ -5932,7 +5791,6 @@ def tilechurn_part(rig, kb):
         over = [s_ for s_ in every if int(s_.split("x")[0]) > ww or int(s_.split("x")[1]) > wh]
         check("T-222: ... no tile renders larger than the window", up and every and not over,
               (f"{ww}x{wh}", sorted(set(over))))
-        no_early_realloc_check(logs, "four tiles of short files")
         if not up:
             print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
         for ip in ipcs:
@@ -6854,8 +6712,7 @@ def info_part(rig, kb):
                     return lines[-1][len("blik: video info: "):].split(" | ") if lines else []
 
                 def matches():
-                    # the core's hwdec read with each overlay line: D-316 may switch a core that reads black to
-                    # software meanwhile (its hwdec None during the decoder's restart, then "no")
+                    # the core's hwdec read with each overlay line: it is None until the decoder runs
                     hw[0] = ipc.get("hwdec-current")
                     return hw[0] is not None and all(w in got() for w in want + [f"hwdec {hw[0]}"])
 
@@ -6864,17 +6721,15 @@ def info_part(rig, kb):
                 lines = got()
                 missing = [w for w in want + [f"hwdec {hw[0]}"] if w not in lines]
                 got = lines
-                healed = b.lines("blik: video: frames read black on hardware decoding (")
                 check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
                       bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
-                      (missing, got, {"switched to software (D-316)": len(healed)}))
+                      (missing, got))
                 hold(2.0, "measured: 2 s of window frames while the overlay shows")
                 gaps = sorted(frame_gaps(b, start + 300))
                 p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
                 check(f"{name}: the window's frames keep their pace while it shows (95 % of gaps under 33 ms)",
                       p95 is not None and p95 < 33 and len(gaps) > 30,
-                      (len(gaps), p95, gaps[-3:],
-                       {"switched to software (D-316)": len(b.lines("blik: video: frames read black on hardware decoding ("))}))
+                      (len(gaps), p95, gaps[-3:]))
                 mark = len(b.out)
                 tap("i")
                 hidden = wait_for(lambda: "blik: info off" in b.out[mark:], 3)
@@ -10637,7 +10492,6 @@ PART_AREAS = {
                     "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
     "blackheal": [_VIDEO, _MAIN, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                   "crates/blik-core/src/collage.rs"],
-    "darkopen": [_VIDEO],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
@@ -10653,7 +10507,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
               "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
-              "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "darkopen", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
+              "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
@@ -11061,7 +10915,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
-                "collagevideo": 23, "collageload": 6, "blackheal": 15, "darkopen": 13, "clipscreens": 2,
+                "collagevideo": 23, "collageload": 6, "blackheal": 15, "clipscreens": 2,
                 "clippick": 4, "clipsync": 12, "clipback": 9, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
@@ -11268,7 +11122,6 @@ def main():
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "collageload": lambda: collageload_part(rig, kb),
                  "blackheal": lambda: blackheal_part(rig, kb),
-                 "darkopen": lambda: darkopen_part(rig, kb),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),

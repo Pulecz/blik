@@ -3749,9 +3749,8 @@ impl App {
         // A view tile's area is its cell, known once its content has run (T-208): it never renders
         // at the window's size first. libmpv drew broken frames for good after a first render at the
         // window's size and the next at the cell's (H-112, POSTMORTEM 2026-11-08); the content asks
-        // for the next frame while the video has no texture. T-256 found the same black for good in
-        // plain tiles on a texture resized in place before libmpv's first frame, which `Video::target`
-        // no longer does (journal 0316); whether that was H-112's cause is not pinned (T-258).
+        // for the next frame while the video has no texture. The black was egui's blending, on while
+        // libmpv drew (T-529, `standard_state`); a first size that is right still spares a frame.
         let Some(area) = self
             .video_area
             .or_else(|| (self.host == Host::Window).then(|| ctx.content_rect()))
@@ -8512,10 +8511,8 @@ impl App {
                 }
                 None => true,
             };
-            // T-285, D-317: while the collage's page covers the window nobody sees this picture; it
-            // goes up when the collage closes or a cell goes full size. Its upload in a page turn's
-            // frames blacked the next new VA-API video core on radeonsi (T-286, journal 0336; why is
-            // T-287's)
+            // D-317: while the collage's page covers the window nobody sees this picture: it goes up when the
+            // collage closes or a cell goes full size, and a page turn is spared the upload's 3 ms (T-529)
             let upload = upload && !self.collage_on();
             if upload {
                 let img = &frames.frames[fidx].image;

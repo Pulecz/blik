@@ -8,6 +8,8 @@ sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-12-23: T-529: section 7's black tile was egui's blending, left on while libmpv drew, not the
+  driver. blik: no line flips.
 - 2026-11-27: T-409: a screenshot inside blik takes mpv's software path (no HDR tone mapping); HDR
   screenshots come out overblown (section 2). blik: no line flips.
 - 2026-11-26: D-384 (T-404): blik's cores start with `tone-mapping=hable` before the config, so an
@@ -225,7 +227,8 @@ changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
   radeonsi (Mesa 26.2.7). On desktop GL that interop makes its plane textures at each map
   (`gl_create_textures`, `glGenTextures` of 4 names in the shared context) and imports each
   plane by `glEGLImageTargetTexStorageEXT` (hwdec/dmabuf_interop_gl.c:209-212, 75-98, 303-305).
-  Which driver state breaks is UNVERIFIED (T-265).
+  ANSWERED 2026-12-23 (T-529, journal 0535): no driver state breaks. libmpv drew with egui's
+  `GL_BLEND` on; render_gl.h asks for it off. With it off, 0 of 20 dark on the same route.
 - **An OSD-string observe is refused (T-211).** `mpv_observe_property` returns
   `MPV_ERROR_PROPERTY_FORMAT` for `MPV_FORMAT_OSD_STRING` by design (client.c:1543-1544; master
   the same); a get of the OSD string works (client.c:985-988). blik's polling stays.

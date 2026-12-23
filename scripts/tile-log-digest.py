@@ -99,7 +99,7 @@ def digest(path):
                 events.append((ts, f"render {r.group(1)} " + ("new" if r.group(2) == "new"
                                                               else f"was {r.group(3)}")))
                 continue
-            # blik 0.6.92 (T-256, D-305): a size before libmpv's first frame gets a new texture, and a
+            # blik 0.6.92 to 0.6.152 (T-256): a size before libmpv's first frame got a new texture; a
             # plain tile takes a frame waiting before its shape undrawn
             r = re.match(r"blik: render ([0-9]+x[0-9]+) new texture before the first frame$", msg)
             if mod == "cplayer" and r:

@@ -1240,8 +1240,7 @@ fn lit_share(row: &[u8]) -> f32 {
 /// Clear our framebuffer `fbo` to opaque black, whatever egui's scissor and mask state is, and bind
 /// eframe's own framebuffer back.
 /// A core's texture given up: its framebuffer deleted, its storage one pixel. eframe 0.36.2 has no
-/// call to free a registered texture, so only the name stays (a closed tile, T-161; a size before
-/// libmpv's first frame, T-256).
+/// call to free a registered texture, so only the name stays (a closed tile, T-161).
 fn retire(gl: &glow::Context, t: &Target) {
     // SAFETY: our own framebuffer and texture on the current context
     unsafe {
@@ -1364,7 +1363,7 @@ pub struct Video {
     /// T-221: the share of the framebuffer that is lit 1 s and 5 s after each size change and each
     /// file's first frame; with a `--log-file` these and the size changes go into libmpv's own log
     /// (`print-text`), so a broken tile on the owner's screen leaves numbers in the log a controller
-    /// keeps. T-285 (D-316): the samples run on every core, log or not, for the black watch.
+    /// keeps.
     render_note: RenderNote,
     /// T-217: `frame` drew this core (a new frame, a resize, or a redraw asked) since `take_drawn`.
     drawn: bool,
@@ -1376,8 +1375,7 @@ pub struct Video {
     first_asked: Option<u128>,
     /// T-217: draw the current frame again at the next `frame`, new or not.
     redraw: bool,
-    /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
-    /// then a new size gets a new texture (`target_step`).
+    /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`).
     had_frame: bool,
     /// T-264: `frame` calls since the last `load`; the first `START_LINES` print under `--verbose`.
     passes: u32,
@@ -1421,37 +1419,10 @@ fn hdr_value<'a>(name: &str, pq: &'a str, sdr: &'a str, on: bool) -> &'a str {
     }
 }
 
-/// T-256: what a core's texture needs before libmpv draws into it at `size`.
-#[derive(Debug, PartialEq, Eq)]
-enum TargetStep {
-    /// None yet: a texture and framebuffer are made.
-    Create,
-    /// The size it has.
-    Keep,
-    /// A new size after libmpv's first video frame: the same texture, its storage reallocated.
-    Resize,
-    /// A new size before libmpv's first video frame: a new texture and framebuffer. Reallocating the
-    /// storage there left a plain tile's frames black for good on the rig: 49 of 49 runs that made
-    /// two sizes before mpv's `VO:` line went dark, 86 of 86 with one or none were lit, and the same
-    /// path with a new texture per size was lit 15 of 15 (journal 0316). View tiles that did it
-    /// stayed lit, so the trigger is narrower than the reallocation alone; what else it needs, and
-    /// why libmpv or the driver then draws black, is not pinned (T-258).
-    Replace,
-}
-
-fn target_step(have: Option<(i32, i32)>, size: (i32, i32), had_frame: bool) -> TargetStep {
-    match have {
-        None => TargetStep::Create,
-        Some(h) if h == size => TargetStep::Keep,
-        Some(_) if had_frame => TargetStep::Resize,
-        Some(_) => TargetStep::Replace,
-    }
-}
-
 /// T-221: the last framebuffer size change, and which of its two lit samples are taken.
 #[derive(Debug, Default)]
 struct RenderNote {
-    /// The core has a `--log-file`: the notes go into it as `print-text` lines.
+    /// The core has a `--log-file`: the notes go into it as `print-text` lines; without one no sample is read.
     logged: bool,
     since: Option<(std::time::Instant, (i32, i32))>,
     taken: u8,
@@ -1461,103 +1432,6 @@ struct RenderNote {
     file: FileNote,
     /// T-269: this core's last pass (`frame` or `take_hidden_frame`), for `render gap` lines.
     last_pass: Option<std::time::Instant>,
-    /// T-285: lit samples in a row that read black (`black_read`), 0 after any other.
-    black_row: u8,
-    /// T-285, T-438 (D-391): where this core's black watch stands.
-    heal: Heal,
-}
-
-/// T-285 (D-316): a sample reads black when each of its three rows is lit under this share.
-const BLACK_LIT: f32 = 0.02;
-
-/// T-285: whether a lit sample `lit` (three rows) reads black.
-fn black_read(lit: [f32; 3]) -> bool {
-    lit.iter().all(|&v| v < BLACK_LIT)
-}
-
-/// T-438 (D-391, amends D-316): the black watch of one core. libmpv's VA-API decoder gave black
-/// frames in some cores (the first started after a close on radeonsi, T-265) while software
-/// decoding in the same core drew the video; but a video that opens on black (a film's first
-/// seconds) reads the same. So two black samples on hardware only start a check: software gets one
-/// sample, and when that one is lit, hardware gets one more. Only hardware black on both sides of a
-/// lit software sample keeps software decoding.
-#[derive(Debug, Default, Clone, PartialEq)]
-enum Heal {
-    /// On the core's own decoder, watching for two black samples in a row on hardware.
-    #[default]
-    Watch,
-    /// Switched to software at `at` after hardware read black; its first settled sample decides.
-    /// `want` is the `hwdec` option to go back to, `name` the hardware decoder that read black.
-    Software {
-        want: String,
-        name: String,
-        at: std::time::Instant,
-    },
-    /// Back on hardware at `at` after software read lit; its first settled sample decides.
-    Hardware {
-        want: String,
-        name: String,
-        at: std::time::Instant,
-    },
-    /// The black was the video's own: no watch until the file `loads` changes.
-    Dark { loads: u64 },
-    /// Hardware read black where software drew the picture: software for the core's life.
-    Healed,
-}
-
-/// T-438: a check's leg counts a sample this long after its switch, and only on the leg's own
-/// decoder (`hwdec-current`), so a frame the old decoder drew before the switch took hold decides
-/// nothing.
-const LEG_SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
-
-/// T-438: what the black watch does after a sample.
-#[derive(Debug, PartialEq)]
-enum HealStep {
-    Nothing,
-    /// Decode in software, for a check.
-    ToSoftware,
-    /// Software read lit: hardware again, for its own check.
-    ToHardware,
-    /// The black was the video's: back to (or stay on) the core's own decoder until the next file.
-    VideoDark,
-    /// Hardware read black, software lit, hardware black: software from now on.
-    KeepSoftware,
-}
-
-/// T-438 (D-391): the black watch's next step after a sample taken at `now` (`black`: it read
-/// black, `black_row` black samples in a row with it), on decoder `hwdec` (mpv's `hwdec-current`),
-/// at file `loads`. A watch starts its check on two black samples in a row while the core decodes
-/// in hardware (a name other than `no`); a check's leg decides on its first settled sample
-/// (`LEG_SETTLE`, on the leg's own decoder). After a dark verdict a new file is watched again.
-fn heal_step(
-    heal: &Heal,
-    black: bool,
-    black_row: u8,
-    hwdec: Option<&str>,
-    loads: u64,
-    now: std::time::Instant,
-) -> HealStep {
-    let hardware = hwdec.is_some_and(|h| !h.is_empty() && h != "no");
-    let settled = |at: &std::time::Instant| now.saturating_duration_since(*at) >= LEG_SETTLE;
-    match heal {
-        Heal::Watch => {
-            if black_row >= 2 && hardware {
-                HealStep::ToSoftware
-            } else {
-                HealStep::Nothing
-            }
-        }
-        Heal::Software { at, .. } if !settled(at) || hwdec != Some("no") => HealStep::Nothing,
-        Heal::Software { .. } if black => HealStep::VideoDark,
-        Heal::Software { .. } => HealStep::ToHardware,
-        Heal::Hardware { at, .. } if !settled(at) || !hardware => HealStep::Nothing,
-        Heal::Hardware { .. } if black => HealStep::KeepSoftware,
-        Heal::Hardware { .. } => HealStep::VideoDark,
-        Heal::Dark { loads: at } if *at != loads => {
-            heal_step(&Heal::Watch, black, black_row, hwdec, loads, now)
-        }
-        Heal::Dark { .. } | Heal::Healed => HealStep::Nothing,
-    }
 }
 
 /// T-269: a core's passes more than this far apart while it plays are a `render gap` line: vo_libmpv
@@ -3160,13 +3034,13 @@ impl Video {
 
     /// T-221: 1 s and 5 s after a size change, right after a render into `fbo`, the share of three
     /// rows (a quarter, half and three quarters down) with any channel over 12, into libmpv's log.
-    /// One read of three rows per sample: two per size change, on every core (T-285). T-253: a
+    /// One read of three rows per sample: two per size change, only with a log file. T-253: a
     /// sample under 0.9 reads the next render again (`lit ... again after`), and a sample names the
     /// OpenGL error and pixel-pack buffer it met, when there is one, so a dark line tells a black
-    /// frame drawn by libmpv from a read that failed. T-285: every sample goes to the black watch.
+    /// frame drawn by libmpv from a read that failed.
     fn note_lit(&mut self, fbo: glow::Framebuffer, size: (i32, i32)) {
         let note = &mut self.render_note;
-        let Some((at, noted)) = note.since else {
+        let Some((at, noted)) = note.since.filter(|_| note.logged) else {
             return;
         };
         let k = usize::from(note.taken);
@@ -3187,133 +3061,14 @@ impl Video {
         if !again && lit.iter().any(|&v| v < 0.9) {
             self.render_note.again = true;
         }
-        if self.render_note.logged {
-            let line = format!(
-                "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
-                lit[0],
-                lit[1],
-                lit[2],
-                if again { "again " } else { "" }
-            );
-            self.call(&["print-text", &line]);
-        }
-        self.watch_black(lit, noted);
-    }
-
-    /// T-285, T-438 (D-391): a lit sample `lit` at `size` into the black watch (`Heal`). Two black
-    /// samples in a row on hardware start a check in software; a dark software sample, or a lit
-    /// hardware one after a lit software one, ends it on the core's own decoder (the black was the
-    /// video's, a film opening on black); hardware black on both sides of a lit software sample keeps
-    /// software decoding for the core's life and says so on stderr. Each step restarts the samples,
-    /// so the next one comes a second later; the steps before the verdict go to the log and, with
-    /// `--verbose`, to stderr.
-    fn watch_black(&mut self, lit: [f32; 3], size: (i32, i32)) {
-        let black = black_read(lit);
-        let note = &mut self.render_note;
-        note.black_row = if black {
-            note.black_row.saturating_add(1)
-        } else {
-            0
-        };
-        let loads = self.mirror.loads.load(Ordering::Acquire);
-        let hw = self.hwdec_current();
-        let now = std::time::Instant::now();
-        let step = heal_step(
-            &self.render_note.heal,
-            black,
-            self.render_note.black_row,
-            hw.as_deref(),
-            loads,
-            now,
+        let line = format!(
+            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
+            lit[0],
+            lit[1],
+            lit[2],
+            if again { "again " } else { "" }
         );
-        if step == HealStep::Nothing {
-            if matches!(self.render_note.heal, Heal::Dark { loads: at } if at != loads) {
-                self.render_note.heal = Heal::Watch;
-            }
-            return;
-        }
-        let was = std::mem::take(&mut self.render_note.heal);
-        let (heal, line) = match (step, was) {
-            (HealStep::ToSoftware, _) => {
-                let name = hw.unwrap_or_default();
-                let Some(want) = self.get("hwdec") else {
-                    // the option to go back to is unknown: no check, and no switch for this file
-                    eprintln!(
-                        "blik: video: frames read black on hardware decoding ({name}), and the \
-                         hwdec option could not be read, so no software check runs"
-                    );
-                    self.render_note.heal = Heal::Dark { loads };
-                    return;
-                };
-                self.set_soon("hwdec", "no");
-                let line = format!(
-                    "blik: video: frames read black on hardware decoding ({name}); checking in software"
-                );
-                (
-                    Heal::Software {
-                        want,
-                        name,
-                        at: now,
-                    },
-                    line,
-                )
-            }
-            (HealStep::ToHardware, Heal::Software { want, name, .. }) => {
-                self.set_soon("hwdec", &want);
-                let line = format!(
-                    "blik: video: software decoding reads lit; checking hardware decoding ({name}) again"
-                );
-                (
-                    Heal::Hardware {
-                        want,
-                        name,
-                        at: now,
-                    },
-                    line,
-                )
-            }
-            (HealStep::VideoDark, Heal::Software { want, .. }) => {
-                self.set_soon("hwdec", &want);
-                let line = format!(
-                    "blik: video: software decoding reads black too: the video's own black, hwdec {want} again"
-                );
-                (Heal::Dark { loads }, line)
-            }
-            (HealStep::VideoDark, Heal::Hardware { name, .. }) => {
-                let line = format!(
-                    "blik: video: hardware decoding ({name}) reads lit: the black was the video's own"
-                );
-                (Heal::Dark { loads }, line)
-            }
-            (HealStep::KeepSoftware, Heal::Hardware { name, .. }) => {
-                self.set_soon("hwdec", "no");
-                let line = format!(
-                    "blik: video: hardware decoding ({name}) drew black frames where software decoding \
-                     drew the picture; this player decodes in software from now on"
-                );
-                // the verdict reaches the user, the steps before it only a log or --verbose
-                eprintln!("{line}");
-                (Heal::Healed, line)
-            }
-            (step, was) => {
-                // heal_step gives a leg's steps only from that leg: a bug, said and left as it was
-                eprintln!("blik: video: black watch step {step:?} from {was:?} (a bug)");
-                self.render_note.heal = was;
-                return;
-            }
-        };
-        if self.verbose && heal != Heal::Healed {
-            eprintln!("{line}");
-        }
-        let note = &mut self.render_note;
-        note.heal = heal;
-        note.black_row = 0;
-        note.since = Some((now, size));
-        note.taken = 0;
-        note.again = false;
-        if note.logged {
-            self.call(&["print-text", &line]);
-        }
+        self.call(&["print-text", &line]);
     }
 
     /// T-269: a pass of this core (`frame` or `take_hidden_frame`) after none for `RENDER_GAP` or more
@@ -3336,8 +3091,7 @@ impl Video {
     /// T-269: 1 s and 5 s after each file's first new video frame (`FileNote`), right after a render
     /// into `fbo`, the same three rows' lit share as `note_lit`'s, marked `file`: a next or previous
     /// at one size changes no size, so `note_lit` leaves no number for it. `video_frame`: this
-    /// render drew a new video frame (libmpv's next-frame info). The line only with a log file; T-285:
-    /// every sample goes to the black watch.
+    /// render drew a new video frame (libmpv's next-frame info). The sample and its line only with a log file.
     fn note_file(&mut self, fbo: glow::Framebuffer, size: (i32, i32), video_frame: bool) {
         let loads = self.mirror.loads.load(Ordering::Acquire);
         let waiting = self.render_note.file.loads != loads || self.render_note.file.since.is_none();
@@ -3348,19 +3102,16 @@ impl Video {
         if waiting && self.render_note.file.since.is_some() {
             self.note_first_frame();
         }
-        let Some(after) = due else {
+        let Some(after) = due.filter(|_| self.render_note.logged) else {
             return;
         };
         let (w, h) = (size.0.max(1), size.1.max(1));
         let (lit, gl) = self.read_lit(fbo, w, h);
-        if self.render_note.logged {
-            let line = format!(
-                "blik: render {w}x{h} file lit {:.2} {:.2} {:.2} after {after:.1} s{gl}",
-                lit[0], lit[1], lit[2]
-            );
-            self.call(&["print-text", &line]);
-        }
-        self.watch_black(lit, (w, h));
+        let line = format!(
+            "blik: render {w}x{h} file lit {:.2} {:.2} {:.2} after {after:.1} s{gl}",
+            lit[0], lit[1], lit[2]
+        );
+        self.call(&["print-text", &line]);
     }
 
     /// T-399 (DESIGN 43.2): the event log's `video` line at a file's first drawn frame: the ms since
@@ -3452,24 +3203,9 @@ impl Video {
     fn target(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> (&Target, bool) {
         let size = (size.0.max(1), size.1.max(1));
         let mut fresh = false;
-        let step = target_step(self.target.as_ref().map(|t| t.size), size, self.had_frame);
-        if step == TargetStep::Replace {
-            if let Some(t) = self.target.take() {
-                retire(&self.gl, &t);
-                if self.render_note.logged {
-                    self.call(&[
-                        "print-text",
-                        &format!(
-                            "blik: render {}x{} new texture before the first frame",
-                            size.0, size.1
-                        ),
-                    ]);
-                }
-            }
-        }
         // eframe owns a registered texture and has no call to free one: a new size reallocates the
         // same texture's storage, so the TextureId stays
-        if let Some(t) = self.target.as_mut().filter(|_| step == TargetStep::Resize) {
+        if let Some(t) = self.target.as_mut().filter(|t| t.size != size) {
             // SAFETY: our own texture on the current context
             unsafe {
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
@@ -5250,108 +4986,32 @@ mod tests {
         assert!(rx.try_recv().is_err(), "answered once");
     }
 
-    /// T-285, T-438 (D-391): the watch starts a check on its second black sample in a row, only while
-    /// the core decodes in hardware; one black sample, software decoding or an unknown decoder never
-    /// start one.
+    /// T-529: libmpv never runs its OpenGL code with egui's blending on: each renderer made on the window's
+    /// context and each render into a framebuffer comes after `standard_state`. A black picture on one graphics
+    /// card is what a miss looks like, so the rule is read from this file.
     #[test]
-    fn heal_check_starts_on_two_black_samples_in_hardware() {
-        let now = std::time::Instant::now();
-        let step = |row: u8, hw: Option<&str>| heal_step(&Heal::Watch, row > 0, row, hw, 1, now);
-        assert_eq!(step(2, Some("vaapi")), HealStep::ToSoftware);
-        assert_eq!(step(3, Some("vaapi-copy")), HealStep::ToSoftware);
-        assert_eq!(step(2, Some("nvdec")), HealStep::ToSoftware);
-        assert_eq!(
-            step(1, Some("vaapi")),
-            HealStep::Nothing,
-            "one black sample"
-        );
-        assert_eq!(step(0, Some("vaapi")), HealStep::Nothing);
-        assert_eq!(step(2, Some("no")), HealStep::Nothing, "software already");
-        assert_eq!(step(2, Some("")), HealStep::Nothing);
-        assert_eq!(
-            step(2, None),
-            HealStep::Nothing,
-            "the decoder not known yet"
-        );
-        assert_eq!(
-            heal_step(&Heal::Healed, true, 2, Some("vaapi"), 1, now),
-            HealStep::Nothing
-        );
-    }
-
-    /// T-438 (D-391): a film that opens on black (the owner's, 2.52 s of it, 2026-12-18) reads
-    /// black in software too, and goes back to hardware; a video that turns lit between the legs
-    /// reads lit on hardware again and does too. Only hardware black, software lit, hardware black
-    /// keeps software. A leg decides only after `LEG_SETTLE` on its own decoder.
-    #[test]
-    fn heal_check_tells_a_dark_video_from_a_black_decoder() {
-        let at = std::time::Instant::now();
-        let later = at + LEG_SETTLE;
-        let soft = Heal::Software {
-            want: "auto-safe".into(),
-            name: "vaapi".into(),
-            at,
-        };
-        let hard = Heal::Hardware {
-            want: "auto-safe".into(),
-            name: "vaapi".into(),
-            at,
-        };
-        // the software leg
-        assert_eq!(
-            heal_step(&soft, true, 1, Some("no"), 1, later),
-            HealStep::VideoDark
-        );
-        assert_eq!(
-            heal_step(&soft, false, 0, Some("no"), 1, later),
-            HealStep::ToHardware
-        );
-        assert_eq!(
-            heal_step(&soft, false, 0, Some("vaapi"), 1, later),
-            HealStep::Nothing,
-            "the switch has not taken hold"
-        );
-        assert_eq!(
-            heal_step(&soft, true, 1, Some("no"), 1, at),
-            HealStep::Nothing,
-            "not settled"
-        );
-        // the hardware leg
-        assert_eq!(
-            heal_step(&hard, true, 1, Some("vaapi"), 1, later),
-            HealStep::KeepSoftware
-        );
-        assert_eq!(
-            heal_step(&hard, false, 0, Some("vaapi"), 1, later),
-            HealStep::VideoDark
-        );
-        assert_eq!(
-            heal_step(&hard, true, 1, Some("no"), 1, later),
-            HealStep::Nothing
-        );
-        // a dark verdict holds for its file; the next file is watched again
-        let dark = Heal::Dark { loads: 1 };
-        assert_eq!(
-            heal_step(&dark, true, 5, Some("vaapi"), 1, later),
-            HealStep::Nothing
-        );
-        assert_eq!(
-            heal_step(&dark, true, 2, Some("vaapi"), 2, later),
-            HealStep::ToSoftware
-        );
-        assert_eq!(
-            heal_step(&dark, false, 0, Some("vaapi"), 2, later),
-            HealStep::Nothing
-        );
-    }
-
-    /// T-285: a sample reads black when each of its three rows is lit under 0.02, never when one is.
-    #[test]
-    fn black_read_needs_all_three_rows_dark() {
-        assert!(black_read([0.0, 0.0, 0.0]));
-        assert!(black_read([0.019, 0.0, 0.01]));
-        assert!(!black_read([0.0, 0.02, 0.0]));
-        assert!(!black_read([1.0, 1.0, 1.0]));
+    fn libmpv_draws_only_in_the_standard_state() {
+        let (code, _) = include_str!("video.rs")
+            .split_once("mod tests {")
+            .expect("the tests are last");
+        let mut seen = 0;
+        for (mark, call) in [
+            (
+                "ffi::PARAM_OPENGL_INIT_PARAMS,",
+                "mpv_render_context_create(&mut rc",
+            ),
+            (
+                "ffi::PARAM_OPENGL_FBO,",
+                "mpv_render_context_render(self.rc",
+            ),
+        ] {
+            for after in code.split(mark).skip(1) {
+                let (upto, _) = after.split_once(call).expect("the parameters' own call");
+                assert!(upto.contains("standard_state("), "{mark} without it");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 2, "a new OpenGL call: is it in the standard state?");
     }
 
     /// T-221: the lit share reads every 4th pixel's colour, never its alpha.
@@ -5740,30 +5400,6 @@ mod tests {
         // the idle core (-1) is never a move
         assert_eq!(moved_dir(-1, &mut pos, &mut synced), None);
         assert_eq!(pos, 1);
-    }
-
-    /// T-256: a new size before libmpv's first video frame gets a new texture, after it the same
-    /// texture's storage; the size it has keeps it.
-    #[test]
-    fn target_step_replaces_before_the_first_frame() {
-        assert_eq!(target_step(None, (10, 10), false), TargetStep::Create);
-        assert_eq!(target_step(None, (10, 10), true), TargetStep::Create);
-        assert_eq!(
-            target_step(Some((10, 10)), (10, 10), false),
-            TargetStep::Keep
-        );
-        assert_eq!(
-            target_step(Some((10, 10)), (10, 10), true),
-            TargetStep::Keep
-        );
-        assert_eq!(
-            target_step(Some((16, 9)), (9, 16), false),
-            TargetStep::Replace
-        );
-        assert_eq!(
-            target_step(Some((16, 9)), (9, 16), true),
-            TargetStep::Resize
-        );
     }
 
     /// T-192: a socket's property is pending until libmpv's first event; then its last value.

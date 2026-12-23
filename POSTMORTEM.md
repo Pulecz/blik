@@ -52,10 +52,11 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
 - Caught by: the owner, 2026-11-10: "Few lit rectangles, or only bottom 20px of video playing or whole tile black"; the
   cause by T-526's screen test, where it came in every start.
 - Cause: egui leaves GL_BLEND on and blik called libmpv so; `render_gl.h` ("OpenGL state") asks for it off. mpv's float
-  textures then kept any NaN of their old memory. That T-258 to T-287 are the same fault is likely, not shown (T-529).
-- Fix: this commit, `standard_state` before each call that draws.
+  textures then kept any NaN of their old memory. T-258 and T-285 to T-290 are the same fault: shown the same day (T-529, 0535).
+- Fix: 7e1e269, `standard_state` before each call that draws; the workarounds are out since 0.6.153 (D-441).
 - Lesson: a fault "in the driver" is believed only after the contract of the library called is read line by line against
-  the calls; S34 replayed blik's order of calls and never blik's OpenGL state.
+  the calls; S34 replayed blik's order of calls and never blik's OpenGL state. A fault that no longer shows is tried on the
+  driver it showed on (Arch's package archive, one program's environment) before its fix is called proven.
 
 ## 2026-12-23 - A trial took 33 GB of memory on the owner's PC (short)
 - What failed: S37's switching part kept every screen grab until its end: 1483 of them, 22 MB each, 33 GB in all;
