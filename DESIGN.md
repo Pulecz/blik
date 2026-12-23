@@ -1866,6 +1866,7 @@ missing here.
 | D-448 | 2026-12-23 | A video file opens no other file: libmpv's `access-references` is off for every core, set before the config, so an `mpv.conf`'s own line wins. blik turns it on, for one `loadfile`, for an EDL and for an address the user gave. An EDL's files are looked at first (`edl::check`): no list by its name or by its first 16 bytes, no pipe, no `mp4_dash`, at most 1000. Extends D-211. Against: a Matroska film whose chapters lie in other files plays without them until `access-references=yes` stands in blik's `mpv.conf`; an EDL naming a file of a format that starts with text is refused (two such formats are let through). Not taken: `protocol_whitelist` (auditer tried it, it stops nothing here); refusing every text file named as a video (libmpv would still be asked by its own scripts). | T-535 | auditer 3f382f61, 2026-12-23 |
 | D-449 | 2026-12-23 | The first public release is 0.7.0, called an alpha; 1.0 keeps its meaning (the owner runs out of ideas). Supported: Linux, by packages built from the tag's source and never uploaded from here: the AUR, a Nix flake, a deb (Debian 13 without JPEG XL and libjpeg-turbo's lossless turns, whose libraries are too old there; Debian testing with everything) and an rpm. 0.7 also has a Windows version to try, said to be unsupported: pictures, the grid, the tree, sorting and undo first, videos only if its drawing allows them. Amends D-127 (public only at 1.0), D-130 and D-444 (the same release, now 0.7) and D-151 (its "before 1.0" rows stay before 1.0, no longer before the public release). D-380 (the event log only in development versions) reads "public version" for "1.0", so it is off from 0.7.0. Against: an alpha gets fewer second looks than a finished program; four kinds of packages are four things that break; the screen suites need sway, so no release is checked on Windows by them; auditer reads the Windows code as a second, smaller review. Not taken: Linux alone (the owner wants the Windows readers); waiting for 1.0; Flathub (nobody asked). | D-127, D-130, D-151, D-380, D-444, public_release_standard:D-058, D-059, T-069, T-541 | the owner, 2026-12-23 ("0.7 can be first public release, maybe alpha"; "debian 13 missing features is fine, we can offer debian testing, also rpm"; "let's do windows version") |
 | D-450 | 2026-12-23 | The public copy is made, never edited: `just public-copy` writes this repo's whole history into `../blik_public` through `scrub-history` (names and addresses by the owner's lists, this PC's name, the drop list). This repo stays the one that is worked in; `.release-check`, auditer's stamp and the read-through row are committed here too and come across with the next run. The same commits always get the same ids, so a later run only adds, and a run that would change an id is refused; `--anew` is for the time before the first push only. The order: the copy, `release-check`, the owner's read-through, the last copy, then auditer. Against: a run takes minutes for one new commit, since every commit is written again; the ids depend on three private files outside the repo (`labels.tsv`, and since journal 0551 `blik-words.tsv` with the words and phrases of this repo beside `blik-drop.tsv` with its files and lines), and losing them ends the copy's growth. The rules of `release-drops.py` count too: after the first push they only grow for text that no commit has yet. Not taken: moving the work into the rewritten repo (every note, handoff and id of the past year names the old commits); a fresh repo with one commit, as auditer and bench_kit have it (the owner wants the history); auditer before the read-through (a line taken out afterwards changes every id after it, and the stamp with them). | D-127, D-130, D-446, D-449, T-069, T-107 | the owner, 2026-12-23 ("ok so blik_public and 1750 commits get there, we can clean most of the private things, right?"; the plan approved) |
+| D-451 | 2026-12-23 | blik for Windows is one source with Linux: what the two systems do differently is in `os.rs` and three files for what has no meaning there; a question Windows cannot answer is answered "not known". It draws through DirectX 12, keeps its files in Windows' own folders, opens no terminal window, and is built on this PC in a container (`just windows-build`). Against: every change to a path, a file or a window now has a second system it can break, and no suite runs there before T-547; a build of the GNU kind is not what most Windows programs are made with. Not taken: a second front-end or a fork (two programs to fix); Vulkan there (Intel's driver crashed, S18); OpenGL as the default (nothing plays videos there yet, and DirectX is what the drivers are tested with); building on the Windows PC itself (slow, and a release would depend on it); `XDG` folders in the user's home (no Windows program looks there). | D-449, S18, T-541, T-545, T-547 | the owner, 2026-12-23 ("let's do windows version, let's work on it"; the plan approved) |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5156,3 +5157,47 @@ with a line that counts after 0.3 s, and the bursts fold at once when the last o
 picture of the three. A list with nothing in it but one run of file times is an unpacked folder and none. A folded cell
 shows the cursor's picture if it is one of its own, else the first; marking a range or inverting the marks passes the
 hidden ones by, and the plate counts the marked: "12, 10 marked".
+
+## 47. blik on Windows, the first version (T-541; D-449, D-451) - DESIGNED 2026-12-23
+**What it is.** A version to try, said so wherever it is offered; the supported system stays Linux (D-449). It shows
+pictures (PNG, JPEG, WebP, GIF, SVG, camera previews), has the grid, the folder tree, sorting into numbered folders
+and its undo. Closest tools: qView and ImageGlass run there; none of them sorts by keys.
+
+**What it leaves out, each with its row:** videos (T-543, after T-542), JPEG XL, HEIC, lossless turns, archives
+(T-545), a list that follows its folder (T-544), an undo out of the Recycle Bin (T-546), the control socket (no row:
+only the media library organizer uses it, a Linux program). blik says so where one of them is asked for; nothing looks
+as if it had worked.
+
+**One source.** What the two systems do differently is in `crates/blik-core/src/os.rs`, and nowhere else unless a
+whole file has no meaning there: `watch/none.rs`, `signals_none.rs`, `wide_colour_none.rs`. Linux runs the code it ran
+before. What Windows cannot answer is "not known", never a zero: S18's patch told every file's number as 0, by which
+any two files are the same one.
+
+**Where things are:**
+| what | folder |
+|---|---|
+| settings (`config.toml`) | `%APPDATA%\blik` |
+| undo log, recent files, sessions, event log | `%LOCALAPPDATA%\blik\state` |
+| thumbnails | `%LOCALAPPDATA%\blik\thumbnails` (Windows has no cache that programs share) |
+
+`BLIK_CONFIG_HOME`, `BLIK_STATE_HOME` and the `XDG_*` variables win there as they do on Linux.
+
+**The drawing** is DirectX 12, `[perf] renderer = "dx12"`, the default there and refused on Linux. On the test PC
+Vulkan died in Intel's driver before the first frame. `--no-gpu` takes the processor's own DirectX 12 device.
+
+**No terminal window.** blik.exe is a window program. Started from a terminal it writes there, but the terminal does
+not wait for it, as with every such program. Started by a double click it has no terminal: a config it refuses has its
+own window already (D-340), and a start without a graphics device says so in a small window.
+
+**Files.** A move is a hard link and an unlink, as on Linux, so nothing is ever replaced; to another drive it is a
+copy that must not exist yet, then the delete. Delete goes to the Recycle Bin; `u` after it says that the file is to
+be restored there.
+
+**The tree** has each drive as a root, by the system's table; no drive is looked at before it is opened.
+
+**The build** is `just windows-build`: a container on this PC, `x86_64-pc-windows-gnu`, one `blik.exe` without other
+files.
+
+**Done when** (T-541): on the Windows PC a folder opens, next and previous, the grid, a move to a numbered folder and
+its undo work, and a setting is still there after a restart, each with a screenshot or the files on its disk; Linux'
+tests and lints pass.
