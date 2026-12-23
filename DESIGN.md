@@ -5204,7 +5204,7 @@ be restored there.
 hidden attribute counts as a dot in front of its name does.
 
 **The build** is `just windows-build`: a container on this PC, `x86_64-pc-windows-gnu`, one `blik.exe` without other
-files.
+files. `just windows-test` uses it on the Windows PC, 49 steps in 9 seconds (T-547).
 
 **Done when** (T-541): on the Windows PC a folder opens, next and previous, the grid, a move to a numbered folder and
 its undo work, and a setting is still there after a restart, each with a screenshot or the files on its disk; Linux'
