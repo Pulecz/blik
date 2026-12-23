@@ -512,6 +512,7 @@ impl App {
                             &ready.frames.frames[0].image,
                             self.max_tex,
                             false,
+                            false,
                         );
                         self.cell_tex.insert(*id, (tex, key));
                     }

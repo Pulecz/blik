@@ -1043,6 +1043,16 @@ mod tests {
         assert!(shows("path:p/2024 A", &pic("/P/2024/a.jpg")));
     }
 
+    /// The organizer's reader went into a group that nothing opened until its stack was full (its round 0439).
+    #[test]
+    fn a_parenthesis_and_a_row_of_dashes_are_text() {
+        assert!(shows("a) | b", &pic("/x (a).jpg")));
+        assert!(!shows("a) | b", &pic("/x a.jpg")));
+        assert!(shows("@A) | @B", &pic("/@b.jpg")));
+        let long = "(".repeat(100_000) + &"-".repeat(100_000) + &"|(".repeat(100_000);
+        assert!(!shows(&long, &pic("/a.jpg")));
+    }
+
     #[test]
     fn what_is_not_read_yet_stays_shown_through_not_and_or() {
         let p = pic("/coast.jpg");

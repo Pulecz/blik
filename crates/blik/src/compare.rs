@@ -16,6 +16,10 @@ fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
 
+/// What a pane's texture holds: the item, its frame, whether that is the full decode, and whether its
+/// pixels are for a wide window (T-527).
+pub(crate) type PaneKey = (ItemId, usize, bool, bool);
+
 /// What a strip shows of one picture, read once per picture: its file size and the date taken.
 pub(crate) struct Facts {
     id: ItemId,
@@ -56,7 +60,7 @@ impl App {
             self.go(i);
         }
         self.refocus();
-        self.status = Some("compare:  x swaps   b blinks   z same pixel   ? all keys".to_string());
+        self.status = Some("compare:  hold b: the other picture in the same place   x swaps   z same pixel   ? all keys".to_string());
         if self.verbose {
             println!("blik: compare on");
         }
@@ -87,7 +91,8 @@ impl App {
         self.playlist.go(1);
         self.on_current_changed();
         self.status = Some(format!(
-            "compare pairs:  pair 1 of {}, next / prev move both   x swaps   b blinks   ? all keys",
+            "compare pairs:  pair 1 of {}, next / prev move both   hold b: the other picture in the same \
+             place   x swaps   ? all keys",
             len / 2
         ));
         if self.verbose {
@@ -374,7 +379,7 @@ impl App {
     pub(crate) fn compare_cells(&mut self, rect: egui::Rect) -> Option<Vec<compare::Cell>> {
         let c = self.compare.as_ref()?;
         let dims = |id: Option<ItemId>| {
-            id.and_then(|id| self.ready_srgb(id))
+            id.and_then(|id| self.prefetch.get(id))
                 .map(|r| r.full_dims)
                 .unwrap_or((3, 2))
         };
@@ -391,6 +396,13 @@ impl App {
         self.compare_split = split;
         let cells = compare::layout(area, split, STRIP_H, n);
         Some(c.slots.iter().map(|s| cells[*s]).collect())
+    }
+
+    /// The decoded picture of a pane; a wide one only in a wide window.
+    fn pane_ready(&self, id: ItemId) -> Option<blik_core::prefetch::Ready> {
+        self.prefetch
+            .get(id)
+            .filter(|r| self.wide.in_this_frame() || !r.is_wide())
     }
 
     /// The reference pane, the blink and both strips, after the active pane is drawn. `act` is the
@@ -422,11 +434,11 @@ impl App {
             .collect();
         let (act_cell, ref_cell) = (rects[0], rects[1]);
         // --- the reference's texture ---
-        let ready = self.ready_srgb(reference);
+        let ready = self.pane_ready(reference);
         let ref_dims = ready.as_ref().map(|r| r.full_dims);
         if let Some(r) = &ready {
             let fidx = r.frames.frame_at(self.elapsed_ms());
-            let key = (reference, fidx, r.is_full);
+            let key = (reference, fidx, r.is_full, self.wide.in_this_frame());
             if self.ref_tex_key != Some(key) || self.ref_tex.is_none() {
                 let (tex, _) = texture_of(
                     ctx,
@@ -434,6 +446,7 @@ impl App {
                     &r.frames.frames[fidx].image,
                     self.max_tex,
                     self.want_nearest,
+                    key.3 && !r.is_wide(),
                 );
                 self.ref_tex = Some(tex);
                 self.ref_tex_key = Some(key);
@@ -524,11 +537,11 @@ impl App {
             let Some(cell) = rects.get(2 + i).copied() else {
                 continue;
             };
-            let ready = self.ready_srgb(id);
+            let ready = self.pane_ready(id);
             let dims = ready.as_ref().map(|r| r.full_dims);
             if let Some(r) = &ready {
                 let fidx = r.frames.frame_at(self.elapsed_ms());
-                let key = (id, fidx, r.is_full);
+                let key = (id, fidx, r.is_full, self.wide.in_this_frame());
                 if !self.pin_tex.iter().any(|(k, _)| *k == key) {
                     let (tex, _) = texture_of(
                         ctx,
@@ -536,6 +549,7 @@ impl App {
                         &r.frames.frames[fidx].image,
                         self.max_tex,
                         self.want_nearest,
+                        key.3 && !r.is_wide(),
                     );
                     self.pin_tex.retain(|(k, _)| k.0 != id);
                     self.pin_tex.push((key, tex));

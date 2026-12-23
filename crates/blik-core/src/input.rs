@@ -844,7 +844,7 @@ impl Command {
             CompareToggle => "compare on / off",
             CompareSwap => "swap the panes",
             ComparePromote => "the shown one becomes the reference",
-            CompareBlink => "hold: the reference in its place",
+            CompareBlink => "hold: the other picture in the same place",
             CompareFlip => "side by side / stacked",
             CompareLink => "link the panes' zoom on / off",
             CompareLinkMode => "link: same region / same scale",

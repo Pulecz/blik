@@ -200,7 +200,7 @@ fn resolve(profile: &Profile) -> Result<(ColorProfile, String), Colour> {
 }
 
 /// The threads a conversion takes: one for a small picture, up to four for a big one.
-fn threads_for(img: &DecodedImage) -> usize {
+pub(crate) fn threads_for(img: &DecodedImage) -> usize {
     let pixels = img.width as usize * img.height as usize;
     if pixels < 1 << 20 {
         return 1;

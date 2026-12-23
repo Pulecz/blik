@@ -193,6 +193,18 @@ pub fn from_srgb(rgba: &mut [u8]) {
     }
 }
 
+/// An sRGB picture for a window tagged BT.2020: a pane of the compare beside a wide one (T-527).
+pub fn picture_from_srgb(img: &DecodedImage) -> DecodedImage {
+    let mut out = img.clone();
+    let threads = crate::colour::threads_for(img);
+    let done = crate::srgb::in_bands(&mut out.rgba, img.width as usize * 4, threads, |band| {
+        from_srgb(band);
+        Ok(())
+    });
+    debug_assert!(done.is_ok(), "from_srgb never fails: {done:?}");
+    out
+}
+
 /// A wide pixel's sRGB numbers, cut to what sRGB holds: what the loupe says and draws.
 pub fn to_srgb(rgb: [u8; 3]) -> [u8; 3] {
     let lin = rgb.map(|v| (f32::from(v) / 255.0).powf(2.2));
@@ -316,6 +328,20 @@ mod tests {
             "{rgba:?}"
         );
         assert_eq!(rgba[3..], [9, 20, 20, 20, 255]);
+    }
+
+    #[test]
+    fn a_whole_picture_takes_it_too_and_the_first_stays() {
+        let mut img = image(&[[84, 160, 240], [20, 20, 20]]);
+        // over a megapixel: on threads
+        (img.width, img.height) = (2048, 1024);
+        img.rgba = img.rgba.repeat(1 << 20);
+        let before = img.clone();
+        let out = picture_from_srgb(&img);
+        assert_eq!(img.rgba, before.rgba);
+        let mut one = img.rgba[..8].to_vec();
+        from_srgb(&mut one);
+        assert!(out.rgba.as_chunks::<8>().0.iter().all(|p| p[..] == one[..]));
     }
 
     #[test]

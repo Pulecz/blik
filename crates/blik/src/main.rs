@@ -713,11 +713,11 @@ struct App {
     compare: Option<blik_core::compare::Compare>,
     /// The split the compare view last drew (`v` flips it).
     compare_split: blik_core::compare::Split,
-    /// The reference pane's texture and the (item, frame, full) it holds.
+    /// The reference pane's texture and what it holds.
     ref_tex: Option<egui::TextureHandle>,
-    ref_tex_key: Option<(ItemId, usize, bool)>,
-    /// The pinned panes' textures (T-331), by the (item, frame, full) each holds.
-    pin_tex: Vec<((ItemId, usize, bool), egui::TextureHandle)>,
+    ref_tex_key: Option<compare::PaneKey>,
+    /// The pinned panes' textures (T-331), by what each holds.
+    pin_tex: Vec<(compare::PaneKey, egui::TextureHandle)>,
     /// While the blink key is held: that key (released = the active picture again).
     compare_blink: Option<Key>,
     /// File size and date taken of the compared pictures, read once each (the strips).
@@ -7346,21 +7346,39 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// T-460: one picture and nothing beside it, the only view that shows colours past sRGB: a comparison,
-    /// a collage, a spread or a fade puts several pictures into the window's one colour space (T-527),
-    /// and a LUT or the peaking marks are made for sRGB.
-    fn picture_alone(&self) -> bool {
+    /// The views that show colours past sRGB: one picture (T-460) and the comparison (T-527, D-438). The
+    /// others put several pictures into the window's one colour space for little (the grid, the collage, a
+    /// spread, a fade), and a LUT or the peaking marks are made for sRGB.
+    fn may_be_wide(&self) -> bool {
         #[cfg(feature = "wasm")]
         let preview = self.lut_on.is_some() || self.peaking_on;
         #[cfg(not(feature = "wasm"))]
         let preview = false;
         self.host == Host::Window
-            && self.compare.is_none()
             && self.collage.is_none()
             && self.spreads.is_none()
             && !preview
             && !self.tiles_on()
             && !(self.slideshow && self.slideshow_cfg.fade_ms.is_some())
+    }
+
+    /// Whether this frame's window is wide: one of the pictures it shows is decoded for that.
+    fn frame_is_wide(&mut self, ctx: &egui::Context) -> bool {
+        use blik_core::colour::Colour;
+        if !self.may_be_wide() {
+            return false;
+        }
+        let mut ids: Vec<ItemId> = self.playlist.current_id().into_iter().collect();
+        ids.extend(self.compare.iter().flat_map(|c| c.held()));
+        let mut wide = false;
+        for r in ids.into_iter().filter_map(|id| self.prefetch.get(id)) {
+            wide |= r.is_wide();
+            if let Some(Colour::Clipped(_) | Colour::Wide(_)) = r.frames.colour {
+                // the first picture past sRGB: say, and look for, what the compositor told of the screen
+                self.wide.met(ctx);
+            }
+        }
+        wide
     }
 
     /// The decoded picture `id` when its pixels are sRGB; None as long as only its wide copy is there.
@@ -7409,7 +7427,7 @@ impl App {
                 max_dim: self.max_tex,
                 scaled_jpeg: self.jpeg_scaled_first_paint,
                 strips: self.strip_detect,
-                wide: self.picture_alone() && self.wide.wanted(),
+                wide: self.may_be_wide() && self.wide.wanted(),
             };
             self.prefetch.set_limits(self.limits);
             self.refocus();
@@ -8143,9 +8161,9 @@ impl App {
                 .fold((1.0f32, 1.0f32), |(w, h), p| (w.max(p.w), h.max(p.h))),
             None => (rect.width(), rect.height()),
         };
-        let alone = self.picture_alone();
-        if self.tex_wide && !alone {
-            // a wide picture cannot stay in a window that shows others: decoded again for sRGB
+        let may_be_wide = self.may_be_wide();
+        if self.tex_wide && !may_be_wide {
+            // a wide picture cannot stay in a view whose others are sRGB: decoded again for sRGB
             self.tex = None;
             self.tiles = None;
             self.tex_key = None;
@@ -8163,7 +8181,7 @@ impl App {
             scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
             // T-085: a tall strip is kept at the window's width, not as a fit sliver.
             strips: self.strip_detect && collage_rects.is_none(),
-            wide: alone && self.wide.wanted(),
+            wide: may_be_wide && self.wide.wanted(),
         };
         // T-166: a grown region re-fits now; before, nothing asked until a key or the draw path's full
         // request below, whose full frame then stayed the entry (70 MB, radius 1, a LUT on 17.7 MP).
@@ -8407,9 +8425,10 @@ impl App {
         // --- resolve the current image's active frame + upload it if changed ---
         // T-180 (D-241): a spread waits for its second page's size, drawn as a decode in progress
         let spread_wait = self.spread_pending();
+        let wide = self.frame_is_wide(&ctx);
         let ready = cur_id
             .and_then(|id| self.prefetch.get(id))
-            .filter(|r| alone || !r.is_wide())
+            .filter(|r| may_be_wide || !r.is_wide())
             .filter(|_| !spread_wait);
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
@@ -8423,20 +8442,8 @@ impl App {
             let fidx = frames.frame_at(elapsed);
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
-            let wide = ready
-                .as_ref()
-                .is_some_and(blik_core::prefetch::Ready::is_wide);
-            if alone
-                && matches!(
-                    frames.colour,
-                    Some(
-                        blik_core::colour::Colour::Clipped(_) | blik_core::colour::Colour::Wide(_)
-                    )
-                )
-            {
-                // the first picture past sRGB: say, and look for, what the compositor told of the screen
-                self.wide.met(&ctx);
-            }
+            // an sRGB picture compared with a wide one goes up converted (T-527)
+            let to_wide = wide && !ready.as_ref().is_some_and(|r| r.is_wide());
             let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
             #[cfg(feature = "wasm")]
             let lut_changed = self.lut_on != self.tex_lut || self.peaking_on != self.tex_peaking;
@@ -8496,8 +8503,14 @@ impl App {
                     let marked = self.peaking_preview(previewed.as_ref().unwrap_or(img));
                     let previewed = marked.or(previewed);
                     let shown = previewed.as_ref().unwrap_or(img);
-                    let (tex, tex_px) =
-                        texture_of(&ctx, "current", shown, self.max_tex, self.want_nearest);
+                    let (tex, tex_px) = texture_of(
+                        &ctx,
+                        "current",
+                        shown,
+                        self.max_tex,
+                        self.want_nearest,
+                        to_wide,
+                    );
                     self.tex = Some(tex);
                     self.tiles = None;
                     tex_px
@@ -8611,6 +8624,9 @@ impl App {
         }
 
         // --- paint ---
+        if wide {
+            self.wide.drew();
+        }
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, color(self.palette.background));
 
@@ -8700,9 +8716,6 @@ impl App {
             if want != self.want_nearest {
                 self.want_nearest = want;
                 ctx.request_repaint();
-            }
-            if self.tex_wide {
-                self.wide.drew();
             }
             if let Some(checker) = self.checker_tex.as_ref().filter(|_| self.checker) {
                 // tiles of 16 points: the uv runs past 1.0 and the texture repeats
@@ -9541,14 +9554,19 @@ fn texture_of(
     img: &blik_core::DecodedImage,
     max_tex: u32,
     nearest: bool,
+    to_wide: bool,
 ) -> (egui::TextureHandle, (u32, u32)) {
-    let downscaled;
-    let src = if img.width > max_tex || img.height > max_tex {
+    let (downscaled, converted);
+    let mut src = if img.width > max_tex || img.height > max_tex {
         downscaled = blik_core::downscale_to_fit(img, max_tex);
         &downscaled
     } else {
         img
     };
+    if to_wide {
+        converted = blik_core::wide::picture_from_srgb(src);
+        src = &converted;
+    }
     let color = egui::ColorImage::from_rgba_unmultiplied(
         [src.width as usize, src.height as usize],
         &src.rgba,

@@ -83,7 +83,7 @@ config file).
 `[view] colour_management = false`, or `colour_management_toggle` in `:`, shows it as stored.
 
 Colours past sRGB are cut to it, unless the screen can show them. While the screen is in HDR
-(`swaymsg output DP-1 hdr on`), the picture view shows them whole; i then says `Display P3, wide`.
+(`swaymsg output DP-1 hdr on`), the picture view and compare show them whole; i then says `Display P3, wide`.
 `[view] wide_colour = "on"` does the same on a wide screen without HDR, which sway does not tell to
 programs; `"off"` never does. It needs Wayland, sway 1.12 or newer with its Vulkan renderer
 (`WLR_RENDERER=vulkan`) and `[perf] renderer = "glow"`. A comparison, a collage, a spread, tiles,
@@ -300,10 +300,13 @@ d puts two pictures side by side: the shown one stays as the reference, the next
 pane, and next and previous riffle through that pane. Zoom and pan go together. The keys for sorting
 act on the active picture only, so Delete throws away the worse one and the next slides in.
 
-x swaps the panes, shift+x makes the active one the reference, b held shows the reference in its
-place, v puts them above each other, shift+d lets each have its own zoom, z links by the same pixel
-size instead of the same part. a keeps the active picture as another pane (up to four), shift+a drops
-it, ctrl+tab goes to the next pane. d or Esc ends it.
+**Hold b** to see the other picture in the same place, at the same zoom; let go and the first is back.
+You look at one spot and see what changes.
+
+x swaps the panes, shift+x makes the active one the reference, v puts them above each other, shift+d
+lets each have its own zoom, z links by the same pixel size instead of the same part. a keeps the
+active picture as another pane (up to four), shift+a drops it, ctrl+tab goes to the next pane. d or
+Esc ends it.
 
 The strip under each pane has the name, the pixels, the size and the date. The active one stands
 under a blue line; a plus stands behind what is larger than in the other picture. Two marked
@@ -470,7 +473,7 @@ written. On a video a freed key goes to mpv.
 | `fullscreen_fit` | `"fit"` | the scale F11 changes to: `"fit"`, `"actual"`, `"width"`, `"height"`, `"fill"` |
 | `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
 | `colour_management` | `true` | a picture's colour profile is converted for the screen |
-| `wide_colour` | `"auto"` | colours past sRGB in the picture view: `"auto"` while the screen is in HDR, `"on"` always, `"off"` |
+| `wide_colour` | `"auto"` | colours past sRGB in the picture view and in compare: `"auto"` while the screen is in HDR, `"on"` always, `"off"` |
 | `picture_strip` | `true` | the strip at a picture's bottom (chapter 3) |
 | `strip_height` | `32` | the strip's height in the window, 24 to 64; its buttons, icons, words and lists grow with it (a tile's stays 24) |
 | `strip_neighbour_preview` | `false` | a plate over the strip's `<` and `>` with the picture each goes to |
@@ -759,7 +762,7 @@ others say where they hold.
 | `compare` | compare on / off | `d`; compare: `esc` |
 | `compare_swap` | swap the panes | compare: `x` |
 | `compare_promote` | the shown one becomes the reference | compare: `shift+x` |
-| `compare_blink` | hold: the reference in its place | compare: `b` |
+| `compare_blink` | hold: the other picture in the same place | compare: `b` |
 | `compare_flip` | side by side / stacked | compare: `v` |
 | `compare_link` | link the panes' zoom on / off | compare: `shift+d` |
 | `compare_link_mode` | link: same region / same scale | compare: `z` |
