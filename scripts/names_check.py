@@ -7,7 +7,7 @@ to check and the check says so. A name counts as release-check counts it: where 
 only where it ends one too, a row flagged `stamp` only before a version; not as the beginning of a public name of the
 map. Files git ignores are left out, new ones not.
 
-`label_text` and `label_packages` put the label in the name's place; bench/manifest.py runs a run's record through them.
+A bench run's record gets its labels from bench_kit (bench/manifest.py, bench_kit:D-163).
 
 usage: python -I scripts/names_check.py             the check (`just names-check`), exit 1 on a name
        python -I scripts/names_check.py --selftest  the rules on made-up names
@@ -42,28 +42,6 @@ def pattern(name, flag="", public=()):
     return rf"(?<![a-z0-9_]){re.escape(name)}{end}" + (r"(?= v?[0-9])" if flag == "stamp" else "")
 
 
-def label_text(text, names):
-    """`text` with each name's label in its place."""
-    for _, _, label, rx in names:
-        text = re.sub(rx, lambda m, label=label: label, text, flags=re.IGNORECASE)
-    return text
-
-
-def label_packages(text, names):
-    """`pacman -Q` lines with a private package named by its label in one word; two under one label are numbered."""
-    word = {}
-    for _, name, label, _ in names:
-        stem = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
-        same = [n for n, w in word.items() if re.fullmatch(rf"{re.escape(stem)}(-\d+)?", w)]
-        word[name.lower()] = f"{stem}-{len(same) + 1}" if same else stem
-    out = []
-    for line in text.split("\n"):
-        package, gap, version = line.partition(" ")
-        own = next((n for n in word if package.lower() == n or package.lower().startswith(n + "-")), None)
-        out.append((word[own] + package[len(own):] if own else package) + gap + version)
-    return "\n".join(out)
-
-
 def find(repo, names):
     """[(place, map line)] of every name in the repo's files and their paths."""
     each = [(k, re.compile(rx, re.IGNORECASE)) for k, _, _, rx in names]
@@ -93,12 +71,8 @@ def selftest():
     checks = [
         ("comments and public names are no rows", [r[:3] for r in names]
          == [(3, "zorb", "a made-up tool"), (4, "longname", "a made-up tool"), (6, "kitty_x", "a kit")]),
-        ("a name becomes its label, a longer word and a public name that begins with it stay, a stamp only before a version",
-         label_text(text, names) == "a made-up tool's a made-up tool, zorba; a made-up tools, longname_site, along a made-up tool; "
-         "kitty_x_1, a kit v2"),
-        ("a package keeps its version and its suffix, two under one label are numbered",
-         label_packages("zorb 1.2-1\nzorb-git r1-1\nlongname 3-1\nzorba 9-1", names)
-         == "a-made-up-tool 1.2-1\na-made-up-tool-git r1-1\na-made-up-tool-2 3-1\nzorba 9-1"),
+        ("a longer word and a public name that begins with one are none, a stamp only before a version",
+         [re.findall(rx, text, re.IGNORECASE) for *_, rx in names] == [["zorb", "Zorb"], ["longname", "longname"], ["kitty_x"]]),
         ("no map, nothing to check", rows("/nonexistent/labels.tsv") is None),
     ]
     with tempfile.TemporaryDirectory() as d:
