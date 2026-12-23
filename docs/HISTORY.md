@@ -638,3 +638,8 @@ whole on an HDR screen (T-460, D-436, spike S36, 0527); T-485 and T-381 closed f
 0525); bench.py's own title bar switch out for the kit's (T-490) = 0.6.151 (built 2026-12-22; testpc's suites on the
 package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no fail; `just wide-test` 17/17 on desktop; h192's routes
 10/10, h193's script replayed on a headless HDR screen) = 0.6.151 TAGGED (D-399).
+HDR videos and photos keep their real brightness on an HDR screen (T-526, D-439, spike S37, journals 0530, 0532); libmpv
+draws with blending off, the likely cause of every black video since 0.6.89 (0531; the workarounds come out with T-529);
+wide colours in compare (T-527, D-438, 0529); one answer plate at a time on a tile = 0.6.152 (built 2026-12-23;
+testpc's suites on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts 597, no fail; `just wide-test` 58/58 on desktop; h194's script
+replayed on a headless HDR screen) = 0.6.152 TAGGED (D-399).
