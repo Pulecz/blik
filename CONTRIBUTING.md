@@ -39,7 +39,7 @@ Quality decides, not who wrote it. If another PR for the same issue does better,
 linked to it and you may add commits there. Nothing is merged automatically.
 
 ## Working with an LLM or a coding agent
-Your agent follows llm_vibecoding_standard, like pulec's own sessions: point it at
+Your agent follows llm_slop_rules, like pulec's own sessions: point it at
 `AGENTS.md`. On top of the baseline: `Reasoning:` and `Tier:` in commit bodies, a journal
 entry for tier 2 and up, and a `Co-Authored-By:` trailer naming the model. It proposes
 decisions in the PR text; pulec rules them.

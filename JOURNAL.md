@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0528 | 2026-12-23 | three handoffs, and the first look at an HDR screen: H-198 .. H-200 | (this) | T-460, T-108, T-528, D-435, D-436 |
 | 0527 | 2026-12-22 | A P3 photo in its own colours on an HDR screen (T-460; S36) | (this) | T-460, D-436, D-437 |
 | 0526 | 2026-12-22 | The tiles keep their places when the tiles bar hides (T-525) | (this) | T-525, D-376 |
 | 0525 | 2026-12-22 | Two unexplained test failures (T-485, T-381) read from testpc's core dumps: libXau's race of T-522; T-460's wait was none | (this) | T-485, T-381, T-490, D-436 |

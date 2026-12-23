@@ -14,4 +14,4 @@ Fixes #
 
 ## Written with an LLM or agent?
 - [ ] No, by hand.
-- [ ] Yes, with (model): ____ ; the commits follow llm_vibecoding_standard (`AGENTS.md`).
+- [ ] Yes, with (model): ____ ; the commits follow llm_slop_rules (`AGENTS.md`).
