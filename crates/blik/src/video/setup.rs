@@ -1,20 +1,19 @@
 //! How a player starts: its options, the scripts of the user's profile, which sound output is there.
 
-use super::calls::{append_files, bound_keys, command, get, get_json, node_json, Call};
+use super::calls::{command, get};
 use super::close::close_detached;
 use super::mirror::{
-    is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
-    FULLSCREEN_ID, HDR_ID, INFO_BASE, INFO_PROPS, MUTE_ID, OBSERVE_BASE, PAUSE_ID, PLAYLIST_POS_ID,
-    SEEKING_ID, TIME_POS_ID, VOLUME_ID, VO_ID,
+    Mirror, ASPECT_ID, DROPS_ID, DURATION_ID, EOF_ID, FULLSCREEN_ID, INFO_BASE, INFO_PROPS,
+    MUTE_ID, PAUSE_ID, PLAYLIST_POS_ID, SEEKING_ID, TIME_POS_ID, VOLUME_ID, VO_ID,
 };
-use super::render::{get_proc, held_aspect, on_update, standard_state, ProcFn, RenderNote};
+use super::render::{get_proc, on_update, standard_state, ProcFn, RenderNote};
+use super::threads::{call_later, Heard};
 use super::{err, ffi, hdr, GlSetup, Handle, Video, Wake};
 use eframe::egui;
-use std::ffi::{c_int, c_void, CStr, CString};
+use std::ffi::{c_void, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
 
 /// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire, openal
 /// and sdl left out (D-329). With no PipeWire server every core walks the whole list, all at once
@@ -155,151 +154,25 @@ impl Video {
     ) -> Result<Video, String> {
         ffi::load()?;
         let t_create = crate::unix_ms_now();
-        // SAFETY: plain constructor; null on failure
-        let h = unsafe { ffi::mpv_create() };
-        if h.is_null() {
-            return Err("libmpv: mpv_create failed".into());
-        }
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
-        let dir_s = dir.as_ref().map(|d| d.to_string_lossy().into_owned());
-        // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
-        // D-184's end rule decides what comes next. A tile is an mpv: its playlist plays through and
-        // the last file holds (T-161, D-226).
-        let keep_open = match role {
-            Role::Viewer | Role::Strip => "always",
-            Role::Tile | Role::Cell => "yes",
-        };
-        let bare = matches!(role, Role::Tile | Role::Strip);
-        let mut opts: Vec<(&str, &str)> = vec![
-            ("vo", "libmpv"),
-            ("hwdec", "auto-safe"),
-            // no `gpu-hwdec-interop` pick (T-132): mpv 0.42 routes ffnvcodec's "Cannot load
-            // libcuda.so.1" through its log (8e88661), so libmpv's default `auto` stays quiet (D-195)
-            ("keep-open", keep_open),
-            ("idle", "yes"),
-            ("terminal", "no"),
-            // libmpv's embedding profile switches these off; mpv's own controls back on (D-180), the
-            // osc off on a tile (T-369, D-394)
-            ("osc", if bare { "no" } else { "yes" }),
-            ("input-default-bindings", "yes"),
-        ];
-        // T-369 (D-394): a tile's core auto-loads no script from the folder (uosc, thumbfast)
-        if bare {
-            opts.push(("load-scripts", "no"));
-        }
-        // T-318 (D-326): before the config, so an mpv.conf's own `ao` wins
-        let ao = if pipewire_down() {
-            opts.push(("ao", AO_WITHOUT_PIPEWIRE));
-            AO_WITHOUT_PIPEWIRE
-        } else {
-            "mpv's"
-        };
-        // D-384 (T-404, B-91): HDR tone-mapped with hable, the gl_video curve closest to the owner's
-        // gpu-next mpv; before the config, so an mpv.conf's own `tone-mapping` wins (a profile, applied
-        // after the start, too). SDR is untouched: gl_video maps only a source brighter than the screen
-        opts.push(("tone-mapping", "hable"));
-        if let Some(d) = dir_s.as_deref() {
-            opts.push(("config-dir", d));
-            opts.push(("config", "yes"));
-        }
-        // D-254: thumbfast's names of its own for this core, before the scripts start (a config's own
-        // `script-opts-append` of either key wins over these); D-369: uosc's resting bar a fill, as
-        // blik's picture bar, unless the folder's uosc.conf picks its own style
-        let mut own: Vec<String> =
-            thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1).into();
-        if !uosc_conf_names(dir.as_deref(), "timeline_style") {
-            own.push(UOSC_BAR.to_string());
-        }
-        let own_opts = own.join(",");
-        opts.push(("script-opts", own_opts.as_str()));
-        // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
-        let log_s = log.map(|p| p.to_string_lossy().into_owned());
-        if let Some(l) = log_s.as_deref() {
-            opts.push(("log-file", l));
-            if verbose {
-                println!("blik: video log {l}");
-            }
-        }
-        for (k, v) in opts {
-            let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
-            // SAFETY: valid handle, NUL-terminated strings
-            let r = unsafe { ffi::mpv_set_option_string(h, kc.as_ptr(), vc.as_ptr()) };
-            if r < 0 {
-                // SAFETY: the handle is ours and not yet shared
-                unsafe { ffi::mpv_terminate_destroy(h) };
-                return Err(format!("libmpv: option {k}={v}: {}", err(r)));
-            }
-        }
-        // SAFETY: valid handle; reads the config in dir (if any)
-        let r = unsafe { ffi::mpv_initialize(h) };
-        if r < 0 {
-            // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
-            unsafe { ffi::mpv_terminate_destroy(h) };
-            return Err(format!("libmpv: initialize: {}", err(r)));
-        }
-        let handle = Arc::new(Handle(h));
-        let partial = Partial(Arc::clone(&handle));
+        let Core { partial, own, ao } = Core::start(dir.as_deref(), role, log, verbose)?;
+        let handle = Arc::clone(&partial.0);
         if let Some(p) = cfg.profile.as_deref() {
-            if let Err(e) = partial.apply_profile(p, &own, !bare, verbose) {
+            if let Err(e) = partial.apply_profile(p, &own, !role.is_bare(), verbose) {
                 partial.quit_and_destroy();
                 return Err(e);
             }
         }
         // T-526: what an HDR switch puts back
-        let sdr_opts = HDR_OPTS.map(|(k, _)| get(h, k).unwrap_or_else(|| "auto".into()));
-        // T-504: what the folder and the profile would have loaded
-        let idle_scripts = if role == Role::Strip {
-            let named = get(handle.0, "scripts").unwrap_or_default();
-            let n = new_scripts("", &named).len() + folder_scripts(dir.as_deref());
-            if verbose && n > 0 {
-                println!("blik: video strip leaves {n} mpv scripts out");
+        let sdr_opts = HDR_OPTS.map(|(k, _)| get(handle.0, k).unwrap_or_else(|| "auto".into()));
+        let idle_scripts = role_settings(&handle, role, dir.as_deref(), verbose);
+        let rc = match renderer(setup, handle.0) {
+            Ok(rc) => rc,
+            Err(e) => {
+                partial.quit_and_destroy();
+                return Err(e);
             }
-            n
-        } else {
-            0
         };
-        // T-369 (D-394): no osc on a tile whatever its mpv.conf or profile set (mpv loads and
-        // unloads its own osc as the option changes)
-        if bare {
-            command(handle.0, &["set", "osc", "no"]);
-        }
-        // T-495, T-524: a seek or a volume by key shows on blik's strip, not on a second bar of mpv's
-        if role == Role::Strip {
-            command(handle.0, &["set", "osd-bar", "no"]);
-        }
-        // The renderer, on eframe's OpenGL context.
-        let gpa: ProcFn<'_> = &*setup.get_proc_address;
-        let mut init = ffi::mpv_opengl_init_params {
-            get_proc_address: Some(get_proc),
-            get_proc_address_ctx: (&gpa as *const ProcFn<'_>) as *mut c_void,
-        };
-        let api = CString::new("opengl").unwrap();
-        let mut params = [
-            ffi::mpv_render_param {
-                type_: ffi::PARAM_API_TYPE,
-                data: api.as_ptr() as *mut c_void,
-            },
-            ffi::mpv_render_param {
-                type_: ffi::PARAM_WL_DISPLAY,
-                data: setup.wl_display as *mut c_void,
-            },
-            ffi::mpv_render_param {
-                type_: ffi::PARAM_OPENGL_INIT_PARAMS,
-                data: (&mut init as *mut ffi::mpv_opengl_init_params).cast(),
-            },
-            ffi::mpv_render_param {
-                type_: ffi::PARAM_INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        let mut rc: *mut ffi::mpv_render_context = std::ptr::null_mut();
-        standard_state(&setup.gl);
-        // SAFETY: valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here)
-        let r = unsafe { ffi::mpv_render_context_create(&mut rc, h, params.as_mut_ptr()) };
-        if r < 0 {
-            partial.quit_and_destroy();
-            return Err(format!("libmpv: OpenGL renderer: {}", err(r)));
-        }
         // T-192: the values the window thread reads every frame, heard here (`Mirror`)
         let mirror = Arc::new(Mirror::new());
         let wake: &'static Wake = Box::leak(Box::new(Wake {
@@ -319,348 +192,32 @@ impl Video {
         };
         let shutdown = Arc::new(AtomicBool::new(false));
         let started = Arc::new(AtomicBool::new(false));
-        // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
-        // this property change
-        for (id, prop, format) in [
-            (EOF_ID, "eof-reached", ffi::FORMAT_FLAG_OBSERVE),
-            (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
-            (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
-            (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
-            (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
-            (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
-            (VOLUME_ID, "volume", ffi::FORMAT_DOUBLE_OBSERVE),
-            (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
-            (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
-            (VO_ID, "vo-configured", ffi::FORMAT_FLAG_OBSERVE),
-        ]
-        .into_iter()
-        .chain(
-            INFO_PROPS
-                .iter()
-                .enumerate()
-                .map(|(i, p)| (INFO_BASE + i as u64, *p, ffi::FORMAT_STRING)),
-        ) {
-            let name = CString::new(prop).expect("no NUL");
-            // SAFETY: valid handle, a NUL-terminated name
-            let rc = unsafe { ffi::mpv_observe_property(handle.0, id, name.as_ptr(), format) };
-            if rc < 0 {
-                eprintln!("blik: libmpv refused to watch `{prop}`: {}", err(rc));
-            }
-        }
-        // the tiles' layout takes each video's own shape (T-161): read on the event thread, never by
-        // a blocking get on the window thread
         let aspect = Arc::new(AtomicU32::new(0));
-        let name = CString::new("video-params/aspect").expect("no NUL");
-        // SAFETY: valid handle, a NUL-terminated name
-        unsafe {
-            ffi::mpv_observe_property(
-                handle.0,
-                ASPECT_ID,
-                name.as_ptr(),
-                ffi::FORMAT_DOUBLE_OBSERVE,
-            )
-        };
-        // a seek that starts and ends between two socket polls still reaches a controller (T-188)
         let seeks = Arc::new(AtomicU64::new(0));
-        let name = CString::new("seeking").expect("no NUL");
-        // SAFETY: valid handle, a NUL-terminated name
-        unsafe {
-            ffi::mpv_observe_property(
-                handle.0,
-                SEEKING_ID,
-                name.as_ptr(),
-                ffi::FORMAT_FLAG_OBSERVE,
-            )
-        };
-        // T-409 (D-387): mpv's info lines, for its "Screenshot: 'PATH'" (`is_screenshot`), which a
-        // key, uosc's menu and a socket's command all write; the other lines (a score a file) leave
-        // the window asleep
-        let level = CString::new("info").expect("no NUL");
-        // SAFETY: valid handle, a NUL-terminated level name
-        unsafe { ffi::mpv_request_log_messages(handle.0, level.as_ptr()) };
-        let events = {
-            let h = Arc::clone(&handle);
-            let flag = Arc::clone(&shutdown);
-            let playing = Arc::clone(&started);
-            let shape = Arc::clone(&aspect);
-            let seek_count = Arc::clone(&seeks);
-            let heard = Arc::clone(&mirror);
-            let ctx = ctx.clone();
-            std::thread::Builder::new()
-                .name("blik-mpv-events".into())
-                .spawn(move || loop {
-                    // SAFETY: the only thread that waits on this handle
-                    let ev = unsafe { &*ffi::mpv_wait_event(h.0, -1.0) };
-                    if ev.event_id == ffi::EVENT_SHUTDOWN {
-                        flag.store(true, Ordering::Release);
-                        // T-415: a close waiting on the vo (`vo_first`) learns the core is gone
-                        heard.nudge();
-                        ctx.request_repaint();
-                        return;
-                    }
-                    // the window wakes for every event, twice (egui's settle frame), except
-                    // `time-pos` (each frame: the frame wakes it already) and a socket's
-                    // properties (once, T-126's way)
-                    let mut wake = Wake2::Twice;
-                    match ev.event_id {
-                        ffi::EVENT_START_FILE => {
-                            playing.store(false, Ordering::Release);
-                            heard.eof.store(false, Ordering::Release);
-                            heard
-                                .kind
-                                .store(hdr::Kind::Unknown.code(), Ordering::Release);
-                            // T-486: when, before the path's read below calls into the core
-                            let now = crate::unix_ms_now();
-                            heard.started_unix.store(now as u64, Ordering::Release);
-                            // T-353: which file started; this thread may call into the core
-                            heard.note_start(get(h.0, "path"));
-                            if let Ok(mut at) = heard.started.lock() {
-                                *at = Some(Instant::now());
-                            }
-                        }
-                        ffi::EVENT_FILE_LOADED => {
-                            heard.loads.fetch_add(1, Ordering::AcqRel);
-                        }
-                        ffi::EVENT_LOG_MESSAGE => {
-                            // SAFETY: a LOG_MESSAGE event's data is an mpv_event_log_message whose
-                            // NUL-terminated strings stay valid until the next mpv_wait_event
-                            let (prefix, text) = unsafe {
-                                let m = &*(ev.data as *const ffi::mpv_event_log_message);
-                                (CStr::from_ptr(m.prefix), CStr::from_ptr(m.text))
-                            };
-                            if is_screenshot(&prefix.to_string_lossy(), &text.to_string_lossy()) {
-                                heard.screenshots.fetch_add(1, Ordering::AcqRel);
-                            } else {
-                                wake = Wake2::No;
-                            }
-                        }
-                        // a script's message to its own clients: nothing of blik's
-                        ffi::EVENT_CLIENT_MESSAGE => wake = Wake2::No,
-                        // T-526: sent once the new file's video is set up, before its first frame
-                        ffi::EVENT_VIDEO_RECONFIG => {
-                            let kind = hdr::Kind::of(get(h.0, "video-params/gamma").as_deref());
-                            heard.kind.store(kind.code(), Ordering::Release);
-                        }
-                        ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == HDR_ID => {
-                            heard.hdr_done.fetch_add(1, Ordering::AcqRel);
-                        }
-                        ffi::EVENT_PLAYBACK_RESTART => {
-                            playing.store(true, Ordering::Release);
-                            heard.seeks_ended.fetch_add(1, Ordering::AcqRel);
-                            heard.nudge();
-                        }
-                        ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == CLOSE_ACK_ID => {
-                            heard.close_ack.store(true, Ordering::Release);
-                            heard.nudge();
-                        }
-                        ffi::EVENT_PROPERTY_CHANGE
-                            if matches!(
-                                ev.reply_userdata,
-                                EOF_ID
-                                    | PLAYLIST_POS_ID
-                                    | PAUSE_ID
-                                    | TIME_POS_ID
-                                    | FULLSCREEN_ID
-                                    | DURATION_ID
-                                    | VOLUME_ID
-                                    | MUTE_ID
-                                    | DROPS_ID
-                                    | VO_ID
-                            ) =>
-                        {
-                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
-                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            // SAFETY: the format says what the data points at (NONE: unavailable)
-                            unsafe { heard.store(ev.reply_userdata, prop) };
-                            if matches!(ev.reply_userdata, TIME_POS_ID | DURATION_ID | DROPS_ID) {
-                                wake = Wake2::No;
-                            }
-                        }
-                        // the `i` overlay's values (T-211): the window reads them each frame it
-                        // shows them, so none of them wakes it
-                        ffi::EVENT_PROPERTY_CHANGE
-                            if (INFO_BASE..INFO_BASE + INFO_PROPS.len() as u64)
-                                .contains(&ev.reply_userdata) =>
-                        {
-                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
-                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            // a changed value is read again as mpv's OSD prints it; NONE means
-                            // unavailable now (this thread may call into the core, D-243 is the
-                            // window's)
-                            let text = (prop.format != ffi::FORMAT_NONE && !prop.name.is_null())
-                                .then(|| {
-                                    // SAFETY: valid handle; the event's name is NUL-terminated
-                                    // and valid until the next mpv_wait_event
-                                    let c =
-                                        unsafe { ffi::mpv_get_property_osd_string(h.0, prop.name) };
-                                    (!c.is_null()).then(|| {
-                                        // SAFETY: libmpv's NUL-terminated string, ours to free
-                                        let t = unsafe { CStr::from_ptr(c) }
-                                            .to_string_lossy()
-                                            .into_owned();
-                                        // SAFETY: allocated by libmpv for this call
-                                        unsafe { ffi::mpv_free(c.cast()) };
-                                        t
-                                    })
-                                })
-                                .flatten()
-                                .filter(|t| !t.is_empty());
-                            heard.set_info((ev.reply_userdata - INFO_BASE) as usize, text);
-                            wake = Wake2::No;
-                        }
-                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata >= OBSERVE_BASE => {
-                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
-                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            let v = if prop.format == ffi::FORMAT_NODE && !prop.data.is_null() {
-                                // SAFETY: a NODE's data points at an mpv_node, valid until the
-                                // next mpv_wait_event
-                                unsafe { node_json(&*(prop.data as *const ffi::Node)) }
-                            } else {
-                                serde_json::Value::Null
-                            };
-                            if let Ok(mut o) = heard.observed.lock() {
-                                o.store(ev.reply_userdata, v);
-                            }
-                            wake = Wake2::Once;
-                        }
-                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == ASPECT_ID => {
-                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
-                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            let reported = (prop.format == ffi::FORMAT_DOUBLE_OBSERVE
-                                && !prop.data.is_null())
-                            // SAFETY: a DOUBLE's data points at a double
-                            .then(|| unsafe { *(prop.data as *const f64) });
-                            // the only writer: a load and a store on this thread never race
-                            let held = f32::from_bits(shape.load(Ordering::Acquire));
-                            shape.store(held_aspect(held, reported).to_bits(), Ordering::Release);
-                        }
-                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == SEEKING_ID => {
-                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
-                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            // SAFETY: a FLAG's data points at an int
-                            let on = prop.format == ffi::FORMAT_FLAG_OBSERVE
-                                && !prop.data.is_null()
-                                && unsafe { *(prop.data as *const c_int) } != 0;
-                            // T-192: the value before the count, so a reader that sees the count
-                            // sees this value or a later one (`Video::seeking`)
-                            heard.seeking.store(on, Ordering::Release);
-                            if on {
-                                seek_count.fetch_add(1, Ordering::AcqRel);
-                            }
-                        }
-                        _ => {}
-                    }
-                    if ev.event_id != ffi::EVENT_NONE {
-                        // a seek, a pause, the end: the OSC and the end-of-file check redraw
-                        match wake {
-                            Wake2::Twice => ctx.request_repaint(),
-                            Wake2::Once => {
-                                ctx.request_repaint_after(std::time::Duration::from_millis(1));
-                            }
-                            Wake2::No => {}
-                        }
-                    }
-                })
-                .map_err(|e| format!("libmpv: event thread: {e}"))?
-        };
-        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
-        let caller = {
-            let h = Arc::clone(&handle);
-            let m = Arc::clone(&mirror);
-            let ask = ctx.clone();
-            std::thread::Builder::new()
-                .name("blik-mpv-calls".into())
-                .spawn(move || {
-                    // T-197, T-524: the keys that seek ahead or change the volume, from mpv's own bindings
-                    // (its defaults and input.conf), read here once, off the window thread (D-243)
-                    let bound = get_json(h.0, "input-bindings")
-                        .map(|b| bound_keys(&b))
-                        .unwrap_or_default();
-                    if verbose {
-                        println!("blik: video keys that seek ahead {}", bound.ahead.len());
-                    }
-                    #[expect(
-                        let_underscore_drop,
-                        reason = "set once per core: a second list keeps the first"
-                    )]
-                    let _ = m.bound.set(bound);
-                    for call in inbox {
-                        match call {
-                            Call::Command(args) => {
-                                let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                                let r = command(h.0, &a);
-                                if verbose && r < 0 {
-                                    println!(
-                                        "blik: video call {}: {}",
-                                        a.first().copied().unwrap_or(""),
-                                        err(r)
-                                    );
-                                }
-                            }
-                            Call::AddTrack(cmd, path) => {
-                                if command(h.0, &[cmd, &path]) < 0 {
-                                    if let Ok(mut r) = m.refused.lock() {
-                                        *r = Some(path);
-                                    }
-                                }
-                                // the window reads the refusal, or the new track, in a frame of its own
-                                ask.request_repaint();
-                            }
-                            Call::Append { files, mode, epoch } => {
-                                let t0 = std::time::Instant::now();
-                                let (added, refused) =
-                                    append_files(&m.list_epoch, epoch, &files, |f| {
-                                        command(h.0, &["loadfile", f, mode])
-                                    });
-                                if verbose {
-                                    println!(
-                                        "blik: tile list appended {added} ({mode}) in {} ms{}{}",
-                                        t0.elapsed().as_millis(),
-                                        if refused > 0 {
-                                            format!(", {refused} refused")
-                                        } else {
-                                            String::new()
-                                        },
-                                        if added + refused < files.len() {
-                                            ", the rest dropped: a later list replaced it"
-                                        } else {
-                                            ""
-                                        }
-                                    );
-                                }
-                            }
-                            Call::PlayAt(at) => {
-                                std::thread::sleep(
-                                    at.saturating_duration_since(std::time::Instant::now()),
-                                );
-                                command(h.0, &["set", "pause", "no"]);
-                            }
-                            Call::Observe(id, name) => {
-                                if let Ok(n) = CString::new(name) {
-                                    // SAFETY: valid handle, a NUL-terminated name
-                                    unsafe {
-                                        ffi::mpv_observe_property(
-                                            h.0,
-                                            id,
-                                            n.as_ptr(),
-                                            ffi::FORMAT_NODE,
-                                        )
-                                    };
-                                }
-                            }
-                            #[cfg(feature = "ipc")]
-                            Call::Ask(ask, answering) => answering.answer(ask.run(h.0)),
-                        }
-                    }
-                })
-                .map_err(|e| format!("libmpv: calls thread: {e}"))?
-        };
+        watch(handle.0);
+        let events = Heard {
+            h: Arc::clone(&handle),
+            ctx: ctx.clone(),
+            mirror: Arc::clone(&mirror),
+            shutdown: Arc::clone(&shutdown),
+            started: Arc::clone(&started),
+            aspect: Arc::clone(&aspect),
+            seeks: Arc::clone(&seeks),
+        }
+        .listen()?;
+        let (calls, caller) = call_later(
+            Arc::clone(&handle),
+            Arc::clone(&mirror),
+            ctx.clone(),
+            verbose,
+        )?;
         if verbose {
             // T-264: libmpv's log counts from the process's first mpv_create, `create_ms` here
             println!(
                 "blik: video core up (config {}, hwdec interop auto, ao {ao}) \
                  create_ms={t_create} unix_ms={}",
-                dir_s.as_deref().unwrap_or("none"),
+                dir.as_deref()
+                    .map_or("none".into(), |d| d.to_string_lossy()),
                 crate::unix_ms_now()
             );
         }
@@ -717,6 +274,230 @@ impl Video {
             sdr_opts,
         })
     }
+}
+
+impl Role {
+    /// A tile of the wall or a video with blik's own strip: no osc and no scripts of mpv's.
+    fn is_bare(self) -> bool {
+        matches!(self, Role::Tile | Role::Strip)
+    }
+}
+
+/// A core that libmpv has just initialized with its options and its config.
+struct Core {
+    partial: Partial,
+    /// blik's own `script-opts`, put back when a profile drops them.
+    own: Vec<String>,
+    /// The sound outputs, for the log line.
+    ao: &'static str,
+}
+
+impl Core {
+    fn start(
+        dir: Option<&Path>,
+        role: Role,
+        log: Option<&Path>,
+        verbose: bool,
+    ) -> Result<Core, String> {
+        // SAFETY: plain constructor; null on failure
+        let h = unsafe { ffi::mpv_create() };
+        if h.is_null() {
+            return Err("libmpv: mpv_create failed".into());
+        }
+        let dir_s = dir.map(|d| d.to_string_lossy().into_owned());
+        // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
+        // D-184's end rule decides what comes next. A tile is an mpv: its playlist plays through and
+        // the last file holds (T-161, D-226).
+        let keep_open = match role {
+            Role::Viewer | Role::Strip => "always",
+            Role::Tile | Role::Cell => "yes",
+        };
+        let bare = role.is_bare();
+        let mut opts: Vec<(&str, &str)> = vec![
+            ("vo", "libmpv"),
+            ("hwdec", "auto-safe"),
+            // no `gpu-hwdec-interop` pick (T-132): mpv 0.42 routes ffnvcodec's "Cannot load
+            // libcuda.so.1" through its log (8e88661), so libmpv's default `auto` stays quiet (D-195)
+            ("keep-open", keep_open),
+            ("idle", "yes"),
+            ("terminal", "no"),
+            // libmpv's embedding profile switches these off; mpv's own controls back on (D-180), the
+            // osc off on a tile (T-369, D-394)
+            ("osc", if bare { "no" } else { "yes" }),
+            ("input-default-bindings", "yes"),
+        ];
+        // T-369 (D-394): a tile's core auto-loads no script from the folder (uosc, thumbfast)
+        if bare {
+            opts.push(("load-scripts", "no"));
+        }
+        // T-318 (D-326): before the config, so an mpv.conf's own `ao` wins
+        let ao = if pipewire_down() {
+            opts.push(("ao", AO_WITHOUT_PIPEWIRE));
+            AO_WITHOUT_PIPEWIRE
+        } else {
+            "mpv's"
+        };
+        // D-384 (T-404, B-91): HDR tone-mapped with hable, the gl_video curve closest to the owner's
+        // gpu-next mpv; before the config, so an mpv.conf's own `tone-mapping` wins (a profile, applied
+        // after the start, too). SDR is untouched: gl_video maps only a source brighter than the screen
+        opts.push(("tone-mapping", "hable"));
+        if let Some(d) = dir_s.as_deref() {
+            opts.push(("config-dir", d));
+            opts.push(("config", "yes"));
+        }
+        // D-254: thumbfast's names of its own for this core, before the scripts start (a config's own
+        // `script-opts-append` of either key wins over these); D-369: uosc's resting bar a fill, as
+        // blik's picture bar, unless the folder's uosc.conf picks its own style
+        let mut own: Vec<String> =
+            thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1).into();
+        if !uosc_conf_names(dir, "timeline_style") {
+            own.push(UOSC_BAR.to_string());
+        }
+        let own_opts = own.join(",");
+        opts.push(("script-opts", own_opts.as_str()));
+        // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
+        let log_s = log.map(|p| p.to_string_lossy().into_owned());
+        if let Some(l) = log_s.as_deref() {
+            opts.push(("log-file", l));
+            if verbose {
+                println!("blik: video log {l}");
+            }
+        }
+        for (k, v) in opts {
+            let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
+            // SAFETY: valid handle, NUL-terminated strings
+            let r = unsafe { ffi::mpv_set_option_string(h, kc.as_ptr(), vc.as_ptr()) };
+            if r < 0 {
+                // SAFETY: the handle is ours and not yet shared
+                unsafe { ffi::mpv_terminate_destroy(h) };
+                return Err(format!("libmpv: option {k}={v}: {}", err(r)));
+            }
+        }
+        // SAFETY: valid handle; reads the config in dir (if any)
+        let r = unsafe { ffi::mpv_initialize(h) };
+        if r < 0 {
+            // SAFETY: the handle mpv_create gave, no render context on it yet, not used after this
+            unsafe { ffi::mpv_terminate_destroy(h) };
+            return Err(format!("libmpv: initialize: {}", err(r)));
+        }
+        Ok(Core {
+            partial: Partial(Arc::new(Handle(h))),
+            own,
+            ao,
+        })
+    }
+}
+
+/// What a role sets after the config and the profile, so that neither can undo it. Gives the number of
+/// mpv scripts that a video with blik's strip leaves out.
+fn role_settings(handle: &Handle, role: Role, dir: Option<&Path>, verbose: bool) -> usize {
+    // T-504: what the folder and the profile would have loaded
+    let idle_scripts = if role == Role::Strip {
+        let named = get(handle.0, "scripts").unwrap_or_default();
+        let n = new_scripts("", &named).len() + folder_scripts(dir);
+        if verbose && n > 0 {
+            println!("blik: video strip leaves {n} mpv scripts out");
+        }
+        n
+    } else {
+        0
+    };
+    // T-369 (D-394): no osc on a tile whatever its mpv.conf or profile set (mpv loads and
+    // unloads its own osc as the option changes)
+    if role.is_bare() {
+        command(handle.0, &["set", "osc", "no"]);
+    }
+    // T-495, T-524: a seek or a volume by key shows on blik's strip, not on a second bar of mpv's
+    if role == Role::Strip {
+        command(handle.0, &["set", "osd-bar", "no"]);
+    }
+    idle_scripts
+}
+
+/// The renderer, on eframe's OpenGL context.
+fn renderer(
+    setup: &GlSetup,
+    h: *mut ffi::mpv_handle,
+) -> Result<*mut ffi::mpv_render_context, String> {
+    let gpa: ProcFn<'_> = &*setup.get_proc_address;
+    let mut init = ffi::mpv_opengl_init_params {
+        get_proc_address: Some(get_proc),
+        get_proc_address_ctx: (&gpa as *const ProcFn<'_>) as *mut c_void,
+    };
+    let api = CString::new("opengl").unwrap();
+    let mut params = [
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_API_TYPE,
+            data: api.as_ptr() as *mut c_void,
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_WL_DISPLAY,
+            data: setup.wl_display as *mut c_void,
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_OPENGL_INIT_PARAMS,
+            data: (&mut init as *mut ffi::mpv_opengl_init_params).cast(),
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_INVALID,
+            data: std::ptr::null_mut(),
+        },
+    ];
+    let mut rc: *mut ffi::mpv_render_context = std::ptr::null_mut();
+    standard_state(&setup.gl);
+    // SAFETY: valid handle and params; `gpa` outlives the call (libmpv loads its GL functions here)
+    let r = unsafe { ffi::mpv_render_context_create(&mut rc, h, params.as_mut_ptr()) };
+    if r < 0 {
+        return Err(format!("libmpv: OpenGL renderer: {}", err(r)));
+    }
+    Ok(rc)
+}
+
+/// Ask the core to say when one of these changes: the event thread hears it (`Heard::property`).
+fn watch(h: *mut ffi::mpv_handle) {
+    // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
+    // this property change
+    for (id, prop, format) in [
+        (EOF_ID, "eof-reached", ffi::FORMAT_FLAG_OBSERVE),
+        (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
+        (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
+        (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
+        (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
+        (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
+        (VOLUME_ID, "volume", ffi::FORMAT_DOUBLE_OBSERVE),
+        (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
+        (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
+        (VO_ID, "vo-configured", ffi::FORMAT_FLAG_OBSERVE),
+    ]
+    .into_iter()
+    .chain(
+        INFO_PROPS
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (INFO_BASE + i as u64, *p, ffi::FORMAT_STRING)),
+    ) {
+        let name = CString::new(prop).expect("no NUL");
+        // SAFETY: valid handle, a NUL-terminated name
+        let rc = unsafe { ffi::mpv_observe_property(h, id, name.as_ptr(), format) };
+        if rc < 0 {
+            eprintln!("blik: libmpv refused to watch `{prop}`: {}", err(rc));
+        }
+    }
+    // the tiles' layout takes each video's own shape (T-161): read on the event thread, never by
+    // a blocking get on the window thread
+    let name = CString::new("video-params/aspect").expect("no NUL");
+    // SAFETY: valid handle, a NUL-terminated name
+    unsafe { ffi::mpv_observe_property(h, ASPECT_ID, name.as_ptr(), ffi::FORMAT_DOUBLE_OBSERVE) };
+    // a seek that starts and ends between two socket polls still reaches a controller (T-188)
+    let name = CString::new("seeking").expect("no NUL");
+    // SAFETY: valid handle, a NUL-terminated name
+    unsafe { ffi::mpv_observe_property(h, SEEKING_ID, name.as_ptr(), ffi::FORMAT_FLAG_OBSERVE) };
+    // T-409 (D-387): mpv's info lines, for its "Screenshot: 'PATH'" (`is_screenshot`), which a
+    // key, uosc's menu and a socket's command all write; the other lines (a score a file) leave
+    // the window asleep
+    let level = CString::new("info").expect("no NUL");
+    // SAFETY: valid handle, a NUL-terminated level name
+    unsafe { ffi::mpv_request_log_messages(h, level.as_ptr()) };
 }
 
 /// A core between `mpv_initialize` and the end of `Video::new`: its profile, and its cleanup when a
@@ -855,10 +636,14 @@ fn missing_opts<'a>(have: &str, want: &'a [String]) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::video::calls::append_files;
+    #[cfg(feature = "ipc")]
+    use crate::video::calls::node_json;
     use crate::video::tests::pw_env;
     #[cfg(feature = "ipc")]
     use std::ffi::c_char;
     use std::sync::Mutex;
+    use std::time::Instant;
 
     #[test]
     fn hdr_takes_blik_s_curve_and_leaves_the_users() {

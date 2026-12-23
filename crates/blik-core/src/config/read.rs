@@ -12,32 +12,35 @@ use super::settings::{
 };
 use super::strict::{strict_check, RETIRED};
 use super::theme::{colors_from_toml, theme_from_toml};
+use crate::collage::Layout;
 use crate::input::{Keymap, Mode};
 use crate::scan::SortKey;
+use crate::ScaleMode;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 /// Accepted range for `[perf] thumb_workers` (a sanity bound, not a hardware limit).
-const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
+const THUMB_WORKERS_RANGE: RangeInclusive<i64> = 1..=64;
 
 /// Accepted range for `[perf] cache_mb`: below 32 MiB one 4K frame no longer fits; 4096 is a sanity cap.
-const CACHE_MB_RANGE: std::ops::RangeInclusive<i64> = 32..=4096;
+const CACHE_MB_RANGE: RangeInclusive<i64> = 32..=4096;
 
 /// Accepted range for `[video] clip_back_frames_mib`: 0 keeps none; 1 TiB is a sanity cap.
-const CLIP_BACK_FRAMES_MIB_RANGE: std::ops::RangeInclusive<i64> = 0..=1_048_576;
+const CLIP_BACK_FRAMES_MIB_RANGE: RangeInclusive<i64> = 0..=1_048_576;
 
 /// Accepted range for `[perf] decode_max_mb`: 256 MiB holds a 67 MP picture; 65536 is a sanity cap.
-pub(crate) const DECODE_MAX_MB_RANGE: std::ops::RangeInclusive<i64> = 256..=65536;
+pub(crate) const DECODE_MAX_MB_RANGE: RangeInclusive<i64> = 256..=65536;
 
-const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
+const TREE_WIDTH_RANGE: RangeInclusive<i64> = 160..=2000;
 
-const SESSION_REMEMBER_RANGE: std::ops::RangeInclusive<i64> = 1..=1000;
+const SESSION_REMEMBER_RANGE: RangeInclusive<i64> = 1..=1000;
 
-const TREE_RECENT_RANGE: std::ops::RangeInclusive<i64> = 0..=100;
+const TREE_RECENT_RANGE: RangeInclusive<i64> = 0..=100;
 
 /// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
 /// `1e300` becomes as f32 - would panic `Duration::from_secs_f32` in the front-end.
-const SLIDESHOW_SECS_RANGE: std::ops::RangeInclusive<f64> = 0.1..=86_400.0;
+const SLIDESHOW_SECS_RANGE: RangeInclusive<f64> = 0.1..=86_400.0;
 
 /// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
 /// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
@@ -106,280 +109,284 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     };
     let (errors, retired) = strict_check(text, &table, label, RETIRED);
     cfg.errors = errors;
+    cfg.warnings = retired;
+    let keys = apply_keys(&mut cfg.keymap, &table, label);
+    cfg.warnings.extend(keys);
+    let file = File {
+        table: &table,
+        label,
+    };
+    read_files(&mut cfg, &file);
+    read_view(&mut cfg, &file);
+    read_programs(&mut cfg, &file);
+    read_panels(&mut cfg, &file);
+    read_edits(&mut cfg, &file);
+    read_plugins(&mut cfg, &file);
+    read_video(&mut cfg, &file);
+    read_tiles(&mut cfg, &file);
+    read_grid(&mut cfg, &file);
+    read_copies(&mut cfg, &file);
     let w = &mut cfg.warnings;
-    w.extend(retired);
-    w.extend(apply_keys(&mut cfg.keymap, &table, label));
-    cfg.targets = targets_from_toml(&table, label, w);
-    cfg.thumb_workers = perf_thumb_workers(&table, label, w);
-    cfg.cache_mb = perf_integer(
-        &table,
-        "cache_mb",
-        &CACHE_MB_RANGE,
-        DEFAULT_CACHE_MB,
-        label,
-        w,
-    );
-    cfg.decode_max_mb = perf_integer(
-        &table,
-        "decode_max_mb",
-        &DECODE_MAX_MB_RANGE,
-        DEFAULT_DECODE_MAX_MB,
-        label,
-        w,
-    );
-    cfg.perf_gpu = section_bool(&table, "perf", "gpu", true, label, w);
-    cfg.perf_renderer = perf_renderer_from_toml(&table, label, w);
-    cfg.perf_thumb_cache = section_bool(&table, "perf", "thumb_cache", false, label, w);
-    cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
-    cfg.cull_companions = if section_bool(&table, "cull", "companions", true, label, w) {
-        companion_rule_from_toml(&table, label, w)
+    let (theme, name, source) = theme_from_toml(&table, label, themes, w);
+    (cfg.palette, cfg.colors_over) = colors_from_toml(&table, theme, label, w);
+    cfg.theme = name;
+    cfg.theme_source = source;
+    cfg
+}
+
+/// The config file while it is read: its tables and the name its warnings begin with.
+struct File<'a> {
+    table: &'a toml::Table,
+    label: &'a str,
+}
+
+impl File<'_> {
+    /// One of its tables, to ask for the values of its keys. A key that is not set gives the default; a value blik cannot use
+    /// adds a warning to `w` and gives the default.
+    fn section<'s>(&'s self, name: &'s str, w: &'s mut Vec<String>) -> Section<'s> {
+        Section {
+            file: self,
+            name,
+            w,
+        }
+    }
+}
+
+struct Section<'s> {
+    file: &'s File<'s>,
+    name: &'s str,
+    w: &'s mut Vec<String>,
+}
+
+impl Section<'_> {
+    fn on(&mut self, key: &str, default: bool) -> bool {
+        section_bool(
+            self.file.table,
+            self.name,
+            key,
+            default,
+            self.file.label,
+            self.w,
+        )
+    }
+
+    fn whole(&mut self, key: &str, range: &RangeInclusive<i64>, default: usize) -> usize {
+        section_integer(
+            self.file.table,
+            self.name,
+            key,
+            range,
+            default,
+            self.file.label,
+            self.w,
+        )
+    }
+
+    fn seconds(&mut self, key: &str, range: RangeInclusive<f32>, default: f32) -> f32 {
+        section_float(
+            self.file.table,
+            self.name,
+            key,
+            range,
+            default,
+            self.file.label,
+            self.w,
+        )
+    }
+
+    /// One word of `choices`.
+    fn word(&mut self, key: &str, choices: &[&'static str], default: &'static str) -> &'static str {
+        section_choice(
+            self.file.table,
+            self.name,
+            key,
+            choices,
+            default,
+            self.file.label,
+            self.w,
+        )
+    }
+}
+
+/// `[keys]` is read before; here `[targets]`, `[perf]` and `[cull]`: where files go and what blik may use of the machine.
+fn read_files(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.targets = targets_from_toml(table, label, w);
+    cfg.perf_renderer = perf_renderer_from_toml(table, label, w);
+    let mut perf = file.section("perf", w);
+    cfg.thumb_workers = perf.whole("thumb_workers", &THUMB_WORKERS_RANGE, DEFAULT_THUMB_WORKERS);
+    cfg.cache_mb = perf.whole("cache_mb", &CACHE_MB_RANGE, DEFAULT_CACHE_MB);
+    cfg.decode_max_mb = perf.whole("decode_max_mb", &DECODE_MAX_MB_RANGE, DEFAULT_DECODE_MAX_MB);
+    cfg.perf_gpu = perf.on("gpu", true);
+    cfg.perf_thumb_cache = perf.on("thumb_cache", false);
+    let mut cull = file.section("cull", w);
+    cfg.cull_arm_on_start = cull.on("arm_on_start", false);
+    // a day at most: a longer pause is another day's shooting, which a folder already splits
+    cfg.cull_group_gap_s =
+        cull.whole("group_gap_s", &(0..=86_400), DEFAULT_GROUP_GAP_S as usize) as u32;
+    cfg.cull_companions = if cull.on("companions", true) {
+        companion_rule_from_toml(table, label, w)
     } else {
         crate::fileops::CompanionRule::none()
     };
-    // a day at most: a longer pause is another day's shooting, which a folder already splits
-    cfg.cull_group_gap_s = section_integer(
-        &table,
-        "cull",
-        "group_gap_s",
-        &(0..=86_400),
-        DEFAULT_GROUP_GAP_S as usize,
-        label,
-        w,
-    ) as u32;
-    let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
-    cfg.sort = sort;
-    cfg.sort_reverse = sort_reverse;
-    cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
-    cfg.open_folder_recursive =
-        section_bool(&table, "view", "open_folder_recursive", true, label, w);
-    cfg.open_folder_limit = section_integer(
-        &table,
-        "advanced",
-        "open_folder_limit",
-        &(0..=100_000_000),
-        DEFAULT_OPEN_FOLDER_LIMIT,
-        label,
-        w,
-    );
-    cfg.jpeg_scaled_first_paint = section_bool(
-        &table,
-        "advanced",
-        "jpeg_scaled_first_paint",
-        true,
-        label,
-        w,
-    );
-    cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
-    cfg.collage = collage_from_toml(&table, label, w);
-    cfg.slideshow = slideshow_from_toml(&table, label, w);
-    cfg.view_checker = section_choice(
-        &table,
-        "view",
-        "transparency",
-        &["checker", "background"],
-        "checker",
-        label,
-        w,
-    ) == "checker";
-    cfg.clipboard_image = argv_from_toml(
-        &table,
-        "clipboard",
-        "image_command",
-        &crate::clipboard::DEFAULT_IMAGE_COMMAND,
-        label,
-        w,
-    );
-    cfg.clipboard_text = argv_from_toml(
-        &table,
-        "clipboard",
-        "text_command",
-        &crate::clipboard::DEFAULT_TEXT_COMMAND,
-        label,
-        w,
-    );
-    if let Some(v) = table.get("open_with") {
-        cfg.open_with = crate::open_with::parse_config(v, label, w);
-    }
-    cfg.view_strip_detect = section_bool(&table, "view", "strip_detect", true, label, w);
-    cfg.view_remember = section_choice(
-        &table,
-        "view",
-        "remember",
-        &["off", "session"],
-        "off",
-        label,
-        w,
-    ) == "session";
-    cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
-    let wides = &["auto", "on", "off"];
-    cfg.view_wide_colour =
-        match section_choice(&table, "view", "wide_colour", wides, "auto", label, w) {
-            "on" => WideColour::On,
-            "off" => WideColour::Off,
-            _ => WideColour::Auto,
-        };
-    let hdrs = &["auto", "off"];
-    cfg.view_hdr = section_choice(&table, "view", "hdr", hdrs, "auto", label, w) == "auto";
-    cfg.view_picture_strip = section_bool(&table, "view", "picture_strip", true, label, w);
-    cfg.view_strip_height = section_integer(
-        &table,
-        "view",
-        "strip_height",
-        &(24..=64),
-        DEFAULT_STRIP_HEIGHT,
-        label,
-        w,
-    );
-    cfg.view_strip_neighbour_preview =
-        section_bool(&table, "view", "strip_neighbour_preview", false, label, w);
-    let ends = &["folder", "first", "stop"];
-    cfg.view_list_end = match section_choice(&table, "view", "list_end", ends, "folder", label, w) {
+}
+
+/// `[view]`, with `[advanced]`, `[collage]` and `[slideshow]`: the list of pictures and how one is shown.
+fn read_view(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    (cfg.sort, cfg.sort_reverse) = view_sort_from_toml(table, label, w);
+    cfg.slideshow_secs = view_slideshow_secs(table, label, w);
+    cfg.collage = collage_from_toml(table, label, w);
+    cfg.slideshow = slideshow_from_toml(table, label, w);
+    let mut advanced = file.section("advanced", w);
+    let most = &(0..=100_000_000);
+    cfg.open_folder_limit = advanced.whole("open_folder_limit", most, DEFAULT_OPEN_FOLDER_LIMIT);
+    cfg.jpeg_scaled_first_paint = advanced.on("jpeg_scaled_first_paint", true);
+    let mut view = file.section("view", w);
+    cfg.view_recursive = view.on("recursive", false);
+    cfg.open_folder_recursive = view.on("open_folder_recursive", true);
+    cfg.view_checker =
+        view.word("transparency", &["checker", "background"], "checker") == "checker";
+    cfg.view_strip_detect = view.on("strip_detect", true);
+    cfg.view_remember = view.word("remember", &["off", "session"], "off") == "session";
+    cfg.view_colour_management = view.on("colour_management", true);
+    cfg.view_wide_colour = match view.word("wide_colour", &["auto", "on", "off"], "auto") {
+        "on" => WideColour::On,
+        "off" => WideColour::Off,
+        _ => WideColour::Auto,
+    };
+    cfg.view_hdr = view.word("hdr", &["auto", "off"], "auto") == "auto";
+    cfg.view_picture_strip = view.on("picture_strip", true);
+    cfg.view_strip_height = view.whole("strip_height", &(24..=64), DEFAULT_STRIP_HEIGHT);
+    cfg.view_strip_neighbour_preview = view.on("strip_neighbour_preview", false);
+    cfg.view_list_end = match view.word("list_end", &["folder", "first", "stop"], "folder") {
         "first" => ListEnd::First,
         "stop" => ListEnd::Stop,
         _ => ListEnd::Folder,
     };
-    let loupes = &["both", "panel", "lens"];
-    cfg.view_loupe = match section_choice(&table, "view", "loupe", loupes, "both", label, w) {
+    cfg.view_loupe = match view.word("loupe", &["both", "panel", "lens"], "both") {
         "panel" => Loupe::Panel,
         "lens" => Loupe::Lens,
         _ => Loupe::Both,
     };
-    cfg.view_fullscreen_fit = {
-        use crate::view::ScaleMode as S;
-        match section_choice(
-            &table,
-            "view",
-            "fullscreen_fit",
-            &["fit", "actual", "width", "height", "fill"],
-            "fit",
-            label,
-            w,
-        ) {
-            "actual" => S::Actual,
-            "width" => S::Width,
-            "height" => S::Height,
-            "fill" => S::Fill,
-            _ => S::Fit,
-        }
+    let fits = &["fit", "actual", "width", "height", "fill"];
+    cfg.view_fullscreen_fit = match view.word("fullscreen_fit", fits, "fit") {
+        "actual" => ScaleMode::Actual,
+        "width" => ScaleMode::Width,
+        "height" => ScaleMode::Height,
+        "fill" => ScaleMode::Fill,
+        _ => ScaleMode::Fit,
     };
-    cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
-    cfg.info_fields = info_fields_from_toml(&table, label, w);
+    cfg.slideshow_loop = view.on("slideshow_loop", true);
+}
+
+/// `[clipboard]`, `[open_with]`, `[ipc]` and `[http]`: other programs and addresses.
+fn read_programs(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    let (image, text) = (
+        &crate::clipboard::DEFAULT_IMAGE_COMMAND,
+        &crate::clipboard::DEFAULT_TEXT_COMMAND,
+    );
+    cfg.clipboard_image = argv_from_toml(table, "clipboard", "image_command", image, label, w);
+    cfg.clipboard_text = argv_from_toml(table, "clipboard", "text_command", text, label, w);
+    if let Some(v) = table.get("open_with") {
+        cfg.open_with = crate::open_with::parse_config(v, label, w);
+    }
+    let mut ipc = file.section("ipc", w);
+    cfg.ipc_server_auto = ipc.word("server", &["off", "auto"], "off") == "auto";
+    let mut http = file.section("http", w);
+    let most = crate::source::HTTP_MAX_MB_DEFAULT as usize;
+    cfg.http_max_mb = http.whole("max_mb", &(1..=4096), most);
+}
+
+/// `[info]`, `[mouse]`, `[tree]`, `[session]`, `[files]`, `[log]` and `[ui]`: what stands around the picture, and what blik
+/// remembers.
+fn read_panels(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.info_fields = info_fields_from_toml(table, label, w);
     cfg.info_full_fields =
-        field_list_from_toml(&table, "full_fields", default_full_info_fields, label, w);
-    let shows = &["full", "short", "both"];
-    cfg.info_shows = match section_choice(&table, "info", "shows", shows, "full", label, w) {
+        field_list_from_toml(table, "full_fields", default_full_info_fields, label, w);
+    cfg.video_info_fields =
+        field_list_from_toml(table, "video_fields", default_video_info_fields, label, w);
+    let mut info = file.section("info", w);
+    cfg.info_shows = match info.word("shows", &["full", "short", "both"], "full") {
         "short" => InfoShows::Short,
         "both" => InfoShows::Both,
         _ => InfoShows::Full,
     };
-    cfg.video_info_fields =
-        field_list_from_toml(&table, "video_fields", default_video_info_fields, label, w);
-    cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
-    cfg.tree_counts = section_bool(&table, "tree", "counts", true, label, w);
-    cfg.tree_show_hidden = section_bool(&table, "tree", "show_hidden", false, label, w);
-    cfg.tree_width = section_integer(
-        &table,
-        "tree",
-        "width",
-        &TREE_WIDTH_RANGE,
-        DEFAULT_TREE_WIDTH,
-        label,
-        w,
-    );
-    cfg.tree_open_on_start = section_bool(&table, "tree", "open_on_start", false, label, w);
-    let starts = &["places", "root", "folder"];
-    cfg.tree_start = match section_choice(&table, "tree", "start", starts, "places", label, w) {
+    cfg.mouse_click_navigates = file.section("mouse", w).on("click_navigates", true);
+    let mut tree = file.section("tree", w);
+    cfg.tree_counts = tree.on("counts", true);
+    cfg.tree_show_hidden = tree.on("show_hidden", false);
+    cfg.tree_width = tree.whole("width", &TREE_WIDTH_RANGE, DEFAULT_TREE_WIDTH);
+    cfg.tree_open_on_start = tree.on("open_on_start", false);
+    cfg.tree_start = match tree.word("start", &["places", "root", "folder"], "places") {
         "root" => crate::tree::Start::Root,
         "folder" => crate::tree::Start::Folder,
         _ => crate::tree::Start::Places,
     };
-    cfg.tree_count_below = section_bool(&table, "tree", "count_below", false, label, w);
-    cfg.tree_recent = section_integer(
-        &table,
-        "tree",
-        "recent",
-        &TREE_RECENT_RANGE,
-        DEFAULT_TREE_RECENT,
-        label,
-        w,
-    );
-    cfg.session_resume = section_bool(&table, "session", "resume", true, label, w);
-    cfg.files_watch = section_bool(&table, "files", "watch", true, label, w);
-    cfg.log_events = section_bool(&table, "log", "events", LOG_EVENTS_DEFAULT, label, w);
-    cfg.session_remember = section_integer(
-        &table,
-        "session",
+    cfg.tree_count_below = tree.on("count_below", false);
+    cfg.tree_recent = tree.whole("recent", &TREE_RECENT_RANGE, DEFAULT_TREE_RECENT);
+    let mut session = file.section("session", w);
+    cfg.session_resume = session.on("resume", true);
+    cfg.session_remember = session.whole(
         "remember",
         &SESSION_REMEMBER_RANGE,
         DEFAULT_SESSION_REMEMBER,
-        label,
-        w,
     );
-    cfg.edit_rotate_keeps_mtime =
-        section_bool(&table, "edit", "rotate_keeps_mtime", true, label, w);
-    cfg.edit_jpeg_lossy_fallback =
-        section_bool(&table, "edit", "jpeg_lossy_fallback", true, label, w);
-    cfg.edit_jpeg_fallback_quality = section_integer(
-        &table,
-        "edit",
-        "jpeg_fallback_quality",
-        &(1..=100),
-        crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY as usize,
-        label,
-        w,
-    ) as u8;
-    cfg.edit_crop_aspects = crop_aspects_from_toml(&table, label, w);
-    cfg.edit_crop_thirds = section_bool(&table, "edit", "crop_thirds", true, label, w);
-    cfg.edit_undo = edit_undo_from_toml(&table, label, w);
-    cfg.edit_undo_memory_mb = section_integer(
-        &table,
-        "edit",
-        "undo_memory_mb",
-        &(1..=65536),
-        crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
-        label,
-        w,
-    );
-    cfg.undo_depth = section_integer(
-        &table,
-        "undo",
-        "depth",
-        &(1..=1000),
-        crate::history::DEFAULT_UNDO_DEPTH,
-        label,
-        w,
-    );
-    cfg.ui_chrome = crate::chrome::Chrome::from_name(section_choice(
-        &table,
-        "ui",
-        "chrome",
-        &["minimal", "menus", "toolbar", "full"],
-        "minimal",
-        label,
-        w,
-    ))
-    .unwrap_or_default();
-    cfg.ui_picker_path_line = section_bool(&table, "ui", "picker_path_line", true, label, w);
-    cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
-    cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
-    cfg.plugins_wasm = section_bool(&table, "plugins", "wasm", true, label, w);
-    cfg.plugins_histogram = section_bool(&table, "plugins", "histogram", true, label, w);
-    cfg.plugins_shake = section_bool(&table, "plugins", "shake", true, label, w);
-    cfg.plugins_tilt = section_bool(&table, "plugins", "tilt", true, label, w);
-    cfg.plugins_phone = section_bool(&table, "plugins", "phone", true, label, w);
-    cfg.plugins_genre = section_bool(&table, "plugins", "genre", true, label, w);
-    cfg.plugins_colours = section_bool(&table, "plugins", "colours", true, label, w);
-    cfg.plugins_screenshot = section_bool(&table, "plugins", "screenshot", true, label, w);
-    cfg.plugins_xmp = section_bool(&table, "plugins", "xmp", true, label, w);
-    cfg.plugins_lut = section_bool(&table, "plugins", "lut", true, label, w);
-    cfg.plugins_peaking = section_bool(&table, "plugins", "peaking", true, label, w);
-    cfg.plugins_assess = section_bool(&table, "plugins", "assess", true, label, w);
-    cfg.plugins_brisque = section_bool(&table, "plugins", "brisque", true, label, w);
-    cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
-    cfg.video_at_end = video_at_end_from_toml(&table, label, w);
-    let uis = &["blik", "uosc"];
-    cfg.video_single_ui = match section_choice(&table, "video", "single_ui", uis, "blik", label, w)
-    {
+    cfg.files_watch = file.section("files", w).on("watch", true);
+    cfg.log_events = file.section("log", w).on("events", LOG_EVENTS_DEFAULT);
+    let mut ui = file.section("ui", w);
+    let chromes = &["minimal", "menus", "toolbar", "full"];
+    cfg.ui_chrome =
+        crate::chrome::Chrome::from_name(ui.word("chrome", chromes, "minimal")).unwrap_or_default();
+    cfg.ui_picker_path_line = ui.on("picker_path_line", true);
+}
+
+/// `[edit]` and `[undo]`: writing to a file and taking it back.
+fn read_edits(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.edit_crop_aspects = crop_aspects_from_toml(table, label, w);
+    cfg.edit_undo = edit_undo_from_toml(table, label, w);
+    let mut edit = file.section("edit", w);
+    cfg.edit_rotate_keeps_mtime = edit.on("rotate_keeps_mtime", true);
+    cfg.edit_jpeg_lossy_fallback = edit.on("jpeg_lossy_fallback", true);
+    let quality = crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY as usize;
+    cfg.edit_jpeg_fallback_quality = edit.whole("jpeg_fallback_quality", &(1..=100), quality) as u8;
+    cfg.edit_crop_thirds = edit.on("crop_thirds", true);
+    let memory = crate::edit_undo::DEFAULT_UNDO_MEMORY_MB;
+    cfg.edit_undo_memory_mb = edit.whole("undo_memory_mb", &(1..=65536), memory);
+    let depth = crate::history::DEFAULT_UNDO_DEPTH;
+    cfg.undo_depth = file.section("undo", w).whole("depth", &(1..=1000), depth);
+}
+
+/// `[plugins]`: which of them run.
+fn read_plugins(cfg: &mut LoadedConfig, file: &File) {
+    let mut plugins = file.section("plugins", &mut cfg.warnings);
+    cfg.plugins_http = plugins.on("http", true);
+    cfg.plugins_ipc = plugins.on("ipc", true);
+    cfg.plugins_wasm = plugins.on("wasm", true);
+    cfg.plugins_histogram = plugins.on("histogram", true);
+    cfg.plugins_shake = plugins.on("shake", true);
+    cfg.plugins_tilt = plugins.on("tilt", true);
+    cfg.plugins_phone = plugins.on("phone", true);
+    cfg.plugins_genre = plugins.on("genre", true);
+    cfg.plugins_colours = plugins.on("colours", true);
+    cfg.plugins_screenshot = plugins.on("screenshot", true);
+    cfg.plugins_xmp = plugins.on("xmp", true);
+    cfg.plugins_lut = plugins.on("lut", true);
+    cfg.plugins_peaking = plugins.on("peaking", true);
+    cfg.plugins_assess = plugins.on("assess", true);
+    cfg.plugins_brisque = plugins.on("brisque", true);
+    cfg.plugins_video = plugins.on("video", true);
+}
+
+/// `[video]`: one video in the window, and what the clips of a comparison share.
+fn read_video(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.video_at_end = video_at_end_from_toml(table, label, w);
+    let mut video = file.section("video", w);
+    cfg.video_single_ui = match video.word("single_ui", &["blik", "uosc"], "blik") {
         "uosc" => SingleUi::Uosc,
         _ => SingleUi::Blik,
     };
@@ -387,185 +394,78 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
         .get("video")
         .and_then(|v| v.get("single_ui"))
         .is_some();
-    cfg.video_hint_once =
-        section_choice(&table, "video", "hint", &["once", "help"], "once", label, w) == "once";
-    cfg.video_tiles = section_integer(
-        &table,
-        "video",
-        "tiles",
-        &(1..=crate::tiles::MOST as i64),
-        crate::tiles::DEFAULT_TILES,
-        label,
-        w,
-    );
+    cfg.video_hint_once = video.word("hint", &["once", "help"], "once") == "once";
+    cfg.video_clip_framedrop = video.word("clip_framedrop", &["no", "vo"], "no");
+    let (range, frames) = (&CLIP_BACK_FRAMES_MIB_RANGE, DEFAULT_CLIP_BACK_FRAMES_MIB);
+    cfg.video_clip_back_frames_mib = video.whole("clip_back_frames_mib", range, frames);
+}
+
+/// `[video]` again: several videos in one window.
+fn read_tiles(cfg: &mut LoadedConfig, file: &File) {
+    let mut video = file.section("video", &mut cfg.warnings);
+    let most = &(1..=crate::tiles::MOST as i64);
+    cfg.video_tiles = video.whole("tiles", most, crate::tiles::DEFAULT_TILES);
     // grid, centre, best (T-170, D-229)
-    cfg.video_tiles_layout = crate::collage::Layout::from_name(section_choice(
-        &table,
-        "video",
-        "tiles_layout",
-        &crate::collage::Layout::TILES.map(crate::collage::Layout::name),
-        "grid",
-        label,
-        w,
-    ))
-    .unwrap_or(crate::collage::Layout::Grid);
-    cfg.video_tile_sound = TileSound::from_name(section_choice(
-        &table,
-        "video",
-        "tile_sound",
-        &TileSound::NAMES,
-        "focused",
-        label,
-        w,
-    ))
-    .unwrap_or(TileSound::Focused);
-    cfg.video_tile_focus = TileFocus::from_name(section_choice(
-        &table,
-        "video",
-        "tile_focus",
-        &TileFocus::NAMES,
-        "pointer",
-        label,
-        w,
-    ))
-    .unwrap_or(TileFocus::Pointer);
-    cfg.video_tile_fill_pause = section_choice(
-        &table,
-        "video",
-        "tile_fill",
-        &["pause", "play"],
-        "pause",
-        label,
-        w,
-    ) == "pause";
-    cfg.video_clip_framedrop = if section_choice(
-        &table,
-        "video",
-        "clip_framedrop",
-        &["no", "vo"],
-        "no",
-        label,
-        w,
-    ) == "vo"
-    {
-        "vo"
-    } else {
-        "no"
-    };
-    cfg.video_clip_back_frames_mib = section_integer(
-        &table,
-        "video",
-        "clip_back_frames_mib",
-        &CLIP_BACK_FRAMES_MIB_RANGE,
-        DEFAULT_CLIP_BACK_FRAMES_MIB,
-        label,
-        w,
-    );
+    let layouts = &Layout::TILES.map(Layout::name);
+    cfg.video_tiles_layout =
+        Layout::from_name(video.word("tiles_layout", layouts, "grid")).unwrap_or(Layout::Grid);
+    cfg.video_tile_sound =
+        TileSound::from_name(video.word("tile_sound", &TileSound::NAMES, "focused"))
+            .unwrap_or(TileSound::Focused);
+    cfg.video_tile_focus =
+        TileFocus::from_name(video.word("tile_focus", &TileFocus::NAMES, "pointer"))
+            .unwrap_or(TileFocus::Pointer);
+    cfg.video_tile_fill_pause = video.word("tile_fill", &["pause", "play"], "pause") == "pause";
     // T-344 (D-336): 0 keeps the outline; a day is a sanity cap
-    cfg.video_tile_outline_secs = section_float(
-        &table,
-        "video",
-        "tile_outline_secs",
-        0.0..=86_400.0,
-        0.0,
-        label,
-        w,
-    );
-    cfg.video_tiles_bar = TilesBar::from_name(section_choice(
-        &table,
-        "video",
-        "tiles_bar",
-        &TilesBar::NAMES,
-        "bottom",
-        label,
-        w,
-    ))
-    .unwrap_or(TilesBar::Bottom);
-    cfg.video_tiles_close_all_confirm =
-        section_bool(&table, "video", "tiles_close_all_confirm", true, label, w);
+    cfg.video_tile_outline_secs = video.seconds("tile_outline_secs", 0.0..=86_400.0, 0.0);
+    cfg.video_tiles_bar = TilesBar::from_name(video.word("tiles_bar", &TilesBar::NAMES, "bottom"))
+        .unwrap_or(TilesBar::Bottom);
+    cfg.video_tiles_close_all_confirm = video.on("tiles_close_all_confirm", true);
     // T-391 (D-371): 0 keeps the strip of its own; a day is a sanity cap
-    cfg.video_tiles_bar_hide_secs = section_float(
-        &table,
-        "video",
-        "tiles_bar_hide_secs",
-        0.0..=86_400.0,
-        3.0,
-        label,
-        w,
-    );
-    cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
-    cfg.grid_cell = section_integer(
-        &table,
-        "grid",
-        "cell",
-        &GRID_CELL_RANGE,
-        DEFAULT_GRID_CELL,
-        label,
-        w,
-    );
-    cfg.grid_stars = section_bool(&table, "grid", "stars", true, label, w);
-    cfg.grid_rows = section_choice(
-        &table,
-        "grid",
-        "shape",
-        &["folder", "rows"],
-        "folder",
-        label,
-        w,
-    ) == "rows";
-    cfg.grid_names = section_bool(&table, "grid", "names", false, label, w);
-    cfg.grid_line = section_bool(&table, "grid", "line", true, label, w);
-    let bursts = ["line", "folded", "off"];
-    cfg.grid_bursts = match section_choice(&table, "grid", "bursts", &bursts, "line", label, w) {
+    cfg.video_tiles_bar_hide_secs = video.seconds("tiles_bar_hide_secs", 0.0..=86_400.0, 3.0);
+}
+
+/// `[grid]`: the overview's cells.
+fn read_grid(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.grid_video_slideshow = grid_slideshow_from_toml(table, label, w);
+    let mut grid = file.section("grid", w);
+    cfg.grid_cell = grid.whole("cell", &GRID_CELL_RANGE, DEFAULT_GRID_CELL);
+    cfg.grid_stars = grid.on("stars", true);
+    cfg.grid_rows = grid.word("shape", &["folder", "rows"], "folder") == "rows";
+    cfg.grid_names = grid.on("names", false);
+    cfg.grid_line = grid.on("line", true);
+    cfg.grid_bursts = match grid.word("bursts", &["line", "folded", "off"], "line") {
         "folded" => crate::burst::Show::Folded,
         "off" => crate::burst::Show::Off,
         _ => crate::burst::Show::Line,
     };
-    cfg.grid_burst_gap_s =
-        section_integer(&table, "grid", "burst_gap_s", &(0..=10), 1, label, w) as u32;
-    let format = table.get("grid").and_then(|g| g.as_table());
-    if let Some(v) = format.and_then(|g| g.get("name_format")) {
-        // a value of another kind is said by the check of the known keys
-        match v.as_str().map(crate::cell_name::Format::parse) {
-            Some(Ok(f)) => cfg.grid_name_format = f,
-            Some(Err(why)) => w.push(format!(
-                "config: {label} [grid] name_format: {why}, using \"{{name}}\""
-            )),
-            None => {}
-        }
+    cfg.grid_burst_gap_s = grid.whole("burst_gap_s", &(0..=10), 1) as u32;
+    let format = table.get("grid").and_then(|g| g.get("name_format"));
+    // a value of another kind is said by the check of the known keys
+    match format
+        .and_then(|v| v.as_str())
+        .map(crate::cell_name::Format::parse)
+    {
+        Some(Ok(f)) => cfg.grid_name_format = f,
+        Some(Err(why)) => w.push(format!(
+            "config: {label} [grid] name_format: {why}, using \"{{name}}\""
+        )),
+        None => {}
     }
-    cfg.ipc_server_auto =
-        section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
-    cfg.http_max_mb = section_integer(
-        &table,
-        "http",
-        "max_mb",
-        &(1..=4096),
-        crate::source::HTTP_MAX_MB_DEFAULT as usize,
-        label,
-        w,
-    );
-    cfg.batch = batch_from_toml(&table, label, w);
-    cfg.sheet = sheet_from_toml(&table, label, w);
-    cfg.organize_rename_pattern = pattern_from_toml(
-        &table,
-        "rename_pattern",
+}
+
+/// `[batch]`, `[sheet]` and `[organize]`: copies, contact sheets, new names.
+fn read_copies(cfg: &mut LoadedConfig, file: &File) {
+    let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
+    cfg.batch = batch_from_toml(table, label, w);
+    cfg.sheet = sheet_from_toml(table, label, w);
+    let (rename, folder) = (
         crate::organize::DEFAULT_RENAME_PATTERN,
-        label,
-        w,
-    );
-    cfg.organize_folder_pattern = pattern_from_toml(
-        &table,
-        "folder_pattern",
         crate::organize::DEFAULT_FOLDER_PATTERN,
-        label,
-        w,
     );
-    let (theme, name, source) = theme_from_toml(&table, label, themes, w);
-    (cfg.palette, cfg.colors_over) = colors_from_toml(&table, theme, label, w);
-    cfg.theme = name;
-    cfg.theme_source = source;
-    cfg
+    cfg.organize_rename_pattern = pattern_from_toml(table, "rename_pattern", rename, label, w);
+    cfg.organize_folder_pattern = pattern_from_toml(table, "folder_pattern", folder, label, w);
 }
 
 /// An `[organize]` pattern: a non-empty string with no `..` component and, for the rename pattern,
@@ -603,10 +503,9 @@ fn pattern_from_toml(
 
 fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> BatchConfig {
     let d = BatchConfig::default();
-    let int =
-        |key: &str, range: std::ops::RangeInclusive<i64>, default: usize, w: &mut Vec<String>| {
-            section_integer(table, "batch", key, &range, default, label, w)
-        };
+    let int = |key: &str, range: RangeInclusive<i64>, default: usize, w: &mut Vec<String>| {
+        section_integer(table, "batch", key, &range, default, label, w)
+    };
     let metadata = match table
         .get("batch")
         .and_then(|b| b.as_table())
@@ -782,7 +681,7 @@ fn section_float(
     table: &toml::Table,
     section: &str,
     key: &str,
-    range: std::ops::RangeInclusive<f32>,
+    range: RangeInclusive<f32>,
     default: f32,
     label: &str,
     warnings: &mut Vec<String>,
@@ -1240,39 +1139,13 @@ fn section_bool(
     }
 }
 
-/// Parse `[perf] thumb_workers` (an integer in [`THUMB_WORKERS_RANGE`]) into a pool width. An unset key
-/// yields [`DEFAULT_THUMB_WORKERS`]; an out-of-range or non-integer value warns and defaults.
-fn perf_thumb_workers(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> usize {
-    perf_integer(
-        table,
-        "thumb_workers",
-        &THUMB_WORKERS_RANGE,
-        DEFAULT_THUMB_WORKERS,
-        label,
-        warnings,
-    )
-}
-
-/// Parse one integer key of `[perf]` within `range`. An unset key yields `default`; an out-of-range or
-/// non-integer value warns and yields `default`.
-fn perf_integer(
-    table: &toml::Table,
-    key: &str,
-    range: &std::ops::RangeInclusive<i64>,
-    default: usize,
-    label: &str,
-    warnings: &mut Vec<String>,
-) -> usize {
-    section_integer(table, "perf", key, range, default, label, warnings)
-}
-
 /// Parse one integer key of `[section]` within `range`. An unset section / key yields `default`; an
 /// out-of-range or non-integer value warns and yields `default`.
 fn section_integer(
     table: &toml::Table,
     section: &str,
     key: &str,
-    range: &std::ops::RangeInclusive<i64>,
+    range: &RangeInclusive<i64>,
     default: usize,
     label: &str,
     warnings: &mut Vec<String>,
@@ -1946,8 +1819,9 @@ mod tests {
     fn perf_cache_mb_parses_defaults_and_clamps() {
         let mut w = Vec::new();
         let get = |text: &str, w: &mut Vec<String>| {
-            perf_integer(
+            section_integer(
                 &table(text),
+                "perf",
                 "cache_mb",
                 &CACHE_MB_RANGE,
                 DEFAULT_CACHE_MB,
@@ -1986,29 +1860,38 @@ mod tests {
     #[test]
     fn perf_thumb_workers_parses_defaults_and_clamps() {
         let mut w = Vec::new();
+        let get = |text: &str, w: &mut Vec<String>| {
+            let (range, default) = (&THUMB_WORKERS_RANGE, DEFAULT_THUMB_WORKERS);
+            section_integer(
+                &table(text),
+                "perf",
+                "thumb_workers",
+                range,
+                default,
+                "t",
+                w,
+            )
+        };
         // a valid value is taken verbatim
-        assert_eq!(
-            perf_thumb_workers(&table("[perf]\nthumb_workers = 14\n"), "t", &mut w),
-            14
-        );
+        assert_eq!(get("[perf]\nthumb_workers = 14\n", &mut w), 14);
         assert!(w.is_empty());
         // unset -> default, no warning
         assert_eq!(
-            perf_thumb_workers(&table("[keys.viewer]\nq = \"quit\"\n"), "t", &mut w),
+            get("[keys.viewer]\nq = \"quit\"\n", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert!(w.is_empty());
         // out of range / non-integer -> default, with a warning each
         assert_eq!(
-            perf_thumb_workers(&table("[perf]\nthumb_workers = 0\n"), "t", &mut w),
+            get("[perf]\nthumb_workers = 0\n", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(
-            perf_thumb_workers(&table("[perf]\nthumb_workers = 999\n"), "t", &mut w),
+            get("[perf]\nthumb_workers = 999\n", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(
-            perf_thumb_workers(&table("[perf]\nthumb_workers = \"lots\"\n"), "t", &mut w),
+            get("[perf]\nthumb_workers = \"lots\"\n", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(w.len(), 3, "each invalid value warns once");

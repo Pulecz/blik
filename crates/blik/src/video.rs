@@ -27,6 +27,7 @@ mod render;
 mod ring;
 mod setup;
 mod stills;
+mod threads;
 
 use calls::Call;
 use eframe::{egui, glow};
