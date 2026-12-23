@@ -36,3 +36,7 @@ source file, so those four paths went one folder deeper: the only lines that cha
 `stills.rs` (pictures without playing). The struct stays in the parent file on purpose: a private field is seen in its own file
 and the files below it, so nothing had to be opened up. One test reads the source text for a rule about OpenGL (T-529); it
 reads the four files that draw now.
+
+**`video_tiles.rs`** (3,879 lines) to 2,633: out came `video_tiles/socket.rs` (what a tile answers on its own socket),
+`screens.rs` (clip screens) and `pointer.rs` (what a press landed on, when a row wakes). What is left is the tiles themselves
+and `tiles_content`, which T-532 cuts.

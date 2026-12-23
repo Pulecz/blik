@@ -10725,7 +10725,7 @@ SPLIT_OUT = ((_MAIN, re.compile(r"crates/blik/src/app(?:\.rs|/)")),
              (_CONFIG, re.compile(r"crates/blik-core/src/config/")),
              (_INPUT, re.compile(r"crates/blik-core/src/input/")),
              (_VIDEO, re.compile(r"crates/blik/src/video/(?:ffi|mirror|calls|start|close|player|frame|stills)\.rs")),
-             ("crates/blik/src/video_tiles.rs", re.compile(r"crates/blik/src/video_tiles/(?:socket|screens)\.rs")))
+             ("crates/blik/src/video_tiles.rs", re.compile(r"crates/blik/src/video_tiles/(?:socket|screens|pointer)\.rs")))
 
 
 def first_file(path):
