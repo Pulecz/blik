@@ -28,13 +28,16 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    Then the copy once more: new commits on top, no id changes. Done 2026-12-24 (journal 0561); code that the audit changes needs the
    Arch package and its suites again, the others are built by GitHub from the tag, each with its trial.
 4. auditer's large review (T-107), done 2026-12-24 on 92798805: 207 findings of 14 kinds, all fixed on top the same day (T-563 to
-   T-576, journal 0562, DESIGN 52). Left: its small review of the fixes, on the owner's word, and then the stamp. 92798805 stays in
+   T-576, journal 0562, DESIGN 52). Its small review of the fixes left 45 open, fixed the same day too (T-577 to T-584, journal 0563,
+   DESIGN 53; one stays, D-476). Left: its last look at those, and then the stamp. 92798805 stays in
    the copy's history, since the large review is for it. After the review the code does not change; if it has to, `just test-slow`
    runs again, since GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
    owner pushes: zabagit first, then the mirror. On the tag GitHub builds the five files people download into a draft release
    (D-459); the owner looks at it and publishes it. Then `updpkgsums` and the AUR.
+6. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how long it
+   took, what a stranger would need to know. Its T-072 waits for that.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746

@@ -65,6 +65,12 @@ auditer proposed the device number to know a mount. A btrfs subvolume has a numb
 would have lost its pictures from the count, so the kernel is asked for the mount itself. None of the 60 programs with a
 picture type on this PC has a file code inside an argument.
 
+**My own second look** (step 7 of the plan). Every kind of the letter was searched for in all the code that ships, not
+only beside the findings: reads without an end, files made, rights, names with the process id, threads that end, programs
+started, words to the clipboard, decodes of a whole animation. Nothing new to fix. One limit is written down instead: a
+file with an access list shows in its mode the most that any entry gives, and a copy takes that for its group, as `cp`
+does (DESIGN 53).
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.
