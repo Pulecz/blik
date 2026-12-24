@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(place(&file), "/a/b c.jpg");
         let url = Source::from_arg(
             "https://me:secret@example.org/x/y.jpg?key=1",
-            &std::sync::Arc::from([]),
+            &Default::default(),
         );
         let said = place(&url);
         assert_eq!(said, "y.jpg at example.org");

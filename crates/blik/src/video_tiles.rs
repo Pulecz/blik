@@ -103,9 +103,8 @@ pub(crate) struct TilesCfg {
 /// `blik-tile-open` options for the tile it asked for; never another tile's.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OwnFlags {
-    /// `--http-header-fields`: sent with every URL the tile's core loads (the controller's
-    /// credential).
-    pub(crate) headers: std::sync::Arc<[(String, String)]>,
+    /// `--http-header-fields`: for the server of the tile's first URL (the controller's credential).
+    pub(crate) headers: blik_core::source::ServerFields,
     /// `--image-display-duration`: `Some(None)` = inf, `None` = mpv's default.
     pub(crate) duration: Option<Option<f32>>,
     /// `--log-file=PATH` of the helper that asked for the tile (D-255); `None`: the window's own
@@ -114,19 +113,8 @@ pub(crate) struct OwnFlags {
 }
 
 impl OwnFlags {
-    /// Set on a core before its list loads: one `http-header-fields` entry per field (mpv's
-    /// `change-list ... append` takes one entry whole, so a comma in a value stays in it).
+    /// Set on a core before its list loads; the header fields were set before it started (`Video::new`).
     fn apply(&self, v: &video::Video) -> Result<(), String> {
-        for (name, value) in self.headers.iter() {
-            let field = format!("{name}: {value}");
-            let r = v.command(&["change-list", "http-header-fields", "append", &field]);
-            if r < 0 {
-                return Err(format!(
-                    "tile header field {name}: {}",
-                    video::error_text(r)
-                ));
-            }
-        }
         if let Some(d) = self.duration {
             let secs = d.map_or_else(|| "inf".to_string(), |s| s.to_string());
             let r = v.set("image-display-duration", &secs);

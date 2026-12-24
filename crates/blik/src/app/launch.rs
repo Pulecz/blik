@@ -16,10 +16,9 @@ use blik_core::session::Session;
 use blik_core::{LoadedConfig, Playlist, Source};
 use eframe::egui;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-/// Every URL's request headers (`--http-header-fields`).
-pub(crate) type Headers = Arc<[(String, String)]>;
+/// `--http-header-fields`.
+pub(crate) type Headers = blik_core::source::ServerFields;
 
 /// The list a start opens on.
 pub(crate) struct Opened {
@@ -169,9 +168,22 @@ fn list_sources(list: &Path, headers: &Headers) -> Result<Vec<Source>, String> {
     Ok(sources)
 }
 
+/// Says it when addresses of further servers go without the header fields (D-469).
+fn say_who_gets(headers: &Headers, sources: &[Source]) {
+    let without =
+        |s: &&Source| matches!(s.plain(), Source::Url { headers, .. } if headers.is_empty());
+    let n = sources.iter().filter(without).count();
+    if let Some(server) = headers.server().filter(|_| n > 0) {
+        eprintln!(
+            "blik: --http-header-fields go to {server} only, {n} address(es) are of another server"
+        );
+    }
+}
+
 fn open_playlist(list: &Path, flags: &Flags, headers: &Headers) -> Opened {
     let sources = list_sources(list, headers)
         .unwrap_or_else(|e| usage_error(&format!("--playlist {}: {e}", list.display())));
+    say_who_gets(headers, &sources);
     if flags.verbose {
         println!(
             "blik: {} items of the list {}",
@@ -205,6 +217,7 @@ fn open_named(flags: &Flags, headers: &Headers) -> Opened {
             _ => sources.push(Source::File(p.clone())),
         }
     }
+    say_who_gets(headers, &sources);
     if flags.verbose {
         println!(
             "blik: {} items (a URL list or an idle IPC start)",
@@ -564,7 +577,7 @@ impl App {
         self.tile_starter = flags.tile_starter;
         self.tiles_cfg.bar_start_hidden = flags.tiles_bar_hidden;
         self.tiles_flags = video_tiles::OwnFlags {
-            headers: Arc::clone(headers),
+            headers: headers.clone(),
             duration: flags.mpv.duration,
             // the window's own tiles log at PATH-tileN (D-255)
             log_file: None,

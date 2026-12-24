@@ -26,7 +26,9 @@ impl Tile {
             .clone()
             .or_else(|| (mpv.log_file.as_deref()).map(|p| video::tile_log(p, self.n)));
         let role = video::Role::Tile;
-        let mut v = match video::Video::new(setup, ctx, mpv, role, log.as_deref(), verbose) {
+        let fields = &self.flags.headers;
+        let mut v = match video::Video::new(setup, ctx, mpv, role, log.as_deref(), fields, verbose)
+        {
             Ok(v) => v,
             Err(e) => return Some(e),
         };
@@ -61,12 +63,13 @@ impl Tile {
         let mute = cfg.sound == TileSound::Focused && self.own_mute.set(focused);
         // before the list: no tile plays a moment of sound it should not
         v.set("mute", if mute { "yes" } else { "no" });
-        // before the list too: its first URL already carries its own header (D-232)
         if let Err(e) = self.flags.apply(&v) {
             wrong = Some(e);
         } else if let Some(first) = self.files.first() {
             if !v.load_list(&self.files) {
-                let why = v.refusal().unwrap_or_else(|| first.clone());
+                let why = v
+                    .refusal()
+                    .unwrap_or_else(|| blik_core::source::shown(first));
                 wrong = Some(format!("cannot open: {why}"));
             }
         }

@@ -1005,7 +1005,7 @@ others say where they hold.
 | `--config` | another config file for this run |
 | `--keys=mpv` | mpv's keys where they show on a picture |
 | `--image-display-duration` | the slideshow's seconds, `inf` to hold |
-| `--http-header-fields` | headers for pictures from the web |
+| `--http-header-fields` | headers (a login) for the server of the first web address; no other server gets them |
 | `--no-gpu` | draw on the processor |
 | `--mpv-config`, `--mpv-profile` | the mpv folder and profile videos use |
 | `--log-file` | libmpv's own log |

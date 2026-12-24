@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use blik_core::clip_screens::Match;
 use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp};
+use blik_core::source::ServerFields;
 use blik_core::{KeyChord, Source};
 use eframe::egui;
 use serde_json::{json, Value};
@@ -417,7 +418,7 @@ pub struct IpcState {
     /// `keybind`: a chord's command string while bound (it wins over blik's own key).
     binds: HashMap<KeyChord, String>,
     /// `--http-header-fields`: what a URL from `loadlist` / `loadfile` carries.
-    headers: Arc<[(String, String)]>,
+    headers: ServerFields,
     /// Each client's lines in order while one waits for libmpv's answer (T-264).
     turns: Turns,
     /// The clients whose answer was written, from the cores' calls threads.
@@ -425,7 +426,7 @@ pub struct IpcState {
 }
 
 impl IpcState {
-    pub fn new(server: Server, headers: Arc<[(String, String)]>) -> IpcState {
+    pub fn new(server: Server, headers: ServerFields) -> IpcState {
         IpcState {
             server,
             observers: Vec::new(),
@@ -929,8 +930,8 @@ impl App {
         let headers = self
             .ipc
             .as_ref()
-            .map(|st| Arc::clone(&st.headers))
-            .unwrap_or_else(|| Arc::from(Vec::new()));
+            .map(|st| st.headers.clone())
+            .unwrap_or_default();
         match Source::from_arg(entry, &headers) {
             Source::File(p) if p.is_relative() => {
                 Source::File(base.map_or(p.clone(), |b| b.join(&p)))
@@ -1037,7 +1038,7 @@ impl App {
             SetProp::ClipScreen(k) => return self.clip_screen_set(k),
             // T-252: the next http:// entry of `loadlist` / `loadfile` carries these, never a log line
             SetProp::HttpHeaderFields(fields) => match self.ipc.as_mut() {
-                Some(st) => st.headers = Arc::from(fields.0),
+                Some(st) => st.headers = fields,
                 None => return Err(proto::ERR_UNAVAILABLE.to_string()),
             },
         }
@@ -1348,6 +1349,10 @@ impl App {
                 return None;
             }
             let v = self.tile_video(n)?;
+            if let Ok(IpcCommand::Set(SetProp::HttpHeaderFields(fields))) = parsed {
+                let ask = video::Ask::Fields(fields.clone());
+                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+            }
             return mpv_line(v, line);
         }
         // clip screens (T-217): pause, seek, steps and speed are the screen's, every tile at once
@@ -1368,6 +1373,10 @@ impl App {
             Ok(IpcCommand::Set(SetProp::Pause(p))) => {
                 let p = if *p { "yes" } else { "no" };
                 let ask = video::Ask::Set("pause".into(), p.into());
+                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+            }
+            Ok(IpcCommand::Set(SetProp::HttpHeaderFields(fields))) if tiles => {
+                let ask = video::Ask::Fields(fields.clone());
                 return Some(Later::or_gone(Later::new(v, ask, answer_code)));
             }
             Ok(IpcCommand::CyclePause) => {

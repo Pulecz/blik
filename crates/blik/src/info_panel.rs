@@ -152,10 +152,8 @@ fn folder(src: &Source) -> Option<String> {
             (!last.is_empty()).then(|| last.join(" / "))
         }
         Source::Archive { book, .. } => Some(book.file_name()?.to_string_lossy().into_owned()),
-        Source::Url { url, .. } => {
-            let rest = url.split("://").nth(1)?;
-            Some(rest.split('/').next()?.to_string())
-        }
+        // never the login before it (auditer 2b5dd652)
+        Source::Url { .. } => src.host().map(str::to_string),
         Source::Turned { .. } => None, // `plain` is never one
     }
 }
@@ -449,6 +447,21 @@ mod tests {
 
     fn lines(of: &[(Of, &str)]) -> Lines {
         of.iter().map(|(o, l)| (*o, l.to_string())).collect()
+    }
+
+    /// auditer 2b5dd652: `i` showed the login of an address.
+    #[test]
+    fn the_folder_of_an_address_is_its_server_alone() {
+        let of = |url| folder(&Source::from_arg(url, &Default::default()));
+        assert_eq!(
+            of("https://me:pw@h.example:8/a/b.jpg").as_deref(),
+            Some("h.example:8")
+        );
+        assert_eq!(
+            of("http://me:p/w@h/a.jpg"),
+            None,
+            "login and server cannot be told apart"
+        );
     }
 
     #[test]

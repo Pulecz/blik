@@ -53,8 +53,8 @@ pub fn stays_on(kind: Kind, ext: &str, data: &[u8]) -> bool {
 }
 
 /// No `--http-header-fields`.
-pub fn no_headers() -> Arc<[(String, String)]> {
-    Arc::from(Vec::new())
+pub fn no_headers() -> blik_core::source::ServerFields {
+    Default::default()
 }
 
 /// The input as a book file: libarchive opens a path, so the bytes go to one file per process

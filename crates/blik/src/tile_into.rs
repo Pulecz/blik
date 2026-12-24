@@ -23,11 +23,10 @@ const START_WAIT: Duration = Duration::from_secs(10);
 const AFTER_EXIT_WAIT: Duration = Duration::from_secs(1);
 
 /// The flags with a value in the next argument that the window takes from the helper.
-const VALUE_FLAGS: [&str; 7] = [
+const VALUE_FLAGS: [&str; 6] = [
     "--config",
     "--keys",
     "--image-display-duration",
-    "--http-header-fields",
     "--mpv-config",
     "--mpv-profile",
     "--tile-sound",
@@ -47,10 +46,11 @@ pub fn window_args(args: &[OsString], window: &Path) -> Vec<OsString> {
         let Word::Flag(name, value) = word else {
             continue;
         };
-        // the helper's own: its window socket, its tile's socket, its tile's log (D-255)
+        // the helper's own: its window socket, its tile's socket, its tile's log (D-255), and its tile's login, which goes
+        // over the socket: the window outlives the helper, and `ps` shows its command line to all
         let own = matches!(
             name.as_str(),
-            "--tile-into" | "--input-ipc-server" | "--log-file"
+            "--tile-into" | "--input-ipc-server" | "--log-file" | "--http-header-fields"
         );
         let takes_value = own || VALUE_FLAGS.contains(&name.as_str());
         match value {
@@ -241,6 +241,7 @@ fn start_window(window: &Path, args: &[OsString], verbose: bool) -> Result<UnixS
 #[cfg(test)]
 mod tests {
     use super::*;
+    use blik_core::source::ServerFields;
 
     fn words(s: &str) -> Vec<OsString> {
         s.split(' ').map(OsString::from).collect()
@@ -292,11 +293,26 @@ mod tests {
         );
     }
 
+    /// auditer 3562deeb: the tile's login stood in the window's command line for as long as the window lived.
+    #[test]
+    fn the_window_never_gets_the_tiles_login() {
+        for login in [
+            "--http-header-fields=Authorization:t1",
+            "--http-header-fields Authorization:t1",
+        ] {
+            let args = words(&format!("--tile-into=/run/w.sock {login} --keys=mpv a.mp4"));
+            assert_eq!(
+                window_args(&args, Path::new("/run/w.sock")),
+                words("--tiles --input-ipc-server=/run/w.sock --keys=mpv")
+            );
+        }
+    }
+
     #[test]
     fn the_tile_open_carries_the_helpers_own_header_and_duration() {
         // T-178, D-232: the helper's own flags, `--`, then its files (URLs as they are)
         let flags = blik_core::ipc::TileFlags {
-            headers: vec![("Authorization".into(), "Bearer t1".into())],
+            headers: ServerFields::new(vec![("Authorization".into(), "Bearer t1".into())]),
             duration: Some(None),
             log_file: None,
             view: false,

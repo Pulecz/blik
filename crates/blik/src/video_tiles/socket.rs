@@ -1,7 +1,6 @@
 //! A tile's own socket (T-169, D-227): what blik answers for one tile.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp, TileFlags};
 use eframe::egui;
@@ -35,16 +34,8 @@ fn mpv_set(set: &SetProp) -> (&'static str, String) {
         SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
         SetProp::ClipScreen(k) => ("blik-clip-screen", k.to_string()),
         SetProp::TilesOrder(paths) => ("blik-tiles-order", paths.join(",")),
-        // a bare tile's line goes to its core whole (`video_ipc`); this is the same value
-        SetProp::HttpHeaderFields(fields) => (
-            "http-header-fields",
-            fields
-                .0
-                .iter()
-                .map(|(name, value)| format!("{name}: {value}"))
-                .collect::<Vec<_>>()
-                .join(","),
-        ),
+        // `Ask::Fields` takes them to a core
+        SetProp::HttpHeaderFields(fields) => ("http-header-fields", fields.as_word()),
     }
 }
 
@@ -100,7 +91,7 @@ impl App {
         // credential at its player's end); its socket's URLs carry the same
         let view_wanted = flags.view;
         let own = OwnFlags {
-            headers: Arc::from(flags.headers),
+            headers: flags.headers,
             duration: flags.duration,
             log_file: flags.log_file.map(std::path::PathBuf::from),
         };
@@ -133,7 +124,7 @@ impl App {
                 .map_err(|e| e.replacen("--input-ipc-server", "blik-tile-open", 1))?;
             let wake = ctx.clone();
             let server = Server::start(listener, path, move || wake.request_repaint());
-            Some(IpcState::new(server, Arc::clone(&own.headers)))
+            Some(IpcState::new(server, own.headers.clone()))
         };
         // a view tile (T-208, D-260): a whole blik view, its socket the view's own
         let (ipc, view) = if view_wanted {

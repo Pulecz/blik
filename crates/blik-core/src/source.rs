@@ -170,12 +170,9 @@ pub enum Source {
     /// An `http://` or `https://` picture (T-074, T-064): read into memory on each read, never written to
     /// disk; the viewer's read-ahead keeps the bytes with the picture's cache entry, so its refit and
     /// full-size decodes fetch no second time (T-297, prefetch.rs `Ready::source`). `headers` are
-    /// the `--http-header-fields` (an `Authorization` for the controller's `/blob` URLs), shared by every
-    /// URL.
-    Url {
-        url: String,
-        headers: Arc<[(String, String)]>,
-    },
+    /// the `--http-header-fields` (an `Authorization` for the controller's `/blob` URLs), none when they are
+    /// another server's.
+    Url { url: String, headers: ServerFields },
     /// A page of a comic archive (T-086, DESIGN 26): entry number `entry` of `book`, named `name`
     /// inside it; read into memory on each read (D-236), never written to disk. View-only: no path.
     Archive {
@@ -193,11 +190,11 @@ pub enum Source {
 
 impl Source {
     /// A command-line or playlist entry: a URL when it starts with `http://` or `https://`, else a path.
-    pub fn from_arg(s: &str, headers: &Arc<[(String, String)]>) -> Source {
+    pub fn from_arg(s: &str, headers: &ServerFields) -> Source {
         if is_url(s) {
             Source::Url {
                 url: s.to_string(),
-                headers: Arc::clone(headers),
+                headers: headers.of(s),
             }
         } else {
             Source::File(PathBuf::from(s))
@@ -255,7 +252,7 @@ impl Source {
                 if !HTTP_ON.load(Ordering::Relaxed) {
                     return Err(std::io::Error::other(NOTE_HTTP_OFF));
                 }
-                http_get(url, headers, HTTP_MAX_BYTES.load(Ordering::Relaxed))
+                http_get(url, &headers.fields, HTTP_MAX_BYTES.load(Ordering::Relaxed))
             }
             Source::Archive { book, entry, name } => crate::archive::read_page(book, *entry, name),
         }
@@ -393,23 +390,116 @@ pub fn scheme(s: &str) -> Option<&str> {
     (name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.chars().all(known)).then_some(name)
 }
 
-/// mpv's `--http-header-fields`: `Name: value` fields separated by commas. A field without a colon or
-/// with an empty name is an error (fail loudly: a typo would otherwise send no login at all).
-pub fn parse_header_fields(s: &str) -> Result<Vec<(String, String)>, String> {
-    let mut out = Vec::new();
-    for field in s.split(',').map(str::trim).filter(|f| !f.is_empty()) {
-        let (name, value) = field
-            .split_once(':')
-            .ok_or_else(|| format!("--http-header-fields: '{field}' is not 'Name: value'"))?;
-        let name = name.trim();
-        if name.is_empty() || name.contains(char::is_whitespace) {
-            return Err(format!(
-                "--http-header-fields: '{field}' has no valid header name"
-            ));
+/// Header fields (a login, an API key) and the one server they are for: the one of the first address that asks (T-571,
+/// D-469). libmpv, curl and ffmpeg carry a field to whatever server a list or a redirect names. Copies share the server.
+#[derive(Clone, Default)]
+pub struct ServerFields {
+    fields: Arc<[(String, String)]>,
+    home: Arc<std::sync::OnceLock<(String, String)>>,
+}
+
+impl ServerFields {
+    pub fn new(fields: Vec<(String, String)>) -> ServerFields {
+        ServerFields {
+            fields: fields.into(),
+            home: Arc::default(),
         }
-        out.push((name.to_string(), value.trim().to_string()));
     }
-    Ok(out)
+
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.fields.len()
+    }
+
+    /// Whether the address `url` gets them. The first one asked about does.
+    pub fn go_to(&self, url: &str) -> bool {
+        let asked = origin(url);
+        !self.is_empty() && *self.home.get_or_init(|| asked.clone()) == asked
+    }
+
+    /// These for `url`, or none.
+    fn of(&self, url: &str) -> ServerFields {
+        if self.go_to(url) {
+            self.clone()
+        } else {
+            ServerFields::default()
+        }
+    }
+
+    /// The server they are for, once an address asked.
+    pub fn server(&self) -> Option<&str> {
+        self.home.get().map(|(_, host)| host.as_str())
+    }
+
+    /// As one word of mpv's or blik's command line; a comma of a value is marked, since the fields end at one.
+    pub fn as_word(&self) -> String {
+        let field =
+            |(name, value): &(String, String)| format!("{name}: {value}").replace(',', "\\,");
+        let all: Vec<String> = self.fields.iter().map(field).collect();
+        all.join(",")
+    }
+}
+
+/// The names only: a value is a secret.
+impl std::fmt::Debug for ServerFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.fields.iter().map(|(name, _)| name))
+            .finish()
+    }
+}
+
+impl PartialEq for ServerFields {
+    fn eq(&self, other: &ServerFields) -> bool {
+        self.fields == other.fields
+    }
+}
+
+impl Eq for ServerFields {}
+
+/// mpv's `--http-header-fields`: `Name: value` fields separated by commas, `\\,` for a comma in a value. Anything else is
+/// an error (fail loudly: a typo would otherwise send no login at all) that says which field, never its text: a typo does
+/// not make a token less secret.
+pub fn parse_header_fields(s: &str) -> Result<Vec<(String, String)>, String> {
+    let mut texts = vec![String::new()];
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.next_if_eq(&',').is_some() => {
+                texts.last_mut().expect("never empty").push(',')
+            }
+            ',' => texts.push(String::new()),
+            c => texts.last_mut().expect("never empty").push(c),
+        }
+    }
+    let texts = texts.iter().map(|t| t.trim()).filter(|t| !t.is_empty());
+    let fields = texts.enumerate().map(|(n, text)| {
+        header_field(text)
+            .ok_or_else(|| format!("--http-header-fields: field {} is not 'Name: value'", n + 1))
+    });
+    fields.collect()
+}
+
+/// One `Name: value` in its two parts, or none.
+pub fn header_field(text: &str) -> Option<(String, String)> {
+    let (name, value) = text.split_once(':')?;
+    let name = name.trim();
+    // a line break would begin a header, or a request, of its own
+    let wrong =
+        name.is_empty() || name.contains(char::is_whitespace) || text.contains(char::is_control);
+    (!wrong).then(|| (name.to_string(), value.trim().to_string()))
+}
+
+/// An entry as it may be shown: an address without its login.
+pub fn shown(entry: &str) -> String {
+    if is_url(entry) {
+        without_login(entry)
+    } else {
+        entry.to_string()
+    }
 }
 
 /// mpv's `--image-display-duration`: seconds (> 0, finite) per picture, or `inf` (hold) = `None`.
@@ -534,9 +624,7 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
         if hops > MAX_REDIRECTS {
             return Err(std::io::Error::other(format!(
                 "more than {MAX_REDIRECTS} redirects from {}",
-                Source::from_arg(url, &Arc::from(Vec::new()))
-                    .host()
-                    .unwrap_or("the URL")
+                url_host(url).unwrap_or("the URL")
             )));
         }
         let location = resp
@@ -700,8 +788,8 @@ mod tests {
         drop(std::fs::remove_dir_all(&d));
     }
 
-    fn no_headers() -> Arc<[(String, String)]> {
-        Arc::from(Vec::new())
+    fn no_headers() -> ServerFields {
+        ServerFields::default()
     }
 
     /// T-313: a URL picture says "fetching" from its host until its bytes are in, then "decoding"; a
@@ -853,8 +941,7 @@ mod tests {
             _ => ok2.clone(),
         });
         let b = serve(other, 1, to_other, move |_| ok.clone());
-        let key: Arc<[(String, String)]> =
-            Arc::from(parse_header_fields("X-Api-Key: s3cret").unwrap());
+        let key = ServerFields::new(parse_header_fields("X-Api-Key: s3cret").unwrap());
         let away = Source::from_arg(&format!("http://127.0.0.1:{first_port}/away"), &key);
         assert_eq!(away.read_bytes().unwrap(), b"ok".to_vec());
         assert_eq!(from_first.recv().unwrap(), ("/away".into(), true));
@@ -973,6 +1060,48 @@ mod tests {
         assert!(parse_header_fields("Authorization Bearer abc").is_err());
         assert!(parse_header_fields(": x").is_err());
         assert!(parse_header_fields("Bad Name: x").is_err());
+        assert!(
+            parse_header_fields("A: x\r\nB: y").is_err(),
+            "a second header in the first"
+        );
+        // auditer 03f43a7d: the refusal quoted the token
+        let e = parse_header_fields("A: 1, Bearer s3cret").unwrap_err();
+        assert!(e.contains("field 2") && !e.contains("s3cret"), "{e}");
+        // a comma in a value goes through mpv's form and back
+        let fields = vec![("A".into(), "b, c".into()), ("D".into(), "e".into())];
+        let word = ServerFields::new(fields.clone()).as_word();
+        assert_eq!(word, "A: b\\, c,D: e");
+        assert_eq!(parse_header_fields(&word), Ok(fields));
+    }
+
+    /// auditer 5f309c7b, 8be3eeb6, 9cda6682: a list's addresses on other servers got the login too.
+    #[test]
+    fn header_fields_go_to_the_server_of_the_first_address() {
+        let fields = ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
+        assert_eq!(fields.server(), None);
+        let got = |url| match Source::from_arg(url, &fields.clone()) {
+            Source::Url { headers, .. } => !headers.is_empty(),
+            _ => panic!("an address"),
+        };
+        assert!(got("http://me:pw@Home:9/a.jpg"));
+        assert_eq!(fields.server(), Some("home:9"));
+        assert!(got("http://home:9/b.jpg"));
+        for other in [
+            "http://evil:9/",
+            "http://home:8/",
+            "https://home:9/",
+            "http://evil?x@home:9/",
+        ] {
+            assert!(!got(other), "{other}");
+        }
+        assert!(!ServerFields::default().go_to("http://home:9/"));
+        assert_eq!(
+            format!("{fields:?}"),
+            "[\"X-Key\"]",
+            "no value in a debug line"
+        );
+        assert_eq!(shown("http://me:pw@home:9/a.jpg"), "http://home:9/a.jpg");
+        assert_eq!(shown("a@b.jpg"), "a@b.jpg");
     }
 
     #[test]
@@ -1051,8 +1180,7 @@ mod tests {
             }
         });
         let url = format!("http://127.0.0.1:{port}/blob/ab");
-        let auth: Arc<[(String, String)]> =
-            Arc::from(parse_header_fields("Authorization: Bearer t0k").unwrap());
+        let auth = ServerFields::new(parse_header_fields("Authorization: Bearer t0k").unwrap());
         assert_eq!(
             Source::from_arg(&url, &auth).read_bytes().unwrap(),
             b"ok".to_vec()

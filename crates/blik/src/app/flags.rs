@@ -307,7 +307,7 @@ impl Flags {
             let all: Vec<OsString> = std::env::args_os().skip(1).collect();
             // the tile's own header fields and duration go with its open (D-232)
             let flags = blik_core::ipc::TileFlags {
-                headers: self.mpv.headers.clone(),
+                headers: blik_core::source::ServerFields::new(self.mpv.headers.clone()),
                 duration: self.mpv.duration,
                 log_file: (self.mpv.log_file.as_ref()).map(|p| p.to_string_lossy().into_owned()),
                 view: self.tile_view,

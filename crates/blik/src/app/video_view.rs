@@ -353,6 +353,7 @@ impl App {
                     blik_core::config::SingleUi::Blik => video::Role::Strip,
                 },
                 self.mpv_cfg.log_file.as_deref(),
+                &Default::default(),
                 self.verbose,
             ),
         };

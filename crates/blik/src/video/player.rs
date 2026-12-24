@@ -299,7 +299,7 @@ impl Video {
 
     /// `file` in place of what plays; libmpv's code. What blik does not hand over is kept in `refusal`.
     fn load_file(&mut self, file: &str) -> i32 {
-        match loadfile(file, "replace", "-1") {
+        match loadfile(file, "replace", "-1", &self.mirror.fields) {
             Ok(args) => self.timed("command", "loadfile", || command(self.h.0, &args)),
             Err(why) => {
                 self.refusal = Some(why);
@@ -310,7 +310,7 @@ impl Video {
 
     /// A neighbour into libmpv's playlist, without waiting; one blik does not hand over stays out.
     fn join(&self, file: &str, how: &str, index: &str) {
-        match loadfile(file, how, index) {
+        match loadfile(file, how, index, &self.mirror.fields) {
             Ok(args) => self.call(&args),
             Err(why) if self.verbose => println!("blik: not in the playlist: {why}"),
             Err(_) => {}

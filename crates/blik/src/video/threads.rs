@@ -304,7 +304,7 @@ fn append(
 ) {
     let t0 = std::time::Instant::now();
     let (added, refused) = append_files(&m.list_epoch, epoch, files, |f| {
-        loadfile(f, mode, "-1").map_or(-1, |args| command(h, &args))
+        loadfile(f, mode, "-1", &m.fields).map_or(-1, |args| command(h, &args))
     });
     if verbose {
         println!(

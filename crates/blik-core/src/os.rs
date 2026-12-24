@@ -120,10 +120,14 @@ pub fn give_rights(of: &Metadata, to: &File) -> std::io::Result<()> {
 /// Puts `text` in the place of `file`, one of blik's own (where you were, what you undo): whole or not at all, and read by
 /// nobody else, its folder neither.
 pub fn replace_private(file: &Path, text: &str) -> Result<(), String> {
-    use std::io::Write;
     if let Some(parent) = file.parent() {
         private_dir(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
+    put_private(file, text)
+}
+
+fn put_private(file: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
     // two windows may write at the same moment
     let mut name = file.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}.tmp", std::process::id()));
@@ -210,6 +214,48 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
     make.create(dir)
+}
+
+/// Overwrites `secret` in this process's command line, which `ps` shows to every user of the computer. For its first
+/// moment it stands there; what starts blik can hand it over the socket instead.
+#[cfg(target_os = "linux")]
+pub fn hide_argument(secret: &str) {
+    let place = || {
+        let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+        // the program's name stands in brackets and may hold blanks; the two addresses are fields 48 and 49
+        let (_, rest) = stat.rsplit_once(')')?;
+        let mut fields = rest.split_whitespace().skip(45);
+        let (start, end): (usize, usize) =
+            (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?);
+        (start != 0 && !secret.is_empty()).then_some((start, end.checked_sub(start)?))
+    };
+    let Some((start, len)) = place() else {
+        return;
+    };
+    // SAFETY: the kernel names the bytes of this process's own arguments, writable memory that lives as long as the
+    // process; std copies out of them only while `args_os` runs, and this thread is not in it
+    let words = unsafe {
+        std::slice::from_raw_parts_mut(std::ptr::with_exposed_provenance_mut::<u8>(start), len)
+    };
+    while let Some(at) = memchr::memmem::find(words, secret.as_bytes()) {
+        words[at..at + secret.len()].fill(b'*');
+        if secret.bytes().all(|b| b == b'*') {
+            return;
+        }
+    }
+}
+
+/// Elsewhere only the user's own programs read it.
+#[cfg(not(target_os = "linux"))]
+pub fn hide_argument(_secret: &str) {}
+
+/// An empty log at `path` that nobody else reads, for libmpv to write into; its own would be open to all. A link, a pipe
+/// or a device that the user named stays what it is.
+pub fn private_log(path: &Path) -> Result<(), String> {
+    match path.symlink_metadata() {
+        Ok(m) if !m.is_file() => Ok(()),
+        _ => put_private(path, ""),
+    }
 }
 
 /// A folder that was not there before, its user's alone: in a place where others can write, one that is there is theirs.
@@ -589,6 +635,59 @@ mod tests {
             new_private_dir(&bin).is_err(),
             "one that is there is somebody's"
         );
+    }
+
+    /// auditer f31b58ae: a login on the command line stood in `ps` for all as long as blik ran.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_hidden_argument_is_gone_from_the_command_line() {
+        const SECRET: &str = "Bearer-s3cret";
+        let line = || std::fs::read_to_string("/proc/self/cmdline").unwrap();
+        if std::env::var_os("BLIK_TEST_HIDE").is_some() {
+            assert_eq!(line().matches(SECRET).count(), 2);
+            hide_argument(SECRET);
+            hide_argument("not there");
+            hide_argument("");
+            assert!(!line().contains(SECRET));
+            assert!(line().contains("a_hidden_argument"), "the others stay");
+            assert_eq!(
+                std::env::args()
+                    .filter(|a| *a == "*".repeat(SECRET.len()))
+                    .count(),
+                1
+            );
+            return;
+        }
+        // this test again in a process of its own; libtest takes the words as further names of tests
+        let mut again = std::process::Command::new(std::env::current_exe().unwrap());
+        again.args(["a_hidden_argument_is_gone", SECRET, &format!("x={SECRET}")]);
+        let out = again.env("BLIK_TEST_HIDE", "1").output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+    }
+
+    /// auditer b73087e1: libmpv's log was open to all.
+    #[cfg(unix)]
+    #[test]
+    fn a_log_is_its_users_alone() {
+        use crate::testutil::{fifo, file_with_mode, mode_of, Scratch};
+        let d = Scratch::new("os", "log");
+        let (new, old, pipe) = (d.join("new.log"), d.join("old.log"), d.join("pipe"));
+        file_with_mode(&old, 0o644, b"the last run");
+        for log in [&new, &old] {
+            private_log(log).unwrap();
+            assert_eq!(
+                (mode_of(log), std::fs::metadata(log).unwrap().len()),
+                (0o600, 0)
+            );
+        }
+        fifo(&pipe);
+        private_log(&pipe).unwrap();
+        assert!(
+            !pipe.symlink_metadata().unwrap().is_file(),
+            "what the user made stays"
+        );
+        assert!(private_log(&d.join("no/such/folder.log")).is_err());
     }
 
     #[test]

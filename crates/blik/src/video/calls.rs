@@ -4,16 +4,36 @@ use super::ffi;
 use super::mirror::BoundKeys;
 #[cfg(feature = "ipc")]
 use super::mirror::Mirror;
+use blik_core::source::ServerFields;
 use std::ffi::{c_char, c_int, CStr, CString};
 #[cfg(feature = "ipc")]
 use std::sync::atomic::Ordering;
 #[cfg(feature = "ipc")]
 use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
+
+/// No other address after this one: mpv's http, ffmpeg's, and yt-dlp, which mpv starts when both fail.
+const ONLY_THIS: &str =
+    "access-references=no,curl-max-redirects=0,stream-lavf-o-append=max_redirects=0,ytdl=no";
 
 /// `loadfile FILE HOW INDEX [OPTIONS]`, or why libmpv may not have the file (`blik_core::playable`).
-pub(crate) fn loadfile(file: &str, how: &str, index: &str) -> Result<Vec<String>, String> {
-    let p = blik_core::playable::playable(file.as_ref())?;
+/// With header fields in the core, an address of their server is that one file, without what a list or a redirect in it
+/// leads to; one of another server is asked without them (T-571, D-469).
+pub(crate) fn loadfile(
+    file: &str,
+    how: &str,
+    index: &str,
+    fields: &Mutex<ServerFields>,
+) -> Result<Vec<String>, String> {
+    let mut p = blik_core::playable::playable(file.as_ref())?;
+    let fields = fields.lock().unwrap_or_else(PoisonError::into_inner);
+    if !fields.is_empty() && blik_core::source::is_url(file) {
+        p.options = Some(if fields.go_to(file) {
+            ONLY_THIS.to_string()
+        } else {
+            format!("{},http-header-fields=", p.options.unwrap_or_default())
+        });
+    }
     let mut args = vec![
         "loadfile".to_string(),
         p.sent.to_string_lossy().into_owned(),
@@ -54,6 +74,8 @@ pub enum Ask {
     GetString(String),
     Set(String, String),
     Command(Vec<String>),
+    /// `http-header-fields` for the files loaded from now on.
+    Fields(ServerFields),
 }
 
 /// libmpv's answer to an `Ask`, in the form of its call: a value, a string, a code.
@@ -71,12 +93,39 @@ impl Ask {
             Ask::Get(name) => Answer::Value(get_json(h, name)),
             Ask::GetString(name) => Answer::Text(get(h, name)),
             Ask::Set(name, value) => Answer::Code(set(h, name, value)),
+            Ask::Fields(fields) => Answer::Code(set_fields(h, fields)),
             Ask::Command(args) => {
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
                 Answer::Code(command(h, &a))
             }
         }
     }
+}
+
+/// Header fields for a running core. libmpv writes every value it is told into its log, so the log stops for that moment.
+/// It begins its file anew then: what it had goes to `PATH.1`.
+#[cfg(feature = "ipc")]
+fn set_fields(h: *mut ffi::mpv_handle, fields: &ServerFields) -> c_int {
+    let log = get(h, "log-file").filter(|l| !l.is_empty());
+    if log.is_some() {
+        set(h, "log-file", "");
+    }
+    let code = set(h, "http-header-fields", &fields.as_word());
+    if let Some(log) = log {
+        let path = std::path::Path::new(&log);
+        if path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            let free = (1..).map(|n| std::path::PathBuf::from(format!("{log}.{n}")));
+            let to = free.into_iter().find(|p| !blik_core::fileops::occupied(p));
+            let moved = std::fs::rename(path, to.unwrap_or_default())
+                .map_err(|e| e.to_string())
+                .and_then(|()| blik_core::os::private_log(path));
+            if let Err(e) = moved {
+                eprintln!("blik: the video log {log} starts anew: {e}");
+            }
+        }
+        set(h, "log-file", &log);
+    }
+    code
 }
 
 /// Who takes an `Ask`'s answer: called exactly once, with libmpv's answer, or with `unanswered`
@@ -133,11 +182,15 @@ impl Asker {
                     .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
             }
         }
+        if let Ask::Fields(fields) = &ask {
+            let held = &self.mirror.fields;
+            *held.lock().unwrap_or_else(PoisonError::into_inner) = fields.clone();
+        }
         // the answer of a core that is gone: unavailable, or mpv's "uninitialized"
         answering.unanswered = match ask {
             Ask::Get(_) => || Answer::Value(None),
             Ask::GetString(_) => || Answer::Text(None),
-            Ask::Set(..) | Ask::Command(_) => || Answer::Code(UNINITIALIZED),
+            Ask::Set(..) | Ask::Command(_) | Ask::Fields(_) => || Answer::Code(UNINITIALIZED),
         };
         // a closed channel hands the call back: dropped here, its `Answering` answers `unanswered`
         #[expect(
@@ -417,6 +470,33 @@ mod tests {
     }
 
     #[cfg(feature = "ipc")]
+    #[test]
+    fn a_login_goes_with_its_own_server_and_nowhere_after_it() {
+        let options = |file: &str, fields: &Mutex<ServerFields>| {
+            loadfile(file, "append", "-1", fields)
+                .unwrap()
+                .get(4)
+                .cloned()
+        };
+        let none = Mutex::default();
+        assert_eq!(
+            options("http://h/a.mp4", &none).as_deref(),
+            Some("access-references=yes")
+        );
+        let fields = Mutex::new(ServerFields::new(vec![("X-Key".into(), "s3cret".into())]));
+        assert_eq!(options("/v/a.mp4", &fields), None, "a file asks nobody");
+        assert_eq!(
+            options("http://h/a.mp4", &fields).as_deref(),
+            Some(ONLY_THIS)
+        );
+        let other = options("http://evil/a.mp4", &fields).unwrap();
+        assert_eq!(other, "access-references=yes,http-header-fields=");
+        assert_eq!(
+            options("http://h/b.mp4", &fields).as_deref(),
+            Some(ONLY_THIS)
+        );
+    }
+
     #[test]
     fn a_socket_request_is_answered_once_even_when_its_core_is_gone() {
         // the calls thread is gone before the ask: the get is unavailable, the set uninitialized

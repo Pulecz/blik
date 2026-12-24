@@ -74,6 +74,13 @@ belongs to the user. `strip` had a list of what goes; what nobody thought of sta
 A picture deleted while a worker made its thumbnail left the thumbnail behind: the clearing ran before the store. The store
 looks at the picture once more afterwards, so whoever comes second cleans up.
 
+**Logins** (T-571, D-469). mpv's `--http-header-fields` belong to no server: whatever is opened gets them. A picture's
+way was
+right since T-374 (a redirect to elsewhere loses them), the videos' way was libmpv's. The type `ServerFields` holds both the
+fields and whose they are, and its copies share that answer, so no caller can forget to ask.
+The log was the harder half. libmpv writes each command and property with its value; only what is set before the core starts
+goes unwritten. For fields that come later over the socket the log is closed for that one call.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
@@ -83,4 +90,5 @@ looks at the picture once more afterwards, so whoever comes second cleans up.
 `cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
 `cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`,
 `cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`,
-`cargo test -p blik-core -- rights private strip:: pack:: went_meanwhile every_way`.
+`cargo test -p blik-core -- rights private strip:: pack:: went_meanwhile every_way`,
+`cargo test -p blik-core -- source:: hidden_argument a_log_is`, `PARTS=tilehttp` of video-test.

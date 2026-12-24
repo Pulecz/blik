@@ -2,6 +2,7 @@
 //! question that could wait.
 
 use super::{ffi, hdr};
+use blik_core::source::ServerFields;
 use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
@@ -82,6 +83,8 @@ pub(crate) const PAUSE_UNKNOWN: u8 = 0;
 /// for the core, until libmpv's vo gave up after 200 ms (B-63, every seek). So the values the
 /// window reads every frame come from libmpv's own property events, read on the event thread.
 pub(crate) struct Mirror {
+    /// The header fields this core has, and whose they are.
+    pub(crate) fields: Mutex<ServerFields>,
     /// `playlist-pos`, `POS_UNKNOWN` until the first event.
     pub(crate) playlist_pos: AtomicI64,
     /// `eof-reached` of the file loaded now (false again at each load and START_FILE).
@@ -201,6 +204,7 @@ pub(crate) fn late_stray<'a>(
 impl Mirror {
     pub(crate) fn new() -> Mirror {
         Mirror {
+            fields: Mutex::default(),
             playlist_pos: AtomicI64::new(POS_UNKNOWN),
             eof: AtomicBool::new(false),
             pause: AtomicU8::new(PAUSE_UNKNOWN),

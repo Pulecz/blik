@@ -161,7 +161,7 @@ pub(crate) const USAGE: &str = "usage: blik [OPTIONS] [--] <file...|dir|http://U
   --input-ipc-server=PATH  a control socket speaking mpv's JSON protocol (loadlist, playlist-next,
                    observe_property, keybind, ...); with nothing named, blik starts empty and waits
   --image-display-duration=SECS|inf  mpv's slideshow: next picture every SECS (inf = hold)
-  --http-header-fields='Name: value,...'  headers sent with every URL (a login token)
+  --http-header-fields='Name: value,...'  headers for the server of the first URL (a login)
   --mpv-config=DIR --mpv-profile=NAME  the mpv folder and profile videos use (default
                    ~/.config/blik/mpv): a video plays through libmpv with mpv's keys, mouse and
                    on-screen controls; blik keeps its file keys ([keys.video])
@@ -181,7 +181,7 @@ pub(crate) struct MpvFlags {
     pub(crate) ipc: Option<PathBuf>,
     /// `--image-display-duration=SECS|inf`: `Some(None)` = inf.
     pub(crate) duration: Option<Option<f32>>,
-    /// `--http-header-fields="Name: value,..."`, every URL's request headers.
+    /// `--http-header-fields="Name: value,..."`, for the server of the first URL.
     pub(crate) headers: Vec<(String, String)>,
     /// `--mpv-config=DIR`: the mpv folder videos read (mpv.conf, input.conf, scripts/; D-180).
     pub(crate) mpv_config: Option<PathBuf>,
@@ -211,10 +211,14 @@ impl MpvFlags {
                     Err(e) => usage_error(&e),
                 }
             }
-            "--http-header-fields" => match blik_core::source::parse_header_fields(&text(value)) {
-                Ok(h) => self.headers.extend(h),
-                Err(e) => usage_error(&e),
-            },
+            "--http-header-fields" => {
+                let fields = text(value);
+                blik_core::os::hide_argument(&fields);
+                match blik_core::source::parse_header_fields(&fields) {
+                    Ok(h) => self.headers.extend(h),
+                    Err(e) => usage_error(&e),
+                }
+            }
             "--mpv-config" | "--mpv-profile" => {
                 if !cfg!(feature = "video") {
                     usage_error(&format!(

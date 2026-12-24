@@ -1004,7 +1004,7 @@ fn main() -> eframe::Result<()> {
         && blik_core::config::config_file().is_some_and(|f| !f.exists());
     // the config before the list: its sort order and what a folder lists
     let loaded = launch::load_config(&flags);
-    let headers: launch::Headers = std::mem::take(&mut flags.mpv.headers).into();
+    let headers = launch::Headers::new(std::mem::take(&mut flags.mpv.headers));
     let named_only = flags.idle() || flags.names_urls();
     let opened = launch::open_list(&mut flags, &loaded, named_only, &headers);
     if flags.selftest {

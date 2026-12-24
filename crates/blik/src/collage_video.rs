@@ -188,6 +188,7 @@ impl App {
                 &self.mpv_cfg,
                 video::Role::Cell,
                 log.as_deref(),
+                &Default::default(),
                 verbose,
             ) {
                 Ok(mut v) => {

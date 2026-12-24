@@ -4548,6 +4548,12 @@ def tilehttp_part(rig, kb):
             status = 200 if ok else 401
             with lock:
                 log.append((time.monotonic(), name, auth, status))
+            if name == "away":
+                self.send_response(302)
+                self.send_header("Location", foreign + "away")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if not ok:
                 self.send_response(401)
                 self.send_header("Content-Length", "0")
@@ -4563,9 +4569,27 @@ def tilehttp_part(rig, kb):
         def log_message(self, *_args):
             pass
 
+    asked_other = []  # what another server was asked: (path, its Authorization header or "")
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the stdlib's name
+            with lock:
+                asked_other.append((self.path, self.headers.get("Authorization", "")))
+            body = (folder / "green.png").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Other)
+    for s in (server, other):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/blob/"
+    foreign = f"http://127.0.0.1:{other.server_address[1]}/"
 
     def seen(prefix):
         with lock:
@@ -4593,6 +4617,7 @@ def tilehttp_part(rig, kb):
                     base + "a1", base + "a2")
         t1 = dial(socks[0])
         h2 = helper(2, "--http-header-fields=Authorization: Bearer tok-b", "--image-display-duration=1",
+                    f"--log-file={folder / 't2.log'}",
                     base + "b1", base + "b2", base + "b3")
         t2 = dial(socks[1])
         up1 = wait_for(lambda: t1.get("width") == 320 and t1.get("playlist-pos") == 0, 10)
@@ -4624,6 +4649,31 @@ def tilehttp_part(rig, kb):
         check("after helper 1 ends and its token is revoked, tile 2 loads a new URL on its own token",
               code1 == 0 and r.get("error") == "success" and shown and after
               and all(au == "Bearer tok-b" for _n, au, _st in after), (code1, r, shown, after))
+        # T-571 (D-469): a token goes to its own server alone, and stands in no log and no command line
+        t2.cmd("loadfile", base + "away", "replace")
+        ended = wait_for(lambda: seen("away") and t2.get("idle-active") is True, 8)
+        with lock:
+            followed = list(asked_other)
+        t2.cmd("loadfile", foreign + "direct", "replace")
+        there = wait_for(lambda: t2.get("width") == 320 and (t2.get("path") or "").endswith("/direct"), 8)
+        with lock:
+            direct = list(asked_other)
+        check("a redirect to another server is not followed; an address there is asked without the token",
+              ended and not followed and there and direct and all(x == ("/direct", "") for x in direct),
+              (ended, followed, there, direct))
+        r = t2.cmd("set_property", "http-header-fields", "Authorization: Bearer tok-b,X-Two: tok-b2")
+        n_b2 = len(seen("b2"))
+        t2.cmd("loadfile", base + "b2", "replace")
+        again = wait_for(lambda: len(seen("b2")) > n_b2 and t2.get("width") == 320, 8)
+        logs = sorted(folder.glob("t2.log*"))
+        texts = [x.read_bytes() for x in logs]
+        closed = all(x.stat().st_mode & 0o077 == 0 for x in logs)
+        lines = [Path(f"/proc/{p_}/cmdline").read_bytes() for p_ in [h2.proc.pid, *own_window_pids(win)]]
+        check("libmpv's log of a tile is its user's alone and holds no token, one set over the socket neither; the "
+              "helper's and the window's command lines hold none",
+              r.get("error") == "success" and again and len(logs) == 2 and closed and b"/blob/b2" in texts[0]
+              and len(lines) == 2 and not any(b"tok-b" in x for x in texts + lines),
+              (r, again, [x.name for x in logs], closed, [b"tok-b" in x for x in texts + lines]))
         # a helper with no header: its tile sends none, so the server refuses it
         helper(3, base + "c1")
         t3 = dial(socks[2])
@@ -4692,6 +4742,7 @@ def tilehttp_part(rig, kb):
         for pid in own_window_pids(win):
             os.kill(pid, signal.SIGTERM)
         server.shutdown()
+        other.shutdown()
 
 
 # The owner's three clips of 2026-11-08 (portrait, vaapi nv12; the H-115 digest).

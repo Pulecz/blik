@@ -1385,7 +1385,7 @@ mod tests {
             }
         });
         let url = format!("http://127.0.0.1:{port}/cc0-camera-01.jpg");
-        let src = Source::from_arg(&url, &Arc::from(Vec::new()));
+        let src = Source::from_arg(&url, &Default::default());
         let pf = Prefetcher::new(|| {}, 256 << 20);
         let limits = |fit| Limits {
             fit,
@@ -1471,7 +1471,7 @@ mod tests {
             reach: Reach::default(),
         };
         let url = format!("http://127.0.0.1:{port}/cc0-camera-01.jpg");
-        let src = Source::from_arg(&url, &Arc::from(Vec::new()));
+        let src = Source::from_arg(&url, &Default::default());
         assert!(!pf.fetched(1), "nothing fetched before the want");
         pf.set_limits(limits((8, 6)));
         pf.set_want(vec![(1, src.clone())]);

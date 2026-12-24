@@ -9,11 +9,12 @@ use super::mirror::{
 use super::render::{get_proc, on_update, standard_state, ProcFn, RenderNote};
 use super::threads::{call_later, Heard};
 use super::{err, ffi, hdr, GlSetup, Handle, Video, Wake};
+use blik_core::source::ServerFields;
 use eframe::egui;
 use std::ffi::{c_void, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 /// mpv's Linux audio drivers in its own probe order (mpv 0.41 audio/out/ao.c), pipewire, openal
 /// and sdl left out (D-329). With no PipeWire server every core walks the whole list, all at once
@@ -163,13 +164,20 @@ impl Video {
         cfg: &MpvConfig,
         role: Role,
         log: Option<&Path>,
+        fields: &ServerFields,
         verbose: bool,
     ) -> Result<Video, String> {
         ffi::load()?;
         let t_create = crate::unix_ms_now();
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
-        let Core { partial, own, ao } =
-            Core::start(dir.as_deref(), role, setup.by_processor, log, verbose)?;
+        let Core { partial, own, ao } = Core::start(
+            dir.as_deref(),
+            role,
+            setup.by_processor,
+            log,
+            fields,
+            verbose,
+        )?;
         let handle = Arc::clone(&partial.0);
         if let Some(p) = cfg.profile.as_deref() {
             if let Err(e) = partial.apply_profile(p, &own, !role.is_bare(), verbose) {
@@ -189,6 +197,7 @@ impl Video {
         };
         // T-192: the values the window thread reads every frame, heard here (`Mirror`)
         let mirror = Arc::new(Mirror::new());
+        *mirror.fields.lock().unwrap_or_else(PoisonError::into_inner) = fields.clone();
         let wake: &'static Wake = Box::leak(Box::new(Wake {
             pending: AtomicBool::new(false),
             ctx: ctx.clone(),
@@ -324,6 +333,7 @@ impl Core {
         role: Role,
         by_processor: bool,
         log: Option<&Path>,
+        fields: &ServerFields,
         verbose: bool,
     ) -> Result<Core, String> {
         // SAFETY: plain constructor; null on failure
@@ -393,7 +403,18 @@ impl Core {
         let own_opts = own.join(",");
         opts.push(("script-opts", own_opts.as_str()));
         // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
-        let log_s = log.map(|p| p.to_string_lossy().into_owned());
+        let log_s = log
+            .filter(|p| {
+                let made = blik_core::os::private_log(p);
+                made.map_err(|e| eprintln!("blik: no video log: {e}"))
+                    .is_ok()
+            })
+            .map(|p| p.to_string_lossy().into_owned());
+        // before the start: libmpv writes no option that is set now into its log, and every later one (T-571)
+        let fields = fields.as_word();
+        if !fields.is_empty() {
+            opts.push(("http-header-fields", &fields));
+        }
         if let Some(l) = log_s.as_deref() {
             opts.push(("log-file", l));
             if verbose {
@@ -407,6 +428,7 @@ impl Core {
             if r < 0 {
                 // SAFETY: the handle is ours and not yet shared
                 unsafe { ffi::mpv_terminate_destroy(h) };
+                let v = if k == "http-header-fields" { "..." } else { v };
                 return Err(format!("libmpv: option {k}={v}: {}", err(r)));
             }
         }

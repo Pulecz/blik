@@ -1570,7 +1570,7 @@ def menu(rig, kb):
             (a, "blik", "menu_open", "ctl-tag", "T"), (a, "blik", "menu_open", "ctl-tag", "T", str(folder / "none.menu")),
             (a, "blik", "menu_open", "ctl-tag", "T", str(folder)), (b, "blik", "menu_open", "ctl-tag", "T", str(bad)),
             (clients[0], "blik", "menu_open", "ctl-tag", "T", str(lines)))]
-        want = ("ID TITLE FILE, got 2 words", "No such file", "not a file", "line 2: KEY, TEXT and NOTE", "send it to a tile\x27s socket")
+        want = ("ID TITLE FILE, got 2 words", "No such file", "not a regular file", "line 2: KEY, TEXT and NOTE", "send it to a tile\x27s socket")
         check("menu: a refusal says why, no menu opens", all(str(e).startswith("invalid parameter: menu_open: ") and x in str(e)
               for e, x in zip(got, want)) and said() is None and counts == {c: len(answers(c)) for c in opened}, str(got))
 

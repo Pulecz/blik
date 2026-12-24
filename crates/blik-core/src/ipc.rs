@@ -13,6 +13,7 @@ use std::str::FromStr;
 use serde_json::{json, Value};
 
 use crate::input::{Command, KeyChord};
+use crate::source::ServerFields;
 
 /// mpv's error strings (a controller compares against "success" only, but the words match mpv's).
 pub const OK: &str = "success";
@@ -163,19 +164,7 @@ pub enum SetProp {
     /// `http-header-fields` (T-252): what the next http:// read of a blik window's or a view tile's
     /// socket carries, in place of `--http-header-fields`; write-only (a read gets no value), so a
     /// credential set over the socket never goes back out of it.
-    HttpHeaderFields(HeaderFields),
-}
-
-/// Header fields set over a socket (T-252): their Debug shows the names only, never a value.
-#[derive(Clone, PartialEq, Eq, Default)]
-pub struct HeaderFields(pub Vec<(String, String)>);
-
-impl std::fmt::Debug for HeaderFields {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_list()
-            .entries(self.0.iter().map(|(name, _)| name))
-            .finish()
-    }
+    HttpHeaderFields(ServerFields),
 }
 
 /// `http-header-fields` as mpv takes it: one string `Name: value,...` (empty clears) or a list of
@@ -186,12 +175,7 @@ fn parse_header_value(value: &Value) -> Option<Vec<(String, String)>> {
         Value::Null => Some(Vec::new()),
         Value::Array(items) => items
             .iter()
-            .map(|item| {
-                let (name, v) = item.as_str()?.split_once(':')?;
-                let name = name.trim();
-                (!name.is_empty() && !name.contains(char::is_whitespace))
-                    .then(|| (name.to_string(), v.trim().to_string()))
-            })
+            .map(|item| crate::source::header_field(item.as_str()?))
             .collect(),
         _ => None,
     }
@@ -203,7 +187,7 @@ impl SetProp {
     pub fn parse(name: &str, value: &Value) -> Result<SetProp, &'static str> {
         if name == "http-header-fields" {
             let fields = parse_header_value(value).ok_or(ERR_PARAM)?;
-            return Ok(SetProp::HttpHeaderFields(HeaderFields(fields)));
+            return Ok(SetProp::HttpHeaderFields(ServerFields::new(fields)));
         }
         Ok(match Prop::parse(name) {
             Prop::PlaylistPos => SetProp::PlaylistPos(as_i64(value).ok_or(ERR_PARAM)?),
@@ -356,8 +340,8 @@ pub enum IpcCommand {
 /// A tile's own mpv flags (T-178, D-232): what its helper was started with, never the window's.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TileFlags {
-    /// `--http-header-fields`: sent with every URL the tile's core loads.
-    pub headers: Vec<(String, String)>,
+    /// `--http-header-fields`: for the server of the tile's first URL.
+    pub headers: ServerFields,
     /// `--image-display-duration`: `Some(None)` = inf (hold), `None` = not named (mpv's default).
     pub duration: Option<Option<f32>>,
     /// `--log-file=PATH` (T-203, D-255): the tile's libmpv core writes its own log there.
@@ -372,12 +356,7 @@ impl TileFlags {
     pub fn words(&self) -> Vec<String> {
         let mut out = Vec::new();
         if !self.headers.is_empty() {
-            let fields: Vec<String> = self
-                .headers
-                .iter()
-                .map(|(n, v)| format!("{n}: {v}"))
-                .collect();
-            out.push(format!("--http-header-fields={}", fields.join(",")));
+            out.push(format!("--http-header-fields={}", self.headers.as_word()));
         }
         match self.duration {
             Some(Some(secs)) => out.push(format!("--image-display-duration={secs}")),
@@ -401,6 +380,7 @@ impl TileFlags {
     /// loudly: a typo would otherwise open a file named like the flag).
     pub fn parse(rest: &[String]) -> Result<(TileFlags, Vec<String>), String> {
         let mut flags = TileFlags::default();
+        let mut fields = Vec::new();
         let mut i = 0;
         while let Some(w) = rest.get(i) {
             if !w.starts_with("--") {
@@ -412,9 +392,9 @@ impl TileFlags {
             }
             let (name, value) = w.split_once('=').unwrap_or((w.as_str(), ""));
             match name {
-                "--http-header-fields" => flags
-                    .headers
-                    .extend(crate::source::parse_header_fields(value)?),
+                "--http-header-fields" => {
+                    fields.extend(crate::source::parse_header_fields(value)?);
+                }
                 "--image-display-duration" => {
                     flags.duration = Some(crate::source::parse_display_duration(value)?)
                 }
@@ -435,6 +415,7 @@ impl TileFlags {
                 }
             }
         }
+        flags.headers = ServerFields::new(fields);
         Ok((flags, rest[i..].to_vec()))
     }
 }
@@ -1156,7 +1137,7 @@ mod tests {
             Ok(IpcCommand::TileOpen {
                 socket: "/run/t1.sock".to_string(),
                 flags: TileFlags {
-                    headers: vec![("Authorization".into(), "Bearer t1".into())],
+                    headers: ServerFields::new(vec![("Authorization".into(), "Bearer t1".into())]),
                     duration: Some(None),
                     log_file: None,
                     view: false,
@@ -1222,7 +1203,10 @@ mod tests {
             ("Authorization".to_string(), "Bearer t1".to_string()),
             ("X-A".to_string(), "b".to_string()),
         ];
-        assert_eq!(set, Ok(SetProp::HttpHeaderFields(HeaderFields(fields))));
+        assert_eq!(
+            set,
+            Ok(SetProp::HttpHeaderFields(ServerFields::new(fields)))
+        );
         let shown = format!("{:?}", set.unwrap());
         assert!(
             shown.contains("Authorization") && !shown.contains("t1"),
@@ -1230,14 +1214,14 @@ mod tests {
         );
         assert_eq!(
             SetProp::parse("http-header-fields", &json!(["X-A: b, c"])),
-            Ok(SetProp::HttpHeaderFields(HeaderFields(vec![(
+            Ok(SetProp::HttpHeaderFields(ServerFields::new(vec![(
                 "X-A".to_string(),
                 "b, c".to_string()
             )])))
         );
         assert_eq!(
             SetProp::parse("http-header-fields", &json!("")),
-            Ok(SetProp::HttpHeaderFields(HeaderFields::default()))
+            Ok(SetProp::HttpHeaderFields(ServerFields::default()))
         );
         for bad in [json!("no colon"), json!(5), json!(["bad name: x"])] {
             assert_eq!(SetProp::parse("http-header-fields", &bad), Err(ERR_PARAM));
@@ -1415,10 +1399,10 @@ mod tests {
     #[test]
     fn tile_flags_round_trip_through_their_words() {
         let flags = TileFlags {
-            headers: vec![
+            headers: ServerFields::new(vec![
                 ("Authorization".into(), "Bearer t2".into()),
                 ("X-A".into(), "1".into()),
-            ],
+            ]),
             duration: Some(Some(5.0)),
             log_file: Some("/abs/tile 2.log".into()),
             view: true,
