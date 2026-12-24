@@ -799,6 +799,50 @@ mod tests {
         assert!(e.contains("passes, more than blik takes"), "{e}");
     }
 
+    #[cfg(feature = "turbo")]
+    fn lossless(w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
+        let px: Vec<u8> = (0..w * h * 3).map(|i| (i / 7 % 256) as u8).collect();
+        let mut c = turbojpeg::Compressor::new().unwrap();
+        c.set_lossless(true).unwrap();
+        let picture = turbojpeg::Image {
+            pixels: px.as_slice(),
+            width: w,
+            pitch: w * 3,
+            height: h,
+            format: turbojpeg::PixelFormat::RGB,
+        };
+        (c.compress_to_vec(picture).unwrap(), px)
+    }
+
+    /// auditer 132b2ec4 (T-577): libjpeg-turbo gives a lossless JPEG at full size whatever scale it was told, so a
+    /// buffer for an eighth of it was written past its end. 3.2.0 and later refuse rows too short for that, which a
+    /// picture one pixel wide does not have.
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn a_lossless_jpeg_is_decoded_at_its_full_size_only() {
+        use crate::turbo::{Jpeg, Pixels};
+        for (w, h) in [(1usize, 4000usize), (320, 200)] {
+            let (b, px) = lossless(w, h);
+            for scale in [(1, 8), (1, 4), (1, 2), (2, 1)] {
+                let e = Jpeg::open(&b)
+                    .unwrap()
+                    .decode(scale, Pixels::Rgba, 2048)
+                    .map(|(out, w, h)| format!("{} bytes for {w} x {h}", out.len()))
+                    .unwrap_err()
+                    .to_string();
+                assert!(e.contains("lossless"), "{w} x {h} at {scale:?}: {e}");
+            }
+            assert!(super::scaled_thumb(&b, 32).is_none());
+            assert!(super::scaled_cover(&b, (1, 25)).is_none());
+            assert!(crate::jpeg_turn::decode_within(&b, 6, 0, 2048).is_none());
+            // the picture itself is shown, and gets its thumbnail from the whole of it
+            let full = super::full(&b).unwrap();
+            assert_eq!((full.width as usize, full.height as usize), (w, h));
+            assert_eq!(full.rgba[..3], px[..3]);
+            assert_eq!(full.rgba[full.rgba.len() - 4..][..3], px[px.len() - 3..]);
+        }
+    }
+
     #[test]
     fn colours_in_scans_of_their_own_are_kept_whole() {
         // SOF0 100 x 50, three colours at 2x2, 1x1, 1x1; then a scan of one or of all three

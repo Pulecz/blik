@@ -73,6 +73,8 @@ pub(crate) struct Jpeg<'a> {
     pub(crate) height: usize,
     /// A picture in passes or without loss: no strip of it decodes alone.
     pub(crate) whole_only: bool,
+    /// Without loss: decoded at full size only.
+    lossless: bool,
     /// What libjpeg-turbo keeps of the whole picture, 0 when it reads row by row.
     kept: u64,
 }
@@ -123,6 +125,7 @@ impl<'a> Jpeg<'a> {
             width,
             height,
             whole_only,
+            lossless,
             kept,
         })
     }
@@ -164,6 +167,12 @@ impl<'a> Jpeg<'a> {
         max_mb: usize,
     ) -> Result<(Vec<u8>, u32, u32), DecodeError> {
         let fail = |e: std::num::TryFromIntError| DecodeError::Format(e.to_string());
+        // libjpeg-turbo takes any scale for one and then writes the full size all the same (T-577, D-473)
+        if self.lossless && scale.0 != scale.1 {
+            return Err(DecodeError::Format(
+                "a lossless JPEG decodes at full size only".into(),
+            ));
+        }
         let (w, h) = self.scaled(scale);
         let (width, height) = (
             u32::try_from(w).map_err(fail)?,
@@ -212,7 +221,8 @@ impl<'a> Jpeg<'a> {
         let pitch = i32::try_from(pitch).map_err(|e| e.to_string())?;
         let len = sys::size_t::try_from(self.bytes.len()).map_err(|e| e.to_string())?;
         // SAFETY: a live handle and slice. libjpeg-turbo reads the header of these same bytes again and writes the
-        // scaled picture, or the region's rows, at `pitch` bytes each: both callers sized `out` from that header
+        // scaled picture, or the region's rows, at `pitch` bytes each: both callers sized `out` from that header, and
+        // neither comes here with a scale or a region for a lossless JPEG, which knows none
         let rc = unsafe {
             sys::tj3Decompress8(
                 self.tj.0,

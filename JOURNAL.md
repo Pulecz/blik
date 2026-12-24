@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0563 | 2026-12-24 | auditer's second read: 45 findings beside the fixes, one of them made by a fix | the commits of T-577 to T-584 | D-473 on, T-577 to T-584, DESIGN 53 |
 | 0562 | 2026-12-24 | auditer's whole read: 207 findings of 14 kinds, a fix for each kind | the commits of T-563 to T-576 | D-462 on, T-563 to T-576, DESIGN 52 |
 | 0561 | 2026-12-24 | 0.7.0: videos on X11, Ubuntu, a menu entry, and GitHub builds the packages people download | this commit | D-459, D-460, D-461, T-558 to T-562, DESIGN 51 |
 | 0560 | 2026-12-23 | Packages for Fedora, openSUSE, Debian and Nix: built from a tag in containers, tried in fresh ones | this commit | D-457, T-549, T-550, T-551, DESIGN 51 |

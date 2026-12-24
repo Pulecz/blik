@@ -1,0 +1,25 @@
+# 0563 - the second read: what the fixes left open
+
+- **Date:** 2026-12-24
+- **Commits:** the commits of T-577 to T-584, this entry grows with each
+- **Tier:** 2
+- **Tasks:** T-577 to T-584
+- **Decisions:** D-473 on (DESIGN 53)
+- **Done when:** every finding has a test that fails before its fix, or a written reason
+
+## What + why
+auditer read the fixes of journal 0562 at c53a7989: 45 findings, 1 high, 14 medium, 30 low. 203 of the 207 answers hold.
+
+**A lossless JPEG** (T-577, D-473). This one came with a fix. For the memory limit blik began to call libjpeg-turbo itself
+in place of the turbojpeg crate, and the crate's check for lossless pictures stayed behind. The library takes the scale
+1/8, sizes nothing by it, and writes the whole picture into a buffer for an eighth. The first test did not crash:
+libjpeg-turbo 3.2.1 refuses rows that are too short. A picture one pixel wide has rows of the right length at every scale;
+with it the test ended in a segmentation fault. blik 0.7.0 of this morning, installed at 10:44, has the fault; no package
+of it was ever published.
+
+## Concepts explained
+- **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
+  medicine, and shares only its name and its first bytes with the JPEG of a camera.
+
+## How to verify
+`cargo test -p blik-core --lib a_lossless_jpeg`.
