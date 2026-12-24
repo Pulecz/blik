@@ -650,7 +650,7 @@ fn write_in(
     );
     let args = args.iter().map(|a| if *a == dest { &made } else { a });
     let mut ffmpeg = Command::new(FFMPEG);
-    crate::os::writes_like(&mut ffmpeg, src);
+    crate::os::writes_like(&mut ffmpeg, src, dir);
     let mut child = ffmpeg
         .args(args)
         .stdin(Stdio::null())

@@ -280,6 +280,20 @@ pub struct Move {
     pub from: PathBuf,
     pub to: PathBuf,
     pub companion: bool,
+    /// The folder that `to` lies below, when blik chose a folder in it: none on the way there may be a link (T-581).
+    pub below: Option<PathBuf>,
+}
+
+impl Move {
+    fn no_link(&self) -> Result<(), String> {
+        match (&self.below, self.to.parent()) {
+            (Some(base), Some(dir)) if crate::os::link_below(base, dir) => Err(format!(
+                "{} is a link, nothing moves through it",
+                dir.display()
+            )),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// The planned moves and what was skipped, for the dry run and for [`apply`].
@@ -367,7 +381,7 @@ pub fn plan_with(
             continue;
         };
         counter += 1;
-        let (target_dir, target_stem) = match kind {
+        let (target_dir, target_stem, below) = match kind {
             Kind::Rename { pattern } => {
                 let mut tokens = exif.as_ref().map(Tokens::of).unwrap_or_default();
                 if let (true, Some(genre)) = (wants_genre(pattern), genre) {
@@ -392,6 +406,7 @@ pub fn plan_with(
                 (
                     dir.to_path_buf(),
                     format_with(pattern, &date, stem, &tokens, &n),
+                    None,
                 )
             }
             Kind::DateFolders { pattern, root } => {
@@ -413,7 +428,7 @@ pub fn plan_with(
                     out.linked += 1;
                     continue;
                 }
-                (target, stem.to_string())
+                (target, stem.to_string(), Some(base.to_path_buf()))
             }
             Kind::FixExt | Kind::RawSplit => unreachable!("planned by their own functions above"),
         };
@@ -466,6 +481,7 @@ pub fn plan_with(
                 from,
                 to,
                 companion: i > 0,
+                below: below.clone(),
             });
         }
     }
@@ -596,6 +612,7 @@ fn plan_fixext(inputs: &[Input], rule: &CompanionRule) -> Plan {
                 from,
                 to,
                 companion: i > 0,
+                below: None,
             });
         }
     }
@@ -668,6 +685,7 @@ fn plan_rawsplit(inputs: &[Input], rule: &CompanionRule) -> Plan {
                     from,
                     to,
                     companion: i > 0,
+                    below: Some(dir.to_path_buf()),
                 });
             }
         }
@@ -867,6 +885,12 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
             image_failed = !m.companion;
             continue;
         };
+        // the plan may be minutes old, or a redo's (auditer 46937543)
+        if let Err(e) = m.no_link() {
+            out.failed.push((m.from.clone(), e));
+            image_failed = !m.companion;
+            continue;
+        }
         // Create missing folders outermost-first and log each, so undo can remove them again.
         if let Some(dir) = m.to.parent() {
             let mut missing = Vec::new();
@@ -888,7 +912,10 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                 }
             }
         }
-        match fileops::rename_noclobber(&m.from, &m.to) {
+        match m
+            .no_link()
+            .and_then(|()| fileops::rename_noclobber(&m.from, &m.to))
+        {
             Ok(()) => {
                 out.moved += 1;
                 let st = Stamp::of(&m.to).unwrap_or(Stamp {
@@ -1071,6 +1098,7 @@ mod tests {
             from: PathBuf::from(from),
             to: PathBuf::from(to),
             companion,
+            below: None,
         };
         let mut plan = plan_of(vec![
             mv("/d/P1.jpg", "/d/20261007_143205_P1.jpg", false),
@@ -1117,6 +1145,7 @@ mod tests {
             from: PathBuf::from(from),
             to: PathBuf::from(to),
             companion,
+            below: None,
         };
         let mut plan = plan_of(vec![
             mv("/d/a.jpg", "/d/2026/2026-05-03/a.jpg", false),
@@ -1712,6 +1741,20 @@ mod tests {
         assert_eq!((p.images, p.linked), (2, 0));
         let p = plan(&these, &Kind::RawSplit, false, &none);
         assert_eq!((p.images, p.linked, p.in_place), (0, 1, 1));
+        // auditer 46937543 (T-581): the links came after the plan was made, and before a redo
+        for name in ["2026", "RAW"] {
+            std::fs::rename(inside.join(name), d.join(name)).unwrap();
+        }
+        let plans = [folders(None), Kind::RawSplit].map(|k| plan(&these, &k, false, &none));
+        for name in ["2026", "RAW"] {
+            std::fs::rename(d.join(name), inside.join(name)).unwrap();
+        }
+        for (i, p) in plans.iter().enumerate() {
+            assert_eq!(p.linked, 0);
+            let done = apply(&plan_of(p.moves.clone()), &d.join(format!("log{i}")), "x").unwrap();
+            assert!(done.failed.iter().any(|(_, e)| e.contains("is a link")));
+        }
+        assert_eq!(std::fs::read_dir(d.join("out")).unwrap().count(), 0);
     }
 
     /// T-574: `...jpg` has the stem `..`, so a pattern with `{name}` would leave the folder.

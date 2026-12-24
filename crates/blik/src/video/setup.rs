@@ -668,20 +668,32 @@ static CORES: AtomicUsize = AtomicUsize::new(0);
 /// thumbfast names its helper's socket and its thumbnail file by the pid (it appends it to these),
 /// which every core of a blik shares: without these the tiles' helpers wrote one file, and one
 /// rewrote it under another core's `overlay-add` (the controller's SIGBUS, journal 0261). They stand in blik's own folder
-/// of the session: in `/tmp` anybody could make one of these names first (T-570).
+/// of the session: in `/tmp` anybody could make one of these names first (T-570). Without that folder there are no previews
+/// (T-580): the names lie where no file can be made.
 fn thumbfast_names(n: usize) -> [String; 2] {
-    let own = blik_core::os::run_dir().map(|d| d.to_string_lossy().into_owned());
-    // a comma or a quote would end the entry in mpv's list; on Windows the socket is a pipe, which has no folder
-    let dir = match own {
-        Ok(d) if cfg!(unix) && !d.contains([',', '"', '%']) => d,
-        Ok(_) => "/tmp".to_string(),
-        Err(e) => {
-            eprintln!("blik: thumbfast works in /tmp: {e}");
-            "/tmp".to_string()
-        }
+    thumbfast_in(blik_core::os::run_dir(), n)
+}
+
+fn thumbfast_in(own: std::io::Result<PathBuf>, n: usize) -> [String; 2] {
+    // a comma or a quote would end the entry in mpv's list
+    let fits = |d: &String| !d.contains([',', '"', '%']);
+    let dir = own.and_then(|d| {
+        let d = d.to_string_lossy().into_owned();
+        let odd = || std::io::Error::other(format!("mpv cannot take the folder {d}"));
+        Some(d.clone()).filter(fits).ok_or_else(odd)
+    });
+    let dir = dir.unwrap_or_else(|e| {
+        eprintln!("blik: no previews over the seek bar: {e}");
+        if cfg!(windows) { "NUL" } else { "/dev/null" }.to_string()
+    });
+    // on Windows the socket is a pipe, which has no folder
+    let pipe = if cfg!(windows) {
+        ""
+    } else {
+        &format!("{dir}/")
     };
     [
-        format!("thumbfast-socket={dir}/thumbfast-blik{n}-"),
+        format!("thumbfast-socket={pipe}thumbfast-blik{n}-"),
         format!("thumbfast-thumbnail={dir}/thumbfast.out-blik{n}-"),
     ]
 }
@@ -930,13 +942,15 @@ mod tests {
     fn thumbfast_names_differ_per_core_and_yield_to_the_profile() {
         let (a, b) = (thumbfast_names(1), thumbfast_names(2));
         assert_ne!(a, b);
-        assert!(a[0].starts_with("thumbfast-socket=/") && a[0].ends_with("/thumbfast-blik1-"));
+        assert!(a[0].starts_with("thumbfast-socket=") && a[0].ends_with("thumbfast-blik1-"));
         assert!(a[1].ends_with("/thumbfast.out-blik1-"));
-        assert!(
-            cfg!(windows) || !a[0].contains("=/tmp/thumbfast"),
-            "{}",
-            a[0]
-        );
+        // auditer 9e873b33, 829c21d2 (T-580): where others can write there is no preview
+        for own in [Err(std::io::Error::other("no")), Ok("/run/a,b".into())] {
+            for name in thumbfast_in(own, 1) {
+                let (_, file) = name.split_once('=').unwrap();
+                assert!(cfg!(windows) || file.starts_with("/dev/null/"), "{name}");
+            }
+        }
         // the profile's `script-opts=` dropped both: both come back
         assert_eq!(
             missing_opts("osc-layout=box", &a),

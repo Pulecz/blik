@@ -529,16 +529,13 @@ pub fn write_sheet(
         webp_lossless: false,
     };
     let jpeg = blik_core::encode::encode(&img, blik_core::encode::Format::Jpeg, settings, None)?;
-    let mut open = std::fs::OpenOptions::new();
-    let mut f = blik_core::os::like(open.write(true).create_new(true), &[path])
-        .open(dest)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("{} exists - not written over", dest.display())
-            } else {
-                format!("write {}: {e}", dest.display())
-            }
-        })?;
+    let mut f = blik_core::os::create_like(dest, &[path]).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("{} exists - not written over", dest.display())
+        } else {
+            format!("write {}: {e}", dest.display())
+        }
+    })?;
     if let Err(e) = std::io::Write::write_all(&mut f, &jpeg.bytes) {
         // the half-written file is this call's own
         drop(f);

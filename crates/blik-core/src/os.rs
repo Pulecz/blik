@@ -68,30 +68,77 @@ pub fn private(options: &mut OpenOptions) -> &mut OpenOptions {
     options
 }
 
-/// A new file made out of the files `from`: nobody may read it who may not read all of them, and no more than any new file
-/// of this user (T-570, D-468). A source that is gone or a URL counts as open to all. On Windows the folder decides.
-pub fn like<'a>(options: &'a mut OpenOptions, from: &[impl AsRef<Path>]) -> &'a mut OpenOptions {
+/// The new file `to`, made out of the files `from`: nobody may read it who may not read all of them, and no more than any
+/// new file of this user (T-570, D-468). A source that is gone or a URL counts as open to all. On Windows the folder decides.
+pub fn create_like(to: &Path, from: &[impl AsRef<Path>]) -> std::io::Result<File> {
+    let mut open = OpenOptions::new();
+    open.write(true).create_new(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(options, rights_of(from));
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        let group = group_in(to.parent());
+        let file = open.mode(rights_of(from, group)).open(to)?;
+        // a filesystem may have its own way to give a group; nothing stands in the file yet
+        let given = file.metadata()?;
+        let rights = given.mode() & rights_of(from, Some(given.gid()));
+        if given.mode() & 0o777 != rights {
+            // one without rights of its own refuses, and its mount decides as the folder does on Windows
+            if let Err(e) = file.set_permissions(std::fs::Permissions::from_mode(rights)) {
+                eprintln!("blik: {}: open to whom its disk says: {e}", to.display());
+            }
+        }
+        Ok(file)
+    }
     #[cfg(windows)]
-    let _: &[_] = from;
-    options
+    {
+        let _: &[_] = from;
+        open.open(to)
+    }
 }
 
-/// The rights all of `from` give, without the bits that make a file a program; its user may always write to a new file.
+/// The group a new file in `dir` gets: the folder's where its setgid bit says so, else the user's own.
 #[cfg(unix)]
-fn rights_of(from: &[impl AsRef<Path>]) -> u32 {
+fn group_in(dir: Option<&Path>) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
-    let modes = from.iter().filter_map(|p| std::fs::metadata(p).ok());
-    modes.fold(0o666, |all, m| all & m.mode()) | 0o600
+    let dir = dir.map(|d| {
+        if d.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            d
+        }
+    });
+    let folder = dir.and_then(|d| std::fs::metadata(d).ok());
+    let its_own = folder.filter(|m| m.mode() & 0o2000 != 0).map(|m| m.gid());
+    its_own.or_else(|| Some(std::fs::metadata("/proc/self").ok()?.gid()))
 }
 
-/// What the program `cmd` writes gets the rights [`like`] gives.
-pub fn writes_like(cmd: &mut std::process::Command, from: &Path) {
+/// The rights all of `from` give a file of `group`, without the bits that make a file a program; its user may always write
+/// to a new file.
+#[cfg(unix)]
+fn rights_of(from: &[impl AsRef<Path>], group: Option<u32>) -> u32 {
+    let looks = from.iter().filter_map(|p| std::fs::metadata(p).ok());
+    looks.fold(0o666, |all, m| all & rights_in(&m, group)) | 0o600
+}
+
+/// The rights of the file `of` is about as they are for a file of `group`. In another group than its own the members were
+/// the others there, and its own members are the others here: both keep what both had (T-580).
+#[cfg(unix)]
+fn rights_in(of: &Metadata, group: Option<u32>) -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    let mode = of.mode() & 0o777;
+    if group == Some(of.gid()) {
+        return mode;
+    }
+    let both = mode >> 3 & mode & 0o7;
+    mode & 0o700 | both << 3 | both
+}
+
+/// What the program `cmd` writes into `dir` gets the rights [`create_like`] gives.
+pub fn writes_like(cmd: &mut std::process::Command, from: &Path, dir: &Path) {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let not = !rights_of(&[from]) & 0o777;
+        let not = !rights_of(&[from], group_in(Some(dir))) & 0o777;
         // SAFETY: only umask runs between fork and exec, which is safe there and cannot fail
         unsafe {
             cmd.pre_exec(move || {
@@ -102,15 +149,16 @@ pub fn writes_like(cmd: &mut std::process::Command, from: &Path) {
         }
     }
     #[cfg(windows)]
-    let _ = (cmd, from);
+    let _ = (cmd, from, dir);
 }
 
-/// `to`, a copy of the file `of` is about, gets its rights; the bits that run a program as somebody else stay behind.
+/// `to`, a copy of the file `of` is about, gets its rights as they are in the copy's group; the bits that run a program as
+/// somebody else stay behind.
 pub fn give_rights(of: &Metadata, to: &File) -> std::io::Result<()> {
     #[cfg(unix)]
     let rights = {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        std::fs::Permissions::from_mode(of.mode() & 0o777)
+        std::fs::Permissions::from_mode(rights_in(of, Some(to.metadata()?.gid())))
     };
     #[cfg(windows)]
     let rights = of.permissions();
@@ -128,15 +176,30 @@ pub fn replace_private(file: &Path, text: &str) -> Result<(), String> {
 
 fn put_private(file: &Path, text: &str) -> Result<(), String> {
     use std::io::Write;
-    // two windows may write at the same moment
+    // a log may stand in a folder where others write: never a file that is there, nor a name they can make first (T-580)
     let mut name = file.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}.tmp", std::process::id()));
+    name.push(format!(".{:016x}.tmp", unguessable()));
     let tmp = file.with_file_name(name);
     let mut open = OpenOptions::new();
-    let made = private(open.write(true).create(true).truncate(true)).open(&tmp);
-    made.and_then(|mut f| f.write_all(text.as_bytes()))
+    let mut f = private(open.write(true).create_new(true))
+        .open(&tmp)
         .map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+    let written = f
+        .write_all(text.as_bytes())
+        .map_err(|e| format!("write {}: {e}", tmp.display()))
+        .and_then(|()| {
+            std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+        });
+    if written.is_err() {
+        crate::besteffort::remove_file(&tmp);
+    }
+    written
+}
+
+/// A number no other program can tell beforehand: std's hash keys come from the system's own source of them.
+fn unguessable() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::hash::RandomState::new().build_hasher().finish()
 }
 
 /// Opening never waits: a FIFO named like a picture's sidecar would. Windows keeps its pipes out of folders.
@@ -311,10 +374,13 @@ pub fn elsewhere(name: &OsStr, folder: &Path) -> bool {
 }
 
 /// [`elsewhere`] by Windows' rules, which are the same text everywhere.
-fn leads_elsewhere(name: &str, folder: &str) -> bool {
+pub(crate) fn leads_elsewhere(name: &str, folder: &str) -> bool {
     let server = |path: &str| {
         let path = path.replace('/', "\\");
-        let rest = path.strip_prefix("\\\\")?;
+        // `\??\UNC\server` is `\\?\UNC\server` as the system itself writes it
+        let rest = path
+            .strip_prefix("\\\\")
+            .or_else(|| path.strip_prefix("\\?").filter(|r| r.starts_with("?\\")))?;
         Some(rest.split('\\').next()?.to_ascii_lowercase())
     };
     if let Some(s) = server(name) {
@@ -609,18 +675,35 @@ mod tests {
         file_with_mode(&closed, 0o600, b"x");
         file_with_mode(&open, 0o4777, b"x");
         file_with_mode(&group, 0o460, b"x");
-        assert_eq!(rights_of(&[&closed]), 0o600);
-        assert_eq!(rights_of(&[&open]), 0o666, "neither a program nor setuid");
+        let mine = group_in(Some(&d));
+        let rights = |of: &[&PathBuf]| rights_of(of, mine);
+        assert_eq!(rights(&[&closed]), 0o600);
+        assert_eq!(rights(&[&open]), 0o666, "neither a program nor setuid");
         assert_eq!(
-            rights_of(&[&open, &group]),
+            rights(&[&open, &group]),
             0o660,
             "all of them, and its user may write"
         );
-        assert_eq!(rights_of(&[&open, &closed, &group]), 0o600);
-        assert_eq!(rights_of(&[d.join("gone")]), 0o666);
+        assert_eq!(rights(&[&open, &closed, &group]), 0o600);
+        assert_eq!(rights(&[&d.join("gone")]), 0o666);
+        // auditer 88438c8e, 485984b6 (T-580): the group's rights are the rights of that group alone
+        let look = |p: &Path| std::fs::metadata(p).unwrap();
+        let others = Some(u32::MAX);
+        assert_eq!(rights_of(&[&group], others), 0o600);
+        assert_eq!(rights_of(&[&open], others), 0o666);
+        assert_eq!(rights_in(&look(&group), others), 0o400);
+        file_with_mode(&d.join("shared"), 0o754, b"x");
+        assert_eq!(rights_in(&look(&d.join("shared")), others), 0o744);
+        // who was kept out by the group is one of the others now
+        file_with_mode(&d.join("not-them"), 0o604, b"x");
+        assert_eq!(rights_in(&look(&d.join("not-them")), others), 0o600);
+        let copy = create_like(&d.join("copy"), &[&group]).unwrap();
+        give_rights(&look(&group), &copy).unwrap();
+        assert_eq!(mode_of(&d.join("copy")), 0o460, "the same group");
+        assert!(create_like(&d.join("copy"), &[&group]).is_err());
 
         let mut touch = std::process::Command::new("touch");
-        writes_like(&mut touch, &closed);
+        writes_like(&mut touch, &closed, &d);
         assert!(touch
             .arg(d.join("by-a-program"))
             .status()
@@ -704,6 +787,12 @@ mod tests {
             "what the user made stays"
         );
         assert!(private_log(&d.join("no/such/folder.log")).is_err());
+        // auditer c19a3bb5 (T-580): the name blik writes under first was known to all
+        let guessed = d.join(format!("new.log.{}.tmp", std::process::id()));
+        file_with_mode(&guessed, 0o666, b"not blik's");
+        private_log(&new).unwrap();
+        assert_eq!(std::fs::read(&guessed).unwrap(), b"not blik's");
+        assert_ne!(unguessable(), unguessable());
     }
 
     #[test]
@@ -725,6 +814,8 @@ mod tests {
             "\\\\evil\\share\\a.mp4",
             "//evil/share/a.mp4",
             "\\\\?\\UNC\\evil\\a",
+            "\\??\\UNC\\evil\\a",
+            "/??/C:/a.mp4",
             "\\\\.\\pipe\\x",
             "\\\\",
             "NUL",

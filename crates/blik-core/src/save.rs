@@ -54,16 +54,13 @@ fn name_of(path: &Path) -> String {
 /// Write `bytes` at `dest` only if nothing is there (create_new, D-019), with the rights of the file `from`.
 pub fn write_new(dest: &Path, bytes: &[u8], from: Option<&Path>) -> Result<Saved, String> {
     use std::io::Write;
-    let mut open = std::fs::OpenOptions::new();
-    let mut f = crate::os::like(open.write(true).create_new(true), from.as_slice())
-        .open(dest)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("{} exists - pick another name", name_of(dest))
-            } else {
-                format!("{}: {e}", dest.display())
-            }
-        })?;
+    let mut f = crate::os::create_like(dest, from.as_slice()).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("{} exists - pick another name", name_of(dest))
+        } else {
+            format!("{}: {e}", dest.display())
+        }
+    })?;
     f.write_all(bytes)
         .and_then(|()| f.flush())
         .map_err(|e| format!("{}: {e}", dest.display()))?;
@@ -155,6 +152,25 @@ mod tests {
             with_extension(Path::new("/x/a"), b"hello"),
             PathBuf::from("/x/a")
         );
+    }
+
+    /// auditer e43bab34 (T-580): a page out of a private book was open to all.
+    #[cfg(unix)]
+    #[test]
+    fn a_page_is_as_private_as_its_book() {
+        let d = scratch("page");
+        let book = d.join("b.cbz");
+        crate::testutil::file_with_mode(&book, 0o600, b"x");
+        let page = crate::Source::Archive {
+            book: std::sync::Arc::new(book),
+            entry: 0,
+            name: "1.png".into(),
+        };
+        for (name, of) in [("a.png", page.clone()), ("b.png", page.turned(1.into()))] {
+            write_new(&d.join(name), b"x", of.made_of()).unwrap();
+            assert_eq!(crate::testutil::mode_of(&d.join(name)), 0o600, "{name}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -131,9 +131,7 @@ pub fn write(kind: Kind, archive: &Archive, out: &Path) -> Result<Written, Strin
     let dir = out.join(archive.name.parent().unwrap_or(Path::new("")));
     std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let dest = unique_dest(&dir, std::ffi::OsStr::new(&file_name));
-    let mut open = std::fs::OpenOptions::new();
-    let file = crate::os::like(open.write(true).create_new(true), &archive.pages)
-        .open(&dest)
+    let file = crate::os::create_like(&dest, &archive.pages)
         .map_err(|e| format!("create {}: {e}", dest.display()))?;
     let mut w = std::io::BufWriter::new(file);
     let result = match kind {

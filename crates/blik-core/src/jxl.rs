@@ -45,11 +45,12 @@ fn paused(why: &str) -> String {
 }
 
 /// Whether the module `beside` the binary `exe` came with it (T-575): it is the same user's, and nobody else can put a
-/// file there. In `/tmp`, say, everybody can, and its sticky bit keeps the binary itself from being replaced.
+/// file there. In `/tmp`, say, everybody can, and its sticky bit keeps the binary itself from being replaced. A group that
+/// may write to the folder can replace blik itself; one that may write to this file alone could not (T-580).
 #[cfg(unix)]
 fn ours_beside(exe: &Path, beside: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let open_to_all = |m: &std::fs::Metadata| m.mode() & 0o002 != 0;
+    let open_to = |m: &std::fs::Metadata, whom: u32| m.mode() & whom != 0;
     let (Ok(exe), Ok(it), Some(Ok(dir))) = (
         exe.symlink_metadata(),
         beside.symlink_metadata(),
@@ -57,7 +58,7 @@ fn ours_beside(exe: &Path, beside: &Path) -> bool {
     ) else {
         return false;
     };
-    it.is_file() && it.uid() == exe.uid() && !open_to_all(&it) && !open_to_all(&dir)
+    it.is_file() && it.uid() == exe.uid() && !open_to(&it, 0o022) && !open_to(&dir, 0o002)
 }
 
 #[cfg(not(unix))]
@@ -328,6 +329,21 @@ mod tests {
             Ok(()),
             "build the module first: cargo build -p blik-jxl"
         );
+    }
+
+    /// auditer b5e25523 (T-580): a module that a group may write to was loaded.
+    #[cfg(unix)]
+    #[test]
+    fn a_module_others_can_write_to_is_not_loaded() {
+        use crate::testutil::{file_with_mode, Scratch};
+        let d = Scratch::new("jxl", "beside");
+        file_with_mode(&d.join("blik"), 0o755, b"x");
+        for (mode, ours) in [(0o755, true), (0o644, true), (0o664, false), (0o646, false)] {
+            let module = d.join(format!("{mode:o}.so"));
+            file_with_mode(&module, mode, b"x");
+            assert_eq!(ours_beside(&d.join("blik"), &module), ours, "{mode:o}");
+        }
+        assert!(!ours_beside(&d.join("blik"), &d.join("gone.so")));
     }
 
     /// T-566 (auditer 62c67476, 5b3cf937, aa8fc3ad): libjxl keeps to its budget, and a JPEG inside is refused by size.

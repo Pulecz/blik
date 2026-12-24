@@ -303,6 +303,14 @@ impl Source {
         }
     }
 
+    /// The file whose rights a copy of this picture gets: itself, a page's book (T-580).
+    pub fn made_of(&self) -> Option<&std::path::Path> {
+        match self.plain() {
+            Source::Archive { book, .. } => Some(book),
+            other => other.path(),
+        }
+    }
+
     /// Whether this is a page inside a comic archive (T-086): the cull keys and Delete refuse it with
     /// [`crate::archive::VIEW_ONLY`].
     pub fn is_page(&self) -> bool {

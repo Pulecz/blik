@@ -137,6 +137,7 @@ impl News {
         if below
             .iter()
             .any(|p| matches!(*p, "" | "." | "..") || p.contains([':', '\0']))
+            || crate::os::leads_elsewhere(name, "")
         {
             return;
         }
@@ -354,6 +355,9 @@ mod tests {
             "\\a.png",
             "way",
             "in//a.png",
+            // auditer 68a78195 (T-581): the names of Windows' devices, in any folder
+            "nul.png",
+            "in\\COM1.png",
         ] {
             n.take(What::Added, name, t);
         }

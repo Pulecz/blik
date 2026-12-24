@@ -344,12 +344,33 @@ pub fn process(job: &Job, item: &Item) -> Outcome {
     }
 }
 
-fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
-    let folder = item.src.parent().unwrap_or(Path::new(""));
-    if item.beside && crate::os::link_below(folder, &item.dest_dir) {
-        let dest = item.dest_dir.display();
-        return Err(format!("{dest} is a link, nothing is written through it"));
+impl Item {
+    fn no_link(&self) -> Result<(), String> {
+        let folder = self.src.parent().unwrap_or(Path::new(""));
+        if self.beside && crate::os::link_below(folder, &self.dest_dir) {
+            let dest = self.dest_dir.display();
+            return Err(format!("{dest} is a link, nothing is written through it"));
+        }
+        Ok(())
     }
+
+    /// [`write_new`] into this one's folder. The first look at it was before the decode, which may take a minute: it is
+    /// looked at again (T-581).
+    fn put(
+        &self,
+        name: &OsStr,
+        bytes: &[u8],
+        from: &[impl AsRef<Path>],
+    ) -> Result<PathBuf, String> {
+        self.no_link()?;
+        make_dir(&self.dest_dir)?;
+        self.no_link()?;
+        crate::fileops::write_new_retrying(&self.dest_dir, name, bytes, from)
+    }
+}
+
+fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
+    item.no_link()?;
     let bytes =
         crate::os::read_file(&item.src).map_err(|e| format!("read {}: {e}", item.src.display()))?;
     match job.op {
@@ -448,12 +469,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         && job.metadata
         && max_bytes.is_none_or(|m| bytes.len() as u64 <= m)
     {
-        let dest = write_new(
-            &item.dest_dir,
-            &output_name(&item.src, format),
-            &bytes,
-            &[&item.src],
-        )?;
+        let dest = item.put(&output_name(&item.src, format), &bytes, &[&item.src])?;
         return Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
@@ -486,8 +502,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         None => encode::encode(&img, format, settings, meta.as_ref())?,
         Some(budget) => fit_budget(&img, format, settings, meta.as_ref(), budget)?,
     };
-    let dest = write_new(
-        &item.dest_dir,
+    let dest = item.put(
         &output_name(&item.src, format),
         &encoded.bytes,
         &[&item.src],
@@ -549,12 +564,7 @@ fn animated_webp(
             }
         }
     }
-    let dest = write_new(
-        &item.dest_dir,
-        &output_name(&item.src, Format::Webp),
-        &out,
-        &[&item.src],
-    )?;
+    let dest = item.put(&output_name(&item.src, Format::Webp), &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -642,13 +652,13 @@ fn optimize_one(
         return Ok(Outcome::Skipped(SKIP_OPTIMIZE_NOT_BUILT));
     };
     if out.len() >= bytes.len() {
-        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes, &[&item.src])?;
+        let dest = item.put(same_name(&item.src), bytes, &[&item.src])?;
         return Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
         });
     }
-    let dest = write_new(&item.dest_dir, same_name(&item.src), &out, &[&item.src])?;
+    let dest = item.put(same_name(&item.src), &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -688,7 +698,7 @@ fn recompress_one(item: &Item, bytes: &[u8], restore: bool) -> Result<Outcome, S
         .to_os_string();
     name.push(".");
     name.push(ext);
-    let dest = write_new(&item.dest_dir, &name, &out, &[&item.src])?;
+    let dest = item.put(&name, &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -703,12 +713,7 @@ fn strip_one(item: &Item, bytes: &[u8], gps_only: bool) -> Result<Outcome, Strin
     let Some(stripped) = crate::strip::strip(bytes, gps_only)? else {
         return Ok(Outcome::Skipped(SKIP_NO_STRIP));
     };
-    let dest = write_new(
-        &item.dest_dir,
-        same_name(&item.src),
-        &stripped.bytes,
-        &[&item.src],
-    )?;
+    let dest = item.put(same_name(&item.src), &stripped.bytes, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -729,7 +734,7 @@ fn orient_one(
 ) -> Result<Outcome, String> {
     let orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
     let copy = |bytes: &[u8]| -> Result<Outcome, String> {
-        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes, &[&item.src])?;
+        let dest = item.put(same_name(&item.src), bytes, &[&item.src])?;
         Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
@@ -771,7 +776,7 @@ fn orient_one(
         }
         _ => return Ok(Outcome::Skipped(SKIP_NO_TURN)),
     };
-    let dest = write_new(&item.dest_dir, same_name(&item.src), &out, &[&item.src])?;
+    let dest = item.put(same_name(&item.src), &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -895,8 +900,12 @@ pub fn write_new(
     bytes: &[u8],
     from: &[impl AsRef<Path>],
 ) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    make_dir(dir)?;
     crate::fileops::write_new_retrying(dir, name, bytes, from)
+}
+
+fn make_dir(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))
 }
 
 // ---- GUI exports (v0.7 slice 2, D-070): alt+s / alt+x write copies into an export folder ----
@@ -905,21 +914,24 @@ pub fn write_new(
 /// empty = `<image_dir>/export`; a relative path = under `image_dir`; `~/...` = under $HOME; an absolute
 /// path = as given.
 pub fn export_dir(image_dir: &Path, setting: &str) -> PathBuf {
+    export_place(image_dir, setting, std::env::var_os("HOME")).0
+}
+
+/// [`export_dir`], and whether it is one beside the picture ([`Item::beside`]).
+fn export_place(
+    image_dir: &Path,
+    setting: &str,
+    home: Option<std::ffi::OsString>,
+) -> (PathBuf, bool) {
     let setting = setting.trim();
     if setting.is_empty() {
-        return image_dir.join("export");
+        return (image_dir.join("export"), true);
     }
-    if let Some(rest) = setting.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(rest);
-        }
+    if let (Some(rest), Some(home)) = (setting.strip_prefix("~/"), home) {
+        return (PathBuf::from(home).join(rest), false);
     }
     let p = Path::new(setting);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        image_dir.join(p)
-    }
+    (image_dir.join(p), !p.is_absolute())
 }
 
 /// A GUI export job from the `[batch]` config: `to` = the chooser's pick (convert) or `None` (shrink).
@@ -987,11 +999,14 @@ pub fn confirm_line(op: &Op, files: usize, dest: &str) -> String {
 pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
     paths
         .iter()
-        .map(|p| Item {
-            src: p.clone(),
-            dest_dir: export_dir(p.parent().unwrap_or(Path::new(".")), export_setting),
-            beside: !export_setting.trim().starts_with("~/")
-                && !Path::new(export_setting.trim()).is_absolute(),
+        .map(|p| {
+            let dir = p.parent().unwrap_or(Path::new("."));
+            let (dest_dir, beside) = export_place(dir, export_setting, std::env::var_os("HOME"));
+            Item {
+                src: p.clone(),
+                dest_dir,
+                beside,
+            }
         })
         .collect()
 }
@@ -1535,6 +1550,13 @@ mod tests {
         assert_eq!(std::fs::read_dir(d.join("out")).unwrap().count(), 0);
         // the folder the user's config names whole may be one
         assert_eq!(go(d.join("in/export").to_str().unwrap()).0, 1);
+        // auditer c9a54418 (T-581): put there after the first look, while the picture was decoded
+        let item = &gui_items(std::slice::from_ref(&src), "later")[0];
+        item.no_link().unwrap();
+        std::os::unix::fs::symlink(d.join("out"), d.join("in/later")).unwrap();
+        let e = item.put("b.png".as_ref(), b"x", &[&src]).unwrap_err();
+        assert!(e.contains("is a link"), "{e}");
+        assert!(!d.join("out/b.png").exists());
     }
 
     #[test]
@@ -1547,6 +1569,12 @@ mod tests {
         assert_eq!(export_dir(d, "~/exp"), home.join("exp"));
         let items = gui_items(&[d.join("a.jpg")], "");
         assert_eq!(items[0].dest_dir, d.join("export"));
+        // auditer 72864fc5 (T-581): without a home folder `~` is a folder beside the picture
+        let place =
+            |setting: &str, home: Option<&str>| export_place(d, setting, home.map(Into::into));
+        assert_eq!(place("~/exp", None), (d.join("~/exp"), true));
+        assert_eq!(place(" ~/exp", Some("/h")), ("/h/exp".into(), false));
+        assert_eq!(place("/srv/out", None), ("/srv/out".into(), false));
     }
 
     #[test]

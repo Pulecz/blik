@@ -444,8 +444,7 @@ pub fn write_new_retrying(
     use std::io::Write;
     loop {
         let dest = unique_dest(dir, name);
-        let mut open = std::fs::OpenOptions::new();
-        let mut f = match crate::os::like(open.write(true).create_new(true), from).open(&dest) {
+        let mut f = match crate::os::create_like(&dest, from) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("{}: {e}", dest.display())),

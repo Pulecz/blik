@@ -500,7 +500,7 @@ impl App {
                 .map_err(|e| format!("{}: {e}", source.label()))
                 .and_then(|bytes| {
                     let dest = save::with_extension(&dest, &bytes);
-                    save::write_new(&dest, &bytes, source.path())
+                    save::write_new(&dest, &bytes, source.made_of())
                 });
             blik_core::besteffort::send(&tx, r);
             ctx.request_repaint();

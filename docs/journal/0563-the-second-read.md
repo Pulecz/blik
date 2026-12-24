@@ -44,6 +44,17 @@ then another. Run on the old code, the block of 200 KB takes more than 20 second
 libarchive was asked, not believed: a RAR5 whose header claims 5,000 bytes for 300 MB is refused by the library, a zip
 without its end is not.
 
+**Rights, names and links, the rest** (T-580, T-581, D-477, D-478). The mode of a file says what *its* group may do, and
+the copy is in another group: a file for four people became one for everybody in the user's own group. Copying the number
+was the mistake, so the number is now read together with the group. The folder's setgid bit was the reason to look at the
+file again after it is made: there the group is the folder's.
+
+The first version of this fix would have failed on a network share: it narrowed the rights with a chmod and took a refusal
+as the end of the export. A share that has no rights of its own refuses exactly that. Found by reading, before any test.
+
+A plan of `blik datefolders` can be minutes old when it is carried out, and a redo's much older. The check at the plan
+stays, because its count is what the user sees; the check at the write is the one that holds.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.
