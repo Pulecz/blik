@@ -11,7 +11,11 @@ use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use crate::fileops;
 
 /// The encoder program, found on PATH (installed with mpv, D-182).
 pub const FFMPEG: &str = "ffmpeg";
@@ -577,15 +581,74 @@ impl Progress {
     }
 }
 
+/// One ffmpeg of [`run`] and the folder it writes in.
+struct Running {
+    child: std::process::Child,
+    dir: PathBuf,
+}
+
+/// The ffmpegs under way, so the end of blik can stop them ([`stop`]).
+static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
+
+fn running() -> std::sync::MutexGuard<'static, Vec<Running>> {
+    RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Stops every ffmpeg of [`run`] and removes what it had written.
+pub fn stop() {
+    stop_where(|_| true);
+}
+
+fn stop_where(which: impl Fn(&Path) -> bool) {
+    let these: Vec<Running> = running().extract_if(.., |r| which(&r.dir)).collect();
+    for mut r in these {
+        r.child.kill().ok();
+        r.child.wait().ok();
+        std::fs::remove_dir_all(&r.dir).ok();
+    }
+}
+
 /// Run ffmpeg with `args` (from [`argv`]); `on_line` gets each line of its stdout, the progress
-/// for [`Progress`]. `Err` carries its last stderr line. A failed run leaves no file behind that
-/// ffmpeg started (`dest` is removed only if this run created it). `dest` gets the rights of `src`.
+/// for [`Progress`]. `Err` carries its last stderr line. ffmpeg writes in a folder of this run's own beside
+/// `dest`, `.blik-...`, and only a whole file gets the name `dest`, if that is still free (T-575): so what a
+/// failed run removes is its own, and no half video looks like a whole one. `dest` gets the rights of `src`.
 pub fn run(
     args: &[OsString],
     src: &Path,
     dest: &Path,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let name = dest.file_name().unwrap_or_default();
+    let taken = || format!("{} exists - not written over", name.to_string_lossy());
+    if dest.symlink_metadata().is_ok() {
+        return Err(taken());
+    }
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
+    let dir = dest.with_file_name(format!(".blik-{}-{n}", std::process::id()));
+    crate::os::new_private_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let made = dir.join(name);
+    let whole = write_in(&dir, args, (dest, &made), src, on_line)
+        .and_then(|()| fileops::rename_noclobber(&made, dest).map_err(|_| taken()));
+    std::fs::remove_dir_all(&dir).ok();
+    whole
+}
+
+/// [`run`]'s ffmpeg: `args` with the second of `names` for the first.
+fn write_in(
+    dir: &Path,
+    args: &[OsString],
+    names: (&Path, &Path),
+    src: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let (dest, made) = (
+        crate::playable::ffmpeg_file(names.0),
+        crate::playable::ffmpeg_file(names.1),
+    );
+    let args = args.iter().map(|a| if *a == dest { &made } else { a });
     let mut ffmpeg = Command::new(FFMPEG);
     crate::os::writes_like(&mut ffmpeg, src);
     let mut child = ffmpeg
@@ -595,9 +658,14 @@ pub fn run(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("run {FFMPEG}: {e}"))?;
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    running().push(Running {
+        child,
+        dir: dir.to_path_buf(),
+    });
     // stderr drains on its own thread: a long error stream would fill its pipe and stop ffmpeg
     // while this thread waits on stdout
-    let errs = child.stderr.take().map(|mut e| {
+    let errs = err.map(|mut e| {
         std::thread::spawn(move || {
             let mut s = String::new();
             if let Err(err) = e.read_to_string(&mut s) {
@@ -608,31 +676,29 @@ pub fn run(
             s
         })
     });
-    if let Some(out) = child.stdout.take() {
+    if let Some(out) = out {
         for line in BufReader::new(out).lines() {
             let Ok(line) = line else { break };
             on_line(&line);
         }
     }
-    let status = child
-        .wait()
-        .map_err(|e| format!("wait for {FFMPEG}: {e}"))?;
     let stderr = errs
         .map(|h| h.join().unwrap_or_default())
         .unwrap_or_default();
-    // ffmpeg n9's -n refuses a taken name with this line and exit status 0: the file is someone
-    // else's (made after blik's own check), never this run's
-    if stderr.contains("already exists. Exiting") {
-        return Err(format!(
-            "{} exists - not written over",
-            dest.file_name().unwrap_or_default().to_string_lossy()
-        ));
-    }
+    // both its pipes are shut: it ended, or is about to
+    let ended = {
+        let mut all = running();
+        let at = all.iter().position(|r| r.dir == dir);
+        at.map(|i| all.swap_remove(i))
+    };
+    let mut ended = ended.ok_or("stopped")?;
+    let status = ended
+        .child
+        .wait()
+        .map_err(|e| format!("wait for {FFMPEG}: {e}"))?;
     if status.success() {
         return Ok(());
     }
-    // the half-written file is this run's own
-    std::fs::remove_file(dest).ok();
     let last = stderr
         .lines()
         .rev()
@@ -1444,5 +1510,45 @@ mod tests {
             ["0:00.2", "0:00.7", "0:01.9"]
         );
         assert_eq!(time_labels(&[3600.5]), ["1:00:00"]);
+    }
+
+    /// T-575: what a run writes has a name of its own until it is whole; a failed or a stopped one leaves nothing.
+    #[test]
+    fn a_run_that_ends_early_leaves_nothing_behind() {
+        if tool_available().is_err() {
+            return;
+        }
+        let d = scratch("early");
+        let (src, dest) = (d.join("a.mkv"), d.join("out.mkv"));
+        std::fs::write(&src, b"no video").unwrap();
+        let args = |s: &str| -> Vec<OsString> {
+            let mut a: Vec<OsString> = s.split(' ').map(OsString::from).collect();
+            a.push(crate::playable::ffmpeg_file(&dest));
+            a
+        };
+        let left = || {
+            let mut names: Vec<_> = std::fs::read_dir(&d)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let e = run(&args("-v error -i a.mkv -c copy"), &src, &dest, &mut |_| {}).unwrap_err();
+        assert!(e.contains("failed"), "{e}");
+        assert_eq!(left(), ["a.mkv"]);
+        // an endless one, stopped as the end of blik does
+        let endless = args("-v error -progress pipe:1 -re -f lavfi -i testsrc=s=64x64 -c:v ffv1");
+        let mut seen = 0;
+        let e = run(&endless, &src, &dest, &mut |_| {
+            seen += 1;
+            if seen == 1 {
+                assert!(!dest.exists(), "no name before it is whole");
+                stop_where(|dir| dir.parent() == Some(d.as_path()));
+            }
+        })
+        .unwrap_err();
+        assert_eq!((e.as_str(), left()), ("stopped", vec!["a.mkv".into()]));
+        std::fs::remove_dir_all(&d).ok();
     }
 }

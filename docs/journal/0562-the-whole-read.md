@@ -88,9 +88,19 @@ Odd numbers came from three sides (a list's offsets, the socket, the command lin
 call is what got a gate. `...jpg` is a name nobody thinks of: its stem is `..`, and a folder pattern with `{name}` then leads
 one folder up.
 
+**Twenty single ones** (T-575, D-471). Two were more than their finding. The half-written video: ffmpeg wrote under the final
+name, so what a failure removed could be another's file, and a killed run left something that looks whole. With a folder of
+its own the question goes away, but another comes: blik used to close while ffmpeg went on alone, and now nobody would give
+its file a name. So the quit waits, says so, and a second one ends ffmpeg. And the module beside the binary: whoever can
+write into that folder can replace blik itself, so a check adds nothing there, except in a folder with the sticky bit, `/tmp`,
+where everybody may add a file and nobody may replace one. That is the one case the check is for.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
+
+- **The sticky bit** on a folder: everybody may put files there, and only its owner may remove or replace one.
+- **`renameat2`** is the kernel's rename with a wish: `RENAME_NOREPLACE` fails when the name is taken, in the same step.
 
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
@@ -99,4 +109,6 @@ one folder up.
 `cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`,
 `cargo test -p blik-core -- rights private strip:: pack:: went_meanwhile every_way`,
 `cargo test -p blik-core -- source:: hidden_argument a_log_is`, `PARTS=tilehttp` of video-test,
-`cargo test -p blik-core -- say:: units:: pass:: save:: outside odd_numbers`, `cargo test -p blik --test cli_check`.
+`cargo test -p blik-core -- say:: units:: pass:: save:: outside odd_numbers`, `cargo test -p blik --test cli_check`,
+`cargo test -p blik-core -- ends_early stuck_lane drive_s_trash rename_if_free beside read_the_same no_utf8 init_writes`,
+`cargo test -p blik --test cli_pack`, `dialog-test`, `PARTS=tools` of video-test.

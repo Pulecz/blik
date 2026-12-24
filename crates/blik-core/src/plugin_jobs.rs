@@ -18,10 +18,10 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::playlist::ItemId;
 use crate::plugin::{Histogram, Runtime, Swatch};
@@ -123,8 +123,13 @@ struct Queue {
 
 struct Lane {
     queue: Arc<(Mutex<Queue>, Condvar)>,
-    thread: Option<JoinHandle<()>>,
+    /// Its thread, and what hangs up when the thread ends.
+    thread: Option<(JoinHandle<()>, Receiver<()>)>,
 }
+
+/// How long the end of the window waits for a plugin that is running: their own deadline is shorter, so this is for one
+/// that got past it (T-575).
+const LAST_WAIT: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 5000 });
 
 /// The overlay's plugin workers. Owned by the window thread; dropping it stops both lanes (a job
 /// that is running finishes first, bounded by the plugins' deadline).
@@ -159,10 +164,15 @@ impl Jobs {
                     Condvar::new(),
                 ));
                 let (q, tx, wake) = (Arc::clone(&queue), tx.clone(), Arc::clone(&wake));
+                let (alive, ended) = mpsc::channel();
                 let thread = std::thread::Builder::new()
                     .name(format!("blik-plugins-{k}"))
-                    .spawn(move || lane_loop(&q, &tx, &*wake, runner))
-                    .ok();
+                    .spawn(move || {
+                        let _alive: Sender<()> = alive;
+                        lane_loop(&q, &tx, &*wake, runner);
+                    })
+                    .ok()
+                    .map(|t| (t, ended));
                 Lane { queue, thread }
             })
             .collect();
@@ -246,9 +256,17 @@ impl Drop for Jobs {
             q.jobs.clear();
             lane.queue.1.notify_one();
         }
+        let until = Instant::now() + LAST_WAIT;
         for lane in &mut self.lanes {
-            if let Some(t) = lane.thread.take() {
-                drop(t.join()); // a lane that panicked has nothing left to stop
+            let Some((t, ended)) = lane.thread.take() else {
+                continue;
+            };
+            let left = until.saturating_duration_since(Instant::now());
+            match ended.recv_timeout(left) {
+                Err(RecvTimeoutError::Timeout) => {
+                    eprintln!("blik: a plugin still runs, not waited for");
+                }
+                _ => drop(t.join()), // a lane that panicked has nothing left to stop
             }
         }
     }
@@ -409,7 +427,6 @@ mod tests {
     use crate::{DecodedImage, Frame};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Condvar;
-    use std::time::Duration;
 
     fn frames(w: u32, h: u32) -> Arc<Frames> {
         Arc::new(Frames {
@@ -654,5 +671,21 @@ mod tests {
         let t = Instant::now();
         drop(jobs);
         assert!(t.elapsed() < PATIENCE, "{:?}", t.elapsed());
+    }
+
+    /// T-575: a plugin that never ends does not keep the window from closing.
+    #[test]
+    fn a_stuck_lane_is_not_waited_for() {
+        static STUCK: Gate = Gate::new();
+        fn stuck(rt: &Result<Runtime, String>, pic: &Picture, kind: Kind) -> Done {
+            STUCK.wait();
+            slow_tilt(rt, pic, kind)
+        }
+        let mut jobs = Jobs::with_runner(|| {}, stuck);
+        jobs.want(1, Some(&frames(8, 8)), None, &[Kind::Tilt]);
+        let t = Instant::now();
+        drop(jobs);
+        assert!(t.elapsed() < PATIENCE, "{:?}", t.elapsed());
+        STUCK.open();
     }
 }

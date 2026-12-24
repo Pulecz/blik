@@ -73,8 +73,7 @@ impl App {
         if self.disk_busy() {
             return;
         }
-        if self.bulk.is_some() {
-            self.alert("a bulk rotate / flip is still running".to_string());
+        if self.bulk_busy() {
             return;
         }
         // Marked images (T-046, D-091): one bulk write instead of the one-image path below.

@@ -463,9 +463,8 @@ impl App {
     /// The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
     /// prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
     fn close_asked(&mut self, ctx: &egui::Context) {
-        if self.cull.is_some() || self.edit_run.is_some() {
+        if self.wait_before_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.wait_before_quit();
         } else if self.targets != self.targets_loaded {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.exit_dialog = true;
@@ -1091,6 +1090,7 @@ impl App {
         self.poll_filter(ctx);
         self.poll_folder_watch();
         self.poll_rename();
+        self.quit_if_asked(ctx);
         if let Some((_, line)) = &self.fix_confirm {
             // the confirm line stays on the plate while it waits
             self.status = Some(line.clone());

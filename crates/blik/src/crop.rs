@@ -207,7 +207,7 @@ impl App {
     /// Enter in crop mode: write the framed region to disk and leave the mode. A failure (for
     /// example an unaligned JPEG under a rotated view) keeps the mode up so the user can adjust.
     pub(crate) fn apply_crop(&mut self, ctx: &egui::Context) {
-        if self.disk_busy() {
+        if self.disk_busy() || self.bulk_busy() {
             return;
         }
         let Some(rect) = self.crop.as_ref().and_then(|c| c.rect) else {

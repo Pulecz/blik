@@ -2263,6 +2263,21 @@ def tools_part(rig, kb):
                           (line, len(pct), pct[:3], pct[-3:]))
                     if made:
                         made.unlink()
+                # T-575: q while a video is made waits and says so; q again stops ffmpeg, and nothing of it stays
+                before = sorted(p.name for p in work.iterdir())
+                n = len(b.lines("blik: video tool "))
+                tap("alt+x")
+                tap("w")
+                wait_for(lambda: any(" webp at " in x for x in b.lines("blik: video tool ")[n:]), 30)
+                hidden = [p.name for p in work.iterdir() if p.name.startswith(".blik-")]
+                kb.tap("q")
+                waits = "blik: alert blik closes when the video is done; quit again to stop it"
+                said = wait_for(lambda: b.lines(waits), 2) and b.proc.poll() is None
+                kb.tap("q")
+                ended = wait_for(lambda: b.proc.poll() is not None, 5)
+                after = sorted(p.name for p in work.iterdir())
+                check(f"{clip}: q while w runs waits, a second q ends blik, no half video stays",
+                      said and ended and len(hidden) == 1 and after == before, (bool(said), ended, hidden, after))
         finally:
             b.stop()
             sock.unlink(missing_ok=True)

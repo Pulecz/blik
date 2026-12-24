@@ -67,8 +67,8 @@ fn subcommand(word: &str, config: Option<&Path>, rest: &mut Words) -> Option<i32
         // organize in place (D-074)
         "rename" | "datefolders" | "fixext" | "rawsplit" => cli::run_organize(word, rest, config),
         // read-only folder inspection (D-076)
-        "check" | "stats" | "dupes" => cli::run_inspect(word, rest),
-        "pack" => cli::run_pack(rest),
+        "check" | "stats" | "dupes" => cli::run_inspect(word, rest, config),
+        "pack" => cli::run_pack(rest, config),
         "sheet" => cli::run_sheet(rest, config),
         "theme" => cli::run_theme(&rest.rest_as_text()),
         "undo" => cli::run_undo(&rest.rest_as_text()),

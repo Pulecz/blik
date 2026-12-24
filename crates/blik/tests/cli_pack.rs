@@ -106,3 +106,47 @@ fn packs_each_folder_and_checks_its_flags() {
     }
     common::remove_tree(&r);
 }
+
+/// T-575: `pack` and the read-only commands run under the config's limits, and stop on one that is broken.
+#[test]
+fn the_config_s_decode_limit_counts() {
+    let r = root("limit");
+    let img = DecodedImage {
+        width: 9000,
+        height: 8000,
+        rgba: vec![255; 9000 * 8000 * 4],
+    };
+    let s = Settings {
+        quality: 85,
+        avif_speed: 10,
+        webp_lossless: true,
+    };
+    let png = encode(&img, Format::Png, s, None).unwrap().bytes;
+    std::fs::write(r.join("Book/big.png"), png).unwrap();
+    std::fs::create_dir_all(r.join("config")).unwrap();
+    let config = r.join("config/config.toml");
+    let (book, out) = (r.join("Book"), r.join("out"));
+    let pack = || {
+        blik(
+            &r,
+            &[
+                "pack",
+                "--pdf",
+                "-o",
+                &out.to_string_lossy(),
+                &book.to_string_lossy(),
+            ],
+        )
+    };
+    std::fs::write(&config, "[perf]\ndecode_max_mb = 256\n").unwrap();
+    let o = pack();
+    let said = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert_eq!(o.status.code(), Some(1), "{said}");
+    assert!(said.contains("over the 256 MB limit"), "{said}");
+    std::fs::write(&config, "[perf]\nno_such_key = 1\n").unwrap();
+    assert_eq!(pack().status.code(), Some(2));
+    assert_eq!(
+        blik(&r, &["check", &book.to_string_lossy()]).status.code(),
+        Some(2)
+    );
+}

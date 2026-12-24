@@ -6,8 +6,9 @@ usage: python -I bench/fetch.py [--manifest PATH] [--only NAME,...] [--pause SEC
 Reads bench/sets/SOURCES.toml: one [[file]] per image with its URL, the SHA-1 Wikimedia Commons
 reports and, once pinned, a SHA-256. Each file is downloaded to `<name>.part`, checked against both
 hashes, then renamed into place; a file already there is checked, never downloaded again or
-overwritten. A hash mismatch stops the run with the file left as `.part` for a look. Only the hosts
-D-114 allows are fetched. The images are gitignored and never redistributed; the license and author
+overwritten. A hash mismatch stops the run with the file left as `.part` for a look, and so does an
+entry without a SHA-256: the message names the file's own, to pin after that look. Only the hosts
+D-114 allows are fetched, over https, after a redirect too, and at most MOST_BYTES of each. The images are gitignored and never redistributed; the license and author
 of each are listed at the end (credit them if a file is ever shown outside this rig).
 
 --print-sha256 prints `name sha256` for every file present, to pin new entries in SOURCES.toml.
@@ -32,6 +33,9 @@ SOURCES = HERE / "sets" / "SOURCES.toml"  # D-298: the lists tracked, the files 
 DEST = HERE / "images" / "_sources"
 # raw.pixls.us: the CC0 camera RAW files of SOURCES-raw.toml (T-053, D-286)
 HOSTS = {"upload.wikimedia.org", "raw.githubusercontent.com", "raw.pixls.us"}
+# the largest file of the three lists is a camera RAW or a video well under this
+MOST_BYTES = 2 << 30
+MOST_WAIT = 1800  # seconds between two tries, whatever the server asks for
 # Wikimedia asks every client for a descriptive User-Agent.
 UA = "blik-bench/1.0 (image viewer benchmark set; bench/fetch.py)"
 
@@ -50,20 +54,36 @@ def check(path, entry):
     sha1, sha256 = digests(path)
     if entry.get("sha1") and sha1 != entry["sha1"]:
         return f"sha1 {sha1}, SOURCES.toml has {entry['sha1']}"
-    if entry.get("sha256") and sha256 != entry["sha256"]:
+    if not entry.get("sha256"):
+        return f"the list pins no sha256 for it; this file's is {sha256}"
+    if sha256 != entry["sha256"]:
         return f"sha256 {sha256}, SOURCES.toml has {entry['sha256']}"
     return None
 
 
+def allowed(url):
+    at = urllib.parse.urlsplit(url)
+    if at.scheme != "https" or at.hostname not in HOSTS:
+        raise SystemExit(f"fetch: {url}: not https, or host {at.hostname} is not one D-114 / D-286 allow "
+                         f"({', '.join(sorted(HOSTS))})")
+
+
+class Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        allowed(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download(url, part):
-    host = urllib.parse.urlsplit(url).hostname
-    if host not in HOSTS:
-        raise SystemExit(f"fetch: {url}: host {host} is not one D-114 / D-286 allow ({', '.join(sorted(HOSTS))})")
+    allowed(url)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
+    opener = urllib.request.build_opener(Redirect)
     for attempt in range(6):
         try:
-            with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+            with opener.open(req, timeout=60) as r, open(part, "wb") as f:
                 while chunk := r.read(1 << 20):
+                    if f.tell() + len(chunk) > MOST_BYTES:
+                        raise SystemExit(f"fetch: {url}: more than {MOST_BYTES >> 20} MB")
                     f.write(chunk)
             return
         except OSError as e:
@@ -72,7 +92,8 @@ def download(url, part):
             # 429 = Wikimedia's rate limit (Retry-After 600 after 9 files one second apart, 2026-10-08)
             wait = 30 * (attempt + 1)
             if isinstance(e, urllib.error.HTTPError) and e.code == 429:
-                wait = max(wait, int(e.headers.get("Retry-After") or 0))
+                asked = e.headers.get("Retry-After") or ""
+                wait = min(max(wait, int(asked) if asked.isdecimal() else 0), MOST_WAIT)
             print(f"fetch: {e} - retrying in {wait} s", flush=True)
             time.sleep(wait)
 

@@ -119,6 +119,19 @@ pub struct NavEffect {
     pub loaded: Option<PathBuf>,
 }
 
+/// `path` as a text no other path has (T-575): two names that are no UTF-8 can read the same once what is lost in them is
+/// replaced. No path holds a NUL.
+fn key_of(path: &Path) -> std::borrow::Cow<'_, str> {
+    match path.to_str() {
+        Some(s) => s.into(),
+        None => {
+            let bytes = path.as_os_str().as_encoded_bytes();
+            let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            format!("\u{0}{hex}").into()
+        }
+    }
+}
+
 fn unreadable_key(parent_key: &str) -> String {
     format!("{parent_key}\u{0}unreadable")
 }
@@ -209,7 +222,7 @@ impl Tree {
     /// The row key of `dir` in a place.
     pub fn key(&self, place: usize, dir: &Path) -> String {
         let place = &self.places[place].path;
-        format!("{}\u{0}{}", place.to_string_lossy(), dir.to_string_lossy())
+        format!("{}\u{0}{}", key_of(place), key_of(dir))
     }
 
     /// Read `dir`'s children if they were never read. Returns true when a read happened now.
@@ -1083,5 +1096,20 @@ mod tests {
         assert_eq!(rows.len(), 3, "root + two visible dirs (hidden off)");
         assert!(rows[2].other_fs());
         crate::testutil::remove_tree(&base);
+    }
+
+    /// T-575: two folders whose names are no UTF-8 are two rows, though they read the same.
+    #[cfg(unix)]
+    #[test]
+    fn folders_that_read_the_same_have_keys_of_their_own() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = |b: &[u8]| PathBuf::from(std::ffi::OsStr::from_bytes(b));
+        let mut t = fake();
+        let (one, two) = (dir(b"/b/\xe8"), dir(b"/b/\xe9"));
+        assert_eq!(one.to_string_lossy(), two.to_string_lossy());
+        assert_ne!(t.key(0, &one), t.key(0, &two));
+        t.children.insert(one.clone(), Children::Loaded(vec![]));
+        t.expand(0, &one);
+        assert!(t.is_expanded(0, &one) && !t.is_expanded(0, &two));
     }
 }

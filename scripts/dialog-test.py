@@ -385,6 +385,43 @@ def run(rig, kb):
                   wait_for(lambda: got.exists()) and sha(got) == hashlib.sha256(Blob.body).hexdigest())
         finally:
             server.shutdown()
+
+        # ---- T-575: q while the marked pictures are being turned waits for the last of them ----
+        bulk = base / "bulk"
+        if bulk.exists():
+            rig.scratch_rmtree(bulk)
+        bulk.mkdir(parents=True)
+        photo = Image.effect_noise((6400, 4800), 60).convert("RGB")
+        for i in range(8):
+            photo.save(bulk / f"{i}.jpg", quality=92, subsampling=0)
+        b.stop()
+        started.remove(b)
+        sock3 = rt / "dialog-bulk.sock"
+        b = Blik(env, f"--input-ipc-server={sock3}", "--config", str(cfg), str(bulk))
+        started.append(b)
+        ipc = Ipc(sock3)
+        check("blik opens the folder of eight photos", wait_for(lambda: ipc.get("playlist-count") == 8))
+        wait_for(lambda: ipc.get("focused") is True)
+        key("m")
+        key("shift+g")
+        check("the last photo is shown", wait_for(lambda: path().endswith("/7.jpg")))
+        key("alt+shift+m")
+        n = len(b.out)
+        key("alt+r")
+        key("q")
+        waits = "blik: alert blik closes when the running file operation ends"
+        check("q during a bulk turn says that blik waits", wait_for(lambda: waits in b.out[n:]), str(b.out[n:][-4:]))
+        ended = wait_for(lambda: b.proc.poll() is not None, 60)
+
+        def turned(p):
+            with Image.open(p) as im:
+                im.load()
+                return im.size == (4800, 6400)
+
+        whole = [turned(p) for p in sorted(bulk.glob("*.jpg"))]
+        check("then it ends by itself with every photo turned and whole, nothing beside them",
+              ended and b.proc.returncode == 0 and whole == [True] * 8 and len(list(bulk.iterdir())) == 8,
+              f"exit {b.proc.poll()}, turned {whole}, {sorted(p.name for p in bulk.iterdir())[:12]}")
     finally:
         for p in started:
             p.stop()

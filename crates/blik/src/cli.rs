@@ -87,8 +87,21 @@ pub const PACK_USAGE: &str = "usage: blik pack --cbz | --pdf -o DIR [-r] [-v] IN
   -r, --recursive  every subfolder with images becomes its own archive, mirrored under DIR
   -v, --verbose    print each archive written";
 
+/// The config of a command, which sets the decode limits too; its warnings are said. `Err` = the exit status when blik
+/// refuses it.
+fn config_of(path: Option<&Path>) -> Result<blik_core::config::LoadedConfig, i32> {
+    let loaded = blik_core::config::load(path);
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+    match crate::config_stop::refused(&loaded) {
+        Some(code) => Err(code),
+        None => Ok(loaded),
+    }
+}
+
 /// `blik pack`; returns the process exit code.
-pub fn run_pack(args: &mut Words) -> i32 {
+pub fn run_pack(args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::pack::{self, Kind};
     let (mut kind, mut out, mut recursive, mut verbose) = (None, None, false, false);
     let mut inputs = Vec::new();
@@ -134,6 +147,10 @@ pub fn run_pack(args: &mut Words) -> i32 {
     }
     if inputs.is_empty() {
         return usage("no INPUT given");
+    }
+    // its limits hold here too (T-575): `[perf] decode_max_mb`
+    if let Err(code) = config_of(config_path) {
+        return code;
     }
     let archives = match pack::plan(&inputs, recursive) {
         Ok(a) => a,
@@ -347,13 +364,10 @@ pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
             }
         }
     };
-    let loaded = blik_core::config::load(config_path);
-    for w in &loaded.warnings {
-        eprintln!("blik: {w}");
-    }
-    if let Some(code) = crate::config_stop::refused(&loaded) {
-        return code;
-    }
+    let loaded = match config_of(config_path) {
+        Ok(l) => l,
+        Err(code) => return code,
+    };
     layout.theme = loaded.sheet.resolve(theme.as_deref(), background, ink);
     let video_failed = if videos.is_empty() {
         0
@@ -530,13 +544,7 @@ fn parse(
     args: &mut Words,
     config_path: Option<&Path>,
 ) -> Result<Option<(Job, bool)>, String> {
-    let loaded = blik_core::config::load(config_path);
-    for w in &loaded.warnings {
-        eprintln!("blik: {w}");
-    }
-    if crate::config_stop::refused(&loaded).is_some() {
-        std::process::exit(crate::config_stop::EXIT);
-    }
+    let loaded = config_of(config_path).unwrap_or_else(|code| std::process::exit(code));
     let cfg = loaded.batch;
     let mut out: Option<PathBuf> = None;
     let mut inputs = Vec::new();
@@ -746,13 +754,10 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
     if inputs.is_empty() {
         return fail("no INPUT given".into());
     }
-    let loaded = blik_core::config::load(config_path);
-    for w in &loaded.warnings {
-        eprintln!("blik: {w}");
-    }
-    if let Some(code) = crate::config_stop::refused(&loaded) {
-        return code;
-    }
+    let loaded = match config_of(config_path) {
+        Ok(l) => l,
+        Err(code) => return code,
+    };
     let kind = match sub {
         "rename" => organize::Kind::Rename {
             pattern: loaded.organize_rename_pattern.clone(),
@@ -1072,7 +1077,7 @@ pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
   -0, --null           with --files-from: the paths are NUL-separated (find -print0)";
 
 /// `blik check` / `blik stats` / `blik dupes`; returns the process exit code.
-pub fn run_inspect(sub: &str, args: &mut Words) -> i32 {
+pub fn run_inspect(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
     let mut recursive = false;
     let mut jobs = 0usize;
     let mut threshold = blik_core::dupes::DEFAULT_THRESHOLD;
@@ -1124,6 +1129,9 @@ pub fn run_inspect(sub: &str, args: &mut Words) -> i32 {
     }
     if inputs.is_empty() {
         return inspect_usage(sub, "no INPUT given");
+    }
+    if let Err(code) = config_of(config_path) {
+        return code;
     }
     let files = match blik_core::check::expand(&inputs, recursive) {
         Ok(f) => f,

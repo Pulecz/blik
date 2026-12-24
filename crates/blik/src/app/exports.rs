@@ -1,6 +1,8 @@
 //! What leaves the picture for elsewhere: converted copies, the video tools, the clipboard, other programs.
 
 use super::folder::Watch;
+#[cfg(feature = "video")]
+use super::quit::QUIT_WAITS_FOR_VIDEO;
 use crate::list_box::{Line, ListBox};
 use crate::{cli, mtime_of, style, App};
 #[cfg(feature = "video")]
@@ -544,7 +546,11 @@ impl App {
                         println!("blik: video tool {name} at {pct} %");
                     }
                     // the percent padded, so the plate and its bar keep their width
-                    let line = format!("{name} -> {}  {pct:>3} % ...", file_name_of(&run.dest));
+                    let mut line = format!("{name} -> {}  {pct:>3} % ...", file_name_of(&run.dest));
+                    if self.quit_after_work {
+                        // said again on every line, which takes the place of the one before
+                        line = format!("{line}  ({QUIT_WAITS_FOR_VIDEO})");
+                    }
                     self.status = Some(line.clone());
                     run.progress = Some((f, line));
                 }

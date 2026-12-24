@@ -333,10 +333,8 @@ pub(crate) fn chunks(webp: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
         let size = u32::from_le_bytes([webp[pos + 4], webp[pos + 5], webp[pos + 6], webp[pos + 7]])
             as usize;
         let start = pos + 8;
-        let end = start + size;
-        if end > webp.len() {
-            return Err("WebP chunk overruns the file".into());
-        }
+        let end = start.checked_add(size).filter(|e| *e <= webp.len());
+        let end = end.ok_or("WebP chunk overruns the file")?;
         out.push(Chunk {
             id,
             data: &webp[start..end],

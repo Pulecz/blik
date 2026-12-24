@@ -380,7 +380,8 @@ a line, Esc or a press outside closes the list; letters filter the files and the
 
 alt+x opens the video tools: c cuts the part between mpv's A and B marks fast, shift+c exactly, w
 saves it as an animated WebP, g as a GIF, r and shift+r turn the video, m changes MKV to MP4 and
-back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new file beside the video.
+back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new file beside the video. q while one
+runs waits for the new video; q again stops it, and nothing of it stays.
 
 **Tiles.** shift+w plays the marked videos side by side in one window, or without marks the ones
 from the shown one on; `blik --tiles FILES` does it from the start. Each tile is a player of its own.

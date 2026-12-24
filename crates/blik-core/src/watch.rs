@@ -307,7 +307,17 @@ pub fn apply(
         .filter(|p| !crate::raw::is_raw_path(p))
         .map(|p| stem_key(p))
         .collect();
-    fresh.retain(|p| !crate::raw::is_raw_path(p) || !pictures.contains(&stem_key(p)));
+    // and of several RAWs of one picture the first shows, as in a scan (T-575)
+    fresh.sort_by(|a, b| scan::natural_path_cmp(a, b));
+    let mut raws: HashSet<_> = at
+        .iter()
+        .filter(|(p, id)| crate::raw::is_raw_path(p) && !leave.contains(*id))
+        .map(|(p, _)| stem_key(p))
+        .collect();
+    fresh.retain(|p| {
+        let key = stem_key(p);
+        !crate::raw::is_raw_path(p) || (!pictures.contains(&key) && raws.insert(key))
+    });
     let fresh_keys: HashSet<_> = fresh
         .iter()
         .filter(|p| !crate::raw::is_raw_path(p))
@@ -586,6 +596,27 @@ mod tests {
         };
         apply(&mut list, &c, SortKey::Natural, false, true);
         assert_eq!(names(&list), ["b.jpg", "e.jpg"]);
+        // T-575: of two RAWs of one picture the first by name shows, as in a scan, whichever came first
+        let c = Change {
+            appeared: vec![d.join("f.dng"), d.join("f.cr2"), d.join("e.dng")],
+            ..Change::default()
+        };
+        apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&list), ["b.jpg", "e.jpg", "f.cr2"]);
+        let c = Change {
+            appeared: vec![d.join("f.arw")],
+            ..Change::default()
+        };
+        apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&list), ["b.jpg", "e.jpg", "f.cr2"]);
+        // the one that shows leaves, another comes in the same moment
+        let c = Change {
+            appeared: vec![d.join("f.nef")],
+            vanished: vec![d.join("f.cr2")],
+            ..Change::default()
+        };
+        apply(&mut list, &c, SortKey::Natural, false, true);
+        assert_eq!(names(&list), ["b.jpg", "e.jpg", "f.nef"]);
     }
 
     #[test]

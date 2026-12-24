@@ -344,7 +344,8 @@ fn json_str(s: &str) -> String {
     out
 }
 
-/// One group as a JSON Lines record (absolute paths; a non-UTF-8 name is written lossily).
+/// One group as a JSON Lines record (absolute paths). A name that is no UTF-8 cannot stand in JSON:
+/// it is written with `U+FFFD` for what is lost and marked `"not_utf8":true`, so a program does not take it for a path.
 pub fn json_line(group: &Group) -> String {
     let file = |f: &File| {
         let path = std::path::absolute(&f.path).unwrap_or_else(|_| f.path.clone());
@@ -353,6 +354,9 @@ pub fn json_line(group: &Group) -> String {
             json_str(&path.to_string_lossy()),
             f.bytes
         );
+        if path.to_str().is_none() {
+            s.push_str(",\"not_utf8\":true");
+        }
         if let (Group::Near { .. }, Some(h)) = (group, f.dhash) {
             s.push_str(&format!(",\"dhash\":\"{h:016x}\""));
         }
@@ -705,6 +709,24 @@ mod tests {
         assert_eq!(
             json_str("a\u{1b}\u{9b}\u{202e}\u{7f}"),
             r#""a\u001b\u009b\u202e\u007f""#
+        );
+    }
+
+    /// T-575: what is lost of a name is said, so no program takes the text for a path.
+    #[cfg(unix)]
+    #[test]
+    fn json_marks_a_name_that_is_no_utf8() {
+        use std::os::unix::ffi::OsStrExt;
+        let file = |name: &[u8]| File {
+            path: Path::new("/p").join(std::ffi::OsStr::from_bytes(name)),
+            bytes: 1,
+            dhash: None,
+        };
+        let line = json_line(&Group::Exact(vec![file(b"a.jpg"), file(b"\xe9.jpg")]));
+        assert_eq!(line.matches("\"not_utf8\":true").count(), 1, "{line}");
+        assert!(
+            line.contains("\u{fffd}.jpg\",\"bytes\":1,\"not_utf8\":true"),
+            "{line}"
         );
     }
 }

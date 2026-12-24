@@ -145,6 +145,21 @@ def set_files(name, where=None):
     return d, [d / f for f in meta["files"]], meta.get("sha256", {})
 
 
+def not_as_listed(clips, sha, name):
+    """What is wrong with the clips against the set toml's hashes: a line for each that is not the file it names."""
+    bad = []
+    for c in clips:
+        if not c.exists():
+            bad.append(f"{c.name} missing")
+        elif c.name not in sha:
+            bad.append(f"{c.name} has no sha256 in bench/sets/{name}.toml")
+        else:
+            with open(c, "rb") as fh:
+                if hashlib.file_digest(fh, "sha256").hexdigest() != sha[c.name]:
+                    bad.append(f"{c.name} sha256 differs")
+    return bad
+
+
 def version(argv):
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, check=False)
@@ -653,19 +668,7 @@ def preflight(args):
     rows.append(Check("mpv", vm.startswith("mpv"), "fail", " ".join(vm.split()[:2]), "pacman -S mpv"))
     try:
         _d, clips, sha = set_files(args.set, args.set_dir)
-        bad = []
-        for c in clips:
-            if not c.exists():
-                bad.append(f"{c.name} missing")
-            elif c.name not in sha:
-                bad.append(f"{c.name} has no sha256 in bench/sets/{args.set}.toml")
-            else:
-                h = hashlib.sha256()
-                with open(c, "rb") as fh:
-                    while chunk := fh.read(1 << 20):
-                        h.update(chunk)
-                if h.hexdigest() != sha[c.name]:
-                    bad.append(f"{c.name} sha256 differs")
+        bad = not_as_listed(clips, sha, args.set)
         rows.append(Check("set", not bad, "fail", f"{args.set}: {len(clips)} files" + (": " + "; ".join(bad[:4])
                           if bad else ", every sha256 matches"), "push the set again (fleet push), or build it: "
                           "python -I bench/make-sets.py --set " + args.set))
@@ -816,13 +819,16 @@ def main():
     conds = [c for c in args.conditions.split(",") if c]
     if any(c not in CONDITIONS for c in conds):
         raise SystemExit(f"--conditions: {', '.join(CONDITIONS)}")
-    folder, clips, _ = set_files(args.set, args.set_dir)
+    folder, clips, sha = set_files(args.set, args.set_dir)
     clips = [c for c in clips if fnmatch.fnmatch(c.name, args.clips)]
     if args.quick:
         clips, args.pairs = [c for c in clips if c.name.endswith("-h264.mp4")][:1] + \
             [c for c in clips if c.name.startswith("vhd-") and c.name.endswith("-h264.mp4")][:1], 1
     if not clips:
         raise SystemExit("no clip matches")
+    # looked at when they are used, not only by --check: a player opens what lies there
+    if bad := not_as_listed(clips, sha, args.set):
+        raise SystemExit("the set is not the one its toml names: " + "; ".join(bad[:4]))
     SCRATCH.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     host = Path("/etc/hostname").read_text().strip() if Path("/etc/hostname").exists() else os.uname().nodename

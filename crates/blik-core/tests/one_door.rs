@@ -130,3 +130,11 @@ fn a_time_to_wait_comes_from_units() {
         "use blik_core::units::wait",
     );
 }
+
+/// T-575: in a release build too, a number that runs over its type ends the decode of that file.
+#[test]
+fn the_release_build_checks_its_numbers() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let text = std::fs::read_to_string(root).unwrap();
+    assert!(text.contains("[profile.release.package.blik-core]\noverflow-checks = true\n"));
+}

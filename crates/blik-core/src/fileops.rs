@@ -57,9 +57,13 @@ pub fn untrash(original: &Path) -> Result<(), String> {
         if was != original && Some(&was) != canonical.as_ref() {
             continue;
         }
-        let at = std::fs::metadata(&info)
-            .and_then(|m| m.modified())
-            .unwrap_or(std::time::UNIX_EPOCH);
+        // the note itself, not what a link leads to; one from the future was not written by this delete
+        let Ok(at) = info.symlink_metadata().and_then(|m| m.modified()) else {
+            continue;
+        };
+        if at > std::time::SystemTime::now() {
+            continue;
+        }
         if newest.as_ref().is_none_or(|(t, _)| at >= *t) {
             newest = Some((at, info));
         }
@@ -114,10 +118,28 @@ fn trash_places(path: &Path) -> Vec<PathBuf> {
     if let Some(top) = mount_of(path) {
         // SAFETY: getuid has no preconditions and cannot fail
         let uid = unsafe { libc::getuid() };
-        out.push(top.join(".Trash").join(uid.to_string()));
-        out.push(top.join(format!(".Trash-{uid}")));
+        out.extend(drive_trash(&top, uid));
     }
     out
+}
+
+/// The trash folders of the drive at `top` that can be the user's (T-575): a drive from elsewhere can bring one that
+/// says what it likes. The spec wants `.Trash` to be a folder with the sticky bit and no link; a link in the place of the
+/// user's own, or one that is another's, is none either. One that is not there yet stays in.
+#[cfg(unix)]
+fn drive_trash(top: &Path, uid: u32) -> Vec<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let shared = top.join(".Trash");
+    let sticky = shared
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && m.mode() & 0o1000 != 0);
+    let users = |dir: &PathBuf| match dir.symlink_metadata() {
+        Ok(m) => m.is_dir() && m.uid() == uid,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    let of_all = sticky.then(|| shared.join(uid.to_string()));
+    let own = top.join(format!(".Trash-{uid}"));
+    of_all.into_iter().chain([own]).filter(users).collect()
 }
 
 /// The mount point that holds `path`: the longest one in /proc/self/mounts, read as text, that its
@@ -459,9 +481,7 @@ pub fn copy_for_edit(from: &Path) -> Result<PathBuf, String> {
 /// Move `from` back to the exact path `to` (undo of a move). REFUSES if anything now occupies `to`: an undo
 /// must never overwrite a file that appeared meanwhile (the trash crate's restore refuses the same way), and
 /// a renamed restore would desync the list, whose item still names the original path. The caller keeps the
-/// entry retryable: move the occupant away and undo again. (Check-then-rename leaves a tiny race window;
-/// `renameat2(RENAME_NOREPLACE)` would close it at the cost of a libc dependency and per-filesystem support -
-/// accepted for a single-user desktop tool.)
+/// entry retryable: move the occupant away and undo again.
 pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
     if occupied(to) {
         return Err(format!(
@@ -491,9 +511,10 @@ pub fn rename_noclobber(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// The one move every path above uses (T-030 audit F3: `move_into` / `move_back` used a plain
-/// `rename`, which replaces a file that appeared after the check). A hard link + unlink is
-/// "create only if absent" in one step; across filesystems [`copy_then_remove`] (create-new copy,
-/// mtime kept); without hard links (FAT / exFAT) check-then-rename, the small race accepted there.
+/// `rename`, which replaces a file that appeared after the check). On Linux the kernel does it
+/// ([`rename_if_free`]). Else a hard link + unlink is "create only if absent" in one step; across
+/// filesystems [`copy_then_remove`] (create-new copy, mtime kept); without hard links check-then-rename,
+/// the small race accepted there.
 fn move_noclobber(from: &Path, to: &Path) -> Result<(), NoClobber> {
     move_noclobber_inner(from, to)?;
     // the cached thumbnails are keyed by path: drop both (T-015, D-112)
@@ -502,7 +523,37 @@ fn move_noclobber(from: &Path, to: &Path) -> Result<(), NoClobber> {
     Ok(())
 }
 
+/// The kernel's own "rename unless the name is taken", in one step, on FAT and exFAT too (T-575).
+#[cfg(target_os = "linux")]
+fn rename_if_free(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: both paths are NUL-terminated and live through the call, which keeps neither
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    match r {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
 fn move_noclobber_inner(from: &Path, to: &Path) -> Result<(), NoClobber> {
+    #[cfg(target_os = "linux")]
+    match rename_if_free(from, to) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(NoClobber::Taken),
+        // this file system or kernel does not know it, or it is another one: the ways below say more
+        Err(_) => {}
+    }
     match std::fs::hard_link(from, to) {
         Ok(()) => {
             if let Err(e) = std::fs::remove_file(from) {
@@ -1077,5 +1128,62 @@ mod tests {
                 .is_some_and(|n| n.to_string_lossy().starts_with(".Trash-"))),
             "{places:?}"
         );
+    }
+
+    /// T-575: the kernel's rename never replaces, not even a link that leads nowhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rename_if_free_takes_only_a_free_name() {
+        let d = crate::testutil::Scratch::new("fileops", "free");
+        let (a, b, link) = (d.join("a"), d.join("b"), d.join("link"));
+        std::fs::write(&a, b"a").unwrap();
+        std::fs::write(&b, b"b").unwrap();
+        std::os::unix::fs::symlink(d.join("nowhere"), &link).unwrap();
+        for taken in [&b, &link] {
+            let e = rename_if_free(&a, taken).unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        rename_if_free(&a, &d.join("c")).unwrap();
+        assert_eq!(
+            (std::fs::read(d.join("c")).unwrap(), a.exists()),
+            (b"a".to_vec(), false)
+        );
+        assert_eq!(std::fs::read(&b).unwrap(), b"b");
+    }
+
+    /// T-575: a drive from elsewhere can bring a trash that is none.
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_s_trash_is_the_user_s_own() {
+        use std::os::unix::fs::{symlink, DirBuilderExt};
+        // SAFETY: getuid has no preconditions and cannot fail
+        let me = unsafe { libc::getuid() };
+        let d = crate::testutil::Scratch::new("fileops", "drive");
+        let own = |top: &Path| top.join(format!(".Trash-{me}"));
+        let all = |top: &Path| top.join(".Trash").join(me.to_string());
+        let folder = |p: PathBuf, mode: u32| {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(mode)
+                .create(p)
+                .unwrap();
+        };
+        // nothing there yet: the first delete makes it
+        assert_eq!(drive_trash(&d.join("new"), me), [own(&d.join("new"))]);
+        // the shared one counts with its sticky bit alone
+        folder(d.join("sticky/.Trash"), 0o1700);
+        assert_eq!(
+            drive_trash(&d.join("sticky"), me),
+            [all(&d.join("sticky")), own(&d.join("sticky"))]
+        );
+        folder(d.join("plain/.Trash"), 0o700);
+        assert_eq!(drive_trash(&d.join("plain"), me), [own(&d.join("plain"))]);
+        // a link, or another's
+        folder(d.join("link"), 0o700);
+        symlink(d.join("sticky/.Trash"), d.join("link/.Trash")).unwrap();
+        symlink(d.join("plain"), own(&d.join("link"))).unwrap();
+        assert!(drive_trash(&d.join("link"), me).is_empty());
+        folder(d.join("other").join(format!(".Trash-{}", me + 1)), 0o700);
+        assert!(drive_trash(&d.join("other"), me + 1).is_empty());
     }
 }

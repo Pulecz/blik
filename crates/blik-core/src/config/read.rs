@@ -43,8 +43,8 @@ const TREE_RECENT_RANGE: RangeInclusive<i64> = 0..=100;
 const SLIDESHOW_SECS_RANGE: RangeInclusive<f64> = 0.1..=86_400.0;
 
 /// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
-/// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
-/// open). Also sets the process's decode ceiling (`[perf] decode_max_mb`, D-202) and colour management
+/// missing explicit file = a warning; a file that is there and cannot be read, or is broken, holds errors that
+/// stop the start ([`LoadedConfig::stop_report`]). Also sets the process's decode ceiling (`[perf] decode_max_mb`, D-202) and colour management
 /// (`[view] colour_management`, D-285), so no caller forgets them.
 pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let cfg = read_config(explicit);
@@ -66,9 +66,13 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
         Err(e) => {
             let mut cfg = LoadedConfig::builtin();
             cfg.themes_dir = path.parent().map(|d| d.join("themes"));
-            if explicit.is_some() {
-                cfg.warnings
-                    .push(format!("config: cannot read {}: {e}", path.display()));
+            let said = format!("config: cannot read {}: {e}", path.display());
+            if e.kind() != std::io::ErrorKind::NotFound {
+                // it is there: the defaults would hide every setting in it (T-575)
+                cfg.errors.push(said);
+                cfg.path = Some(path);
+            } else if explicit.is_some() {
+                cfg.warnings.push(said);
             }
             return cfg;
         }
@@ -2452,6 +2456,24 @@ mod tests {
         assert_eq!(missing.warnings.len(), 1, "an explicit missing file warns");
         assert!(missing.path.is_none());
         assert_eq!(missing.thumb_workers, DEFAULT_THUMB_WORKERS);
+        crate::testutil::remove_tree(&dir);
+    }
+
+    /// T-575: a config that is there and cannot be read is an error; its settings never quietly become the defaults.
+    #[test]
+    fn a_config_that_cannot_be_read_stops_the_start() {
+        let dir = scratch("unreadable");
+        let odd = dir.join("latin1.toml");
+        std::fs::write(&odd, b"# caf\xe9\n").unwrap();
+        let both: [&Path; 2] = [&dir, &odd];
+        for file in both {
+            let cfg = load(Some(file));
+            assert!(cfg.errors[0].contains("cannot read"), "{:?}", cfg.errors);
+            assert!(cfg
+                .stop_report()
+                .unwrap()
+                .contains(&*file.to_string_lossy()));
+        }
         crate::testutil::remove_tree(&dir);
     }
 }

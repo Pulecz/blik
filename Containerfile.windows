@@ -1,6 +1,7 @@
 # The image `just windows-build` compiles blik and its libraries for Windows in (T-541, T-543, T-545). Pinned to the Rust
-# version of this PC, so a build months later is the same one. Nothing is installed on the host.
-FROM docker.io/library/rust:1.100.1-trixie
+# version of this PC and to the image's own hash, so a build months later is the same one (a tag can move). Nothing is
+# installed on the host.
+FROM docker.io/library/rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \

@@ -5,6 +5,10 @@ use crate::{rename, signals, style, App};
 use eframe::egui;
 use std::time::Instant;
 
+/// Said while a quit waits for a new video.
+pub(super) const QUIT_WAITS_FOR_VIDEO: &str =
+    "blik closes when the video is done; quit again to stop it";
+
 impl App {
     /// Quit, unless a target slot changed this session and the user has not yet said what to do with it:
     /// then the Save / Forget / Stay prompt opens instead (DESIGN sec 5 Cull: runtime targets persist in
@@ -26,14 +30,39 @@ impl App {
         }
     }
 
-    /// A cull op or a write-back still running: quitting now would cut a copy in half, so blik
-    /// closes when it lands instead (`poll_cull`, `poll_edit`).
+    /// A worker writes files that quitting now would cut in half: a cull op, a write-back, one over the marked
+    /// pictures (T-575), a rename.
+    fn writing(&self) -> bool {
+        self.cull.is_some()
+            || self.edit_run.is_some()
+            || self.bulk.is_some()
+            || matches!(self.rename, Some(rename::RenameRun::Working(_)))
+    }
+
+    /// ffmpeg makes a video, which can take minutes.
+    fn making_video(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.video_tool.is_some();
+        #[cfg(not(feature = "video"))]
+        false
+    }
+
+    /// Whether the quit waits: blik closes when what a worker writes has landed ([`Self::quit_if_asked`]). A new video
+    /// is waited for too, until the quit is asked for again: that stops it, and nothing of it stays.
     pub(crate) fn wait_before_quit(&mut self) -> bool {
-        if self.cull.is_none() && self.edit_run.is_none() {
+        let said = if self.writing() {
+            "blik closes when the running file operation ends"
+        } else if self.making_video() && !self.quit_after_work {
+            QUIT_WAITS_FOR_VIDEO
+        } else {
+            #[cfg(feature = "video")]
+            if self.making_video() {
+                blik_core::videotools::stop();
+            }
             return false;
-        }
+        };
         self.quit_after_work = true;
-        self.alert("blik closes when the running file operation ends".to_string());
+        self.alert(said.to_string());
         true
     }
 
@@ -48,9 +77,9 @@ impl App {
         self.request_quit(ctx);
     }
 
-    /// The landing of a cull op or a write-back: quit if q came meanwhile.
+    /// Each frame, and at the landing of a cull op or a write-back: quit if q came meanwhile.
     pub(crate) fn quit_if_asked(&mut self, ctx: &egui::Context) {
-        if self.quit_after_work && self.cull.is_none() && self.edit_run.is_none() {
+        if self.quit_after_work && !self.writing() && !self.making_video() {
             self.quit_after_work = false;
             self.request_quit(ctx);
         }
@@ -78,15 +107,21 @@ impl App {
 
     /// The reverse (D-107): a bulk write or an export is reading the files a cull would move away.
     pub(crate) fn batch_busy(&mut self) -> bool {
-        let text = if self.bulk.is_some() {
-            "a bulk rotate / flip is still running"
-        } else if self.export.is_some() {
-            "an export is still running"
-        } else {
-            return false;
-        };
-        self.alert(text.to_string());
-        true
+        if self.bulk_busy() {
+            return true;
+        }
+        if self.export.is_some() {
+            self.alert("an export is still running".to_string());
+        }
+        self.export.is_some()
+    }
+
+    /// A bulk write is on the files another edit would write.
+    pub(crate) fn bulk_busy(&mut self) -> bool {
+        if self.bulk.is_some() {
+            self.alert("a bulk rotate / flip is still running".to_string());
+        }
+        self.bulk.is_some()
     }
 
     pub(crate) fn quit_now(&mut self, ctx: &egui::Context) {

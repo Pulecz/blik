@@ -44,6 +44,27 @@ fn paused(why: &str) -> String {
     format!("JPEG XL paused: {why} (a blik rebuild brings it back)")
 }
 
+/// Whether the module `beside` the binary `exe` came with it (T-575): it is the same user's, and nobody else can put a
+/// file there. In `/tmp`, say, everybody can, and its sticky bit keeps the binary itself from being replaced.
+#[cfg(unix)]
+fn ours_beside(exe: &Path, beside: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let open_to_all = |m: &std::fs::Metadata| m.mode() & 0o002 != 0;
+    let (Ok(exe), Ok(it), Some(Ok(dir))) = (
+        exe.symlink_metadata(),
+        beside.symlink_metadata(),
+        beside.parent().map(Path::metadata),
+    ) else {
+        return false;
+    };
+    it.is_file() && it.uid() == exe.uid() && !open_to_all(&it) && !open_to_all(&dir)
+}
+
+#[cfg(not(unix))]
+fn ours_beside(_exe: &Path, beside: &Path) -> bool {
+    beside.is_file()
+}
+
 /// Where the module is looked for, in order (the module doc).
 fn candidates(exe: Option<&Path>) -> Vec<PathBuf> {
     if cfg!(windows) {
@@ -56,7 +77,10 @@ fn candidates(exe: Option<&Path>) -> Vec<PathBuf> {
         .filter(|e| *e != Path::new("/usr/bin/blik"))
         .and_then(Path::parent)
     {
-        out.push(dir.join(abi::FILE_NAME));
+        let beside = dir.join(abi::FILE_NAME);
+        if exe.is_some_and(|e| ours_beside(e, &beside)) {
+            out.push(beside);
+        }
     }
     #[cfg(test)]
     for profile in ["debug", "release"] {
@@ -261,15 +285,30 @@ mod tests {
             .to_vec()
     }
 
+    /// T-575: a module beside the binary counts when it came with it, not when anybody could have put it there.
+    #[cfg(unix)]
     #[test]
     fn a_dev_binary_looks_beside_itself_then_in_the_package() {
-        let mut want = vec![PathBuf::from("/src/target/release/libblik_jxl.so")];
-        want.extend(test_builds());
-        want.push(PathBuf::from(INSTALLED));
-        assert_eq!(
-            candidates(Some(Path::new("/src/target/release/blik"))),
-            want
-        );
+        use std::os::unix::fs::DirBuilderExt;
+        let d = crate::testutil::Scratch::new("jxl", "beside");
+        for (name, mode, taken) in [("own", 0o755, true), ("open", 0o1777, false)] {
+            let dir = d.join(name);
+            std::fs::DirBuilder::new().mode(mode).create(&dir).unwrap();
+            let (exe, module) = (dir.join("blik"), dir.join(abi::FILE_NAME));
+            std::fs::write(&exe, b"").unwrap();
+            let mut want = test_builds();
+            want.push(PathBuf::from(INSTALLED));
+            assert_eq!(candidates(Some(&exe)), want, "none there");
+            crate::testutil::file_with_mode(&module, 0o755, b"");
+            if taken {
+                want.insert(0, module);
+            }
+            let made = std::fs::metadata(&dir).unwrap();
+            if name == "open" && std::os::unix::fs::MetadataExt::mode(&made) & 0o002 == 0 {
+                continue; // the umask took the bit, and a test changes no rights
+            }
+            assert_eq!(candidates(Some(&exe)), want, "{name}");
+        }
     }
 
     #[test]

@@ -155,16 +155,18 @@ fn machine_ram_mib() -> Option<u64> {
 /// Write `text` (the complete config) to `file` if it does not already exist. Never overwrites (the
 /// upgrade notice handles later template changes). Creates the parent dir.
 fn init_at(file: &Path, text: &str) -> InitResult {
-    if file.exists() {
-        return InitResult::Exists(file.to_path_buf());
-    }
     if let Some(parent) = file.parent() {
         if let Err(e) = std::fs::create_dir_all(parent) {
             return InitResult::Failed(format!("{}: {e}", parent.display()));
         }
     }
-    match std::fs::write(file, text) {
+    // one step: a file that comes meanwhile, or a link, is not written over
+    let made = std::fs::File::create_new(file);
+    match made.and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())) {
         Ok(()) => InitResult::Written(file.to_path_buf()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            InitResult::Exists(file.to_path_buf())
+        }
         Err(e) => InitResult::Failed(format!("{}: {e}", file.display())),
     }
 }
@@ -471,5 +473,15 @@ mod tests {
         let config = dir.join("config.toml"); // does not exist
         assert_eq!(write_update_at(&marker, &config, "T", "id"), None);
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), "id"); // advanced anyway
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn init_writes_through_no_link() {
+        let dir = scratch("init-link");
+        let (file, other) = (dir.join("config.toml"), dir.join("other"));
+        std::os::unix::fs::symlink(&other, &file).unwrap();
+        assert!(matches!(init_at(&file, "x"), InitResult::Exists(_)));
+        assert!(!other.exists());
     }
 }

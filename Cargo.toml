@@ -15,6 +15,10 @@ license = "GPL-3.0-or-later"
 opt-level = 3
 lto = "thin"
 
+# A number from a file that runs over its type ends that file's decode instead of going on wrong (T-575).
+[profile.release.package.blik-core]
+overflow-checks = true
+
 # Optimize dependencies even in dev builds so `cargo run` is usable (an unoptimized egui/wgpu/image stack
 # is ~5x slower per frame). Judge performance only on --release (CLAUDE.md "MEASURE RELEASE", DESIGN D-009).
 [profile.dev.package."*"]
