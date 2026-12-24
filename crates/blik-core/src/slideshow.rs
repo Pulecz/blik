@@ -7,6 +7,13 @@ use std::time::{Duration, Instant};
 /// The slideshow's interval range in seconds (`[view] slideshow_secs`).
 pub const SECS_RANGE: std::ops::RangeInclusive<f32> = 0.1..=86400.0;
 
+/// Seconds from the command line or the socket (T-573): what is below the range counts as its lower end, as it always did;
+/// `None` for what is no time to wait, or longer than a day.
+pub fn seconds(secs: f64) -> Option<f32> {
+    let secs = Some(secs as f32).filter(|s| *s > 0.0 && s <= SECS_RANGE.end())?;
+    Some(secs.max(*SECS_RANGE.start()))
+}
+
 /// The interval after one `[` (slower) or `]` (faster) press: `step` seconds more or less, kept inside
 /// [`SECS_RANGE`].
 pub fn stepped(secs: f32, step: f32, faster: bool) -> f32 {
@@ -301,5 +308,14 @@ mod tests {
             s = stepped(s, 0.1, false);
         }
         assert_eq!(s, 0.4);
+    }
+
+    #[test]
+    fn seconds_from_outside_are_a_time_to_wait() {
+        assert_eq!((seconds(5.0), seconds(0.01)), (Some(5.0), Some(0.1)));
+        assert_eq!(seconds(86_400.0), Some(86_400.0));
+        for odd in [0.0, -1.0, 86_401.0, 1e300, f64::NAN, f64::INFINITY] {
+            assert_eq!(seconds(odd), None, "{odd}");
+        }
     }
 }

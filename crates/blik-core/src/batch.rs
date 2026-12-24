@@ -337,17 +337,10 @@ fn sniff(bytes: &[u8]) -> Option<Format> {
 pub fn process(job: &Job, item: &Item) -> Outcome {
     // An encoder or decoder panic fails this image, not the whole run (T-030 audit F1: a panic in a
     // scoped worker thread ended the CLI with every other image unprocessed).
-    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process_inner(job, item)));
-    match run {
+    match crate::decode::guarded(|| Ok(process_inner(job, item))) {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => Outcome::Failed(e),
-        Err(p) => Outcome::Failed(format!(
-            "crashed while processing it ({})",
-            p.downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| p.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "no message".into())
-        )),
+        Err(crashed) => Outcome::Failed(crashed.to_string()),
     }
 }
 

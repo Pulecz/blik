@@ -237,13 +237,9 @@ impl SetProp {
 /// `--image-display-duration` / the property: seconds (> 0), or `inf`. `None` inside = hold.
 pub fn parse_duration(v: &Value) -> Option<Option<f32>> {
     match v {
-        Value::Number(n) => n.as_f64().filter(|s| *s > 0.0).map(|s| Some(s as f32)),
+        Value::Number(n) => crate::slideshow::seconds(n.as_f64()?).map(Some),
         Value::String(s) if s == "inf" => Some(None),
-        Value::String(s) => s
-            .parse::<f32>()
-            .ok()
-            .filter(|s| *s > 0.0 && s.is_finite())
-            .map(Some),
+        Value::String(s) => crate::slideshow::seconds(s.parse().ok()?).map(Some),
         _ => None,
     }
 }
@@ -533,7 +529,7 @@ impl CtlButton {
         let [id, place, icon, label, message] = words else {
             return Err("button_add: ID PLACE ICON LABEL MESSAGE, five words".into());
         };
-        if id.is_empty() || id.len() > MAX_ID || id.chars().any(char::is_whitespace) {
+        if !is_id(id) {
             return Err(format!(
                 "button_add: an ID is 1 .. {MAX_ID} bytes, no spaces"
             ));
@@ -587,6 +583,12 @@ impl CtlButton {
             slow,
         })
     }
+}
+
+/// Whether `id` can name a button or a menu: it is printed and sent back, so it holds nothing a terminal obeys (T-572).
+fn is_id(id: &str) -> bool {
+    (1..=MAX_ID).contains(&id.len())
+        && !id.chars().any(|c| c.is_whitespace() || crate::say::acts(c))
 }
 
 /// Parse one line from the socket. A line that is not a JSON object with a `command` array is an error
@@ -722,7 +724,7 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
                     let [id, title, path] = <[String; 3]>::try_from(words).map_err(|_| {
                         format!("{ERR_PARAM}: menu_open: ID TITLE FILE, got {n} words")
                     })?;
-                    if id.is_empty() || id.len() > MAX_ID || id.chars().any(char::is_whitespace) {
+                    if !is_id(&id) {
                         return Err(format!(
                             "{ERR_PARAM}: menu_open: an ID is 1 .. {MAX_ID} bytes, no spaces"
                         ));
@@ -1703,5 +1705,24 @@ mod tests {
         );
         assert!(cmd(r#"{"command":["set_property","blik-tiles-order","/a.sock"]}"#).is_err());
         assert!(cmd(r#"{"command":["set_property","blik-tiles-order",[1,2]]}"#).is_err());
+    }
+
+    /// T-572, T-573: numbers no timer can take, and ids that would act on the terminal they are printed to.
+    #[test]
+    fn odd_numbers_and_ids_are_refused() {
+        for odd in [
+            json!(1e300),
+            json!("nan"),
+            json!("1e39"),
+            json!(-1),
+            json!(90_000),
+        ] {
+            let got = SetProp::parse("image-display-duration", &odd);
+            assert!(got.is_err(), "{odd}: {got:?}");
+        }
+        assert!(is_id("a-b.7"));
+        for odd in ["", "a b", "a\u{1b}[2J", "a\u{202e}b", "a\u{7f}"] {
+            assert!(!is_id(odd), "{odd:?}");
+        }
     }
 }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::words::{self, Words};
 use blik_core::batch::{self, Job, Op, Outcome};
 use blik_core::encode::Format;
+use blik_core::say;
 
 pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
        blik convert -o DIR --to FMT [OPTIONS] INPUT...
@@ -92,7 +93,7 @@ pub fn run_pack(args: &mut Words) -> i32 {
     let (mut kind, mut out, mut recursive, mut verbose) = (None, None, false, false);
     let mut inputs = Vec::new();
     let usage = |e: &str| {
-        eprintln!("blik pack: {e}\n{PACK_USAGE}");
+        eprint_text!("blik pack: {}\n{PACK_USAGE}", say::line(e));
         2
     };
     loop {
@@ -103,7 +104,7 @@ pub fn run_pack(args: &mut Words) -> i32 {
         };
         match a.as_str() {
             "-h" | "--help" => {
-                println!("{PACK_USAGE}");
+                print_text!("{PACK_USAGE}");
                 return 0;
             }
             "--cbz" | "--pdf" => {
@@ -215,21 +216,24 @@ pub fn run_theme(args: &[String]) -> i32 {
     };
     match args {
         [a] if a == "-h" || a == "--help" => {
-            println!("{THEME_USAGE}");
+            print_text!("{THEME_USAGE}");
             0
         }
         [name] => match text(name) {
             Some(t) => {
-                print!("{t}");
+                print_text!("{t}");
                 0
             }
             None => {
-                eprintln!("blik theme: no shipped theme '{name}'\n{THEME_USAGE}");
+                eprint_text!(
+                    "blik theme: no shipped theme '{}'\n{THEME_USAGE}",
+                    say::line(name)
+                );
                 2
             }
         },
         _ => {
-            eprintln!("{THEME_USAGE}");
+            eprint_text!("{THEME_USAGE}");
             2
         }
     }
@@ -244,7 +248,7 @@ pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
     let (mut theme, mut background, mut ink) = (None, None, None);
     let mut every: Option<f64> = None;
     let usage = |e: &str| {
-        eprintln!("blik sheet: {e}\n{SHEET_USAGE}");
+        eprint_text!("blik sheet: {}\n{SHEET_USAGE}", say::line(e));
         2
     };
     loop {
@@ -256,7 +260,7 @@ pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
         let mut value = |min: u64, max: u64| args.text(&a).and_then(|v| number(&v, min, max, &a));
         let r = match a.as_str() {
             "-h" | "--help" => {
-                println!("{SHEET_USAGE}");
+                print_text!("{SHEET_USAGE}");
                 return 0;
             }
             "-o" | "--out" => match args.value() {
@@ -468,11 +472,11 @@ pub fn run(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
     let (job, verbose) = match parse(sub, args, config_path) {
         Ok(Some(job)) => job,
         Ok(None) => {
-            println!("{}", usage(sub));
+            print_text!("{}", usage(sub));
             return 0;
         }
         Err(e) => {
-            eprintln!("blik {sub}: {e}\n{}", usage(sub));
+            eprint_text!("blik {sub}: {}\n{}", say::line(&e), usage(sub));
             return 2;
         }
     };
@@ -707,7 +711,7 @@ pub const ORGANIZE_USAGE: &str =
 pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::organize;
     let fail = |e: String| {
-        eprintln!("blik {sub}: {e}\n{ORGANIZE_USAGE}");
+        eprint_text!("blik {sub}: {}\n{ORGANIZE_USAGE}", say::line(&e));
         2
     };
     let mut recursive = false;
@@ -724,7 +728,7 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
         };
         match a.as_str() {
             "-h" | "--help" => {
-                println!("{ORGANIZE_USAGE}");
+                print_text!("{ORGANIZE_USAGE}");
                 return 0;
             }
             "-r" | "--recursive" => recursive = true,
@@ -838,8 +842,14 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
         ),
     };
     let skipped = format!(
-        "{} skipped ({reasons}{}{}{})",
-        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown + plan.no_genre + plan.linked,
+        "{} skipped ({reasons}{}{}{}{})",
+        plan.undated
+            + plan.in_place
+            + plan.not_utf8
+            + plan.unknown
+            + plan.no_genre
+            + plan.linked
+            + plan.outside,
         if plan.not_utf8 > 0 {
             format!(", non-UTF-8 name {}", plan.not_utf8)
         } else {
@@ -852,6 +862,11 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
         },
         if plan.linked > 0 {
             format!(", its folder is a link {}", plan.linked)
+        } else {
+            String::new()
+        },
+        if plan.outside > 0 {
+            format!(", its name leads out of the folder {}", plan.outside)
         } else {
             String::new()
         }
@@ -937,12 +952,12 @@ pub fn run_undo(args: &[String]) -> i32 {
             }
         }
         [a] if a == "-h" || a == "--help" => {
-            println!("{ORGANIZE_USAGE}");
+            print_text!("{ORGANIZE_USAGE}");
             return 0;
         }
         [l] => PathBuf::from(l),
         _ => {
-            eprintln!("blik undo: one LOG at most\n{ORGANIZE_USAGE}");
+            eprint_text!("blik undo: one LOG at most\n{ORGANIZE_USAGE}");
             return 2;
         }
     };
@@ -1074,7 +1089,7 @@ pub fn run_inspect(sub: &str, args: &mut Words) -> i32 {
         let mut value = |min, max| args.text(&a).and_then(|v| number(&v, min, max, &a));
         match a.as_str() {
             "-h" | "--help" => {
-                println!("{INSPECT_USAGE}");
+                print_text!("{INSPECT_USAGE}");
                 return 0;
             }
             "-r" | "--recursive" => recursive = true,
@@ -1118,7 +1133,7 @@ pub fn run_inspect(sub: &str, args: &mut Words) -> i32 {
         }
     };
     if sub == "stats" {
-        println!("{}", blik_core::stats::gather(&files).render());
+        print_text!("{}", blik_core::stats::gather(&files).render());
         return 0;
     }
     if sub == "dupes" {
@@ -1201,7 +1216,7 @@ fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
 }
 
 fn inspect_usage(sub: &str, e: &str) -> i32 {
-    eprintln!("blik {sub}: {e}\n{INSPECT_USAGE}");
+    eprint_text!("blik {sub}: {}\n{INSPECT_USAGE}", say::line(e));
     2
 }
 

@@ -99,7 +99,7 @@ impl Flags {
             let text = |v| words::text(&a, v).unwrap_or_else(|e| usage_error(&e));
             match a.as_str() {
                 "--help" | "-h" => {
-                    println!("{USAGE}");
+                    print_text!("{USAGE}");
                     return None;
                 }
                 "--version" | "-V" => {

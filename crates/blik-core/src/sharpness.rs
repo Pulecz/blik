@@ -461,7 +461,10 @@ mod pass {
     /// anything else in full (first frame); videos and books have none. A plugin that fails leaves
     /// its value `None`.
     pub(super) fn measure(rt: &Runtime, path: &Path, extra: Extra) -> Measure {
-        match decode(path) {
+        // guarded whole: the EXIF reader sees the file's bytes before the decoder does (T-573)
+        let read =
+            crate::decode::guarded(|| Ok(decode(path))).unwrap_or_else(|e| Err(e.to_string()));
+        match read {
             Ok((img, camera)) => Measure {
                 sharpness: rt
                     .assess(&img)

@@ -22,7 +22,7 @@ pub struct Pass<T> {
     done: usize,
 }
 
-impl<T: Send + 'static> Pass<T> {
+impl<T: Default + Send + 'static> Pass<T> {
     /// Start `read` over `paths` on `workers` threads (at least one) named `name`. `wake` runs after each file.
     pub fn start(
         name: &str,
@@ -84,7 +84,7 @@ impl<T> Drop for Pass<T> {
     }
 }
 
-fn work<T>(
+fn work<T: Default>(
     paths: &[PathBuf],
     read: impl Fn(&Path) -> T,
     next: &AtomicUsize,
@@ -97,11 +97,35 @@ fn work<T>(
         let Some(path) = paths.get(i) else {
             return;
         };
-        let got = read(path);
+        // a reader that crashes on a file has read nothing of it, and the pass goes on (T-573)
+        let got = crate::decode::guarded(|| Ok(read(path))).unwrap_or_default();
         let path = path.clone();
         if tx.send(Read { path, got }).is_err() {
             return;
         }
         wake();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-573: a reader that crashes costs its own file; with one worker the next one is still read.
+    #[test]
+    fn a_crash_on_one_file_leaves_the_others() {
+        let paths: Vec<PathBuf> = ["a", "bad", "c"].iter().map(PathBuf::from).collect();
+        let read = |p: &Path| {
+            assert!(p != Path::new("bad"), "planted");
+            7u8
+        };
+        let mut pass = Pass::start("blik-test-crash", paths, 1, read, || {}).unwrap();
+        let mut got = Vec::new();
+        crate::testutil::poll_some(|| {
+            got.extend(pass.take().into_iter().map(|r| r.got));
+            pass.finished().then_some(())
+        })
+        .expect("the pass ends");
+        assert_eq!(got, [7, 0, 7]);
     }
 }

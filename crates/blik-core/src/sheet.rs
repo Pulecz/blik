@@ -250,6 +250,13 @@ fn thumbnail(path: &Path, size: u32) -> Option<DecodedImage> {
     Some(crate::downscale_to_fit(&first, size))
 }
 
+/// [`thumbnail`] on a worker: a decoder that crashes costs this picture, not every one of the worker (T-573).
+fn one_thumbnail(path: &Path, size: u32) -> Option<DecodedImage> {
+    crate::decode::guarded(|| Ok(thumbnail(path, size)))
+        .ok()
+        .flatten()
+}
+
 /// Copy `img` onto `canvas` at (x, y), alpha over the canvas.
 fn blit(canvas: &mut Pixmap, img: &DecodedImage, x: u32, y: u32) {
     let (cw, ch) = (canvas.width(), canvas.height());
@@ -403,7 +410,7 @@ fn par_thumbs(paths: &[PathBuf], size: u32, jobs: usize) -> Vec<Option<DecodedIm
     std::thread::scope(|s| {
         let handles: Vec<_> = paths
             .chunks(chunk)
-            .map(|c| s.spawn(move || c.iter().map(|p| thumbnail(p, size)).collect::<Vec<_>>()))
+            .map(|c| s.spawn(move || c.iter().map(|p| one_thumbnail(p, size)).collect::<Vec<_>>()))
             .collect();
         handles
             .into_iter()

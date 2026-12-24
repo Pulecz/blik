@@ -238,7 +238,9 @@ pub fn find(files: &[PathBuf], threshold: u32, jobs: usize) -> Report {
                 while let Some(i) =
                     Some(next.fetch_add(1, Ordering::Relaxed)).filter(|i| *i < files.len())
                 {
-                    let p = probe(&files[i]);
+                    let p = crate::decode::guarded(|| Ok(probe(&files[i])))
+                        .ok()
+                        .flatten();
                     probes.lock().unwrap_or_else(|e| e.into_inner())[i] = p;
                 }
             });
@@ -334,7 +336,7 @@ fn json_str(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if crate::say::acts(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -695,6 +697,14 @@ mod tests {
         assert_eq!(
             json_line(&near),
             r#"{"kind":"near","max_distance":3,"files":[{"path":"/x/t\tab.png","bytes":10,"dhash":"00000000000000ff"}]}"#
+        );
+    }
+
+    #[test]
+    fn json_writes_out_what_a_terminal_obeys() {
+        assert_eq!(
+            json_str("a\u{1b}\u{9b}\u{202e}\u{7f}"),
+            r#""a\u001b\u009b\u202e\u007f""#
         );
     }
 }

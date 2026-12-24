@@ -561,7 +561,7 @@ impl App {
 
     /// The interval of one picture or page.
     pub(crate) fn slide_interval(&self) -> Duration {
-        Duration::from_secs_f32(self.slideshow_secs.max(0.1))
+        blik_core::units::wait(self.slideshow_secs.max(0.1).into())
     }
 
     /// Whether the progress bar shows now (D-138): a slideshow runs, nothing holds it on one GIF, and

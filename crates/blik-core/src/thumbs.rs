@@ -454,7 +454,10 @@ fn decode_thumb(
         .and_then(|path| {
             let t = Instant::now();
             let stamp = crate::thumb_cache::Stamp::of(path)?;
-            let hit = crate::thumb_cache::load(path, stamp, px);
+            // a cached thumbnail is a file as any other: a decoder that crashes on it is a miss (T-573)
+            let hit = crate::decode::guarded(|| Ok(crate::thumb_cache::load(path, stamp, px)))
+                .ok()
+                .flatten();
             if hit.is_some() {
                 add(&stats.cache_hit_ns, t);
             } else {

@@ -13,6 +13,7 @@
 use std::time::{Duration, Instant};
 
 use blik_core::clip_screens::{self as cs, AbLoop, DropSum, Move, Op};
+use blik_core::units;
 use eframe::egui;
 
 use crate::App;
@@ -330,7 +331,7 @@ impl App {
         // T-266 (D-311): a paused step every tile has kept, or holds live, shows at once, nothing sent
         // to mpv
         if let (Op::Step(d), false, false, Some(b)) = (op, playing, op_running, base) {
-            if self.clip_show_kept(clamp(b + d), fps, verbose) {
+            if self.clip_show_kept(clamp(b.saturating_add(d)), fps, verbose) {
                 return true;
             }
         }
@@ -340,10 +341,10 @@ impl App {
             Op::Pause(true) => ("pause", None, 0, false),
             Op::Pause(false) => ("play", base, 0, true),
             Op::Step(d) if playing => ("step", None, d, false),
-            Op::Step(d) => ("step", base.map(|b| clamp(b + d)), 0, false),
+            Op::Step(d) => ("step", base.map(|b| clamp(b.saturating_add(d))), 0, false),
             Op::Seek(secs) => (
                 "seek",
-                base.map(|b| clamp(b + (secs * fps).round() as i64)),
+                base.map(|b| clamp(b.saturating_add(cs::frame_of(secs, fps)))),
                 0,
                 playing,
             ),
@@ -673,7 +674,10 @@ impl App {
             let Some(f) = furthest else {
                 return;
             };
-            b.want = Some((f + b.then_step).clamp(0, last.unwrap_or(i64::MAX)));
+            b.want = Some(
+                f.saturating_add(b.then_step)
+                    .clamp(0, last.unwrap_or(i64::MAX)),
+            );
             for tile in &mut t.tiles {
                 tile.sync.drawn_since_op = false;
             }
@@ -869,7 +873,7 @@ fn start_together(tiles: &mut [crate::video_tiles::Tile], fps: f64, k: i64, spee
     }
     let now = Instant::now();
     for (tile, hold) in starting.into_iter().zip(cs::holds(&ahead)) {
-        tile.sync.start_at = Some(now + Duration::from_secs_f64(hold / speed));
+        tile.sync.start_at = Some(now + units::wait(hold / speed));
     }
     start_when_due(tiles);
 }
@@ -994,6 +998,7 @@ impl App {
                 let num = |i: usize| {
                     args.get(i)
                         .and_then(|x| x.as_f64().or_else(|| x.as_str()?.parse().ok()))
+                        .filter(|n| n.is_finite())
                 };
                 match text(0)? {
                     "seek" => {

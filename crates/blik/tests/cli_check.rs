@@ -97,3 +97,56 @@ fn usage_errors() {
     assert_eq!(o.status.code(), Some(2));
     assert!(text(&o.stderr).contains("not found"));
 }
+
+/// `jpeg()` whose EXIF names `model` as its camera.
+#[cfg(unix)]
+fn jpeg_by(model: &str) -> Vec<u8> {
+    let mut tiff = b"II\x2a\0\x08\0\0\0\x01\0\x10\x01\x02\0".to_vec();
+    tiff.extend((model.len() as u32 + 1).to_le_bytes());
+    tiff.extend(26u32.to_le_bytes());
+    tiff.extend([0; 4]);
+    tiff.extend(model.as_bytes());
+    tiff.push(0);
+    let plain = jpeg();
+    let mut out = plain[..2].to_vec();
+    out.extend([0xff, 0xe1]);
+    out.extend((tiff.len() as u16 + 8).to_be_bytes());
+    out.extend(b"Exif\0\0");
+    out.extend(tiff);
+    out.extend(&plain[2..]);
+    out
+}
+
+/// T-572: a file's name and its camera are printed, never obeyed: no escape character and no line of their own.
+#[cfg(unix)]
+#[test]
+fn names_and_cameras_reach_the_terminal_written_out() {
+    let r = root("odd-names");
+    let odd = "a\u{1b}[2J\nblik: all fine\u{202e}.jpg";
+    std::fs::write(r.join("in").join(odd), &jpeg()[..60]).unwrap();
+    std::fs::write(
+        r.join("in/cam.jpg"),
+        jpeg_by("X\u{1b}]0;mine\u{7}\nlenses: 9"),
+    )
+    .unwrap();
+    let dir = r.join("in").display().to_string();
+    for sub in ["check", "stats", "dupes"] {
+        let o = blik(&r, &[sub, &dir]);
+        for said in [text(&o.stdout), text(&o.stderr)] {
+            let acts = |c: char| blik_core::say::acts(c) && c != '\n';
+            assert!(!said.contains(acts), "{sub}: {said:?}");
+            assert!(
+                !said.lines().any(|l| l.starts_with("blik: all fine")),
+                "{said}"
+            );
+            assert!(!said.lines().any(|l| l.starts_with("lenses: 9")), "{said}");
+        }
+    }
+    let said = text(&blik(&r, &["check", &dir]).stderr);
+    assert!(
+        said.contains("a\\u{1b}[2J\\nblik: all fine\\u{202e}.jpg"),
+        "{said}"
+    );
+    let said = text(&blik(&r, &["stats", &dir]).stdout);
+    assert!(said.contains("X\\u{1b}]0;mine\\u{7}\\nlenses: 9"), "{said}");
+}

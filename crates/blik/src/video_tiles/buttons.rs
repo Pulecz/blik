@@ -594,7 +594,9 @@ impl App {
             }
             if let Some(t) = self.video_tiles.as_mut() {
                 if t.row_logged.as_deref() != Some(line.as_str()) {
-                    println!("{line}");
+                    for l in line.lines() {
+                        println!("{l}");
+                    }
                     t.row_logged = Some(line);
                 }
             }

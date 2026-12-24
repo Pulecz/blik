@@ -15,13 +15,17 @@ pub struct Saved {
     pub trash_id: Option<String>,
 }
 
-/// The name the picker starts with: the picture's own name, or a URL's last segment.
+/// The name the picker starts with: the picture's own name, or a URL's last segment. A server chooses the latter, so only the
+/// part after the last separator of either system counts, and a name that Windows reads as a drive or a stream, that a
+/// terminal obeys, or that is a folder is none (T-574).
 pub fn default_name(label: &str) -> String {
-    let name = label.trim();
-    if name.is_empty() || name == "?" || name.contains('/') {
-        "picture".to_string()
-    } else {
-        name.to_string()
+    let name = label.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name = name.trim();
+    let odd = |c: char| crate::say::acts(c) || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|');
+    match name {
+        "" | "." | ".." => "picture".to_string(),
+        n if n.contains(odd) => "picture".to_string(),
+        n => n.to_string(),
     }
 }
 
@@ -175,5 +179,25 @@ mod tests {
         assert!(err.contains("changed since it was saved - kept"), "{err}");
         assert!(dest.exists());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// T-574: a server names its picture as it likes.
+    #[test]
+    fn a_name_from_a_server_stays_a_name() {
+        assert_eq!(default_name("..\\..\\evil.jpg"), "evil.jpg");
+        assert_eq!(default_name("C:\\Users\\a.jpg"), "a.jpg");
+        assert_eq!(default_name("x/y.png"), "y.png");
+        for odd in [
+            "..",
+            ".",
+            "a/..",
+            "C:a.jpg",
+            "a.jpg:s",
+            "a\u{1b}[2J.jpg",
+            "a\nb.jpg",
+            "x/",
+        ] {
+            assert_eq!(default_name(odd), "picture", "{odd:?}");
+        }
     }
 }

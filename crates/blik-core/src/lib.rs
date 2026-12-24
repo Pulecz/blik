@@ -5,6 +5,9 @@
 //! model), and plain `view` math. NO GUI/toolkit dependency lives here (DESIGN.md section 4, risk R-1): the
 //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
 
+#[macro_use]
+pub mod say;
+
 pub mod archive;
 pub mod batch;
 pub mod beside;

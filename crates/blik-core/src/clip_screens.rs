@@ -135,9 +135,9 @@ pub fn parse(
             o => o
                 .parse()
                 .ok()
-                .filter(|v: &f64| v.is_finite())
+                .filter(|v: &f64| v.abs() <= OFFSET_MOST)
                 .ok_or_else(|| {
-                    format!("line {line_no}: the offset {o} is not a number of seconds")
+                    format!("line {line_no}: the offset {o} is not a number of seconds up to {OFFSET_MOST}")
                 })?,
         };
         if cur.is_empty() && offset != 0.0 {
@@ -235,6 +235,9 @@ pub fn op_for_key(name: &str) -> Option<Op> {
     })
 }
 
+/// The furthest a clip can stand from the reference: a day (T-573).
+const OFFSET_MOST: f64 = 86_400.0;
+
 /// mpv's speed range.
 pub const SPEED_MIN: f64 = 0.01;
 pub const SPEED_MAX: f64 = 100.0;
@@ -242,10 +245,15 @@ pub const SPEED_MAX: f64 = 100.0;
 /// The speed after a speed op; any other op leaves it.
 pub fn speed_after(now: f64, op: Op) -> f64 {
     match op {
-        Op::SpeedMul(m) => (now * m).clamp(SPEED_MIN, SPEED_MAX),
-        Op::SpeedSet(v) => v.clamp(SPEED_MIN, SPEED_MAX),
+        Op::SpeedMul(m) => some_speed(now * m).unwrap_or(now),
+        Op::SpeedSet(v) => some_speed(v).unwrap_or(now),
         _ => now,
     }
+}
+
+/// `v` within mpv's range; `None` for a NaN, which `clamp` would hand on.
+fn some_speed(v: f64) -> Option<f64> {
+    (!v.is_nan()).then(|| v.clamp(SPEED_MIN, SPEED_MAX))
 }
 
 /// A position in seconds as a frame number (ffmpegger's clips: one frame rate, timestamps from 0).
@@ -865,5 +873,19 @@ mod tests {
         assert_eq!(pan_about(0.0, 0.0, 1.0, 0.0, fit), 0.0);
         // a drag of 100 px at 2x moves the picture 100 px: pan in units of the 1280 px picture
         assert!((pan_by(0.0, 1.0, 100.0, fit) - 100.0 / 1280.0).abs() < 1e-12);
+    }
+
+    /// T-573: a socket sends any number, a list holds any offset.
+    #[test]
+    fn odd_numbers_leave_the_speed_and_are_no_offset() {
+        assert_eq!(speed_after(2.0, Op::SpeedSet(f64::NAN)), 2.0);
+        assert_eq!(speed_after(2.0, Op::SpeedMul(f64::NAN)), 2.0);
+        assert_eq!(speed_after(2.0, Op::SpeedSet(f64::INFINITY)), SPEED_MAX);
+        assert_eq!(speed_after(2.0, Op::SpeedSet(-1.0)), SPEED_MIN);
+        for odd in ["1e300", "-86401", "nan", "inf"] {
+            let list = format!("a.mkv\nb.mkv\t\t{odd}\n");
+            let said = parse(&list, Match::Time { start: 0.0 }, None, 4, |_| true).unwrap_err();
+            assert!(said.contains(odd), "{said}");
+        }
     }
 }

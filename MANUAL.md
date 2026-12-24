@@ -1004,7 +1004,7 @@ others say where they hold.
 | `--clips-by-time` | the clips are matched by time, `=SECONDS` for where they begin |
 | `--config` | another config file for this run |
 | `--keys=mpv` | mpv's keys where they show on a picture |
-| `--image-display-duration` | the slideshow's seconds, `inf` to hold |
+| `--image-display-duration` | the slideshow's seconds, a day at most; `inf` to hold |
 | `--http-header-fields` | headers (a login) for the server of the first web address; no other server gets them |
 | `--no-gpu` | draw on the processor |
 | `--mpv-config`, `--mpv-profile` | the mpv folder and profile videos use |

@@ -480,7 +480,7 @@ impl Layout {
                 (cell as isize + by * columns.n as isize).clamp(0, last as isize) as usize
             }
             Kind::Rows { cells, .. } => {
-                let middle = |i: usize| cells[i].0 + cells[i].1 / 2.0;
+                let middle = |i: usize| cells.get(i).map_or(0.0, |c| c.0 + c.1 / 2.0);
                 let here = middle(cell);
                 let off = |i: &usize| (middle(*i) - here).abs();
                 let row = self.row_cells(to as usize);

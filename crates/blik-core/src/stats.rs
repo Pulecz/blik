@@ -250,7 +250,9 @@ fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
     match &e.get_field(tag, exif::In::PRIMARY)?.value {
         exif::Value::Ascii(v) => {
             // cut here, so no panel, name under a tile or report lays out a lens of 100 000 characters (T-566)
-            let s = crate::units::value(String::from_utf8_lossy(v.first()?).trim());
+            let s = crate::units::value(&crate::say::line(
+                String::from_utf8_lossy(v.first()?).trim(),
+            ));
             (!s.is_empty()).then_some(s)
         }
         _ => None,

@@ -81,6 +81,13 @@ fields and whose they are, and its copies share that answer, so no caller can fo
 The log was the harder half. libmpv writes each command and property with its value; only what is set before the core starts
 goes unwritten. For fields that come later over the socket the log is closed for that one call.
 
+**Printing, numbers, names** (T-572 to T-574, D-470). There are 626 lines that print. To change each would leave the 627th
+open, so the name `println!` itself now means blik's own: a macro defined in the crate goes before the standard one. The price
+is that a text of several lines has to say so (`print_text!`); the help texts, a theme and the report of `stats` do.
+Odd numbers came from three sides (a list's offsets, the socket, the command line) and ended in one call that panics, so the
+call is what got a gate. `...jpg` is a name nobody thinks of: its stem is `..`, and a folder pattern with `{name}` then leads
+one folder up.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
@@ -91,4 +98,5 @@ goes unwritten. For fields that come later over the socket the log is closed for
 `cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`,
 `cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`,
 `cargo test -p blik-core -- rights private strip:: pack:: went_meanwhile every_way`,
-`cargo test -p blik-core -- source:: hidden_argument a_log_is`, `PARTS=tilehttp` of video-test.
+`cargo test -p blik-core -- source:: hidden_argument a_log_is`, `PARTS=tilehttp` of video-test,
+`cargo test -p blik-core -- say:: units:: pass:: save:: outside odd_numbers`, `cargo test -p blik --test cli_check`.

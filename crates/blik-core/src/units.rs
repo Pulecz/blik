@@ -33,6 +33,16 @@ pub fn clock(secs: f64) -> String {
     }
 }
 
+/// `secs` as a time to wait: no odd number from a file or the socket ends the window (T-573, `Duration::from_secs_f64`
+/// panics on one). A day at most; nothing for a NaN and below 0.
+pub fn wait(secs: f64) -> std::time::Duration {
+    let day = std::time::Duration::from_secs(86_400);
+    if secs >= day.as_secs_f64() {
+        return day;
+    }
+    std::time::Duration::try_from_secs_f64(secs).unwrap_or_default()
+}
+
 /// `k` as wide as `total`'s digits, so a line that counts up to `total` never changes its width in a
 /// monospaced font.
 pub fn count(k: usize, total: usize) -> String {
@@ -58,6 +68,15 @@ pub fn value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_number_ends_the_window() {
+        let secs = |s: f64| wait(s).as_secs_f64();
+        assert_eq!((secs(1.5), secs(0.0)), (1.5, 0.0));
+        assert_eq!((secs(-1.0), secs(f64::NEG_INFINITY)), (0.0, 0.0));
+        assert_eq!((secs(1e300), secs(f64::INFINITY)), (86_400.0, 86_400.0));
+        assert_eq!(secs(f64::NAN), 0.0);
+    }
 
     #[test]
     fn a_size_is_1024_based_and_says_so() {

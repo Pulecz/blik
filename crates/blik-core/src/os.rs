@@ -376,7 +376,7 @@ static HAS_TERMINAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// Ends a start that cannot go on, before blik has a window: the reason goes to the terminal, and on Windows, when there is
 /// none (a double click), into a small window.
 pub fn end_start(why: &str, code: i32) -> ! {
-    eprintln!("blik: {why}");
+    eprint_text!("blik: {why}");
     #[cfg(windows)]
     if !HAS_TERMINAL.load(std::sync::atomic::Ordering::Relaxed) {
         say_in_window(why);

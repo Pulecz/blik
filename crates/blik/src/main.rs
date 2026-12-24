@@ -5,6 +5,10 @@
 //! blik-core's `input/keymap.rs`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+// `println!` and its like, which make plain what they print
+#[macro_use]
+extern crate blik_core;
+
 mod app;
 mod bursts;
 mod chrome;

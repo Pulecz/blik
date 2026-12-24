@@ -507,9 +507,11 @@ pub fn parse_display_duration(s: &str) -> Result<Option<f32>, String> {
     if s == "inf" {
         return Ok(None);
     }
-    match s.parse::<f32>() {
-        Ok(secs) if secs > 0.0 && secs.is_finite() => Ok(Some(secs)),
-        _ => Err("--image-display-duration needs seconds (> 0) or inf".to_string()),
+    match s.parse().ok().and_then(crate::slideshow::seconds) {
+        Some(secs) => Ok(Some(secs)),
+        None => {
+            Err("--image-display-duration needs seconds (> 0) or inf, a day at most".to_string())
+        }
     }
 }
 

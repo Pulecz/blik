@@ -871,7 +871,7 @@ impl GridShows {
             if let (Some(since), true) = (c.since, c.frames.len() > 1) {
                 let step = SLIDESHOW_STEP.as_secs_f64();
                 let into = now.duration_since(since).as_secs_f64() % step;
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(step - into + lead));
+                ctx.request_repaint_after(blik_core::units::wait(step - into + lead));
             }
         }
     }

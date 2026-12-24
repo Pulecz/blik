@@ -884,7 +884,7 @@ pub(crate) fn run_selftest_cull(dir: &Path) -> i32 {
     let dir = &absolute_dir(dir);
     if !dir.join(".blik-cull-sandbox").exists() {
         eprintln!(
-            "blik: refusing --selftest-cull: {} has no .blik-cull-sandbox sentinel.\n      \
+            "blik: refusing --selftest-cull: {} has no .blik-cull-sandbox sentinel. \
              This test TRASHES and MOVES files - point it only at a throwaway sandbox \
              (see scripts/gen_cull_sandbox.sh).",
             dir.display()

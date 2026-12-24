@@ -178,6 +178,13 @@ pub fn format_with(pattern: &str, d: &CaptureDate, name: &str, t: &Tokens, n: &s
         .replace("{name}", name)
 }
 
+/// Whether a filled `folder_pattern` still names a folder below its base: the config refuses `..` in the pattern, a file's
+/// name can bring it (T-574).
+fn stays_below(folder: &str) -> bool {
+    let mut parts = Path::new(folder).components();
+    parts.all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 /// `%Y %m %d %H %M %S` (zero-padded) and `%%` of a pattern; anything else is copied as is.
 fn dates(pattern: &str, d: &CaptureDate) -> String {
     let mut out = String::new();
@@ -300,6 +307,8 @@ pub struct Plan {
     /// The folder an image would go to is a link, or lies behind one: skipped, blik moves nothing through a link that
     /// came with the folder (D-467).
     pub linked: usize,
+    /// datefolders with `{name}`: the file's name makes the folder one outside the base (`...jpg` gives `..`): skipped.
+    pub outside: usize,
     pub genre_error: Option<String>,
 }
 
@@ -394,7 +403,12 @@ pub fn plan_with(
             }
             Kind::DateFolders { pattern, root } => {
                 let base = root.as_deref().unwrap_or(&input.base);
-                let target = base.join(format(pattern, &date, stem));
+                let folder = format(pattern, &date, stem);
+                if !stays_below(&folder) {
+                    out.outside += 1;
+                    continue;
+                }
+                let target = base.join(folder);
                 if target == dir {
                     out.in_place += 1;
                     continue;
@@ -697,12 +711,14 @@ fn skipped_as(plan: &Plan, in_place: &str) -> String {
         (plan.not_utf8, "non-UTF-8 name"),
         (plan.no_genre, "no genre"),
         (plan.linked, "its folder is a link"),
+        (plan.outside, "its name leads out of the folder"),
     ] {
         if n > 0 {
             why.push(format!("{what} {n}"));
         }
     }
-    let total = plan.undated + plan.in_place + plan.not_utf8 + plan.no_genre + plan.linked;
+    let total =
+        plan.undated + plan.in_place + plan.not_utf8 + plan.no_genre + plan.linked + plan.outside;
     if total == 0 {
         String::new()
     } else {
@@ -1703,5 +1719,28 @@ mod tests {
         assert_eq!((p.images, p.linked), (2, 0));
         let p = plan(&these, &Kind::RawSplit, false, &none);
         assert_eq!((p.images, p.linked, p.in_place), (0, 1, 1));
+    }
+
+    /// T-574: `...jpg` has the stem `..`, so a pattern with `{name}` would leave the folder.
+    #[test]
+    fn datefolders_never_leaves_the_folder_by_a_file_s_name() {
+        let d = scratch("outside");
+        let inside = d.join("in");
+        std::fs::create_dir_all(&inside).unwrap();
+        let odd = dated(&inside, "...jpg", "2026:10:07 14:32:05");
+        let good = dated(&inside, "a.jpg", "2026:10:07 14:32:05");
+        let kind = Kind::DateFolders {
+            pattern: "{name}/%Y".into(),
+            root: None,
+        };
+        let p = plan(
+            &inputs(&[odd, good], &inside),
+            &kind,
+            false,
+            &CompanionRule::none(),
+        );
+        assert_eq!((p.images, p.outside), (1, 1));
+        assert_eq!(p.moves[0].to, inside.join("a/2026/a.jpg"));
+        assert!(skipped_line(&p).contains("its name leads out of the folder 1"));
     }
 }

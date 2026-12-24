@@ -624,11 +624,11 @@ fn tiles_cfg(loaded: &blik_core::LoadedConfig) -> video_tiles::TilesCfg {
         clip_back_frames_mib: loaded.video_clip_back_frames_mib,
         pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
         outline_hides: (loaded.video_tile_outline_secs > 0.0)
-            .then(|| std::time::Duration::from_secs_f32(loaded.video_tile_outline_secs)),
+            .then(|| blik_core::units::wait(loaded.video_tile_outline_secs.into())),
         bar: loaded.video_tiles_bar,
         close_all_confirm: loaded.video_tiles_close_all_confirm,
         bar_hides: (loaded.video_tiles_bar_hide_secs > 0.0)
-            .then(|| std::time::Duration::from_secs_f32(loaded.video_tiles_bar_hide_secs)),
+            .then(|| blik_core::units::wait(loaded.video_tiles_bar_hide_secs.into())),
         bar_start_hidden: false,
     }
 }

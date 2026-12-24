@@ -82,3 +82,51 @@ fn files_are_opened_through_one_door() {
         found.join("\n")
     );
 }
+
+fn none_but(may: &[&str], words: &[&str], instead: &str) {
+    let found: Vec<String> = code()
+        .into_iter()
+        .filter(|(f, _, l)| !may.contains(&f.as_str()) && words.iter().any(|w| l.contains(w)))
+        .map(|(f, n, l)| format!("{f}:{n}: {}", l.trim()))
+        .collect();
+    assert!(found.is_empty(), "{instead}:\n{}", found.join("\n"));
+}
+
+/// What blik prints is made plain by its own `println!` (T-572, D-470); the way around it is not taken.
+#[test]
+fn nothing_is_printed_past_say() {
+    let ways = ["std::print", "std::eprint", "stdout()", "stderr()", "dbg!("];
+    let may = ["blik-core/src/say.rs", "blik-core/src/svg_helper.rs"]; // the helper talks to blik over them
+    none_but(&may, &ways, "print through blik's println!");
+    // the macros reach a file only below these two lines
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for (file, line) in [
+        ("blik-core/src/lib.rs", "#[macro_use]\npub mod say;"),
+        ("blik/src/main.rs", "#[macro_use]\nextern crate blik_core;"),
+    ] {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let first = text
+            .find("\nmod ")
+            .into_iter()
+            .chain(text.find("\npub mod a"))
+            .min();
+        let at = text
+            .find(line)
+            .unwrap_or_else(|| panic!("{file} lost `{line}`"));
+        assert!(
+            first.is_some_and(|f| at < f),
+            "{file}: `{line}` stands before every other module"
+        );
+    }
+}
+
+/// `Duration::from_secs_f64` panics on a NaN, a number below 0 and a huge one (T-573).
+#[test]
+fn a_time_to_wait_comes_from_units() {
+    let ways = ["from_secs_f64(", "from_secs_f32("];
+    none_but(
+        &["blik-core/src/units.rs"],
+        &ways,
+        "use blik_core::units::wait",
+    );
+}
