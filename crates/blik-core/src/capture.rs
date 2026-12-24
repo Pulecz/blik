@@ -121,7 +121,7 @@ mod tests {
     use super::*;
     use crate::encode::{self, Format, Meta, Settings};
     use std::sync::mpsc::channel;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     fn date(y: u16, mo: u8, d: u8, h: u8, mi: u8, s: u8) -> CaptureDate {
         CaptureDate {
@@ -330,8 +330,8 @@ mod tests {
         assert_eq!(pass.total(), 13);
         let mut got = Vec::new();
         let t = Instant::now();
-        while !pass.finished() && t.elapsed() < Duration::from_secs(10) {
-            if wakes.recv_timeout(Duration::from_secs(10)).is_err() {
+        while !pass.finished() && t.elapsed() < crate::testutil::PATIENCE {
+            if wakes.recv_timeout(crate::testutil::PATIENCE).is_err() {
                 break;
             }
             got.extend(pass.take());

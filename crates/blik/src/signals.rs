@@ -128,7 +128,7 @@ mod tests {
         unsafe {
             libc::raise(libc::SIGTERM);
         }
-        rx.recv_timeout(Duration::from_secs(5))
+        rx.recv_timeout(Duration::from_secs(120))
             .expect("the reader thread woke the window");
         assert_eq!(take(), Some(libc::SIGTERM));
         assert_eq!(take(), None);

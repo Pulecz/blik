@@ -351,13 +351,16 @@ mod tests {
             )
         };
         counter.set_want(vec![(dir.clone(), false), (dir.join("sub"), false)]);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + crate::testutil::PATIENCE;
         while counter.get(&dir).is_none() || counter.get(&dir.join("sub")).is_none() {
             assert!(Instant::now() < deadline, "counts never landed");
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(counter.get(&dir), Some(Ok(count(2, 1))));
         assert_eq!(counter.get(&dir.join("sub")), Some(Ok(count(0, 0))));
+        // the wake follows its count
+        crate::testutil::poll_some(|| (wakes.load(Ordering::SeqCst) >= 2).then_some(()))
+            .expect("both wakes");
         assert_eq!(
             wakes.load(Ordering::SeqCst),
             2,
@@ -376,7 +379,7 @@ mod tests {
         counter.forget(&dir);
         assert_eq!(counter.get(&dir), None);
         counter.set_want(vec![(dir.clone(), false)]);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + crate::testutil::PATIENCE;
         while counter.get(&dir).is_none() {
             assert!(Instant::now() < deadline, "re-count never landed");
             std::thread::sleep(Duration::from_millis(5));
@@ -387,7 +390,7 @@ mod tests {
         counter.recount(&dir);
         assert_eq!(counter.get(&dir), Some(Ok(count(3, 1))));
         counter.set_want(vec![(dir.clone(), false)]);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + crate::testutil::PATIENCE;
         while counter.get(&dir) != Some(Ok(count(4, 1))) {
             assert!(Instant::now() < deadline, "recount never landed");
             std::thread::sleep(Duration::from_millis(5));
@@ -451,7 +454,7 @@ mod tests {
         let counter = Counter::new(|| {}, 2);
         counter.set_mounts(mounts);
         let landed = |dir: &Path, whole: bool| {
-            let deadline = Instant::now() + Duration::from_secs(5);
+            let deadline = Instant::now() + crate::testutil::PATIENCE;
             loop {
                 let got = counter.get(dir);
                 match got {

@@ -690,7 +690,7 @@ mod tests {
             let mut pass = Pass::start(paths.to_vec(), known, 3, Extra::default(), || {}).unwrap();
             let mut got = Vec::new();
             let t = std::time::Instant::now();
-            while !pass.finished() && t.elapsed().as_secs() < 30 {
+            while !pass.finished() && t.elapsed() < crate::testutil::PATIENCE {
                 got.extend(pass.take());
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
@@ -755,7 +755,7 @@ mod tests {
             let mut pass = Pass::start(paths.to_vec(), HashMap::new(), 2, extra, || {}).unwrap();
             let t = std::time::Instant::now();
             let mut got = Vec::new();
-            while !pass.finished() && t.elapsed().as_secs() < 30 {
+            while !pass.finished() && t.elapsed() < crate::testutil::PATIENCE {
                 got.extend(pass.take());
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
@@ -814,7 +814,7 @@ mod tests {
             Pass::start(paths.to_vec(), HashMap::new(), 2, Extra::default(), || {}).unwrap();
         let mut got = Vec::new();
         let t = std::time::Instant::now();
-        while !pass.finished() && t.elapsed().as_secs() < 30 {
+        while !pass.finished() && t.elapsed() < crate::testutil::PATIENCE {
             got.extend(pass.take());
             std::thread::sleep(std::time::Duration::from_millis(5));
         }

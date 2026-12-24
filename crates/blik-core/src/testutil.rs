@@ -3,6 +3,23 @@
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// How long a test waits for something that has to come (T-562). The wait ends with the event, so this is
+/// only what a hang costs; a package build with 16 other compilers beside it needs far more than 10 s.
+pub const PATIENCE: Duration = Duration::from_secs(120);
+
+/// Look every 2 ms until `f` gives something, [`PATIENCE`] at most.
+pub fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+    let t = Instant::now();
+    while t.elapsed() < PATIENCE {
+        if let Some(v) = f() {
+            return Some(v);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    None
+}
 
 /// Remove a test's scratch tree. A tree that is not there is fine; any other failure is printed, not
 /// failed: a worker thread of the test may still be writing into it, and a leftover scratch folder

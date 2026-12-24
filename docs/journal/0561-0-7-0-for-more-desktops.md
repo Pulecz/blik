@@ -59,6 +59,11 @@ there. Why Mesa leaves the buffer black is not known.
 - Five package builds at once took all 31 GB of the test PC, and the kernel ended its desktop session with them. Limiting
   each to some threads from outside did not help, since a container sees all of them. Two at a time fit.
 - The event log's new default broke three tests that counted on the old one; `just test` cannot see that.
+- Two package builds, openSUSE's and Debian testing's, failed because a test gave up after 2 s or 10 s while another build
+  had the machine. The first was cured alone, the second came three hours later. Now every such wait is the same 2
+  minutes, which only a hang costs; two tests that relied on a sleep have a gate; the tests of the real plugins no longer
+  run under the product's 2 s. `just test-slow` shows such a test in 88 s: before, the same one failed there; after, three
+  copies on one core pass.
 - The menu entry was first in `dist/`, which git ignores but for two files; it would have been missing from every archive.
 
 - A script joined its steps with `;`: the Arch build refused an uncommitted file, and the suites began on the package
@@ -69,9 +74,9 @@ there. Why Mesa leaves the buffer black is not known.
 ## What was measured (2026-12-24, testpc)
 - **The Arch package**, all suites: video 610, look 256, ipc 348, plugin 151 and 23, chrome 119, dialog 36, compare 80,
   collage 60 and 1; none failed, 451 s, each inside its budget.
-- **Every other package**, tried in a fresh container on Wayland and on X11: Debian 13 (490 s with the build), the same
-  package on Ubuntu 26.04, openSUSE (718 s), Nix (775 s), with T-562 in them. Fedora (1909 s, beside two other builds) and
-  Debian testing (731 s) passed without it; their run with it had not ended at this commit.
+- **Every other package**, tried in a fresh container on Wayland and on X11, with T-562 in them: Debian 13 (490 s with the
+  build), the same package on Ubuntu 26.04, openSUSE (718 s), Nix (775 s), Fedora (1104 s). Debian testing passed before
+  T-562 and then failed in one of blik's own tests, below; after that only tests changed.
 - **Windows**, with T-562: the zip in under 2 minutes, `just windows-test` 123 steps in 39 s, no white window in 60 looks.
 
 ## How to verify

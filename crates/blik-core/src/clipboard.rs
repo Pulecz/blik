@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn copy_reports_success_failure_and_a_missing_tool() {
         let wait = |r: mpsc::Receiver<Result<(), String>>| {
-            r.recv_timeout(std::time::Duration::from_secs(10)).unwrap()
+            r.recv_timeout(crate::testutil::PATIENCE).unwrap()
         };
         assert_eq!(
             wait(copy(&strings(&["cat"]), b"bytes".to_vec()).unwrap()),

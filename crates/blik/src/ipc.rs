@@ -1618,7 +1618,7 @@ mod tests {
                 assert_eq!(line, "{\"command\":[\"quit\"]}");
                 break client;
             }
-            assert!(t.elapsed() < Duration::from_secs(5), "no line arrived");
+            assert!(t.elapsed() < Duration::from_secs(120), "no line arrived");
             std::thread::sleep(Duration::from_millis(5));
         };
         server.send(client, "{\"request_id\":0,\"error\":\"success\"}".into());
@@ -1666,7 +1666,7 @@ mod tests {
                 }
                 None => {
                     assert!(
-                        t.elapsed() < Duration::from_secs(5),
+                        t.elapsed() < Duration::from_secs(120),
                         "no line or close arrived"
                     );
                     std::thread::sleep(Duration::from_millis(5));

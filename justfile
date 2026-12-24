@@ -81,6 +81,10 @@ plugin-test:
 test-minimal: _target-cap
     BLIK_TEST_SETS=1 cargo test --workspace --no-default-features
 
+# the unit tests as a slow, full build machine runs them: three copies on one core, about 2 min; before a tag whose packages GitHub builds (T-562)
+test-slow *COPIES: _target-cap
+    bash scripts/test-slow.sh {{COPIES}}
+
 # run the workspace tests with no features, then each blik feature alone; a release runs all three
 test-features: _target-cap
     sh scripts/test-features.sh

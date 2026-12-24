@@ -30,6 +30,7 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 4. auditer's large review and its stamp (T-107), on that copy: 118 calls, about 10M tokens, up to 2 hours; the owner starts it
    (auditer:H-33). Its letter gets the new commit and the files where a stranger's input enters on Windows: paths, the recycle bin and
    programs started in `crates/blik-core/src/os.rs`, the folder watch in `watch/windows.rs`; there is no control socket there. Its findings are fixed on top and get a small review.
+   After its fixes, before the stamp: `just test-slow`, since GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
    owner pushes: zabagit first, then the mirror. On the tag GitHub builds the five files people download into a draft release

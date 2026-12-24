@@ -820,8 +820,8 @@ mod tests {
         let seen = m.nudge_count();
         m.nudge();
         let t0 = Instant::now();
-        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(5));
-        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(120));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(60));
         // a nudge from another thread during the wait ends it
         let seen = m.nudge_count();
         let other = Arc::clone(&m);
@@ -832,8 +832,8 @@ mod tests {
         });
         let t0 = Instant::now();
         tx.send(()).unwrap();
-        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(5));
-        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(120));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(60));
         h.join().unwrap();
         // none: the deadline
         let seen = m.nudge_count();

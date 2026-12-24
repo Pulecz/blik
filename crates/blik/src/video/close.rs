@@ -236,7 +236,7 @@ mod tests {
         });
         let ended = Closing {
             name: "tile 1".into(),
-            until: t0 + std::time::Duration::from_secs(5),
+            until: t0 + std::time::Duration::from_secs(120),
             done,
         };
         assert_eq!(
@@ -250,7 +250,7 @@ mod tests {
             "{waited:?}"
         );
         assert!(
-            waited < std::time::Duration::from_secs(2),
+            waited < std::time::Duration::from_secs(60),
             "the ended close did not wait: {waited:?}"
         );
         drop(hold);

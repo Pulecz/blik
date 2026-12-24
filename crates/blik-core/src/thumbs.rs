@@ -592,6 +592,7 @@ fn evict_to_budget(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::poll_some;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -651,19 +652,6 @@ mod tests {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!("blik_thumb_test_{}_{}.png", std::process::id(), n))
-    }
-
-    /// Poll `f` up to ~2s (200 * 10ms) for a `Some`, so the pool has time to decode off-thread.
-    fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
-        // it ends with the event; the minute is for a package build on a machine that is full (T-562)
-        let begun = std::time::Instant::now();
-        while begun.elapsed() < Duration::from_secs(60) {
-            if let Some(v) = f() {
-                return Some(v);
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        None
     }
 
     #[test]

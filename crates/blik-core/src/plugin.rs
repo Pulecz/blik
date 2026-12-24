@@ -322,7 +322,7 @@ pub use rt::Runtime;
 mod rt {
     use super::{
         swatches_from_values, Assess, Contract, Histogram, Output, PluginError, Screen, Swatch,
-        Tilt, DEADLINE, MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
+        Tilt, MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
     };
     use crate::DecodedImage;
     use std::collections::HashMap;
@@ -332,6 +332,13 @@ mod rt {
         Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
         StoreLimitsBuilder, Trap,
     };
+
+    /// A plugin's time. blik-core's own tests of the real plugins wait longer: they run unoptimised, on a build
+    /// machine that may be full (T-562).
+    #[cfg(not(test))]
+    const AT_FIRST: Duration = super::DEADLINE;
+    #[cfg(test)]
+    const AT_FIRST: Duration = crate::testutil::PATIENCE;
 
     const HISTOGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/histogram.wasm"));
     const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
@@ -391,7 +398,7 @@ mod rt {
                 engine,
                 sources,
                 modules: Mutex::new(HashMap::new()),
-                deadline: DEADLINE,
+                deadline: AT_FIRST,
                 memory_cap: MEMORY_CAP,
             })
         }
@@ -908,7 +915,7 @@ mod tests {
                     .collect(),
             )
             .unwrap()
-            .limits(Duration::from_millis(300), 16 << 20)
+            .limits(crate::testutil::PATIENCE, 16 << 20)
         }
 
         /// A bump allocator every test module shares: memory starts at 64 KiB.
@@ -1758,7 +1765,6 @@ mod tests {
             );
             let rt = rt(&[
                 ("crash", Contract::Measure, &crash),
-                ("hang", Contract::Measure, &hang),
                 ("hog", Contract::Measure, &hog),
                 ("refuse", Contract::Measure, &refuse),
             ]);
@@ -1768,9 +1774,19 @@ mod tests {
                 Err(PluginError::Trap(_))
             ));
             let t = Instant::now();
-            assert_eq!(rt.measure("hang", &img, 4, &[]), Err(PluginError::Timeout));
+            let short = Runtime::with_modules(vec![(
+                "hang".into(),
+                Contract::Measure,
+                wat::parse_str(&hang).unwrap(),
+            )])
+            .unwrap()
+            .limits(Duration::from_millis(300), 16 << 20);
+            assert_eq!(
+                short.measure("hang", &img, 4, &[]),
+                Err(PluginError::Timeout)
+            );
             assert!(
-                t.elapsed() < Duration::from_secs(2),
+                t.elapsed() < crate::testutil::PATIENCE,
                 "stopped at the deadline"
             );
             assert!(matches!(

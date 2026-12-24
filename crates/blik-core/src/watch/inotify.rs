@@ -467,14 +467,14 @@ mod tests {
     /// `start`, then wait until every watch is in place.
     fn started(dir: &Path, recursive: bool) -> FolderWatch {
         let w = FolderWatch::start(dir, recursive, || {}).unwrap();
-        let n = w.ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        let n = w.ready.recv_timeout(crate::testutil::PATIENCE).unwrap();
         assert!(n >= 1);
         w
     }
 
     /// Every batch until `done` holds for the merged view, or the deadline.
     fn gather(w: &FolderWatch, mut done: impl FnMut(&Change) -> bool) -> Change {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + crate::testutil::PATIENCE;
         let mut all = Change::default();
         while Instant::now() < deadline {
             match w.rx.recv_timeout(Duration::from_millis(50)) {
@@ -543,7 +543,7 @@ mod tests {
         let unique: HashSet<_> = c.appeared.iter().collect();
         assert_eq!(unique.len(), 500);
         assert!(batches <= 10, "{batches} batches for 500 files");
-        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+        assert!(t.elapsed() < crate::testutil::PATIENCE, "{:?}", t.elapsed());
         let mut list = Playlist::new(std::iter::empty(), 0);
         let a = apply(&mut list, &c, SortKey::Natural, false, true);
         assert_eq!(a.joined.len(), 500);

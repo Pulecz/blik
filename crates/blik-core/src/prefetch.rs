@@ -821,6 +821,7 @@ fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::poll_some;
     use crate::{DecodedImage, Frames};
     use std::path::PathBuf;
 
@@ -1130,7 +1131,7 @@ mod tests {
         pf.set_on_landed(move |l| sink.lock().unwrap().push(l));
         let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
         pf.set_want(vec![src(1), src(2)]);
-        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let end = std::time::Instant::now() + crate::testutil::PATIENCE;
         while got.lock().unwrap().len() < 2 && std::time::Instant::now() < end {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -1491,17 +1492,6 @@ mod tests {
         pf.set_want(vec![(2, Source::File(file))]);
         poll_some(|| pf.get(2)).expect("the file decode lands");
         assert!(!pf.fetched(2));
-    }
-
-    /// Poll `f` up to ~2s for a `Some`, so the worker has time to run off-thread.
-    fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
-        for _ in 0..200 {
-            if let Some(v) = f() {
-                return Some(v);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        None
     }
 
     #[test]

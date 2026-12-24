@@ -405,8 +405,10 @@ fn with<T, E: std::fmt::Display>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{poll_some, PATIENCE};
     use crate::{DecodedImage, Frame};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Condvar;
     use std::time::Duration;
 
     fn frames(w: u32, h: u32) -> Arc<Frames> {
@@ -424,15 +426,38 @@ mod tests {
         })
     }
 
-    /// Wait (at most 10 s) until `n` results have come, collecting them.
+    /// Wait until `n` results have come, collecting them.
     fn collect(jobs: &Jobs, n: usize) -> Vec<Done> {
         let mut out = Vec::new();
         let start = Instant::now();
-        while out.len() < n && start.elapsed() < Duration::from_secs(10) {
+        while out.len() < n && start.elapsed() < PATIENCE {
             out.extend(jobs.take());
             std::thread::sleep(Duration::from_millis(2));
         }
         out
+    }
+
+    /// Holds a worker of a test until the test opens it, where a sleep would only hope to be long enough.
+    struct Gate(Mutex<bool>, Condvar);
+
+    impl Gate {
+        const fn new() -> Gate {
+            Gate(Mutex::new(false), Condvar::new())
+        }
+
+        fn open(&self) {
+            *self.0.lock().unwrap() = true;
+            self.1.notify_all();
+        }
+
+        fn wait(&self) {
+            let shut = self.0.lock().unwrap();
+            drop(
+                self.1
+                    .wait_timeout_while(shut, PATIENCE, |open| !*open)
+                    .unwrap(),
+            );
+        }
     }
 
     /// A stand-in for the plugins: tilt sleeps 150 ms, the others answer at once.
@@ -453,10 +478,17 @@ mod tests {
 
     #[test]
     fn each_result_comes_on_its_own_and_tilt_does_not_hold_the_rest() {
-        let mut jobs = Jobs::with_runner(|| {}, slow_tilt);
+        static TILT: Gate = Gate::new();
+        fn held_tilt(rt: &Result<Runtime, String>, pic: &Picture, kind: Kind) -> Done {
+            if kind == Kind::Tilt {
+                TILT.wait();
+            }
+            slow_tilt(rt, pic, kind)
+        }
+        let mut jobs = Jobs::with_runner(|| {}, held_tilt);
         let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
         jobs.want(1, Some(&frames(8, 8)), Some(&file), &Kind::ALL);
-        // the seven fast kinds come while tilt (150 ms) still runs on its own lane
+        // the seven fast kinds come while tilt still runs on its own lane
         let first = collect(&jobs, 7);
         let names: Vec<String> = first.iter().map(kind_of).collect();
         assert_eq!(names.len(), 7, "{names:?}");
@@ -474,6 +506,7 @@ mod tests {
             ],
             "the fast lane keeps Kind::ALL's order"
         );
+        TILT.open();
         let tilt = collect(&jobs, 1);
         assert_eq!(tilt.iter().map(kind_of).collect::<Vec<_>>(), ["Tilt"]);
         assert!(tilt.iter().all(|d| d.id == 1));
@@ -496,10 +529,13 @@ mod tests {
     }
 
     static RAN: Mutex<Vec<ItemId>> = Mutex::new(Vec::new());
+    static ASKED: Gate = Gate::new();
 
-    /// As `slow_tilt`, and each picture a job ran for is noted in `RAN` (this one test's).
+    /// As `slow_tilt`, held until `ASKED` opens, and each picture a job ran for is noted in `RAN` (this
+    /// one test's).
     fn noted_tilt(rt: &Result<Runtime, String>, pic: &Picture, kind: Kind) -> Done {
         RAN.lock().unwrap().push(pic.id);
+        ASKED.wait();
         slow_tilt(rt, pic, kind)
     }
 
@@ -511,12 +547,11 @@ mod tests {
         let mut jobs = Jobs::with_runner(|| {}, noted_tilt);
         let f = frames(8, 8);
         jobs.want(1, Some(&f), None, &[Kind::Tilt]);
-        let start = Instant::now(); // until picture 1's tilt is running
-        while RAN.lock().unwrap().is_empty() && start.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        poll_some(|| (!RAN.lock().unwrap().is_empty()).then_some(()))
+            .expect("picture 1's tilt runs");
         jobs.want(2, Some(&f), None, &[Kind::Tilt]);
         jobs.want(3, Some(&f), None, &[Kind::Tilt]);
+        ASKED.open();
         let got = collect(&jobs, 1);
         std::thread::sleep(Duration::from_millis(200));
         let ids: Vec<ItemId> = got.iter().chain(jobs.take().iter()).map(|d| d.id).collect();
@@ -582,6 +617,8 @@ mod tests {
         );
         let got = collect(&jobs, 2);
         assert_eq!(got.len(), 2);
+        // the wake follows its result
+        poll_some(|| (WAKES.load(Ordering::SeqCst) >= 2).then_some(())).expect("two wakes");
         assert_eq!(WAKES.load(Ordering::SeqCst), 2);
     }
 
@@ -616,6 +653,6 @@ mod tests {
         jobs.want(1, Some(&frames(8, 8)), None, &[Kind::Tilt]);
         let t = Instant::now();
         drop(jobs);
-        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        assert!(t.elapsed() < PATIENCE, "{:?}", t.elapsed());
     }
 }

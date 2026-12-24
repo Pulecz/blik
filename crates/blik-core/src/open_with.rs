@@ -823,7 +823,7 @@ mod tests {
             .contains("cannot start"));
         let exit = spawn(&["true".into()]).unwrap();
         assert_eq!(
-            exit.recv_timeout(std::time::Duration::from_secs(10)),
+            exit.recv_timeout(crate::testutil::PATIENCE),
             Ok(()),
             "the exit is heard (T-362)"
         );

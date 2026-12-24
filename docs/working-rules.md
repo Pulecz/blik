@@ -381,6 +381,7 @@ that commit, pointing to the new place.
 - `just` / `just help` - list recipes. `just docs-check` - docs consistency (the standard).
 - `just check` / `just test` / `just fmt` / `just fmt-check` - cargo over the workspace;
   `just test-minimal` the minimal build, `just test-features` each feature alone (scripts/test-features.sh),
+  `just test-slow` the unit tests on one core, before a tag whose packages GitHub builds (T-562),
   `just clippy-features` clippy on each feature alone, every release (D-366).
 - `just test-sets` - the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (D-327);
   `just test` fails without it.
