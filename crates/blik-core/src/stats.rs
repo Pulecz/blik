@@ -202,8 +202,8 @@ pub fn info_line(field: crate::InfoField, f: &Facts) -> Option<String> {
         t.strip_suffix(".0").map_or(t.clone(), str::to_string)
     };
     match field {
-        F::Camera => f.camera.as_deref().map(crate::units::value),
-        F::Lens => f.lens.as_deref().map(crate::units::value),
+        F::Camera => f.camera.clone(),
+        F::Lens => f.lens.clone(),
         F::Exposure => f.exposure.map(|(n, d)| {
             let secs = f64::from(n) / f64::from(d);
             if secs >= 0.3 {
@@ -249,7 +249,8 @@ pub fn camera_of(e: &exif::Exif) -> bool {
 fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
     match &e.get_field(tag, exif::In::PRIMARY)?.value {
         exif::Value::Ascii(v) => {
-            let s = String::from_utf8_lossy(v.first()?).trim().to_string();
+            // cut here, so no panel, name under a tile or report lays out a lens of 100 000 characters (T-566)
+            let s = crate::units::value(String::from_utf8_lossy(v.first()?).trim());
             (!s.is_empty()).then_some(s)
         }
         _ => None,

@@ -46,7 +46,7 @@ impl App {
         }
         self.after_disk_edit(id);
         (self.alerted_fail, self.verbose_id) = (None, None);
-        (self.info_facts, self.xmp) = (None, None);
+        (self.info_facts, self.xmp, self.xmp_rx) = (None, None, None);
         self.status = Some(format!("read again: {name}"));
         if self.verbose {
             println!("blik: reload {name}");
@@ -160,6 +160,7 @@ impl App {
         self.thumbs.clear();
         self.grid_tex.clear();
         self.book_pages.clear();
+        self.book_opening = None;
         self.loupe_full = None;
         self.tex = None;
         self.tiles = None;

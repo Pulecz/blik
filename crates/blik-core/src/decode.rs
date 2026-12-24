@@ -49,13 +49,24 @@ pub(crate) fn rgba_bytes(width: u32, height: u32) -> u64 {
 /// Refuse a picture whose RGBA pixels alone pass the ceiling, before a decoder allocates them; the
 /// message names the size, the need, the limit and the key that moves it.
 pub(crate) fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), DecodeError> {
-    let need = rgba_bytes(width, height);
-    if need > max_mb as u64 * 1024 * 1024 {
+    check_need((width, height), rgba_bytes(width, height), max_mb)
+}
+
+/// [`check_size`] for a decoder that takes more than the pixels: `need` bytes in all. What passes is counted in beside
+/// the other decodes under way (`share.rs`), which may mean waiting for them.
+pub(crate) fn check_need(
+    (width, height): (u32, u32),
+    need: u64,
+    max_mb: usize,
+) -> Result<(), DecodeError> {
+    let most = max_mb as u64 * 1024 * 1024;
+    if need > most {
         return Err(DecodeError::Format(format!(
             "{width} x {height} needs {} MB decoded, over the {max_mb} MB limit ([perf] decode_max_mb)",
             need.div_ceil(1024 * 1024)
         )));
     }
+    crate::share::hold(need, most);
     Ok(())
 }
 
@@ -282,7 +293,21 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
 /// [`decode`] for bytes already in memory (`ext` lowercase, without the dot) - the batch commands read
 /// a file once and need its bytes again for metadata and the byte-for-byte copy.
 pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
-    guarded(|| decode_dispatch(ext, bytes, max_mb())).map_err(|e| match (e, ext) {
+    decode_up_to(ext, bytes, usize::MAX)
+}
+
+/// [`decode_bytes`] for a use that takes one picture: an animation's first frame alone.
+pub(crate) fn decode_first(ext: Option<&str>, bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+    decode_up_to(ext, bytes, 1)?
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.image)
+        .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))
+}
+
+fn decode_up_to(ext: Option<&str>, bytes: &[u8], frames: usize) -> Result<Frames, DecodeError> {
+    guarded(|| decode_dispatch(ext, bytes, max_mb(), frames)).map_err(|e| match (e, ext) {
         (DecodeError::Format(_), Some(ext)) if crate::scan::VIDEO_EXTS.contains(&ext) => {
             DecodeError::Format(NOTE_VIDEO.into())
         }
@@ -356,8 +381,10 @@ pub(crate) fn tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
 /// Run a decoder so that a panic inside it (a third-party decoder meeting a hostile or broken file)
 /// becomes this file's error instead of killing the thread that called it: the viewer's prefetch
 /// worker, a thumbnail worker, a batch worker (T-030 audit F1; `check` had its own guard since S12).
-/// The panic message still reaches stderr through the default hook.
+/// The panic message still reaches stderr through the default hook. What the picture holds of the decode memory is given
+/// back at the end of the outermost one (`share.rs`).
 pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T, DecodeError> {
+    let _picture = crate::share::Scope::enter();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
         let why = p
             .downcast_ref::<&str>()
@@ -383,12 +410,17 @@ pub(crate) fn planted(bytes: &[u8]) {
     }
 }
 
-fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Frames, DecodeError> {
+fn decode_dispatch(
+    ext: Option<&str>,
+    bytes: &[u8],
+    max_mb: usize,
+    frames: usize,
+) -> Result<Frames, DecodeError> {
     // A camera RAW opens by its largest embedded JPEG, the RAW's orientation written into it
     // (T-053, D-288); one without any JPEG is refused here, never handed to the TIFF decoder.
     if crate::raw::is_raw(ext, bytes) {
         return match crate::raw::preview_jpeg(ext, bytes) {
-            Some((jpeg, _)) => decode_dispatch(Some("jpg"), &jpeg, max_mb),
+            Some((jpeg, _)) => decode_dispatch(Some("jpg"), &jpeg, max_mb, frames),
             None => Err(DecodeError::Format(
                 "a RAW file without an embedded JPEG preview (blik shows RAWs by their preview)"
                     .into(),
@@ -412,11 +444,19 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
             {
                 check_size(w, h, max_mb)?;
             }
+            // and what a JPEG in passes costs beside its pixels (T-566)
+            if let Some((size, kept)) = crate::jpeg_thumb::kept_whole(bytes) {
+                check_need(
+                    size,
+                    rgba_bytes(size.0, size.1).saturating_add(kept),
+                    max_mb,
+                )?;
+            }
             // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
             // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
             // ANMF frames it lacks and fails. Static webp/png/jpeg take the plain decode below.
             if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
-                return anim::decode_animated(bytes, is_gif(bytes), max_mb);
+                return anim::decode_animated(bytes, is_gif(bytes), max_mb, frames);
             }
             // A big JPEG turned a quarter by its EXIF decodes in strips straight into the turned
             // picture (T-154): one picture at the peak, not two.
@@ -808,6 +848,7 @@ mod anim {
         bytes: &[u8],
         is_gif: bool,
         max_mb: usize,
+        most: usize,
     ) -> Result<Frames, DecodeError> {
         use image::ImageDecoder;
         let cursor = std::io::Cursor::new(bytes);
@@ -828,7 +869,7 @@ mod anim {
         let ceiling = max_mb as u64 * 1024 * 1024;
         let mut kept: u64 = 0;
         let mut out = Vec::new();
-        for frame in frames_iter {
+        for frame in frames_iter.take(most) {
             let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
             let (num, den) = frame.delay().numer_denom_ms();
             let buf = frame.into_buffer();
@@ -841,6 +882,7 @@ mod anim {
                     out.len() + 1
                 )));
             }
+            crate::share::hold(kept, ceiling);
             out.push(Frame {
                 image: DecodedImage {
                     width: w,
@@ -899,7 +941,7 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, 0x3e, 0x42, 0x42, 0x42, 0x2c, 0x2c, 0x2c, 0x2c, 0x2c, 0x00,
             0x00, 0x00,
         ];
-        let e = anim::decode_animated(&GIF, true, 256)
+        let e = anim::decode_animated(&GIF, true, 256, usize::MAX)
             .map(|f| f.frames.len())
             .unwrap_err();
         assert!(e.to_string().contains("limit"), "{e}");
@@ -920,13 +962,13 @@ mod tests {
         }
         // one frame is 1 MB of RGBA: 3 fit under 16 MB, not under 2
         assert_eq!(
-            anim::decode_animated(&bytes, true, 16)
+            anim::decode_animated(&bytes, true, 16, usize::MAX)
                 .unwrap()
                 .frames
                 .len(),
             3
         );
-        let e = anim::decode_animated(&bytes, true, 2)
+        let e = anim::decode_animated(&bytes, true, 2, usize::MAX)
             .map(|f| f.frames.len())
             .unwrap_err();
         assert!(
@@ -1153,7 +1195,7 @@ mod tests {
             "the image crate's reading"
         );
         assert_eq!(crate::webp::still_size(&b), Some((16142, 16384)));
-        let e = decode_dispatch(Some("webp"), &b, 256)
+        let e = decode_dispatch(Some("webp"), &b, 256, usize::MAX)
             .map(|f| f.frames.len())
             .unwrap_err();
         assert!(e.to_string().contains("over the 256 MB limit"), "{e}");
@@ -1191,7 +1233,7 @@ mod tests {
             (image::ImageFormat::Jpeg, "jpg"),
         ] {
             let bytes = encoded(format);
-            let err = decode_dispatch(Some(ext), &bytes, 4)
+            let err = decode_dispatch(Some(ext), &bytes, 4, usize::MAX)
                 .unwrap_err()
                 .to_string();
             assert_eq!(
@@ -1199,7 +1241,7 @@ mod tests {
                 "decode error: 1100 x 1000 needs 5 MB decoded, over the 4 MB limit ([perf] decode_max_mb)",
                 "{ext}"
             );
-            let ok = decode_dispatch(Some(ext), &bytes, 8).unwrap();
+            let ok = decode_dispatch(Some(ext), &bytes, 8, usize::MAX).unwrap();
             let img = &ok.frames[0].image;
             assert_eq!((img.width, img.height), (1100, 1000), "{ext}");
         }
@@ -1666,14 +1708,22 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
         let bytes = std::fs::read(dir.join("jxl-big-solid.jxl")).unwrap();
         // 64 MiB of RGBA against a 16 MB ceiling: refused at the header, the ceiling's own line (T-149)
-        let err = decode_dispatch(Some("jxl"), &bytes, 16)
+        let err = decode_dispatch(Some("jxl"), &bytes, 16, usize::MAX)
             .unwrap_err()
             .to_string();
         assert_eq!(
             err,
             "decode error: 4096 x 4096 needs 64 MB decoded, over the 16 MB limit ([perf] decode_max_mb)"
         );
-        let ok = decode_dispatch(Some("jxl"), &bytes, 64).unwrap();
+        // it has room for its pixels there, and libjxl none for its own copy: three times as much without loss (T-566)
+        let err = decode_dispatch(Some("jxl"), &bytes, 64, usize::MAX)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "decode error: jxl: libjxl needs more than the 64 MB limit ([perf] decode_max_mb)"
+        );
+        let ok = decode_dispatch(Some("jxl"), &bytes, 256, usize::MAX).unwrap();
         let img = &ok.frames[0].image;
         assert_eq!((img.width, img.height), (4096, 4096));
         assert_eq!(img.rgba.len(), 4096 * 4096 * 4);
@@ -1736,5 +1786,22 @@ mod tests {
         }
         let ok: Result<u8, DecodeError> = guarded(|| Ok(7));
         assert_eq!(ok.unwrap(), 7);
+    }
+
+    #[test]
+    fn a_thumbnail_decodes_an_animations_first_frame_alone() {
+        use image::codecs::gif::GifEncoder;
+        let mut gif = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut gif);
+            for shade in [10u8, 200] {
+                let px =
+                    image::RgbaImage::from_pixel(16, 16, image::Rgba([shade, shade, shade, 255]));
+                enc.encode_frame(image::Frame::new(px)).unwrap();
+            }
+        }
+        assert_eq!(decode_bytes(Some("gif"), &gif).unwrap().frames.len(), 2);
+        assert_eq!(decode_up_to(Some("gif"), &gif, 1).unwrap().frames.len(), 1);
+        assert_eq!(decode_first(Some("gif"), &gif).unwrap().rgba[0], 10);
     }
 }

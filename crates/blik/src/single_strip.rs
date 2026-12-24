@@ -291,7 +291,7 @@ fn aspect_of(list: Option<&serde_json::Value>) -> Option<f32> {
 /// The hover plate's words: the time at the pointer, and the name of the chapter there.
 fn plate_words(t: f64, chapters: &[Chapter]) -> String {
     match chapters.iter().rev().find(|c| c.time <= t) {
-        Some(c) => format!("{}  {}", units::clock(t), c.title),
+        Some(c) => format!("{}  {}", units::clock(t), units::value(&c.title)),
         None => units::clock(t),
     }
 }

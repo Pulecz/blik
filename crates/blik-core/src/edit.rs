@@ -692,8 +692,29 @@ mod jpeg {
     pub(super) fn within_ceiling(bytes: &[u8], max_mb: usize) -> Result<(), String> {
         let header = turbojpeg::read_header(bytes).map_err(|e| format!("read JPEG header: {e}"))?;
         let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
-        crate::decode::check_size(side(header.width)?, side(header.height)?, max_mb)
-            .map_err(|e| e.to_string())
+        let (w, h) = (side(header.width)?, side(header.height)?);
+        // T-566: two bytes a sample and the picture twice, as read and as turned; at 4:4:4 that is three times the
+        // RGBA the ceiling was held to
+        let halves = match header.subsamp {
+            turbojpeg::Subsamp::Gray => 2,
+            turbojpeg::Subsamp::Sub2x1 | turbojpeg::Subsamp::Sub1x2 => 4,
+            turbojpeg::Subsamp::Sub2x2
+            | turbojpeg::Subsamp::Sub4x1
+            | turbojpeg::Subsamp::Sub1x4 => 3,
+            turbojpeg::Subsamp::None => 6,
+            _ => 8,
+        };
+        let need = u64::from(w) * u64::from(h) * halves * 2;
+        // the crate's transformer takes no limit on passes; inside picture data these two bytes are always a scan
+        let scans = bytes.windows(2).filter(|w| *w == [0xFF, 0xDA]).count();
+        if scans > crate::turbo::SCANS as usize {
+            return Err(format!("a JPEG in {scans} passes, more than blik takes"));
+        }
+        crate::decode::check_need((w, h), need, max_mb).map_err(|e| e.to_string())
+    }
+
+    fn transformer() -> Result<turbojpeg::Transformer, String> {
+        turbojpeg::Transformer::new().map_err(|e| format!("libjpeg-turbo: {e}"))
     }
 
     /// [`super::optimize_jpeg`]: a transform with no operation, only the entropy-coding options;
@@ -703,8 +724,7 @@ mod jpeg {
         let mut transform = turbojpeg::Transform::op(turbojpeg::TransformOp::None);
         transform.optimize = true;
         transform.progressive = progressive;
-        turbojpeg::Transformer::new()
-            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+        transformer()?
             .transform_to_vec(&transform, bytes)
             .map(Some)
             .map_err(|e| format!("libjpeg-turbo: {e}"))
@@ -726,9 +746,7 @@ mod jpeg {
         within_ceiling(bytes, crate::decode::max_mb())?;
         let mut transform = turbojpeg::Transform::op(transform_op(net));
         transform.perfect = true;
-        let transformed = turbojpeg::Transformer::new()
-            .map_err(|e| format!("libjpeg-turbo: {e}"))?
-            .transform_to_vec(&transform, bytes);
+        let transformed = transformer()?.transform_to_vec(&transform, bytes);
         Ok(match transformed {
             Ok(out) => Turned::Lossless(out),
             Err(e) => Turned::Impossible(e.to_string()),
@@ -754,28 +772,14 @@ mod jpeg {
         quality: u8,
         max_mb: usize,
     ) -> Result<Vec<u8>, String> {
-        let mut decompressor =
-            turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
-        let header = decompressor
-            .read_header(bytes)
-            .map_err(|e| format!("read JPEG header: {e}"))?;
-        let (w, h) = (header.width, header.height);
-        let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
-        crate::decode::check_size(side(w)?, side(h)?, max_mb).map_err(|e| e.to_string())?;
-        let mut pixels = vec![0u8; w * h * 3];
-        decompressor
-            .decompress(
-                bytes,
-                turbojpeg::Image {
-                    pixels: pixels.as_mut_slice(),
-                    width: w,
-                    pitch: w * 3,
-                    height: h,
-                    format: turbojpeg::PixelFormat::RGB,
-                },
-            )
-            .map_err(|e| format!("decode: {e}"))?;
-        let img = image::RgbImage::from_raw(w as u32, h as u32, pixels)
+        let header = turbojpeg::read_header(bytes).map_err(|e| format!("read JPEG header: {e}"))?;
+        let (pixels, w, h) = crate::turbo::Jpeg::open(bytes)
+            .map_err(|e| format!("read JPEG header: {e}"))?
+            .decode((1, 1), crate::turbo::Pixels::Rgb, max_mb)
+            .map_err(|e| match e {
+                crate::decode::DecodeError::Format(m) | crate::decode::DecodeError::Io(m) => m,
+            })?;
+        let img = image::RgbImage::from_raw(w, h, pixels)
             .ok_or_else(|| "decoded pixel buffer has the wrong size".to_string())?;
         let rotated =
             super::apply_orient_dynamic(&image::DynamicImage::ImageRgb8(img), net).to_rgb8();
@@ -896,8 +900,7 @@ mod jpeg {
             width: Some(w as usize),
             height: Some(h as usize),
         });
-        let mut out = turbojpeg::Transformer::new()
-            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+        let mut out = transformer()?
             .transform_to_vec(&transform, &bytes)
             .map_err(|e| format!("lossless crop impossible ({e}) - file kept as is"))?;
         if exif_orientation != 1 {
@@ -1490,6 +1493,10 @@ mod tests {
             let e = jpeg::within_ceiling(&b, 1).unwrap_err();
             assert!(e.contains("over the 1 MB limit"), "{e}");
             assert!(jpeg::within_ceiling(&b, 2).is_ok());
+            // T-566: both pictures count, at two bytes a sample: 640 x 480 at 4:4:4 are 3.6 MB there, 1.2 as RGBA
+            let full = synth_jpeg(640, 480, turbojpeg::Subsamp::None);
+            assert!(jpeg::within_ceiling(&full, 3).is_err());
+            assert!(jpeg::within_ceiling(&full, 4).is_ok());
             let huge = claiming(synth_jpeg(64, 64, turbojpeg::Subsamp::Sub2x2), 65000, 65000);
             assert_eq!(turbojpeg::read_header(&huge).unwrap().width, 65000);
             let refused = |e: String| e.contains("65000 x 65000") && e.contains("limit");

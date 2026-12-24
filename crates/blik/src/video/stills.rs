@@ -475,8 +475,7 @@ pub fn sheet_cells(
     let times = videotools::sheet_times(dur, videotools::SHEET_FRAMES, every);
     if times.len() > videotools::SHEET_MAX_FRAMES {
         return Err(format!(
-            "{} frames for a {dur:.0} s video - at most {} (a longer --every)",
-            times.len(),
+            "more than {} frames for a {dur:.0} s video (a longer --every)",
             videotools::SHEET_MAX_FRAMES
         ));
     }

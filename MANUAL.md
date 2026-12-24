@@ -681,7 +681,7 @@ Each is a part of blik that can be switched off.
 |---|---|---|
 | `thumb_workers` | `6` | pictures the grid reads at once, 1 to 64 |
 | `cache_mb` | `256` | memory for pictures read ahead, in MiB, at least 32 |
-| `decode_max_mb` | `2048` | the largest picture, in MiB once decoded, 256 to 65536; the first start writes a quarter of the memory |
+| `decode_max_mb` | `2048` | the most memory for one picture while it is decoded, and for all thumbnails together, in MiB, 256 to 65536; the first start writes a quarter of the memory |
 | `gpu` | `true` | false draws on the processor and takes no graphics memory |
 | `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos. On Windows also `"dx12"`, which blik takes by itself where the PC has no OpenGL 3 |
 | `thumb_cache` | `false` | true keeps thumbnails on disk; worth it for a slow or network folder |

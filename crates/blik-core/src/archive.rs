@@ -18,8 +18,13 @@ pub const NOTE_NO_COMICS: &str = "comic archives not compiled in (cargo feature 
 /// What the cull keys, Delete and the bulk tools say on a page (DESIGN 26).
 pub const VIEW_ONLY: &str = "a page inside a comic archive is view-only";
 
-/// A page over this many bytes is refused (DESIGN 26).
-pub const PAGE_MAX_BYTES: u64 = 1 << 30;
+/// A page over this many bytes is refused (DESIGN 26): as large as any picture file, and six are read at a time.
+pub const PAGE_MAX_BYTES: u64 = 256 << 20;
+
+/// What a whole book may hold (T-566): entries, bytes of names, bytes unpacked. A solid archive is unpacked from its
+/// start to reach a page, so 50 KB of zeros packed well held a core for minutes.
+#[cfg(feature = "comics")]
+const BOOK_MOST: (u32, usize, u64) = (100_000, 16 << 20, 16 << 30);
 
 /// Whether `p` is named as a book (`.cbz`, `.cbr`, `.cbt`, `.cb7`, any case).
 pub fn is_book_name(p: &Path) -> bool {
@@ -348,6 +353,8 @@ mod imp {
         lib: &'static Lib,
         a: *mut c_void,
         _ctype: Option<Utf8Ctype>,
+        /// Entries, bytes of names and bytes unpacked so far, held to `BOOK_MOST`.
+        seen: std::cell::Cell<(u32, usize, u64)>,
     }
 
     /// What a failed listing was: an encrypted book or anything else.
@@ -371,6 +378,7 @@ mod imp {
                 lib,
                 a,
                 _ctype: ctype,
+                seen: std::cell::Cell::new((0, 0, 0)),
             };
             // SAFETY: a live reader; a NUL-terminated path that outlives the call
             unsafe {
@@ -418,13 +426,33 @@ mod imp {
                     ARCHIVE_EOF => return Ok(None),
                     ARCHIVE_RETRY => continue,
                     r if r < ARCHIVE_WARN => return Err(self.fail()),
-                    _ => return Ok(Some(e)),
+                    _ => {
+                        let (entries, names, bytes) = self.seen.get();
+                        let bytes = bytes.saturating_add(self.size(e).unwrap_or(0));
+                        self.seen.set((entries + 1, names, bytes));
+                        let most = super::BOOK_MOST;
+                        if entries >= most.0 || names > most.1 || bytes > most.2 {
+                            return Err(Fail::Other(format!(
+                                "more than {} files, or than {} GB unpacked",
+                                most.0,
+                                most.2 >> 30
+                            )));
+                        }
+                        return Ok(Some(e));
+                    }
                 }
             }
         }
 
         /// The entry's name: UTF-8 when libarchive has it, else its raw bytes made lossy.
         fn name(&self, e: *mut c_void) -> Option<String> {
+            let name = self.read_name(e)?;
+            let (entries, names, bytes) = self.seen.get();
+            self.seen.set((entries, names + name.len(), bytes));
+            Some(name)
+        }
+
+        fn read_name(&self, e: *mut c_void) -> Option<String> {
             #[cfg(windows)]
             if let Some(name) = self.wide_name(e) {
                 return Some(name);
@@ -785,6 +813,43 @@ mod tests {
             let none = bsdtar(&d, "none.cbz", &["--format", "zip"], &["p1.png"]);
             assert_eq!(book(&none).unwrap().comicinfo, None);
             std::fs::remove_dir_all(&d).unwrap();
+        }
+
+        /// The header of a tar entry that claims `size` bytes (over 8 GB in the binary form).
+        fn tar_entry(name: &str, size: u64) -> Vec<u8> {
+            let mut h = vec![0u8; 512];
+            h[..name.len()].copy_from_slice(name.as_bytes());
+            h[100..108].copy_from_slice(b"0000644\0");
+            h[124..136].copy_from_slice(&[0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            h[128..136].copy_from_slice(&size.to_be_bytes());
+            h[148..156].copy_from_slice(b"        ");
+            h[156] = b'0';
+            h[257..265].copy_from_slice(b"ustar\x0000");
+            let sum: u32 = h.iter().map(|b| u32::from(*b)).sum();
+            h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            h
+        }
+
+        /// auditer 506c35e1, c51c9cb1 (T-566): what a book claims is refused before it is unpacked.
+        #[test]
+        fn a_book_past_its_limits_is_refused_at_the_header() {
+            let d = scratch("limits");
+            let page = d.join("page.cbt");
+            std::fs::write(&page, tar_entry("p1.png", 300 << 20)).unwrap();
+            // the rest a hole, which takes no room
+            let file = std::fs::OpenOptions::new().write(true).open(&page).unwrap();
+            file.set_len((300 << 20) + 2048).unwrap();
+            let listed = pages(&page).unwrap();
+            let e = read_page(&page, 0, &listed[0].name).unwrap_err();
+            assert_eq!(e.to_string(), "the page is more than 256 MB");
+            let book_of_zeros = d.join("zeros.cbt");
+            std::fs::write(&book_of_zeros, tar_entry("fill.bin", 20 << 30)).unwrap();
+            let e = book(&book_of_zeros).unwrap_err();
+            assert!(
+                e.contains("more than 100000 files, or than 16 GB unpacked"),
+                "{e}"
+            );
+            crate::testutil::remove_tree(&d);
         }
 
         #[test]

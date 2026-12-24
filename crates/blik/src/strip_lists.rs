@@ -725,8 +725,7 @@ fn line_text(ui: &egui::Ui, r: egui::Rect, text: &str, note: &str, size: f32, in
             .x
             - pad
     };
-    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), style::prop(size), ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width((end - r.min.x - pad).max(0.0));
+    let job = style::one_line(text, style::prop(size), ink, end - r.min.x - pad);
     let galley = painter.layout_job(job);
     let at = egui::pos2(r.min.x + pad, r.center().y - galley.size().y / 2.0);
     painter.galley(at, galley, ink);

@@ -502,6 +502,27 @@ pub const ANSWER_TEXT: f32 = 12.0;
 /// A plate's distance from the window's edge.
 pub const MARGIN: f32 = 10.0;
 
+/// The most characters of a line that are laid out: no screen shows more, and a title in a video can have millions.
+const LINE_MOST: usize = 1000;
+
+/// `text` as one line, its end cut at `width`: what a file or a video says goes through here (T-566), for egui lays
+/// the whole text out before it cuts.
+pub fn one_line(
+    text: &str,
+    font: egui::FontId,
+    ink: egui::Color32,
+    width: f32,
+) -> egui::text::LayoutJob {
+    let end = text
+        .char_indices()
+        .nth(LINE_MOST)
+        .map_or(text.len(), |c| c.0);
+    let text = text.get(..end).unwrap_or(text).to_string();
+    let mut job = egui::text::LayoutJob::simple_singleline(text, font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    job
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

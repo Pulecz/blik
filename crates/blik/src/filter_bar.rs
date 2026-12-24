@@ -253,9 +253,7 @@ impl App {
         if let Some(note) = bad.or_else(|| self.filter_reading()) {
             let typed = painter.layout_no_wrap(line.clone(), style::mono(style::BODY), dim);
             let room = inner.width() - typed.size().x - GAP * 2.0;
-            let mut job =
-                egui::text::LayoutJob::simple_singleline(note, style::prop(style::BODY), ink);
-            job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(0.0));
+            let job = style::one_line(&note, style::prop(style::BODY), ink, room);
             let g = painter.layout_job(job);
             if room > 60.0 {
                 let at = egui::pos2(inner.max.x - g.size().x, mid - g.size().y / 2.0);
@@ -407,10 +405,8 @@ impl App {
                         ui.allocate_exact_size(egui::vec2(width, row_h), sense)
                     };
                     let write = |ui: &egui::Ui, r: egui::Rect, x: f32, s: &str, font, ink| {
-                        let mut job =
-                            egui::text::LayoutJob::simple_singleline(s.to_string(), font, ink);
                         let room = (r.width() - x - GAP).max(0.0);
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+                        let job = style::one_line(s, font, ink, room);
                         let g = ui.painter().layout_job(job);
                         let at = egui::pos2(r.min.x + x, r.center().y - g.size().y / 2.0);
                         ui.painter().galley(at.round(), g, ink);

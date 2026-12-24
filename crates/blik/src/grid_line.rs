@@ -185,9 +185,7 @@ impl App {
                 );
                 let text = |words: &str, ink, room: f32| {
                     let font = style::prop(style::BODY);
-                    let mut job =
-                        egui::text::LayoutJob::simple_singleline(words.to_string(), font, ink);
-                    job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(0.0));
+                    let job = style::one_line(words, font, ink, room);
                     painter.layout_job(job)
                 };
                 let put = |x: f32, g: std::sync::Arc<egui::Galley>| {

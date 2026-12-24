@@ -212,6 +212,8 @@ impl Limits {
 struct Cache {
     ready: HashMap<ItemId, Ready>,
     failed: HashMap<ItemId, DecodeError>,
+    /// Shown from a smaller decode, refused at full size: not asked for again on every frame (T-566).
+    no_full: HashSet<ItemId>,
     /// T-313: URL items whose bytes are in and whose decode runs, so the window says "decoding" and
     /// no longer "fetching"; an id leaves when its result is published (or forgotten, or cleared).
     fetched: HashSet<ItemId>,
@@ -334,7 +336,7 @@ impl Prefetcher {
     pub fn want_full(&self, id: ItemId) {
         {
             let c = self.shared.cache.lock().unwrap();
-            if c.ready.get(&id).map(|r| r.is_full).unwrap_or(false) {
+            if c.ready.get(&id).map(|r| r.is_full).unwrap_or(false) || c.no_full.contains(&id) {
                 return;
             }
         }
@@ -355,6 +357,7 @@ impl Prefetcher {
             let mut c = self.shared.cache.lock().unwrap();
             c.ready.remove(&id);
             c.failed.remove(&id);
+            c.no_full.remove(&id);
             c.fetched.remove(&id);
         }
         let mut w = self.shared.want.lock().unwrap();
@@ -373,6 +376,7 @@ impl Prefetcher {
             let mut c = self.shared.cache.lock().unwrap();
             c.ready.clear();
             c.failed.clear();
+            c.no_full.clear();
             c.fetched.clear();
         }
         let mut w = self.shared.want.lock().unwrap();
@@ -421,6 +425,8 @@ impl Drop for Prefetcher {
 }
 
 fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
+    // the picture on screen never waits for the thumbnails (T-566)
+    crate::share::never_waits();
     let mut seen: u64 = 0;
     loop {
         // Block until the wanted window changes (gen advances) or we are told to stop. ~0% idle here.
@@ -771,6 +777,9 @@ fn publish(
                 c.ready.insert(id, entry);
             }
             Err(e) => {
+                if c.ready.contains_key(&id) {
+                    c.no_full.insert(id);
+                }
                 c.failed.insert(id, e);
             }
         }
@@ -816,6 +825,7 @@ fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId
     }
     let win: HashSet<ItemId> = want_ids.iter().copied().collect();
     cache.failed.retain(|id, _| win.contains(id));
+    cache.no_full.retain(|id| win.contains(id));
 }
 
 #[cfg(test)]
@@ -1591,5 +1601,25 @@ mod tests {
             off.wanted(1600, 6160),
             crate::fit_dims(1600, 6160, 3440, 1416)
         );
+    }
+
+    /// T-566: a picture shown from a smaller decode and refused at full size was decoded again on every frame.
+    #[test]
+    fn a_refused_full_decode_is_not_asked_for_again() {
+        let pf = Prefetcher::new(|| {}, 1 << 20);
+        {
+            let mut c = pf.shared.cache.lock().unwrap();
+            let mut small = frames_of(100);
+            small.is_full = false;
+            c.ready.insert(1, small);
+        }
+        let full = Err(DecodeError::Format("over the limit".into()));
+        publish(&pf.shared, 1, full, &[1], Some(1));
+        let before = pf.shared.want.lock().unwrap().gen;
+        pf.want_full(1);
+        assert_eq!(pf.shared.want.lock().unwrap().gen, before);
+        pf.forget(1);
+        pf.want_full(1);
+        assert_ne!(pf.shared.want.lock().unwrap().gen, before);
     }
 }

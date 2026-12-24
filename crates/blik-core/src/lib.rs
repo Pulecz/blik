@@ -71,6 +71,7 @@ mod recycled;
 pub mod save;
 pub mod scan;
 pub mod session;
+mod share;
 pub mod sharpness;
 pub mod sheet;
 pub mod sizes;
@@ -90,6 +91,8 @@ pub mod tiles;
 pub mod tone;
 pub mod tracks;
 pub mod tree;
+#[cfg(feature = "turbo")]
+mod turbo;
 pub mod turns;
 pub mod units;
 pub mod videotools;

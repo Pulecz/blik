@@ -567,10 +567,40 @@ pub const SKIP_OPTIMIZE_NOT_BUILT: &str = "optimizer not compiled in";
 /// Whether this build squeezes PNGs (the `png-squeeze` feature, D-094).
 pub const PNG_SQUEEZE: bool = cfg!(feature = "png-squeeze");
 
+/// The threads oxipng tries filters on.
+#[cfg(feature = "png-squeeze")]
+fn rayon_width() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// A PNG's rows unpacked: its size times the bits its header gives a pixel.
+#[cfg(feature = "png-squeeze")]
+fn png_bytes(png: &[u8], w: u32, h: u32) -> u64 {
+    let (depth, colour) = (png.get(24).copied(), png.get(25).copied());
+    let samples = match colour {
+        Some(0 | 3) => 1,
+        Some(4) => 2,
+        Some(2) => 3,
+        _ => 4,
+    };
+    let bits = u64::from(w).saturating_mul(samples * u64::from(depth.unwrap_or(16)));
+    bits.div_ceil(8).saturating_mul(u64::from(h))
+}
+
 #[cfg(feature = "png-squeeze")]
 fn squeeze_png(bytes: &[u8], level: u8) -> Result<Option<Vec<u8>>, String> {
     // Options::from_preset keeps every chunk (strip = None) and checks nothing is lost.
-    oxipng::optimize_from_memory(bytes, &oxipng::Options::from_preset(level.min(6)))
+    let mut options = oxipng::Options::from_preset(level.min(6));
+    let max_mb = crate::decode::max_mb();
+    // T-566: oxipng keeps the picture as read, as reduced and once for every filter it tries at a time, each with
+    // the size the header claims
+    if let Some((w, h)) = crate::decode::header_size(bytes) {
+        let copies = 2 + options.filters.len().min(rayon_width()) as u64;
+        let need = png_bytes(bytes, w, h).saturating_mul(copies);
+        crate::decode::check_need((w, h), need, max_mb).map_err(|e| e.to_string())?;
+    }
+    options.max_decompressed_size = Some(max_mb.saturating_mul(1024 * 1024));
+    oxipng::optimize_from_memory(bytes, &options)
         .map(Some)
         .map_err(|e| format!("oxipng: {e}"))
 }
@@ -1003,6 +1033,21 @@ pub fn undo_export(made: &[(PathBuf, crate::edit_undo::Stamp)]) -> (String, Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// auditer aa50e0d8 (T-566): a PNG's claimed size is asked before oxipng makes room for it.
+    #[cfg(feature = "png-squeeze")]
+    #[test]
+    fn a_png_that_claims_too_much_is_not_squeezed() {
+        let mut png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10, 0, 0, 0, 13];
+        png.extend(b"IHDR");
+        png.extend(40_000u32.to_be_bytes());
+        png.extend(40_000u32.to_be_bytes());
+        png.extend([16, 6, 0, 0, 0]);
+        assert_eq!(png_bytes(&png, 40_000, 40_000), 12_800_000_000);
+        png[24] = 1;
+        png[25] = 0;
+        assert_eq!(png_bytes(&png, 9, 2), 4);
+    }
 
     fn scratch(name: &str) -> crate::testutil::Scratch {
         crate::testutil::Scratch::new("batch", name)

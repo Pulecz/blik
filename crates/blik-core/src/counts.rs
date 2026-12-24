@@ -230,7 +230,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                 }
             }
             Job::Walk(dir, mounts) => {
-                let below = count_below(&dir, &mounts, || {
+                let below = count_below(&dir, &mounts, FOLDERS_MOST, || {
                     let w = shared.want.lock().unwrap();
                     !w.stop && w.wanted.get(&dir) == Some(&true)
                 });
@@ -284,11 +284,19 @@ pub fn count_dir(dir: &Path) -> Result<Count, String> {
     read(dir).map(|r| r.0).map_err(|e| e.to_string())
 }
 
+/// The folders one count goes through: a drive has fewer, a file system that makes them up has no end (T-566).
+const FOLDERS_MOST: usize = 1_000_000;
+
 /// The pictures in every folder below `dir`, those opening it with its subfolders would add: no link followed,
 /// no mount and no dot-folder entered, a folder that cannot be read left out. `None` when `go_on` said no, asked
-/// once a folder.
-fn count_below(dir: &Path, mounts: &HashSet<PathBuf>, go_on: impl Fn() -> bool) -> Option<u32> {
-    let (mut images, mut left) = (0u32, vec![dir.to_path_buf()]);
+/// once a folder, and when there are more than `most`.
+fn count_below(
+    dir: &Path,
+    mounts: &HashSet<PathBuf>,
+    most: usize,
+    go_on: impl Fn() -> bool,
+) -> Option<u32> {
+    let (mut images, mut left, mut seen) = (0u32, vec![dir.to_path_buf()], 0usize);
     while let Some(at) = left.pop() {
         if !go_on() {
             return None;
@@ -301,6 +309,10 @@ fn count_below(dir: &Path, mounts: &HashSet<PathBuf>, go_on: impl Fn() -> bool) 
         }
         let below = dirs.iter().filter(|d| !is_dot(d)).map(|d| at.join(d));
         left.extend(below.filter(|d| !mounts.contains(d)));
+        seen += 1;
+        if seen + left.len() > most {
+            return None;
+        }
     }
     Some(images)
 }
@@ -447,9 +459,11 @@ mod tests {
         }
         std::os::unix::fs::symlink(&dir, top.join("up")).unwrap();
         let mounts = HashSet::from([top.join("disk")]);
-        assert_eq!(count_below(&top, &mounts, || true), Some(6));
-        assert_eq!(count_below(&top, &HashSet::new(), || true), Some(15));
-        assert_eq!(count_below(&top, &mounts, || false), None);
+        assert_eq!(count_below(&top, &mounts, 9, || true), Some(6));
+        assert_eq!(count_below(&top, &HashSet::new(), 9, || true), Some(15));
+        assert_eq!(count_below(&top, &mounts, 9, || false), None);
+        let few = count_below(&top, &mounts, 2, || true);
+        assert_eq!(few, None, "more folders than it goes through");
 
         let counter = Counter::new(|| {}, 2);
         counter.set_mounts(mounts);

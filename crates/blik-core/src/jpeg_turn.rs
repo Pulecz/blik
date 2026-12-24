@@ -44,8 +44,11 @@ pub(crate) fn decode_within(
     if !(5..=8).contains(&orient) || !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return None;
     }
-    let tj = Decoder::new()?;
-    let (w, h) = tj.header(bytes)?;
+    let jpeg = crate::turbo::Jpeg::open(bytes).ok()?;
+    if jpeg.whole_only {
+        return None;
+    }
+    let (w, h) = (jpeg.width, jpeg.height);
     if (w as u64) * (h as u64) < min_px {
         return None;
     }
@@ -57,7 +60,7 @@ pub(crate) fn decode_within(
     while y < h {
         let rows = per.min(h - y);
         let part = &mut strip[..w * rows * 4];
-        tj.rows(bytes, w, y, rows, part)?;
+        jpeg.rows(y, rows, part)?;
         turn_rows(part, w, h, y, orient, &mut out);
         y += rows;
     }
@@ -106,77 +109,6 @@ fn turn_rows(strip: &[u8], w: usize, h: usize, y0: usize, orient: u32, out: &mut
             }
         }
         r0 = r1;
-    }
-}
-
-/// A TurboJPEG decompressor handle, destroyed on drop.
-#[cfg(feature = "turbo")]
-struct Decoder(turbojpeg_sys::tjhandle);
-
-#[cfg(feature = "turbo")]
-impl Decoder {
-    fn new() -> Option<Decoder> {
-        // SAFETY: tj3Init takes a plain integer and returns a handle or null.
-        let tj = unsafe { turbojpeg_sys::tj3Init(turbojpeg_sys::TJINIT_TJINIT_DECOMPRESS as i32) };
-        (!tj.is_null()).then_some(Decoder(tj))
-    }
-
-    /// The stored width and height of a baseline lossy JPEG; `None` for a progressive or lossless
-    /// one, or bytes libjpeg-turbo cannot read.
-    fn header(&self, bytes: &[u8]) -> Option<(usize, usize)> {
-        use turbojpeg_sys::*;
-        // SAFETY: the handle is alive; `bytes` is a valid slice of the length given.
-        let read = unsafe { tj3DecompressHeader(self.0, bytes.as_ptr(), bytes.len() as size_t) };
-        // SAFETY: tj3Get reads a parameter of a live handle.
-        let get = |p: TJPARAM| unsafe { tj3Get(self.0, p as i32) };
-        if read != 0 || get(TJPARAM_TJPARAM_PROGRESSIVE) == 1 || get(TJPARAM_TJPARAM_LOSSLESS) == 1
-        {
-            return None;
-        }
-        let (w, h) = (
-            get(TJPARAM_TJPARAM_JPEGWIDTH),
-            get(TJPARAM_TJPARAM_JPEGHEIGHT),
-        );
-        (w > 0 && h > 0).then_some((w as usize, h as usize))
-    }
-
-    /// Rows `y..y + rows`, every column, as RGBA into `out` (`w * rows * 4` bytes).
-    fn rows(&self, bytes: &[u8], w: usize, y: usize, rows: usize, out: &mut [u8]) -> Option<()> {
-        use turbojpeg_sys::*;
-        if out.len() != w * rows * 4 {
-            return None;
-        }
-        let region = tjregion {
-            x: 0,
-            y: i32::try_from(y).ok()?,
-            w: i32::try_from(w).ok()?,
-            h: i32::try_from(rows).ok()?,
-        };
-        let pitch = i32::try_from(w * 4).ok()?;
-        // SAFETY: the handle is alive; a cropping region needs the header read again first (each
-        // call reads it, as `header` did). With the region set, libjpeg-turbo writes exactly the
-        // region's rows at `pitch` bytes each: `out` holds `rows` rows of `w * 4` (checked above).
-        let ok = unsafe {
-            tj3DecompressHeader(self.0, bytes.as_ptr(), bytes.len() as size_t) == 0
-                && tj3SetCroppingRegion(self.0, region) == 0
-                && tj3Decompress8(
-                    self.0,
-                    bytes.as_ptr(),
-                    bytes.len() as size_t,
-                    out.as_mut_ptr(),
-                    pitch,
-                    TJPF_TJPF_RGBA,
-                ) == 0
-        };
-        ok.then_some(())
-    }
-}
-
-#[cfg(feature = "turbo")]
-impl Drop for Decoder {
-    fn drop(&mut self) {
-        // SAFETY: created by tj3Init, destroyed exactly once here.
-        unsafe { turbojpeg_sys::tj3Destroy(self.0) }
     }
 }
 

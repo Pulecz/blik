@@ -434,6 +434,8 @@ impl App {
             info_full_fields: loaded.info_full_fields.clone(),
             info_facts: None,
             info_facts_rx: None,
+            xmp_rx: None,
+            book_opening: None,
             info_said: None,
             info_drawn: None,
             colour_said: None,

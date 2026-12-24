@@ -11,7 +11,7 @@
 //! where `just test` builds the module; never a parent folder of the binary, which in a shared folder
 //! (/tmp) could hold a planted module.
 
-use crate::decode::{check_size, DecodeError};
+use crate::decode::{check_size, max_mb, rgba_bytes, DecodeError};
 use crate::DecodedImage;
 use blik_jxl_abi as abi;
 use std::ffi::c_void;
@@ -118,6 +118,12 @@ fn text(vt: &abi::Vtable, buf: &mut abi::Buf) -> String {
     String::from_utf8_lossy(&take(vt, buf)).into_owned()
 }
 
+/// What libjxl may take for itself: the ceiling again. A lossless picture needs up to three times its RGBA there, a
+/// lossy one is decoded piece by piece.
+fn most(max_mb: usize) -> u64 {
+    max_mb as u64 * 1024 * 1024
+}
+
 /// `decode`'s context for the module's call of `alloc_rgba`.
 struct Out {
     max_mb: usize,
@@ -144,6 +150,9 @@ unsafe extern "C" fn alloc_rgba(ctx: *mut c_void, width: u32, height: u32, size:
             )));
             return std::ptr::null_mut();
         }
+        // libjxl's share, beside the other decodes under way (T-566)
+        let all = rgba_bytes(width, height).saturating_mul(4);
+        crate::share::hold(all.min(most(out.max_mb)), most(out.max_mb));
         out.rgba = vec![0u8; size];
         out.rgba.as_mut_ptr()
     }));
@@ -170,6 +179,7 @@ pub(crate) fn decode(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, Decode
         (vt.decode)(
             bytes.as_ptr(),
             bytes.len(),
+            most(max_mb),
             std::ptr::from_mut(&mut out).cast(),
             alloc_rgba,
             &mut size,
@@ -203,7 +213,7 @@ pub(crate) fn profile(bytes: &[u8]) -> Option<Vec<u8>> {
     let vt = module().ok()?;
     let mut out = abi::Buf::EMPTY;
     // SAFETY: `bytes` live for the call, `out` a live local
-    let rc = unsafe { (vt.profile)(bytes.as_ptr(), bytes.len(), &mut out) };
+    let rc = unsafe { (vt.profile)(bytes.as_ptr(), bytes.len(), most(max_mb()), &mut out) };
     let icc = take(vt, &mut out);
     (rc == abi::OK && !icc.is_empty()).then_some(icc)
 }
@@ -213,12 +223,24 @@ pub(crate) fn restore(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let vt = module()?;
     let (mut out, mut msg) = (abi::Buf::EMPTY, abi::Buf::EMPTY);
     // SAFETY: `bytes` live for the call, `out` and `msg` live locals
-    let rc = unsafe { (vt.restore)(bytes.as_ptr(), bytes.len(), &mut out, &mut msg) };
+    let rc = unsafe {
+        (vt.restore)(
+            bytes.as_ptr(),
+            bytes.len(),
+            most(max_mb()),
+            &mut out,
+            &mut msg,
+        )
+    };
     let jpeg = take(vt, &mut out);
     let why = text(vt, &mut msg);
     match rc {
         abi::OK => Ok(Some(jpeg)),
         abi::NONE => Ok(None),
+        abi::REFUSED => Err(format!(
+            "jxl: the JPEG in it needs more than the {} MB limit ([perf] decode_max_mb)",
+            max_mb()
+        )),
         _ => Err(why),
     }
 }
@@ -267,5 +289,67 @@ mod tests {
             Ok(()),
             "build the module first: cargo build -p blik-jxl"
         );
+    }
+
+    /// T-566 (auditer 62c67476, 5b3cf937, aa8fc3ad): libjxl keeps to its budget, and a JPEG inside is refused by size.
+    #[test]
+    fn libjxl_stops_at_its_budget() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+        let vt = module().unwrap();
+        let bytes = read("jxl-rot6.jxl");
+        let run = |most: u64| {
+            let (mut out, mut msg) = (abi::Buf::EMPTY, abi::Buf::EMPTY);
+            // SAFETY: as in `restore`
+            let rc = unsafe { (vt.restore)(bytes.as_ptr(), bytes.len(), most, &mut out, &mut msg) };
+            (rc, take(vt, &mut out), text(vt, &mut msg))
+        };
+        let (rc, jpeg, why) = run(u64::MAX);
+        assert_eq!(rc, abi::OK, "{why}");
+        assert!(jpeg.starts_with(&[0xFF, 0xD8]) && jpeg.ends_with(&[0xFF, 0xD9]));
+        let (rc, _, why) = run(100_000);
+        assert!(
+            rc == abi::ERROR && why.contains("libjxl needs more than"),
+            "{rc} {why}"
+        );
+        // 4096 x 4096 of pixels: refused at the header when even its JPEG would not fit, else no JPEG in it
+        let big = read("jxl-big-solid.jxl");
+        let of = |most: u64| {
+            let (mut out, mut msg) = (abi::Buf::EMPTY, abi::Buf::EMPTY);
+            // SAFETY: as above
+            let rc = unsafe { (vt.restore)(big.as_ptr(), big.len(), most, &mut out, &mut msg) };
+            take(vt, &mut out);
+            text(vt, &mut msg);
+            rc
+        };
+        assert_eq!(of(50 << 20), abi::REFUSED);
+        assert_eq!(of(200 << 20), abi::NONE);
+        let mut out = Out {
+            max_mb: 64,
+            rgba: Vec::new(),
+            refused: None,
+        };
+        let (mut size, mut msg) = (
+            abi::Size {
+                width: 0,
+                height: 0,
+            },
+            abi::Buf::EMPTY,
+        );
+        let at = std::ptr::from_mut(&mut out).cast();
+        // SAFETY: as in `decode`
+        let rc = unsafe {
+            (vt.decode)(
+                big.as_ptr(),
+                big.len(),
+                1 << 20,
+                at,
+                alloc_rgba,
+                &mut size,
+                &mut msg,
+            )
+        };
+        assert_eq!(rc, abi::ERROR, "1 MB for a picture of 16 MP");
+        text(vt, &mut msg);
     }
 }

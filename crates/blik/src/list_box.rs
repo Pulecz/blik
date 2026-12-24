@@ -114,9 +114,7 @@ fn draw(
         r.min.x - 12.0
     };
     let put = |x: f32, end: f32, words: &str, font: &egui::FontId, ink| -> f32 {
-        let mut job =
-            egui::text::LayoutJob::simple_singleline(words.to_string(), font.clone(), ink);
-        job.wrap = egui::text::TextWrapping::truncate_at_width((end - x).max(0.0));
+        let job = style::one_line(words, font.clone(), ink, end - x);
         let galley = painter.layout_job(job);
         let w = galley.size().x;
         painter.galley(egui::pos2(x, mid - galley.size().y / 2.0), galley, ink);

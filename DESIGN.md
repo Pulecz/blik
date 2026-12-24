@@ -1879,6 +1879,7 @@ missing here.
 | D-461 | 2026-12-24 | Where OpenGL is drawn by the processor (llvmpipe, softpipe, SwiftShader: a virtual machine, a PC without a driver) blik starts mpv with the scaling options of its `fast` profile; an `mpv.conf` still wins (T-562). Why: mpv's quality scaler comes out black there on Debian 13 and Ubuntu 26.04, in mpv alone as in blik (`--gpu-sw=yes --vo=gpu`; by itself mpv refuses such a renderer), and a virtual machine is where strangers try a program. Against: a video looks a little softer there; the renderer is known by its name, so a new one is not. Not taken: `fbo-format=rgba8` (also works, but costs colour steps and leaves the slow scaler). | T-562, D-460 | DESIGN 51 |
 | D-462 | 2026-12-24 | A word of the command line that begins with `-` and is the name of something in the folder is refused, with the two ways out (`--`, `./`); after `--` every word is a name, and no command. `blik undo` is refused where something is named `undo`, since it changes files with no option. A program blik starts gets absolute paths. Why: `blik *` hands over names a stranger chose. Against: somebody who keeps a folder named `undo` starts that command elsewhere. Not taken: options end at the first name (auditer's advice): `blik folder --grid` is how people type, and a name can stand first as well. | T-563 | DESIGN 52, auditer 362b6798 |
 | D-463 | 2026-12-24 | libmpv, ffmpeg and ffprobe get every file through `blik_core::playable`: an http address as it is, a file with its whole path, an `.edl` as a list that blik wrote itself into its own folder of the session. blik decides what is an address, by `source::is_url`; every other scheme in a list is an error. Why: both programs read names and lists in their own way, and five earlier checks looked at the text blik read, not at what mpv reads. Against: an `.edl` with a part blik does not know (`!mp4_dash`, `!track_meta`) no longer plays, subtitles beside an `.edl` are not found by themselves, and mpv's own menu shows blik's folder for such a list. Not taken: `edl://` in the command (the text would stand as the title), a check followed by the original (what was wrong). | T-564, T-565 | DESIGN 52, auditer 3f382f61 |
+| D-464 | 2026-12-24 | What a decoder keeps counts against `[perf] decode_max_mb`, not only the pixels blik gets (amends D-202), and all decodes of the process share that ceiling (`share.rs`): a worker waits while the others hold too much, the picture on screen never does. libjpeg-turbo and libjxl are told their share, so a file that they read otherwise than blik stops there. Why: a 200 KB progressive JPEG took 8.4 GB for a thumbnail, and six workers each held a ceiling of their own. Against: a HEIF over 195 MP, a progressive JPEG over 214 to 306 MP and a lossless JPEG XL over about 170 MP are refused at the default 2048 MB, where the pixels alone would fit; thumbnails of very large pictures are made one after another. Not taken: a limit for the process from the system (it would end blik, not the picture). | T-566 | DESIGN 52, auditer 3054bde0 |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -3303,7 +3304,7 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   the session (a page has no path, the resume's gate).
 - **Reading a page (D-236):** open the archive again, read forward to the page's entry number
   (its name checked), refuse it when the entry is encrypted, read its data into memory; a
-  page over 1 GiB is refused. Nothing goes to disk: the disk thumbnail cache keys on a file
+  page over 256 MiB is refused (T-566). Nothing goes to disk: the disk thumbnail cache keys on a file
   path, which a page has none of.
 - **Refusals, blik's own words** (libarchive's rar4 texts mislead, bag's S5):
   - encrypted (an entry flagged, or a first header that fails on an encrypted header): "BOOK:
@@ -4034,7 +4035,7 @@ first block), so this is the shape of the defence, not a proof.
   four host functions (data_get, params_get, log, progress) that hand over only the pixels
   and parameters blik gives it: no files, no network.
 - **A comic archive** (.cbz / .cbr / .cbt / .cb7, D-157). The system libarchive through
-  dlopen at the first book. A page is at most 1 GiB (`PAGE_MAX_BYTES`), ComicInfo.xml at
+  dlopen at the first book. A page is at most 256 MiB (`PAGE_MAX_BYTES`), ComicInfo.xml at
   most 64 KiB (`COMICINFO_MAX_BYTES`); pages are view-only and never written out. A bomb is
   bounded per page, not across the book.
 - **What blik parses itself** (config.toml; EXIF, MPF, XMP, RIFF, ComicInfo, the RAW walk,
@@ -5409,6 +5410,7 @@ else made: a downloaded folder, comic, list or picture. The rules that end each 
 |---|---|---|
 | names | A word of the command line that begins with `-` and stands in the folder is refused; `--` ends the options; a program gets absolute paths | `words.rs`, `open_with.rs` |
 | lists and addresses | libmpv and ffmpeg get a file only through `playable`; a list only as blik's own copy | `playable.rs`, `edl.rs` |
+| memory and time | what a decoder keeps is counted before it starts, and all decodes together stay under the ceiling; what a file claims (entries, frames, characters) has a limit | `decode.rs` `check_need`, `share.rs`, `turbo.rs` |
 
 **Lists for libmpv** (T-564, D-463). `edl.rs` reads a list by mpv's grammar (demux_edl.c of 0.42.0) and takes only what both
 read in one way: a counted name with plain digits, each part once, times from 0 to 10^9 seconds, the words `new_stream`,
@@ -5421,3 +5423,16 @@ are off for this file (`format_whitelist`), and so are mpv's own http (`curl-ena
 **Files for ffmpeg** (T-565) go out as `file:/whole/path` with the same list of readers and only the protocol `file`; ffprobe
 has 20 s for the languages of a video and 5 minutes for a cut. **On Windows** a list may not name another computer or a
 device (`os::elsewhere`): Windows logs in there as soon as anything asks about the file. The list's own server is allowed.
+
+**Memory and time** (T-566, D-464). `check_need` is the one question before a decoder starts; it refuses, or counts the picture
+in and waits its turn. What counts beside the RGBA: for a JPEG in passes or with its colours in scans of their own the whole
+picture in coefficients (two bytes a sample), for a lossless turn both pictures so, for a HEIF libheif's planes and its RGBA,
+for `optimize` of a PNG one copy a filter. libjpeg-turbo gets that number plus 32 MB (`TJPARAM_MAXMEMORY`) and at most 100
+passes, libjxl the ceiling once more through its memory manager, and 60 s for one file.
+| What | Limit |
+|---|---|
+| a comic page | 256 MB (it was 1 GB) |
+| a comic book | 100,000 files, 16 MB of names, 16 GB unpacked; listed on a thread, the window waits 150 ms |
+| a text from a file (camera, lens, label, chapter) | 200 characters, cut where it is read; any other line 1,000 where it is laid out |
+| a contact sheet with `--every` | 200 frames, asked before the list is made |
+| folders a count goes through | 1,000,000 |

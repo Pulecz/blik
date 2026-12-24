@@ -32,9 +32,26 @@ ffmpeg, but `/home/me/x:/y.mp4` is a file for all three.
 mpv 0.42 has its own http reader and no longer uses ffmpeg's; the first try to switch the network off for such a file had
 no effect until that one was off as well.
 
+**Memory and time** (T-566, D-464). A thumbnail of a big JPEG is cheap, since libjpeg-turbo reads it row by row and
+shrinks on
+the way; blik checked the size of the small result. A progressive JPEG comes in passes over the whole picture, so the
+decoder keeps all of it until the last one, whatever size is asked for. The same is true of a plain JPEG whose colours
+stand in
+separate scans, which no flag tells: blik reads the first scan's header for that. libjpeg-turbo has a limit for this
+memory, but
+the turbojpeg crate does not pass it on, so `turbo.rs` calls the library itself; the crate stays for writing and turning.
+libjxl has no such limit, but it lets the caller bring malloc: blik brings one that counts.
+Two things came out better on the way: a thumbnail of an animation decodes one frame now, not all, and the jpegxl-rs
+crate and
+the 98 lines it added to Cargo.lock are gone.
+What six workers may hold together is a number under a lock (`share.rs`). A worker that holds something never waits for
+more,
+or two could wait for each other; the read-ahead thread never waits, so a folder of monsters does not hold up the picture.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
 
 ## How to verify
-`cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test.
+`cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
+`cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`.

@@ -141,20 +141,24 @@ impl App {
         };
         let width = (ctx.content_rect().width() * 0.8).min(720.0);
         let list_h = ctx.content_rect().height() * 0.6;
+        let lines: Vec<&str> = report.lines().collect();
         let mut sizing = false;
         let modal = style::modal(ctx, id, |ui| {
             sizing = ui.is_sizing_pass();
             ui.set_width(width);
             ui.heading(heading.as_str());
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::thin();
+            let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
             egui::ScrollArea::vertical()
                 .max_height(list_h)
                 .min_scrolled_height(list_h)
                 .auto_shrink([false, false])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .show(ui, |ui| {
-                    for line in report.lines() {
-                        ui.monospace(line);
+                .show_rows(ui, row_h, lines.len(), |ui, seen| {
+                    // only the lines in view: a folder of made-up cameras has one each (T-566)
+                    for line in &lines[seen] {
+                        let words = egui::RichText::new(*line).monospace();
+                        ui.add(egui::Label::new(words).truncate());
                     }
                 });
             ui.add_space(6.0);

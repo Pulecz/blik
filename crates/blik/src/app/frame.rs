@@ -1096,6 +1096,7 @@ impl App {
             self.status = Some(line.clone());
         }
         self.poll_info_facts();
+        self.poll_book();
         self.poll_edit(ctx);
     }
 }

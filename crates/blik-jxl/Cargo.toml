@@ -14,13 +14,11 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 blik-jxl-abi = { path = "../blik-jxl-abi" }
-# T-105 (D-168, spike S20): the SYSTEM libjxl (BSD-3-Clause) through jpegxl-rs (GPL-3.0-or-later, fits
-# D-129), about 10x faster than jxl-oxide, which T-040 (D-100) used; moved here from blik-core with T-347
-# (D-338), so only this module links libjxl. No default features: no `image` dependency, no vendored
-# libjxl. jpegxl-rs serves the ICC profile and the JPEG reconstruction; the picture's decode drives
-# jpegxl-sys's own calls, so libjxl writes into blik's buffer (D-206).
-jpegxl-rs = { version = "=0.16.0", default-features = false }
+# T-105 (D-168, spike S20): the SYSTEM libjxl (BSD-3-Clause), about 10x faster than jxl-oxide, which T-040 (D-100)
+# used; moved here from blik-core with T-347 (D-338), so only this module links libjxl. Its bindings alone since
+# T-566 (D-464): jpegxl-rs gave no limit for the ICC profile and the JPEG inside a file. No vendored libjxl.
 jpegxl-sys = { version = "=0.13.0", default-features = false }
+libc = "0.2"
 
 [lints]
 workspace = true

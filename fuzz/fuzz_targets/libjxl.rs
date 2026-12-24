@@ -8,7 +8,7 @@ fuzz_target!(|data: &[u8]| {
     blik_fuzz::plant(data);
     blik_fuzz::init();
     let mut rgba: Vec<u8> = Vec::new();
-    let _ = blik_jxl::decode_into(data, &mut |_w, _h, size| {
+    let _ = blik_jxl::decode_into(data, 256 << 20, &mut |_w, _h, size| {
         if size > 256 << 20 {
             return std::ptr::null_mut();
         }

@@ -10,7 +10,7 @@ use std::ffi::{c_void, CStr};
 
 /// Bumped on any change below; the module returns null from [`ENTRY`] for another value. Module and
 /// binary come from one build, so a mismatch means a stray module from another blik.
-pub const ABI: u32 = 1;
+pub const ABI: u32 = 2;
 
 /// The one symbol the module exports: `extern "C" fn(abi: u32) -> *const Vtable`.
 pub const ENTRY: &CStr = c"blik_jxl_vtable";
@@ -24,7 +24,7 @@ pub const OK: i32 = 0;
 pub const ERROR: i32 = 1;
 /// A panic inside the module, caught before the C boundary; `msg` holds its text.
 pub const PANIC: i32 = 2;
-/// The host's [`AllocFn`] refused the buffer (blik's decode ceiling); the host knows why.
+/// The host's [`AllocFn`] refused the buffer (blik's decode ceiling), or a JPEG needs more than `most`.
 pub const REFUSED: i32 = 3;
 /// Nothing to give: no ICC profile, no JPEG reconstruction data.
 pub const NONE: i32 = 4;
@@ -54,15 +54,17 @@ pub struct Size {
 }
 
 /// The host's buffer for the RGBA8 of a `width` x `height` picture, `size` bytes; null refuses it.
-/// Called at most once per [`DecodeFn`] call, before libjxl writes any pixel.
+/// Called at most once per [`DecodeFn`] call, at the file's header, before libjxl makes any frame.
 pub type AllocFn =
     unsafe extern "C" fn(ctx: *mut c_void, width: u32, height: u32, size: usize) -> *mut u8;
 
 /// Decodes `len` bytes at `data` to RGBA8 (the last frame) into the buffer `alloc(ctx, ...)` gives;
-/// fills `size`. On `ERROR` / `PANIC`, `msg` holds the reason (the host frees it).
+/// fills `size`. libjxl takes at most `most` bytes for itself, here and below. On `ERROR` / `PANIC`,
+/// `msg` holds the reason (the host frees it).
 pub type DecodeFn = unsafe extern "C" fn(
     data: *const u8,
     len: usize,
+    most: u64,
     ctx: *mut c_void,
     alloc: AllocFn,
     size: *mut Size,
@@ -70,12 +72,18 @@ pub type DecodeFn = unsafe extern "C" fn(
 ) -> i32;
 
 /// The ICC profile of the pixel data the decode returns: `OK` with `out`, or `NONE`.
-pub type ProfileFn = unsafe extern "C" fn(data: *const u8, len: usize, out: *mut Buf) -> i32;
+pub type ProfileFn =
+    unsafe extern "C" fn(data: *const u8, len: usize, most: u64, out: *mut Buf) -> i32;
 
 /// The JPEG a `cjxl --lossless_jpeg=1` file holds: `OK` with `out`, `NONE` (pixels only), or
 /// `ERROR` / `PANIC` with `msg`.
-pub type RestoreFn =
-    unsafe extern "C" fn(data: *const u8, len: usize, out: *mut Buf, msg: *mut Buf) -> i32;
+pub type RestoreFn = unsafe extern "C" fn(
+    data: *const u8,
+    len: usize,
+    most: u64,
+    out: *mut Buf,
+    msg: *mut Buf,
+) -> i32;
 
 /// Gives a [`Buf`] back to the module's allocator; leaves it [`Buf::EMPTY`].
 pub type FreeFn = unsafe extern "C" fn(buf: *mut Buf);

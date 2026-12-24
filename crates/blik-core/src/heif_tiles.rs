@@ -261,12 +261,12 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// What a whole picture's decode may take: `max_mb`, or what a picture of the declared size needs when
-/// that is more (its planes, libheif's RGBA, some room).
-fn whole_budget(width: u32, height: u32, max_mb: usize) -> u64 {
+/// What libheif may take for a whole picture beside blik's copy: its planes (three quarters of the RGBA at most, for
+/// two bytes a sample), its own RGBA, and room for a coded picture somewhat larger than the declared one.
+fn whole_budget(width: u32, height: u32) -> u64 {
     let rgba = crate::decode::rgba_bytes(width, height);
-    let planes = rgba.saturating_mul(3).saturating_add(64 * 1024 * 1024);
-    (max_mb as u64 * 1024 * 1024).max(planes)
+    rgba.saturating_add(rgba / 4 * 3)
+        .saturating_add(256 * 1024 * 1024)
 }
 
 /// The file opened for a whole picture's decode, its declared size checked against blik's ceiling and
@@ -284,8 +284,11 @@ fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
     let (Ok(w), Ok(h)) = (u32::try_from(w), u32::try_from(h)) else {
         return Err(DecodeError::Format("heif: no size".into()));
     };
-    crate::decode::check_size(w, h, max_mb)?;
-    opened.budget(whole_budget(w, h, max_mb))?;
+    // T-566: libheif's own copies are counted too, they were three times the ceiling for a picture just under it
+    let rgba = crate::decode::rgba_bytes(w, h);
+    let need = rgba.saturating_mul(2).saturating_add(rgba / 4 * 3);
+    crate::decode::check_need((w, h), need, max_mb)?;
+    opened.budget(whole_budget(w, h))?;
     Ok(opened)
 }
 
@@ -430,7 +433,7 @@ fn usable(t: &Tiling) -> bool {
 /// The workers for this grid: at most `WORKERS`, one a tile, one a core.
 fn workers_for(t: &Tiling) -> usize {
     WORKERS
-        .min((t.num_columns * t.num_rows) as usize)
+        .min((u64::from(t.num_columns) * u64::from(t.num_rows)) as usize)
         .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
         .max(1)
 }
@@ -438,9 +441,10 @@ fn workers_for(t: &Tiling) -> usize {
 /// T-373: the picture's buffer plus the tiles in flight (one decoded tile per worker, RGBA at its
 /// coded size) under the decode ceiling (D-202), checked before either exists.
 fn in_flight_fits(t: &Tiling, workers: usize, max_mb: usize) -> Result<(), DecodeError> {
-    let picture = u64::from(t.image_width) * u64::from(t.image_height) * 4;
-    let tiles = u64::from(t.tile_width) * u64::from(t.tile_height) * 4 * workers as u64;
-    let need = picture + tiles;
+    let picture = crate::decode::rgba_bytes(t.image_width, t.image_height);
+    let tiles =
+        crate::decode::rgba_bytes(t.tile_width, t.tile_height).saturating_mul(workers as u64);
+    let need = picture.saturating_add(tiles);
     if need > max_mb as u64 * 1024 * 1024 {
         return Err(DecodeError::Format(format!(
             "heif: {} x {} in {} x {} tiles needs {} MB with {workers} tiles in flight, over the \
@@ -495,6 +499,7 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
     crate::decode::check_size(t.image_width, t.image_height, max_mb)?;
     let workers = workers_for(&t);
     in_flight_fits(&t, workers, max_mb)?;
+    // the workers' share below comes to the whole ceiling, though most tiles take a fraction of it
     // T-422: what the picture's buffer leaves of the ceiling, shared by the workers' contexts
     let share = (max_mb as u64 * 1024 * 1024
         - u64::from(t.image_width) * u64::from(t.image_height) * 4)
@@ -560,8 +565,8 @@ mod tests {
     /// T-561: a declared size past 64 bits gives the largest budget, not a small one.
     #[test]
     fn a_whole_budget_never_wraps() {
-        assert_eq!(whole_budget(1 << 31, 1 << 31, 512), u64::MAX);
-        assert_eq!(whole_budget(10, 10, 512), 512 * 1024 * 1024);
+        assert_eq!(whole_budget(1 << 31, 1 << 31), u64::MAX);
+        assert_eq!(whole_budget(10, 10), 700 + (256 << 20));
     }
 
     #[test]
@@ -608,14 +613,12 @@ mod tests {
         let opened = open_whole(&bytes, 256).unwrap();
         // SAFETY: the live context's own limits
         let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
-        assert_eq!(limits.max_total_memory, 256 * 1024 * 1024);
+        assert!(limits.max_total_memory < 257 * 1024 * 1024);
         assert!(decode_whole(&bytes, 256).is_ok());
-        // what opened before still does: 2 x 400 MP of RGBA are more than the ceiling
-        assert_eq!(
-            whole_budget(20_000, 20_000, 2048),
-            4_800_000_000 + (64 << 20)
-        );
-        assert_eq!(whole_budget(100, 100, 2048), 2048 << 20);
+        // T-566: libheif's share grows with the picture, whatever the ceiling, and counts against it
+        assert_eq!(whole_budget(20_000, 20_000), 2_800_000_000 + (256 << 20));
+        let small = open_whole(&bytes, 0).err().map(|e| e.to_string());
+        assert!(small.unwrap().contains("over the 0 MB limit"));
     }
 
     #[test]
@@ -627,6 +630,9 @@ mod tests {
         assert!(usable(&wide));
         assert!(in_flight_fits(&wide, 1, 1000).is_ok(), "768 MB");
         assert!(in_flight_fits(&wide, 2, 1000).is_err(), "1024 MB");
+        // T-566: a tile as large as a number goes came out as nothing
+        let endless = grid(1, 1, (1 << 31, 1 << 31), (64, 64));
+        assert!(in_flight_fits(&endless, 4, 1000).is_err());
         assert!(
             crate::decode::check_size(16384, 8192, 1000).is_ok(),
             "the picture alone fits"

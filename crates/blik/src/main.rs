@@ -551,6 +551,13 @@ struct App {
         ItemId,
         std::sync::mpsc::Receiver<Option<blik_core::stats::Facts>>,
     )>,
+    /// The sidecar's read on its thread (T-566).
+    xmp_rx: Option<(
+        ItemId,
+        std::sync::mpsc::Receiver<Option<blik_core::xmp::Sidecar>>,
+    )>,
+    /// A comic book whose pages are still being listed (T-566).
+    book_opening: Option<app::books::BookOpening>,
     /// The picture panel's lines `--verbose` said last (`blik: picture info:` / `blik: grid info:`).
     info_said: Option<String>,
     /// `--verbose`: the panel as last drawn, its plate and its rows.

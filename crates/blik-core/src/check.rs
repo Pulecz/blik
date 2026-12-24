@@ -142,23 +142,15 @@ fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
 #[cfg(feature = "turbo")]
 fn jpeg_decode_within(bytes: &[u8], max_mb: usize) -> Result<(), String> {
     // A libjpeg warning (premature end, corrupt data) is an error at this API (S12 finding 1).
-    let mut d = turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
-    let h = d.read_header(bytes).map_err(|e| e.to_string())?;
-    let side = |n: usize| u32::try_from(n).map_err(|e| e.to_string());
-    crate::decode::check_size(side(h.width)?, side(h.height)?, max_mb)
-        .map_err(|e| e.to_string())?;
-    let mut px = vec![0u8; h.width * h.height * 3];
-    d.decompress(
-        bytes,
-        turbojpeg::Image {
-            pixels: px.as_mut_slice(),
-            width: h.width,
-            pitch: h.width * 3,
-            height: h.height,
-            format: turbojpeg::PixelFormat::RGB,
-        },
-    )
-    .map_err(|e| e.to_string())
+    crate::decode::guarded(|| {
+        crate::turbo::Jpeg::open(bytes)
+            .map_err(crate::decode::DecodeError::Format)?
+            .decode((1, 1), crate::turbo::Pixels::Rgb, max_mb)
+            .map(|_| ())
+    })
+    .map_err(|e| match e {
+        crate::decode::DecodeError::Format(m) | crate::decode::DecodeError::Io(m) => m,
+    })
 }
 
 /// Without libjpeg-turbo the pure-Rust decoder runs; it pads damage silently, so only the marker walk

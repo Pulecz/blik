@@ -637,7 +637,7 @@ pub fn run(args: &[OsString], dest: &Path, on_line: &mut dyn FnMut(&str)) -> Res
 
 /// The times of the sheet's frames: `n` evenly spaced, each in the middle of its slice of the
 /// video. `every` (the CLI's `--every SECONDS`) takes one frame every so many seconds instead,
-/// from 0.
+/// from 0; at most [`SHEET_MAX_FRAMES`] and one, which says there would be more.
 pub fn sheet_times(duration: f64, n: usize, every: Option<f64>) -> Vec<f64> {
     if !duration.is_finite() || duration <= 0.0 {
         return Vec::new();
@@ -647,6 +647,8 @@ pub fn sheet_times(duration: f64, n: usize, every: Option<f64>) -> Vec<f64> {
         Some(step) if step.is_finite() && step > 0.0 => (0..)
             .map(|i| i as f64 * step)
             .take_while(|&t| t == 0.0 || t < duration - 0.25)
+            // one more than a sheet takes tells the caller; `--every 1e-9` asked for all of them (T-566)
+            .take(SHEET_MAX_FRAMES + 1)
             .collect(),
         _ => (0..n)
             .map(|i| duration * (i as f64 + 0.5) / n as f64)
@@ -1412,6 +1414,11 @@ mod tests {
         assert_eq!(sheet_times(30.016, 16, Some(5.0)).len(), 6);
         assert_eq!(sheet_times(32.0, 16, Some(5.0)).len(), 7);
         assert_eq!(sheet_times(0.1, 16, Some(5.0)), vec![0.0]);
+        // T-566: this asked for 3,600 billion times before the limit was looked at
+        assert_eq!(
+            sheet_times(3600.0, 16, Some(1e-9)).len(),
+            SHEET_MAX_FRAMES + 1
+        );
         assert!(sheet_times(0.0, 16, None).is_empty());
         assert!(sheet_times(f64::NAN, 16, None).is_empty());
         assert_eq!(

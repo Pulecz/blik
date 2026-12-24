@@ -155,6 +155,78 @@ pub fn header_walk(b: &[u8]) -> Result<((u32, u32), bool), NoHeader> {
     }
 }
 
+/// The JPEG's segments up to its first scan, each with its marker; stray bytes are skipped as [`header_walk`] does.
+fn segments(b: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
+    let mut pos = if b.starts_with(&[0xFF, 0xD8]) {
+        2
+    } else {
+        b.len()
+    };
+    let mut scan = false;
+    std::iter::from_fn(move || {
+        while !scan {
+            pos += b.get(pos..)?.iter().position(|x| *x == 0xFF)?;
+            pos += b.get(pos..)?.iter().position(|x| *x != 0xFF)? - 1;
+            let marker = *b.get(pos + 1)?;
+            if matches!(marker, 0x00 | 0x01 | 0xD0..=0xD7) {
+                pos += 2;
+                continue;
+            }
+            let size = b.get(pos + 2..pos + 4)?;
+            let end = pos + 2 + usize::from(u16::from_be_bytes([size[0], size[1]])).max(2);
+            let body = b.get(pos + 4..end.min(b.len()))?;
+            pos = end;
+            scan = marker == 0xDA;
+            return Some((marker, body));
+        }
+        None
+    })
+}
+
+/// The frame header's marker and body, and the number of colours in the first scan.
+fn frame_and_scan(b: &[u8]) -> Option<(u8, &[u8], u8)> {
+    let mut frame = None;
+    for (marker, body) in segments(b) {
+        match marker {
+            0xDA => return frame.map(|(m, f)| (m, f, body.first().copied().unwrap_or(0))),
+            0xC0..=0xCF if ![0xC4, 0xC8, 0xCC].contains(&marker) => {
+                frame = frame.or(Some((marker, body)));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The colours come in scans of their own: a decoder keeps the whole picture until the last one, though the file is no
+/// progressive JPEG (T-566).
+#[cfg(any(feature = "turbo", test))]
+pub(crate) fn scans_apart(b: &[u8]) -> bool {
+    frame_and_scan(b).is_some_and(|(_, f, first)| f.get(5).is_some_and(|all| first < *all))
+}
+
+/// The size of a JPEG that a decoder keeps whole at full size, whatever the size asked for, and the bytes that takes:
+/// a progressive one, one without loss, one with its colours apart. `None` for one read row by row.
+pub(crate) fn kept_whole(b: &[u8]) -> Option<((u32, u32), u64)> {
+    let (marker, f, first) = frame_and_scan(b)?;
+    let (head, colours) = f.split_at_checked(6)?;
+    let baseline = matches!(marker, 0xC0 | 0xC1 | 0xC5 | 0xC9 | 0xCD);
+    if baseline && first >= head[5] {
+        return None;
+    }
+    let side = |at: usize| u32::from(u16::from_be_bytes([head[at], head[at + 1]]));
+    let (w, h) = (side(3), side(1));
+    // each colour in two bytes a sample, at its share of the picture
+    let parts = colours.as_chunks::<3>().0.iter().take(usize::from(head[5]));
+    let factors: Vec<(u64, u64)> = parts
+        .map(|c| (u64::from(c[1] >> 4).max(1), u64::from(c[1] & 15).max(1)))
+        .collect();
+    let most = factors.iter().map(|f| f.0).max()? * factors.iter().map(|f| f.1).max()?;
+    let sum: u64 = factors.iter().map(|f| f.0 * f.1).sum();
+    let samples = u64::from(w) * u64::from(h) * sum;
+    Some(((w, h), samples.div_ceil(most).saturating_mul(2)))
+}
+
 /// The most previews taken from a photo's camera index (a camera writes one to three; T-518).
 const MAX_PREVIEWS: usize = 16;
 
@@ -227,6 +299,10 @@ fn raw_decode_under(p: &[u8], max_mb: usize) -> Option<DecodedImage> {
             DecodeError::Format("RAW preview: no picture size in its header".into())
         })?;
         crate::decode::check_size(w, h, max_mb)?;
+        if let Some((size, kept)) = kept_whole(p) {
+            let need = crate::decode::rgba_bytes(size.0, size.1).saturating_add(kept);
+            crate::decode::check_need(size, need, max_mb)?;
+        }
         let mut reader =
             image::ImageReader::with_format(std::io::Cursor::new(p), image::ImageFormat::Jpeg);
         reader.limits(crate::decode::limits_for(max_mb));
@@ -255,10 +331,9 @@ fn scale_for(long: usize, px: u32) -> Option<(usize, usize)> {
 
 #[cfg(feature = "turbo")]
 fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
-    let mut d = turbojpeg::Decompressor::new().ok()?;
-    let header = d.read_header(bytes).ok()?;
-    let (num, denom) = scale_for(header.width.max(header.height), px)?;
-    decompress_at(d, header, bytes, (num, denom), crate::decode::max_mb())
+    let jpeg = crate::turbo::Jpeg::open(bytes).ok()?;
+    let scale = scale_for(jpeg.width.max(jpeg.height), px)?;
+    picture(&jpeg, scale, crate::decode::max_mb())
 }
 
 /// The whole JPEG at full size through libjpeg-turbo, as stored (no orientation applied): the
@@ -276,9 +351,7 @@ pub(crate) fn full_within(bytes: &[u8], max_mb: usize) -> Option<DecodedImage> {
     if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return None;
     }
-    let mut d = turbojpeg::Decompressor::new().ok()?;
-    let header = d.read_header(bytes).ok()?;
-    decompress_at(d, header, bytes, (1, 1), max_mb)
+    picture(&crate::turbo::Jpeg::open(bytes).ok()?, (1, 1), max_mb)
 }
 
 /// Without libjpeg-turbo the caller decodes with zune-jpeg.
@@ -300,13 +373,10 @@ pub fn turbo_size(bytes: &[u8]) -> Option<(u32, u32)> {
     if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return None;
     }
-    let header = turbojpeg::Decompressor::new()
-        .ok()?
-        .read_header(bytes)
-        .ok()?;
+    let jpeg = crate::turbo::Jpeg::open(bytes).ok()?;
     Some((
-        u32::try_from(header.width).ok()?,
-        u32::try_from(header.height).ok()?,
+        u32::try_from(jpeg.width).ok()?,
+        u32::try_from(jpeg.height).ok()?,
     ))
 }
 
@@ -316,35 +386,18 @@ pub fn turbo_size(_: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+/// The picture at `scale`. T-299: the size libjpeg-turbo itself read, and since T-566 all that it keeps, held to blik's
+/// ceiling at the allocation; a caller's own check reads the header with another parser (the image crate's), which a
+/// crafted file can make disagree or fail (the fuzzer's 23 KB JPEG asked 13 GB).
 #[cfg(feature = "turbo")]
-fn decompress_at(
-    mut d: turbojpeg::Decompressor,
-    header: turbojpeg::DecompressHeader,
-    bytes: &[u8],
-    (num, denom): (usize, usize),
+fn picture(
+    jpeg: &crate::turbo::Jpeg<'_>,
+    scale: (usize, usize),
     max_mb: usize,
 ) -> Option<DecodedImage> {
-    let factor = turbojpeg::ScalingFactor::new(num, denom);
-    d.set_scaling_factor(factor).ok()?;
-    let out = header.scaled(factor);
-    // T-299: the size libjpeg-turbo itself read, held to blik's ceiling here, at the allocation; a
-    // caller's own check reads the header with another parser (the image crate's), which a crafted
-    // file can make disagree or fail (the fuzzer's 23 KB JPEG asked 13 GB)
-    let width = u32::try_from(out.width).ok()?;
-    let height = u32::try_from(out.height).ok()?;
-    crate::decode::check_size(width, height, max_mb).ok()?;
-    let mut rgba = vec![0u8; out.width * out.height * 4];
-    d.decompress(
-        bytes,
-        turbojpeg::Image {
-            pixels: rgba.as_mut_slice(),
-            width: out.width,
-            pitch: out.width * 4,
-            height: out.height,
-            format: turbojpeg::PixelFormat::RGBA,
-        },
-    )
-    .ok()?;
+    let (rgba, width, height) = jpeg
+        .decode(scale, crate::turbo::Pixels::Rgba, max_mb)
+        .ok()?;
     Some(DecodedImage {
         width,
         height,
@@ -387,20 +440,16 @@ fn scale_covering((w, h): (usize, usize), (nw, nh): (usize, usize)) -> Option<(u
 
 #[cfg(feature = "turbo")]
 fn cover(bytes: &[u8], fit: (u32, u32), swaps: bool) -> Option<(DecodedImage, (u32, u32))> {
-    let mut d = turbojpeg::Decompressor::new().ok()?;
-    let header = d.read_header(bytes).ok()?;
-    let (w, h) = (header.width as u32, header.height as u32);
+    let jpeg = crate::turbo::Jpeg::open(bytes).ok()?;
+    let (w, h) = (jpeg.width as u32, jpeg.height as u32);
     let upright = if swaps { (h, w) } else { (w, h) };
     let (uw, uh) = crate::fit_dims(upright.0, upright.1, fit.0, fit.1);
     let need = if swaps { (uh, uw) } else { (uw, uh) };
     let scale = scale_covering(
-        (header.width, header.height),
+        (jpeg.width, jpeg.height),
         (need.0 as usize, need.1 as usize),
     )?;
-    Some((
-        decompress_at(d, header, bytes, scale, crate::decode::max_mb())?,
-        upright,
-    ))
+    Some((picture(&jpeg, scale, crate::decode::max_mb())?, upright))
 }
 
 #[cfg(not(feature = "turbo"))]
@@ -665,5 +714,104 @@ mod tests {
             full_within(&bytes, 2).map(|i| (i.width, i.height)),
             Some((640, 480))
         );
+    }
+
+    /// A small progressive JPEG, its frame header claiming `w` x `h`.
+    #[cfg(feature = "turbo")]
+    fn passes(w: u16, h: u16) -> Vec<u8> {
+        let mut c = turbojpeg::Compressor::new().unwrap();
+        c.set_progressive(true).unwrap();
+        c.set_subsamp(turbojpeg::Subsamp::None).unwrap();
+        let px = vec![90u8; 64 * 64 * 3];
+        let mut b = c
+            .compress_to_vec(turbojpeg::Image {
+                pixels: px.as_slice(),
+                width: 64,
+                pitch: 64 * 3,
+                height: 64,
+                format: turbojpeg::PixelFormat::RGB,
+            })
+            .unwrap();
+        let at = b.windows(2).position(|m| m == [0xFF, 0xC2]).unwrap();
+        b[at + 5..at + 7].copy_from_slice(&h.to_be_bytes());
+        b[at + 7..at + 9].copy_from_slice(&w.to_be_bytes());
+        b
+    }
+
+    /// auditer 3054bde0 (T-566): a 200 KB file took 8.4 GB for a thumbnail, whose own size was all that was asked.
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn a_progressive_jpeg_is_held_to_the_ceiling_by_what_the_decoder_keeps() {
+        use crate::turbo::{Jpeg, Pixels};
+        let b = passes(30_000, 30_000);
+        assert_eq!(
+            super::kept_whole(&b),
+            Some(((30_000, 30_000), 5_400_000_000))
+        );
+        let jpeg = Jpeg::open(&b).unwrap();
+        let e = jpeg
+            .decode((1, 8), Pixels::Rgba, 2048)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("30000 x 30000 needs 5204 MB decoded, over the 2048 MB limit"),
+            "{e}"
+        );
+        assert!(super::scaled_thumb(&b, 256).is_none());
+        // the whole path says it too, and libjpeg-turbo itself keeps to what was claimed
+        let e = crate::decode::decode_bytes(Some("jpg"), &b)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("over the"), "{e}");
+        assert!(Jpeg::open(&passes(64, 64))
+            .unwrap()
+            .decode((1, 8), Pixels::Rgba, 1)
+            .is_ok());
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn libjpeg_turbo_stops_at_the_memory_it_was_given_and_at_100_passes() {
+        use crate::turbo::{Jpeg, Pixels};
+        let b = passes(5_000, 5_000);
+        let mut jpeg = Jpeg::open(&b).unwrap();
+        jpeg.forget_kept();
+        let e = jpeg
+            .decode((1, 8), Pixels::Rgba, 2048)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.to_lowercase().contains("memory") || e.contains("backing store"),
+            "{e}"
+        );
+        // the last pass again and again, as a file that costs time would have it
+        let small = passes(64, 64);
+        let scan = small.windows(2).rposition(|m| m == [0xFF, 0xDA]).unwrap();
+        let (last, end) = (&small[scan..small.len() - 2], &small[small.len() - 2..]);
+        let long = [&small[..small.len() - 2], &last.repeat(150), end].concat();
+        let jpeg = Jpeg::open(&long).unwrap();
+        let e = jpeg
+            .decode((1, 1), Pixels::Rgba, 2048)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("100 scans"), "{e}");
+        let e = crate::edit::optimize_jpeg(&long, false).unwrap_err();
+        assert!(e.contains("passes, more than blik takes"), "{e}");
+    }
+
+    #[test]
+    fn colours_in_scans_of_their_own_are_kept_whole() {
+        // SOF0 100 x 50, three colours at 2x2, 1x1, 1x1; then a scan of one or of all three
+        let frame = [8, 0, 50, 0, 100, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+        let file = |first: u8| {
+            let mut b = vec![0xFF, 0xD8, 0xFF, 0xC0, 0, 17];
+            b.extend(frame);
+            b.extend([0xFF, 0xDA, 0, 3, first]);
+            b
+        };
+        assert!(!super::scans_apart(&file(3)));
+        assert_eq!(super::kept_whole(&file(3)), None);
+        assert!(super::scans_apart(&file(1)));
+        assert_eq!(super::kept_whole(&file(1)), Some(((100, 50), 15_000)));
     }
 }

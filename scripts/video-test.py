@@ -6154,7 +6154,8 @@ def edl_part(rig, kb):
     try:
         ok = wait_for(lambda: abs((ipc.get("duration") or 0) - want) < 0.05 and (ipc.get("time-pos") or 0) > 0.2, 15)
         check("the organizer's list plays, to the millisecond", ok, ipc.get("duration"))
-        names = [ipc.get("path"), (ipc.get("playlist") or [{}])[0].get("filename"), ipc.get("filename")]
+        listed = [x.get("filename") for x in ipc.get("playlist") or [] if x.get("current")]
+        names = [ipc.get("path"), *listed, ipc.get("filename")]
         check("blik's copy of a list answers under the list's own name (path, playlist, filename)",
               names == [str(theirs), str(theirs), theirs.name], names)
     finally:
@@ -6248,7 +6249,7 @@ def lists_in_disguise(rig, kb):
         b = Proc([str(BLIK), "--verbose", "--config", str(config("edl")), str(both)],
                  rig.env_for("blik-video", fresh=True))
         try:
-            wait_for(lambda: b.lines("first video frame"), 15)
+            wait_for(lambda: b.lines("blik: video load"), 15)
             if not has_focus(rig.driver_env(), b):
                 raise RuntimeError("blik is not focused - w not sent")
             kb.tap("w")

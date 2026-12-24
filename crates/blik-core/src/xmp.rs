@@ -104,7 +104,7 @@ pub fn parse(content: &str) -> Sidecar {
     if let Some(label) =
         extract_attribute(content, "xmp:Label").or_else(|| extract_element(content, "xmp:Label"))
     {
-        let label = unescape(label.trim());
+        let label = crate::units::value(&unescape(label.trim()));
         if !label.is_empty() {
             sidecar.label = Some(label);
         }
@@ -137,15 +137,20 @@ fn extract_element(xml: &str, name: &str) -> Option<String> {
     Some(value.trim().to_string())
 }
 
+/// The longest name an entity has here, `#x10FFFF` with room for leading zeros, and its `;`.
+const ENTITY_MOST: usize = 16;
+
 /// XML's five named entities and numeric references decoded; anything else kept as written.
 fn unescape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some((before, after)) = rest.split_once('&') {
         out.push_str(before);
-        let decoded = after
-            .split_once(';')
-            .and_then(|(name, tail)| entity(name).map(|c| (c, tail)));
+        // looked for close by: from every `&` to the end of the file, 1 MB of them took 16 s (T-566)
+        let end = after.bytes().take(ENTITY_MOST).position(|b| b == b';');
+        let decoded = end
+            .and_then(|i| after.split_at_checked(i))
+            .and_then(|(name, tail)| Some((entity(name)?, tail.get(1..)?)));
         match decoded {
             Some((c, tail)) => {
                 out.push(c);
@@ -332,5 +337,18 @@ mod tests {
         );
         assert_eq!(s(None, Some(" ")).label_line(), None);
         assert_eq!(s(None, None).label_line(), None);
+    }
+
+    /// auditer 015af175: 1 MB of `&` was searched to its end from each of them, 16 s in the window (T-566).
+    #[test]
+    fn a_label_of_ampersands_is_read_once() {
+        let xml = format!(
+            "<xmp:Label>{}</xmp:Label>",
+            "&".repeat(MAX_BYTES as usize / 2)
+        );
+        let start = std::time::Instant::now();
+        let label = parse(&xml).label.unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(label.len(), crate::units::VALUE_MOST);
     }
 }

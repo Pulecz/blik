@@ -537,13 +537,9 @@ fn decode_bytes_thumb(
         crate::colour::manage_image(&mut t, ext.as_deref(), bytes, Default::default());
         return Ok(t);
     }
-    let frames = crate::decode::decode_bytes(ext.as_deref(), bytes)?;
-    let first = frames
-        .frames
-        .first()
-        .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
+    let first = crate::decode::decode_first(ext.as_deref(), bytes)?;
     stats.full.fetch_add(1, Ordering::Relaxed);
-    let mut thumb = downscale_to_fit(&first.image, px);
+    let mut thumb = downscale_to_fit(&first, px);
     crate::colour::manage_image(&mut thumb, ext.as_deref(), bytes, Default::default());
     Ok(thumb)
 }

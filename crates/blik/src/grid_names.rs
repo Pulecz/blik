@@ -136,12 +136,12 @@ pub(crate) fn draw(
     words: &str,
     p: &blik_core::config::Palette,
 ) {
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        words.to_string(),
+    let job = style::one_line(
+        words,
         style::prop(style::SUB),
         style::dim_text(p),
+        at.width(),
     );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(at.width());
     let galley = painter.layout_job(job);
     let x = at.center().x - galley.size().x / 2.0;
     let y = at.center().y - galley.size().y / 2.0;

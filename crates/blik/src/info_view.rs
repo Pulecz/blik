@@ -68,8 +68,7 @@ impl App {
     }
 
     /// The sidecar and the EXIF facts of the shown picture, when a field shown now needs them: the
-    /// sidecar read here (a small file, T-096), the EXIF on a thread whose result `poll_info_facts`
-    /// takes.
+    /// sidecar (T-096) and the EXIF each on a thread whose result `poll_info_facts` takes.
     pub(crate) fn info_wants(&mut self, cur_id: Option<ItemId>, ctx: &egui::Context) {
         let fields = self.info_fields_now();
         let Some(id) = cur_id else {
@@ -86,15 +85,22 @@ impl App {
             && fields
                 .iter()
                 .any(|f| matches!(f, InfoField::Plugins | InfoField::Rating | InfoField::Label));
-        if wants_xmp && self.xmp.as_ref().map(|(i, _)| *i) != Some(id) {
-            let sidecar = blik_core::xmp::read_sidecar(&path);
-            if self.verbose {
-                println!(
-                    "blik: xmp sidecar {:?}",
-                    sidecar.as_ref().and_then(blik_core::xmp::Sidecar::line)
-                );
+        let have = self.xmp.as_ref().map(|(i, _)| *i) == Some(id)
+            || self.xmp_rx.as_ref().map(|(i, _)| *i) == Some(id);
+        if wants_xmp && !have {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (of, wake) = (path.clone(), ctx.clone());
+            let spawned = std::thread::Builder::new()
+                .name("blik-info-xmp".into())
+                .spawn(move || {
+                    if tx.send(blik_core::xmp::read_sidecar(&of)).is_ok() {
+                        wake.request_repaint();
+                    }
+                });
+            match spawned {
+                Ok(_) => self.xmp_rx = Some((id, rx)),
+                Err(_) => self.xmp = Some((id, None)),
             }
-            self.xmp = Some((id, sidecar));
         }
         // the grid has no decode to give the size: the header's, with the EXIF
         let grid_dims = self.mode == blik_core::Mode::Grid && fields.contains(&InfoField::Dims);
@@ -125,8 +131,18 @@ impl App {
         }
     }
 
-    /// Each frame: the EXIF facts when their thread ends.
+    /// Each frame: the sidecar and the EXIF facts when their threads end.
     pub(crate) fn poll_info_facts(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let read = self.xmp_rx.as_ref().map(|(id, rx)| (*id, rx.try_recv()));
+        if let Some((id, got)) = read.filter(|(_, got)| *got != Err(TryRecvError::Empty)) {
+            let sidecar = got.ok().flatten();
+            if self.verbose {
+                let line = sidecar.as_ref().and_then(blik_core::xmp::Sidecar::line);
+                println!("blik: xmp sidecar {line:?}");
+            }
+            (self.xmp, self.xmp_rx) = (Some((id, sidecar)), None);
+        }
         let Some((id, rx)) = &self.info_facts_rx else {
             return;
         };

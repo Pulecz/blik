@@ -13,6 +13,18 @@ pub(crate) struct BookReturn {
     pub(crate) book: PathBuf,
 }
 
+/// How long the window waits for a book before it goes on without it.
+const BOOK_AT_ONCE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// A book's pages, and whether it reads right to left (or why its ComicInfo.xml was not read).
+type BookPages = (Vec<Source>, Result<bool, String>);
+
+/// A book whose pages are being listed.
+pub(crate) type BookOpening = (
+    PathBuf,
+    std::sync::mpsc::Receiver<Result<BookPages, String>>,
+);
+
 impl App {
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
     /// replace the list, the mode stays. alt+Up goes back to the list the book sat in (recursive as it
@@ -22,7 +34,50 @@ impl App {
             return;
         }
         let book = std::path::absolute(&book).unwrap_or(book);
-        let (pages, order) = match book_sources(&book) {
+        // read on a thread (T-566): a solid archive is unpacked to list it, which held the window for 40 s. A book
+        // that answers at once opens in this frame, as before.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (of, wake) = (book.clone(), self.wake_ctx.clone());
+        let spawned = std::thread::Builder::new()
+            .name("blik-book".into())
+            .spawn(move || {
+                if tx.send(book_sources(&of)).is_ok() {
+                    wake.request_repaint();
+                }
+            });
+        if let Err(e) = spawned {
+            self.alert(format!("{}: {e}", file_name_of(&book)));
+            return;
+        }
+        match rx.recv_timeout(BOOK_AT_ONCE) {
+            Ok(got) => self.book_read(book, got),
+            Err(_) => {
+                self.status = Some(format!("opening {} ...", file_name_of(&book)));
+                self.book_opening = Some((book, rx));
+            }
+        }
+    }
+
+    /// Each frame: the book being opened, once its thread has read it. Another list in between drops it.
+    pub(crate) fn poll_book(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some((book, rx)) = &self.book_opening else {
+            return;
+        };
+        let got = match rx.try_recv() {
+            Ok(got) => got,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the reading stopped (its thread ended)".into()),
+        };
+        let book = book.clone();
+        self.book_opening = None;
+        if !self.disk_busy() {
+            self.book_read(book, got);
+        }
+    }
+
+    fn book_read(&mut self, book: PathBuf, got: Result<BookPages, String>) {
+        let (pages, order) = match got {
             Ok(got) => got,
             Err(e) => {
                 if self.verbose {
@@ -178,7 +233,7 @@ fn opened_book_line(name: &str, n: usize, rtl: bool, back: Option<&str>) -> Stri
 /// A comic book's pages as sources, in natural order (T-086, T-182), and its reading order from its
 /// ComicInfo.xml (T-181, D-242: Ok(right to left), or why the file was not read): blik's own words
 /// for a book it cannot read, or one with no pictures.
-pub(crate) fn book_sources(book: &Path) -> Result<(Vec<Source>, Result<bool, String>), String> {
+pub(crate) fn book_sources(book: &Path) -> Result<BookPages, String> {
     let b = blik_core::archive::book(book)?;
     if b.pages.is_empty() {
         return Err(format!("no pictures in {}", book.display()));
