@@ -67,7 +67,9 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
             let mut cfg = LoadedConfig::builtin();
             cfg.themes_dir = path.parent().map(|d| d.join("themes"));
             let said = format!("config: cannot read {}: {e}", path.display());
-            if e.kind() != std::io::ErrorKind::NotFound {
+            use std::io::ErrorKind::{NotADirectory, NotFound};
+            // a file where its folder should be: there is no config either
+            if !matches!(e.kind(), NotFound | NotADirectory) {
                 // it is there: the defaults would hide every setting in it (T-575)
                 cfg.errors.push(said);
                 cfg.path = Some(path);
@@ -2474,6 +2476,13 @@ mod tests {
                 .unwrap()
                 .contains(&*file.to_string_lossy()));
         }
+        // a file where its folder should be: no config, as when nothing is there
+        let none = load(Some(&odd.join("config.toml")));
+        assert!(
+            none.errors.is_empty() && none.warnings.len() == 1,
+            "{:?}",
+            none.errors
+        );
         crate::testutil::remove_tree(&dir);
     }
 }
