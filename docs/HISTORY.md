@@ -669,5 +669,6 @@ fixed in 8613fb7 and 2547d38; `just wide-test` 58/58 on desktop; the zip passes 
 The first public version, an alpha (D-449): videos play on X11 too, Ubuntu 26.04 has a package (T-559, D-460), a menu entry in
 every package (T-558), GitHub builds the packages people download (T-560, D-459), the event log is off by default (T-555),
 videos show without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two faults found by reading are fixed: a
-size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561),
-untagged until auditer has read the public copy (T-107).
+size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561);
+auditer's whole read, 207 findings of 14 kinds about what a stranger's file may do, is fixed in it (T-563 to T-576, D-462 to
+D-472, journal 0562; built again the same day), untagged until auditer has read the fixes (T-107).

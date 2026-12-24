@@ -27,10 +27,10 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    (T-555); the default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do.
    Then the copy once more: new commits on top, no id changes. Done 2026-12-24 (journal 0561); code that the audit changes needs the
    Arch package and its suites again, the others are built by GitHub from the tag, each with its trial.
-4. auditer's large review and its stamp (T-107), on that copy: 118 calls, about 10M tokens, up to 2 hours; the owner starts it
-   (auditer:H-33). Its letter gets the new commit and the files where a stranger's input enters on Windows: paths, the recycle bin and
-   programs started in `crates/blik-core/src/os.rs`, the folder watch in `watch/windows.rs`; there is no control socket there. Its findings are fixed on top and get a small review.
-   After its fixes, before the stamp: `just test-slow`, since GitHub's machines are small and run the tests for every package.
+4. auditer's large review (T-107), done 2026-12-24 on 92798805: 207 findings of 14 kinds, all fixed on top the same day (T-563 to
+   T-576, journal 0562, DESIGN 52). Left: its small review of the fixes, on the owner's word, and then the stamp. 92798805 stays in
+   the copy's history, since the large review is for it. After the review the code does not change; if it has to, `just test-slow`
+   runs again, since GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
    owner pushes: zabagit first, then the mirror. On the tag GitHub builds the five files people download into a draft release
@@ -66,3 +66,7 @@ A run takes about 24 minutes since the rules of the read-through (one process pe
 is asked to make it fast. The Windows version (D-451) and the packages come to the copy with a later run, before auditer's large
 review: one review then reads all that is pushed (its advice of 2026-12-23).
 
+## After the audit (2026-12-24, journal 0562)
+The Arch package is built and tried again with all its suites; the Windows zip is made by `scripts/release-file.sh` from a trial
+tag in a clone, as GitHub will make it, and tried on the Windows PC. The debs and rpms are not built again here (D-458): GitHub
+builds them from the tag, each with its trial.
