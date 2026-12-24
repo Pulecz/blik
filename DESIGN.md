@@ -5480,6 +5480,9 @@ fields' server gets `access-references=no,curl-max-redirects=0,stream-lavf-o-app
 another server `http-header-fields=`. When a socket sets fields on a tile that writes a log, the log goes on in a new file of
 the same name and its first part is kept as `PATH.1`. blik's own command line is overwritten with `*` once it is read (Linux);
 until then, some milliseconds, `ps` shows it, so a program that starts blik does better with the socket.
+A password in an address (`user:password@`) is not overwritten there; README and MANUAL chapter 12 say so (the owner,
+2026-12-24). `max_redirects` is in ffmpeg from 8.1 and `curl-max-redirects` in mpv from 0.42: Debian 13 (7.1) and Ubuntu
+26.04 (8.0.1, mpv 0.41) have neither, so a redirect there can still carry the fields on.
 
 **Printing** (T-572, D-470). Both crates see blik's macros instead of the standard ones, since `lib.rs` and `main.rs` name them
 first; a test reads the sources for a way around them. A name that would clear the terminal is still readable, and still

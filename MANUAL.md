@@ -426,6 +426,17 @@ and moves with it.
 
 **From the web:** `blik https://host/a.jpg` shows a picture and never writes it to disk.
 
+**Logins for the web,** and who can see them:
+- `https://user:password@host/...`: the whole address, with the password, can be read in the list of
+  running programs (`ps`) as long as blik runs. blik's own window and messages show only the server.
+- `--http-header-fields`: on Linux blik overwrites them in that list as soon as it has read them, a
+  few milliseconds after the start. A program that hands them over the control socket (chapter 18)
+  never shows them there.
+- The log of `--log-file` is libmpv's: a password in an address stands in it, the header fields do
+  not. Only you can read the file; look into it before you send it to somebody.
+- The header fields go to one server only. With mpv before 0.42 and ffmpeg before 8.1 (Debian 13,
+  Ubuntu 26.04) that server can send a video on to another one, which then gets them too.
+
 **Near-duplicate and damage reports, contact sheets, PDF:** chapter 17.
 
 ## 13. How it looks: bars, themes, colours

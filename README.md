@@ -137,6 +137,10 @@ sources, then blik, all in one container; 10 minutes the first time, about 1 aft
 - A screenshot of a video is mpv's own: under libmpv mpv renders it in software, without HDR tone
   mapping, so an HDR video's screenshot is brighter than the window shows it, and the status line
   says so (D-387; blik's own tone-mapped one is T-410).
+- A password in an address (`https://user:password@host/...`) can be read in the list of running programs (`ps`) as long as
+  blik runs, and it stands in the log you ask for with `--log-file`, which only you can read. The manual, chapter 12, has more.
+- On Debian 13 and Ubuntu 26.04 (mpv before 0.42 with ffmpeg before 8.1) a server that gets your `--http-header-fields` for a
+  video can send blik on to another server, and that one gets them too.
 
 ## Licence
 GPL-3.0-or-later (`LICENSE`, D-129). Its dependencies keep their own licences. Built into the program are egui's fonts
