@@ -4548,7 +4548,8 @@ def tilehttp_part(rig, kb):
                     "testsrc2=size=320x180:rate=10:duration=1", str(gif)], check=True, stdin=subprocess.DEVNULL)
     # each URL name maps to a picture; the first letter names the tile it is for (a, b, c)
     blobs = {"a1": "red.png", "a2": "blue.png", "b1": "green.png", "b2": "red.png", "b3": "blue.png",
-             "b9": "green.png", "c1": "red.png", "d1": "green.png", "e1": "blue.png"}
+             "b9": "green.png", "c1": "red.png", "d1": "green.png", "e1": "blue.png", "q1": "red.png",
+             "q2": "green.png", "q3": "blue.png", "q4": "red.png", "z1": "blue.png"}
     valid = {"Bearer tok-a", "Bearer tok-b"}
     log = []  # (monotonic s, blob name, the Authorization header or "", status)
     lock = threading.Lock()
@@ -4688,6 +4689,70 @@ def tilehttp_part(rig, kb):
               r.get("error") == "success" and again and len(logs) == 2 and closed and b"/blob/b2" in texts[0]
               and len(lines) == 2 and not any(b"tok-b" in x for x in texts + lines),
               (r, again, [x.name for x in logs], closed, [b"tok-b" in x for x in texts + lines]))
+        # T-578 (D-474): one queue, two servers, two logins, the second set while the first list is in; each server
+        # sees its own login alone, also when mpv would open the next file ahead
+        with lock:
+            asked_other.clear()
+            valid.add("Bearer tok-q")
+        n_q = len(seen("q"))
+        t2.cmd("set_property", "image-display-duration", "inf")
+        t2.cmd("set_property", "prefetch-playlist", "yes")
+        t2.cmd("set_property", "http-header-fields", "Authorization: Bearer tok-q")
+        (folder / "q.txt").write_text(base + "q1\n" + base + "q2\n" + base + "q3\n")
+        t2.cmd("loadlist", str(folder / "q.txt"), "replace")
+        t2.cmd("set_property", "http-header-fields", "Authorization: Bearer tok-other")
+        t2.cmd("loadfile", foreign + "own", "append")
+        t2.cmd("set_property", "http-header-fields", "")
+        t2.cmd("loadfile", foreign + "bare", "append")
+        shown = []
+        for i, name in enumerate(("q1", "q2", "q3", "own", "bare")):
+            if i:
+                t2.cmd("playlist-next")
+            shown.append(wait_for(lambda name=name: (t2.get("path") or "").endswith("/" + name)
+                                  and t2.get("width") == 320, 8))
+        with lock:
+            own = list(asked_other)
+        q = seen("q")[n_q:]
+        check("one queue of two servers with a login each: every server gets its own login alone, the files queued "
+              "before a change keep theirs",
+              all(shown) and {a_ for a_, _s in q} == {"Bearer tok-q"} and len(q) >= 3
+              and dict(own) == {"/own": "Bearer tok-other", "/bare": ""},
+              (shown, q, own))
+        # a list that names two servers chooses none of them for the login
+        with lock:
+            asked_other.clear()
+        n_z = len(seen("z"))
+        t2.cmd("set_property", "http-header-fields", "Authorization: Bearer tok-q")
+        (folder / "z.txt").write_text(foreign + "first\n" + base + "z1\n")
+        t2.cmd("loadlist", str(folder / "z.txt"), "replace")
+        there = wait_for(lambda: (t2.get("path") or "").endswith("/first") and t2.get("width") == 320, 8)
+        t2.cmd("playlist-next")
+        refused = wait_for(lambda: len(seen("z")) > n_z, 8)
+        with lock:
+            first = list(asked_other)
+        check("a list of two servers gives the login to neither",
+              there and refused and first == [("/first", "")] and {a_ for a_, _s in seen("z")} == {""},
+              (there, refused, first, seen("z")))
+        # what would set, read back or go around it is refused, and says why
+        t2.cmd("loadfile", base + "q4", "replace")
+        up = wait_for(lambda: (t2.get("path") or "").endswith("/q4") and t2.get("width") == 320, 8)
+        tries = [("get_property", "http-header-fields"), ("get_property_string", "options/http-header-fields"),
+                 ("expand-text", "${http-header-fields}"), ("show-text", "${file-local-options/http-header-fields}"),
+                 ("set_property", "options/http-header-fields", "A: b"),
+                 ("change-list", "http-header-fields", "append", "A: b"),
+                 ("no-osd", "set", "http-header-fields", "A: b"), ("sub-add", foreign + "x.srt"),
+                 ("loadfile", str(folder / "q.txt"), "insert-next"), ("raw", "loadfile", str(folder / "q.txt"))]
+        said = [t2.cmd(*w) for w in tries]
+        still = (t2.get("path") or "").endswith("/q4") and t2.get("playlist-count") == 1
+        with lock:
+            asked = list(asked_other)
+        check("every other way to set the login, to read it, to take it elsewhere or to load a file is refused",
+              up and still and all(r_.get("error") not in (None, "success") and "tok-" not in json.dumps(r_)
+                                   for r_ in said) and asked == first,
+              (up, still, said, asked))
+        logs = [x.read_bytes() for x in folder.glob("t2.log*")]
+        check("no login of these stands in libmpv's log", not any(b"tok-" in x for x in logs),
+              [b"tok-" in x for x in logs])
         # a helper with no header: its tile sends none, so the server refuses it
         helper(3, base + "c1")
         t3 = dial(socks[2])

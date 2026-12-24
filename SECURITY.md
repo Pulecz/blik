@@ -103,7 +103,7 @@ section 34.
 - A client of a window's tile socket can name where a new tile's socket is made and which
   file its log goes to (`blik-tile-open`). The socket is the user's own (umask 077), and its
   client already holds mpv's whole command set, `log-file` included (T-428, T-429).
-- A list's entries all get the socket's `--http-header-fields`, each sent only to that
+- A list's entries get the socket's `--http-header-fields` when they are all of one server, each sent only to that
   entry's own host: the controller that sets the fields writes the list, and mpv sends them
   for every entry too (T-430).
 - libjxl under the fuzzer grows to about 700 MB over 7.5M inputs with no leak report; its

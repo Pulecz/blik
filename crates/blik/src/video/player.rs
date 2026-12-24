@@ -1,19 +1,19 @@
 //! A player in use: loading files, seeking, the keys and the mouse it is handed, what it answers about itself.
 
+use super::calls::{command, get, loadfile, run_all, set, Call};
 #[cfg(feature = "ipc")]
-use super::calls::get_json;
-#[cfg(feature = "ipc")]
-use super::calls::Asker;
-use super::calls::{command, get, loadfile, set, Call};
+use super::calls::{get_json, may_pass, Asker};
 use super::mirror::{
     late_stray, move_waits, moved_dir, stray_of, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN, POS_UNKNOWN,
 };
 use super::{hdr, Video};
+use blik_core::source::ServerFields;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 #[cfg(feature = "ipc")]
 use std::sync::Arc;
+use std::sync::PoisonError;
 use std::time::Instant;
 
 impl Video {
@@ -28,7 +28,7 @@ impl Video {
     }
 
     /// A list's files to the calls thread, appended there in order (T-270), behind every call before.
-    fn append_soon(&self, files: &[String], mode: &'static str, epoch: u64) {
+    fn append_soon(&self, files: &[String], mode: &'static str, epoch: u64, fields: &ServerFields) {
         if let (Some(c), false) = (&self.calls, files.is_empty()) {
             blik_core::besteffort::send(
                 c,
@@ -36,6 +36,7 @@ impl Video {
                     files: files.to_vec(),
                     mode,
                     epoch,
+                    fields: fields.clone(),
                 },
             );
         }
@@ -269,6 +270,40 @@ impl Video {
     /// A tile's list (T-161, D-226): the first file replaces what plays, the rest follow in mpv's own
     /// playlist, which plays them through as mpv does. False when mpv refused the first.
     pub fn load_list(&mut self, files: &[String]) -> bool {
+        self.load_with(files, &self.login())
+    }
+
+    /// The header fields for what is loaded now.
+    pub fn login(&self) -> ServerFields {
+        let logins = &self.mirror.logins;
+        logins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .given()
+    }
+
+    /// Header fields for what is loaded from now on (T-252, T-578). The core gets them before it opens an address of theirs.
+    #[cfg(feature = "ipc")]
+    pub fn set_login(&self, fields: ServerFields) {
+        let logins = &self.mirror.logins;
+        logins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .give(fields);
+    }
+
+    /// Whether a socket's or a key's words may go to this core as they are (T-578).
+    #[cfg(feature = "ipc")]
+    pub fn may_pass(&self, words: &[String]) -> Result<(), String> {
+        let logins = &self.mirror.logins;
+        may_pass(
+            words,
+            &logins.lock().unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    /// `load_list` with these header fields.
+    pub fn load_with(&mut self, files: &[String], fields: &ServerFields) -> bool {
         let Some(first) = files.first() else {
             return false;
         };
@@ -283,10 +318,10 @@ impl Video {
             *e += 1;
             *e
         };
-        if self.load_file(first) < 0 {
+        if self.load_file(first, fields) < 0 {
             return false;
         }
-        self.append_soon(&files[1..], "append", epoch);
+        self.append_soon(&files[1..], "append", epoch, fields);
         self.current = Some(PathBuf::from(first));
         self.end_taken = false;
         self.near = None;
@@ -298,9 +333,9 @@ impl Video {
     }
 
     /// `file` in place of what plays; libmpv's code. What blik does not hand over is kept in `refusal`.
-    fn load_file(&mut self, file: &str) -> i32 {
-        match loadfile(file, "replace", "-1", &self.mirror.fields) {
-            Ok(args) => self.timed("command", "loadfile", || command(self.h.0, &args)),
+    fn load_file(&mut self, file: &str, fields: &ServerFields) -> i32 {
+        match loadfile(file, "replace", "-1", fields, &self.mirror.logins) {
+            Ok(all) => self.timed("command", "loadfile", || run_all(self.h.0, &all)),
             Err(why) => {
                 self.refusal = Some(why);
                 -1
@@ -310,8 +345,8 @@ impl Video {
 
     /// A neighbour into libmpv's playlist, without waiting; one blik does not hand over stays out.
     fn join(&self, file: &str, how: &str, index: &str) {
-        match loadfile(file, how, index, &self.mirror.fields) {
-            Ok(args) => self.call(&args),
+        match loadfile(file, how, index, &self.login(), &self.mirror.logins) {
+            Ok(all) => all.iter().for_each(|args| self.call(args)),
             Err(why) if self.verbose => println!("blik: not in the playlist: {why}"),
             Err(_) => {}
         }
@@ -325,14 +360,14 @@ impl Video {
     /// More files at the end of a tile's list (`loadlist` / `loadfile` append on its socket, T-169);
     /// `play` starts the first when nothing plays (mpv's `append-play`).
     #[cfg(feature = "ipc")]
-    pub fn append_list(&mut self, files: &[String], play: bool) {
+    pub fn append_list(&mut self, files: &[String], play: bool, fields: &ServerFields) {
         let mode = if play { "append-play" } else { "append" };
         let epoch = *self
             .mirror
             .list_epoch
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.append_soon(files, mode, epoch);
+        self.append_soon(files, mode, epoch, fields);
         if self.verbose {
             println!("blik: tile list +{} ({mode})", files.len());
         }
@@ -369,7 +404,7 @@ impl Video {
         if let Ok(mut starts) = self.mirror.starts.lock() {
             starts.clear();
         }
-        let r = self.load_file(&s);
+        let r = self.load_file(&s, &self.login());
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
         self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));

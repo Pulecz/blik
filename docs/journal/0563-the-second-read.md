@@ -22,6 +22,16 @@ of which only 35 MB are different lines. The standard's own session made it a pr
 ids, and it can go on from an earlier result. `public_copy.py` keeps its last result for that. A name that joins the list
 still means a full run, and one that old text holds is still refused.
 
+**Logins over the socket** (T-578, D-474). blik kept a login well on the way from the command line and not on the way from
+the socket. `set_property_string` was a word it did not know, so the request went to libmpv as it came, and the login was
+set for every server. New fields took effect at once, while the first list was still being handed over, so the end of that
+list was asked with the next server's login. The new part of `tilehttp` has two servers that write down what they are
+asked: three of its five new checks fail on this morning's package. The first fix kept one login per server, and the test
+found that wrong too: a later file of the same server took the login away from the ones queued before it.
+
+auditer did not name one more way: `prefetch-playlist` opens the next file with the options of the one that plays. With
+two servers in the queue the second was asked with the login of the first.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.

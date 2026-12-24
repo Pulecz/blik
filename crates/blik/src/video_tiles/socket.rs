@@ -21,9 +21,10 @@ fn entry(line: &str, base: Option<&Path>) -> String {
     )
 }
 
-/// A blik property write as mpv's name and string value (a tile's binding, T-169).
-fn mpv_set(set: &SetProp) -> (&'static str, String) {
-    match set {
+/// A blik property write as mpv's name and string value (a tile's binding, T-169). None for the login, which is no
+/// property of a core's (`Video::set_login`).
+fn mpv_set(set: &SetProp) -> Option<(&'static str, String)> {
+    Some(match set {
         SetProp::PlaylistPos(i) => ("playlist-pos", i.to_string()),
         SetProp::Pause(p) => ("pause", if *p { "yes" } else { "no" }.to_string()),
         SetProp::ImageDisplayDuration(None) => ("image-display-duration", "inf".to_string()),
@@ -34,9 +35,8 @@ fn mpv_set(set: &SetProp) -> (&'static str, String) {
         SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
         SetProp::ClipScreen(k) => ("blik-clip-screen", k.to_string()),
         SetProp::TilesOrder(paths) => ("blik-tiles-order", paths.join(",")),
-        // `Ask::Fields` takes them to a core
-        SetProp::HttpHeaderFields(fields) => ("http-header-fields", fields.as_word()),
-    }
+        SetProp::HttpHeaderFields(_) => return None,
+    })
 }
 
 fn code(r: i32) -> Result<Value, String> {
@@ -310,9 +310,9 @@ impl App {
                 let files = (lines.iter())
                     .map(|l| entry(&l.target, base.as_deref()))
                     .collect();
-                self.tile_load(n, files, mode)
+                self.tile_load(n, files, mode, true)
             }
-            IpcCommand::LoadFile { target: f, mode } => self.tile_load(n, vec![f], mode),
+            IpcCommand::LoadFile { target: f, mode } => self.tile_load(n, vec![f], mode, false),
             // the window's own, never one tile's
             IpcCommand::ClipsByTime { .. } => Err(proto::ERR_COMMAND.to_string()),
             IpcCommand::Get(Prop::Other(name)) => self
@@ -385,9 +385,15 @@ impl App {
                 r
             }
             IpcCommand::Set(set) => {
-                let (name, value) = mpv_set(&set);
                 let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
-                code(v.set(name, &value))
+                match (mpv_set(&set), set) {
+                    (Some((name, value)), _) => code(v.set(name, &value)),
+                    (None, SetProp::HttpHeaderFields(fields)) => {
+                        v.set_login(fields);
+                        Ok(Value::Null)
+                    }
+                    (None, _) => Err(proto::ERR_UNAVAILABLE.to_string()),
+                }
             }
             IpcCommand::ShowText { text, ms } => {
                 self.tile_cmd(n, &["show-text", &text, &ms.to_string()])
@@ -408,13 +414,13 @@ impl App {
         let Target::Tile(n) = target else {
             return Err(proto::ERR_COMMAND.to_string());
         };
-        let words: Vec<String> = words
-            .iter()
-            .map(|w| match w {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            })
-            .collect();
+        let words: Vec<String> = words.iter().map(proto::text_of).collect();
+        let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
+        v.may_pass(&words)?;
+        if let Some((cmd, [file])) = proto::adds_track(&words) {
+            v.add_track(cmd, file);
+            return Ok(Value::Null);
+        }
         let args: Vec<&str> = words.iter().map(String::as_str).collect();
         self.tile_cmd(n, &args)
     }
@@ -437,7 +443,14 @@ impl App {
         }
     }
 
-    fn tile_load(&mut self, n: usize, files: Vec<String>, mode: LoadMode) -> Result<Value, String> {
+    /// `listed`: a list named them, so it is no choice of the server that gets the login (`ServerFields::for_list`).
+    fn tile_load(
+        &mut self,
+        n: usize,
+        files: Vec<String>,
+        mode: LoadMode,
+        listed: bool,
+    ) -> Result<Value, String> {
         if mode == LoadMode::ComparePairs {
             return Err("compare pairs: not in a video tile".to_string());
         }
@@ -454,16 +467,24 @@ impl App {
             }
             self.alert(why);
         }
+        let own = self.tile_video(n).map(video::Video::login);
+        let (mut fields, mut nobody) = (own.unwrap_or_default(), None);
+        if listed {
+            (fields, nobody) = fields.for_list(files.iter().map(String::as_str));
+        }
+        if let Some(why) = nobody {
+            self.alert(format!("tile {n}: {why}"));
+        }
         let tile = self.tile_mut(n).ok_or(proto::ERR_UNAVAILABLE)?;
         let replace = mode == LoadMode::Replace;
         match tile.video.as_mut() {
             Some(_) if files.is_empty() => {}
             Some(v) if replace => {
-                if !v.load_list(&files) {
+                if !v.load_with(&files, &fields) {
                     return Err(proto::ERR_COMMAND.to_string());
                 }
             }
-            Some(v) => v.append_list(&files, mode == LoadMode::AppendPlay),
+            Some(v) => v.append_list(&files, mode == LoadMode::AppendPlay, &fields),
             None if replace => tile.files = files,
             None => tile.files.extend(files),
         }

@@ -48,7 +48,7 @@ impl LoadMode {
             Some("append-play") => Ok(LoadMode::AppendPlay),
             Some("compare-pairs") => Ok(LoadMode::ComparePairs),
             Some("clip-screens") => Ok(LoadMode::ClipScreens),
-            Some(other) => Err(format!("unknown load mode '{other}'")),
+            Some(other) => Err(format!("{ERR_PARAM}: unknown load mode '{other}'")),
         }
     }
 }
@@ -185,7 +185,7 @@ impl SetProp {
     /// Check a write: an unknown name is "property not found", a read-only one "property unavailable", a
     /// value of the wrong kind "invalid parameter" (mpv's words).
     pub fn parse(name: &str, value: &Value) -> Result<SetProp, &'static str> {
-        if name == "http-header-fields" {
+        if name == LOGIN {
             let fields = parse_header_value(value).ok_or(ERR_PARAM)?;
             return Ok(SetProp::HttpHeaderFields(ServerFields::new(fields)));
         }
@@ -611,9 +611,91 @@ pub fn parse_request(line: &str) -> Request {
     Request { id, cmd }
 }
 
+/// mpv's name for the header fields of every http request: a login.
+pub const LOGIN: &str = "http-header-fields";
+
+/// mpv's words that may stand before a command.
+const PREFIXES: [&str; 12] = [
+    "no-osd",
+    "osd-auto",
+    "osd-bar",
+    "osd-msg",
+    "osd-msg-bar",
+    "raw",
+    "expand-properties",
+    "repeatable",
+    "nonrepeatable",
+    "nonscalable",
+    "async",
+    "sync",
+];
+
+/// The command among `words` by mpv's reading, the words before it left out, and what follows it.
+fn command_of(words: &[String]) -> (String, &[String]) {
+    let mut rest = words;
+    while let Some((first, after)) = rest.split_first() {
+        if !PREFIXES.contains(&first.as_str()) {
+            return (first.replace('_', "-"), after);
+        }
+        rest = after;
+    }
+    (String::new(), rest)
+}
+
+/// Whether `words` may go to a video's core as they are (T-578, D-474). Not one that names the login, in whatever spelling
+/// (`options/...`, `change-list`, `${...}`): blik alone sets it, and nothing reads it back. Not one that loads a file: that
+/// goes through `playable`.
+pub fn for_core(words: &[String]) -> Result<(), String> {
+    let (name, rest) = command_of(words);
+    if words.iter().any(|w| w.contains(LOGIN)) {
+        return Err(if name.starts_with("get-property") {
+            ERR_UNAVAILABLE.to_string()
+        } else {
+            format!("{ERR_PARAM}: {LOGIN} is set whole, by set_property, and never read back")
+        });
+    }
+    let loads = |w: &str| ["loadfile", "loadlist"].contains(&w);
+    let nested = ["keybind", "define-section"].contains(&name.as_str())
+        && rest
+            .iter()
+            .any(|w| w.contains("loadfile") || w.contains("loadlist"));
+    if loads(&name) || nested {
+        return Err(format!(
+            "{ERR_PARAM}: blik loads files itself: loadfile FILE [replace|append|append-play]"
+        ));
+    }
+    Ok(())
+}
+
+/// The command that adds a sound, a picture or a subtitle file to what plays, with its words, when `words` are one.
+pub fn adds_track(words: &[String]) -> Option<(&'static str, &[String])> {
+    let (name, rest) = command_of(words);
+    let known = ["sub-add", "audio-add", "video-add"];
+    let cmd = known.into_iter().find(|k| *k == name)?;
+    (!rest.is_empty()).then_some((cmd, rest))
+}
+
 /// Parse a command from its words (a JSON array, or a `keybind` command split by [`split_words`]).
 pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
     let name = args.first().map(word).transpose()?.unwrap_or_default();
+    // these words never go to a core; every other one that names the login is refused, but the one that sets it
+    let own = [
+        "loadfile",
+        "loadlist",
+        "keybind",
+        "script-message",
+        "blik",
+        "blik-tile-open",
+    ];
+    let sets = ["set_property", "set", "set_property_string"].contains(&name.as_str())
+        && args.len() == 3
+        && args[1] == LOGIN;
+    if !own.contains(&name.as_str()) && !sets {
+        let words: Vec<String> = args.iter().map(text_of).collect();
+        if words.iter().any(|w| w.contains(LOGIN)) {
+            for_core(&words)?;
+        }
+    }
     let arg = |i: usize| -> Result<&Value, String> {
         args.get(i)
             .ok_or_else(|| format!("{name}: argument {i} missing"))
@@ -636,13 +718,18 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
             path: word(arg(1)?)?,
             mode: LoadMode::parse(args.get(2))?,
         },
+        "loadfile" if args.len() > 4 => {
+            return Err(format!(
+                "{ERR_PARAM}: loadfile: blik takes no options of a file"
+            ))
+        }
         "loadfile" => IpcCommand::LoadFile {
             target: word(arg(1)?)?,
             mode: LoadMode::parse(args.get(2))?,
         },
         "playlist-next" => IpcCommand::PlaylistNext,
         "playlist-prev" => IpcCommand::PlaylistPrev,
-        "set_property" | "set" => {
+        "set_property" | "set" | "set_property_string" => {
             let prop = word(arg(1)?)?;
             IpcCommand::Set(SetProp::parse(&prop, arg(2)?).map_err(str::to_string)?)
         }
@@ -955,6 +1042,15 @@ fn word(v: &Value) -> Result<String, String> {
     }
 }
 
+/// A word as text, whatever its kind: mpv gets the same.
+pub fn text_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// An integer argument: a JSON number or a numeric string (input.conf words are strings).
 fn as_i64(v: &Value) -> Option<i64> {
     match v {
@@ -1233,6 +1329,111 @@ mod tests {
             Prop::parse("http-header-fields"),
             Prop::Other("http-header-fields".to_string())
         );
+    }
+
+    /// auditer b9a82a6d, 557ac5cd, a45a6f90, d89c958d (T-578): all of these went to libmpv as they came.
+    #[test]
+    fn a_login_and_a_file_reach_a_core_through_blik_alone() {
+        let ask = |line: Value| {
+            let args = line.as_array().unwrap().clone();
+            let words: Vec<String> = args.iter().map(text_of).collect();
+            (parse_command(&args), for_core(&words))
+        };
+        for set in ["set_property", "set", "set_property_string"] {
+            let (parsed, core) = ask(json!([set, LOGIN, "A: t1"]));
+            assert!(
+                matches!(parsed, Ok(IpcCommand::Set(SetProp::HttpHeaderFields(_)))),
+                "{set}"
+            );
+            assert!(core.is_err(), "{set}: never on to the core");
+        }
+        for (line, says) in [
+            (
+                json!(["set_property", "options/http-header-fields", "A: t1"]),
+                "read back",
+            ),
+            (
+                json!(["set", "file-local-options/http-header-fields", "A: t1"]),
+                "read back",
+            ),
+            (
+                json!(["set_property_string", "http-header-fields-append", "A: t1"]),
+                "read back",
+            ),
+            (
+                json!(["change-list", "http-header-fields", "append", "A: t1"]),
+                "read back",
+            ),
+            (
+                json!(["no-osd", "set", "http-header-fields", "A: t1"]),
+                "read back",
+            ),
+            (json!(["show-text", "${http-header-fields}"]), "read back"),
+            (
+                json!(["expand-text", "${options/http-header-fields}"]),
+                "read back",
+            ),
+            (
+                json!(["cycle-values", "http-header-fields", "A: t1"]),
+                "read back",
+            ),
+            (
+                json!(["get_property", "http-header-fields"]),
+                ERR_UNAVAILABLE,
+            ),
+            (
+                json!(["get_property_string", "options/http-header-fields"]),
+                ERR_UNAVAILABLE,
+            ),
+            (
+                json!(["observe_property", 1, "http-header-fields"]),
+                "read back",
+            ),
+        ] {
+            let (parsed, core) = ask(line.clone());
+            assert!(parsed.unwrap_err().contains(says), "{line}");
+            assert!(core.unwrap_err().contains(says), "{line}");
+        }
+        for line in [
+            json!(["loadfile", "/v/a.m3u", "insert-next"]),
+            json!(["loadfile", "/v/a.m3u", "replace", -1, "start=5"]),
+        ] {
+            let (parsed, core) = ask(line.clone());
+            assert!(
+                parsed.unwrap_err().starts_with("invalid parameter: "),
+                "{line}"
+            );
+            assert!(core.is_err(), "{line}");
+        }
+        for line in [
+            json!(["raw", "loadfile", "/v/a.m3u"]),
+            json!(["no-osd", "async", "loadlist", "/v/a.m3u"]),
+            json!(["no-osd", "keybind", "x", "loadfile /v/a.m3u"]),
+            json!(["define-section", "s", "x loadlist /v/a.m3u"]),
+        ] {
+            assert!(ask(line.clone()).1.is_err(), "{line}");
+        }
+        // what the media library organizer and blik's own tools send stays as it was
+        for line in [
+            json!(["set_property", "hwdec", "auto-copy"]),
+            json!(["set_property", "prefetch-playlist", "yes"]),
+            json!(["change-list", "script-opts", "append", "a-b=1"]),
+            json!(["vf", "set", "scale=1:1"]),
+            json!(["get_property", "volume"]),
+            json!(["seek", 5, "relative+exact"]),
+        ] {
+            assert_eq!(ask(line.clone()).1, Ok(()), "{line}");
+        }
+        let words = |line: &str| -> Vec<String> { line.split(' ').map(String::from).collect() };
+        let track = words("no-osd sub_add /v/a.srt select");
+        assert_eq!(adds_track(&track), Some(("sub-add", &track[2..])));
+        assert_eq!(adds_track(&words("sub-remove 1")), None);
+        assert_eq!(
+            parse_command(&[json!("set_property_string"), json!("pause"), json!("yes")]),
+            Ok(IpcCommand::Set(SetProp::Pause(true)))
+        );
+        // a name of a file and a label may say anything
+        assert!(parse_command(&[json!("loadfile"), json!("/v/http-header-fields.mp4")]).is_ok());
     }
 
     #[test]

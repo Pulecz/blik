@@ -429,6 +429,27 @@ impl ServerFields {
         }
     }
 
+    /// These for the entries of a list, and why not, when they stay out. An address that somebody typed has decided whose
+    /// they are, else the list does, if all its addresses are of one server: whoever wrote it would decide otherwise (D-474).
+    pub fn for_list<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a str>,
+    ) -> (ServerFields, Option<String>) {
+        if self.is_empty() || self.home.get().is_some() {
+            return (self.clone(), None);
+        }
+        let servers: std::collections::BTreeSet<_> =
+            entries.filter(|e| is_url(e)).map(origin).collect();
+        if servers.len() < 2 {
+            return (self.clone(), None);
+        }
+        let why = format!(
+            "the header fields go to nobody: the list names {} servers",
+            servers.len()
+        );
+        (ServerFields::default(), Some(why))
+    }
+
     /// The server they are for, once an address asked.
     pub fn server(&self) -> Option<&str> {
         self.home.get().map(|(_, host)| host.as_str())
@@ -459,6 +480,75 @@ impl PartialEq for ServerFields {
 }
 
 impl Eq for ServerFields {}
+
+/// The logins of one player: what each address in its queue is asked with (T-578, D-474). The player has one value for all
+/// that it opens, so blik puts in the right one before each address is opened (`of`).
+#[derive(Default)]
+pub struct Logins {
+    /// For what is loaded from now on.
+    given: ServerFields,
+    /// The addresses in the queue, each with its place in `kinds`.
+    queue: std::collections::HashMap<String, usize>,
+    /// The servers in the queue, each with what it is asked with: mostly one.
+    kinds: Vec<((String, String), ServerFields)>,
+}
+
+impl Logins {
+    pub fn new(given: ServerFields) -> Logins {
+        Logins {
+            given,
+            ..Logins::default()
+        }
+    }
+
+    /// Fields for what is loaded from now on; what is in the queue keeps its own.
+    pub fn give(&mut self, fields: ServerFields) {
+        self.given = fields;
+    }
+
+    pub fn given(&self) -> ServerFields {
+        self.given.clone()
+    }
+
+    /// `entry` joins the queue with `fields`, or is all of it (`alone`). Whether it gets them.
+    pub fn queue(&mut self, entry: &str, fields: &ServerFields, alone: bool) -> bool {
+        if alone {
+            self.queue.clear();
+            self.kinds.clear();
+        }
+        if !is_url(entry) {
+            return false;
+        }
+        let kind = (origin(entry), fields.of(entry));
+        let gets = !kind.1.is_empty();
+        let place = (self.kinds.iter().position(|k| *k == kind)).unwrap_or_else(|| {
+            self.kinds.push(kind);
+            self.kinds.len() - 1
+        });
+        self.queue.insert(entry.to_string(), place);
+        gets
+    }
+
+    /// What the address `url` is asked with: nothing, when blik did not put it into the queue.
+    pub fn of(&self, url: &str) -> ServerFields {
+        let place = self.queue.get(url);
+        place.map_or_else(ServerFields::default, |i| self.kinds[*i].1.clone())
+    }
+
+    /// Whether a login is among them and not all are asked with the same: nothing may be opened ahead of its turn then,
+    /// with the fields of the one before.
+    pub fn mixed(&self) -> bool {
+        self.kinds.len() > 1 && self.kinds.iter().any(|(_, f)| !f.is_empty())
+    }
+
+    /// Whether `word` is an address that must not be asked while the player holds a login: one of a server without it.
+    pub fn is_foreign(&self, word: &str) -> bool {
+        let mut logins = (self.kinds.iter())
+            .filter(|(_, f)| !f.is_empty())
+            .peekable();
+        is_url(word) && logins.peek().is_some() && !logins.any(|(o, _)| *o == origin(word))
+    }
+}
 
 /// mpv's `--http-header-fields`: `Name: value` fields separated by commas, `\\,` for a comma in a value. Anything else is
 /// an error (fail loudly: a typo would otherwise send no login at all) that says which field, never its text: a typo does
@@ -1104,6 +1194,56 @@ mod tests {
         );
         assert_eq!(shown("http://me:pw@home:9/a.jpg"), "http://home:9/a.jpg");
         assert_eq!(shown("a@b.jpg"), "a@b.jpg");
+    }
+
+    /// auditer bb4bf35c (D-474): who writes a list does not choose the server that gets the login.
+    #[test]
+    fn a_list_gets_header_fields_only_when_it_names_one_server() {
+        let new = || ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
+        let two = ["/v/a.mp4", "http://evil/a", "http://home/user"];
+        let (got, why) = new().for_list(two.into_iter());
+        assert!(got.is_empty() && why.unwrap().contains("2 servers"));
+        let (got, why) = new().for_list(["http://home/user", "b.jpg", "http://HOME/b"].into_iter());
+        assert!(got.go_to("http://home/user") && why.is_none());
+        // an address that was typed decides for the lists after it
+        let typed = new();
+        assert!(typed.go_to("http://home/user"));
+        let (got, why) = typed.for_list(two.into_iter());
+        assert!(!got.go_to("http://evil/a") && got.go_to("http://home/user") && why.is_none());
+        assert_eq!(ServerFields::default().for_list(two.into_iter()).1, None);
+    }
+
+    /// auditer 5bc5cb70, a85de42d (T-578): new fields for the files after them went to the server of those before.
+    #[test]
+    fn a_queue_keeps_each_login_with_its_server() {
+        let key = |v: &str| ServerFields::new(vec![("X-Key".into(), v.into())]);
+        let mut q = Logins::new(key("one"));
+        let one = q.given();
+        assert!(q.queue("http://a/1", &one, true) && !q.queue("/v/2.mp4", &one, false));
+        assert!(!q.mixed(), "one server");
+        q.give(key("two"));
+        // the rest of the first list comes after the change
+        assert!(q.queue("http://a/3", &one, false));
+        let two = q.given();
+        assert!(q.queue("http://b/4", &two, false));
+        assert_eq!(q.of("http://a/1").as_word(), "X-Key: one");
+        assert_eq!(q.of("http://b/4").as_word(), "X-Key: two");
+        assert!(q.of("http://c/").is_empty(), "nobody queued it");
+        assert!(q.mixed() && q.is_foreign("http://c/x.srt"));
+        assert!(!q.is_foreign("http://a/x.srt") && !q.is_foreign("/v/x.srt"));
+        // an address of another server between them is asked without
+        assert!(!q.queue("http://c/5", &two, false));
+        // the same server with another login, and with none
+        q.give(ServerFields::default());
+        assert!(!q.queue("http://b/7", &q.given(), false));
+        assert_eq!(q.of("http://b/4").as_word(), "X-Key: two");
+        assert!(q.of("http://b/7").is_empty());
+        assert!(q.of("http://b/named-by-a-list").is_empty());
+        assert!(q.queue("http://b/6", &two, true) && !q.mixed());
+        assert!(
+            q.of("http://a/1").is_empty(),
+            "a new list forgets the old one"
+        );
     }
 
     #[test]

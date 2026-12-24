@@ -4,7 +4,7 @@ use super::ffi;
 use super::mirror::BoundKeys;
 #[cfg(feature = "ipc")]
 use super::mirror::Mirror;
-use blik_core::source::ServerFields;
+use blik_core::source::{Logins, ServerFields};
 use std::ffi::{c_char, c_int, CStr, CString};
 #[cfg(feature = "ipc")]
 use std::sync::atomic::Ordering;
@@ -16,23 +16,28 @@ use std::sync::{Mutex, PoisonError};
 const ONLY_THIS: &str =
     "access-references=no,curl-max-redirects=0,stream-lavf-o-append=max_redirects=0,ytdl=no";
 
-/// `loadfile FILE HOW INDEX [OPTIONS]`, or why libmpv may not have the file (`blik_core::playable`).
-/// With header fields in the core, an address of their server is that one file, without what a list or a redirect in it
-/// leads to; one of another server is asked without them (T-571, D-469).
+/// The words that put `file` into libmpv's queue, or why libmpv may not have it (`blik_core::playable`): `loadfile FILE HOW
+/// INDEX [OPTIONS]`, and before it, when needed, one that stops libmpv from opening files ahead of their turn.
+/// An address that gets `fields` is that one file, without what a list or a redirect in it leads to (T-571, D-469). The
+/// fields themselves are no option here: libmpv writes the options of a file into its log (`before_opening`).
 pub(crate) fn loadfile(
     file: &str,
     how: &str,
     index: &str,
-    fields: &Mutex<ServerFields>,
-) -> Result<Vec<String>, String> {
+    fields: &ServerFields,
+    logins: &Mutex<Logins>,
+) -> Result<Vec<Vec<String>>, String> {
     let mut p = blik_core::playable::playable(file.as_ref())?;
-    let fields = fields.lock().unwrap_or_else(PoisonError::into_inner);
-    if !fields.is_empty() && blik_core::source::is_url(file) {
-        p.options = Some(if fields.go_to(file) {
-            ONLY_THIS.to_string()
-        } else {
-            format!("{},http-header-fields=", p.options.unwrap_or_default())
-        });
+    let mut all = Vec::new();
+    {
+        let mut logins = logins.lock().unwrap_or_else(PoisonError::into_inner);
+        if logins.queue(file, fields, how == "replace") {
+            p.options = Some(ONLY_THIS.to_string());
+        }
+        // what libmpv opens ahead, it opens with the options of the file before (T-578)
+        if logins.mixed() {
+            all.push(["set", AHEAD, "no"].map(String::from).to_vec());
+        }
     }
     let mut args = vec![
         "loadfile".to_string(),
@@ -40,7 +45,72 @@ pub(crate) fn loadfile(
     ];
     args.extend([how.to_string(), index.to_string()]);
     args.extend(p.options);
-    Ok(args)
+    all.push(args);
+    Ok(all)
+}
+
+/// libmpv's option to open the next file of its queue while one plays.
+const AHEAD: &str = "prefetch-playlist";
+
+/// Whether a socket's or a key's words may go to a core with these logins as they are (T-578, D-474).
+#[cfg(feature = "ipc")]
+pub(crate) fn may_pass(words: &[String], logins: &Logins) -> Result<(), String> {
+    use blik_core::ipc::{for_core, ERR_PARAM};
+    for_core(words)?;
+    if words.iter().any(|w| logins.is_foreign(w)) {
+        return Err(format!(
+            "{ERR_PARAM}: an address of another server than the header fields are for"
+        ));
+    }
+    if logins.mixed() && words.iter().any(|w| w.contains(AHEAD)) {
+        return Err(format!(
+            "{ERR_PARAM}: {AHEAD} stays off: the list has more than one server, and header fields"
+        ));
+    }
+    Ok(())
+}
+
+/// Called by libmpv's hook before it opens a file, while its core waits (T-578, D-474): an address is asked with its own
+/// server's fields. `held` is what the core has. A file of this computer asks nobody.
+pub(crate) fn before_opening(
+    h: *mut ffi::mpv_handle,
+    logins: &Mutex<Logins>,
+    held: &mut ServerFields,
+) {
+    let url = get(h, "stream-open-filename").unwrap_or_default();
+    if !blik_core::source::is_url(&url) {
+        return;
+    }
+    let its = (logins.lock().unwrap_or_else(PoisonError::into_inner)).of(&url);
+    if its == *held {
+        return;
+    }
+    let code = set_fields(h, &its);
+    if code < 0 {
+        // the core may hold another server's: this address is not asked at all
+        eprintln!("blik: header fields for libmpv: {}", super::err(code));
+        set(h, "stream-open-filename", "");
+        return;
+    }
+    *held = its;
+}
+
+/// An audio, picture or subtitle file for what plays, with mpv's words after it: libmpv's code. What plays may name other
+/// files (a list, an address); the track may not.
+pub(crate) fn add_track(h: *mut ffi::mpv_handle, cmd: &str, file: &str, more: &[String]) -> c_int {
+    const FOLLOWS: &str = "access-references";
+    let Ok(track) = blik_core::playable::playable(file.as_ref()) else {
+        return INVALID_PARAMETER;
+    };
+    let before = get(h, FOLLOWS);
+    set(h, FOLLOWS, "no");
+    let mut words = vec![cmd.to_string(), track.sent.to_string_lossy().into_owned()];
+    words.extend_from_slice(more);
+    let code = command(h, &words);
+    if let Some(before) = before {
+        set(h, FOLLOWS, &before);
+    }
+    code
 }
 
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
@@ -53,6 +123,8 @@ pub(crate) enum Call {
         files: Vec<String>,
         mode: &'static str,
         epoch: u64,
+        /// The header fields of this list, whatever is set after it.
+        fields: ServerFields,
     },
     Observe(u64, String),
     /// Play from this moment on (T-530): the thread waits for it.
@@ -74,8 +146,8 @@ pub enum Ask {
     GetString(String),
     Set(String, String),
     Command(Vec<String>),
-    /// `http-header-fields` for the files loaded from now on.
-    Fields(ServerFields),
+    /// `sub-add` and its sisters, the file and the words after it.
+    Track(&'static str, Vec<String>),
 }
 
 /// libmpv's answer to an `Ask`, in the form of its call: a value, a string, a code.
@@ -93,7 +165,10 @@ impl Ask {
             Ask::Get(name) => Answer::Value(get_json(h, name)),
             Ask::GetString(name) => Answer::Text(get(h, name)),
             Ask::Set(name, value) => Answer::Code(set(h, name, value)),
-            Ask::Fields(fields) => Answer::Code(set_fields(h, fields)),
+            Ask::Track(cmd, words) => Answer::Code(match words.split_first() {
+                Some((file, more)) => add_track(h, cmd, file, more),
+                None => INVALID_PARAMETER,
+            }),
             Ask::Command(args) => {
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
                 Answer::Code(command(h, &a))
@@ -103,9 +178,11 @@ impl Ask {
 }
 
 /// Header fields for a running core. libmpv writes every value it is told into its log, so the log stops for that moment.
-/// It begins its file anew then: what it had goes to `PATH.1`.
-#[cfg(feature = "ipc")]
+/// It begins its file anew then: what it had goes to `PATH.1`. No fields are no secret.
 fn set_fields(h: *mut ffi::mpv_handle, fields: &ServerFields) -> c_int {
+    if fields.is_empty() {
+        return set(h, "http-header-fields", "");
+    }
     let log = get(h, "log-file").filter(|l| !l.is_empty());
     if log.is_some() {
         set(h, "log-file", "");
@@ -182,15 +259,11 @@ impl Asker {
                     .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
             }
         }
-        if let Ask::Fields(fields) = &ask {
-            let held = &self.mirror.fields;
-            *held.lock().unwrap_or_else(PoisonError::into_inner) = fields.clone();
-        }
         // the answer of a core that is gone: unavailable, or mpv's "uninitialized"
         answering.unanswered = match ask {
             Ask::Get(_) => || Answer::Value(None),
             Ask::GetString(_) => || Answer::Text(None),
-            Ask::Set(..) | Ask::Command(_) | Ask::Fields(_) => || Answer::Code(UNINITIALIZED),
+            Ask::Set(..) | Ask::Command(_) | Ask::Track(..) => || Answer::Code(UNINITIALIZED),
         };
         // a closed channel hands the call back: dropped here, its `Answering` answers `unanswered`
         #[expect(
@@ -255,6 +328,12 @@ pub(crate) fn append_files(
         drop(now);
     }
     (added, refused)
+}
+
+/// Commands in their order, up to the first that libmpv refuses; its code.
+pub(crate) fn run_all(h: *mut ffi::mpv_handle, all: &[Vec<String>]) -> i32 {
+    let mut codes = all.iter().map(|args| command(h, args));
+    codes.find(|r| *r < 0).unwrap_or(0)
 }
 
 pub(crate) fn command<S: AsRef<str>>(h: *mut ffi::mpv_handle, args: &[S]) -> i32 {
@@ -471,29 +550,58 @@ mod tests {
 
     #[test]
     fn a_login_goes_with_its_own_server_and_nowhere_after_it() {
-        let options = |file: &str, fields: &Mutex<ServerFields>| {
-            loadfile(file, "append", "-1", fields)
-                .unwrap()
-                .get(4)
-                .cloned()
+        let key = ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
+        let logins = Mutex::new(Logins::default());
+        let words = |file: &str, how: &str, fields: &ServerFields| {
+            let all = loadfile(file, how, "-1", fields, &logins).unwrap();
+            assert!(!format!("{all:?}").contains("s3cret"), "libmpv logs these");
+            (all.len(), all.last().unwrap().get(4).cloned())
         };
-        let none = Mutex::default();
+        let follow = Some("access-references=yes".to_string());
         assert_eq!(
-            options("http://h/a.mp4", &none).as_deref(),
-            Some("access-references=yes")
+            words("http://h/a.mp4", "replace", &ServerFields::default()),
+            (1, follow.clone())
         );
-        let fields = Mutex::new(ServerFields::new(vec![("X-Key".into(), "s3cret".into())]));
-        assert_eq!(options("/v/a.mp4", &fields), None, "a file asks nobody");
-        assert_eq!(
-            options("http://h/a.mp4", &fields).as_deref(),
-            Some(ONLY_THIS)
+        let only = Some(ONLY_THIS.to_string());
+        assert_eq!(words("http://h/a.mp4", "replace", &key), (1, only.clone()));
+        assert_eq!(words("/v/a.mp4", "append", &key), (1, None), "asks nobody");
+        assert_eq!(words("http://h/b.mp4", "append", &key), (1, only.clone()));
+        // from the second server on, nothing is opened ahead of its turn
+        assert_eq!(words("http://evil/a.mp4", "append", &key), (2, follow));
+        assert_eq!(words("http://h/c.mp4", "append", &key), (2, only.clone()));
+        assert_eq!(words("http://h/d.mp4", "replace", &key), (1, only));
+    }
+
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn a_core_with_a_login_opens_no_other_server_s_track() {
+        let key = ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
+        let mut logins = Logins::default();
+        let ask = |logins: &Logins, line: &str| {
+            let words: Vec<String> = line.split(' ').map(String::from).collect();
+            may_pass(&words, logins)
+        };
+        assert!(
+            ask(&logins, "sub-add http://evil/a.srt").is_ok(),
+            "no login"
         );
-        let other = options("http://evil/a.mp4", &fields).unwrap();
-        assert_eq!(other, "access-references=yes,http-header-fields=");
-        assert_eq!(
-            options("http://h/b.mp4", &fields).as_deref(),
-            Some(ONLY_THIS)
-        );
+        logins.queue("http://h/a.mp4", &key, true);
+        for ok in [
+            "sub-add http://h/a.srt",
+            "seek 5",
+            "set prefetch-playlist yes",
+        ] {
+            assert!(ask(&logins, ok).is_ok(), "{ok}");
+        }
+        for no in [
+            "sub-add http://evil/a.srt",
+            "change-list sub-files append http://evil/a.srt",
+            "raw loadfile /v/a.mp4 insert-next",
+        ] {
+            assert!(ask(&logins, no).is_err(), "{no}");
+        }
+        logins.queue("http://evil/b.mp4", &key, false);
+        assert!(ask(&logins, "set prefetch-playlist yes").is_err());
     }
 
     #[cfg(feature = "ipc")]

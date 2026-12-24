@@ -9,7 +9,7 @@ use super::mirror::{
 use super::render::{get_proc, on_update, standard_state, ProcFn, RenderNote};
 use super::threads::{call_later, Heard};
 use super::{err, ffi, hdr, GlSetup, Handle, Video, Wake};
-use blik_core::source::ServerFields;
+use blik_core::source::{Logins, ServerFields};
 use eframe::egui;
 use std::ffi::{c_void, CString};
 use std::path::{Path, PathBuf};
@@ -197,7 +197,16 @@ impl Video {
         };
         // T-192: the values the window thread reads every frame, heard here (`Mirror`)
         let mirror = Arc::new(Mirror::new());
-        *mirror.fields.lock().unwrap_or_else(PoisonError::into_inner) = fields.clone();
+        *mirror.logins.lock().unwrap_or_else(PoisonError::into_inner) = Logins::new(fields.clone());
+        // only a tile's core may get a login (`before_opening`); after mpv's own scripts, which may name another address
+        if role == Role::Tile {
+            // SAFETY: valid handle, a NUL-terminated name
+            let r = unsafe { ffi::mpv_hook_add(handle.0, 0, c"on_load".as_ptr(), 100) };
+            if r < 0 {
+                partial.quit_and_destroy();
+                return Err(format!("libmpv: on_load: {}", err(r)));
+            }
+        }
         let wake: &'static Wake = Box::leak(Box::new(Wake {
             pending: AtomicBool::new(false),
             ctx: ctx.clone(),
@@ -226,6 +235,7 @@ impl Video {
             started: Arc::clone(&started),
             aspect: Arc::clone(&aspect),
             seeks: Arc::clone(&seeks),
+            held: fields.clone().into(),
         }
         .listen()?;
         let (calls, caller) = call_later(

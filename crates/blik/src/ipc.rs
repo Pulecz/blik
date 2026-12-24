@@ -782,11 +782,16 @@ impl App {
                     .map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
                 let folder = base.as_deref().unwrap_or(Path::new(""));
-                let sources = blik_core::turns::list_lines(&text, folder)
-                    .map_err(|e| format!("loadlist {path}: {e}"))?
-                    .iter()
-                    .map(|l| self.ipc_source(&l.target, base.as_deref()).turned(l.turn))
-                    .collect();
+                let lines = blik_core::turns::list_lines(&text, folder)
+                    .map_err(|e| format!("loadlist {path}: {e}"))?;
+                let (fields, why) = (self.ipc_fields()).for_list(lines.iter().map(|l| &*l.target));
+                let source = |l: &blik_core::turns::ListLine| {
+                    ipc_source(&l.target, base.as_deref(), &fields).turned(l.turn)
+                };
+                let sources = lines.iter().map(source).collect();
+                if let Some(why) = why {
+                    self.alert(why);
+                }
                 self.ipc_load(sources, mode)
             }
             IpcCommand::LoadFile { target, mode } => {
@@ -796,7 +801,7 @@ impl App {
                 if mode == LoadMode::ClipScreens {
                     return Err("loadfile: clip-screens takes a list (loadlist)".to_string());
                 }
-                let source = self.ipc_source(&target, None);
+                let source = ipc_source(&target, None, &self.ipc_fields());
                 self.ipc_load(vec![source], mode)
             }
             IpcCommand::PlaylistNext => self.ipc_step(1),
@@ -924,20 +929,10 @@ impl App {
         Value::Null
     }
 
-    /// A playlist entry: a URL with the `--http-header-fields`, else a path (relative to the
-    /// playlist file's folder when it came from one, as mpv resolves them).
-    fn ipc_source(&self, entry: &str, base: Option<&Path>) -> Source {
-        let headers = self
-            .ipc
-            .as_ref()
-            .map(|st| st.headers.clone())
-            .unwrap_or_default();
-        match Source::from_arg(entry, &headers) {
-            Source::File(p) if p.is_relative() => {
-                Source::File(base.map_or(p.clone(), |b| b.join(&p)))
-            }
-            other => other,
-        }
+    /// The header fields for what the window's socket loads now.
+    fn ipc_fields(&self) -> ServerFields {
+        let st = self.ipc.as_ref();
+        st.map(|st| st.headers.clone()).unwrap_or_default()
     }
 
     fn ipc_load(&mut self, sources: Vec<Source>, mode: LoadMode) -> Result<Value, String> {
@@ -1350,8 +1345,8 @@ impl App {
             }
             let v = self.tile_video(n)?;
             if let Ok(IpcCommand::Set(SetProp::HttpHeaderFields(fields))) = parsed {
-                let ask = video::Ask::Fields(fields.clone());
-                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+                v.set_login(fields.clone());
+                return Some(Reply::Now(Ok(Value::Null)));
             }
             return mpv_line(v, line);
         }
@@ -1376,8 +1371,8 @@ impl App {
                 return Some(Later::or_gone(Later::new(v, ask, answer_code)));
             }
             Ok(IpcCommand::Set(SetProp::HttpHeaderFields(fields))) if tiles => {
-                let ask = video::Ask::Fields(fields.clone());
-                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+                v.set_login(fields.clone());
+                return Some(Reply::Now(Ok(Value::Null)));
             }
             Ok(IpcCommand::CyclePause) => {
                 let ask = video::Ask::Command(vec!["cycle".into(), "pause".into()]);
@@ -1416,6 +1411,15 @@ impl App {
     }
 }
 
+/// A playlist entry: a URL with the header fields, else a path (relative to the playlist file's folder when it came from
+/// one, as mpv resolves them).
+fn ipc_source(entry: &str, base: Option<&Path>, fields: &ServerFields) -> Source {
+    match Source::from_arg(entry, fields) {
+        Source::File(p) if p.is_relative() => Source::File(base.map_or(p.clone(), |b| b.join(&p))),
+        other => other,
+    }
+}
+
 /// A request line run by a video's core as mpv runs it: `set_property` / `get_property` /
 /// `get_property_string` by name, any other command by its words, each answered on the core's calls
 /// thread (T-264). None = not a command line.
@@ -1426,13 +1430,16 @@ fn mpv_line(v: &video::Video, line: &str) -> Option<Reply> {
         .get("command")?
         .as_array()?
         .iter()
-        .map(|w| match w {
-            Value::String(s) => s.clone(),
-            Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
-            other => other.to_string(),
-        })
+        .map(proto::text_of)
         .collect();
     let name = words.first()?.as_str();
+    if let Err(e) = v.may_pass(&words) {
+        return Some(Reply::Now(Err(e)));
+    }
+    if let Some((cmd, track)) = proto::adds_track(&words) {
+        let ask = video::Ask::Track(cmd, track.to_vec());
+        return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+    }
     let later = match name {
         "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
             let ask = video::Ask::Set(words[1].clone(), words[2].clone());

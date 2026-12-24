@@ -93,6 +93,7 @@ pub const FORMAT_FLAG_OBSERVE: c_int = 3;
 pub const FORMAT_INT64_OBSERVE: c_int = 4;
 pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
 pub const EVENT_PROPERTY_CHANGE: c_int = 22;
+pub const EVENT_HOOK: c_int = 25;
 pub const PARAM_NEXT_FRAME_INFO: c_int = 11;
 pub const FRAME_INFO_PRESENT: u64 = 1;
 pub const FRAME_INFO_REDRAW: u64 = 1 << 1;
@@ -107,6 +108,11 @@ pub struct mpv_event_property {
     pub name: *const c_char,
     pub format: c_int,
     pub data: *mut c_void,
+}
+#[repr(C)]
+pub struct mpv_event_hook {
+    pub name: *const c_char,
+    pub id: u64,
 }
 #[repr(C)]
 pub struct mpv_event_log_message {
@@ -138,6 +144,8 @@ struct Lib {
     mpv_free: unsafe extern "C" fn(*mut c_void),
     mpv_observe_property: unsafe extern "C" fn(*mut mpv_handle, u64, *const c_char, c_int) -> c_int,
     mpv_request_log_messages: unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> c_int,
+    mpv_hook_add: unsafe extern "C" fn(*mut mpv_handle, u64, *const c_char, c_int) -> c_int,
+    mpv_hook_continue: unsafe extern "C" fn(*mut mpv_handle, u64) -> c_int,
     mpv_wait_event: unsafe extern "C" fn(*mut mpv_handle, c_double) -> *mut mpv_event,
     mpv_error_string: unsafe extern "C" fn(c_int) -> *const c_char,
     mpv_render_context_create: unsafe extern "C" fn(
@@ -200,6 +208,8 @@ fn open() -> Result<Lib, String> {
         mpv_free: sym(h, c"mpv_free")?,
         mpv_observe_property: sym(h, c"mpv_observe_property")?,
         mpv_request_log_messages: sym(h, c"mpv_request_log_messages")?,
+        mpv_hook_add: sym(h, c"mpv_hook_add")?,
+        mpv_hook_continue: sym(h, c"mpv_hook_continue")?,
         mpv_wait_event: sym(h, c"mpv_wait_event")?,
         mpv_error_string: sym(h, c"mpv_error_string")?,
         mpv_render_context_create: sym(h, c"mpv_render_context_create")?,
@@ -320,6 +330,23 @@ pub unsafe fn mpv_observe_property(
 ) -> c_int {
     // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
     unsafe { (lib().mpv_observe_property)(ctx, reply_userdata, name, format) }
+}
+
+/// # Safety: the caller keeps libmpv's contract for `mpv_hook_add` (client.h).
+pub unsafe fn mpv_hook_add(
+    ctx: *mut mpv_handle,
+    reply_userdata: u64,
+    name: *const c_char,
+    priority: c_int,
+) -> c_int {
+    // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+    unsafe { (lib().mpv_hook_add)(ctx, reply_userdata, name, priority) }
+}
+
+/// # Safety: the caller keeps libmpv's contract for `mpv_hook_continue` (client.h): once for each event.
+pub unsafe fn mpv_hook_continue(ctx: *mut mpv_handle, id: u64) -> c_int {
+    // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+    unsafe { (lib().mpv_hook_continue)(ctx, id) }
 }
 
 /// # Safety: the caller keeps libmpv's contract for `mpv_request_log_messages` (client.h).

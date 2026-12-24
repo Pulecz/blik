@@ -2,7 +2,8 @@
 //! may have to wait, so the window thread never does (T-192, D-243).
 
 use super::calls::{
-    append_files, bound_keys, command, get, get_json, loadfile, node_json, set, Call,
+    add_track, append_files, before_opening, bound_keys, command, get, get_json, loadfile,
+    node_json, run_all, Call,
 };
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
@@ -11,6 +12,7 @@ use super::mirror::{
 };
 use super::render::held_aspect;
 use super::{err, ffi, hdr, Handle};
+use blik_core::source::ServerFields;
 use eframe::egui;
 use std::ffi::{c_int, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -32,6 +34,8 @@ pub(crate) struct Heard {
     pub(crate) aspect: Arc<AtomicU32>,
     /// How many seeks began.
     pub(crate) seeks: Arc<AtomicU64>,
+    /// The header fields the core has now.
+    pub(crate) held: std::cell::RefCell<ServerFields>,
 }
 
 impl Heard {
@@ -106,6 +110,12 @@ impl Heard {
                 } else {
                     wake = Wake2::No;
                 }
+            }
+            ffi::EVENT_HOOK => {
+                before_opening(h.0, &heard.logins, &mut self.held.borrow_mut());
+                // SAFETY: a HOOK event's data is an mpv_event_hook; its hook goes on once, here
+                unsafe { ffi::mpv_hook_continue(h.0, (*ev.data.cast::<ffi::mpv_event_hook>()).id) };
+                wake = Wake2::No;
             }
             // a script's message to its own clients: nothing of blik's
             ffi::EVENT_CLIENT_MESSAGE => wake = Wake2::No,
@@ -256,16 +266,7 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 }
             }
             Call::AddTrack(cmd, path) => {
-                // what plays may name other files (a list, an address); the track may not
-                const FOLLOWS: &str = "access-references";
-                let before = get(h.0, FOLLOWS);
-                set(h.0, FOLLOWS, "no");
-                let track = blik_core::playable::playable(path.as_ref());
-                let track = track.map(|p| p.sent.to_string_lossy().into_owned());
-                let added = track.map_or(-1, |t| command(h.0, &[cmd, &t]));
-                if let Some(before) = before {
-                    set(h.0, FOLLOWS, &before);
-                }
+                let added = add_track(h.0, cmd, &path, &[]);
                 if added < 0 {
                     if let Ok(mut r) = m.refused.lock() {
                         *r = Some(path);
@@ -274,8 +275,13 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 // the window reads the refusal, or the new track, in a frame of its own
                 ask.request_repaint();
             }
-            Call::Append { files, mode, epoch } => {
-                append(h.0, m, &files, mode, epoch, verbose);
+            Call::Append {
+                files,
+                mode,
+                epoch,
+                fields,
+            } => {
+                append(h.0, m, &files, (mode, &fields), epoch, verbose);
             }
             Call::PlayAt(at) => {
                 std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
@@ -298,13 +304,13 @@ fn append(
     h: *mut ffi::mpv_handle,
     m: &Mirror,
     files: &[String],
-    mode: &str,
+    (mode, fields): (&str, &ServerFields),
     epoch: u64,
     verbose: bool,
 ) {
     let t0 = std::time::Instant::now();
     let (added, refused) = append_files(&m.list_epoch, epoch, files, |f| {
-        loadfile(f, mode, "-1", &m.fields).map_or(-1, |args| command(h, &args))
+        loadfile(f, mode, "-1", fields, &m.logins).map_or(-1, |all| run_all(h, &all))
     });
     if verbose {
         println!(
