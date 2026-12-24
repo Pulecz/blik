@@ -777,8 +777,8 @@ impl App {
                 r
             }
             IpcCommand::LoadList { path, mode } => {
-                let text =
-                    std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
+                let text = blik_core::os::read_text(Path::new(&path))
+                    .map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
                 let folder = base.as_deref().unwrap_or(Path::new(""));
                 let sources = blik_core::turns::list_lines(&text, folder)
@@ -1049,8 +1049,8 @@ impl App {
     fn clip_screens_load(&mut self, path: &str, how: Match) -> Result<Value, String> {
         #[cfg(feature = "video")]
         {
-            let text =
-                std::fs::read_to_string(path).map_err(|e| format!("loadlist {path}: {e}"))?;
+            let text = blik_core::os::read_text(Path::new(path))
+                .map_err(|e| format!("loadlist {path}: {e}"))?;
             let base = Path::new(path).parent().map(Path::to_path_buf);
             let screens = blik_core::clip_screens::parse(
                 &text,

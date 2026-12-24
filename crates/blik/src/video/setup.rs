@@ -653,7 +653,7 @@ const UOSC_BAR: &str = "uosc-timeline_style=bar";
 /// an unreadable one: not set.
 fn uosc_conf_names(dir: Option<&Path>, key: &str) -> bool {
     let Some(text) =
-        dir.and_then(|d| std::fs::read_to_string(d.join("script-opts").join("uosc.conf")).ok())
+        dir.and_then(|d| blik_core::os::read_text(&d.join("script-opts").join("uosc.conf")).ok())
     else {
         return false;
     };

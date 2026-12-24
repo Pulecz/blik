@@ -124,7 +124,7 @@ impl App {
             let copy = || -> Result<String, String> {
                 let (argv, bytes, done) = match what {
                     Copied::File(path) => {
-                        let bytes = std::fs::read(&path)
+                        let bytes = blik_core::os::read_file(&path)
                             .map_err(|e| format!("read {}: {e}", path.display()))?;
                         let mime = blik_core::clipboard::mime_of(&bytes);
                         let done = format!(

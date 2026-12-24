@@ -199,7 +199,7 @@ struct Probe {
 }
 
 fn probe(path: &Path) -> Option<Probe> {
-    let data = std::fs::read(path).ok()?;
+    let data = crate::os::read_file(path).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     data.hash(&mut h);
     let dhash = crate::decode::decode(&Source::File(path.to_path_buf()))
@@ -214,7 +214,7 @@ fn probe(path: &Path) -> Option<Probe> {
 }
 
 fn same_bytes(a: &Path, b: &Path) -> bool {
-    match (std::fs::read(a), std::fs::read(b)) {
+    match (crate::os::read_file(a), crate::os::read_file(b)) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
     }

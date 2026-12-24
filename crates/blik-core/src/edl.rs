@@ -50,7 +50,7 @@ pub fn own_copy(path: &Path) -> Result<PathBuf, String> {
     let dir = dir.join(format!("edl-{:016x}", h.finish()));
     crate::os::private_dir(&dir).map_err(failed)?;
     let copy = dir.join(path.file_name().unwrap_or("list.edl".as_ref()));
-    if std::fs::read(&copy).is_ok_and(|held| held == list) {
+    if crate::os::read_file(&copy).is_ok_and(|held| held == list) {
         return Ok(copy);
     }
     // another blik may play the same list: it sees the old copy or the new one, never half of one

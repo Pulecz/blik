@@ -39,7 +39,7 @@ pub fn capture_date(path: &Path) -> Option<CaptureDate> {
 
 /// The file's EXIF, `None` when it has none or cannot be read.
 fn read_exif(path: &Path) -> Option<exif::Exif> {
-    let file = std::fs::File::open(path).ok()?;
+    let file = crate::os::open_file(path).ok()?;
     let mut reader = std::io::BufReader::new(file);
     exif::Reader::new().read_from_container(&mut reader).ok()
 }
@@ -297,6 +297,9 @@ pub struct Plan {
     /// rename with `{genre}`: images the `genre` plugin gave no word for (skipped, never misnamed),
     /// and the first such error.
     pub no_genre: usize,
+    /// The folder an image would go to is a link, or lies behind one: skipped, blik moves nothing through a link that
+    /// came with the folder (D-467).
+    pub linked: usize,
     pub genre_error: Option<String>,
 }
 
@@ -333,6 +336,7 @@ pub fn plan_with(
         Kind::Rename { .. } | Kind::DateFolders { .. } => {}
     }
     let mut out = Plan::default();
+    let mut linked: HashMap<PathBuf, bool> = HashMap::new();
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     let mut taken: HashSet<PathBuf> = HashSet::new();
     let width = inputs.len().max(1).to_string().len();
@@ -393,6 +397,13 @@ pub fn plan_with(
                 let target = base.join(format(pattern, &date, stem));
                 if target == dir {
                     out.in_place += 1;
+                    continue;
+                }
+                if *linked
+                    .entry(target.clone())
+                    .or_insert_with(|| crate::os::link_below(base, &target))
+                {
+                    out.linked += 1;
                     continue;
                 }
                 (target, stem.to_string())
@@ -520,7 +531,7 @@ fn canonical_ext(kind: crate::check::Kind, head: &[u8]) -> (&'static str, &'stat
 fn read_head(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut head = Vec::with_capacity(512);
-    std::fs::File::open(path)
+    crate::os::open_file(path)
         .and_then(|f| f.take(512).read_to_end(&mut head))
         .ok()?;
     Some(head)
@@ -623,6 +634,10 @@ fn plan_rawsplit(inputs: &[Input], rule: &CompanionRule) -> Plan {
             continue;
         }
         let raw_dir = dir.join("RAW");
+        if raw_dir.is_symlink() {
+            out.linked += 1;
+            continue;
+        }
         let mut any = false;
         for raw in raws {
             let raw_ext = Path::new(&raw)
@@ -681,12 +696,13 @@ fn skipped_as(plan: &Plan, in_place: &str) -> String {
         (plan.in_place, in_place),
         (plan.not_utf8, "non-UTF-8 name"),
         (plan.no_genre, "no genre"),
+        (plan.linked, "its folder is a link"),
     ] {
         if n > 0 {
             why.push(format!("{what} {n}"));
         }
     }
-    let total = plan.undated + plan.in_place + plan.not_utf8 + plan.no_genre;
+    let total = plan.undated + plan.in_place + plan.not_utf8 + plan.no_genre + plan.linked;
     if total == 0 {
         String::new()
     } else {
@@ -964,7 +980,7 @@ pub struct Undone {
 /// run created are removed once empty. When everything is back, the log becomes `*.undone.toml`;
 /// otherwise it stays, and running undo again retries what was refused.
 pub fn undo(log: &Path) -> Result<Undone, String> {
-    let text = std::fs::read_to_string(log).map_err(|e| format!("read {}: {e}", log.display()))?;
+    let text = crate::os::read_text(log).map_err(|e| format!("read {}: {e}", log.display()))?;
     let table: toml::Table = text
         .parse()
         .map_err(|e| format!("{}: not an organize log ({e})", log.display()))?;
@@ -1658,5 +1674,35 @@ mod tests {
         assert_eq!((p.no_genre, p.genre_error.as_deref()), (12, Some("trap")));
         // no plugin at all: `{genre}` is empty (the CLI refuses that run before it plans)
         assert!(wants_genre("{genre}") && !wants_genre("{name}"));
+    }
+
+    /// auditer d808cbbd, a655fbf6: pictures left the folder through a link named like a year.
+    #[cfg(unix)]
+    #[test]
+    fn no_picture_moves_through_a_link_that_came_with_the_folder() {
+        let d = scratch("linked");
+        std::fs::create_dir_all(d.join("in")).unwrap();
+        std::fs::create_dir_all(d.join("out")).unwrap();
+        let inside = d.join("in");
+        for name in ["2026", "RAW"] {
+            std::os::unix::fs::symlink(d.join("out"), inside.join(name)).unwrap();
+        }
+        let a = dated(&inside, "a.jpg", "2026:10:07 14:32:05");
+        let b = dated(&inside, "b.jpg", "2025:12:31 23:59:59");
+        std::fs::write(inside.join("a.CR2"), b"raw").unwrap();
+        let folders = |root: Option<PathBuf>| Kind::DateFolders {
+            pattern: DEFAULT_FOLDER_PATTERN.into(),
+            root,
+        };
+        let these = inputs(&[a, b], &inside);
+        let none = CompanionRule::none();
+        let p = plan(&these, &folders(None), false, &none);
+        assert_eq!((p.images, p.linked), (1, 1));
+        assert!(skipped_line(&p).contains("its folder is a link 1"));
+        // a root the user named may be a link
+        let p = plan(&these, &folders(Some(inside.join("2026"))), false, &none);
+        assert_eq!((p.images, p.linked), (2, 0));
+        let p = plan(&these, &Kind::RawSplit, false, &none);
+        assert_eq!((p.images, p.linked, p.in_place), (0, 1, 1));
     }
 }

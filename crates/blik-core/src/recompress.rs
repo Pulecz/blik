@@ -75,7 +75,7 @@ pub fn to_jxl(src: &Path, jpeg: &[u8]) -> Result<Vec<u8>, String> {
         let msg = String::from_utf8_lossy(&out.stderr);
         return Err(format!("{CJXL} failed ({}): {}", out.status, msg.trim()));
     }
-    let jxl = std::fs::read(&tmp.0).map_err(|e| format!("read {CJXL}'s output: {e}"))?;
+    let jxl = crate::os::read_file(&tmp.0).map_err(|e| format!("read {CJXL}'s output: {e}"))?;
     match restore_jpeg(&jxl)? {
         Some(back) if back == jpeg => Ok(jxl),
         Some(_) => Err("the JPEG XL does not restore the identical JPEG; not written".into()),

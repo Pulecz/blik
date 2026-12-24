@@ -100,6 +100,9 @@ pub struct Job {
 pub struct Item {
     pub src: PathBuf,
     pub dest_dir: PathBuf,
+    /// `dest_dir` is a folder blik looks for beside the picture (`export`), not one the user named whole: a link there
+    /// came with the pictures and is not followed (D-467).
+    pub beside: bool,
 }
 
 /// Expand the inputs: a file is itself (output flat in `out`), a folder is its images (`recursive`: and
@@ -120,6 +123,7 @@ pub fn plan(job: &Job) -> Result<Vec<Item>, String> {
                     .unwrap_or(Path::new(""));
                 items.push(Item {
                     dest_dir: job.out.join(rel),
+                    beside: false,
                     src: f,
                 });
             }
@@ -127,6 +131,7 @@ pub fn plan(job: &Job) -> Result<Vec<Item>, String> {
             items.push(Item {
                 src: input.clone(),
                 dest_dir: job.out.clone(),
+                beside: false,
             });
         } else {
             return Err(format!("not found: {}", input.display()));
@@ -348,8 +353,13 @@ pub fn process(job: &Job, item: &Item) -> Outcome {
 }
 
 fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
+    let folder = item.src.parent().unwrap_or(Path::new(""));
+    if item.beside && crate::os::link_below(folder, &item.dest_dir) {
+        let dest = item.dest_dir.display();
+        return Err(format!("{dest} is a link, nothing is written through it"));
+    }
     let bytes =
-        std::fs::read(&item.src).map_err(|e| format!("read {}: {e}", item.src.display()))?;
+        crate::os::read_file(&item.src).map_err(|e| format!("read {}: {e}", item.src.display()))?;
     match job.op {
         Op::Strip { gps_only } => return strip_one(item, &bytes, gps_only),
         Op::Orient { lossy_quality } => return orient_one(job, item, &bytes, lossy_quality),
@@ -982,6 +992,8 @@ pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
         .map(|p| Item {
             src: p.clone(),
             dest_dir: export_dir(p.parent().unwrap_or(Path::new(".")), export_setting),
+            beside: !export_setting.trim().starts_with("~/")
+                && !Path::new(export_setting.trim()).is_absolute(),
         })
         .collect()
 }
@@ -1457,6 +1469,48 @@ mod tests {
             s.line("shrink"),
             "shrink: 2 written, 1 copied as-is, 1 skipped (animated 1, vector 0), 0 failed; 3.0 MB -> 1.0 MB"
         );
+    }
+
+    /// auditer 4f63e668: `export` in a stranger's folder may be a link to anywhere.
+    #[cfg(unix)]
+    #[test]
+    fn an_export_goes_through_no_link() {
+        let d = scratch("export-link");
+        std::fs::create_dir_all(d.join("in")).unwrap();
+        std::fs::create_dir_all(d.join("out")).unwrap();
+        std::os::unix::fs::symlink(d.join("out"), d.join("in/export")).unwrap();
+        let src = d.join("in/a.jpg");
+        std::fs::write(
+            &src,
+            encode::encode(&photo(64, 48), Format::Jpeg, settings(), None)
+                .unwrap()
+                .bytes,
+        )
+        .unwrap();
+        let job = gui_job(
+            Op::Convert,
+            Some(Format::Png),
+            false,
+            &crate::config::BatchConfig::default(),
+        );
+        let go = |setting: &str| {
+            let why = Mutex::new(String::new());
+            let s = run(
+                &job,
+                &gui_items(std::slice::from_ref(&src), setting),
+                &|_, o| {
+                    if let Outcome::Failed(e) = o {
+                        why.lock().unwrap().push_str(e);
+                    }
+                },
+            );
+            (s.written, why.into_inner().unwrap())
+        };
+        let (written, why) = go("");
+        assert!(written == 0 && why.contains("is a link"), "{why}");
+        assert_eq!(std::fs::read_dir(d.join("out")).unwrap().count(), 0);
+        // the folder the user's config names whole may be one
+        assert_eq!(go(d.join("in/export").to_str().unwrap()).0, 1);
     }
 
     #[test]

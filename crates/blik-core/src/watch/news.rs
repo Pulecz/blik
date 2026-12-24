@@ -11,6 +11,11 @@ use std::time::{Duration, Instant};
 use super::{Change, Unwatched, MOST, QUIET};
 use crate::scan;
 
+/// A folder itself, not a link to one (a junction): the scan enters none.
+fn a_folder(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+}
+
 /// How often a file that is still being written is looked at.
 const LOOK: Duration = Duration::from_millis(250);
 
@@ -108,7 +113,10 @@ impl News {
                 || !e.file_type().is_dir()
                 || !e.file_name().to_string_lossy().starts_with('.')
         };
-        let walk = walkdir::WalkDir::new(dir).into_iter().filter_entry(shown);
+        let walk = walkdir::WalkDir::new(dir)
+            .same_file_system(true)
+            .into_iter()
+            .filter_entry(shown);
         for e in walk.filter_map(Result::ok) {
             if e.file_type().is_file() && scan::is_listed(e.path()) {
                 self.note(e.into_path(), true);
@@ -125,14 +133,21 @@ impl News {
         if folders.iter().any(|f| f.starts_with('.')) {
             return; // the scan leaves dot-folders out
         }
+        // the name may come from the server of a network folder: one that is no name below the folder is none
+        if below
+            .iter()
+            .any(|p| matches!(*p, "" | "." | "..") || p.contains([':', '\0']))
+        {
+            return;
+        }
         let path = below.iter().fold(self.root.clone(), |p, part| p.join(part));
         let listed = scan::is_listed(&path);
-        let is_dir = || self.recursive && !name.starts_with('.') && path.is_dir();
+        let is_dir = || self.recursive && !name.starts_with('.') && a_folder(&path);
         match what {
-            What::Added if listed && !path.is_dir() => self.note(path, true),
+            What::Added if listed && !a_folder(&path) => self.note(path, true),
             What::Added if is_dir() => self.note_folder(&path),
             // a file already in the list is no news to it; one that waits is looked at again
-            What::Modified if listed && !path.is_dir() => self.note(path, true),
+            What::Modified if listed && !a_folder(&path) => self.note(path, true),
             // Windows does not say what a thing that is gone was: with subfolders it may have been one
             What::Removed if listed || self.recursive => self.note(path, false),
             What::RenamedFrom => self.from = Some(path),
@@ -318,5 +333,30 @@ mod tests {
         let told = n.batch(t, |_| true);
         let why = Some(Unwatched::Error("no more".into()));
         assert_eq!((told.root_gone, told.stopped), (false, why));
+    }
+
+    /// auditer f8beb376, 98dde60d: the server of a network folder tells the names.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_leads_elsewhere_is_no_news() {
+        let d = crate::testutil::Scratch::new("watch-t", "names");
+        for dir in ["in", "out"] {
+            std::fs::create_dir_all(d.join(dir)).unwrap();
+        }
+        std::fs::write(d.join("out/a.png"), b"x").unwrap();
+        std::os::unix::fs::symlink(d.join("out"), d.join("in/way")).unwrap();
+        let mut n = News::new(d.join("in"), true);
+        let t = Instant::now();
+        for name in [
+            "..\\out\\a.png",
+            "../out/a.png",
+            "C:\\a.png",
+            "\\a.png",
+            "way",
+            "in//a.png",
+        ] {
+            n.take(What::Added, name, t);
+        }
+        assert!(n.batch(t, |_| true).is_empty());
     }
 }

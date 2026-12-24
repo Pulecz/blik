@@ -60,6 +60,12 @@ their malloc arenas (one).
 places, so the filter knows the forms and not one tag. A vendor's preview runs over several segments without a mark on the
 later ones: with one start found, none of the vendor segments stays.
 
+**One door for files** (T-569, D-467). Opening a FIFO waits until somebody writes into it; `O_NONBLOCK` makes the open
+return at once, and the look at the open file (not at the name) says whether it is a regular one. The same flag has a side
+effect on regular files: when a Samba server holds a lease, the open fails instead of waiting for the lease to be given up,
+so that one case is opened again the plain way. The rule is a test over the sources, and on its first run it found a reader
+that my own search had missed (`open_image`, behind every PNG edit).
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
@@ -67,4 +73,5 @@ later ones: with one start found, none of the vendor segments stays.
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
 `cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
-`cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`.
+`cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`,
+`cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`.

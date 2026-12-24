@@ -2,8 +2,8 @@
 //! version is one to try. What a system cannot answer is said to be unknown here, never made up.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{Metadata, OpenOptions};
-use std::path::PathBuf;
+use std::fs::{File, Metadata, OpenOptions};
+use std::path::{Path, PathBuf};
 
 /// The user's home folder: `HOME`, on Windows `USERPROFILE`.
 pub fn home() -> Option<PathBuf> {
@@ -75,8 +75,69 @@ pub fn never_waits(options: &mut OpenOptions) -> &mut OpenOptions {
     options
 }
 
+/// The most a file of text (a list, a sidecar, a menu entry) may hold.
+const TEXT_MOST: u64 = 64 << 20;
+
+/// Opens the regular file `path` names, a link followed, and never waits for it. Every file of a folder blik shows is read
+/// through here (T-569, D-467): a FIFO named like a picture would hold its reader for good, a device never ends.
+pub fn open_file(path: &Path) -> std::io::Result<File> {
+    open_regular(path).map(|(file, _)| file)
+}
+
+fn open_regular(path: &Path) -> std::io::Result<(File, u64)> {
+    let opened = never_waits(OpenOptions::new().read(true)).open(path);
+    let file = match opened {
+        // another program (a Samba server) holds a lease on it and gives it up when asked: this wait ends
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && path.is_file() => {
+            OpenOptions::new().read(true).open(path)?
+        }
+        other => other?,
+    };
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("not a regular file"));
+    }
+    Ok((file, meta.len()))
+}
+
+/// The whole of a regular file of at most `most` bytes ([`open_file`]).
+pub fn read_most(path: &Path, most: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let (mut file, len) = open_regular(path)?;
+    let over = || std::io::Error::other(format!("over {}", crate::units::bytes(most)));
+    if len > most {
+        return Err(over());
+    }
+    let mut bytes = Vec::new();
+    // not through `take`: `File` asks for the room once and reads in one piece
+    file.read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
+        return Err(over());
+    }
+    Ok(bytes)
+}
+
+/// A picture's file, at most as large as a picture may be in memory (`[perf] decode_max_mb`).
+pub fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    read_most(path, (crate::decode::max_mb() as u64) << 20)
+}
+
+/// A file of UTF-8 text.
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    let bytes = read_most(path, TEXT_MOST)?;
+    String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+/// Whether a folder between `base` and `dir`, `dir` included, is a link. What blik puts below a folder it shows stays
+/// there: a link in a stranger's folder may lead anywhere (T-569).
+pub fn link_below(base: &Path, dir: &Path) -> bool {
+    dir.ancestors()
+        .take_while(|a| *a != base && a.starts_with(base))
+        .any(Path::is_symlink)
+}
+
 /// Make `dir` and what is missing above it, for its user alone (Windows: as [`private`]).
-pub fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     let mut make = std::fs::DirBuilder::new();
     make.recursive(true);
     #[cfg(unix)]
@@ -117,7 +178,7 @@ pub fn run_dir() -> std::io::Result<PathBuf> {
 
 /// Whether a name that a list in `folder` holds leads to another computer or to a device. Windows logs in at
 /// `\\\\server` as soon as anything asks about a file there; the list's own server knows the user already.
-pub fn elsewhere(name: &OsStr, folder: &std::path::Path) -> bool {
+pub fn elsewhere(name: &OsStr, folder: &Path) -> bool {
     cfg!(windows) && leads_elsewhere(&name.to_string_lossy(), &folder.to_string_lossy())
 }
 
@@ -473,5 +534,51 @@ mod tests {
             .unwrap();
         private_dir(&d.join("p/q")).unwrap();
         assert_eq!((mode("f"), mode("p"), mode("p/q")), (0o600, 0o700, 0o700));
+    }
+
+    /// auditer 523b1764 and 25 more: a FIFO held its reader for good, a device never ended.
+    #[cfg(unix)]
+    #[test]
+    fn only_a_regular_file_is_read_and_nothing_is_waited_for() {
+        let d = crate::testutil::Scratch::new("os-t", "open");
+        std::fs::write(d.join("a.png"), b"12345").unwrap();
+        crate::testutil::fifo(&d.join("pipe.png"));
+        for (name, to) in [
+            ("link.png", "a.png"),
+            ("zero.png", "/dev/zero"),
+            ("lp.png", "pipe.png"),
+        ] {
+            std::os::unix::fs::symlink(to, d.join(name)).unwrap();
+        }
+        assert_eq!(read_most(&d.join("a.png"), 5).unwrap(), b"12345");
+        assert_eq!(read_file(&d.join("link.png")).unwrap(), b"12345");
+        let over = read_most(&d.join("a.png"), 4).unwrap_err();
+        assert!(over.to_string().contains("over 4"), "{over}");
+        for name in ["pipe.png", "lp.png", "zero.png", "."] {
+            let path = d.join(name);
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || tx.send(read_file(&path).map_err(|e| e.to_string())));
+            let got = rx
+                .recv_timeout(crate::testutil::PATIENCE)
+                .expect("it waits");
+            assert_eq!(got.unwrap_err(), "not a regular file", "{name}");
+        }
+        let gone = read_text(&d.join("gone")).unwrap_err();
+        assert_eq!(gone.kind(), std::io::ErrorKind::NotFound);
+        std::fs::write(d.join("odd"), [0xFF, 0xFE]).unwrap();
+        let odd = read_text(&d.join("odd")).unwrap_err();
+        assert_eq!(odd.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_between_two_folders_is_seen() {
+        let d = crate::testutil::Scratch::new("os-t", "below");
+        std::fs::create_dir_all(d.join("real/in")).unwrap();
+        std::os::unix::fs::symlink(d.join("real"), d.join("link")).unwrap();
+        assert!(link_below(&d, &d.join("link/in")) && link_below(&d, &d.join("link")));
+        assert!(!link_below(&d, &d.join("real/in/new")) && !link_below(&d, &d));
+        // the folder the user named may be a link itself
+        assert!(!link_below(&d.join("link"), &d.join("link/in")));
     }
 }

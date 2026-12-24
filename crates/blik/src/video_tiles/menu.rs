@@ -329,13 +329,9 @@ impl App {
 /// FILE's menu: a plain file, no larger than its lines can be.
 #[cfg(feature = "ipc")]
 fn read(id: &str, title: &str, path: &str) -> Result<Menu, String> {
-    let of_file = |e: std::io::Error| format!("{path}: {e}");
-    let meta = std::fs::metadata(path).map_err(of_file)?;
-    if !meta.is_file() {
-        return Err(format!("{path}: not a file"));
-    }
-    if meta.len() > blik_core::tile_menu::FILE_MOST {
-        return Err(format!("{path}: larger than a menu can be"));
-    }
-    Menu::parse(id, title, &std::fs::read_to_string(path).map_err(of_file)?)
+    let most = blik_core::tile_menu::FILE_MOST;
+    let bytes = blik_core::os::read_most(std::path::Path::new(path), most);
+    let text = bytes.map_err(|e| format!("{path}: {e}"))?;
+    let text = String::from_utf8(text).map_err(|e| format!("{path}: {e}"))?;
+    Menu::parse(id, title, &text)
 }

@@ -91,7 +91,7 @@ fn path_of(v: Option<&toml::Value>) -> Option<PathBuf> {
 }
 
 fn load_from(file: &Path) -> Session {
-    let Ok(text) = std::fs::read_to_string(file) else {
+    let Ok(text) = crate::os::read_text(file) else {
         return Session::default();
     };
     let Ok(table) = toml::from_str::<toml::Table>(&text) else {

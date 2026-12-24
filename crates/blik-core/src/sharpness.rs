@@ -488,7 +488,7 @@ mod pass {
         if crate::scan::is_video(path) || crate::archive::is_book_name(path) {
             return Err("not a picture".into());
         }
-        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let bytes = crate::os::read_file(path).map_err(|e| e.to_string())?;
         let camera = exif::Reader::new()
             .read_from_container(&mut std::io::Cursor::new(&bytes))
             .is_ok_and(|e| crate::stats::camera_of(&e));

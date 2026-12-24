@@ -34,7 +34,7 @@ pub fn new_item(
     path: &Path,
 ) -> Option<String> {
     let names_it = |n: &&PathBuf| {
-        std::fs::read(n)
+        crate::os::read_file(n)
             .ok()
             .and_then(|b| old_path(&b))
             .is_some_and(|p| same_path(Path::new(&p), path))

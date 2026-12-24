@@ -587,7 +587,8 @@ mod jpeg {
         options: &EditOptions,
         sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
-        let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        let bytes =
+            crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
         let net = Orient::from_exif(exif_orientation).then(extra);
         let mut out = match transform_bytes(&bytes, net)? {
@@ -667,7 +668,7 @@ mod jpeg {
         use std::io::Read;
         let mut head = Vec::new();
         let read =
-            std::fs::File::open(path).and_then(|f| f.take(512 * 1024).read_to_end(&mut head));
+            crate::os::open_file(path).and_then(|f| f.take(512 * 1024).read_to_end(&mut head));
         if let Err(e) = read {
             return super::BulkClass::Unsupported(format!("cannot read: {e}"));
         }
@@ -840,7 +841,7 @@ mod jpeg {
     /// axes swapped when the net transform turns the image 90 degrees (spike S9 R2c: turbojpeg checks
     /// the crop region against the DESTINATION image's grid).
     pub fn crop_grid(path: &Path, view: Orient) -> Option<(u32, u32)> {
-        let bytes = std::fs::read(path).ok()?;
+        let bytes = crate::os::read_file(path).ok()?;
         let header = turbojpeg::read_header(&bytes).ok()?;
         let (net, _) = net_orient(&bytes, view);
         let (mw, mh) = (
@@ -864,7 +865,8 @@ mod jpeg {
         view: Orient,
         sink: &mut Sink,
     ) -> Result<String, String> {
-        let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        let bytes =
+            crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let header =
             turbojpeg::read_header(&bytes).map_err(|e| format!("read JPEG header: {e}"))?;
         // T-421: the lossless crop's transform is held to the ceiling too

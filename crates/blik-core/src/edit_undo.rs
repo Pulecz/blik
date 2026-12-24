@@ -245,8 +245,8 @@ impl<'a> Sink<'a> {
                         self.policy.memory_cap_bytes / (1024 * 1024)
                     ));
                 }
-                let original =
-                    std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+                let original = crate::os::read_file(path)
+                    .map_err(|e| format!("read {}: {e}", path.display()))?;
                 overwrite_atomic(path, bytes, keep_mtime)?;
                 self.record = Some(EditUndo::Memory {
                     path: absolute(path),
@@ -406,8 +406,8 @@ fn undo_inner(
             original_stamp,
             ..
         } => {
-            let current =
-                std::fs::read(path).map_err(|e| format!("{verb}: read {}: {e}", path.display()))?;
+            let current = crate::os::read_file(path)
+                .map_err(|e| format!("{verb}: read {}: {e}", path.display()))?;
             overwrite_atomic(path, original, false)?;
             original_stamp.set_mtime(path);
             let reverse = EditUndo::Memory {
@@ -547,7 +547,7 @@ fn save_to(file: &Path, rec: &EditUndo) -> Result<(), String> {
 }
 
 fn load_from(file: &Path) -> Option<EditUndo> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = crate::os::read_text(file).ok()?;
     let t = toml::from_str::<toml::Table>(&text).ok()?;
     let int = |k: &str| t.get(k).and_then(|v| v.as_integer());
     let path = PathBuf::from(t.get("path")?.as_str()?);

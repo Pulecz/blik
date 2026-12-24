@@ -110,7 +110,7 @@ pub fn load(path: &Path, stamp: Stamp, px: u32) -> Option<DecodedImage> {
 
 fn load_from(root: &Path, path: &Path, stamp: Stamp, px: u32) -> Option<DecodedImage> {
     let uri = uri(path);
-    let bytes = std::fs::read(root.join(bucket(px)?).join(file_name(&uri))).ok()?;
+    let bytes = crate::os::read_file(&root.join(bucket(px)?).join(file_name(&uri))).ok()?;
     let reader = png::Decoder::new(std::io::Cursor::new(&bytes[..]))
         .read_info()
         .ok()?;

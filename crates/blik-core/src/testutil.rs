@@ -21,6 +21,15 @@ pub fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
     None
 }
 
+/// A FIFO: whoever opens it the plain way waits for a writer that never comes.
+#[cfg(unix)]
+pub fn fifo(path: &Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: a NUL-terminated path that outlives the call; mkfifo touches nothing else
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+}
+
 /// Remove a test's scratch tree. A tree that is not there is fine; any other failure is printed, not
 /// failed: a worker thread of the test may still be writing into it, and a leftover scratch folder
 /// is harmless.

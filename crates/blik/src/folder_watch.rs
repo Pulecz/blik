@@ -125,7 +125,7 @@ impl App {
         }
         // the batch may hold a file's leaving and its coming back (a cull and its undo): the list
         // ends as the folder is now
-        change.settle(|p| p.exists());
+        change.settle(blik_core::watch::there);
         if change.is_empty() {
             return;
         }

@@ -838,8 +838,8 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
         ),
     };
     let skipped = format!(
-        "{} skipped ({reasons}{}{})",
-        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown + plan.no_genre,
+        "{} skipped ({reasons}{}{}{})",
+        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown + plan.no_genre + plan.linked,
         if plan.not_utf8 > 0 {
             format!(", non-UTF-8 name {}", plan.not_utf8)
         } else {
@@ -847,6 +847,11 @@ pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> 
         },
         if plan.no_genre > 0 {
             format!(", no genre {}", plan.no_genre)
+        } else {
+            String::new()
+        },
+        if plan.linked > 0 {
+            format!(", its folder is a link {}", plan.linked)
         } else {
             String::new()
         }

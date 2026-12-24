@@ -76,7 +76,7 @@ impl PreReadSlot {
         }
     }
 
-    /// Read `path` on a new thread (`std::fs::read`, as the decode would). A thread that cannot spawn
+    /// Read `path` on a new thread (as the decode would). A thread that cannot spawn
     /// leaves the slot off, and the decode reads the file itself.
     pub fn start(&self, path: &Path) {
         let (tx, rx) = mpsc::sync_channel(1);
@@ -87,7 +87,7 @@ impl PreReadSlot {
                 // a slot that dropped its receiver (another file read first) wants nothing: the send
                 // fails and the bytes go with this thread (a picture file is mmapped under blik's
                 // pinned 1 MiB threshold, app/args.rs `pin_malloc_mmap_threshold`, so no arena keeps them)
-                if tx.send(std::fs::read(&p)).is_err() {}
+                if tx.send(crate::os::read_file(&p)).is_err() {}
             });
         if spawned.is_ok() {
             if let Ok(mut s) = self.slot.lock() {
@@ -248,7 +248,9 @@ impl Source {
             // A comic book in a folder's list (T-182): its cover, the first page.
             Source::File(p) if crate::archive::is_book_name(p) => crate::archive::cover(p),
             // the shown file's early read when this is it (T-386, D-370)
-            Source::File(p) => PREREAD.take_for(p).unwrap_or_else(|| std::fs::read(p)),
+            Source::File(p) => PREREAD
+                .take_for(p)
+                .unwrap_or_else(|| crate::os::read_file(p)),
             Source::Url { url, headers } => {
                 if !HTTP_ON.load(Ordering::Relaxed) {
                     return Err(std::io::Error::other(NOTE_HTTP_OFF));

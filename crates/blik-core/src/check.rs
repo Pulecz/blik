@@ -668,7 +668,7 @@ pub fn run(files: &[PathBuf], jobs: usize, report: &(dyn Fn(&Path, &Verdict) + S
         for _ in 0..workers {
             scope.spawn(|| {
                 while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let one = std::fs::read(path).map(|bytes| {
+                    let one = crate::os::read_file(path).map(|bytes| {
                         let ext = path
                             .extension()
                             .and_then(|e| e.to_str())

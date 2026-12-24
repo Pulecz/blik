@@ -89,14 +89,7 @@ impl FolderWatch {
                     // the scan listed the files already; only the folders are new here
                     let top = tree.dirs[&root_wd].clone();
                     if let Err(e) = tree.add_below(inotify.as_raw_fd(), &top) {
-                        let change = Change {
-                            stopped: Some(os_error(e)),
-                            ..Change::default()
-                        };
-                        if tx.send(change).is_ok() {
-                            wake();
-                        }
-                        return;
+                        return stopped(&tx, &wake, e);
                     }
                 }
                 if ready_tx.send(tree.dirs.len()).is_ok() {
@@ -170,6 +163,18 @@ impl Tree {
     /// listed files found there (a folder moved in brings its pictures).
     fn add_below(&mut self, fd: RawFd, top: &Path) -> std::io::Result<Vec<PathBuf>> {
         let mut files = Vec::new();
+        // a folder on another file system, or one that is a link by now, is none the scan would enter
+        let device = |p: &Path| {
+            let meta = p
+                .symlink_metadata()
+                .ok()
+                .filter(std::fs::Metadata::is_dir)?;
+            Some(std::os::unix::fs::MetadataExt::dev(&meta))
+        };
+        let root = self.dirs.get(&self.root_wd);
+        if root.is_some_and(|r| r != top && device(top).is_none_or(|d| device(r) != Some(d))) {
+            return Ok(files);
+        }
         let walk = walkdir::WalkDir::new(top)
             .same_file_system(true)
             .into_iter()
@@ -279,6 +284,17 @@ impl Pending {
     }
 }
 
+/// The last batch: the list no longer follows its folder, for the reason `e`.
+fn stopped(tx: &mpsc::Sender<Change>, wake: &dyn Fn(), e: std::io::Error) {
+    let change = Change {
+        stopped: Some(os_error(e)),
+        ..Change::default()
+    };
+    if tx.send(change).is_ok() {
+        wake();
+    }
+}
+
 fn watch_loop(
     inotify: &OwnedFd,
     stop: &OwnedFd,
@@ -318,6 +334,10 @@ fn watch_loop(
         if fds[1].revents != 0 {
             return; // the FolderWatch was dropped
         }
+        if fds[0].revents & (libc::POLLERR | libc::POLLNVAL | libc::POLLHUP) != 0 {
+            // poll would say so again at once, and for good
+            return stopped(tx, wake, std::io::Error::other("the watch broke"));
+        }
         if fds[0].revents & libc::POLLIN != 0 {
             loop {
                 let bytes = buf.len() * 8;
@@ -325,7 +345,12 @@ fn watch_loop(
                 // that many and returns how many, or -1.
                 let got = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), bytes) };
                 if got <= 0 {
-                    break; // EAGAIN: all read
+                    let e = std::io::Error::last_os_error();
+                    match e.kind() {
+                        std::io::ErrorKind::WouldBlock => break, // all read
+                        std::io::ErrorKind::Interrupted => continue,
+                        _ => return stopped(tx, wake, e),
+                    }
                 }
                 // SAFETY: the first `got` bytes of `buf` were just written by read; u8 has no
                 // alignment or validity needs.
@@ -524,6 +549,24 @@ mod tests {
         assert_eq!(names(&list), ["dl.jpg", "renamed.jpg"]);
         drop(w);
         crate::testutil::remove_tree(&d);
+    }
+
+    /// auditer 60be224b, 46441a6a, e530cae1: a link moved in joined the list, though the scan lists none.
+    #[test]
+    fn a_link_or_a_fifo_joins_no_list() {
+        let d = scratch("links");
+        std::fs::create_dir_all(d.join("in")).unwrap();
+        touch(&d.join("real.png"));
+        std::os::unix::fs::symlink(d.join("real.png"), d.join("link.png")).unwrap();
+        crate::testutil::fifo(&d.join("pipe.png"));
+        let w = started(&d.join("in"), true);
+        for name in ["link.png", "pipe.png", "real.png"] {
+            std::fs::rename(d.join(name), d.join("in").join(name)).unwrap();
+        }
+        let last = d.join("in/real.png");
+        let mut c = gather(&w, |c| c.appeared.contains(&last));
+        c.settle(super::super::there);
+        assert_eq!(c.appeared, vec![last]);
     }
 
     #[test]

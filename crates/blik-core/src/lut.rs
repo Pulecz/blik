@@ -8,8 +8,6 @@
 //! fastest. A 1D LUT (`LUT_1D_SIZE`) or any other keyword is refused with its line number: a LUT
 //! that half loads would show wrong colours with no word why.
 
-use std::fs::OpenOptions;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The largest `.cube` file read: a 65-point LUT is about 7 MB of text.
@@ -152,23 +150,10 @@ pub fn load_dir(dir: &Path) -> Vec<(String, Result<Lut, String>)> {
         .collect()
 }
 
-/// A regular file of at most `MAX_BYTES`, opened non-blocking (a FIFO under the name returns at once).
+/// A regular file of at most `MAX_BYTES`.
 fn read_small(path: &Path) -> Result<String, String> {
-    let file = crate::os::never_waits(OpenOptions::new().read(true))
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    let meta = file.metadata().map_err(|e| e.to_string())?;
-    if !meta.is_file() {
-        return Err("not a regular file".into());
-    }
-    if meta.len() > MAX_BYTES {
-        return Err(format!("over {} MiB", MAX_BYTES >> 20));
-    }
-    let mut text = String::new();
-    file.take(MAX_BYTES)
-        .read_to_string(&mut text)
-        .map_err(|e| e.to_string())?;
-    Ok(text)
+    let bytes = crate::os::read_most(path, MAX_BYTES).map_err(|e| e.to_string())?;
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
 /// A LUT of `size` points a side built from `f` (r, g, b in 0..1 to r, g, b), the way `.cube`

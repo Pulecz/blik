@@ -142,7 +142,7 @@ pub fn pick_key(i: usize) -> Option<char> {
 /// gives its first frame; a vector picture is refused. Slow on a big photo (a 20 MP JPEG makes
 /// about 40 MB of PNG in a second or two), so the front-end runs it off the window thread.
 pub fn png_copy_for_edit(from: &Path) -> Result<PathBuf, String> {
-    let bytes = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let bytes = crate::os::read_file(from).map_err(|e| format!("{}: {e}", from.display()))?;
     let ext = from
         .extension()
         .and_then(|e| e.to_str())
@@ -226,7 +226,7 @@ pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back
             ))
         }
     };
-    let bytes = std::fs::read(png).map_err(|e| format!("{png_name}: {e}"))?;
+    let bytes = crate::os::read_file(png).map_err(|e| format!("{png_name}: {e}"))?;
     let frames =
         crate::decode::decode_bytes(Some("png"), &bytes).map_err(|e| format!("decode: {e}"))?;
     let img = frames
@@ -236,7 +236,7 @@ pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back
         .map(|f| f.image)
         .ok_or_else(|| "decode: no frame".to_string())?;
     // the original's EXIF and ICC (the copy carried them); the PNG's own when the original is gone
-    let meta = match std::fs::read(original) {
+    let meta = match crate::os::read_file(original) {
         Ok(orig) => crate::encode::Meta::read(&orig),
         Err(_) => crate::encode::Meta::read(&bytes),
     };
@@ -336,7 +336,7 @@ pub fn desktop_apps_in(dirs: &[PathBuf]) -> Vec<Entry> {
             if !seen.insert(id) {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&f) else {
+            let Ok(text) = crate::os::read_text(&f) else {
                 continue;
             };
             if let Some(e) = parse_desktop(&text).filter(|e| runnable(&e.argv[0])) {

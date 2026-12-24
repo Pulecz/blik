@@ -35,7 +35,8 @@ pub(crate) fn limits_for(max_mb: usize) -> image::Limits {
 
 /// `image::open` under blik's ceiling instead of the image crate's default.
 pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicImage> {
-    let mut reader = image::ImageReader::open(path)?;
+    let file = std::io::BufReader::new(crate::os::open_file(path)?);
+    let mut reader = image::ImageReader::new(file).with_guessed_format()?;
     reader.limits(image_limits());
     reader.decode()
 }

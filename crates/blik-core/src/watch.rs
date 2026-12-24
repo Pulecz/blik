@@ -43,6 +43,13 @@ pub const QUIET: Duration = Duration::from_millis(100);
 /// ... or this long after its first event, however busy the folder is.
 pub const MOST: Duration = Duration::from_millis(500);
 
+/// Whether the scan would see a file or a folder at `path`: itself, never through a link, and no FIFO or device
+/// (T-569). A link that leads to a picture joins no list, as it does when the folder is opened.
+pub fn there(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|m| m.is_file() || m.is_dir())
+}
+
 /// Why a folder is not watched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unwatched {

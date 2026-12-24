@@ -274,8 +274,8 @@ fn strip_leading_zeros(digits: &[u8]) -> &[u8] {
 
 /// An image set file (T-022's `SET.toml` shape: `files = [...]`, names relative to the file's folder;
 /// T-065, D-133): its pictures in the listed order. `None` when `path` is not a `.toml` file; an error
-/// when it is one without a readable `files` list. Listed files that are missing are kept: the viewer
-/// says so on the canvas, as for any unreadable file.
+/// when it is one without a readable `files` list, or when a name leads out of the set's own folder (D-467).
+/// Listed files that are missing are kept: the viewer says so on the canvas, as for any unreadable file.
 pub fn image_set(path: &Path) -> Option<Result<Vec<PathBuf>, String>> {
     let is_toml = path
         .extension()
@@ -285,24 +285,63 @@ pub fn image_set(path: &Path) -> Option<Result<Vec<PathBuf>, String>> {
         return None;
     }
     let read = || -> Result<Vec<PathBuf>, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let text = crate::os::read_text(path).map_err(|e| e.to_string())?;
         let table: toml::Table = toml::from_str(&text).map_err(|e| e.to_string())?;
         let files = table
             .get("files")
             .and_then(|v| v.as_array())
             .ok_or("no `files = [...]` list")?;
         let dir = path.parent().unwrap_or(Path::new("."));
-        let out: Vec<PathBuf> = files
-            .iter()
-            .filter_map(|v| v.as_str())
-            .map(|f| dir.join(f))
-            .collect();
+        let names: Vec<&str> = files.iter().filter_map(|v| v.as_str()).collect();
+        let out = below(dir, &names)?;
         if out.is_empty() {
             return Err("its `files` list is empty".to_string());
         }
         Ok(out)
     };
     Some(read().map_err(|e| format!("image set {}: {e}", path.display())))
+}
+
+/// The files `names` of the folder `dir` and below. A set comes with a stranger's folder: a name that leads out of it, by
+/// its words or through a link, is an error.
+fn below(dir: &Path, names: &[&str]) -> Result<Vec<PathBuf>, String> {
+    use std::path::Component;
+    let mut links: std::collections::HashMap<&Path, bool> = std::collections::HashMap::new();
+    let mut whole = None;
+    let mut out = Vec::with_capacity(names.len());
+    for name in names {
+        let outside = || {
+            let name = crate::units::value(name);
+            format!("it names a file outside its folder: {name}")
+        };
+        let rel = Path::new(*name);
+        let plain = |c| matches!(c, Component::Normal(_) | Component::CurDir);
+        if !rel.components().all(plain) || crate::os::elsewhere(rel.as_os_str(), dir) {
+            return Err(outside());
+        }
+        let path = dir.join(rel);
+        let above = rel.parent().unwrap_or(Path::new(""));
+        let folder_links = above.ancestors().any(|a| {
+            !a.as_os_str().is_empty() && *links.entry(a).or_insert_with(|| dir.join(a).is_symlink())
+        });
+        if folder_links || path.is_symlink() {
+            let dir = if dir.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                dir
+            };
+            let whole = whole.get_or_insert_with(|| dir.canonicalize().ok());
+            let real = path.canonicalize().ok();
+            if !real
+                .zip(whole.as_ref())
+                .is_some_and(|(p, dir)| p.starts_with(dir))
+            {
+                return Err(outside());
+            }
+        }
+        out.push(path);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -390,6 +429,49 @@ mod tests {
             .contains("files"));
         assert!(super::image_set(&d.join("a.jpg")).is_none());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// auditer f09a7208, fe1b31cc, 7bb096a7: a set in a stranger's folder listed any file of the computer.
+    #[cfg(unix)]
+    #[test]
+    fn an_image_set_stays_in_its_folder() {
+        let d = crate::testutil::Scratch::new("scan-t", "set");
+        for dir in ["set/sub", "out"] {
+            std::fs::create_dir_all(d.join(dir)).unwrap();
+        }
+        for f in ["set/a.jpg", "set/sub/b.jpg", "out/c.jpg"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let link = |to: &str, name: &str| {
+            std::os::unix::fs::symlink(d.join(to), d.join(name)).unwrap();
+        };
+        link("out", "set/way");
+        link("out/c.jpg", "set/c.jpg");
+        link("set/a.jpg", "set/same.jpg");
+        link("set", "set2");
+        let ask = |set: &str, name: &str| {
+            let toml = d.join(set).join("S.toml");
+            std::fs::write(&toml, format!("files = [\"a.jpg\", {name:?}]\n")).unwrap();
+            image_set(&toml).unwrap()
+        };
+        for name in ["same.jpg", "sub/b.jpg", "./gone.jpg"] {
+            assert_eq!(ask("set", name).unwrap()[1], d.join("set").join(name));
+            assert!(
+                ask("set2", name).is_ok(),
+                "the set's own folder may be a link"
+            );
+        }
+        let whole = d.join("out/c.jpg");
+        for name in [
+            "../out/c.jpg",
+            "sub/../../out/c.jpg",
+            "way/c.jpg",
+            "c.jpg",
+            whole.to_str().unwrap(),
+        ] {
+            let said = ask("set", name).unwrap_err();
+            assert!(said.contains("outside its folder"), "{name}: {said}");
+        }
     }
 
     use super::*;

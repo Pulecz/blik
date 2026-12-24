@@ -157,7 +157,7 @@ pub fn write(kind: Kind, archive: &Archive, out: &Path) -> Result<Written, Strin
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))
+    crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))
 }
 
 /// The page names inside a CBZ: `0001.jpg`, ... (at least 4 digits, lower-case extension).

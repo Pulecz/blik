@@ -11,8 +11,6 @@
 //! attribute may be quoted with `'` as XML allows; the text search uses `split_once`, not byte
 //! slicing (clippy's `string_slice`, the Rust KB's byte-slicing lesson).
 
-use std::fs::OpenOptions;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The largest sidecar read; a real one is a few KiB.
@@ -77,18 +75,9 @@ pub fn sidecar_path(image: &Path) -> PathBuf {
     PathBuf::from(xmp)
 }
 
-/// The file's text when it is a regular file of at most `MAX_BYTES`. Opened non-blocking, so a
-/// FIFO under the name returns at once instead of waiting for a writer.
+/// The file's text when it is a regular file of at most `MAX_BYTES`.
 fn read_small(path: &Path) -> Option<String> {
-    let file = crate::os::never_waits(OpenOptions::new().read(true))
-        .open(path)
-        .ok()?;
-    let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
+    let bytes = crate::os::read_most(path, MAX_BYTES).ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 

@@ -14,7 +14,7 @@ const STEPS: [usize; 3] = [4 << 10, 64 << 10, 1 << 20];
 /// Width and height of the picture at `path`, turned as its EXIF says. `None` when its first bytes do not
 /// tell (a RAW, a video, a drawing) or it cannot be read.
 pub fn shown_size(path: &Path) -> Option<(u32, u32)> {
-    let mut file = std::fs::File::open(path).ok()?;
+    let mut file = crate::os::open_file(path).ok()?;
     let mut head = Vec::with_capacity(STEPS[0]);
     let mut read_to = |head: &mut Vec<u8>, upto: usize| {
         let more = upto.saturating_sub(head.len());

@@ -48,7 +48,7 @@ pub fn untrash(original: &Path) -> Result<(), String> {
     let top = mount_of(original);
     let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
     for info in info_files_named(&trash_places(original), name) {
-        let Ok(text) = std::fs::read_to_string(&info) else {
+        let Ok(text) = crate::os::read_text(&info) else {
             continue;
         };
         let Some(was) = trashinfo_path(&text, top.as_deref()) else {
@@ -318,7 +318,7 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
             dest.display()
         ))
     };
-    let mut src = std::fs::File::open(from).map_err(fail)?;
+    let mut src = crate::os::open_file(from).map_err(fail)?;
     let mut dst = match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

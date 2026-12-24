@@ -60,7 +60,7 @@ pub fn push(dir: &Path, max: usize) -> Result<Vec<PathBuf>, String> {
 }
 
 fn load_from(file: &Path) -> Vec<PathBuf> {
-    let Ok(text) = std::fs::read_to_string(file) else {
+    let Ok(text) = crate::os::read_text(file) else {
         return Vec::new();
     };
     let Ok(table) = toml::from_str::<toml::Table>(&text) else {

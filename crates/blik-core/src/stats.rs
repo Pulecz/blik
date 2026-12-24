@@ -32,7 +32,7 @@ pub struct Facts {
 pub fn facts(path: &Path) -> Result<Facts, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     let mut head = Vec::with_capacity(512);
-    std::fs::File::open(path)
+    crate::os::open_file(path)
         .and_then(|f| f.take(512).read_to_end(&mut head))
         .map_err(|e| e.to_string())?;
     let ext = path
@@ -43,9 +43,9 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
     let dims = match kind {
         None | Some(Kind::Svg) => None,
         Some(Kind::Heif) => heif_dims(path),
-        Some(_) => image::ImageReader::open(path)
+        Some(_) => crate::os::open_file(path)
+            .and_then(|f| image::ImageReader::new(BufReader::new(f)).with_guessed_format())
             .ok()
-            .and_then(|r| r.with_guessed_format().ok())
             .and_then(|r| r.into_dimensions().ok()),
     };
     let mut f = Facts {
@@ -54,7 +54,7 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
         dims,
         ..Facts::default()
     };
-    let exif = std::fs::File::open(path).ok().and_then(|file| {
+    let exif = crate::os::open_file(path).ok().and_then(|file| {
         exif::Reader::new()
             .read_from_container(&mut BufReader::new(file))
             .ok()
@@ -97,7 +97,7 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
 /// lines, each only when the file has it. A text value is cut at its first line break, so it can
 /// never pose as another line.
 pub fn exif_fields(path: &Path) -> String {
-    let Some(e) = std::fs::File::open(path).ok().and_then(|file| {
+    let Some(e) = crate::os::open_file(path).ok().and_then(|file| {
         exif::Reader::new()
             .read_from_container(&mut BufReader::new(file))
             .ok()
@@ -270,6 +270,8 @@ fn rational(e: &exif::Exif, tag: exif::Tag) -> Option<f64> {
 
 #[cfg(feature = "heif")]
 pub(crate) fn heif_dims(path: &Path) -> Option<(u32, u32)> {
+    // libheif opens the name itself, and waits where blik would not
+    crate::os::open_file(path).ok()?;
     let ctx = libheif_rs::HeifContext::read_from_file(path.to_str()?).ok()?;
     let h = ctx.primary_image_handle().ok()?;
     Some((h.width(), h.height()))
