@@ -474,9 +474,10 @@ class Bench:
         chmod, ever). Safety against a stray Delete inside a viewer = the copies are throwaway and
         `check_sandbox` flags any run during which a file changed."""
         src_dir, first, second = self.resolve_set()
-        for root in {self.scratch, self.img_root}:
-            root.mkdir(parents=True, exist_ok=True)
-            (root / SENTINEL).touch()
+        self.scratch.mkdir(parents=True, exist_ok=True)
+        (self.scratch / SENTINEL).touch()
+        if self.nas:
+            claim(self.nas)
         if self.img_dir.exists():
             self.scratch_rmtree(self.img_dir)
         self.img_dir.mkdir(parents=True)
@@ -2229,6 +2230,18 @@ def inside_sandbox(d, roots):
     return any(r in d.parents and (r / SENTINEL).exists() for r in roots)
 
 
+def claim(root):
+    """Marks `root` as the bench's own, which lets it delete in there: only a folder it makes here or finds empty.
+    A folder with somebody's files in it is refused (T-576, auditer 5ba05da9: `--nas DIR --gallery` marked DIR and
+    then deleted a `gallery` that was no work of the bench)."""
+    if (root / SENTINEL).exists():
+        return
+    if root.exists() and any(root.iterdir()):
+        raise SystemExit(f"--nas {root}: not empty and not made by this bench: name a new or an empty folder")
+    root.mkdir(parents=True, exist_ok=True)
+    (root / SENTINEL).touch()
+
+
 def selftest_nas():
     """T-067 part 4 (D-357): the delete guard takes a folder under a root with the sentinel (the scratch or the
     NAS folder) and refuses the root itself, a folder outside both, and a root without the sentinel."""
@@ -2247,6 +2260,18 @@ def selftest_nas():
         (nas / SENTINEL).unlink()
         if inside_sandbox(nas / "img-x", roots):
             bad.append("nas without its sentinel")
+        claim(Path(d) / "new" / "one")
+        claim(Path(d) / "new" / "one")  # its own again
+        (Path(d) / "empty").mkdir()
+        claim(Path(d) / "empty")
+        (bare / "gallery").mkdir()
+        try:
+            claim(bare)
+            bad.append("a folder with files of somebody else")
+        except SystemExit:
+            pass
+        if (bare / SENTINEL).exists() or not (Path(d) / "empty" / SENTINEL).exists():
+            bad.append("the sentinel of a claimed folder")
     print(f"nas selftest: {'ok' if not bad else 'FAIL ' + '; '.join(bad)} ({len(cases) + 1} cases)")
     return 0 if not bad else 1
 
