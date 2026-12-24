@@ -469,7 +469,6 @@ mod tests {
         (a, rx)
     }
 
-    #[cfg(feature = "ipc")]
     #[test]
     fn a_login_goes_with_its_own_server_and_nowhere_after_it() {
         let options = |file: &str, fields: &Mutex<ServerFields>| {
@@ -497,6 +496,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "ipc")]
     #[test]
     fn a_socket_request_is_answered_once_even_when_its_core_is_gone() {
         // the calls thread is gone before the ask: the get is unavailable, the set uninitialized
