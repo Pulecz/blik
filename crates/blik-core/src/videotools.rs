@@ -579,9 +579,16 @@ impl Progress {
 
 /// Run ffmpeg with `args` (from [`argv`]); `on_line` gets each line of its stdout, the progress
 /// for [`Progress`]. `Err` carries its last stderr line. A failed run leaves no file behind that
-/// ffmpeg started (`dest` is removed only if this run created it).
-pub fn run(args: &[OsString], dest: &Path, on_line: &mut dyn FnMut(&str)) -> Result<(), String> {
-    let mut child = Command::new(FFMPEG)
+/// ffmpeg started (`dest` is removed only if this run created it). `dest` gets the rights of `src`.
+pub fn run(
+    args: &[OsString],
+    src: &Path,
+    dest: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let mut ffmpeg = Command::new(FFMPEG);
+    crate::os::writes_like(&mut ffmpeg, src);
+    let mut child = ffmpeg
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -1188,6 +1195,7 @@ mod tests {
         let dest = output(&src, Tool::Gif, r).unwrap();
         run(
             &argv(&src, &dest, Tool::Gif, r, 0, 80, None).unwrap(),
+            &src,
             &dest,
             &mut |_| {},
         )
@@ -1254,6 +1262,7 @@ mod tests {
             let dest = output(&src, tool, r).unwrap();
             run(
                 &argv(&src, &dest, tool, r, rot, 80, Some(from)).unwrap(),
+                &src,
                 &dest,
                 &mut |_| {},
             )
@@ -1286,6 +1295,7 @@ mod tests {
         let plain = d.join("plain.mkv");
         run(
             &argv(&src, &plain, Tool::CutFast, near, 0, 80, None).unwrap(),
+            &src,
             &plain,
             &mut |_| {},
         )
@@ -1295,6 +1305,7 @@ mod tests {
         let from_near = fast_cut_start(&src, 2.05).unwrap();
         run(
             &argv(&src, &probed, Tool::CutFast, near, 0, 80, Some(from_near)).unwrap(),
+            &src,
             &probed,
             &mut |_| {},
         )
@@ -1338,6 +1349,7 @@ mod tests {
             let mut progress = Progress::new(tool, expected_secs(tool, r, None, None));
             run(
                 &argv(&src, &p, tool, r, 0, 80, None).unwrap(),
+                &src,
                 &p,
                 &mut |l| seen.extend(progress.line(l)),
             )
@@ -1394,6 +1406,7 @@ mod tests {
         let before = std::fs::read(&fast).unwrap();
         let e = run(
             &argv(&src, &fast, Tool::CutFast, r, 0, 80, None).unwrap(),
+            &src,
             &fast,
             &mut |_| {},
         )

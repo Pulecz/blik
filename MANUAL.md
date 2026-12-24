@@ -1022,7 +1022,7 @@ These work without a window, on files and whole folders. `blik NAME --help` has 
 | `blik shrink -o DIR` | smaller copies |
 | `blik convert -o DIR --to FMT` | copies in another format; `--srgb` converts the colours |
 | `blik optimize -o DIR` | the same pixels in fewer bytes |
-| `blik strip -o DIR` | copies without metadata; `--gps-only` only without the place |
+| `blik strip -o DIR` | copies with nothing but the picture and its colour profile; `--gps-only` only without the place |
 | `blik orient -o DIR` | copies turned upright |
 | `blik recompress -o DIR` | JPEG to JPEG XL, `--restore` gives the same JPEG back |
 | `blik rename` | names by capture date |
@@ -1033,7 +1033,7 @@ These work without a window, on files and whole folders. `blik NAME --help` has 
 | `blik check` | finds damaged files |
 | `blik stats` | what is in a folder: formats, dates, cameras |
 | `blik dupes` | lists the same and nearly the same pictures; deletes nothing |
-| `blik pack --cbz` or `--pdf` | a folder as one comic archive or PDF |
+| `blik pack --cbz` or `--pdf` | a folder as one comic archive or PDF; `-r` leaves out folders whose name begins with a dot |
 | `blik sheet -o DIR` | contact sheets, also of a video |
 | `blik theme NAME` | prints a theme's file |
 | `blik init` | writes the config file |

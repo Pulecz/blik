@@ -494,7 +494,7 @@ impl App {
                     let mut share = videotools::Progress::new(tool, whole);
                     // WebP and GIF report every frame: a new whole percent, at most every 150 ms
                     let mut last: Option<(u32, Instant)> = None;
-                    videotools::run(&args, &out, &mut |line| {
+                    videotools::run(&args, &src, &out, &mut |line| {
                         let Some(f) = share.line(line) else {
                             return;
                         };

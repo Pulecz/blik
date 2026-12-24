@@ -79,6 +79,30 @@ impl Drop for Scratch {
     }
 }
 
+/// A new file of these rights, whatever the umask takes from a plain one.
+#[cfg(unix)]
+pub fn file_with_mode(path: &Path, mode: u32, bytes: &[u8]) {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut open = std::fs::OpenOptions::new();
+    let mut f = open
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)
+        .unwrap();
+    f.write_all(bytes).unwrap();
+    f.set_permissions(std::fs::Permissions::from_mode(mode))
+        .unwrap();
+}
+
+/// The rights of `path`, setuid and its kin included.
+#[cfg(unix)]
+pub fn mode_of(path: &Path) -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).unwrap().mode() & 0o7777
+}
+
 /// How many tests write into the test binary's thumbnail cache now.
 static CACHE_USERS: Mutex<usize> = Mutex::new(0);
 

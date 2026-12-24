@@ -789,15 +789,21 @@ impl CullTest<'_> {
     fn across_filesystems(&mut self) {
         let xdev = self.dir.join("xdev");
         let bin = std::env::temp_dir().join(format!("blik-selftest-xdev-{}", std::process::id()));
-        let made = std::fs::create_dir_all(&xdev).and_then(|()| std::fs::create_dir_all(&bin));
+        let made =
+            std::fs::create_dir_all(&xdev).and_then(|()| blik_core::os::new_private_dir(&bin));
         self.check(made.is_ok(), "made the cross-device sandbox and bin");
+        if made.is_err() {
+            // a bin that is there already is somebody else's
+            return;
+        }
         let bytes_of =
             |i: usize| -> Vec<u8> { (0..2 << 20).map(|k| (k * 31 + i * 7) as u8).collect() };
         let names: Vec<PathBuf> = (0..50)
             .map(|i| xdev.join(format!("x_{i:02}.bin")))
             .collect();
         for (i, f) in names.iter().enumerate() {
-            std::fs::write(f, bytes_of(i))
+            std::fs::File::create_new(f)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, &bytes_of(i)))
                 .unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
         }
         #[cfg(unix)]

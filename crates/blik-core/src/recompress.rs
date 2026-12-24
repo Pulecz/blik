@@ -46,12 +46,13 @@ pub fn tool_available() -> Result<(), String> {
 struct TempFile(PathBuf);
 
 impl TempFile {
-    fn new() -> TempFile {
+    fn new() -> Result<TempFile, String> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        TempFile(
-            std::env::temp_dir().join(format!("blik-recompress-{}-{n}.jxl", std::process::id())),
-        )
+        let name = format!("recompress-{}-{n}.jxl", std::process::id());
+        crate::os::run_dir()
+            .map(|d| TempFile(d.join(name)))
+            .map_err(|e| format!("a place for {CJXL}'s output: {e}"))
     }
 }
 
@@ -63,7 +64,7 @@ impl Drop for TempFile {
 
 /// `src` (a JPEG) as a JPEG XL with its reconstruction data, checked to restore `jpeg` exactly.
 pub fn to_jxl(src: &Path, jpeg: &[u8]) -> Result<Vec<u8>, String> {
-    let tmp = TempFile::new();
+    let tmp = TempFile::new()?;
     let out = Command::new(CJXL)
         .arg("--lossless_jpeg=1")
         .arg("--quiet")

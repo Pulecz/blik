@@ -78,12 +78,7 @@ fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), St
         "# blik runtime cull targets (saved from the tree panel; loaded over the config [targets]).\n{}",
         toml::to_string(&root).map_err(|e| e.to_string())?
     );
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    }
-    let tmp = file.with_extension("toml.tmp");
-    std::fs::write(&tmp, body).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+    crate::os::replace_private(file, &body)
 }
 
 // --- init --------------------------------------------------------------------------------------------

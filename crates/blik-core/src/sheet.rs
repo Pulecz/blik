@@ -461,18 +461,7 @@ pub fn write_all(
                 webp_lossless: false,
             };
             let written = crate::encode::encode(&img, crate::encode::Format::Jpeg, settings, None)
-                .and_then(|e| {
-                    std::fs::create_dir_all(&dir)
-                        .map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-                    let dest = crate::fileops::unique_dest(&dir, std::ffi::OsStr::new(&name));
-                    std::fs::OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .open(&dest)
-                        .and_then(|mut f| std::io::Write::write_all(&mut f, &e.bytes))
-                        .map_err(|e| format!("write {}: {e}", dest.display()))?;
-                    Ok(dest)
-                });
+                .and_then(|e| crate::batch::write_new(&dir, name.as_ref(), &e.bytes, chunk));
             match written {
                 Ok(dest) => s.sheets.push(dest),
                 Err(e) => s.failed.push(format!("{name}: {e}")),

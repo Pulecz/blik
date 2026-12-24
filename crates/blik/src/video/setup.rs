@@ -635,11 +635,22 @@ static CORES: AtomicUsize = AtomicUsize::new(0);
 /// thumbfast's `socket` and `thumbnail` for core `n` (D-254). mpv runs one core per process, and
 /// thumbfast names its helper's socket and its thumbnail file by the pid (it appends it to these),
 /// which every core of a blik shares: without these the tiles' helpers wrote one file, and one
-/// rewrote it under another core's `overlay-add` (the controller's SIGBUS, journal 0261).
+/// rewrote it under another core's `overlay-add` (the controller's SIGBUS, journal 0261). They stand in blik's own folder
+/// of the session: in `/tmp` anybody could make one of these names first (T-570).
 fn thumbfast_names(n: usize) -> [String; 2] {
+    let own = blik_core::os::run_dir().map(|d| d.to_string_lossy().into_owned());
+    // a comma or a quote would end the entry in mpv's list; on Windows the socket is a pipe, which has no folder
+    let dir = match own {
+        Ok(d) if cfg!(unix) && !d.contains([',', '"', '%']) => d,
+        Ok(_) => "/tmp".to_string(),
+        Err(e) => {
+            eprintln!("blik: thumbfast works in /tmp: {e}");
+            "/tmp".to_string()
+        }
+    };
     [
-        format!("thumbfast-socket=/tmp/thumbfast-blik{n}-"),
-        format!("thumbfast-thumbnail=/tmp/thumbfast.out-blik{n}-"),
+        format!("thumbfast-socket={dir}/thumbfast-blik{n}-"),
+        format!("thumbfast-thumbnail={dir}/thumbfast.out-blik{n}-"),
     ]
 }
 
@@ -887,8 +898,13 @@ mod tests {
     fn thumbfast_names_differ_per_core_and_yield_to_the_profile() {
         let (a, b) = (thumbfast_names(1), thumbfast_names(2));
         assert_ne!(a, b);
-        assert_eq!(a[0], "thumbfast-socket=/tmp/thumbfast-blik1-");
-        assert_eq!(a[1], "thumbfast-thumbnail=/tmp/thumbfast.out-blik1-");
+        assert!(a[0].starts_with("thumbfast-socket=/") && a[0].ends_with("/thumbfast-blik1-"));
+        assert!(a[1].ends_with("/thumbfast.out-blik1-"));
+        assert!(
+            cfg!(windows) || !a[0].contains("=/tmp/thumbfast"),
+            "{}",
+            a[0]
+        );
         // the profile's `script-opts=` dropped both: both come back
         assert_eq!(
             missing_opts("osc-layout=box", &a),

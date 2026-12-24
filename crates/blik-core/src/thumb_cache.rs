@@ -149,13 +149,24 @@ fn load_from(root: &Path, path: &Path, stamp: Stamp, px: u32) -> Option<DecodedI
 
 /// Store `img` as the `px` thumbnail of `path` as it is now (`stamp`).
 pub fn store(path: &Path, stamp: Stamp, img: &DecodedImage, px: u32) -> Result<(), String> {
-    store_in(
-        &root().ok_or("no cache folder (HOME unset)")?,
-        path,
-        stamp,
-        img,
-        px,
-    )
+    let root = root().ok_or("no cache folder (HOME unset)")?;
+    store_if_there(&root, path, stamp, img, px)
+}
+
+/// The picture may have been deleted or changed while it was decoded: its thumbnail was cleared away then, and is not put
+/// back after that (T-570).
+fn store_if_there(
+    root: &Path,
+    path: &Path,
+    stamp: Stamp,
+    img: &DecodedImage,
+    px: u32,
+) -> Result<(), String> {
+    store_in(root, path, stamp, img, px)?;
+    if Stamp::of(path) != Some(stamp) {
+        forget_in(root, path);
+    }
+    Ok(())
 }
 
 fn store_in(
@@ -309,6 +320,23 @@ mod tests {
         assert_eq!(mode(&entry), 0o600);
         assert_eq!(mode(&root.join("large")), 0o700);
         assert_eq!(std::fs::read_dir(root.join("large")).unwrap().count(), 1);
+        crate::testutil::remove_tree(&d);
+    }
+
+    /// auditer c926840f: deleted while a worker decoded it, a picture came back as a thumbnail.
+    #[test]
+    fn a_picture_that_went_meanwhile_leaves_no_thumbnail() {
+        let d = scratch("went");
+        let root = d.join("cache");
+        let photo = d.join("p.jpg");
+        std::fs::write(&photo, b"one").unwrap();
+        let stamp = Stamp::of(&photo).unwrap();
+        store_if_there(&root, &photo, stamp, &picture(), 256).unwrap();
+        assert!(load_from(&root, &photo, stamp, 256).is_some());
+        forget_in(&root, &photo);
+        std::fs::remove_file(&photo).unwrap();
+        store_if_there(&root, &photo, stamp, &picture(), 256).unwrap();
+        assert!(load_from(&root, &photo, stamp, 256).is_none());
         crate::testutil::remove_tree(&d);
     }
 

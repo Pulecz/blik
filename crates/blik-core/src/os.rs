@@ -68,6 +68,73 @@ pub fn private(options: &mut OpenOptions) -> &mut OpenOptions {
     options
 }
 
+/// A new file made out of the files `from`: nobody may read it who may not read all of them, and no more than any new file
+/// of this user (T-570, D-468). A source that is gone or a URL counts as open to all. On Windows the folder decides.
+pub fn like<'a>(options: &'a mut OpenOptions, from: &[impl AsRef<Path>]) -> &'a mut OpenOptions {
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(options, rights_of(from));
+    #[cfg(windows)]
+    let _: &[_] = from;
+    options
+}
+
+/// The rights all of `from` give, without the bits that make a file a program; its user may always write to a new file.
+#[cfg(unix)]
+fn rights_of(from: &[impl AsRef<Path>]) -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    let modes = from.iter().filter_map(|p| std::fs::metadata(p).ok());
+    modes.fold(0o666, |all, m| all & m.mode()) | 0o600
+}
+
+/// What the program `cmd` writes gets the rights [`like`] gives.
+pub fn writes_like(cmd: &mut std::process::Command, from: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let not = !rights_of(&[from]) & 0o777;
+        // SAFETY: only umask runs between fork and exec, which is safe there and cannot fail
+        unsafe {
+            cmd.pre_exec(move || {
+                let own = libc::umask(0o777);
+                libc::umask(own | not as libc::mode_t);
+                Ok(())
+            });
+        }
+    }
+    #[cfg(windows)]
+    let _ = (cmd, from);
+}
+
+/// `to`, a copy of the file `of` is about, gets its rights; the bits that run a program as somebody else stay behind.
+pub fn give_rights(of: &Metadata, to: &File) -> std::io::Result<()> {
+    #[cfg(unix)]
+    let rights = {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        std::fs::Permissions::from_mode(of.mode() & 0o777)
+    };
+    #[cfg(windows)]
+    let rights = of.permissions();
+    to.set_permissions(rights)
+}
+
+/// Puts `text` in the place of `file`, one of blik's own (where you were, what you undo): whole or not at all, and read by
+/// nobody else, its folder neither.
+pub fn replace_private(file: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    if let Some(parent) = file.parent() {
+        private_dir(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    // two windows may write at the same moment
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let tmp = file.with_file_name(name);
+    let mut open = OpenOptions::new();
+    let made = private(open.write(true).create(true).truncate(true)).open(&tmp);
+    made.and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+}
+
 /// Opening never waits: a FIFO named like a picture's sidecar would. Windows keeps its pipes out of folders.
 pub fn never_waits(options: &mut OpenOptions) -> &mut OpenOptions {
     #[cfg(unix)]
@@ -140,6 +207,14 @@ pub fn link_below(base: &Path, dir: &Path) -> bool {
 pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     let mut make = std::fs::DirBuilder::new();
     make.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
+    make.create(dir)
+}
+
+/// A folder that was not there before, its user's alone: in a place where others can write, one that is there is theirs.
+pub fn new_private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut make = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
     make.create(dir)
@@ -461,6 +536,60 @@ pub fn opengl_is_enough(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-570 (auditer kind 8): what is made of a private file is private; blik's own files always are.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_opens_no_more_than_what_it_is_made_of() {
+        use crate::testutil::{file_with_mode, mode_of, Scratch};
+        let d = Scratch::new("os", "rights");
+        let (closed, open, group) = (d.join("closed"), d.join("open"), d.join("group"));
+        file_with_mode(&closed, 0o600, b"x");
+        file_with_mode(&open, 0o4777, b"x");
+        file_with_mode(&group, 0o460, b"x");
+        assert_eq!(rights_of(&[&closed]), 0o600);
+        assert_eq!(rights_of(&[&open]), 0o666, "neither a program nor setuid");
+        assert_eq!(
+            rights_of(&[&open, &group]),
+            0o660,
+            "all of them, and its user may write"
+        );
+        assert_eq!(rights_of(&[&open, &closed, &group]), 0o600);
+        assert_eq!(rights_of(&[d.join("gone")]), 0o666);
+
+        let mut touch = std::process::Command::new("touch");
+        writes_like(&mut touch, &closed);
+        assert!(touch
+            .arg(d.join("by-a-program"))
+            .status()
+            .unwrap()
+            .success());
+        assert_eq!(mode_of(&d.join("by-a-program")), 0o600);
+
+        let state = d.join("state/blik/session.toml");
+        replace_private(&state, "a").unwrap();
+        replace_private(&state, "b").unwrap();
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), "b");
+        assert_eq!(mode_of(&state), 0o600);
+        assert_eq!(mode_of(state.parent().unwrap()), 0o700);
+        assert_eq!(
+            std::fs::read_dir(state.parent().unwrap()).unwrap().count(),
+            1,
+            "no leftover"
+        );
+        // a file of an older blik, open to all, is closed by the next write
+        let old = d.join("state/blik/old.toml");
+        file_with_mode(&old, 0o644, b"x");
+        replace_private(&old, "y").unwrap();
+        assert_eq!(mode_of(&old), 0o600);
+
+        let bin = d.join("bin");
+        new_private_dir(&bin).unwrap();
+        assert!(
+            new_private_dir(&bin).is_err(),
+            "one that is there is somebody's"
+        );
+    }
 
     #[test]
     fn a_name_from_a_list_leads_nowhere_else() {

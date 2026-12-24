@@ -47,12 +47,11 @@ fn name_of(path: &Path) -> String {
     )
 }
 
-/// Write `bytes` at `dest` only if nothing is there (create_new, D-019).
-pub fn write_new(dest: &Path, bytes: &[u8]) -> Result<Saved, String> {
+/// Write `bytes` at `dest` only if nothing is there (create_new, D-019), with the rights of the file `from`.
+pub fn write_new(dest: &Path, bytes: &[u8], from: Option<&Path>) -> Result<Saved, String> {
     use std::io::Write;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut open = std::fs::OpenOptions::new();
+    let mut f = crate::os::like(open.write(true).create_new(true), from.as_slice())
         .open(dest)
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -158,9 +157,9 @@ mod tests {
     fn a_save_never_replaces_a_file() {
         let d = scratch("taken");
         let dest = d.join("a.png");
-        let saved = write_new(&dest, b"first").unwrap();
+        let saved = write_new(&dest, b"first", None).unwrap();
         assert_eq!(saved.path, dest);
-        let err = write_new(&dest, b"second").unwrap_err();
+        let err = write_new(&dest, b"second", None).unwrap_err();
         assert!(err.contains("exists - pick another name"), "{err}");
         assert_eq!(std::fs::read(&dest).unwrap(), b"first");
         std::fs::remove_dir_all(&d).unwrap();
@@ -170,7 +169,7 @@ mod tests {
     fn undo_keeps_a_copy_changed_since() {
         let d = scratch("changed");
         let dest = d.join("a.png");
-        let saved = write_new(&dest, b"first").unwrap();
+        let saved = write_new(&dest, b"first", None).unwrap();
         std::fs::write(&dest, b"edited by someone, longer").unwrap();
         let err = undo(&saved).unwrap_err();
         assert!(err.contains("changed since it was saved - kept"), "{err}");

@@ -307,7 +307,7 @@ enum NoClobber {
 }
 
 /// Copy `from` to `dest`, CREATING `dest` (never truncating one that appeared since the caller's
-/// check - T-030 audit F3: `std::fs::copy` would). The permissions travel, the data is synced before
+/// check - T-030 audit F3: `std::fs::copy` would). The permissions travel (never setuid), the data is synced before
 /// success. If the copy fails part-way (ENOSPC, EIO, a network drop) the partial `dest` is removed -
 /// safe now, because this call created it - so a truncated image never lingers under a plausible name.
 fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
@@ -319,18 +319,16 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
         ))
     };
     let mut src = crate::os::open_file(from).map_err(fail)?;
-    let mut dst = match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(dest)
-    {
+    // its user's alone until it has the source's rights
+    let mut open = std::fs::OpenOptions::new();
+    let mut dst = match crate::os::private(open.write(true).create_new(true)).open(dest) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(NoClobber::Taken),
         Err(e) => return Err(fail(e)),
     };
     let copied = std::io::copy(&mut src, &mut dst)
         .and_then(|_| match src.metadata() {
-            Ok(m) => dst.set_permissions(m.permissions()),
+            Ok(m) => crate::os::give_rights(&m, &dst),
             Err(e) => Err(e),
         })
         .and_then(|_| dst.sync_all());
@@ -414,16 +412,18 @@ fn copy_retrying(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf, Strin
 
 /// Write `bytes` as a NEW file under the first free form of `name` in `dir` (D-019: never over a
 /// file, the next `(1)`, `(2)` name when a racing file takes it), synced before success; a failed
-/// write removes the partial file this call created (T-356).
-pub fn write_new_retrying(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, String> {
+/// write removes the partial file this call created (T-356). It gets the rights of the files `from` it was made of.
+pub fn write_new_retrying(
+    dir: &Path,
+    name: &OsStr,
+    bytes: &[u8],
+    from: &[impl AsRef<Path>],
+) -> Result<PathBuf, String> {
     use std::io::Write;
     loop {
         let dest = unique_dest(dir, name);
-        let mut f = match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&dest)
-        {
+        let mut open = std::fs::OpenOptions::new();
+        let mut f = match crate::os::like(open.write(true).create_new(true), from).open(&dest) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("{}: {e}", dest.display())),
@@ -689,11 +689,11 @@ mod tests {
         let d = scratch();
         let name = OsStr::new("a (edit).png");
         std::fs::write(d.join("a (edit).png"), b"old").unwrap();
-        let p = write_new_retrying(&d, name, b"new").unwrap();
+        let p = write_new_retrying(&d, name, b"new", &[&d]).unwrap();
         assert_eq!(p, d.join("a (edit) (1).png"));
         assert_eq!(std::fs::read(d.join("a (edit).png")).unwrap(), b"old");
         assert_eq!(std::fs::read(&p).unwrap(), b"new");
-        let e = write_new_retrying(&d.join("gone"), name, b"x").unwrap_err();
+        let e = write_new_retrying(&d.join("gone"), name, b"x", &[&d]).unwrap_err();
         assert!(e.contains("gone"), "{e}");
         crate::testutil::remove_tree(&d);
     }
@@ -995,6 +995,25 @@ mod tests {
         );
         assert!(!occupied(&dest), "the partial dest was removed");
         std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    /// auditer 2fd99e97: a copy of a setuid file ran as this user for everybody.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_keeps_the_rights_and_never_setuid() {
+        use crate::testutil::{file_with_mode, mode_of};
+        let d = scratch();
+        for (name, mode) in [
+            ("closed.png", 0o600),
+            ("shared.png", 0o664),
+            ("suid.png", 0o6755),
+        ] {
+            file_with_mode(&d.join(name), mode, b"x");
+            let to = d.join(format!("copy of {name}"));
+            assert!(copy_new(&d.join(name), &to).is_ok());
+            assert_eq!(mode_of(&to), mode & 0o777, "{name}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

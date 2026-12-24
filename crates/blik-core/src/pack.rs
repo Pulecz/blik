@@ -59,6 +59,10 @@ pub fn plan(inputs: &[PathBuf], recursive: bool) -> Result<Vec<Archive>, String>
                 let mut d: Vec<PathBuf> = walkdir::WalkDir::new(input)
                     .same_file_system(true)
                     .into_iter()
+                    // a dot-folder (`.Trash-1000`) is out of sight in the window, so it is not packed either
+                    .filter_entry(|e| {
+                        e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.')
+                    })
                     .filter_map(|e| e.ok())
                     .filter(|e| e.file_type().is_dir())
                     .map(|e| e.into_path())
@@ -127,9 +131,8 @@ pub fn write(kind: Kind, archive: &Archive, out: &Path) -> Result<Written, Strin
     let dir = out.join(archive.name.parent().unwrap_or(Path::new("")));
     std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let dest = unique_dest(&dir, std::ffi::OsStr::new(&file_name));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut open = std::fs::OpenOptions::new();
+    let file = crate::os::like(open.write(true).create_new(true), &archive.pages)
         .open(&dest)
         .map_err(|e| format!("create {}: {e}", dest.display()))?;
     let mut w = std::io::BufWriter::new(file);
@@ -573,6 +576,30 @@ mod tests {
         assert!(plan(&[empty], false)
             .unwrap_err()
             .starts_with("no images in"));
+        crate::testutil::remove_tree(&d);
+    }
+
+    /// auditer 7f2bd120: deleted pictures were packed along.
+    #[test]
+    fn a_dot_folder_is_not_packed_unless_named() {
+        let d = scratch("dots");
+        for name in [
+            "Book/p1.png",
+            "Book/ch 2/p2.png",
+            "Book/.Trash-1000/files/old.png",
+        ] {
+            std::fs::create_dir_all(d.join(name).parent().unwrap()).unwrap();
+            std::fs::write(d.join(name), b"x").unwrap();
+        }
+        let pages = |of: &str| -> Vec<PathBuf> {
+            let made = plan(&[d.join(of)], true).unwrap();
+            made.into_iter().flat_map(|a| a.pages).collect()
+        };
+        assert_eq!(
+            pages("Book"),
+            [d.join("Book/p1.png"), d.join("Book/ch 2/p2.png")]
+        );
+        assert_eq!(pages("Book/.Trash-1000").len(), 1, "named by the user");
         crate::testutil::remove_tree(&d);
     }
 

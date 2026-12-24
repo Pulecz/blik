@@ -141,7 +141,7 @@ pub fn open(on: bool, dir: Option<PathBuf>) {
         return;
     };
     let path = dir.join("events.log");
-    let file = std::fs::create_dir_all(&dir).and_then(|()| append(&path));
+    let file = crate::os::private_dir(&dir).and_then(|()| append(&path));
     match file {
         Ok(file) => {
             if let Ok(mut g) = LOG.lock() {
@@ -178,7 +178,7 @@ pub fn open(on: bool, dir: Option<PathBuf>) {
 }
 
 fn append(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new().create(true).append(true).open(path)
+    crate::os::private(OpenOptions::new().create(true).append(true)).open(path)
 }
 
 /// Whether the log is on (a hook can skip its own work when it is not).

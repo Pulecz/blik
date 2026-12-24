@@ -529,9 +529,8 @@ pub fn write_sheet(
         webp_lossless: false,
     };
     let jpeg = blik_core::encode::encode(&img, blik_core::encode::Format::Jpeg, settings, None)?;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut open = std::fs::OpenOptions::new();
+    let mut f = blik_core::os::like(open.write(true).create_new(true), &[path])
         .open(dest)
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {

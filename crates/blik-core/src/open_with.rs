@@ -173,7 +173,12 @@ pub fn png_copy_for_edit(from: &Path) -> Result<PathBuf, String> {
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
-    crate::fileops::write_new_retrying(dir, OsStr::new(&format!("{stem} (edit).png")), &png.bytes)
+    crate::fileops::write_new_retrying(
+        dir,
+        OsStr::new(&format!("{stem} (edit).png")),
+        &png.bytes,
+        &[from],
+    )
 }
 
 /// The qualities a PNG edit is written back at (D-356): JPEG at `[edit] jpeg_fallback_quality`,
@@ -254,8 +259,12 @@ pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("no file name: {}", png.display()))?;
-    let written =
-        crate::fileops::write_new_retrying(dir, OsStr::new(&format!("{stem}.{ext}")), &out.bytes)?;
+    let written = crate::fileops::write_new_retrying(
+        dir,
+        OsStr::new(&format!("{stem}.{ext}")),
+        &out.bytes,
+        &[png],
+    )?;
     std::fs::remove_file(png).map_err(|e| {
         let name = written.file_name().unwrap_or_default().to_string_lossy();
         format!("{name} written, but {png_name} not deleted: {e}")

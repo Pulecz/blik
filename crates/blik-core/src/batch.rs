@@ -5,7 +5,6 @@
 //! carried EXIF gets Orientation = 1. See DESIGN sec 5 "blik shrink + blik convert".
 
 use std::ffi::OsStr;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -453,7 +452,12 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         && job.metadata
         && max_bytes.is_none_or(|m| bytes.len() as u64 <= m)
     {
-        let dest = write_new(&item.dest_dir, &output_name(&item.src, format), &bytes)?;
+        let dest = write_new(
+            &item.dest_dir,
+            &output_name(&item.src, format),
+            &bytes,
+            &[&item.src],
+        )?;
         return Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
@@ -490,6 +494,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         &item.dest_dir,
         &output_name(&item.src, format),
         &encoded.bytes,
+        &[&item.src],
     )?;
     let mut notes = encoded.notes;
     if profile.is_some() {
@@ -548,7 +553,12 @@ fn animated_webp(
             }
         }
     }
-    let dest = write_new(&item.dest_dir, &output_name(&item.src, Format::Webp), &out)?;
+    let dest = write_new(
+        &item.dest_dir,
+        &output_name(&item.src, Format::Webp),
+        &out,
+        &[&item.src],
+    )?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -636,13 +646,13 @@ fn optimize_one(
         return Ok(Outcome::Skipped(SKIP_OPTIMIZE_NOT_BUILT));
     };
     if out.len() >= bytes.len() {
-        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes)?;
+        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes, &[&item.src])?;
         return Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
         });
     }
-    let dest = write_new(&item.dest_dir, same_name(&item.src), &out)?;
+    let dest = write_new(&item.dest_dir, same_name(&item.src), &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -682,7 +692,7 @@ fn recompress_one(item: &Item, bytes: &[u8], restore: bool) -> Result<Outcome, S
         .to_os_string();
     name.push(".");
     name.push(ext);
-    let dest = write_new(&item.dest_dir, &name, &out)?;
+    let dest = write_new(&item.dest_dir, &name, &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -697,7 +707,12 @@ fn strip_one(item: &Item, bytes: &[u8], gps_only: bool) -> Result<Outcome, Strin
     let Some(stripped) = crate::strip::strip(bytes, gps_only)? else {
         return Ok(Outcome::Skipped(SKIP_NO_STRIP));
     };
-    let dest = write_new(&item.dest_dir, same_name(&item.src), &stripped.bytes)?;
+    let dest = write_new(
+        &item.dest_dir,
+        same_name(&item.src),
+        &stripped.bytes,
+        &[&item.src],
+    )?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -718,7 +733,7 @@ fn orient_one(
 ) -> Result<Outcome, String> {
     let orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
     let copy = |bytes: &[u8]| -> Result<Outcome, String> {
-        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes)?;
+        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes, &[&item.src])?;
         Ok(Outcome::Copied {
             dest,
             bytes: bytes.len() as u64,
@@ -760,7 +775,7 @@ fn orient_one(
         }
         _ => return Ok(Outcome::Skipped(SKIP_NO_TURN)),
     };
-    let dest = write_new(&item.dest_dir, same_name(&item.src), &out)?;
+    let dest = write_new(&item.dest_dir, same_name(&item.src), &out, &[&item.src])?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
@@ -876,29 +891,16 @@ fn output_name(src: &Path, format: Format) -> std::ffi::OsString {
     name
 }
 
-/// Write `bytes` to a NEW file in `dir` named `name`, or `name (n)` when taken. `create_new` makes the
-/// last step atomic: a file that appears between the name check and the create is never replaced (the
-/// next name is tried). A failed write removes the partial file it made.
-pub fn write_new(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, String> {
+/// Write `bytes` to a NEW file in `dir`, made when missing, named `name`, or `name (n)` when taken, with the rights of the
+/// files `from` it was made of.
+pub fn write_new(
+    dir: &Path,
+    name: &OsStr,
+    bytes: &[u8],
+    from: &[impl AsRef<Path>],
+) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    loop {
-        let dest = crate::fileops::unique_dest(dir, name);
-        let mut file = match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&dest)
-        {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("create {}: {e}", dest.display())),
-        };
-        if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
-            drop(file);
-            crate::besteffort::remove_file(&dest);
-            return Err(format!("write {}: {e}", dest.display()));
-        }
-        return Ok(dest);
-    }
+    crate::fileops::write_new_retrying(dir, name, bytes, from)
 }
 
 // ---- GUI exports (v0.7 slice 2, D-070): alt+s / alt+x write copies into an export folder ----
@@ -1369,6 +1371,32 @@ mod tests {
         assert_eq!((s.written, s.failed), (0, 1));
         assert!(matches!(&outcomes[0], Outcome::Failed(e) if e.contains("not written")));
         assert!(!d.join("out2").join("b.jpg").exists());
+    }
+
+    /// auditer 153dee83: what is made of a private photo is private.
+    #[cfg(unix)]
+    #[test]
+    fn an_export_of_a_private_photo_is_private() {
+        use crate::testutil::{file_with_mode, mode_of};
+        let d = scratch("private");
+        let bytes = encode::encode(&photo(64, 48), Format::Jpeg, settings(), None)
+            .unwrap()
+            .bytes;
+        file_with_mode(&d.join("p.jpg"), 0o600, &bytes);
+        let small = Op::Shrink {
+            size: (32, 32),
+            fill: None,
+            max_bytes: None,
+        };
+        for (n, op) in [Op::Strip { gps_only: false }, small]
+            .into_iter()
+            .enumerate()
+        {
+            let out = d.join(format!("out{n}"));
+            let (s, _) = run_all(&job(op, vec![d.join("p.jpg")], &out));
+            assert_eq!(s.written, 1, "{s:?}");
+            assert_eq!(mode_of(&only_file(&out)), 0o600);
+        }
     }
 
     #[test]

@@ -305,17 +305,14 @@ fn absolute(path: &Path) -> PathBuf {
 /// the rename puts them in the original's place (T-030 audit F4). Without the sync a power cut right
 /// after the rename can leave an EMPTY file where the photo was on filesystems without ext4's
 /// rename heuristic (exFAT camera cards), and with undo "memory" / "off" there is no other copy. A
-/// leftover tmp of that name (a crash mid-edit) is refused, never overwritten.
+/// leftover tmp of that name (a crash mid-edit) is refused, never overwritten. It has the original's rights.
 fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     use std::io::Write;
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(".blik-tmp");
     let tmp = path.with_file_name(tmp_name);
-    let mut f = match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-    {
+    let mut open = std::fs::OpenOptions::new();
+    let f = match crate::os::private(open.write(true).create_new(true)).open(&tmp) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             return Err(format!(
@@ -325,7 +322,11 @@ fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
         }
         Err(e) => return Err(format!("create {}: {e}", tmp.display())),
     };
-    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
+    let rights = || crate::os::give_rights(&std::fs::metadata(path)?, &f);
+    if let Err(e) = rights()
+        .and_then(|()| (&f).write_all(bytes))
+        .and_then(|()| f.sync_all())
+    {
         drop(f);
         crate::besteffort::remove_file(&tmp);
         return Err(format!("write {}: {e}", tmp.display()));
@@ -538,12 +539,7 @@ fn save_to(file: &Path, rec: &EditUndo) -> Result<(), String> {
         "# blik: the last on-disk edit, so `u` can undo it after a restart (cleared when used).\n{}",
         toml::to_string(&t).map_err(|e| e.to_string())?
     );
-    if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
-    }
-    let tmp = file.with_extension("toml.tmp");
-    std::fs::write(&tmp, body).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+    crate::os::replace_private(file, &body)
 }
 
 fn load_from(file: &Path) -> Option<EditUndo> {
@@ -827,6 +823,26 @@ pub(crate) mod tests {
         std::fs::write(&file, "kind = 'trash'\n").unwrap();
         assert_eq!(load_from(&file), None, "a damaged record is ignored");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// auditer 41588a94: a private photo was open to all after an edit.
+    #[cfg(unix)]
+    #[test]
+    fn an_edited_file_keeps_its_rights() {
+        use crate::testutil::{file_with_mode, mode_of};
+        let d = scratch("rights");
+        for (name, mode) in [
+            ("closed.jpg", 0o600),
+            ("open.jpg", 0o664),
+            ("odd.jpg", 0o4755),
+        ] {
+            let f = d.join(name);
+            file_with_mode(&f, mode, b"original");
+            overwrite_atomic(&f, b"edited", false).unwrap();
+            assert_eq!(std::fs::read(&f).unwrap(), b"edited");
+            assert_eq!(mode_of(&f), mode & 0o777, "{name}");
+        }
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]

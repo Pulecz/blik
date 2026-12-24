@@ -143,14 +143,25 @@ fn jpeg(bytes: &[u8], gps_only: bool, orientation: Option<u16>) -> Result<Stripp
 }
 
 /// Default strip: keep the JFIF header, the ICC profile, the Adobe colour-transform segment (decoders
-/// need it to read CMYK / RGB JPEGs right) and every non-APPn marker; drop all other APPn + COM.
+/// need it to read CMYK / RGB JPEGs right) and the markers a picture is made of; drop everything else.
 fn jpeg_fate_all(marker: u8, payload: &[u8]) -> Fate {
     match marker {
-        0xE0 if payload.starts_with(b"JFIF\0") => Fate::Keep,
+        // its first 14 bytes without the small picture that may follow them
+        0xE0 if payload.starts_with(b"JFIF\0") && payload.len() >= 14 => {
+            let mut jfif = vec![0xFF, 0xE0, 0, 16];
+            jfif.extend_from_slice(&payload[..12]);
+            jfif.extend_from_slice(&[0, 0]);
+            Fate::Replace(jfif)
+        }
         0xE2 if payload.starts_with(ICC_ID) => Fate::Keep,
-        0xEE if payload.starts_with(b"Adobe") => Fate::Keep,
-        0xE0..=0xEF | 0xFE => Fate::Drop,
-        _ => Fate::Keep,
+        0xEE if payload.starts_with(b"Adobe") && payload.len() >= 12 => {
+            let mut adobe = vec![0xFF, 0xEE, 0, 14];
+            adobe.extend_from_slice(&payload[..12]);
+            Fate::Replace(adobe)
+        }
+        // frames, tables, scans, restart interval, number of lines: what the picture is made of
+        0xC0..=0xCF | 0xDA..=0xDF => Fate::Keep,
+        _ => Fate::Drop,
     }
 }
 
@@ -198,7 +209,20 @@ fn png(bytes: &[u8], gps_only: bool, orientation: Option<u16>) -> Result<Strippe
                 }
                 None => Fate::Drop,
             },
-            (b"tEXt" | b"iTXt" | b"zTXt" | b"tIME", false) => Fate::Drop,
+            // what the picture is made of and how its colours are meant; a chunk nobody knows may hold anything
+            (
+                b"IHDR" | b"PLTE" | b"IDAT" | b"IEND" | b"tRNS" | b"cHRM" | b"gAMA" | b"iCCP"
+                | b"sBIT" | b"sRGB" | b"cICP" | b"mDCV" | b"cLLI" | b"bKGD" | b"hIST" | b"pHYs"
+                | b"acTL" | b"fcTL" | b"fdAT",
+                false,
+            ) => Fate::Keep,
+            (_, false) if kind[0].is_ascii_lowercase() => Fate::Drop,
+            (_, false) => {
+                let name = String::from_utf8_lossy(&kind).escape_debug().to_string();
+                return Err(format!(
+                    "a PNG chunk the picture needs and blik does not know: {name}"
+                ));
+            }
             (b"eXIf", true) => {
                 let mut tiff = data.to_vec();
                 if remove_gps(&mut tiff)? {
@@ -208,9 +232,11 @@ fn png(bytes: &[u8], gps_only: bool, orientation: Option<u16>) -> Result<Strippe
                     Fate::Keep
                 }
             }
-            // XMP, and ImageMagick's hex-encoded "Raw profile type exif / xmp / iptc" copies
+            // XMP, and ImageMagick's copies: "Raw profile type exif / xmp / iptc" in hex, "exif:GPSLatitude"
             (b"tEXt" | b"iTXt" | b"zTXt", true)
-                if keyword == b"XML:com.adobe.xmp" || keyword.starts_with(b"Raw profile type") =>
+                if keyword == b"XML:com.adobe.xmp"
+                    || keyword.starts_with(b"Raw profile type")
+                    || keyword.to_ascii_lowercase().windows(3).any(|w| w == b"gps") =>
             {
                 Fate::Drop
             }
@@ -281,6 +307,7 @@ fn webp(bytes: &[u8], gps_only: bool, orientation: Option<u16>) -> Result<Stripp
     let mut pending: Vec<([u8; 4], Vec<u8>)> = Vec::new();
     for c in &all {
         let fate = match (&c.id, gps_only) {
+            (b"ANMF", false) => Fate::Replace(webp_frame(c.data)?),
             (b"VP8X" | b"ICCP" | b"ANIM" | b"ANMF" | b"ALPH" | b"VP8 " | b"VP8L", _) => Fate::Keep,
             (b"EXIF", false) => match orientation {
                 Some(o) => Fate::Replace(orientation_tiff(o, false)),
@@ -337,6 +364,24 @@ fn webp(bytes: &[u8], gps_only: bool, orientation: Option<u16>) -> Result<Stripp
     Ok(Stripped { bytes: out, notes })
 }
 
+/// One picture of an animation: its place and its pixels, without the chunks of others that may stand between them.
+fn webp_frame(frame: &[u8]) -> Result<Vec<u8>, String> {
+    let short = "a WebP frame ends early";
+    let (place, rest) = frame.split_at_checked(16).ok_or(short)?;
+    let mut out = place.to_vec();
+    let mut pos = 0;
+    while let Some(head) = rest.get(pos..pos + 8) {
+        let id = [head[0], head[1], head[2], head[3]];
+        let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+        let data = rest.get(pos + 8..pos + 8 + len).ok_or(short)?;
+        if matches!(&id, b"ALPH" | b"VP8 " | b"VP8L") {
+            crate::webp::push_chunk(&mut out, &id, data);
+        }
+        pos += 8 + len + len % 2;
+    }
+    Ok(out)
+}
+
 /// A minimal little-endian TIFF body: IFD0 with Orientation, plus YCbCrPositioning (centred) for a JPEG
 /// - the EXIF spec lists it as required there, and exiftool -validate warns without it.
 fn orientation_tiff(orientation: u16, jpeg: bool) -> Vec<u8> {
@@ -357,11 +402,11 @@ fn orientation_tiff(orientation: u16, jpeg: bool) -> Vec<u8> {
     t
 }
 
-/// Remove the GPS directory from a TIFF body in place: its IFD0 pointer entry is taken out (the entries
-/// after it move up, the freed 12 bytes are zeroed) and the GPS IFD with every value it points to is
-/// zeroed, so no coordinate stays in the file. The size never changes, so no other offset moves.
-/// `Ok(false)` = there was no GPS. An entry whose type or extent cannot be checked is an error: better
-/// no file than one that may still hold the position.
+/// Remove every GPS directory from a TIFF body in place: its pointer is taken out of the directory that holds it (the
+/// entries after it move up, the freed 12 bytes are zeroed) and the GPS directory with every value it points to is
+/// zeroed, so no coordinate stays in the file. A pointer may stand twice, or in the thumbnail's or the EXIF directory
+/// (auditer 557bbbd4). The size never changes, so no other offset moves. `Ok(false)` = there was no GPS. An entry whose
+/// type or extent cannot be checked is an error: better no file than one that may still hold the position.
 pub(crate) fn remove_gps(tiff: &mut [u8]) -> Result<bool, String> {
     if tiff.len() < 8 {
         return Err("TIFF header truncated".into());
@@ -371,57 +416,112 @@ pub(crate) fn remove_gps(tiff: &mut [u8]) -> Result<bool, String> {
         b"MM" => false,
         _ => return Err("bad TIFF byte order".into()),
     };
-    let rd16 = |b: &[u8], o: usize| {
-        let raw = [b[o], b[o + 1]];
-        if little {
-            u16::from_le_bytes(raw)
-        } else {
-            u16::from_be_bytes(raw)
-        }
-    };
-    let rd32 = |b: &[u8], o: usize| {
-        let raw = [b[o], b[o + 1], b[o + 2], b[o + 3]];
-        if little {
-            u32::from_le_bytes(raw)
-        } else {
-            u32::from_be_bytes(raw)
-        }
-    };
-    let ifd0 = rd32(tiff, 4) as usize;
-    if ifd0 + 2 > tiff.len() {
+    let ifd0 = rd32(tiff, 4, little).unwrap_or(0) as usize;
+    if rd16(tiff, ifd0, little).is_none() {
         return Err("IFD0 offset out of range".into());
     }
-    let n = rd16(tiff, ifd0) as usize;
-    let ifd0_end = ifd0 + 2 + n * 12 + 4;
-    if ifd0_end > tiff.len() {
+    let mut found = false;
+    let mut dirs = vec![ifd0];
+    let mut seen = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        if seen.contains(&dir) {
+            continue;
+        }
+        if seen.len() == 64 {
+            return Err("more EXIF directories than any camera writes".into());
+        }
+        seen.push(dir);
+        while remove_one_gps(tiff, dir, dir == ifd0, little)? {
+            found = true;
+        }
+        dirs.extend(further_dirs(tiff, dir, little));
+    }
+    Ok(found)
+}
+
+fn rd16(b: &[u8], at: usize, little: bool) -> Option<u16> {
+    let raw = b.get(at..at.checked_add(2)?)?.try_into().ok()?;
+    Some(if little {
+        u16::from_le_bytes(raw)
+    } else {
+        u16::from_be_bytes(raw)
+    })
+}
+
+fn rd32(b: &[u8], at: usize, little: bool) -> Option<u32> {
+    let raw = b.get(at..at.checked_add(4)?)?.try_into().ok()?;
+    Some(if little {
+        u32::from_le_bytes(raw)
+    } else {
+        u32::from_be_bytes(raw)
+    })
+}
+
+/// The directories that the one at `dir` leads to: the EXIF one, interoperability, those below, the next. One that
+/// lies outside the block is none: no reader finds it either.
+fn further_dirs(tiff: &[u8], dir: usize, little: bool) -> Vec<usize> {
+    let mut out = Vec::new();
+    let Some(n) = rd16(tiff, dir, little).map(usize::from) else {
+        return out;
+    };
+    for i in 0..n {
+        let entry = dir + 2 + i * 12;
+        let (Some(tag), Some(count), Some(value)) = (
+            rd16(tiff, entry, little),
+            rd32(tiff, entry + 4, little),
+            rd32(tiff, entry + 8, little),
+        ) else {
+            break;
+        };
+        match tag {
+            0x014A if count > 1 => {
+                let list = (0..count.min(64) as usize).map(|k| value as usize + k * 4);
+                out.extend(list.filter_map(|at| Some(rd32(tiff, at, little)? as usize)));
+            }
+            0x8769 | 0xA005 | 0x014A => out.push(value as usize),
+            _ => {}
+        }
+    }
+    out.extend(rd32(tiff, dir + 2 + n * 12, little).map(|next| next as usize));
+    out.retain(|d| *d != 0 && rd16(tiff, *d, little).is_some());
+    out
+}
+
+/// Takes the first GPS pointer out of the directory at `dir`; false when it has none.
+fn remove_one_gps(tiff: &mut [u8], dir: usize, first: bool, little: bool) -> Result<bool, String> {
+    let n = rd16(tiff, dir, little).map_or(0, usize::from);
+    let entries_end = dir + 2 + n * 12;
+    if first && entries_end + 4 > tiff.len() {
         return Err("IFD0 out of range".into());
     }
-    let Some(i) = (0..n).find(|i| rd16(tiff, ifd0 + 2 + i * 12) == 0x8825) else {
+    // the link to the next directory moves up with the entries
+    let dir_end = (entries_end + 4).min(tiff.len());
+    let entry = (0..n)
+        .map(|i| dir + 2 + i * 12)
+        .take_while(|e| e + 12 <= dir_end)
+        .find(|e| rd16(tiff, *e, little) == Some(0x8825));
+    let Some(entry) = entry else {
         return Ok(false);
     };
-    let entry = ifd0 + 2 + i * 12;
-    let gps = rd32(tiff, entry + 8) as usize;
-    if gps + 2 > tiff.len() {
-        return Err("GPS directory offset out of range".into());
-    }
-    let m = rd16(tiff, gps) as usize;
-    let gps_entries_end = gps + 2 + m * 12;
+    let gps = rd32(tiff, entry + 8, little).map_or(usize::MAX, |g| g as usize);
+    let m = rd16(tiff, gps, little).ok_or("GPS directory offset out of range")?;
+    let gps_entries_end = gps + 2 + usize::from(m) * 12;
     if gps_entries_end > tiff.len() {
         return Err("GPS directory out of range".into());
     }
-    for k in 0..m {
+    for k in 0..usize::from(m) {
         let e = gps + 2 + k * 12;
-        let size = match rd16(tiff, e + 2) {
+        let size = match rd16(tiff, e + 2, little).unwrap_or(0) {
             1 | 2 | 6 | 7 => 1usize,
             3 | 8 => 2,
             4 | 9 | 11 => 4,
             5 | 10 | 12 => 8,
             t => return Err(format!("GPS entry of unknown TIFF type {t}")),
         }
-        .checked_mul(rd32(tiff, e + 4) as usize)
+        .checked_mul(rd32(tiff, e + 4, little).unwrap_or(0) as usize)
         .ok_or("GPS entry size overflows")?;
         if size > 4 {
-            let off = rd32(tiff, e + 8) as usize;
+            let off = rd32(tiff, e + 8, little).unwrap_or(0) as usize;
             let end = off
                 .checked_add(size)
                 .filter(|end| *end <= tiff.len())
@@ -432,10 +532,10 @@ pub(crate) fn remove_gps(tiff: &mut [u8]) -> Result<bool, String> {
     // the directory itself, and its next-IFD pointer when the file has room for one
     let gps_end = (gps_entries_end + 4).min(tiff.len());
     tiff[gps..gps_end].fill(0);
-    tiff.copy_within(entry + 12..ifd0_end, entry);
-    tiff[ifd0_end - 12..ifd0_end].fill(0);
+    tiff.copy_within(entry + 12..dir_end, entry);
+    tiff[dir_end - 12..dir_end].fill(0);
     let count = n as u16 - 1;
-    tiff[ifd0..ifd0 + 2].copy_from_slice(&if little {
+    tiff[dir..dir + 2].copy_from_slice(&if little {
         count.to_le_bytes()
     } else {
         count.to_be_bytes()
@@ -704,6 +804,103 @@ mod tests {
         assert_eq!(image::load_from_memory(&gps.bytes).unwrap().to_rgb8(), a);
         // a decoder reads the default output too (its eXIf has a fresh CRC)
         assert_eq!(image::load_from_memory(&out.bytes).unwrap().to_rgb8(), a);
+    }
+
+    /// auditer 2c12a3e9: a chunk or a marker blik does not know went out with the picture.
+    #[test]
+    fn the_default_strip_keeps_only_what_it_knows() {
+        let src = png_with(&[
+            (b"gAMA", &45455u32.to_be_bytes()),
+            (b"prVt", b"where I live"),
+            (b"caNv", b"where I live"),
+            (b"dSIG", b"where I live"),
+        ]);
+        let out = strip(&src, false).unwrap().unwrap().bytes;
+        assert_eq!(png_kinds(&out), ["IHDR", "gAMA", "IDAT", "IEND"]);
+        let e = strip(&png_with(&[(b"NEED", b"x")]), false).unwrap_err();
+        assert!(e.contains("NEED"), "{e}");
+        let kept = strip(&src, true).unwrap().unwrap().bytes;
+        assert_eq!(png_kinds(&kept).len(), 7, "only the position goes");
+        let gps = png_with(&[
+            (b"tEXt", b"exif:GPSLatitude\x0050/1"),
+            (b"tEXt", b"Comment\0hi"),
+        ]);
+        let out = strip(&gps, true).unwrap().unwrap().bytes;
+        assert_eq!(png_kinds(&out), ["IHDR", "tEXt", "IDAT", "IEND"]);
+
+        // JPEG: a small picture in JFIF, bytes behind Adobe's, a marker without a meaning
+        let plain = rich_jpeg(true, 1);
+        let mut src = vec![0xFF, 0xD8];
+        src.extend([0xFF, 0xE0, 0, 19]);
+        src.extend(b"JFIF\0\x01\x02\x01\0\x48\0\x48\x01\x01ABC");
+        src.extend([0xFF, 0xF3, 0, 14]);
+        src.extend(b"where I live");
+        src.extend(&plain[2..]);
+        let out = strip(&src, false).unwrap().unwrap().bytes;
+        assert!(has(&out, b"JFIF\0\x01\x02\x01\0\x48\0\x48\0\0\xFF"));
+        assert!(!has(&out, b"ABC") && !has(&out, b"where I live"));
+        let (a, b) = (image::load_from_memory(&src), image::load_from_memory(&out));
+        assert_eq!(a.unwrap().to_rgb8(), b.unwrap().to_rgb8());
+
+        // WebP: inside one picture of an animation
+        let mut frame = vec![7u8; 16];
+        crate::webp::push_chunk(&mut frame, b"VP8L", b"pixels!");
+        let clean = frame.clone();
+        crate::webp::push_chunk(&mut frame, b"PRVT", b"where I live");
+        assert_eq!(webp_frame(&frame).unwrap(), clean);
+        assert!(webp_frame(&frame[..frame.len() - 3]).is_err());
+        assert!(webp_frame(&frame[..9]).is_err());
+    }
+
+    /// auditer 557bbbd4: a second pointer to the position, or one in another directory, stayed.
+    #[test]
+    fn every_way_to_the_position_is_removed() {
+        let put16 = |t: &mut Vec<u8>, v: u16| t.extend(v.to_le_bytes());
+        let put32 = |t: &mut Vec<u8>, v: u32| t.extend(v.to_le_bytes());
+        let pointer = |t: &mut Vec<u8>, tag: u16, to: u32| {
+            put16(t, tag);
+            put16(t, 4);
+            put32(t, 1);
+            put32(t, to);
+        };
+        // IFD0 at 8 with two GPS pointers and the EXIF one; EXIF at 50, IFD1 at 68, each with one of its own
+        let mut t = b"II\x2a\0\x08\0\0\0".to_vec();
+        put16(&mut t, 3);
+        pointer(&mut t, 0x8825, 86);
+        pointer(&mut t, 0x8769, 50);
+        pointer(&mut t, 0x8825, 112);
+        put32(&mut t, 68);
+        assert_eq!(t.len(), 50);
+        put16(&mut t, 1);
+        pointer(&mut t, 0x8825, 138);
+        put32(&mut t, 0);
+        assert_eq!(t.len(), 68);
+        put16(&mut t, 1);
+        pointer(&mut t, 0x8825, 164);
+        put32(&mut t, 0);
+        for n in 0..4u32 {
+            assert_eq!(t.len() as u32, 86 + n * 26);
+            put16(&mut t, 1);
+            put16(&mut t, 0x0002);
+            put16(&mut t, 5);
+            put32(&mut t, 1);
+            let at = t.len() as u32 + 8;
+            put32(&mut t, at);
+            put32(&mut t, 0);
+            t.extend(b"POSITION");
+        }
+        let len = t.len();
+        assert_eq!(remove_gps(&mut t), Ok(true));
+        assert_eq!(t.len(), len);
+        assert!(!has(&t, b"POSI") && !has(&t, &0x8825u16.to_le_bytes()));
+        assert_eq!(
+            remove_gps(&mut t),
+            Ok(false),
+            "nothing left, and still readable"
+        );
+        // a directory that names itself as the next one ends
+        let mut ring = b"II\x2a\0\x08\0\0\0\0\0\x08\0\0\0".to_vec();
+        assert_eq!(remove_gps(&mut ring), Ok(false));
     }
 
     #[test]

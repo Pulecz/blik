@@ -104,8 +104,7 @@ mod tests {
     /// umask, which can only take bits away from 0700.
     #[test]
     fn own_dir_is_made_fresh_and_private() {
-        let base = std::env::temp_dir().join(format!("blik-fuzz-test-{}", std::process::id()));
-        std::fs::create_dir_all(&base).unwrap();
+        let base = super::own_dir(&std::env::temp_dir()).unwrap();
         let a = super::own_dir(&base).unwrap();
         let b = super::own_dir(&base).unwrap();
         assert_ne!(a, b, "a second call takes a new name");

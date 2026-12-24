@@ -50,7 +50,8 @@ or two could wait for each other; the read-ahead thread never waits, so a folder
 
 **A helper for SVG** (T-567, D-465). blik counted what an SVG costs before drawing it, and auditer got past the count five
 times. Two of the ways end the program whatever the count says: Rust ends a program whose allocation fails, and a stack that
-runs out is a signal, not an error. A limit that holds for everything can only come from the system, and it holds for a whole
+runs out is a signal, not an error. A limit that holds for everything can only come from the system, and it holds for a
+whole
 process; so the drawing has one of its own.
 blik starts itself for it. `/proc/self/exe` leads to the running program even after an upgrade replaced the file. The memory
 limit is on address space, so everything that reserves some without using it had to go: other threads (one rayon thread) and
@@ -66,6 +67,13 @@ effect on regular files: when a Samba server holds a lease, the open fails inste
 so that one case is opened again the plain way. The rule is a test over the sources, and on its first run it found a reader
 that my own search had missed (`open_image`, behind every PNG edit).
 
+**Rights** (T-570, D-468). An edit writes a new file and puts it in the place of the old one, so the old one's rights
+were lost
+with it. A copy had the opposite fault: `set_permissions` with everything the source has passes setuid on, and the copy then
+belongs to the user. `strip` had a list of what goes; what nobody thought of stayed. Now the list says what may stay.
+A picture deleted while a worker made its thumbnail left the thumbnail behind: the clearing ran before the store. The store
+looks at the picture once more afterwards, so whoever comes second cleans up.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
@@ -74,4 +82,5 @@ that my own search had missed (`open_image`, behind every PNG edit).
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
 `cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
 `cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`,
-`cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`.
+`cargo test -p blik-core -- os:: scan:: watch:: link` and `--test one_door`,
+`cargo test -p blik-core -- rights private strip:: pack:: went_meanwhile every_way`.

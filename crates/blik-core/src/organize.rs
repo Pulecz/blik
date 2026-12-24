@@ -828,11 +828,10 @@ fn toml_str(s: &str) -> String {
 /// where they are. Returns what moved and what failed.
 pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> {
     if let Some(parent) = log.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        crate::os::private_dir(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut open = std::fs::OpenOptions::new();
+    let mut file = crate::os::private(open.write(true).create_new(true))
         .open(log)
         .map_err(|e| format!("create {}: {e}", log.display()))?;
     let mut write = |text: String| -> Result<(), String> {

@@ -97,12 +97,7 @@ fn save_to(file: &Path, dirs: &[PathBuf]) -> Result<(), String> {
         "# blik recently opened folders, most recent first ([tree] recent = 0 stops this file).\n{}",
         toml::to_string(&root).map_err(|e| e.to_string())?
     );
-    if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
-    }
-    let tmp = file.with_extension("toml.tmp");
-    std::fs::write(&tmp, body).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+    crate::os::replace_private(file, &body)
 }
 
 #[cfg(test)]
