@@ -30,11 +30,13 @@ largest number instead. And a real folder named `~`, which a downloaded tree can
 picker; `~` means home only where no such folder is. A test for each fails on the code before.
 
 **Videos without a graphics card** (T-562). The trial draws with the processor, and on Ubuntu 26.04 the small clip was
-black on X11 even with the other software renderer, which is too slow. mpv's own window showed the clip on X11 with
-llvmpipe and blik did not, so journal 0560's "a black clip that was not ours" was too quick. Nine settings side by side in
-half a minute gave the cause: mpv's quality scaler draws through a buffer of floating-point numbers, and that Mesa leaves
-it black. `scale=bilinear`, `profile=fast` and `fbo-format=rgba8` each show the clip. blik now asks the renderer's name
-and takes the fast scaling there.
+black on X11 even with the other software renderer, which is too slow. Nine settings side by side in half a minute showed
+what cures it: `scale=bilinear`, `profile=fast` or `fbo-format=rgba8`. So mpv's quality scaler, which draws through a
+buffer of floating-point numbers, comes out black on that Mesa (26.2.4). mpv alone, told to use this renderer
+(`--gpu-sw=yes --vo=gpu`), is black in the same way on X11 and on Wayland and shows the clip with `--scale=bilinear`: the
+fault is not blik's, as journal 0560 said. mpv's own window looked right on X11 only because mpv refuses a software
+renderer and draws without OpenGL. blik has no such second way, so it asks the renderer's name and takes the fast scaling
+there. Why Mesa leaves the buffer black is not known.
 
 ## Concepts explained
 - **llvmpipe** is OpenGL without a graphics card: Mesa lets the processor draw. Virtual machines often have only that.
@@ -58,6 +60,19 @@ and takes the fast scaling there.
   each to some threads from outside did not help, since a container sees all of them. Two at a time fit.
 - The event log's new default broke three tests that counted on the old one; `just test` cannot see that.
 - The menu entry was first in `dist/`, which git ignores but for two files; it would have been missing from every archive.
+
+- A script joined its steps with `;`: the Arch build refused an uncommitted file, and the suites began on the package
+  before. Steps that need each other are joined so that the first failure ends the run.
+- Stopping that run left two test rigs (sway, dbus, pipewire) on the test PC. They were ended by the run's own temporary
+  folder in their command line.
+
+## What was measured (2026-12-24, testpc)
+- **The Arch package**, all suites: video 610, look 256, ipc 348, plugin 151 and 23, chrome 119, dialog 36, compare 80,
+  collage 60 and 1; none failed, 451 s, each inside its budget.
+- **Every other package**, tried in a fresh container on Wayland and on X11: Debian 13 (490 s with the build), the same
+  package on Ubuntu 26.04, openSUSE (718 s), Nix (775 s), with T-562 in them. Fedora (1909 s, beside two other builds) and
+  Debian testing (731 s) passed without it; their run with it had not ended at this commit.
+- **Windows**, with T-562: the zip in under 2 minutes, `just windows-test` 123 steps in 39 s, no white window in 60 looks.
 
 ## How to verify
 `sh pkg/smoke.sh` in a container with blik installed says "on Wayland and on X11". `cargo test own_menu_entry`.

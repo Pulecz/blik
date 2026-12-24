@@ -25,7 +25,8 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, Windows, the
    packages of DESIGN 51 (D-458: this is when they are built and tried). The bump turns the event log's default off by itself
    (T-555); the default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do.
-   Then the copy once more: new commits on top, no id changes.
+   Then the copy once more: new commits on top, no id changes. Done 2026-12-24 (journal 0561); code that the audit changes needs the
+   Arch package and its suites again, the others are built by GitHub from the tag, each with its trial.
 4. auditer's large review and its stamp (T-107), on that copy: 118 calls, about 10M tokens, up to 2 hours; the owner starts it
    (auditer:H-33). Its letter gets the new commit and the files where a stranger's input enters on Windows: paths, the recycle bin and
    programs started in `crates/blik-core/src/os.rs`, the folder watch in `watch/windows.rs`; there is no control socket there. Its findings are fixed on top and get a small review.

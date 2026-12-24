@@ -666,7 +666,8 @@ contrast on alt+1 to alt+4 (T-554, D-455), the tree counts along (T-539), HDR th
 off from 0.7.0 (T-555) = 0.6.156 (built 2026-12-23; testpc's suites on the package look 256, ipc 348, plugin 174, chrome 119,
 dialog 36, compare 80, collage 61, video 610, no fail; the first two runs were over their time: two test parts waited for nothing,
 fixed in 8613fb7 and 2547d38; `just wide-test` 58/58 on desktop; the zip passes `just windows-test`) = 0.6.156 TAGGED (D-399).
-The first public version, an alpha (D-449): videos play on X11 too, Ubuntu 26.04 has a package (T-559, D-460), a menu entry in every
-package (T-558), GitHub builds the packages people download (T-560, D-459), the event log is off by default (T-555), videos show
-without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two faults found by reading are fixed: a size past 64
-bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561), untagged until auditer has read the public copy (T-107).
+The first public version, an alpha (D-449): videos play on X11 too, Ubuntu 26.04 has a package (T-559, D-460), a menu entry in
+every package (T-558), GitHub builds the packages people download (T-560, D-459), the event log is off by default (T-555),
+videos show without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two faults found by reading are fixed: a
+size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561),
+untagged until auditer has read the public copy (T-107).
