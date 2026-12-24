@@ -260,6 +260,7 @@ pub fn private_log(path: &Path) -> Result<(), String> {
 
 /// A folder that was not there before, its user's alone: in a place where others can write, one that is there is theirs.
 pub fn new_private_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut make = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
