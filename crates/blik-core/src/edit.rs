@@ -705,6 +705,11 @@ mod jpeg {
             turbojpeg::Subsamp::None => 6,
             _ => 8,
         };
+        // T-579: black is a fourth one, never made smaller
+        let halves = match header.colorspace {
+            turbojpeg::Colorspace::CMYK | turbojpeg::Colorspace::YCCK => halves + 2,
+            _ => halves,
+        };
         let need = u64::from(w) * u64::from(h) * halves * 2;
         // the crate's transformer takes no limit on passes; inside picture data these two bytes are always a scan
         let scans = bytes.windows(2).filter(|w| *w == [0xFF, 0xDA]).count();
@@ -1501,6 +1506,17 @@ mod tests {
             let full = synth_jpeg(640, 480, turbojpeg::Subsamp::None);
             assert!(jpeg::within_ceiling(&full, 3).is_err());
             assert!(jpeg::within_ceiling(&full, 4).is_ok());
+            // T-579 (auditer d6bda802): the fourth channel of a CMYK picture, whole at every subsampling
+            let black = turbojpeg::Image {
+                pixels: &vec![9u8; 320 * 256 * 4][..],
+                width: 320,
+                pitch: 320 * 4,
+                height: 256,
+                format: turbojpeg::PixelFormat::CMYK,
+            };
+            let black = turbojpeg::compress(black, 90, turbojpeg::Subsamp::None).unwrap();
+            assert!(jpeg::within_ceiling(&black, 1).is_err(), "1.25 MB");
+            assert!(jpeg::within_ceiling(&black, 2).is_ok());
             let huge = claiming(synth_jpeg(64, 64, turbojpeg::Subsamp::Sub2x2), 65000, 65000);
             assert_eq!(turbojpeg::read_header(&huge).unwrap().width, 65000);
             let refused = |e: String| e.contains("65000 x 65000") && e.contains("limit");

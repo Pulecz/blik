@@ -11,7 +11,7 @@
 //! where `just test` builds the module; never a parent folder of the binary, which in a shared folder
 //! (/tmp) could hold a planted module.
 
-use crate::decode::{check_size, max_mb, rgba_bytes, DecodeError};
+use crate::decode::{check_and_hold, max_mb, rgba_bytes, DecodeError};
 use crate::DecodedImage;
 use blik_jxl_abi as abi;
 use std::ffi::c_void;
@@ -155,7 +155,7 @@ struct Out {
     refused: Option<DecodeError>,
 }
 
-/// abi::AllocFn: blik's ceiling first (`check_size`, before any pixel buffer exists, T-149), then the
+/// abi::AllocFn: blik's ceiling first (`check_and_hold`, before any pixel buffer exists, T-149), then the
 /// picture's one buffer (D-206), zeroed by the allocator's calloc path, never touched twice.
 ///
 /// # Safety
@@ -164,7 +164,10 @@ unsafe extern "C" fn alloc_rgba(ctx: *mut c_void, width: u32, height: u32, size:
     // SAFETY: `ctx` is the `Out` `decode` passes for this call, alive and not otherwise borrowed
     let out = unsafe { &mut *ctx.cast::<Out>() };
     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Err(e) = check_size(width, height, out.max_mb) {
+        // libjxl's own share is counted beside the other decodes under way (T-566), and is no reason to refuse
+        let rgba = rgba_bytes(width, height);
+        let all = rgba.saturating_mul(4);
+        if let Err(e) = check_and_hold((width, height), rgba, all, out.max_mb) {
             out.refused = Some(e);
             return std::ptr::null_mut();
         }
@@ -174,9 +177,6 @@ unsafe extern "C" fn alloc_rgba(ctx: *mut c_void, width: u32, height: u32, size:
             )));
             return std::ptr::null_mut();
         }
-        // libjxl's share, beside the other decodes under way (T-566)
-        let all = rgba_bytes(width, height).saturating_mul(4);
-        crate::share::hold(all.min(most(out.max_mb)), most(out.max_mb));
         out.rgba = vec![0u8; size];
         out.rgba.as_mut_ptr()
     }));

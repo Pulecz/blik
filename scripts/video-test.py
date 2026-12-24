@@ -4363,10 +4363,15 @@ def collagevideo_part(rig, kb, ptr):
         only.mkdir(parents=True)
         for k in (1, 2, 3):
             os.link(folder / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}", only / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}")
+        (only / "v4.edl").write_text("# mpv EDL v0\nhttp://127.0.0.1:9/a.mp4,0,1\n")
         b = start(only)
         wait_for(lambda: b.lines("blik: vframe "), 15)  # a video first: no `first-paint` line
         tap(b, "w")
         three = wait_for(lambda: len(plays(b)) >= 3, 15)
+        # T-579: a list that names an address, which blik does not hand over, was given a new core in every frame
+        frames_after(b, last_index(b, "blik: collage cell plays "), 30, 3.0)
+        told = [x for x in b.lines("blik: alert ") if "cannot open" in x]
+        check("a clip blik does not hand to libmpv is tried once, not in every frame", len(told) == 1, told[:3])
         tap(b, "w")
         shut = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= 3, 4)
         check("a folder of three clips: w on the first opens the collage, three cells play, w closes it",
@@ -4451,10 +4456,18 @@ def collagevideo_part(rig, kb, ptr):
             in_layout = any(all(abs(a - b) <= 1 for a, b in zip(got[0], c)) for c in cells)
             return got[0] if in_layout and abs(got[0][2] / got[0][3] / want - 1) < 0.02 else None
 
-        r = wait_for(at_shape, 4.5)
-        wait_for(lambda: r and lit_share(shot(w, r)) >= 0.9, 4.5)
-        share = lit_share(shot(w, r)) if r else None
-        still = at_shape() == r
+        seen_at = []
+
+        def lit_there():
+            # the photo beside it moves the cell once more when its own shape is known, late in a debug build: a
+            # shot counts when the cell stood in the same place before and after it
+            r = at_shape()
+            share = lit_share(shot(w, r)) if r else None
+            seen_at[:] = [r, share, at_shape() == r]
+            return r and share >= 0.9 and seen_at[2]
+
+        wait_for(lit_there, 9)
+        r, share, still = seen_at
         k0 = next((i for i, x in enumerate(w.out) if x.startswith("blik: collage cell plays ")), len(w.out))
         check("w in a view tile with a clip: its collage cell plays at the clip's shape, lit",
               vt and r is not None and still and share is not None and share >= 0.9,

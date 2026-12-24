@@ -202,10 +202,10 @@ fn probe(path: &Path) -> Option<Probe> {
     let data = crate::os::read_file(path).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     data.hash(&mut h);
-    let dhash = crate::decode::decode(&Source::File(path.to_path_buf()))
+    let ext = Source::File(path.to_path_buf()).ext();
+    let dhash = crate::decode::decode_first(ext.as_deref(), &data)
         .ok()
-        .and_then(|f| f.frames.into_iter().next())
-        .map(|f| dhash(&f.image));
+        .map(|img| dhash(&img));
     Some(Probe {
         bytes: data.len() as u64,
         sip: h.finish(),

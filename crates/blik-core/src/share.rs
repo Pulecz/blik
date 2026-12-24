@@ -34,6 +34,17 @@ impl Pool {
         *used = used.saturating_add(more);
     }
 
+    /// Counts `more` bytes in for a picture that holds `held` already, if they fit beside the others. It never waits
+    /// here: two such pictures could wait for each other.
+    fn grow(&self, held: u64, more: u64, most: u64) -> bool {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        let fits = *used <= held || used.saturating_add(more) <= most;
+        if fits {
+            *used = used.saturating_add(more);
+        }
+        fits
+    }
+
     fn give(&self, bytes: u64) {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
         *used = used.saturating_sub(bytes);
@@ -76,19 +87,41 @@ pub(crate) fn never_waits() {
     WAITS.set(false);
 }
 
-/// The picture of this thread's [`Scope`] needs `need` bytes in all, before the decoder asks for them. A thread that
-/// holds some already never waits for more: two of them could wait for each other.
+/// The picture of this thread's [`Scope`] needs `need` bytes in all, before the decoder asks for them. What an earlier
+/// try took is freed by now: where more of it does not fit, it is given back, and the wait is for the whole.
 pub(crate) fn hold(need: u64, most: u64) {
-    let held = HELD.get();
-    if DEPTH.get() == 0 || need <= held {
-        return;
+    if !grow(need, most) {
+        let_go();
+        let counted = grow(need, most);
+        debug_assert!(counted, "a first claim waits");
     }
-    POOL.take(need - held, most, held == 0 && WAITS.get());
-    HELD.set(need);
 }
 
-/// Gives back what this thread's picture holds, before a second try that may wait for more.
-pub(crate) fn let_go() {
+/// [`hold`] for a picture that keeps what it has and needs more, `need` in all. False when that does not fit beside the
+/// others (T-579): the caller frees what it has and starts again with the whole.
+#[must_use]
+pub(crate) fn grow(need: u64, most: u64) -> bool {
+    let held = HELD.get();
+    if DEPTH.get() == 0 || need <= held {
+        return true;
+    }
+    if held == 0 || !WAITS.get() {
+        POOL.take(need - held, most, WAITS.get());
+    } else if !POOL.grow(held, need - held, most) {
+        return false;
+    }
+    HELD.set(need);
+    true
+}
+
+/// What this thread's picture holds.
+#[cfg(all(test, feature = "heif"))]
+pub(crate) fn held() -> u64 {
+    HELD.get()
+}
+
+/// Gives back what this thread's picture holds.
+fn let_go() {
     let held = HELD.replace(0);
     if held > 0 {
         POOL.give(held);
@@ -127,6 +160,20 @@ mod tests {
         pool.take(500, 100, true);
         pool.take(50, 100, false);
         assert_eq!(*pool.used.lock().unwrap(), 550);
+    }
+
+    /// auditer e619fc5b (T-579): two animations with room for one, each a frame further at a time.
+    #[test]
+    fn a_picture_that_grows_past_the_others_is_refused() {
+        let pool = Pool::new();
+        pool.take(40, 100, true);
+        pool.take(40, 100, true);
+        assert!(pool.grow(40, 20, 100));
+        assert!(!pool.grow(40, 1, 100));
+        assert_eq!(*pool.used.lock().unwrap(), 100, "a refusal takes nothing");
+        // alone it was held to the ceiling before
+        pool.give(40);
+        assert!(pool.grow(60, 1000, 100));
     }
 
     #[test]

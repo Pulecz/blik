@@ -65,7 +65,6 @@ pub(crate) fn draw(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeEr
     let mut most = FIRST_MB.min(max_mb);
     loop {
         let whole = max_mb as u64 * 1024 * 1024;
-        crate::share::let_go();
         crate::share::hold(most as u64 * 1024 * 1024, whole);
         match ask(program, bytes, (max_mb, most), TIME_MOST) {
             Answer::Drawn(img) => return Ok(img),

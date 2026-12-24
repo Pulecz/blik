@@ -173,15 +173,21 @@ fn open_regular(path: &Path) -> std::io::Result<(File, u64)> {
 
 /// The whole of a regular file of at most `most` bytes ([`open_file`]).
 pub fn read_most(path: &Path, most: u64) -> std::io::Result<Vec<u8>> {
+    let (file, len) = open_regular(path)?;
+    read_within(file, len, most)
+}
+
+/// [`read_most`] of a file that said it was `len` bytes long.
+fn read_within(file: impl std::io::Read, len: u64, most: u64) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
-    let (mut file, len) = open_regular(path)?;
     let over = || std::io::Error::other(format!("over {}", crate::units::bytes(most)));
     if len > most {
         return Err(over());
     }
     let mut bytes = Vec::new();
-    // not through `take`: `File` asks for the room once and reads in one piece
-    file.read_to_end(&mut bytes)?;
+    // the room asked for once; a file that grows meanwhile is read to one byte over the limit (T-579)
+    bytes.try_reserve_exact(usize::try_from(len).map_err(|_| over())?)?;
+    file.take(most.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > most {
         return Err(over());
     }
@@ -583,6 +589,15 @@ pub fn opengl_is_enough(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_grows_is_read_to_the_limit() {
+        // auditer 5b5ff35c, f41e0e5e (T-579)
+        let e = read_within(std::io::repeat(b'x'), 10, 1 << 20).unwrap_err();
+        assert_eq!(e.to_string(), "over 1.0 MiB");
+        assert_eq!(read_within(&[7u8; 9][..], 4, 9).unwrap(), [7; 9]);
+        assert!(read_within(&[7u8; 9][..], 9, 8).is_err());
+    }
 
     /// T-570 (auditer kind 8): what is made of a private file is private; blik's own files always are.
     #[cfg(unix)]

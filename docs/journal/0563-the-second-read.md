@@ -32,6 +32,18 @@ found that wrong too: a later file of the same server took the login away from t
 auditer did not name one more way: `prefetch-playlist` opens the next file with the options of the one that plays. With
 two servers in the queue the second was asked with the login of the first.
 
+**Memory and time, the rest** (T-579, D-475). The shared limit of this morning held the first claim of a picture and
+nothing after it. An animation claims its first frame, and six workers grew past the limit together from there. Refusing
+the growth would have called a good file broken, because `blik check` has several workers. So it starts again with the
+whole limit for itself. The place next door was worse than the one named: six callers decoded every frame of an animation
+and used the first.
+
+Two of the tests did not fail on the old code at first. One was built so that clearing the values destroyed the list of
+the values; the other had 70 directories, which the old code refuses, where the finding needs 64 times the same one and
+then another. Run on the old code, the block of 200 KB takes more than 20 seconds and 2 GB; now nothing one can measure.
+libarchive was asked, not believed: a RAR5 whose header claims 5,000 bytes for 300 MB is refused by the library, a zip
+without its end is not.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.

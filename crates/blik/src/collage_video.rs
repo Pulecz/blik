@@ -43,6 +43,8 @@ pub(crate) struct CellCores {
     started: usize,
     /// A core would not start (no glow, libmpv missing): no retry until the collage closes.
     failed: bool,
+    /// Cells on the page whose file libmpv was not given (T-579): asked again every frame, each time with a new core.
+    refused: Vec<ItemId>,
     /// The last `blik: collage playing` line (printed on a change only).
     printed: String,
 }
@@ -88,6 +90,7 @@ impl CellCores {
         }
         self.cells.clear();
         self.failed = false;
+        self.refused.clear();
         self.printed.clear();
     }
 }
@@ -128,7 +131,8 @@ impl App {
         let verbose = self.verbose;
         let shown = self.collage_shown_cells();
         if shown.is_empty() {
-            if !self.cell_cores.cells.is_empty() || self.cell_cores.failed {
+            let c = &self.cell_cores;
+            if !c.cells.is_empty() || c.failed || !c.refused.is_empty() {
                 self.cell_cores.close_all(verbose);
             }
             return;
@@ -138,7 +142,14 @@ impl App {
         let videos: Vec<bool> = files.iter().map(Option::is_some).collect();
         let cur = self.playlist.current_id();
         let cursor = shown.iter().position(|(id, _)| Some(*id) == cur);
-        let want = blik_core::collage::playing_cells(&videos, cursor, CAP);
+        // a page turned away from forgets what was refused on it
+        let refused = &mut self.cell_cores.refused;
+        refused.retain(|r| shown.iter().any(|(id, _)| id == r));
+        let mut plays = videos.clone();
+        for (plays, (id, _)) in plays.iter_mut().zip(&shown) {
+            *plays &= !refused.contains(id);
+        }
+        let want = blik_core::collage::playing_cells(&plays, cursor, CAP);
         let want_ids: Vec<ItemId> = want.iter().map(|i| shown[*i].0).collect();
         // the still frames of the page's video cells (the grid's pool; unchanged lists cost nothing)
         let stills: Vec<(ItemId, blik_core::Source)> = shown
@@ -203,6 +214,7 @@ impl App {
                         v.close(&format!("collage cell {id}"));
                         let why = why.unwrap_or_else(|| file.display().to_string());
                         self.alert(format!("cannot open: {why}"));
+                        self.cell_cores.refused.push(id);
                         continue;
                     }
                     if verbose {

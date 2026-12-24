@@ -665,17 +665,7 @@ fn write_in(
     });
     // stderr drains on its own thread: a long error stream would fill its pipe and stop ffmpeg
     // while this thread waits on stdout
-    let errs = err.map(|mut e| {
-        std::thread::spawn(move || {
-            let mut s = String::new();
-            if let Err(err) = e.read_to_string(&mut s) {
-                s.push_str(&format!(
-                    "\n(the rest of ffmpeg's errors unreadable: {err})"
-                ));
-            }
-            s
-        })
-    });
+    let errs = err.map(|e| std::thread::spawn(move || last_of(e, 1 << 16)));
     if let Some(out) = out {
         for line in BufReader::new(out).lines() {
             let Ok(line) = line else { break };
@@ -685,6 +675,7 @@ fn write_in(
     let stderr = errs
         .map(|h| h.join().unwrap_or_default())
         .unwrap_or_default();
+    let stderr = String::from_utf8_lossy(&stderr);
     // both its pipes are shut: it ended, or is about to
     let ended = {
         let mut all = running();
@@ -706,6 +697,28 @@ fn write_in(
         .unwrap_or("")
         .trim();
     Err(format!("{FFMPEG} failed ({status}): {last}"))
+}
+
+/// The last `most` bytes at least of what `from` says, twice that at most, read to its end: a broken video can make
+/// ffmpeg complain without one (T-579).
+fn last_of(mut from: impl std::io::Read, most: usize) -> Vec<u8> {
+    let mut kept = Vec::new();
+    let mut block = [0u8; 8192];
+    loop {
+        match from.read(&mut block) {
+            Ok(0) => return kept,
+            Ok(n) => kept.extend_from_slice(&block[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => {
+                let why = format!("\n(the rest of ffmpeg's errors unreadable: {e})");
+                kept.extend_from_slice(why.as_bytes());
+                return kept;
+            }
+        }
+        if kept.len() > most * 2 {
+            kept.drain(..kept.len() - most);
+        }
+    }
 }
 
 /// The times of the sheet's frames: `n` evenly spaced, each in the middle of its slice of the
@@ -756,6 +769,17 @@ fn time_label(secs: f64, tenths: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// auditer 7a4a9c04 (T-579).
+    #[test]
+    fn of_endless_complaints_the_last_ones_stay() {
+        let line = b"one more thing that is wrong\n";
+        let endless = line.repeat(200_000);
+        let kept = super::last_of(&endless[..], 1 << 16);
+        assert!((1 << 16..=1 << 17).contains(&kept.len()), "{}", kept.len());
+        assert!(kept.ends_with(line));
+        assert_eq!(super::last_of(&b"short"[..], 1 << 16), b"short");
+    }
+
     use super::*;
 
     /// The words without what `playable` puts around a file's name (tested below and there).

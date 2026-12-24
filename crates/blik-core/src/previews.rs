@@ -183,7 +183,12 @@ fn starts(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
 /// Overwrites every JPEG inside `bytes` with zeros, from its start to its end, or to the end of `bytes`.
 fn blank_jpegs(bytes: &mut [u8]) {
     let found: Vec<usize> = starts(bytes).collect();
+    if found.is_empty() {
+        return;
+    }
     let mut done = 0;
+    // where a walk came by that led nowhere: the next one that comes there ends (T-579)
+    let mut nowhere = vec![false; bytes.len()];
     for start in found {
         if start < done {
             continue;
@@ -191,10 +196,14 @@ fn blank_jpegs(bytes: &mut [u8]) {
         let mut at = start + 2;
         // through its segments to the scan; four bytes that only look like a start lead nowhere
         let real = loop {
+            if nowhere.get(at).is_some_and(|n| *n) {
+                break false;
+            }
             match bytes.get(at..at + 4) {
                 None => break true,
                 Some(&[0xFF, 0xDA, ..]) => break true,
                 Some(&[0xFF, m, a, b]) if m >= 0xC0 && [a, b] > [0, 1] => {
+                    nowhere[at] = true;
                     at += 2 + usize::from(u16::from_be_bytes([a, b]));
                 }
                 Some(_) => break false,
@@ -217,12 +226,15 @@ pub(crate) fn drop_from_tiff(tiff: &mut Vec<u8>) {
         // a block that ends in the middle of a directory: what was found until there goes
         let first = later_directories(tiff, little, &mut wiped).unwrap_or(8);
         wiped.sort_by_key(|r| std::cmp::Reverse(r.end));
+        // each byte once, however many of them say it
+        let mut done = tiff.len();
         for r in wiped {
             // nothing of the header or the first directory, whatever a broken file says
-            let r = r.start.max(first).min(tiff.len())..r.end.min(tiff.len());
+            let r = r.start.max(first).min(done)..r.end.min(done);
             if r.is_empty() {
                 continue;
             }
+            done = r.start;
             tiff[r.clone()].fill(0);
             if r.end == tiff.len() {
                 tiff.truncate(r.start);
@@ -252,6 +264,8 @@ fn later_directories(
     let mut next = num(tiff, link, 4)?;
     tiff[link..link + 4].fill(0);
     let end = link + 4;
+    // T-579 (auditer 5ee69c75): lists that do not lie over each other hold no more values than the block has bytes
+    let mut left = tiff.len();
     // a chain that comes back to itself ends here; no camera writes more than two
     for _ in 0..8 {
         if next == 0 {
@@ -282,6 +296,12 @@ fn later_directories(
                 entry + 8
             };
             for i in 0..values.min(tiff.len() / size) {
+                if left == 0 {
+                    // made to cost time: nothing behind the first directory stays
+                    wiped.push(end..tiff.len());
+                    return Some(end);
+                }
+                left -= 1;
                 let Some(n) = num(tiff, at + i * size, size) else {
                     break;
                 };
@@ -455,6 +475,34 @@ pub(crate) mod tests {
             assert!(read.fields().all(|f| f.ifd_num == exif::In::PRIMARY));
             assert!(jpeg_meta::patch_tiff_orientation(&mut t, 1).is_ok());
         }
+    }
+
+    /// auditer 5ee69c75, 1f8c7814 (T-579): four million values from a block of 200 KB, each the whole block; and as many
+    /// walks along one chain of empty segments.
+    #[test]
+    fn a_block_made_to_cost_time_is_done_at_once() {
+        let mut t = b"II\x2a\0\x08\0\0\0\0\0\x0e\0\0\0".to_vec();
+        let entries: u16 = 16_000;
+        t.extend_from_slice(&entries.to_le_bytes());
+        for i in 0..entries {
+            let tag: u16 = if i % 2 == 0 { 0x0111 } else { 0x0117 };
+            t.extend_from_slice(&tag.to_le_bytes());
+            t.extend_from_slice(&4u16.to_le_bytes());
+            t.extend_from_slice(&50_000u32.to_le_bytes());
+            t.extend_from_slice(&8u32.to_le_bytes());
+        }
+        t.resize(t.len() + 8, 0);
+        let mut chain = b"MM\0\x2a".to_vec();
+        chain.extend([0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0x00].repeat(9_000));
+        chain.extend([0xFF, 0xE1, 0, 2].repeat(500_000));
+        chain.push(0);
+        let begun = std::time::Instant::now();
+        let mut kept = t.clone();
+        drop_from_tiff(&mut kept);
+        assert_eq!(kept.len(), 14, "nothing behind the first directory stays");
+        drop_from_tiff(&mut chain);
+        let took = begun.elapsed();
+        assert!(took.as_secs() < 5, "{took:?}");
     }
 
     #[test]

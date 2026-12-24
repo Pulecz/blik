@@ -245,8 +245,9 @@ fn draw_text(
 
 /// An upright thumbnail of `path` that fits `size`, or `None` when it does not decode.
 fn thumbnail(path: &Path, size: u32) -> Option<DecodedImage> {
-    let frames = crate::decode::decode(&Source::File(path.to_path_buf())).ok()?;
-    let first = frames.frames.into_iter().next()?.image;
+    let src = Source::File(path.to_path_buf());
+    let bytes = src.read_bytes().ok()?;
+    let first = crate::decode::decode_first(src.ext().as_deref(), &bytes).ok()?;
     Some(crate::downscale_to_fit(&first, size))
 }
 

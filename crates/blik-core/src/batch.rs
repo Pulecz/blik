@@ -369,7 +369,10 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     if crate::decode::is_vector(ext.as_deref(), &bytes) {
         return Ok(Outcome::SkippedVector);
     }
-    let frames = crate::decode::decode_bytes(ext.as_deref(), &bytes)
+    // a second frame says that it is an animation; only what stays one needs the rest
+    let keeps_moving = matches!(job.op, Op::Convert) && job.to == Some(Format::Webp);
+    let most = if keeps_moving { usize::MAX } else { 2 };
+    let frames = crate::decode::decode_up_to(ext.as_deref(), &bytes, most)
         .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
     // --srgb needs the profile even when no metadata is carried
     let profile = if job.srgb {
@@ -382,7 +385,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     }
     if frames.frames.len() > 1 && !job.first_frame {
         // convert --to webp keeps the animation (T-043, D-098); everything else needs a still.
-        if matches!(job.op, Op::Convert) && job.to == Some(Format::Webp) {
+        if keeps_moving {
             return animated_webp(job, item, &bytes, &frames);
         }
         return Ok(Outcome::SkippedAnimated);
@@ -743,7 +746,7 @@ fn orient_one(
             crate::edit::Upright::Reencoded(out) => (out, vec![NOTE_REENCODED], Vec::new()),
         },
         Some(Format::Png) => {
-            let frames = crate::decode::decode_bytes(Some("png"), bytes)
+            let frames = crate::decode::decode_up_to(Some("png"), bytes, 2)
                 .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
             if frames.frames.len() > 1 && !job.first_frame {
                 return Ok(Outcome::SkippedAnimated);

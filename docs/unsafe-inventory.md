@@ -263,12 +263,12 @@ targets (T-295) run these libraries through blik's own wrappers.
 | crates/blik-core/src/archive.rs | block | `error` | a live reader; the text is NUL-terminated and lives until the next call |
 | crates/blik-core/src/archive.rs | block | `error` | non-null, NUL-terminated (above) |
 | crates/blik-core/src/archive.rs | block | `next` | a live reader and an out pointer for the entry it owns |
+| crates/blik-core/src/archive.rs | block | `block` | a live reader and a buffer of buf.len() writable bytes |
 | crates/blik-core/src/archive.rs | block | `read_name` | a live entry of this reader; the texts are NUL-terminated and owned by it |
 | crates/blik-core/src/archive.rs | block | `wide_name` | a live entry of this reader; the text ends in a zero and is owned by it |
 | crates/blik-core/src/archive.rs | block | `is_file` | a live entry of this reader |
 | crates/blik-core/src/archive.rs | block | `is_encrypted` | a live entry of this reader |
 | crates/blik-core/src/archive.rs | block | `size` | a live entry of this reader |
-| crates/blik-core/src/archive.rs | block | `data` | a live reader and a buffer of buf.len() writable bytes |
 | crates/blik-core/src/archive.rs | block | `drop` | a live reader, freed once |
 | crates/blik-core/src/events.rs | block | `clock_ticks` | sysconf has no preconditions |
 | crates/blik-core/src/events.rs | block | `rss_mb` | sysconf has no preconditions |

@@ -422,21 +422,28 @@ pub(crate) fn remove_gps(tiff: &mut [u8]) -> Result<bool, String> {
     }
     let mut found = false;
     let mut dirs = vec![ifd0];
-    let mut seen = Vec::new();
-    while let Some(dir) = dirs.pop() {
-        if seen.contains(&dir) {
-            continue;
-        }
-        if seen.len() == 64 {
-            return Err("more EXIF directories than any camera writes".into());
-        }
-        seen.push(dir);
-        while remove_one_gps(tiff, dir, dir == ifd0, little)? {
+    let mut at = 0;
+    let mut left = Left(tiff.len().saturating_mul(16));
+    while let Some(&dir) = dirs.get(at) {
+        at += 1;
+        while remove_one_gps(tiff, dir, dir == ifd0, little, &mut left)? {
             found = true;
         }
-        dirs.extend(further_dirs(tiff, dir, little));
+        further_dirs(tiff, dir, little, &mut left, &mut dirs)?;
     }
     Ok(found)
+}
+
+/// The bytes a search for positions may still read, move and clear, for all directories of a block together (auditer
+/// eed4d5b3, T-579): one whose values lie over each other could name every byte thousands of times.
+struct Left(usize);
+
+impl Left {
+    fn spend(&mut self, bytes: usize) -> Result<(), String> {
+        let rest = self.0.checked_sub(bytes);
+        self.0 = rest.ok_or("EXIF directories that lie over each other")?;
+        Ok(())
+    }
 }
 
 fn rd16(b: &[u8], at: usize, little: bool) -> Option<u16> {
@@ -457,12 +464,29 @@ fn rd32(b: &[u8], at: usize, little: bool) -> Option<u32> {
     })
 }
 
-/// The directories that the one at `dir` leads to: the EXIF one, interoperability, those below, the next. One that
-/// lies outside the block is none: no reader finds it either.
-fn further_dirs(tiff: &[u8], dir: usize, little: bool) -> Vec<usize> {
-    let mut out = Vec::new();
+/// Adds to `dirs` the ones that the one at `dir` leads to: the EXIF one, interoperability, those below, the next. One
+/// that lies outside the block is none: no reader finds it either. More of them than any camera writes are an error.
+fn further_dirs(
+    tiff: &[u8],
+    dir: usize,
+    little: bool,
+    left: &mut Left,
+    dirs: &mut Vec<usize>,
+) -> Result<(), String> {
     let Some(n) = rd16(tiff, dir, little).map(usize::from) else {
-        return out;
+        return Ok(());
+    };
+    left.spend((n * 12).min(tiff.len()))?;
+    let mut lead_to = |to: Option<u32>| {
+        let to = to.map_or(0, |to| to as usize);
+        if to == 0 || rd16(tiff, to, little).is_none() || dirs.contains(&to) {
+            return Ok(());
+        }
+        if dirs.len() == 64 {
+            return Err("more EXIF directories than any camera writes".to_string());
+        }
+        dirs.push(to);
+        Ok(())
     };
     for i in 0..n {
         let entry = dir + 2 + i * 12;
@@ -475,20 +499,28 @@ fn further_dirs(tiff: &[u8], dir: usize, little: bool) -> Vec<usize> {
         };
         match tag {
             0x014A if count > 1 => {
-                let list = (0..count.min(64) as usize).map(|k| value as usize + k * 4);
-                out.extend(list.filter_map(|at| Some(rd32(tiff, at, little)? as usize)));
+                // auditer c7b64ade: every one of them, or none
+                let count = (count as usize).min(tiff.len() / 4);
+                left.spend(count * 64)?;
+                for k in 0..count {
+                    lead_to(rd32(tiff, value as usize + k * 4, little))?;
+                }
             }
-            0x8769 | 0xA005 | 0x014A => out.push(value as usize),
+            0x8769 | 0xA005 | 0x014A => lead_to(Some(value))?,
             _ => {}
         }
     }
-    out.extend(rd32(tiff, dir + 2 + n * 12, little).map(|next| next as usize));
-    out.retain(|d| *d != 0 && rd16(tiff, *d, little).is_some());
-    out
+    lead_to(rd32(tiff, dir + 2 + n * 12, little))
 }
 
 /// Takes the first GPS pointer out of the directory at `dir`; false when it has none.
-fn remove_one_gps(tiff: &mut [u8], dir: usize, first: bool, little: bool) -> Result<bool, String> {
+fn remove_one_gps(
+    tiff: &mut [u8],
+    dir: usize,
+    first: bool,
+    little: bool,
+    left: &mut Left,
+) -> Result<bool, String> {
     let n = rd16(tiff, dir, little).map_or(0, usize::from);
     let entries_end = dir + 2 + n * 12;
     if first && entries_end + 4 > tiff.len() {
@@ -526,9 +558,11 @@ fn remove_one_gps(tiff: &mut [u8], dir: usize, first: bool, little: bool) -> Res
                 .checked_add(size)
                 .filter(|end| *end <= tiff.len())
                 .ok_or("GPS value out of range")?;
+            left.spend(size)?;
             tiff[off..end].fill(0);
         }
     }
+    left.spend(gps_entries_end - gps + dir_end.saturating_sub(dir))?;
     // the directory itself, and its next-IFD pointer when the file has room for one
     let gps_end = (gps_entries_end + 4).min(tiff.len());
     tiff[gps..gps_end].fill(0);
@@ -951,6 +985,62 @@ mod tests {
         let out = strip(&up, false).unwrap().unwrap();
         assert_eq!(ids(&out.bytes), ["VP8X", "VP8L"]);
         assert_eq!(out.bytes[20], 0);
+    }
+
+    #[test]
+    fn a_block_whose_directories_lie_over_each_other_is_refused_at_once() {
+        // one position whose 65,000 values are each the same 2 MB, then as many pointers to it
+        let entry = |tag: u16, kind: u16, count: u32, value: u32| {
+            let mut e = tag.to_le_bytes().to_vec();
+            e.extend_from_slice(&kind.to_le_bytes());
+            e.extend_from_slice(&count.to_le_bytes());
+            e.extend_from_slice(&value.to_le_bytes());
+            e
+        };
+        let n = 65_000u32;
+        let gps = 8 + 2 + 12 + 4;
+        let whole = gps + 2 + n * 12;
+        let mut values = b"II\x2a\0\x08\0\0\0\x01\0".to_vec();
+        values.extend(entry(0x8825, 4, 1, gps));
+        values.extend_from_slice(&[0; 4]);
+        values.extend_from_slice(&(n as u16).to_le_bytes());
+        values.extend(entry(2, 1, 2 << 20, whole).repeat(n as usize));
+        values.resize(values.len() + (2 << 20), 7);
+        let mut pointers = b"II\x2a\0\x08\0\0\0".to_vec();
+        pointers.extend_from_slice(&(n as u16).to_le_bytes());
+        pointers.extend(entry(0x8825, 4, 1, whole).repeat(n as usize));
+        pointers.extend_from_slice(&[0; 40]);
+        let begun = std::time::Instant::now();
+        for block in [&mut values, &mut pointers] {
+            let e = remove_gps(block).unwrap_err();
+            assert_eq!(e, "EXIF directories that lie over each other");
+        }
+        let took = begun.elapsed();
+        assert!(took.as_secs() < 5, "{took:?}");
+    }
+
+    /// auditer c7b64ade (T-582): of the directories one entry names, the ones after the 64th were not looked at.
+    #[test]
+    fn a_position_in_the_65th_directory_is_found() {
+        let mut t = b"II\x2a\0\x08\0\0\0\x01\0\x4a\x01\x04\0".to_vec();
+        t.extend_from_slice(&65u32.to_le_bytes());
+        t.extend_from_slice(&26u32.to_le_bytes());
+        t.extend_from_slice(&[0; 4]);
+        let empty = 26 + 65 * 4u32;
+        let last = empty + 6;
+        t.extend(u32::to_le_bytes(empty).repeat(64));
+        t.extend_from_slice(&last.to_le_bytes());
+        t.extend_from_slice(&[0; 6]);
+        // one entry: the position, which holds one value of five letters
+        t.extend_from_slice(b"\x01\0\x25\x88\x04\0\x01\0\0\0");
+        t.extend_from_slice(&(last + 18).to_le_bytes());
+        t.extend_from_slice(&[0; 4]);
+        t.extend_from_slice(b"\x01\0\x01\0\x02\0\x05\0\0\0");
+        t.extend_from_slice(&(last + 36).to_le_bytes());
+        t.extend_from_slice(b"\0\0\0\0NORTH");
+        assert_eq!(remove_gps(&mut t), Ok(true));
+        assert!(t.ends_with(&[0; 5]), "{t:?}");
+        assert_eq!(remove_gps(&mut t), Ok(false));
     }
 
     #[test]

@@ -150,14 +150,8 @@ pub fn png_copy_for_edit(from: &Path) -> Result<PathBuf, String> {
     if crate::decode::is_vector(ext.as_deref(), &bytes) {
         return Err("a vector picture gets no PNG copy".to_string());
     }
-    let frames =
-        crate::decode::decode_bytes(ext.as_deref(), &bytes).map_err(|e| format!("decode: {e}"))?;
-    let img = frames
-        .frames
-        .into_iter()
-        .next()
-        .map(|f| f.image)
-        .ok_or_else(|| "decode: no frame".to_string())?;
+    let img =
+        crate::decode::decode_first(ext.as_deref(), &bytes).map_err(|e| format!("decode: {e}"))?;
     let meta = crate::encode::Meta::read(&bytes);
     let settings = crate::encode::Settings {
         quality: 90,

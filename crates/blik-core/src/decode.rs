@@ -55,9 +55,16 @@ pub(crate) fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), D
 
 /// [`check_size`] for a decoder that takes more than the pixels: `need` bytes in all. What passes is counted in beside
 /// the other decodes under way (`share.rs`), which may mean waiting for them.
-pub(crate) fn check_need(
+pub(crate) fn check_need(size: (u32, u32), need: u64, max_mb: usize) -> Result<(), DecodeError> {
+    check_and_hold(size, need, need, max_mb)
+}
+
+/// [`check_need`] where the decoder's own share, unknown beforehand, is no reason to refuse: `held` bytes are counted in,
+/// the whole ceiling at most.
+pub(crate) fn check_and_hold(
     (width, height): (u32, u32),
     need: u64,
+    held: u64,
     max_mb: usize,
 ) -> Result<(), DecodeError> {
     let most = max_mb as u64 * 1024 * 1024;
@@ -67,7 +74,7 @@ pub(crate) fn check_need(
             need.div_ceil(1024 * 1024)
         )));
     }
-    crate::share::hold(need, most);
+    crate::share::hold(held.min(most), most);
     Ok(())
 }
 
@@ -307,7 +314,12 @@ pub(crate) fn decode_first(ext: Option<&str>, bytes: &[u8]) -> Result<DecodedIma
         .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))
 }
 
-fn decode_up_to(ext: Option<&str>, bytes: &[u8], frames: usize) -> Result<Frames, DecodeError> {
+/// [`decode_bytes`] for at most `frames` pictures of an animation.
+pub(crate) fn decode_up_to(
+    ext: Option<&str>,
+    bytes: &[u8],
+    frames: usize,
+) -> Result<Frames, DecodeError> {
     guarded(|| decode_dispatch(ext, bytes, max_mb(), frames)).map_err(|e| match (e, ext) {
         (DecodeError::Format(_), Some(ext)) if crate::scan::VIDEO_EXTS.contains(&ext) => {
             DecodeError::Format(NOTE_VIDEO.into())
@@ -853,7 +865,27 @@ mod anim {
         max_mb: usize,
         most: usize,
     ) -> Result<Frames, DecodeError> {
+        let ceiling = max_mb as u64 * 1024 * 1024;
+        if let Some(frames) = frames_beside_others(bytes, is_gif, max_mb, most)? {
+            return Ok(frames);
+        }
+        // T-579: how many frames there are is known at the end alone. With the others in the way it starts again when
+        // the whole ceiling is free
+        crate::share::hold(ceiling, ceiling);
+        let again = frames_beside_others(bytes, is_gif, max_mb, most)?;
+        again.ok_or_else(|| DecodeError::Format("no memory left beside the others".into()))
+    }
+
+    /// The frames, or `None` once they do not fit beside the other decodes under way.
+    pub(super) fn frames_beside_others(
+        bytes: &[u8],
+        is_gif: bool,
+        max_mb: usize,
+        most: usize,
+    ) -> Result<Option<Frames>, DecodeError> {
         use image::ImageDecoder;
+        let one = |(w, h)| super::rgba_bytes(w, h);
+        let canvas;
         let cursor = std::io::Cursor::new(bytes);
         let limits = super::limits_for(max_mb);
         let frames_iter = if is_gif {
@@ -861,18 +893,29 @@ mod anim {
                 .map_err(|e| DecodeError::Format(format!("gif: {e}")))?;
             d.set_limits(limits)
                 .map_err(|e| DecodeError::Format(format!("gif: {e}")))?;
+            canvas = one(d.dimensions());
             d.into_frames()
         } else {
             let mut d = image::codecs::webp::WebPDecoder::new(cursor)
                 .map_err(|e| DecodeError::Format(format!("webp: {e}")))?;
             d.set_limits(limits)
                 .map_err(|e| DecodeError::Format(format!("webp: {e}")))?;
+            canvas = one(d.dimensions());
             d.into_frames()
         };
         let ceiling = max_mb as u64 * 1024 * 1024;
         let mut kept: u64 = 0;
         let mut out = Vec::new();
-        for frame in frames_iter.take(most) {
+        let mut frames_iter = frames_iter.take(most);
+        loop {
+            // the next frame, and the decoder's own canvas
+            let need = kept.saturating_add(canvas.saturating_mul(2)).min(ceiling);
+            if !crate::share::grow(need, ceiling) {
+                return Ok(None);
+            }
+            let Some(frame) = frames_iter.next() else {
+                break;
+            };
             let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
             let (num, den) = frame.delay().numer_denom_ms();
             let buf = frame.into_buffer();
@@ -885,7 +928,6 @@ mod anim {
                     out.len() + 1
                 )));
             }
-            crate::share::hold(kept, ceiling);
             out.push(Frame {
                 image: DecodedImage {
                     width: w,
@@ -898,11 +940,11 @@ mod anim {
         if out.is_empty() {
             return Err(DecodeError::Format("no frames decoded".into()));
         }
-        Ok(Frames {
+        Ok(Some(Frames {
             frames: out,
             damage: None,
             colour: None,
-        })
+        }))
     }
 
     /// A frame delay given as a `num/den` millisecond ratio, made safe for the `u16` clock: a zero
@@ -979,6 +1021,41 @@ mod tests {
                 .contains("3 frames of 512 x 512 need more than 2 MB"),
             "{e}"
         );
+    }
+
+    /// auditer e619fc5b (T-579): each frame of an animation fitted beside the others alone, not all of them.
+    #[test]
+    fn an_animation_that_does_not_fit_beside_the_others_waits_for_them() {
+        use image::codecs::gif::GifEncoder;
+        let mut bytes = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut bytes);
+            for v in [0u8, 120, 240] {
+                let img = image::RgbaImage::from_pixel(512, 512, image::Rgba([v, v, v, 255]));
+                enc.encode_frame(image::Frame::new(img)).unwrap();
+            }
+        }
+        let (held, is_held) = std::sync::mpsc::channel();
+        let (done, is_done) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                let _other = crate::share::Scope::enter();
+                crate::share::hold(3 << 20, u64::MAX);
+                held.send(()).unwrap();
+                is_done.recv().unwrap();
+            });
+            is_held.recv().unwrap();
+            let picture = crate::share::Scope::enter();
+            // the first frame takes the room there is, as a thumbnail's worker would have before
+            crate::share::hold(1 << 20, u64::MAX);
+            let beside = anim::frames_beside_others(&bytes, true, 4, usize::MAX).unwrap();
+            assert!(beside.is_none());
+            drop(picture);
+            done.send(()).unwrap();
+            let _picture = crate::share::Scope::enter();
+            let all = anim::decode_animated(&bytes, true, 4, usize::MAX).unwrap();
+            assert_eq!(all.frames.len(), 3);
+        });
     }
 
     /// A red PNG of `w` x `h` and its `data:` form.

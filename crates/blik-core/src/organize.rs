@@ -34,14 +34,7 @@ pub struct CaptureDate {
 /// The capture date from EXIF: DateTimeOriginal, else DateTimeDigitized. `None` when the file has no
 /// EXIF or neither tag (a blank or malformed date counts as none).
 pub fn capture_date(path: &Path) -> Option<CaptureDate> {
-    capture_date_of(&read_exif(path)?)
-}
-
-/// The file's EXIF, `None` when it has none or cannot be read.
-fn read_exif(path: &Path) -> Option<exif::Exif> {
-    let file = crate::os::open_file(path).ok()?;
-    let mut reader = std::io::BufReader::new(file);
-    exif::Reader::new().read_from_container(&mut reader).ok()
+    capture_date_of(&crate::exif::of_file(path)?)
 }
 
 /// [`capture_date`] from EXIF already read (`blik stats` reads it once for several fields).
@@ -361,7 +354,7 @@ pub fn plan_with(
             continue;
         };
         let ext = path.extension().and_then(|e| e.to_str());
-        let exif = read_exif(path);
+        let exif = crate::exif::of_file(path);
         let date = exif.as_ref().and_then(capture_date_of).or_else(|| {
             if mtime_fallback {
                 mtime_date(path)

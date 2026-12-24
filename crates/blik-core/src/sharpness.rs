@@ -501,13 +501,7 @@ mod pass {
                 let ext = path
                     .extension()
                     .map(|e| e.to_string_lossy().to_ascii_lowercase());
-                crate::decode::decode_bytes(ext.as_deref(), &bytes)
-                    .map_err(|e| e.to_string())?
-                    .frames
-                    .into_iter()
-                    .next()
-                    .ok_or("no frames")?
-                    .image
+                crate::decode::decode_first(ext.as_deref(), &bytes).map_err(|e| e.to_string())?
             }
         };
         Ok((img, camera))

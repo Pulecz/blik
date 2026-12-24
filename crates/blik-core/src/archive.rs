@@ -353,8 +353,11 @@ mod imp {
         lib: &'static Lib,
         a: *mut c_void,
         _ctype: Option<Utf8Ctype>,
-        /// Entries, bytes of names and bytes unpacked so far, held to `BOOK_MOST`.
+        /// Entries, bytes of names and bytes unpacked so far, held to `most`.
         seen: std::cell::Cell<(u32, usize, u64)>,
+        most: (u32, usize, u64),
+        /// The current entry says no size (a zip whose end is missing): what comes out of it is counted.
+        without_size: bool,
     }
 
     /// What a failed listing was: an encrypted book or anything else.
@@ -379,6 +382,8 @@ mod imp {
                 a,
                 _ctype: ctype,
                 seen: std::cell::Cell::new((0, 0, 0)),
+                most: super::BOOK_MOST,
+                without_size: false,
             };
             // SAFETY: a live reader; a NUL-terminated path that outlives the call
             unsafe {
@@ -418,6 +423,7 @@ mod imp {
         /// The next entry header, `None` at the end. Warnings are not failures (zathura-cb's way: a
         /// name it could not convert is a warning, and that entry has no name).
         fn next(&mut self) -> Result<Option<*mut c_void>, Fail> {
+            self.pass_without_size()?;
             loop {
                 let mut e: *mut c_void = std::ptr::null_mut();
                 // SAFETY: a live reader and an out pointer for the entry it owns
@@ -427,21 +433,49 @@ mod imp {
                     ARCHIVE_RETRY => continue,
                     r if r < ARCHIVE_WARN => return Err(self.fail()),
                     _ => {
-                        let (entries, names, bytes) = self.seen.get();
-                        let bytes = bytes.saturating_add(self.size(e).unwrap_or(0));
-                        self.seen.set((entries + 1, names, bytes));
-                        let most = super::BOOK_MOST;
-                        if entries >= most.0 || names > most.1 || bytes > most.2 {
-                            return Err(Fail::Other(format!(
-                                "more than {} files, or than {} GB unpacked",
-                                most.0,
-                                most.2 >> 30
-                            )));
-                        }
+                        let size = self.size(e);
+                        self.without_size = size.is_none();
+                        self.count(1, size.unwrap_or(0))?;
                         return Ok(Some(e));
                     }
                 }
             }
+        }
+
+        fn count(&self, more: u32, unpacked: u64) -> Result<(), Fail> {
+            let (entries, names, bytes) = self.seen.get();
+            let (entries, bytes) = (entries + more, bytes.saturating_add(unpacked));
+            self.seen.set((entries, names, bytes));
+            let most = self.most;
+            if entries > most.0 || names > most.1 || bytes > most.2 {
+                return Err(Fail::Other(format!(
+                    "more than {} files, or than {} GB unpacked",
+                    most.0,
+                    most.2 >> 30
+                )));
+            }
+            Ok(())
+        }
+
+        /// Reads the current entry to its end when it says no size (auditer 528bf6af): to find the next one libarchive
+        /// unpacks it anyway, and counts nothing. What is wrong with it, the next header says.
+        fn pass_without_size(&mut self) -> Result<(), Fail> {
+            if !std::mem::take(&mut self.without_size) {
+                return Ok(());
+            }
+            let mut buf = vec![0u8; BLOCK];
+            loop {
+                match self.block(&mut buf) {
+                    n if n == ARCHIVE_RETRY as isize => {}
+                    n if n <= 0 => return Ok(()),
+                    n => self.count(0, n as u64)?,
+                }
+            }
+        }
+
+        fn block(&mut self, buf: &mut [u8]) -> isize {
+            // SAFETY: a live reader and a buffer of buf.len() writable bytes
+            unsafe { (self.lib.read_data)(self.a, buf.as_mut_ptr().cast::<c_void>(), buf.len()) }
         }
 
         /// The entry's name: UTF-8 when libarchive has it, else its raw bytes made lossy.
@@ -506,11 +540,7 @@ mod imp {
             let mut out = Vec::new();
             let mut buf = vec![0u8; BLOCK];
             loop {
-                // SAFETY: a live reader and a buffer of buf.len() writable bytes
-                let n = unsafe {
-                    (self.lib.read_data)(self.a, buf.as_mut_ptr().cast::<c_void>(), buf.len())
-                };
-                match n {
+                match self.block(&mut buf) {
                     0 => return Ok(out),
                     n if n == ARCHIVE_RETRY as isize => continue,
                     n if n < 0 => return Err(self.error()),
@@ -646,6 +676,39 @@ mod imp {
         Err(err(
             "the comic archive changed since it was opened (the page is gone)",
         ))
+    }
+
+    #[cfg(all(test, unix))]
+    mod tests {
+        use super::*;
+
+        /// auditer 528bf6af (T-579): written into a pipe, a zip's sizes stand behind its entries and in the list at its end;
+        /// without that end nobody knows them.
+        #[test]
+        fn an_entry_that_says_no_size_counts_with_what_came_out_of_it() {
+            let d = crate::testutil::Scratch::new("archive", "nosize");
+            std::fs::write(d.join("p1.png"), "a page").unwrap();
+            std::fs::write(d.join("fill.bin"), vec![0u8; 3 << 20]).unwrap();
+            let zip = std::process::Command::new("bsdtar")
+                .current_dir(&*d)
+                .args(["--format", "zip", "-c", "-f", "-", "fill.bin", "p1.png"])
+                .output()
+                .expect("bsdtar (the libarchive package) runs")
+                .stdout;
+            let end = memchr::memmem::find(&zip, b"PK\x01\x02").unwrap();
+            let book = d.join("cut.cbz");
+            std::fs::write(&book, &zip[..end]).unwrap();
+            let mut r = Reader::open(&book).ok().unwrap();
+            let first = r.next().ok().flatten().unwrap();
+            assert_eq!(r.size(first), None);
+            r.most.2 = 2 << 20;
+            assert!(matches!(r.next(), Err(Fail::Other(e)) if e.starts_with("more than")));
+            let mut r = Reader::open(&book).ok().unwrap();
+            assert!(r.next().ok().flatten().is_some());
+            let page = r.next().ok().flatten().unwrap();
+            assert_eq!(r.name(page).as_deref(), Some("p1.png"));
+            assert_eq!(r.seen.get().2, 3 << 20);
+        }
     }
 }
 

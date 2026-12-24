@@ -54,12 +54,7 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
         dims,
         ..Facts::default()
     };
-    let exif = crate::os::open_file(path).ok().and_then(|file| {
-        exif::Reader::new()
-            .read_from_container(&mut BufReader::new(file))
-            .ok()
-    });
-    if let Some(e) = exif {
+    if let Some(e) = crate::exif::of_file(path) {
         f.date = crate::organize::capture_date_of(&e);
         let make = text(&e, exif::Tag::Make);
         let model = text(&e, exif::Tag::Model);
@@ -97,11 +92,7 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
 /// lines, each only when the file has it. A text value is cut at its first line break, so it can
 /// never pose as another line.
 pub fn exif_fields(path: &Path) -> String {
-    let Some(e) = crate::os::open_file(path).ok().and_then(|file| {
-        exif::Reader::new()
-            .read_from_container(&mut BufReader::new(file))
-            .ok()
-    }) else {
+    let Some(e) = crate::exif::of_file(path) else {
         return String::new();
     };
     let mut lines = Vec::new();

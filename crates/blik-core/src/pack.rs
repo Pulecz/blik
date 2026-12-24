@@ -364,7 +364,7 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
             });
         }
     }
-    let frames = crate::decode::decode_bytes(
+    let mut img = crate::decode::decode_first(
         path.extension()
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase)
@@ -372,12 +372,6 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
         &bytes,
     )
     .map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let mut img = frames
-        .frames
-        .into_iter()
-        .next()
-        .ok_or_else(|| format!("decode {}: no frame", path.display()))?
-        .image;
     if let Some(o) = crate::exif::read_orientation_bytes(&bytes).filter(|o| *o != 1) {
         img = crate::exif::apply_orientation(img, o);
     }

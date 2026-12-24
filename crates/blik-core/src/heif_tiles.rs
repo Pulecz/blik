@@ -456,7 +456,9 @@ fn in_flight_fits(t: &Tiling, workers: usize, max_mb: usize) -> Result<(), Decod
             need.div_ceil(1024 * 1024)
         )));
     }
-    Ok(())
+    // T-579: counted beside the other decodes with libheif's own copies of those tiles (`whole_budget`)
+    let held = need.saturating_add(tiles.saturating_add(tiles / 4 * 3));
+    crate::decode::check_and_hold((t.image_width, t.image_height), need, held, max_mb)
 }
 
 /// One worker's loop: take the next tile in row order, decode it, copy it into its band. Tiles,
@@ -496,7 +498,6 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
     let Some(t) = first.tiling()? else {
         return Ok(None);
     };
-    crate::decode::check_size(t.image_width, t.image_height, max_mb)?;
     let workers = workers_for(&t);
     in_flight_fits(&t, workers, max_mb)?;
     // the workers' share below comes to the whole ceiling, though most tiles take a fraction of it
@@ -630,6 +631,14 @@ mod tests {
         assert!(usable(&wide));
         assert!(in_flight_fits(&wide, 1, 1000).is_ok(), "768 MB");
         assert!(in_flight_fits(&wide, 2, 1000).is_err(), "1024 MB");
+        // T-579 (auditer b0a71e3e): beside the other decodes with libheif's own copies of those tiles
+        {
+            let _picture = crate::share::Scope::enter();
+            in_flight_fits(&phone, 4, 64).unwrap();
+            let tiles = 4 * 512 * 512 * 4;
+            let all = 4032 * 3024 * 4 + tiles + tiles + tiles / 4 * 3;
+            assert_eq!(crate::share::held(), all);
+        }
         // T-566: a tile as large as a number goes came out as nothing
         let endless = grid(1, 1, (1 << 31, 1 << 31), (64, 64));
         assert!(in_flight_fits(&endless, 4, 1000).is_err());

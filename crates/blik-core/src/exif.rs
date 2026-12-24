@@ -5,6 +5,17 @@
 
 use crate::DecodedImage;
 
+/// A file's EXIF, `None` when it has none or cannot be read. A TIFF is read to its end for it: at most as much as a
+/// picture may take in memory (T-579).
+pub(crate) fn of_file(path: &std::path::Path) -> Option<exif::Exif> {
+    use std::io::Read;
+    let most = (crate::decode::max_mb() as u64) << 20;
+    let file = crate::os::open_file(path).ok()?.take(most);
+    exif::Reader::new()
+        .read_from_container(&mut std::io::BufReader::new(file))
+        .ok()
+}
+
 /// Read the EXIF Orientation tag (1..8) from encoded image bytes, if present.
 ///
 /// 1 = normal; 3/6/8 = rotated; 2/4/5/7 = mirrored. Returns `None` when there is no EXIF block (e.g. PNG).
