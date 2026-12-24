@@ -436,7 +436,9 @@ fn unescape(v: &str) -> String {
 }
 
 /// An Exec value as argv: double-quoted arguments (with `\"` `` \` `` `\$` `\\` inside), the file
-/// field codes %f %F %u %U -> `{path}`, %i %c %k and the deprecated codes dropped, `%%` -> `%`.
+/// field codes %f %F %u %U -> `{path}`, %i %c %k and the deprecated codes dropped, `%%` -> `%`. `None` where a file code
+/// stands inside a longer argument: that is a text for a shell more often than not (`sh -c "tool %f"`), which would run
+/// what stands in the file's name (T-583).
 fn exec_argv(exec: &str) -> Option<Vec<String>> {
     let mut args: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -476,6 +478,10 @@ fn exec_argv(exec: &str) -> Option<Vec<String>> {
         ) {
             continue;
         }
+        if matches!(a.as_str(), "%f" | "%F" | "%u" | "%U") {
+            out.push(PATH.to_string());
+            continue;
+        }
         let mut s = String::with_capacity(a.len());
         let mut cs = a.chars();
         while let Some(c) = cs.next() {
@@ -484,7 +490,7 @@ fn exec_argv(exec: &str) -> Option<Vec<String>> {
                 continue;
             }
             match cs.next() {
-                Some('f' | 'F' | 'u' | 'U') => s.push_str(PATH),
+                Some('f' | 'F' | 'u' | 'U') => return None,
                 Some('%') => s.push('%'),
                 _ => {}
             }
@@ -696,14 +702,29 @@ mod tests {
             ]
         );
         assert_eq!(
-            exec_argv(r#""/opt/my app/run" --title "a \"b\"" --pct=100%% --open=%f"#).unwrap(),
+            exec_argv(r#""/opt/my app/run" --title "a \"b\"" --pct=100%% --open "%f""#).unwrap(),
             [
                 "/opt/my app/run",
                 "--title",
                 "a \"b\"",
                 "--pct=100%",
-                "--open={path}"
+                "--open",
+                PATH
             ]
+        );
+        // auditer bac93ae7 (T-583): the name of a file is no part of a shell's text
+        for exec in [
+            r#"sh -c "tool %f""#,
+            r#"sh -c "tool '%U'""#,
+            "tool --open=%f",
+            "tool file://%u",
+            "tool %f%f",
+        ] {
+            assert_eq!(exec_argv(exec), None, "{exec}");
+        }
+        assert_eq!(
+            exec_argv(r#"sh -c "tool \"\$1\"" x %f"#).unwrap(),
+            ["sh", "-c", "tool \"$1\"", "x", PATH]
         );
         assert_eq!(exec_argv(r#"broken "unterminated"#), None);
         assert_eq!(exec_argv("   "), None);

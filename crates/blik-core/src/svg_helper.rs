@@ -222,14 +222,21 @@ fn send(to: &mut impl Write, bytes: &[u8], max_mb: usize, most: usize) -> std::i
     to.flush()
 }
 
+/// The longest reason a helper gives, in bytes.
+const REASON_MOST: usize = 1 << 16;
+
 /// The helper's answer: the picture, or its reason.
 fn receive(from: &mut impl Read) -> std::io::Result<Result<DecodedImage, String>> {
     let [width, height, len] = numbers(from)?;
     let bad = || std::io::Error::other("not an answer");
     let len = usize::try_from(len).map_err(|_| bad())?;
     if width == 0 {
-        let mut why = Vec::new();
-        from.take(len.min(1 << 16) as u64).read_to_end(&mut why)?;
+        // what is not read would be the start of its next answer
+        if len > REASON_MOST {
+            return Err(bad());
+        }
+        let mut why = vec![0u8; len];
+        from.read_exact(&mut why)?;
         return Ok(Err(String::from_utf8_lossy(&why).into_owned()));
     }
     // the helper draws at most 4096 a side; more is no picture of its
@@ -268,7 +275,11 @@ pub fn serve() {
         let drawn = crate::decode::guarded(|| crate::decode::draw_svg(&bytes, max_mb as usize));
         let (head, body) = match drawn {
             Ok(img) => ([img.width, img.height], img.rgba),
-            Err(DecodeError::Format(why) | DecodeError::Io(why)) => ([0, 0], why.into_bytes()),
+            Err(DecodeError::Format(why) | DecodeError::Io(why)) => {
+                let mut why = why.into_bytes();
+                why.truncate(REASON_MOST);
+                ([0, 0], why)
+            }
         };
         let head = [head[0].into(), head[1].into(), body.len() as u64];
         let said = head
@@ -453,6 +464,24 @@ mod tests {
             .write_all(format!("#!/bin/sh\n{body}\n").as_bytes())
             .unwrap();
         path
+    }
+
+    /// auditer 56069c72 (T-584): the rest of a long reason was read as the next picture's answer.
+    #[test]
+    fn a_reason_is_read_whole_or_its_helper_ends() {
+        let answer = |len: usize, sent: usize| {
+            let mut all = Vec::new();
+            for n in [0, 0, len as u64] {
+                all.extend_from_slice(&n.to_le_bytes());
+            }
+            all.resize(all.len() + sent, b'x');
+            let mut from = &all[..];
+            (receive(&mut from), from.len())
+        };
+        let (got, left) = answer(REASON_MOST, REASON_MOST);
+        assert!(matches!(got, Ok(Err(why)) if why.len() == REASON_MOST) && left == 0);
+        assert!(answer(REASON_MOST + 1, REASON_MOST + 1).0.is_err());
+        assert!(answer(9, 5).0.is_err(), "it died in the middle");
     }
 
     #[test]

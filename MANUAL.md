@@ -497,7 +497,9 @@ written. On a video a freed key goes to mpv.
 
 **Programs** are lines under `[open_with]`: `gimp = ["gimp", "{path}"]` opens the file itself,
 `gimp = { command = ["gimp", "{path}"], copy = true }` a copy named `photo (edit).jpg`, and `copy =
-"png"` a PNG copy that becomes a JPEG again when the program closes.
+"png"` a PNG copy that becomes a JPEG again when the program closes. Keep `"{path}"` an argument of its own:
+inside a text for a shell, a command in a file's name would run. The programs of the desktop's menu are
+offered too, without those that paste the name into such a text.
 
 ## 15. Every setting
 

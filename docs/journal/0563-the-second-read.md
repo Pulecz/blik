@@ -55,6 +55,16 @@ as the end of the export. A share that has no rights of its own refuses exactly 
 A plan of `blik datefolders` can be minutes old when it is carried out, and a redo's much older. The check at the plan
 stays, because its count is what the user sees; the check at the write is the one that holds.
 
+**Old pictures, other programs and single ones, the rest** (T-582, T-583, T-584, D-479). The old search in the XMP took
+the first quote or bracket after the name for the picture's. An attribute in the tag has quotes too, so
+`rdf:parseType="Resource"` was wiped and the picture stayed. Four of the findings were from the first letter and said to
+be fixed: each answer had closed the example in the letter and not the kind. `sh -c "tool %f"` got an absolute path, which
+ends a leading dash and nothing else.
+
+auditer proposed the device number to know a mount. A btrfs subvolume has a number of its own, and a home folder with one
+would have lost its pictures from the count, so the kernel is asked for the mount itself. None of the 60 programs with a
+picture type on this PC has a file code inside an argument.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.

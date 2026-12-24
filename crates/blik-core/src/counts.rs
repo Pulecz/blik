@@ -51,7 +51,6 @@ struct Want {
     order: Vec<(PathBuf, bool)>,
     /// Counted before their files changed ([`Counter::recount`]).
     stale: HashSet<PathBuf>,
-    mounts: Arc<HashSet<PathBuf>>,
     stop: bool,
 }
 
@@ -91,11 +90,6 @@ impl Counter {
             shared,
             workers: handles,
         }
-    }
-
-    /// The mount points: no walk goes into one.
-    pub fn set_mounts(&self, mounts: HashSet<PathBuf>) {
-        self.shared.want.lock().unwrap().mounts = Arc::new(mounts);
     }
 
     /// The folders the panel currently shows, in view order, each with whether the pictures below it are
@@ -173,7 +167,7 @@ impl Drop for Counter {
 
 enum Job {
     Count(PathBuf),
-    Walk(PathBuf, Arc<HashSet<PathBuf>>),
+    Walk(PathBuf),
 }
 
 fn next_job(shared: &Shared) -> Option<Job> {
@@ -194,7 +188,7 @@ fn next_job(shared: &Shared) -> Option<Job> {
             };
             if w.wanted.get(&dir) == Some(&true) {
                 w.walking = true;
-                return Some(Job::Walk(dir, Arc::clone(&w.mounts)));
+                return Some(Job::Walk(dir));
             }
         }
         w = shared.cv.wait(w).unwrap();
@@ -229,8 +223,12 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     wake();
                 }
             }
-            Job::Walk(dir, mounts) => {
-                let below = count_below(&dir, &mounts, FOLDERS_MOST, || {
+            Job::Walk(dir) => {
+                // the mounts of now, by their own names; one that comes while it walks is asked for by folder (T-583)
+                let mounts = crate::tree::mount_points();
+                let top = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+                let mount = |d: &Path| mounts.contains(d) || crate::os::is_mount(d);
+                let below = count_below(&top, mount, FOLDERS_MOST, || {
                     let w = shared.want.lock().unwrap();
                     !w.stop && w.wanted.get(&dir) == Some(&true)
                 });
@@ -292,7 +290,7 @@ const FOLDERS_MOST: usize = 1_000_000;
 /// once a folder, and when there are more than `most`.
 fn count_below(
     dir: &Path,
-    mounts: &HashSet<PathBuf>,
+    mount: impl Fn(&Path) -> bool,
     most: usize,
     go_on: impl Fn() -> bool,
 ) -> Option<u32> {
@@ -308,7 +306,7 @@ fn count_below(
             images = images.saturating_add(count.images);
         }
         let below = dirs.iter().filter(|d| !is_dot(d)).map(|d| at.join(d));
-        left.extend(below.filter(|d| !mounts.contains(d)));
+        left.extend(below.filter(|d| !mount(d)));
         seen += 1;
         if seen + left.len() > most {
             return None;
@@ -458,15 +456,14 @@ mod tests {
             }
         }
         std::os::unix::fs::symlink(&dir, top.join("up")).unwrap();
-        let mounts = HashSet::from([top.join("disk")]);
-        assert_eq!(count_below(&top, &mounts, 9, || true), Some(6));
-        assert_eq!(count_below(&top, &HashSet::new(), 9, || true), Some(15));
-        assert_eq!(count_below(&top, &mounts, 9, || false), None);
-        let few = count_below(&top, &mounts, 2, || true);
+        let mount = |d: &Path| d == top.join("disk");
+        assert_eq!(count_below(&top, mount, 9, || true), Some(6));
+        assert_eq!(count_below(&top, |_| false, 9, || true), Some(15));
+        assert_eq!(count_below(&top, mount, 9, || false), None);
+        let few = count_below(&top, mount, 2, || true);
         assert_eq!(few, None, "more folders than it goes through");
 
         let counter = Counter::new(|| {}, 2);
-        counter.set_mounts(mounts);
         let landed = |dir: &Path, whole: bool| {
             let deadline = Instant::now() + crate::testutil::PATIENCE;
             loop {
@@ -484,13 +481,13 @@ mod tests {
         assert!(counter.shared.want.lock().unwrap().walks.is_empty());
         // asked for; one with pictures of its own is not walked
         counter.set_want(vec![(top.clone(), true), (dir.clone(), true)]);
-        assert_eq!(landed(&top, true).below, Some(6));
+        assert_eq!(landed(&top, true).below, Some(15));
         assert_eq!(landed(&dir, false).below, None);
         // a folder below changed: what lies above it is counted anew
         std::fs::write(top.join("b/new.jpg"), b"").unwrap();
         counter.forget(&top.join("b"));
         counter.set_want(vec![(top.clone(), true)]);
-        assert_eq!(landed(&top, true).below, Some(7));
+        assert_eq!(landed(&top, true).below, Some(16));
         drop(counter);
         crate::testutil::remove_tree(&dir);
     }

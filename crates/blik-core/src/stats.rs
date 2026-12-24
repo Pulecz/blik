@@ -1,6 +1,7 @@
 //! `blik stats` (D-076): what is in a folder, from headers and EXIF only - no picture is decoded.
 //! The output is aggregates only: no file names, so it can be pasted anywhere.
 
+use crate::decode::DecodeError;
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -28,13 +29,23 @@ pub struct Facts {
     pub focal35: Option<u32>,
 }
 
-/// Read a file's facts: its first bytes for the format, the header for the size, EXIF for the rest.
+/// Read a file's facts: its first bytes for the format, the header for the size, EXIF for the rest. A reader that crashes
+/// on the file is this file's error (T-583).
 pub fn facts(path: &Path) -> Result<Facts, String> {
+    let read = || read_facts(path).map_err(DecodeError::Io);
+    crate::decode::guarded(read).map_err(|e| match e {
+        DecodeError::Io(why) | DecodeError::Format(why) => why,
+    })
+}
+
+fn read_facts(path: &Path) -> Result<Facts, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     let mut head = Vec::with_capacity(512);
     crate::os::open_file(path)
         .and_then(|f| f.take(512).read_to_end(&mut head))
         .map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    crate::decode::planted(&head);
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -461,6 +472,18 @@ pub fn gather(files: &[std::path::PathBuf]) -> Stats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// auditer fe9874ca (T-583): a crash there ended the thread of whoever asked, and the open dialog asked again.
+    #[test]
+    fn a_reader_that_crashes_is_the_files_error() {
+        let d = crate::testutil::Scratch::new("stats", "crash");
+        std::fs::write(d.join("a.jpg"), crate::decode::PLANTED_PANIC).unwrap();
+        let why = facts(&d.join("a.jpg")).unwrap_err();
+        assert!(why.contains("crashed on it"), "{why}");
+        assert!(facts(&d.join("gone.jpg"))
+            .unwrap_err()
+            .contains("os error 2"));
+    }
 
     #[test]
     fn the_plate_heading_names_the_count_and_the_source() {

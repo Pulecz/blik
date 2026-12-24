@@ -144,27 +144,57 @@ fn resource(block: &[u8]) -> Option<(u16, usize)> {
 /// Overwrites the pictures in an XMP packet with spaces: nothing moves, and the XML stays whole.
 pub(crate) fn blank_in_xmp(packet: &mut [u8]) {
     for name in IN_XMP {
+        let ends = [b"</", name].concat();
         let mut at = 0;
         while let Some(i) = find(packet, name, at) {
             at = i + name.len();
-            // `name="..."`, `name='...'` or `<name ...>...<`
-            let Some(open) = packet[at..]
-                .iter()
-                .position(|c| matches!(c, b'"' | b'\'' | b'>'))
-            else {
-                return;
-            };
-            let from = at + open + 1;
-            let close = match packet[at + open] {
-                b'>' => b'<',
-                quote => quote,
-            };
-            let len = packet[from..].iter().position(|c| *c == close);
-            let to = len.map_or(packet.len(), |n| from + n);
-            packet[from..to].fill(b' ');
-            at = to;
+            if packet[..i].ends_with(b"<") {
+                // `<name ...>...</name>`, or the picture as a value in the tag itself (T-582)
+                let tag = blank_long_values(packet, at);
+                at = tag;
+                if tag < packet.len() && packet[tag - 1] != b'/' {
+                    at = find(packet, &ends, tag).unwrap_or(packet.len());
+                    packet[tag + 1..at].fill(b' ');
+                }
+            } else if !packet[..i].ends_with(b"</") {
+                // `name="..."` or `name='...'`
+                let gap = |c: &u8| !matches!(c, b'=' | b' ' | b'\t' | b'\r' | b'\n');
+                let quote = packet[at..].iter().position(gap).map(|n| at + n);
+                if let Some(quote) = quote.filter(|q| {
+                    packet[at..*q].contains(&b'=') && matches!(packet[*q], b'"' | b'\'')
+                }) {
+                    at = close_of(packet, quote);
+                    packet[quote + 1..at].fill(b' ');
+                }
+            }
         }
     }
+}
+
+/// Where the quote at `quote` closes, or the end of `packet`.
+fn close_of(packet: &[u8], quote: usize) -> usize {
+    let len = memchr::memchr(packet[quote], &packet[quote + 1..]);
+    len.map_or(packet.len(), |n| quote + 1 + n)
+}
+
+/// Overwrites the long values in the tag that goes on at `at`, and says where its `>` is, or the end of `packet`. No
+/// picture is as short as the values that say what the element is.
+fn blank_long_values(packet: &mut [u8], mut at: usize) -> usize {
+    while let Some(n) = memchr::memchr3(b'"', b'\'', b'>', &packet[at..]) {
+        let quote = at + n;
+        if packet[quote] == b'>' {
+            return quote;
+        }
+        let close = close_of(packet, quote);
+        if close - quote > 200 {
+            packet[quote + 1..close].fill(b' ');
+        }
+        at = close + 1;
+        if at >= packet.len() {
+            break;
+        }
+    }
+    packet.len()
 }
 
 fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -423,6 +453,59 @@ pub(crate) mod tests {
         push(&mut out, 0xED, &[PHOTOSHOP, &block[60..]]);
         push(&mut out, 0xFE, &[b"KEPT comment"]);
         out
+    }
+
+    /// auditer 4060e0f2, 79c30d73 (T-582): the first quote after the name was the attribute's, and the picture stayed.
+    #[test]
+    fn an_old_picture_goes_however_the_xmp_is_written() {
+        let long = "OLD PICTURE".repeat(30);
+        for (xmp, stays) in [
+            (
+                "<xmpGImg:image rdf:parseType=\"Resource\">OLD PICTURE</xmpGImg:image>",
+                "rdf:parseType=\"Resource\">",
+            ),
+            (
+                "<xmpGImg:image a='b>c' >OLD PICTURE</xmpGImg:image>",
+                "a='b>c' >",
+            ),
+            (
+                "<xmpGImg:image><![CDATA[OLD PICTURE]]></xmpGImg:image>",
+                "</xmpGImg:image>",
+            ),
+            (
+                "<xmpGImg:image><rdf:Description rdf:value=\"OLD PICTURE\"/></xmpGImg:image>",
+                "</xmpGImg:image>",
+            ),
+            (&format!("<xmpGImg:image rdf:value=\"{long}\"/>"), "\"/>"),
+            (
+                &format!("<xmpGImg:image x=\"y\" rdf:value='{long}'></xmpGImg:image>"),
+                "x=\"y\" ",
+            ),
+            (
+                "<a xmpGImg:image = 'OLD PICTURE' b=\"KEPT\"/>",
+                "b=\"KEPT\"/>",
+            ),
+            ("<xmpGImg:image/><b>KEPT</b>", "<xmpGImg:image/><b>KEPT</b>"),
+            (
+                "<a b=\"xmpGImg:image\" c=\"KEPT\">KEPT</a>",
+                "c=\"KEPT\">KEPT</a>",
+            ),
+            ("<xmpGImg:image>OLD PICTURE", "<xmpGImg:image>"),
+            ("<xmpGImg:image a=\"OLD", "<xmpGImg:image a=\""),
+            ("<xmpGImg:image a=\"\"", "<xmpGImg:image a=\"\""),
+            ("<a xmpGImg:image=\"OLD PICTURE", "<a xmpGImg:image=\""),
+            ("<a xmpGImg:image=\"", "<a xmpGImg:image=\""),
+            ("xmpGImg:image", "xmpGImg:image"),
+        ] {
+            let mut packet = xmp.as_bytes().to_vec();
+            blank_in_xmp(&mut packet);
+            let left = String::from_utf8(packet).unwrap();
+            assert!(
+                !left.contains("OLD PICTURE") && left.contains(stays),
+                "{xmp}: {left}"
+            );
+            assert_eq!(left.len(), xmp.len());
+        }
     }
 
     pub(crate) fn count(bytes: &[u8], text: &str) -> usize {

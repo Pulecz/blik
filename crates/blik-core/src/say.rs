@@ -7,10 +7,10 @@
 use std::borrow::Cow;
 
 /// Whether a terminal does something with `c` instead of drawing it: a control character, or one that turns the direction
-/// of the text around it, so a name reads as another one.
+/// of the text around it, so a name reads as another one. The line and paragraph separators start a new line for some.
 pub fn acts(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// `text` as one line that only says something. A tab stays.
@@ -82,6 +82,8 @@ mod tests {
         assert_eq!(line("a.jpg\nblik: 3 moved\r"), "a.jpg\\nblik: 3 moved\\r");
         assert_eq!(line("\u{9b}31m\u{7f}"), "\\u{9b}31m\\u{7f}");
         assert_eq!(line("gpj.\u{202e}exe"), "gpj.\\u{202e}exe");
+        // auditer 956c6d8e (T-584): the Arabic letter mark turns the text as the others do
+        assert_eq!(line("a\u{61c}b\u{2028}c"), "a\\u{61c}b\\u{2028}c");
         assert_eq!(text("a\nb\u{7}"), "a\nb\\u{7}");
     }
 }

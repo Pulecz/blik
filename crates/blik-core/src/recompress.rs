@@ -62,15 +62,20 @@ impl Drop for TempFile {
     }
 }
 
+/// `cjxl` for one file, by its whole path: `-x.jpg` alone would be an option, and `-` its standard input (T-584).
+fn command(src: &Path, to: &Path) -> std::io::Result<Command> {
+    let mut cjxl = Command::new(CJXL);
+    cjxl.args(["--lossless_jpeg=1", "--quiet"])
+        .arg(std::path::absolute(src)?)
+        .arg(to);
+    Ok(cjxl)
+}
+
 /// `src` (a JPEG) as a JPEG XL with its reconstruction data, checked to restore `jpeg` exactly.
 pub fn to_jxl(src: &Path, jpeg: &[u8]) -> Result<Vec<u8>, String> {
     let tmp = TempFile::new()?;
-    let out = Command::new(CJXL)
-        .arg("--lossless_jpeg=1")
-        .arg("--quiet")
-        .arg(src)
-        .arg(&tmp.0)
-        .output()
+    let out = command(src, &tmp.0)
+        .and_then(|mut c| c.output())
         .map_err(|e| format!("run {CJXL}: {e}"))?;
     if !out.status.success() {
         let msg = String::from_utf8_lossy(&out.stderr);
@@ -105,6 +110,16 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("testdata")
             .join(name)
+    }
+
+    /// auditer 4ca79831
+    #[test]
+    fn a_name_is_never_an_option_of_cjxl() {
+        for name in ["-d.jpg", "-", "--help"] {
+            let cjxl = command(Path::new(name), Path::new("/out.jxl")).unwrap();
+            let args: Vec<_> = cjxl.get_args().map(Path::new).collect();
+            assert!(args[2].is_absolute() && args[2].ends_with(name), "{args:?}");
+        }
     }
 
     #[test]

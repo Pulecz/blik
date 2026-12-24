@@ -268,6 +268,27 @@ pub fn read_text(path: &Path) -> std::io::Result<String> {
     String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
+/// Whether another file system is mounted on the folder `dir` (T-583). The kernel says it from what it holds in memory: a
+/// server that does not answer is not asked. One before 5.8 never says so. On Windows such a folder is a link.
+#[cfg(target_os = "linux")]
+pub fn is_mount(dir: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(name) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let how = libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT | libc::AT_STATX_DONT_SYNC;
+    // SAFETY: a struct of plain numbers, for which zeros are a value
+    let mut got: libc::statx = unsafe { std::mem::zeroed() };
+    // SAFETY: a live C string and a live struct, which the call fills
+    let rc = unsafe { libc::statx(libc::AT_FDCWD, name.as_ptr(), how, 0, &mut got) };
+    rc == 0 && got.stx_attributes & libc::STATX_ATTR_MOUNT_ROOT as u64 != 0
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_mount(_dir: &Path) -> bool {
+    false
+}
+
 /// Whether a folder between `base` and `dir`, `dir` included, is a link. What blik puts below a folder it shows stays
 /// there: a link in a stranger's folder may lead anywhere (T-569).
 pub fn link_below(base: &Path, dir: &Path) -> bool {
@@ -903,6 +924,17 @@ mod tests {
         std::fs::write(d.join("odd"), [0xFF, 0xFE]).unwrap();
         let odd = read_text(&d.join("odd")).unwrap_err();
         assert_eq!(odd.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    /// auditer 27647a4a (T-583): a mount was known only by the list from when the panel opened.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mount_is_known_without_a_list() {
+        assert!(is_mount(Path::new("/proc")));
+        for no in ["/proc/self", "/no/such/folder", ""] {
+            assert!(!is_mount(Path::new(no)), "{no}");
+        }
+        assert!(!is_mount(&crate::testutil::Scratch::new("os-t", "mount")));
     }
 
     #[cfg(unix)]

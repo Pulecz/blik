@@ -179,6 +179,10 @@ impl Preview {
             match rx.try_recv() {
                 Ok(words) if of == path => self.words = Some(words),
                 Err(TryRecvError::Empty) => return,
+                // it ended without an answer: the same file would end the next one too, in every frame
+                Err(TryRecvError::Disconnected) if of == path => {
+                    self.words = Some(Default::default())
+                }
                 Ok(_) | Err(TryRecvError::Disconnected) => {}
             }
             self.reading = None;

@@ -225,7 +225,11 @@ impl App {
         };
         if let Some((_, error)) = self.failed_shown() {
             self.copy_out(Copied::Words {
-                text: format!("{place}\n{error}\n"),
+                text: format!(
+                    "{}\n{}\n",
+                    blik_core::say::line(&place),
+                    blik_core::say::text(&error)
+                ),
                 done: "copied the error".to_string(),
             });
         }

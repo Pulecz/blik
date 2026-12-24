@@ -240,7 +240,6 @@ impl Panel {
             Start::Places => places::system(&mounts),
             Start::Root | Start::Folder => Vec::new(),
         };
-        self.counts.set_mounts(mounts.clone());
         self.model.set_places(places, mounts);
         self.reveal(dir);
     }

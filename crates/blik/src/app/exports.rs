@@ -108,9 +108,13 @@ impl App {
         if image {
             self.copy_out(Copied::File(path));
         } else {
-            let text = path.display().to_string();
-            let done = format!("copied the path {text}");
-            self.copy_out(Copied::Words { text, done });
+            match path_words(&path) {
+                Ok(text) => {
+                    let done = format!("copied the path {text}");
+                    self.copy_out(Copied::Words { text, done });
+                }
+                Err(why) => self.alert(why),
+            }
         }
     }
 
@@ -1048,6 +1052,39 @@ impl App {
             self.alert(blik_core::encode::NOTE_NO_AVIF.to_string());
         } else {
             self.start_export(batch::Op::Convert, Some(c.format), c.lossless, ctx);
+        }
+    }
+}
+
+/// The path as it goes to the clipboard, for a terminal as a rule: a line break in a file's name would end the line there
+/// and run it (T-583).
+fn path_words(path: &Path) -> Result<String, String> {
+    let text = path.display().to_string();
+    match text.chars().find(|c| blik_core::say::acts(*c)) {
+        None => Ok(text),
+        Some(c) => Err(format!(
+            "the path is not copied: {} stands in it, which a terminal would obey (rename it first)",
+            c.escape_unicode()
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// auditer 825556db
+    #[test]
+    fn a_path_a_terminal_would_obey_is_not_copied() {
+        let plain = "/p/it's \u{e9} $(x).jpg";
+        assert_eq!(path_words(Path::new(plain)).unwrap(), plain);
+        for (name, said) in [
+            ("/p/a\nrm b.jpg", "u{a}"),
+            ("/p/\u{1b}[201~.jpg", "u{1b}"),
+            ("/p/gpj.\u{202e}x", "u{202e}"),
+        ] {
+            let why = path_words(Path::new(name)).unwrap_err();
+            assert!(why.contains(said) && !why.contains(name), "{why}");
         }
     }
 }
