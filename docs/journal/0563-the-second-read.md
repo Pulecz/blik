@@ -71,6 +71,12 @@ started, words to the clipboard, decodes of a whole animation. Nothing new to fi
 file with an access list shows in its mode the most that any entry gives, and a copy takes that for its group, as `cp`
 does (DESIGN 53).
 
+**What the package showed** (step 8 of the plan). The socket suite had five failures: its list of six addresses names two
+servers, and by D-474 such a list gives the login to neither. The rule was right and the test was the old one; I had run the
+video suite after that change and not this one. The list is now of one server, the sixth address is added to it, and a
+list of two servers has its own check: the request comes without the login and blik says that nobody got it. The suite was
+over its time (58 s of 45 s) only because each failure waits to its end; it takes 33 s here again.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.

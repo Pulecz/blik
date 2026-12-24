@@ -550,12 +550,23 @@ def run(rig, kb):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         home_before = files_under(env["HOME"])
+        # D-474: a list of two servers gives the login to neither, and says so
+        two = [f"{base}/two-servers", "https://127.0.0.1:1/two-servers"]
+        upl = SCRATCH / "urls.pl"
+        upl.write_text("\n".join(two) + "\n")
+        cb.ok("B: loadlist of two servers", "loadlist", str(upl), "replace")
+        line = wait_for(lambda: b.failed(two[0]))
+        check("B: a list of two servers: the picture is asked for without the login (401)",
+              line and "401" in line and set(Pictures.log) == {("/two-servers", False)}, f"{line} {Pictures.log}")
+        check("B: and blik says that nobody got it", wait_for(
+            lambda: any("header fields go to nobody: the list names 2 servers" in x for x in b.out)), str(b.out[-3:]))
+        Pictures.log.clear()
+        # a list of one server gets it; the address of another one added to it does not
         urls = [f"{base}/blob/a", f"{base}/blob/b", f"{base}/missing", f"{base}/text", f"{base}/big",
                 "https://127.0.0.1:1/blob/x"]
-        upl = SCRATCH / "urls.pl"
-        upl.write_text("\n".join(urls) + "\n")
-        mb = cb.mark()
+        upl.write_text("\n".join(urls[:5]) + "\n")
         cb.ok("B: loadlist of URLs", "loadlist", str(upl), "replace")
+        cb.ok("B: another server's address appended", "loadfile", urls[5], "append")
         check("B: a JPEG over http is shown", wait_for(lambda: b.showing(urls[0])), str(b.err[-3:]))
         for i, (u, want) in enumerate(zip(urls, [None, None, "404", "", "200 MB cap", "refused"])):
             if i == 0:
