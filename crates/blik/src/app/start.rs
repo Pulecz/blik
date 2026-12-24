@@ -43,10 +43,15 @@ pub(crate) fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlS
         }
         _ => return None,
     };
+    let gl = cc.gl.clone()?;
+    // SAFETY: a plain string query on eframe's current context
+    let name =
+        unsafe { eframe::glow::HasContext::get_parameter_string(&*gl, eframe::glow::RENDERER) };
     Some(video::GlSetup {
-        gl: cc.gl.clone()?,
+        gl,
         get_proc_address: cc.get_proc_address.clone()?,
         wl_display,
+        by_processor: video::by_processor(&name),
     })
 }
 

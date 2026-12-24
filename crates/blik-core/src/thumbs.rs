@@ -655,7 +655,9 @@ mod tests {
 
     /// Poll `f` up to ~2s (200 * 10ms) for a `Some`, so the pool has time to decode off-thread.
     fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
-        for _ in 0..200 {
+        // it ends with the event; the minute is for a package build on a machine that is full (T-562)
+        let begun = std::time::Instant::now();
+        while begun.elapsed() < Duration::from_secs(60) {
             if let Some(v) = f() {
                 return Some(v);
             }

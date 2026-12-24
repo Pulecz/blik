@@ -18,9 +18,6 @@ fi > /tmp/smoke-install.log 2>&1 || { cat /tmp/smoke-install.log; exit 1; }
 
 dir=$(mktemp -d)
 export XDG_RUNTIME_DIR="$dir/run" HOME="$dir/home" LIBGL_ALWAYS_SOFTWARE=1
-# llvmpipe leaves a clip this small black on Debian 13 and Ubuntu 26.04, in mpv's own window as well; Mesa's other software
-# renderer shows it, and so does a graphics card
-grep -qsE '^PRETTY_NAME="(Debian GNU/Linux 13|Ubuntu 26\.04)' /etc/os-release && export GALLIUM_DRIVER=softpipe
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir "$HOME"

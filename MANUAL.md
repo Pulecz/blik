@@ -364,6 +364,9 @@ finds scripts says so at the first video.
 A video file never makes blik open another file or an address. A Matroska film whose chapters lie in
 other files needs `access-references=yes` in blik's `mpv.conf`.
 
+Without a graphics card, in a virtual machine for one, videos are scaled the fast way and look a little softer; `scale=lanczos`
+in that `mpv.conf` brings the finer way back, which can show black on Debian 13 and Ubuntu 26.04.
+
 `1x` is the speed: the wheel over it changes it by a tenth, a click goes back to 1x. Four buttons open a
 list: the audio tracks, the subtitles, the files, and more. More has the chapters, video tracks,
 editions and audio devices, "loop this file", "loop the list" and "shuffle what comes next" (what

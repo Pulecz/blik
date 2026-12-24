@@ -168,7 +168,8 @@ impl Video {
         ffi::load()?;
         let t_create = crate::unix_ms_now();
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
-        let Core { partial, own, ao } = Core::start(dir.as_deref(), role, log, verbose)?;
+        let Core { partial, own, ao } =
+            Core::start(dir.as_deref(), role, setup.by_processor, log, verbose)?;
         let handle = Arc::clone(&partial.0);
         if let Some(p) = cfg.profile.as_deref() {
             if let Err(e) = partial.apply_profile(p, &own, !role.is_bare(), verbose) {
@@ -296,6 +297,17 @@ impl Role {
     }
 }
 
+/// What mpv's `fast` profile sets for scaling (its HDR part is left out), option by option, so that a change of
+/// the profile in a newer mpv changes nothing here.
+const FAST_SCALING: [(&str, &str); 6] = [
+    ("scale", "bilinear"),
+    ("dscale", "bilinear"),
+    ("dither", "no"),
+    ("correct-downscaling", "no"),
+    ("linear-downscaling", "no"),
+    ("sigmoid-upscaling", "no"),
+];
+
 /// A core that libmpv has just initialized with its options and its config.
 struct Core {
     partial: Partial,
@@ -309,6 +321,7 @@ impl Core {
     fn start(
         dir: Option<&Path>,
         role: Role,
+        by_processor: bool,
         log: Option<&Path>,
         verbose: bool,
     ) -> Result<Core, String> {
@@ -357,6 +370,13 @@ impl Core {
         // gpu-next mpv; before the config, so an mpv.conf's own `tone-mapping` wins (a profile, applied
         // after the start, too). SDR is untouched: gl_video maps only a source brighter than the screen
         opts.push(("tone-mapping", "hable"));
+        // T-562 (D-461): what mpv's own `fast` profile sets for scaling; before the config, so an mpv.conf wins
+        if by_processor {
+            opts.extend(FAST_SCALING);
+            if verbose {
+                println!("blik: video scaled the fast way, OpenGL is drawn by the processor");
+            }
+        }
         if let Some(d) = dir_s.as_deref() {
             opts.push(("config-dir", d));
             opts.push(("config", "yes"));
@@ -666,6 +686,27 @@ mod tests {
     use std::ffi::c_char;
     use std::sync::Mutex;
     use std::time::Instant;
+
+    /// T-562: the names Mesa and Google give their software renderers, and three cards that are none.
+    #[test]
+    fn the_processor_as_renderer_is_known_by_name() {
+        for name in [
+            "llvmpipe (LLVM 22.1.2, 256 bits)",
+            "softpipe",
+            "virgl (LLVMPIPE (LLVM 19.1.7, 256 bits))",
+            "Google SwiftShader",
+            "Software Rasterizer",
+        ] {
+            assert!(crate::video::by_processor(name), "{name}");
+        }
+        for name in [
+            "AMD Radeon RX 6700 XT (radeonsi, navi22, LLVM 22.1.2, DRM 3.61)",
+            "NVIDIA GeForce RTX 5090/PCIe/SSE2",
+            "Mesa Intel(R) Arc(tm) Graphics (MTL)",
+        ] {
+            assert!(!crate::video::by_processor(name), "{name}");
+        }
+    }
 
     #[test]
     fn hdr_takes_blik_s_curve_and_leaves_the_users() {

@@ -81,6 +81,18 @@ pub struct GlSetup {
     pub get_proc_address: Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>,
     /// The window's `wl_display`, as an address (VA-API builds its display from it); none on X11 and Windows.
     pub wl_display: Option<usize>,
+    /// OpenGL is drawn by the processor ([`by_processor`]).
+    pub by_processor: bool,
+}
+
+/// Whether this OpenGL renderer is Mesa's or Google's software one: a virtual machine, a PC without a
+/// driver. mpv's quality scaler comes out black on some versions of llvmpipe (Debian 13, Ubuntu 26.04) and
+/// is slow on all, so a core starts with its fast one there (T-562, D-461).
+pub(crate) fn by_processor(renderer: &str) -> bool {
+    let name = renderer.to_ascii_lowercase();
+    ["llvmpipe", "softpipe", "software rasterizer", "swiftshader"]
+        .iter()
+        .any(|s| name.contains(s))
 }
 
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
