@@ -117,6 +117,27 @@ the wrong test.
 - **A stack guard** is a value the compiler puts behind a function's buffers and looks at before it returns; if it changed, the
   program ends instead of running what was written there.
 
+## What was measured (2026-12-24, testpc unless said)
+- **The Arch package**, all suites: video 617, look 256, ipc 348, plugin 151 and 23, chrome 119, dialog 40, compare 80,
+  collage 60 and 1: 1,695 of 1,695. The side suites took 132 s, 129 with a cheaper check; their budget is 140 s now, 128 was
+  November's.
+- **0.7.0 before and after the fixes**, medians of 5, in turn: AVIF, BMP, GIF, HEIC, JPEG, JPEG XL, PNG, TIFF and WebP
+  within 2 %, a thumbnail's decode 77.8 and 78.1 ms. SVG alone costs more: 207 and 247 ms for one of 16 megapixels, and 79
+  and 92 ms for 1,000 icons on this PC; the pixels go through a pipe from the helper.
+- **The start**, medians of 15: 52.1 and 52.2 ms to the window; the media library organizer's start replayed, the same.
+- **Windows**: the zip from a trial tag in 95 s, `just windows-test` 123 of 123 steps, no white window in 66 looks.
+- `just test-slow`, `test-features`, `clippy-features`, `deny`, `fuzz-test`: ok.
+
+## Assumptions + risks  (the postmortem ledger)
+- **Assumed:** mpv 0.42 reads the list that blik writes the way blik does: counted names and plain numbers. **Would break
+  if:** a later mpv changes its grammar. The video suite's part `edl` would see it.
+- **Assumed:** 256 MB beside the drawing are enough for the SVG helper's own work. **Would break if:** usvg keeps more; the
+  drawing is then tried once more with the whole ceiling.
+- **Assumed:** whoever can write into blik's folder of the session is the user. **Would break if:** `$XDG_RUNTIME_DIR` is
+  shared; blik looks at its owner and its rights at each start.
+- **Not tried:** the rules for Windows that only a hostile server on the network could show (`os::elsewhere`, the folder
+  watch).
+
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
 `cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
