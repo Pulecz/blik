@@ -33,6 +33,10 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   project.
 - Spike code is throwaway reference. Lift patterns and numbers into DESIGN + journal 0000;
   never copy a spike file into app code as v0.1.
+- Four doors that new code goes through since the security read (DESIGN 52; tests/one_door.rs fails
+  on a way around): a file is opened by `os.rs`, what goes to libmpv or ffmpeg is a `Playable`,
+  `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
+  float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
 ## Self-test (answer before working)
 1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-003, structural only;

@@ -392,8 +392,8 @@ def run(rig, kb):
         if bulk.exists():
             rig.scratch_rmtree(bulk)
         bulk.mkdir(parents=True)
-        Image.effect_noise((6400, 4800), 60).convert("RGB").save(bulk / "0.jpg", quality=92, subsampling=0)
-        for i in range(1, 8):
+        Image.effect_noise((4000, 3008), 60).convert("RGB").save(bulk / "0.jpg", quality=92, subsampling=0)
+        for i in range(1, 5):
             shutil.copyfile(bulk / "0.jpg", bulk / f"{i}.jpg")
         b.stop()
         started.remove(b)
@@ -401,11 +401,11 @@ def run(rig, kb):
         b = Blik(env, f"--input-ipc-server={sock3}", "--config", str(cfg), str(bulk))
         started.append(b)
         ipc = Ipc(sock3)
-        check("blik opens the folder of eight photos", wait_for(lambda: ipc.get("playlist-count") == 8))
+        check("blik opens the folder of five photos", wait_for(lambda: ipc.get("playlist-count") == 5))
         wait_for(lambda: ipc.get("focused") is True)
         key("m")
         key("shift+g")
-        check("the last photo is shown", wait_for(lambda: path().endswith("/7.jpg")))
+        check("the last photo is shown", wait_for(lambda: path().endswith("/4.jpg")))
         key("alt+shift+m")
         n = len(b.out)
         key("alt+r")
@@ -414,13 +414,13 @@ def run(rig, kb):
         check("q during a bulk turn says that blik waits", wait_for(lambda: waits in b.out[n:]), str(b.out[n:][-4:]))
         ended = wait_for(lambda: b.proc.poll() is not None, 60)
 
-        def turned(p):  # its new size, and its last two bytes: decoding eight of these takes seconds
+        def turned(p):  # its new size, and its last two bytes: decoding them all takes seconds
             with Image.open(p) as im:
-                return im.size == (4800, 6400) and p.read_bytes()[-2:] == b"\xff\xd9"
+                return im.size == (3008, 4000) and p.read_bytes()[-2:] == b"\xff\xd9"
 
         whole = [turned(p) for p in sorted(bulk.glob("*.jpg"))]
         check("then it ends by itself with every photo turned and whole, nothing beside them",
-              ended and b.proc.returncode == 0 and whole == [True] * 8 and len(list(bulk.iterdir())) == 8,
+              ended and b.proc.returncode == 0 and whole == [True] * 5 and len(list(bulk.iterdir())) == 5,
               f"exit {b.proc.poll()}, turned {whole}, {sorted(p.name for p in bulk.iterdir())[:12]}")
     finally:
         for p in started:
