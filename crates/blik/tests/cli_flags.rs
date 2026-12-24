@@ -37,3 +37,56 @@ fn a_self_test_without_a_path_is_refused() {
     }
     common::remove_tree(&r);
 }
+
+/// `blik *` in a folder somebody else filled: a name that begins with a dash is no flag (T-563, auditer 362b6798).
+#[test]
+fn a_file_named_like_a_flag_is_never_one() {
+    let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-dash-names");
+    common::remove_tree(&r);
+    std::fs::create_dir_all(r.join("--mpv-config=evil")).unwrap();
+    let png = common::png(16, 12);
+    for name in ["a.png", "-r", "-x.png"] {
+        std::fs::write(r.join(name), &png).unwrap();
+    }
+    std::fs::write(r.join("--config=evil.toml"), "").unwrap();
+    std::fs::write(r.join("undo"), "").unwrap();
+    std::fs::write(r.join("undo.log"), "").unwrap();
+    let blik = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_blik"))
+            .args(args)
+            .current_dir(&r)
+            .env("BLIK_CONFIG_HOME", r.join("h/config"))
+            .env("BLIK_STATE_HOME", r.join("h/state"))
+            .env("XDG_CONFIG_HOME", r.join("h/xdg-config"))
+            .env("XDG_STATE_HOME", r.join("h/xdg-state"))
+            .env("XDG_DATA_HOME", r.join("h/xdg-data"))
+            .output()
+            .expect("blik runs");
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        (o.status.code(), said)
+    };
+    // what a shell makes of `*`, for the viewer and for a subcommand
+    for args in [
+        &["--config=evil.toml", "a.png", "--selftest-collage"][..],
+        &["a.png", "--mpv-config=evil", "--selftest-collage"],
+        &["check", "-r", "a.png"],
+        &["strip", "-o", "out", "-r", "a.png"],
+        &["pack", "--cbz", "-o", "out", "-r", "a.png"],
+        &["sheet", "-o", "out", "-r", "a.png"],
+        &["fixext", "-r", "a.png"],
+    ] {
+        let (code, said) = blik(args);
+        assert_eq!(code, Some(2), "{args:?}: {said}");
+        assert!(said.contains("reads as a flag"), "{args:?}: {said}");
+    }
+    // after `--` they are files, and without one of that name the flag is a flag
+    let (code, said) = blik(&["check", "--", "-r", "-x.png"]);
+    assert_eq!(code, Some(0), "{said}");
+    let (code, said) = blik(&["check", "a.png", "--recursive"]);
+    assert_eq!(code, Some(0), "{said}");
+    // `blik *` where the first name is a command that changes files with no flag at all
+    let (code, said) = blik(&["undo", "undo.log"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("a file here has that name"), "{said}");
+    common::remove_tree(&r);
+}

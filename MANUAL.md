@@ -38,6 +38,10 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 | `blik --grid ~/pictures` | the folder as thumbnails |
 | `blik -r ~/pictures` | the folder with all its subfolders |
 | `blik --single photo.jpg` | that one picture, no folder read |
+| `blik -- *` | everything here, also a file whose name begins with `-` |
+
+A name that begins with `-` and stands in this folder is never taken for an option: blik stops and says so.
+Put `--` before the names, or `./` before that one.
 
 The named file always opens, whatever its extension: blik reads the format from the content. A
 folder can also be dropped onto the window, or picked with ctrl+shift+o (ctrl+o for a file). In the

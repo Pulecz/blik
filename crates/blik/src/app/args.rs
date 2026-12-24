@@ -2,6 +2,7 @@
 //! itself first (memory, open files, the display's key).
 
 use blik_core::{scan_dir_with, KeyProfile};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Resolve CLI paths into (image list, start index):
@@ -93,7 +94,7 @@ pub(crate) fn absolute_dir(dir: &Path) -> PathBuf {
 }
 
 /// The command-line usage (`--help`, and the tail of every usage error).
-pub(crate) const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
+pub(crate) const USAGE: &str = "usage: blik [OPTIONS] [--] <file...|dir|http://URL...>
        blik init            write the complete default config (never overwrites an existing one)
        blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
@@ -111,6 +112,7 @@ pub(crate) const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
+  blik -- *    every name in the folder, also one that begins with a dash: after -- nothing is a flag
   no argument  reopens the last folder at the last image; a dir returns to its last image ([session])
   BOOK.cbz     a comic archive (.cbz / .cbr / .cbt / .cb7, the format from its content): its pages, view-only
   --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
@@ -191,7 +193,8 @@ pub(crate) struct MpvFlags {
 }
 
 impl MpvFlags {
-    pub(crate) fn set(&mut self, name: &str, value: String) {
+    pub(crate) fn set(&mut self, name: &str, value: OsString) {
+        let text = |v| crate::words::text(name, v).unwrap_or_else(|e| usage_error(&e));
         match name {
             "--input-ipc-server" => {
                 if !cfg!(feature = "ipc") {
@@ -202,11 +205,13 @@ impl MpvFlags {
                 }
                 self.ipc = Some(PathBuf::from(value));
             }
-            "--image-display-duration" => match blik_core::source::parse_display_duration(&value) {
-                Ok(d) => self.duration = Some(d),
-                Err(e) => usage_error(&e),
-            },
-            "--http-header-fields" => match blik_core::source::parse_header_fields(&value) {
+            "--image-display-duration" => {
+                match blik_core::source::parse_display_duration(&text(value)) {
+                    Ok(d) => self.duration = Some(d),
+                    Err(e) => usage_error(&e),
+                }
+            }
+            "--http-header-fields" => match blik_core::source::parse_header_fields(&text(value)) {
                 Ok(h) => self.headers.extend(h),
                 Err(e) => usage_error(&e),
             },
@@ -222,7 +227,7 @@ impl MpvFlags {
                 if name == "--mpv-config" {
                     self.mpv_config = Some(PathBuf::from(value));
                 } else {
-                    self.mpv_profile = Some(value);
+                    self.mpv_profile = Some(text(value));
                 }
             }
             "--log-file" => {

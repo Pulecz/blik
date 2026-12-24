@@ -12,7 +12,7 @@
 //! The program runs detached (stdio to /dev/null, reaped by a thread); the front-end watches the
 //! file's mtime and reloads it when the program saves.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 /// The placeholder an argv element carries for the image path.
@@ -41,12 +41,22 @@ pub enum EditCopy {
 }
 
 impl Entry {
-    /// The argv for `path`: every `{path}` replaced, or the path appended when none is there.
-    pub fn argv_for(&self, path: &Path) -> Vec<String> {
-        let p = path.to_string_lossy();
-        let mut argv: Vec<String> = self.argv.iter().map(|a| a.replace(PATH, &p)).collect();
+    /// The argv for `path`: every `{path}` replaced, or the path appended when none is there. The path is absolute,
+    /// so a name that begins with `-` is no option of the program (T-563).
+    pub fn argv_for(&self, path: &Path) -> Vec<OsString> {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let filled = |a: &String| {
+            let mut parts = a.split(PATH);
+            let mut out = OsString::from(parts.next().unwrap_or_default());
+            for part in parts {
+                out.push(&path);
+                out.push(part);
+            }
+            out
+        };
+        let mut argv: Vec<OsString> = self.argv.iter().map(filled).collect();
         if !self.argv.iter().any(|a| a.contains(PATH)) {
-            argv.push(p.into_owned());
+            argv.push(path.into_os_string());
         }
         argv
     }
@@ -494,7 +504,7 @@ fn runnable(program: &str) -> bool {
 /// START is an error; what the program does afterwards is its own business. The receiver hears
 /// once, when the program has exited (T-362: a PNG edit goes back to its original's format then);
 /// a caller that does not wait for the exit drops it.
-pub fn spawn(argv: &[String]) -> Result<std::sync::mpsc::Receiver<()>, String> {
+pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
     let (program, args) = argv.split_first().ok_or("empty command")?;
     let mut child = std::process::Command::new(program)
         .args(args)
@@ -502,7 +512,7 @@ pub fn spawn(argv: &[String]) -> Result<std::sync::mpsc::Receiver<()>, String> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("cannot start {program}: {e}"))?;
+        .map_err(|e| format!("cannot start {}: {e}", program.to_string_lossy()))?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         #[expect(
@@ -554,6 +564,10 @@ mod tests {
             e.argv_for(Path::new("/p/x.jpg")),
             ["gimp", "--new-instance", "/p/x.jpg"]
         );
+        // an entry of a list or a set names a file of the folder blik was started in (T-563, auditer b0887a8b)
+        let argv = e.argv_for(Path::new("--batch=evil.jpg"));
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(argv[2], here.join("--batch=evil.jpg"));
     }
 
     #[test]

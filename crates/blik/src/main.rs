@@ -60,6 +60,7 @@ mod video_tiles;
 mod waits;
 #[cfg_attr(windows, path = "wide_colour_none.rs")]
 mod wide_colour;
+mod words;
 
 #[cfg(all(feature = "video", feature = "ipc"))]
 pub(crate) use app::args::open_files;

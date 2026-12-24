@@ -10,7 +10,9 @@ use super::selftests::{
 use crate::cli;
 #[cfg(all(feature = "ipc", feature = "video"))]
 use crate::tile_into;
+use crate::words::{self, Word, Words};
 use blik_core::KeyProfile;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// What the command line asks for.
@@ -57,25 +59,19 @@ pub(crate) struct Flags {
 
 /// A subcommand (`blik shrink ...`, v0.7): headless, everything after the word is its own. None when the
 /// word is no command, so it is a file.
-fn subcommand(
-    word: &str,
-    config: Option<&Path>,
-    rest: impl FnOnce() -> Vec<String>,
-) -> Option<i32> {
+fn subcommand(word: &str, config: Option<&Path>, rest: &mut Words) -> Option<i32> {
     Some(match word {
         "shrink" | "convert" | "strip" | "orient" | "optimize" | "recompress" => {
-            cli::run(word, &rest(), config)
+            cli::run(word, rest, config)
         }
         // organize in place (D-074)
-        "rename" | "datefolders" | "fixext" | "rawsplit" => {
-            cli::run_organize(word, &rest(), config)
-        }
+        "rename" | "datefolders" | "fixext" | "rawsplit" => cli::run_organize(word, rest, config),
         // read-only folder inspection (D-076)
-        "check" | "stats" | "dupes" => cli::run_inspect(word, &rest()),
-        "pack" => cli::run_pack(&rest()),
-        "sheet" => cli::run_sheet(&rest(), config),
-        "theme" => cli::run_theme(&rest()),
-        "undo" => cli::run_undo(&rest()),
+        "check" | "stats" | "dupes" => cli::run_inspect(word, rest),
+        "pack" => cli::run_pack(rest),
+        "sheet" => cli::run_sheet(rest, config),
+        "theme" => cli::run_theme(&rest.rest_as_text()),
+        "undo" => cli::run_undo(&rest.rest_as_text()),
         _ => return None,
     })
 }
@@ -85,13 +81,22 @@ impl Flags {
     /// `--version`); a subcommand runs here and ends the process.
     pub(crate) fn read() -> Option<Flags> {
         let mut f = Flags::default();
-        let mut args = std::env::args().skip(1);
-        while let Some(a) = args.next() {
-            if f.with_value(&a) {
-                continue;
-            }
+        let mut args = Words::new(std::env::args_os().skip(1).collect());
+        while let Some(word) = args.next().unwrap_or_else(|e| usage_error(&e)) {
+            let a = match word {
+                Word::Flag(a, None) => a,
+                Word::Flag(a, Some(value)) => {
+                    f.with_value(&a, value);
+                    continue;
+                }
+                Word::Name(name) => {
+                    f.name(name, &mut args);
+                    continue;
+                }
+            };
             // the value of a flag spelled in two words
-            let mut value = |missing: &str| args.next().unwrap_or_else(|| usage_error(missing));
+            let mut value = |missing: &str| args.value().unwrap_or_else(|| usage_error(missing));
+            let text = |v| words::text(&a, v).unwrap_or_else(|e| usage_error(&e));
             match a.as_str() {
                 "--help" | "-h" => {
                     println!("{USAGE}");
@@ -132,7 +137,7 @@ impl Flags {
                 }
                 "--tile-sound" => {
                     let name = value("--tile-sound needs all or focused");
-                    f.tile_sound = Some(parse_tile_sound(&name));
+                    f.tile_sound = Some(parse_tile_sound(&text(name)));
                 }
                 "--verbose" | "-v" => f.verbose = true,
                 "--no-gpu" => f.no_gpu = true,
@@ -141,7 +146,7 @@ impl Flags {
                         "--keys needs a profile name ({})",
                         KeyProfile::NAMES.join(", ")
                     ));
-                    f.keys = Some(key_profile(&name));
+                    f.keys = Some(key_profile(&text(name)));
                 }
                 "--config" => f.config = Some(PathBuf::from(value("--config needs a PATH"))),
                 "--input-ipc-server"
@@ -153,49 +158,53 @@ impl Flags {
                     let v = value(&format!("{a} needs a value"));
                     f.mpv.set(&a, v);
                 }
-                flag if flag.starts_with('-') => usage_error(&format!("unknown flag '{flag}'")),
-                // A command is the first word that is no flag (flags may precede it); a file literally
-                // named init opens as `./init`.
-                "init" if f.paths.is_empty() && !f.init => f.init = true,
-                word => {
-                    if f.paths.is_empty() && !f.init {
-                        let rest = || args.by_ref().collect();
-                        if let Some(code) = subcommand(word, f.config.as_deref(), rest) {
-                            std::process::exit(code);
-                        }
-                    }
-                    f.paths.push(PathBuf::from(word));
-                }
+                flag => usage_error(&words::unknown(flag, None)),
             }
         }
         Some(f)
     }
 
+    /// A word that is no flag. A command is the first of them (flags may precede it); a file literally named init opens
+    /// as `./init`, or after `--`.
+    fn name(&mut self, name: OsString, rest: &mut Words) {
+        let first = self.paths.is_empty() && !self.init && !rest.names_only();
+        if let Some(word) = name.to_str().filter(|_| first) {
+            if word == "init" {
+                self.init = true;
+                return;
+            }
+            if let Some(code) = subcommand(word, self.config.as_deref(), rest) {
+                std::process::exit(code);
+            }
+        }
+        self.paths.push(PathBuf::from(name));
+    }
+
     /// `--name=value`: blik's own flags first, then mpv's (T-063), as a controller that drives mpv passes them.
-    fn with_value(&mut self, arg: &str) -> bool {
-        let Some((name, value)) = arg.split_once('=').filter(|(n, _)| n.starts_with("--")) else {
-            return false;
-        };
+    fn with_value(&mut self, name: &str, value: OsString) {
+        let text = |v| words::text(name, v).unwrap_or_else(|e| usage_error(&e));
         match name {
             // a key profile over the config's keys (T-080, D-154)
-            "--keys" => self.keys = Some(key_profile(value)),
-            "--tiles" => self.tiles = Some(Some(tiles_layout(value))),
+            "--keys" => self.keys = Some(key_profile(&text(value))),
+            "--tiles" => self.tiles = Some(Some(tiles_layout(&text(value)))),
             "--tile-into" => self.tile_into = Some(PathBuf::from(value)),
             "--clip-screens" => self.clip_screens = Some(PathBuf::from(value)),
             "--playlist" => self.playlist = Some(PathBuf::from(value)),
-            "--clips-by-time" => match value.parse() {
+            "--clips-by-time" => match text(value).parse() {
                 Ok(s) if f64::is_finite(s) && s >= 0.0 => self.clips_by_time = Some(s),
                 _ => usage_error("--clips-by-time=SECONDS: a number of seconds, 0 or more"),
             },
             "--clip-picks" => self.clip_picks = Some(PathBuf::from(value)),
-            "--tile-sound" => self.tile_sound = Some(parse_tile_sound(value)),
-            "--tile-starter" => match value.parse::<u32>() {
-                Ok(p) if p > 0 => self.tile_starter = Some(p),
-                _ => usage_error(&format!("--tile-starter: '{value}' is not a pid")),
-            },
-            _ => self.mpv.set(name, value.to_string()),
+            "--tile-sound" => self.tile_sound = Some(parse_tile_sound(&text(value))),
+            "--tile-starter" => {
+                let value = text(value);
+                match value.parse::<u32>() {
+                    Ok(p) if p > 0 => self.tile_starter = Some(p),
+                    _ => usage_error(&format!("--tile-starter: '{value}' is not a pid")),
+                }
+            }
+            _ => self.mpv.set(name, value),
         }
-        true
     }
 
     /// Any of the five, which open no window.
@@ -295,7 +304,7 @@ impl Flags {
         }
         #[cfg(all(feature = "ipc", feature = "video"))]
         {
-            let all: Vec<String> = std::env::args().skip(1).collect();
+            let all: Vec<OsString> = std::env::args_os().skip(1).collect();
             // the tile's own header fields and duration go with its open (D-232)
             let flags = blik_core::ipc::TileFlags {
                 headers: self.mpv.headers.clone(),

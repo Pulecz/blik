@@ -4,6 +4,8 @@
 //! closes, so the controller's code for one player (spawn, dial SOCK, reap on the exit) runs unchanged.
 //! It opens no window and no player of its own.
 
+use crate::words::{Word, Words};
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -34,36 +36,42 @@ const VALUE_FLAGS: [&str; 7] = [
 /// The tiles window's command line from the helper's arguments: `--tiles --input-ipc-server=WINDOW`
 /// and the helper's own config, key and mpv flags, without its `--tile-into`, its own socket and its
 /// files (they go into the tile).
-pub fn window_args(args: &[String], window: &Path) -> Vec<String> {
-    let mut out = vec![
-        "--tiles".to_string(),
-        format!("--input-ipc-server={}", window.display()),
-    ];
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
+pub fn window_args(args: &[OsString], window: &Path) -> Vec<OsString> {
+    let mut socket = OsString::from("--input-ipc-server=");
+    socket.push(window);
+    let mut out = vec![OsString::from("--tiles"), socket];
+    let mut all = Words::new(args.to_vec());
+    // `Flags::read` went through the same words: what cannot be read ended the start there
+    while let Ok(Some(word)) = all.next() {
+        // a name is the tile's file
+        let Word::Flag(name, value) = word else {
+            continue;
+        };
         // the helper's own: its window socket, its tile's socket, its tile's log (D-255)
-        if a == "--tile-into" || a == "--input-ipc-server" || a == "--log-file" {
-            it.next();
-            continue;
-        }
-        if a.starts_with("--tile-into=")
-            || a.starts_with("--input-ipc-server=")
-            || a.starts_with("--log-file=")
-        {
-            continue;
-        }
-        if VALUE_FLAGS.contains(&a.as_str()) {
-            out.push(a.clone());
-            if let Some(v) = it.next() {
-                out.push(v.clone());
+        let own = matches!(
+            name.as_str(),
+            "--tile-into" | "--input-ipc-server" | "--log-file"
+        );
+        let takes_value = own || VALUE_FLAGS.contains(&name.as_str());
+        match value {
+            Some(v) if !own => {
+                let mut whole = OsString::from(format!("{name}="));
+                whole.push(v);
+                out.push(whole);
             }
-        } else if a == "--no-gpu"
-            || a == "--tiles-bar-hidden"
-            || (a.starts_with("--") && a.contains('='))
-        {
-            out.push(a.clone());
+            None if takes_value => {
+                let v = all.value();
+                if !own {
+                    out.push(name.into());
+                    out.extend(v);
+                }
+            }
+            None if matches!(name.as_str(), "--no-gpu" | "--tiles-bar-hidden") => {
+                out.push(name.into());
+            }
+            // `--verbose`: the window's output goes nowhere
+            _ => {}
         }
-        // anything else is a file (the tile's) or `--verbose` (the window's output goes nowhere)
     }
     out
 }
@@ -94,7 +102,7 @@ pub fn run(
     own: Option<&Path>,
     files: &[PathBuf],
     flags: &blik_core::ipc::TileFlags,
-    args: &[String],
+    args: &[OsString],
     verbose: bool,
 ) -> i32 {
     let window = absolute(window);
@@ -171,7 +179,7 @@ pub fn run(
 /// until a window answers on `window`: this one, or the one another helper started at the same moment
 /// (the loser's bind refuses a socket that answers, and it exits). The window gets this helper's pid
 /// (`--tile-starter`, T-251): a helper killed before its tile opens leaves no empty window behind.
-fn start_window(window: &Path, args: &[String], verbose: bool) -> Result<UnixStream, String> {
+fn start_window(window: &Path, args: &[OsString], verbose: bool) -> Result<UnixStream, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot find blik itself: {e}"))?;
     let mut cmd = Command::new(exe);
     cmd.args(args)
@@ -234,8 +242,8 @@ fn start_window(window: &Path, args: &[String], verbose: bool) -> Result<UnixStr
 mod tests {
     use super::*;
 
-    fn words(s: &str) -> Vec<String> {
-        s.split(' ').map(str::to_string).collect()
+    fn words(s: &str) -> Vec<OsString> {
+        s.split(' ').map(OsString::from).collect()
     }
 
     #[test]
@@ -273,6 +281,14 @@ mod tests {
                 w
             ),
             words("--tiles --input-ipc-server=/run/w.sock --tiles-bar-hidden")
+        );
+        // after `--` a word is the tile's file, whatever it looks like (T-563)
+        assert_eq!(
+            window_args(
+                &words("--tile-into=/run/w.sock --no-gpu -- --mpv-config=/evil a.mp4"),
+                w
+            ),
+            words("--tiles --input-ipc-server=/run/w.sock --no-gpu")
         );
     }
 

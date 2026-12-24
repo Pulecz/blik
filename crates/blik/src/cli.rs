@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::words::{self, Words};
 use blik_core::batch::{self, Job, Op, Outcome};
 use blik_core::encode::Format;
 
@@ -86,16 +87,20 @@ pub const PACK_USAGE: &str = "usage: blik pack --cbz | --pdf -o DIR [-r] [-v] IN
   -v, --verbose    print each archive written";
 
 /// `blik pack`; returns the process exit code.
-pub fn run_pack(args: &[String]) -> i32 {
+pub fn run_pack(args: &mut Words) -> i32 {
     use blik_core::pack::{self, Kind};
     let (mut kind, mut out, mut recursive, mut verbose) = (None, None, false, false);
     let mut inputs = Vec::new();
-    let mut it = args.iter();
     let usage = |e: &str| {
         eprintln!("blik pack: {e}\n{PACK_USAGE}");
         2
     };
-    while let Some(a) = it.next() {
+    loop {
+        let a = match args.flag_after(&mut inputs) {
+            Ok(Some(a)) => a,
+            Ok(None) => break,
+            Err(e) => return usage(&e),
+        };
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{PACK_USAGE}");
@@ -108,14 +113,13 @@ pub fn run_pack(args: &[String]) -> i32 {
                 }
                 kind = Some(k);
             }
-            "-o" | "--out" => match it.next() {
+            "-o" | "--out" => match args.value() {
                 Some(v) => out = Some(PathBuf::from(v)),
                 None => return usage("-o needs a DIR"),
             },
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => verbose = true,
-            s if s.starts_with('-') && s != "-" => return usage(&format!("unknown flag '{s}'")),
-            s => inputs.push(PathBuf::from(s)),
+            s => return usage(&words::unknown(s, None)),
         }
     }
     let Some(kind) = kind else {
@@ -232,7 +236,7 @@ pub fn run_theme(args: &[String]) -> i32 {
 }
 
 /// `blik sheet`; returns the process exit code.
-pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
+pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::sheet::{self, Layout};
     let mut layout = Layout::default();
     let (mut out, mut recursive, mut verbose, mut jobs) = (None, false, false, 0usize);
@@ -243,18 +247,19 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
         eprintln!("blik sheet: {e}\n{SHEET_USAGE}");
         2
     };
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        let mut value = |min: u64, max: u64| match it.next() {
-            Some(v) => number(v, min, max, a),
-            None => Err(format!("{a} needs a value")),
+    loop {
+        let a = match args.flag_after(&mut inputs) {
+            Ok(Some(a)) => a,
+            Ok(None) => break,
+            Err(e) => return usage(&e),
         };
+        let mut value = |min: u64, max: u64| args.text(&a).and_then(|v| number(&v, min, max, &a));
         let r = match a.as_str() {
             "-h" | "--help" => {
                 println!("{SHEET_USAGE}");
                 return 0;
             }
-            "-o" | "--out" => match it.next() {
+            "-o" | "--out" => match args.value() {
                 Some(v) => {
                     out = Some(PathBuf::from(v));
                     Ok(())
@@ -265,41 +270,33 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
             "--rows" => value(1, 50).map(|n| layout.rows = n as u32),
             "--size" => value(64, 1024).map(|n| layout.size = n as u32),
             "-j" | "--jobs" => value(0, 64).map(|n| jobs = n as usize),
-            "--theme" => match it.next() {
-                Some(v) if sheet::Theme::preset(v).is_some() => {
-                    theme = Some(v.clone());
-                    Ok(())
+            "--theme" => args.text(&a).and_then(|v| {
+                if sheet::Theme::preset(&v).is_none() {
+                    let known = sheet::THEMES.join(" | ");
+                    return Err(format!("--theme '{v}': one of {known}"));
                 }
-                Some(v) => Err(format!(
-                    "--theme '{v}': one of {}",
-                    sheet::THEMES.join(" | ")
-                )),
-                None => Err("--theme needs a NAME".to_string()),
-            },
-            "--background" | "--ink" => match it.next().map(|v| (v, sheet::parse_rgb(v))) {
-                Some((_, Some(rgb))) => {
-                    if a == "--ink" {
-                        ink = Some(rgb);
-                    } else {
-                        background = Some(rgb);
-                    }
-                    Ok(())
+                theme = Some(v);
+                Ok(())
+            }),
+            "--background" | "--ink" => args.text(&a).and_then(|v| {
+                let rgb = sheet::parse_rgb(&v)
+                    .ok_or_else(|| format!("{a} '{v}': R,G,B (0-255 each) or #rrggbb"))?;
+                if a == "--ink" {
+                    ink = Some(rgb);
+                } else {
+                    background = Some(rgb);
                 }
-                Some((v, None)) => Err(format!("{a} '{v}': R,G,B (0-255 each) or #rrggbb")),
-                None => Err(format!("{a} needs a colour")),
-            },
+                Ok(())
+            }),
             "--no-labels" => {
                 layout.labels = false;
                 Ok(())
             }
-            "--every" => match it.next().map(|v| (v, v.parse::<f64>())) {
-                Some((_, Ok(n))) if (0.1..=3600.0).contains(&n) => {
-                    every = Some(n);
-                    Ok(())
-                }
-                Some((v, _)) => Err(format!("--every {v}: seconds, 0.1-3600")),
-                None => Err("--every needs SECONDS".to_string()),
-            },
+            "--every" => args.text(&a).and_then(|v| {
+                let secs = v.parse().ok().filter(|n| (0.1..=3600.0).contains(n));
+                every = Some(secs.ok_or_else(|| format!("--every {v}: seconds, 0.1-3600"))?);
+                Ok(())
+            }),
             "-r" | "--recursive" => {
                 recursive = true;
                 Ok(())
@@ -308,11 +305,7 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
                 verbose = true;
                 Ok(())
             }
-            s if s.starts_with('-') && s != "-" => Err(format!("unknown flag '{s}'")),
-            s => {
-                inputs.push(PathBuf::from(s));
-                Ok(())
-            }
+            s => Err(words::unknown(s, None)),
         };
         if let Err(e) = r {
             return usage(&e);
@@ -471,8 +464,8 @@ fn usage(sub: &str) -> &'static str {
 }
 
 /// Run `blik <sub> <args>`; returns the process exit code.
-pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
-    let job = match parse(sub, args, config_path) {
+pub fn run(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
+    let (job, verbose) = match parse(sub, args, config_path) {
         Ok(Some(job)) => job,
         Ok(None) => {
             println!("{}", usage(sub));
@@ -498,7 +491,6 @@ pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
             return 2;
         }
     };
-    let verbose = args.iter().any(|a| a == "-v" || a == "--verbose");
     let summary = batch::run(&job, &items, &|item, outcome| match outcome {
         Outcome::Failed(e) => eprintln!("blik {sub}: {}: {e}", item.src.display()),
         Outcome::Written { dest, lost, .. } => {
@@ -528,8 +520,12 @@ pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
     }
 }
 
-/// Parse the flags over the config defaults. `Ok(None)` = `--help`.
-fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Option<Job>, String> {
+/// Parse the flags over the config defaults: the job, and whether `-v` was among them. `Ok(None)` = `--help`.
+fn parse(
+    sub: &str,
+    args: &mut Words,
+    config_path: Option<&Path>,
+) -> Result<Option<(Job, bool)>, String> {
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
@@ -558,15 +554,12 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut restore = false;
     // flags that only shrink / convert understand, for strip / orient's refusal
     let mut encoder_flag: Option<String> = None;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        let mut value = |flag: &str| {
-            it.next()
-                .cloned()
-                .ok_or_else(|| format!("{flag} needs a value"))
-        };
+    let mut verbose = false;
+    while let Some(a) = args.flag_after(&mut inputs)? {
+        let a = a.as_str();
+        let mut value = |flag: &str| args.text(flag);
         if matches!(
-            a.as_str(),
+            a,
             "--first-frame"
                 | "--srgb"
                 | "--lossless"
@@ -577,18 +570,21 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
                 | "--fill"
                 | "--max-size"
         ) {
-            encoder_flag.get_or_insert_with(|| a.clone());
+            encoder_flag.get_or_insert_with(|| a.to_string());
         }
-        match a.as_str() {
+        match a {
             "-h" | "--help" => return Ok(None),
-            "-o" | "--out" => out = Some(PathBuf::from(value(a)?)),
+            "-o" | "--out" => {
+                let dir = args.value().ok_or("-o needs a value")?;
+                out = Some(PathBuf::from(dir));
+            }
             "--gps-only" if sub == "strip" => gps_only = true,
             "--allow-lossy" if sub == "orient" => allow_lossy = true,
             "--progressive" if sub == "optimize" => progressive = true,
             "--level" if sub == "optimize" => level = number(&value(a)?, 0, 6, a)? as u8,
             "--restore" if sub == "recompress" => restore = true,
             "-r" | "--recursive" => recursive = true,
-            "-v" | "--verbose" => {}
+            "-v" | "--verbose" => verbose = true,
             "--first-frame" => first_frame = true,
             "--srgb" => srgb = true,
             "--lossless" => lossless = true,
@@ -605,8 +601,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             "--size" => size = Some(dims(&value(a)?, a)?),
             "--fill" => fill = Some(dims(&value(a)?, a)?),
             "--max-size" => max_bytes = Some(byte_size(&value(a)?)?),
-            s if s.starts_with('-') && s != "-" => return Err(format!("unknown flag '{s}'")),
-            s => inputs.push(PathBuf::from(s)),
+            s => return Err(words::unknown(s, None)),
         }
     }
     let out = out.ok_or("-o DIR is required (batch commands never write next to their sources)")?;
@@ -666,7 +661,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     if lossless && to != Some(Format::Webp) {
         return Err("--lossless applies to --to webp".into());
     }
-    Ok(Some(Job {
+    let job = Job {
         op,
         inputs,
         out,
@@ -682,7 +677,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
         first_frame,
         srgb,
         jobs,
-    }))
+    };
+    Ok(Some((job, verbose)))
 }
 
 pub const ORGANIZE_USAGE: &str =
@@ -708,7 +704,7 @@ pub const ORGANIZE_USAGE: &str =
   -v, --verbose    list every planned move (the dry run shows the first 20)";
 
 /// `blik rename` / `blik datefolders`; returns the exit code.
-pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
+pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::organize;
     let fail = |e: String| {
         eprintln!("blik {sub}: {e}\n{ORGANIZE_USAGE}");
@@ -720,8 +716,12 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
     let mut verbose = false;
     let mut root: Option<PathBuf> = None;
     let mut inputs = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
+    loop {
+        let a = match args.flag_after(&mut inputs) {
+            Ok(Some(a)) => a,
+            Ok(None) => break,
+            Err(e) => return fail(e),
+        };
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{ORGANIZE_USAGE}");
@@ -731,14 +731,14 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
             "--apply" => apply = true,
             "--mtime-fallback" if matches!(sub, "rename" | "datefolders") => mtime_fallback = true,
             "-v" | "--verbose" => verbose = true,
-            "--to" if sub == "datefolders" => match it.next() {
-                Some(v) => root = Some(absolute(Path::new(v))),
+            "--to" if sub == "datefolders" => match args.value() {
+                Some(v) => root = Some(absolute(Path::new(&v))),
                 None => return fail("--to needs a folder".into()),
             },
-            s if s.starts_with('-') && s != "-" => return fail(format!("unknown flag '{s}'")),
-            s => inputs.push(absolute(Path::new(s))),
+            s => return fail(words::unknown(s, None)),
         }
     }
+    let inputs: Vec<PathBuf> = inputs.iter().map(|p| absolute(p)).collect();
     if inputs.is_empty() {
         return fail("no INPUT given".into());
     }
@@ -906,6 +906,14 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
 /// `blik undo [LOG]`; returns the exit code.
 pub fn run_undo(args: &[String]) -> i32 {
     use blik_core::organize;
+    // the one command that changes files and needs no flag for it: `blik *` must not start it (T-563)
+    if words::stands_here("undo".as_ref()) {
+        eprintln!(
+            "blik undo: a file here has that name, so `blik *` reads as this command: ./undo opens the file, \
+             and to undo, start blik in another folder"
+        );
+        return 2;
+    }
     let log = match args {
         [] => {
             let Some(dir) = organize::log_dir() else {
@@ -1044,7 +1052,7 @@ pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
   -0, --null           with --files-from: the paths are NUL-separated (find -print0)";
 
 /// `blik check` / `blik stats` / `blik dupes`; returns the process exit code.
-pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
+pub fn run_inspect(sub: &str, args: &mut Words) -> i32 {
     let mut recursive = false;
     let mut jobs = 0usize;
     let mut threshold = blik_core::dupes::DEFAULT_THRESHOLD;
@@ -1052,34 +1060,34 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
     let mut files_from: Option<String> = None;
     let mut nul = false;
     let mut inputs = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
+    loop {
+        let a = match args.flag_after(&mut inputs) {
+            Ok(Some(a)) => a,
+            Ok(None) => break,
+            Err(e) => return inspect_usage(sub, &e),
+        };
+        let mut value = |min, max| args.text(&a).and_then(|v| number(&v, min, max, &a));
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{INSPECT_USAGE}");
                 return 0;
             }
             "-r" | "--recursive" => recursive = true,
-            "-j" | "--jobs" if sub != "stats" => match it.next().map(|v| number(v, 0, 64, a)) {
-                Some(Ok(n)) => jobs = n as usize,
-                Some(Err(e)) => return inspect_usage(sub, &e),
-                None => return inspect_usage(sub, &format!("{a} needs a value")),
+            "-j" | "--jobs" if sub != "stats" => match value(0, 64) {
+                Ok(n) => jobs = n as usize,
+                Err(e) => return inspect_usage(sub, &e),
             },
-            "--threshold" if sub == "dupes" => match it.next().map(|v| number(v, 0, 32, a)) {
-                Some(Ok(n)) => threshold = n as u32,
-                Some(Err(e)) => return inspect_usage(sub, &e),
-                None => return inspect_usage(sub, &format!("{a} needs a value")),
+            "--threshold" if sub == "dupes" => match value(0, 32) {
+                Ok(n) => threshold = n as u32,
+                Err(e) => return inspect_usage(sub, &e),
             },
             "--json" if sub == "dupes" => json = true,
-            "--files-from" => match it.next() {
-                Some(v) => files_from = Some(v.clone()),
-                None => return inspect_usage(sub, "--files-from needs a FILE or -"),
+            "--files-from" => match args.text(&a) {
+                Ok(v) => files_from = Some(v),
+                Err(e) => return inspect_usage(sub, &e),
             },
             "-0" | "--null" => nul = true,
-            s if s.starts_with('-') && s != "-" => {
-                return inspect_usage(sub, &format!("unknown flag '{s}'"))
-            }
-            s => inputs.push(PathBuf::from(s)),
+            s => return inspect_usage(sub, &words::unknown(s, None)),
         }
     }
     if nul && files_from.is_none() {
