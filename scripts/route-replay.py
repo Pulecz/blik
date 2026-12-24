@@ -1654,7 +1654,7 @@ def route_h174_events(rig, kb, env, keys, tag):
     (run / "pics").mkdir(parents=True)
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1", "-frames:v", "6",
                     str(run / "pics" / "pic-%d.png")], check=True, stdin=subprocess.DEVNULL)
-    (run / "events.toml").write_text(MINIMAL)
+    (run / "events.toml").write_text(MINIMAL + "[log]\nevents = true\n")
     state = Path(env["BLIK_STATE_HOME"]) if env.get("BLIK_STATE_HOME") else Path(env["XDG_STATE_HOME"]) / "blik"
     r = Script(rig, kb, env, run, "--config", "events.toml", "pics")
     pid = r.b.proc.pid

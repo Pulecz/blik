@@ -1172,7 +1172,7 @@ def run(rig, kb):
                 e.terminate()
                 e.wait(5)
 
-        # ---- T-399 (D-380, DESIGN 43): the event log, a riffle of 5 pictures and a quit ----
+        # ---- T-399 (D-380, DESIGN 43): the event log, a riffle of 5 pictures and a quit; off by itself since 0.7.0 (T-555) ----
         log = Path(env["XDG_STATE_HOME"]) / "blik" / "events.log"
 
         def own_lines(pid):
@@ -1180,7 +1180,9 @@ def run(rig, kb):
             return [x.split(" ") for x in text.splitlines() if f" pid={pid} " in x]
 
         sock_ev = rt / "blik-ev.sock"
-        ev = start(sock_ev, *[str(x) for x in pics[:5]])
+        ev_on = SCRATCH / "events-on.toml"
+        ev_on.write_text("[log]\nevents = true\n")
+        ev = start(sock_ev, "--config", str(ev_on), *[str(x) for x in pics[:5]])
         cev = Client(sock_ev)
         check("events: the first picture is shown", wait_for(lambda: ev.showing(pics[0])))
         for i in range(1, 5):
@@ -1199,14 +1201,14 @@ def run(rig, kb):
         check("events: no / anywhere in the log (no path, no URL)", text and "/" not in text,
               f"{text.count('/')} slashes")
         ev_off = SCRATCH / "events-off.toml"
-        ev_off.write_text("[log]\nevents = false\n")
+        ev_off.write_text("[perf]\ncache_mb = 64\n")
         sock_eo = rt / "blik-eo.sock"
         eo = start(sock_eo, "--config", str(ev_off), str(pics[0]))
         ceo = Client(sock_eo)
         check("events off: the picture is shown", wait_for(lambda: eo.showing(pics[0])))
         ceo.ok("events off: quit", "quit")
         check("events off: exits", wait_for(lambda: eo.proc.poll() is not None, timeout=5))
-        check("[log] events = false: no line of its own", not own_lines(eo.proc.pid),
+        check("no [log] events in the config: no line of its own", not own_lines(eo.proc.pid),
               str(own_lines(eo.proc.pid)[:2]))
     finally:
         for b in started:

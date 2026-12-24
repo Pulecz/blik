@@ -59,6 +59,8 @@ quit
 
 append {THERE}\roaming\blik\config.toml [targets]
 append {THERE}\roaming\blik\config.toml 1 = "@SLOT@"
+append {THERE}\roaming\blik\config.toml [log]
+append {THERE}\roaming\blik\config.toml events = true
 start -v {THERE}\pics\p1.png
 title p1.png (1/4)
 said chrome full: menu bar
