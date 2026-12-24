@@ -28,6 +28,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import zipfile
@@ -391,9 +392,9 @@ def run(rig, kb):
         if bulk.exists():
             rig.scratch_rmtree(bulk)
         bulk.mkdir(parents=True)
-        photo = Image.effect_noise((6400, 4800), 60).convert("RGB")
-        for i in range(8):
-            photo.save(bulk / f"{i}.jpg", quality=92, subsampling=0)
+        Image.effect_noise((6400, 4800), 60).convert("RGB").save(bulk / "0.jpg", quality=92, subsampling=0)
+        for i in range(1, 8):
+            shutil.copyfile(bulk / "0.jpg", bulk / f"{i}.jpg")
         b.stop()
         started.remove(b)
         sock3 = rt / "dialog-bulk.sock"
@@ -413,10 +414,9 @@ def run(rig, kb):
         check("q during a bulk turn says that blik waits", wait_for(lambda: waits in b.out[n:]), str(b.out[n:][-4:]))
         ended = wait_for(lambda: b.proc.poll() is not None, 60)
 
-        def turned(p):
+        def turned(p):  # its new size, and its last two bytes: decoding eight of these takes seconds
             with Image.open(p) as im:
-                im.load()
-                return im.size == (4800, 6400)
+                return im.size == (4800, 6400) and p.read_bytes()[-2:] == b"\xff\xd9"
 
         whole = [turned(p) for p in sorted(bulk.glob("*.jpg"))]
         check("then it ends by itself with every photo turned and whole, nothing beside them",

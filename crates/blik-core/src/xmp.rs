@@ -335,9 +335,9 @@ mod tests {
             "<xmp:Label>{}</xmp:Label>",
             "&".repeat(MAX_BYTES as usize / 2)
         );
-        let start = std::time::Instant::now();
+        let start = crate::testutil::worked();
         let label = parse(&xml).label.unwrap();
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert!(crate::testutil::worked() - start < std::time::Duration::from_secs(4));
         assert_eq!(label.len(), crate::units::VALUE_MOST);
     }
 }

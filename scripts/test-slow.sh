@@ -7,6 +7,8 @@ copies=${1:-3}
 cd "$(dirname "$0")/.."
 root=$PWD
 logs=$(mktemp -d "${TMPDIR:-/tmp}/blik-test-slow.XXXXXX")
+# blik-core's tests open the JPEG XL module, as in `just test`; a cleaned target/ has none
+cargo build --quiet -p blik-jxl
 cargo test --no-run --workspace --features blik/heif,blik/libwebp,blik/wasm --config "profile.dev.package.\"*\".opt-level=0" 2>&1 | tee "$logs/build" | tail -1
 program() { # program "the source cargo names" "how the file starts"
     sed -n "s,.*Executable unittests $1 (\(.*/$2-[0-9a-f]*\))\$,\1,p" "$logs/build"

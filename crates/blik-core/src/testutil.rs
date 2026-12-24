@@ -9,6 +9,16 @@ use std::time::{Duration, Instant};
 /// only what a hang costs; a package build with 16 other compilers beside it needs far more than 10 s.
 pub const PATIENCE: Duration = Duration::from_secs(120);
 
+/// The processor time this thread has had: a full or slow machine stretches the clock and not this. Off Linux the clock.
+pub fn worked() -> Duration {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = START.get_or_init(std::time::Instant::now);
+    std::fs::read_to_string("/proc/thread-self/schedstat")
+        .ok()
+        .and_then(|s| s.split(' ').next()?.parse().ok())
+        .map_or_else(|| start.elapsed(), Duration::from_nanos)
+}
+
 /// Look every 2 ms until `f` gives something, [`PATIENCE`] at most.
 pub fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
     let t = Instant::now();

@@ -95,11 +95,17 @@ its file a name. So the quit waits, says so, and a second one ends ffmpeg. And t
 write into that folder can replace blik itself, so a check adds nothing there, except in a folder with the sticky bit, `/tmp`,
 where everybody may add a file and nobody may replace one. That is the one case the check is for.
 
-
 **The scripts** (T-576, D-472). The stack guard on Windows had one trap: MinGW's compiler takes it from a DLL of its own,
 `libssp-0.dll`, unless everything is linked `-static`, as it is here. meson reads the flags from its cross file and not from
 `CFLAGS`, so they stand in both, and a check at the end looks for the guard in each library instead of trusting the flags.
 `names_check` had a fault auditer did not name: `git grep` prints the pattern when it cannot read it, and the pattern is a name.
+
+**What the runs found** that no unit test had. The print of a narrow tile bar held two lines, and the new `println!` made them
+one: seen by the video suite, in a part that had not run since step 9. Lesson: a change of something that everything uses (here
+the print) needs every suite at once, not the parts that belong to its files. `just test-slow` found a test that measured the
+clock: on a full machine the clock runs on while the test waits. `testutil::worked` gives the processor time of the thread. It
+also found that it had leaned on a file an earlier build had left. `just clippy-features` found a feature mark that had moved to
+the wrong test.
 
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.

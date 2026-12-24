@@ -440,8 +440,8 @@ impl App {
                 t.bar_logged = px;
             }
             if verbose && t.bar_more_logged != more_line {
-                if !more_line.is_empty() {
-                    println!("{more_line}");
+                for l in more_line.lines() {
+                    println!("{l}");
                 }
                 t.bar_more_logged = more_line;
             }

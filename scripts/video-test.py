@@ -3147,16 +3147,15 @@ def thumbnames_part(rig):
             b.stop()
             for h in helpers:
                 h.stop()
-        return {tag: [r[1:] for r in rows if r[0] == tag] for tag in ("auto", "prof")}
+        return {tag: [r[1:] for r in rows if r[0] == tag] for tag in ("auto", "prof")}, env["XDG_RUNTIME_DIR"]
 
-    got = run("blik-names")
+    got, session = run("blik-names")
     auto, prof = got["auto"], got["prof"]
     check("2 view tiles: a scripts/ script reads two thumbfast sockets and two thumbnails of blik's",
           len(auto) == 2 and len({a[0] for a in auto}) == 2 and len({a[1] for a in auto}) == 2
-          and all(a[0].startswith("/tmp/thumbfast-blik") for a in auto), auto)
+          and all(a[0].startswith(f"{session}/blik/thumbfast-blik") for a in auto), auto)
     check("2 view tiles: a script the profile adds reads the same two", sorted(prof) == sorted(auto), (prof, auto))
-    got = run("blik-own")
-    prof = got["prof"]
+    prof = run("blik-own")[0]["prof"]
     check("a profile's own thumbfast-socket stays; the thumbnails stay two",
           len(prof) == 2 and all(p[0] == "/tmp/own-" for p in prof) and len({p[1] for p in prof}) == 2, prof)
 
