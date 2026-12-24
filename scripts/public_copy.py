@@ -17,7 +17,8 @@ Read, never printed, from ~/.config/public_release_standard: labels.tsv (names a
 phrases of this repo only, `text<TAB>what stands there instead`); blik-drop.tsv (files and lines the owner wants out, in
 scrub-history's drop form). All three must be kept: every id depends on them. Added to the names: this PC's own, and each name
 and phrase in the other spellings (capitals) that the history has, since scrub-history looks for a text as written.
-Left in bench/scratch/public/: commit-map and tag-map (`old new`), report.
+Left in bench/scratch/public/: commit-map and tag-map (`old new`), report; last/, the whole result (it holds the old history too),
+from which the next run goes on as long as the names and the drop list stay the same: seconds, where a full run takes a minute and a half.
 """
 
 import os
@@ -113,8 +114,10 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
         drops = listed.stdout
         own = lists / "blik-drop.tsv"
         (run / "drop").write_text(drops + (own.read_text() if own.exists() else ""))
+        last = work / "last"
+        after = ["--after", str(last)] if (last / "rules").exists() and not anew else []
         start = time.monotonic()
-        done = subprocess.run(["sh", str(release / "scrub-history"), "--drop", str(run / "drop"), str(src), str(out), str(run / "owners")],
+        done = subprocess.run(["sh", str(release / "scrub-history"), "--drop", str(run / "drop"), *after, str(src), str(out), str(run / "owners")],
                               capture_output=True, text=True, check=False,
                               env={**os.environ, "PUBLIC_RELEASE_LABELS": str(run / "map")})
         took = time.monotonic() - start
@@ -144,6 +147,10 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
                 git(dest, "config", key, git(src, "config", key))
         for name in ("commit-map", "tag-map"):
             shutil.copy(out / name, work / name)
+        # the next run writes only what is new after this one
+        if last.exists():
+            last.rename(run / "last")
+        out.rename(last)
         after = int(git(dest, "rev-list", "--count", "HEAD"))
         ours = dict(reversed(e.split("\t")) for e in git(src, "ls-tree", "-r", "main").splitlines())
         theirs = dict(reversed(e.split("\t")) for e in git(dest, "ls-tree", "-r", "HEAD").splitlines())

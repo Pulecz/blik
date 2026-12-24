@@ -17,6 +17,11 @@ libjpeg-turbo 3.2.1 refuses rows that are too short. A picture one pixel wide ha
 with it the test ended in a segmentation fault. blik 0.7.0 of this morning, installed at 10:44, has the fault; no package
 of it was ever published.
 
+**The public copy in seconds** (T-557). `scrub-history` rewrote every version of every file for each run: 871 MB of text
+of which only 35 MB are different lines. The standard's own session made it a program in Rust the same day, with the same
+ids, and it can go on from an earlier result. `public_copy.py` keeps its last result for that. A name that joins the list
+still means a full run, and one that old text holds is still refused.
+
 ## Concepts explained
 - **A lossless JPEG** keeps every pixel as it was. It is an old, rare part of the standard, used by scanners and in
   medicine, and shares only its name and its first bytes with the JPEG of a camera.

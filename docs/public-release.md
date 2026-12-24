@@ -62,8 +62,8 @@ texts and path names: nothing left. All 196 benchmark records load. `release-che
 is f92778f), auditer's stamp and the two sums that exist after the tag. A second run with one commit more kept all 1779 ids and
 every tag.
 
-A run takes about 24 minutes since the rules of the read-through (one process per commit and per text); llm_vibecoding_standard
-is asked to make it fast. The Windows version (D-451) and the packages come to the copy with a later run, before auditer's large
+A run took about 24 minutes then (one process per commit and per text). Since 2026-12-24 `scrub-history` is a program in Rust: a
+full run takes a minute and a half, and one that adds a few commits seconds, from `bench/scratch/public/last` (T-557). The Windows version (D-451) and the packages come to the copy with a later run, before auditer's large
 review: one review then reads all that is pushed (its advice of 2026-12-23).
 
 ## After the audit (2026-12-24, journal 0562)
