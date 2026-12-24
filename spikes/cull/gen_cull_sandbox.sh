@@ -8,6 +8,11 @@ DIR="${1:?usage: gen_cull_sandbox.sh <dir> [N=40]}"
 N="${2:-40}"
 rm -rf "$DIR"
 mkdir -p "$DIR"
+# a folder that holds something and was not made here is somebody's: the sentinel would allow a cull there (T-576)
+if [ ! -f "$DIR/.blik-cull-sandbox" ] && [ -n "$(ls -A "$DIR")" ]; then
+    echo "$DIR is not empty and has no .blik-cull-sandbox: name a new folder" >&2
+    exit 1
+fi
 touch "$DIR/.blik-cull-sandbox" # sentinel: the spike refuses to run in a dir without this
 for i in $(seq 1 "$N"); do
   hue=$(( (i * 37) % 360 ))

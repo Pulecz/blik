@@ -37,7 +37,9 @@ fi
 T=x86_64-w64-mingw32
 P=/work/prefix
 export CC=$T-gcc-posix CXX=$T-g++-posix AR=$T-ar NM=$T-nm RANLIB=$T-ranlib STRIP=$T-strip WINDRES=$T-windres
-export CFLAGS="-O2 -pipe" CXXFLAGS="-O2 -pipe" LDFLAGS="-static"
+# checks for a buffer written over its end, as Arch's own packages have them (T-576)
+guard="-fstack-protector-strong -D_FORTIFY_SOURCE=3"
+export CFLAGS="-O2 -pipe $guard" CXXFLAGS="-O2 -pipe $guard" LDFLAGS="-static -fstack-protector-strong"
 export PKG_CONFIG_LIBDIR=$P/lib/pkgconfig PKG_CONFIG_PATH=
 mkdir -p "$P/lib/pkgconfig" /work/build /work/made /work/log /work/out/lib /work/out/licenses
 
@@ -51,10 +53,10 @@ dlltool = \"$T-dlltool\"
 nasm = \"nasm\"
 pkg-config = \"pkg-config\"
 [built-in options]
-c_args = [\"-I$P/include\"]
-cpp_args = [\"-I$P/include\"]
-c_link_args = [\"-static\", \"-L$P/lib\"]
-cpp_link_args = [\"-static\", \"-L$P/lib\"]
+c_args = [\"-I$P/include\", \"-fstack-protector-strong\", \"-D_FORTIFY_SOURCE=3\"]
+cpp_args = [\"-I$P/include\", \"-fstack-protector-strong\", \"-D_FORTIFY_SOURCE=3\"]
+c_link_args = [\"-static\", \"-L$P/lib\", \"-fstack-protector-strong\"]
+cpp_link_args = [\"-static\", \"-L$P/lib\", \"-fstack-protector-strong\"]
 [properties]
 needs_exe_wrapper = true
 [host_machine]
@@ -105,7 +107,7 @@ do_luajit() {
 }
 do_ffmpeg() {
     ./configure --prefix="$P" --enable-cross-compile --cross-prefix=$T- --cc="$CC" --cxx="$CXX" --arch=x86_64 --target-os=mingw32 \
-        --pkg-config=pkg-config --pkg-config-flags=--static --extra-cflags="-I$P/include" --extra-ldflags="-L$P/lib -static" \
+        --pkg-config=pkg-config --pkg-config-flags=--static --extra-cflags="-I$P/include $guard" --extra-ldflags="-L$P/lib -static -fstack-protector-strong" \
         --enable-static --disable-shared --disable-programs --disable-doc --disable-debug --disable-avdevice \
         --disable-encoders --enable-encoder=mjpeg,png --disable-muxers --enable-muxer=spdif \
         --enable-libdav1d --enable-schannel --enable-zlib --enable-iconv
@@ -125,7 +127,7 @@ do_mpv() {
         -Dplain-gl=enabled -Dgl-win32=enabled -Dd3d-hwaccel=enabled -Dd3d9-hwaccel=enabled -Dgl-dxinterop-d3d9=enabled \
         -Dvulkan=disabled -Dd3d11=disabled -Ddirect3d=disabled -Dshaderc=disabled -Dspirv-cross=disabled -Dwin32-smtc=disabled \
         -Dmanpage-build=disabled -Dlibarchive=disabled -Djpeg=disabled \
-        -Dc_args="-I$P/include -DHAVE_DXGI_DEBUG_D3D11=1" # mpv looks whether mingw has it only with d3d11 on
+        -Dc_args="-I$P/include $guard -DHAVE_DXGI_DEBUG_D3D11=1" # mpv looks whether mingw has it only with d3d11 on
     ninja -C b -j "$JOBS" install
     cp "$P/bin/libmpv-2.dll" /work/out/lib/ && $STRIP /work/out/lib/libmpv-2.dll
 }
@@ -182,5 +184,10 @@ while IFS=$(printf "\t") read -r name version sum url licence text; do
 done < /scripts/windows-libs.tsv
 # gcc's own, beside ours: where only these are, the linker of blik.exe cannot take the ones that need a DLL
 for l in libstdc++.a libpthread.a libwinpthread.a; do cp "$($CXX -print-file-name=$l)" "$P/lib/"; done
+# a build system that drops the flags is a fault here, not a surprise later; LuaJIT is left out, it builds without them on purpose
+for l in libavcodec libavformat libavutil libswscale libswresample libass libfreetype libfribidi libharfbuzz libdav1d libplacebo \
+    liblcms2 libuchardet libturbojpeg libwebp libwebpdemux libheif libde265 libjxl libbrotlidec liblzma libzstd libarchive; do
+    $NM "$P/lib/$l.a" 2>/dev/null | grep "__stack_chk_fail" > /dev/null || { echo "windows-libs: $l was built without the stack guard" >&2; exit 1; }
+done
 rm -rf /work/build # 1 GB that nobody reads again
 

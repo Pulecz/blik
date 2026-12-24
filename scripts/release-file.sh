@@ -27,10 +27,13 @@ case $kind in
         RPM_SMOKE=$(cat pkg/smoke.sh) sh pkg/rpm/build.sh --distro "$distro" "$tag"
         made=$(one "$(find pkg/rpm/out/"$distro" -name "blik-$version-*.x86_64.rpm")") name=blik-$version-$kind.rpm ;;
     windows)
-        # this one is built from the files here, so they have to be the tag's
-        [ "$(git rev-parse HEAD)" = "$(git rev-parse "$tag^{commit}")" ] || die "the files here are not those of $tag"
-        bash scripts/windows-zip.sh
-        made=$(one target/windows/blik-"$version"-windows-x86_64.zip) name=blik-$version-windows.zip ;;
+        # from the tag alone, as the others: its files in a new folder, nothing built before, every crate loaded anew
+        mkdir -p target
+        src=$(mktemp -d "$root/target/release-src.XXXXXX")
+        trap 'rm -rf "$src"' EXIT
+        git archive "$tag" | tar -x -C "$src"
+        SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$tag") WINDOWS_CRATES=$src/target/crates bash "$src/scripts/windows-zip.sh"
+        made=$(one "$src/target/windows/blik-$version-windows-x86_64.zip") name=blik-$version-windows.zip ;;
     *) die "no kind $kind" ;;
 esac
 mkdir -p target/release-files

@@ -9,7 +9,7 @@ history ever added:
         a link to a page of claude.ai becomes "a private page"; in a benchmark record a program that was running or had a
         window, and is not one a benchmark needs (NEEDED), becomes program-1, program-2, ... as the file first names them
 Two texts stay and are ruled in .release-check: the thumbnail spec's own example (its hash is known) and a cut path in a test.
-vendor/ is other people's text and stays as it is. A line with a tab cannot be a row; it is counted on stderr.
+vendor/ is other people's text and stays as it is. A line with a tab cannot be a row: one that would need it ends the run.
 The oldest commit is read first, so a later one never changes an older row: every id of the public copy depends on that, and
 after the first push so do the rules here.
 """
@@ -74,8 +74,9 @@ def main():
     for (path, old), new in sorted(rows.items()):
         if "\t" not in old:
             print("line", path, old, new, sep="\t")
-    print(f"release-drops: {len(rows) - tabs} lines, {tabs} more hold a tab", file=sys.stderr)
-    return 0
+    kept = f", {tabs} more hold a tab and would go out as they are" if tabs else ""
+    print(f"release-drops: {len(rows) - tabs} lines{kept}", file=sys.stderr)
+    return 1 if tabs else 0
 
 
 if __name__ == "__main__":

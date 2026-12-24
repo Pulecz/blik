@@ -93,13 +93,18 @@ for f in "$dest/$R"/bench/scratch/installed-test-*.out; do
     [ -f "$f" ] && grep -E '^FAIL  .* -- ' "$f" | awk '!seen[$0]++' | sed 's/^/  /'
 done
 # T-397: the clips the box made this run join the kept ones here (a name is the hash of its ffmpeg arguments,
-# so a name already here is the same clip and stays)
-if [ -d "$dest/$R/bench/scratch/video-clips" ]; then
-    mkdir -p bench/scratch/video-clips
-    for f in "$dest/$R"/bench/scratch/video-clips/*; do
-        [ -f "$f" ] && [ ! -e "bench/scratch/video-clips/${f##*/}" ] && mv "$f" bench/scratch/video-clips/
-    done
-fi
+# so a name already here is the same clip and stays). Taken are plain files with such a name, no links; one that was
+# sent and comes back changed is a FAIL (T-576)
+mkdir -p bench/scratch/video-clips
+while IFS= read -r f; do
+    kept=bench/scratch/video-clips/${f##*/}
+    if [ ! -e "$kept" ] && [ ! -L "$kept" ]; then
+        mv "$f" "$kept"
+    elif ! cmp -s "$f" "$kept"; then
+        echo "CHECK FAIL: the clip ${f##*/} came back changed from $host; it stays in ${f%/*}" && rc=1
+    fi
+done < <(find "$dest/$R/bench/scratch/video-clips" -xdev -maxdepth 1 -type f -regextype posix-extended \
+    -regex ".*/[0-9a-f]{20}[.][a-z0-9]{2,5}" 2>/dev/null | sort)
 # a part's grabs at a FAIL (the parts' own synthetic clips), for a look here; a parallel run's rig keeps its
 # own scratch one level deeper (video/rK/PART/*.ppm, T-248), so at any depth
 if [ -d "$dest/$R/bench/scratch/video" ]; then

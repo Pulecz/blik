@@ -106,7 +106,11 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
         people += [t.replace("<", "").replace(">", "") for t in git(src, "for-each-ref", "refs/tags", "--format=%(taggername)\t%(taggeremail)").splitlines()]
         (run / "owners").write_text("".join(a + "\n" for a in sorted({p.split("\t")[1] for p in people if p.split("\t")[0] == me})))
         names, extra = write_map(src, lists / "labels.tsv", lists / "blik-words.tsv", host, run / "map")
-        drops = subprocess.run([sys.executable, "-I", str(HERE / "release-drops.py"), str(src)], capture_output=True, text=True, check=True).stdout
+        listed = subprocess.run([sys.executable, "-I", str(HERE / "release-drops.py"), str(src)], capture_output=True, text=True, check=False)
+        if listed.returncode:
+            raise Refused(f"release-drops.py ended with {listed.returncode}: {listed.stderr.strip()[-300:]}")
+        print(listed.stderr.strip(), file=sys.stderr)
+        drops = listed.stdout
         own = lists / "blik-drop.tsv"
         (run / "drop").write_text(drops + (own.read_text() if own.exists() else ""))
         start = time.monotonic()
@@ -231,6 +235,9 @@ def selftest():
         git(dest, "add", "c.md")
         git(dest, "commit", "-q", "-m", "by hand")
         say("1 of the copy's 7 commits" in run(), "a commit made in the copy is refused")
+        head = git(dest, "rev-parse", "HEAD")
+        commit("f.md", "a\t/home/user/x\n", "seventh")
+        say("1 more hold a tab" in run() and git(dest, "rev-parse", "HEAD") == head, "a line with a tab that no row can clean is refused")
         want = state[0].splitlines()
         now = git(repo, "show-ref").splitlines()
         say(want[1:] == now[1:] and git(repo, "config", "--list", "--local") == state[1], "the repo itself is untouched")

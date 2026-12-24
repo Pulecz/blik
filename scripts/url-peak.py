@@ -76,6 +76,9 @@ def main():
     (SCRATCH / "peak.toml").write_text(f'[ui]\nchrome = "minimal"\n[http]\nmax_mb = {CAP_MB}\n')
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
+        def send_head(self):  # the one picture, not the folder
+            return super().send_head() if self.path == "/noise.png" else self.send_error(404)
+
         def log_message(self, *args):
             pass
 

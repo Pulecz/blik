@@ -15,6 +15,7 @@ same, 1 otherwise, 2 on bad arguments.
 import html
 import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +77,11 @@ when under 400 px wide), then the whole shot.</p>
 """
 
 
+def link(path):
+    """A path as an address inside the page, whatever the shot is called."""
+    return html.escape(urllib.parse.quote(path))
+
+
 def write_page(out, before, after, a, b, shown):
     """DIR/index.html and DIR/img/: each changed shot before beside after, its box and the whole shot."""
     img = out / "img"
@@ -100,11 +106,11 @@ def write_page(out, before, after, a, b, shown):
         parts.append(f"<h2>{html.escape(name)}</h2>\n<p class=\"muted\">{n} changed pixels in "
                      f"{x0},{y0} .. {x1},{y1}</p>\n<div class=\"pair\">")
         for side, box, _ in row:
-            parts.append(f"<figure><img src=\"{box}\" alt=\"{side}, the changed box\"><figcaption>{side}"
+            parts.append(f"<figure><img src=\"{link(box)}\" alt=\"{side}, the changed box\"><figcaption>{side}"
                          "</figcaption></figure>")
         parts.append("</div>\n<div class=\"pair\">")
         for side, _, whole in row:
-            parts.append(f"<figure><img src=\"{whole}\" alt=\"{side}, the whole shot\"><figcaption>{side}, "
+            parts.append(f"<figure><img src=\"{link(whole)}\" alt=\"{side}, the whole shot\"><figcaption>{side}, "
                          "whole</figcaption></figure>")
         parts.append("</div>")
     parts.append("</body>\n</html>\n")

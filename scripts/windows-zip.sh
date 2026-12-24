@@ -15,8 +15,8 @@ if [ "${1-}" != inside ]; then
     . "$root/scripts/windows-image.sh"
     # shellcheck disable=SC2154 # windows-image.sh sets it
     podman run --rm -v "$root":/project:ro -v "$root/target/windows":/target -v "$libs/out/licenses":/licenses:ro \
-        -v blik-windows-cargo-registry:/usr/local/cargo/registry -e TZ=UTC -w /project \
-        "$image" bash scripts/windows-zip.sh inside "$name" "$(git -C "$root" log -1 --format=%ct)"
+        -v "${WINDOWS_CRATES:-blik-windows-cargo-registry}":/usr/local/cargo/registry:ro -e TZ=UTC -w /project \
+        "$image" bash scripts/windows-zip.sh inside "$name" "${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}"
     ls -l "$root/target/windows/$name.zip"
     exit 0
 fi

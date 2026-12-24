@@ -98,11 +98,18 @@ def provides_after(pkg, dbpath, env):
     return m.group(1).split()
 
 
+def own_db(env):
+    """The folder of checkupdates' database: the user's cache, since in /tmp anybody could have made it first (T-576)."""
+    cache = Path(env.get("XDG_CACHE_HOME") or Path(env["HOME"], ".cache")) / "blik"
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache / "checkup-db"
+
+
 def watch(binary, env=None, libdirs=None):
     """The report lines and the exit code (0 nothing removed, 1 a FAIL)."""
     libdirs = libdirs or LIBDIRS
     env = dict(os.environ if env is None else env)
-    env.setdefault("CHECKUPDATES_DB", f"{env.get('TMPDIR', '/tmp')}/checkup-db-{os.getuid()}")
+    env.setdefault("CHECKUPDATES_DB", str(own_db(env)))
     linked = needed(binary, env)
     for m in modules(binary):
         linked += [n for n in needed(m, env) if n not in linked]

@@ -9,6 +9,11 @@ set -euo pipefail
 dir="${1:?usage: gen_cull_sandbox.sh <dir> [count]}"
 count="${2:-12}"
 mkdir -p "$dir"
+# a folder that holds something and was not made here is somebody's: the sentinel would allow a cull there (T-576)
+if [ ! -f "$dir/.blik-cull-sandbox" ] && [ -n "$(ls -A "$dir")" ]; then
+    echo "$dir is not empty and has no .blik-cull-sandbox: name a new folder" >&2
+    exit 1
+fi
 touch "$dir/.blik-cull-sandbox"
 python - "$dir" "$count" <<'PY'
 import sys, zlib, struct, os

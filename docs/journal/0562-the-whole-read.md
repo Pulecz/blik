@@ -95,12 +95,21 @@ its file a name. So the quit waits, says so, and a second one ends ffmpeg. And t
 write into that folder can replace blik itself, so a check adds nothing there, except in a folder with the sticky bit, `/tmp`,
 where everybody may add a file and nobody may replace one. That is the one case the check is for.
 
+
+**The scripts** (T-576, D-472). The stack guard on Windows had one trap: MinGW's compiler takes it from a DLL of its own,
+`libssp-0.dll`, unless everything is linked `-static`, as it is here. meson reads the flags from its cross file and not from
+`CFLAGS`, so they stand in both, and a check at the end looks for the guard in each library instead of trusting the flags.
+`names_check` had a fault auditer did not name: `git grep` prints the pattern when it cannot read it, and the pattern is a name.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
 
 - **The sticky bit** on a folder: everybody may put files there, and only its owner may remove or replace one.
 - **`renameat2`** is the kernel's rename with a wish: `RENAME_NOREPLACE` fails when the name is taken, in the same step.
+
+- **A stack guard** is a value the compiler puts behind a function's buffers and looks at before it returns; if it changed, the
+  program ends instead of running what was written there.
 
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
@@ -111,4 +120,5 @@ where everybody may add a file and nobody may replace one. That is the one case 
 `cargo test -p blik-core -- source:: hidden_argument a_log_is`, `PARTS=tilehttp` of video-test,
 `cargo test -p blik-core -- say:: units:: pass:: save:: outside odd_numbers`, `cargo test -p blik --test cli_check`,
 `cargo test -p blik-core -- ends_early stuck_lane drive_s_trash rename_if_free beside read_the_same no_utf8 init_writes`,
-`cargo test -p blik --test cli_pack`, `dialog-test`, `PARTS=tools` of video-test.
+`cargo test -p blik --test cli_pack`, `dialog-test`, `PARTS=tools` of video-test,
+`python -I scripts/names_check.py --selftest`, `python -I scripts/public_copy.py --selftest`, `bash scripts/windows-libs.sh`.

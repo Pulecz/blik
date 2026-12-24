@@ -43,6 +43,13 @@ def pattern(name, flag="", public=()):
     return rf"(?<![a-z0-9_]){re.escape(name)}{end}" + (r"(?= v?[0-9])" if flag == "stamp" else "")
 
 
+def shown(path, each):
+    """The path without its parts that hold a name."""
+    parts = ["(withheld)" if any(rx.search(p) for _, rx in each) else p for p in path.split("/")]
+    path = "/".join(parts)
+    return "(withheld)" if any(rx.search(path) for _, rx in each) else path
+
+
 def find(repo, names):
     """[(place, map line)] of every name in the repo's files and their paths."""
     each = [(k, re.compile(rx, re.IGNORECASE)) for k, _, _, rx in names]
@@ -50,22 +57,25 @@ def find(repo, names):
     def git(*args, **kw):
         return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace", **kw)
 
-    grep = git("grep", "--untracked", "-n", "-I", "-i", "-P", "-f", "/dev/stdin",
+    grep = git("grep", "--untracked", "-z", "-n", "-I", "-i", "-P", "-f", "/dev/stdin",
                input="\n".join(rx for _, _, _, rx in names))
     if grep.returncode > 1:
-        raise SystemExit(f"names-check: git grep failed: {grep.stderr.strip()[:200]}")
+        # git's own words can hold the pattern, which is a name
+        raise SystemExit(f"names-check: git grep failed with {grep.returncode}: a row of the map makes no pattern?")
     # another project's handoff in the root is never committed, and a pending one never blocks a commit (rule 24)
     foreign = set(git("ls-files", "--others", "--exclude-standard", ":(glob)*_handoff.md").stdout.splitlines())
     hits = []
-    for line in grep.stdout.splitlines():
-        path, number, text = line.split(":", 2)
+    for line in grep.stdout.split("\n"):
+        if line.count("\0") < 2:
+            continue
+        path, number, text = line.split("\0", 2)
         if path in foreign:
             continue
-        hits += [(f"{path}:{number}", k) for k, rx in each if rx.search(text)]
+        hits += [(f"{shown(path, each)}:{number}", k) for k, rx in each if rx.search(text)]
     for path in git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines():
         if path in foreign:
             continue
-        hits += [(f"the path of a file in {Path(path).parent}/", k) for k, rx in each if rx.search(path)]
+        hits += [(f"the path {shown(path, each)}", k) for k, rx in each if rx.search(path)]
     tag = git("describe", "--tags", "--abbrev=0", "HEAD~1").stdout.strip()
     for said in git("log", "--format=%h %B%x00", f"{tag}..HEAD").stdout.split("\0") if tag else ():
         hits += [(f"the message of commit {said.split()[0]}", k) for k, rx in each if rx.search(said)]
@@ -88,10 +98,13 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["git", "init", "-q", d], check=True)
         Path(d, "a.md").write_text("clean\nhere Zorb stands\n")
+        Path(d, "of zorb").mkdir()
+        Path(d, "of zorb", "b:1:c.md").write_text("zorb\n")
         Path(d, "zorb-notes.txt").write_text("zorba\n")
         got = find(d, names)
-        checks.append(("a planted name is found by file and line, one in a path too, an unrelated word is not",
-                       got == [("a.md:2", 3), ("the path of a file in ./", 3)]))
+        checks.append(("a planted name is found by file and line, one in a path too and never printed, an unrelated word is not",
+                       sorted(got) == [("(withheld)/b:1:c.md:1", 3), ("a.md:2", 3), ("the path (withheld)", 3),
+                                       ("the path (withheld)/b:1:c.md", 3)]))
     with tempfile.TemporaryDirectory() as d:
         def git(*args):
             return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null",
