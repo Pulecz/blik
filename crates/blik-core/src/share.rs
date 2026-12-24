@@ -66,10 +66,7 @@ impl Drop for Scope {
     fn drop(&mut self) {
         DEPTH.set(DEPTH.get() - 1);
         if DEPTH.get() == 0 {
-            let held = HELD.replace(0);
-            if held > 0 {
-                POOL.give(held);
-            }
+            let_go();
         }
     }
 }
@@ -88,6 +85,14 @@ pub(crate) fn hold(need: u64, most: u64) {
     }
     POOL.take(need - held, most, held == 0 && WAITS.get());
     HELD.set(need);
+}
+
+/// Gives back what this thread's picture holds, before a second try that may wait for more.
+pub(crate) fn let_go() {
+    let held = HELD.replace(0);
+    if held > 0 {
+        POOL.give(held);
+    }
 }
 
 #[cfg(test)]

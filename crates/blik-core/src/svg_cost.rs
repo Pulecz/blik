@@ -62,8 +62,13 @@ pub(crate) fn parse<'a>(
             limits.text as u64 / MIB
         )));
     }
-    if text.bytes().filter(|b| *b == b'=').count() > limits.attributes {
+    let count = |c: u8| text.bytes().filter(|b| *b == c).count();
+    if count(b'=') > limits.attributes {
         return Err(bad("too many attributes"));
+    }
+    // roxmltree makes room for two nodes a `<` before it reads one
+    if count(b'<') > limits.nodes as usize {
+        return Err(bad("too many elements"));
     }
     if entities(text) > limits.text as u64 {
         return Err(bad("its entities unfold to too much text"));
@@ -427,7 +432,9 @@ mod tests {
         let long = svg(&" ".repeat(1024 * 1024));
         assert!(refused(&long, 1).contains("more than 1 MB"));
         assert!(parse(&long, &Limits::new(64)).is_ok());
-        assert!(refused(&svg(&"<g/>".repeat(2000)), 1).contains("odes limit"));
+        assert!(refused(&svg(&"<g/>".repeat(2000)), 1).contains("too many elements"));
+        // 60 MB of `<` made roxmltree ask for 4.7 GB before it read one element
+        assert!(refused(&"<".repeat(3_000_001), 2048).contains("too many elements"));
         assert!(refused(&svg(&"<g a=\"\" b=\"\"/>".repeat(2100)), 1).contains("attributes"));
     }
 

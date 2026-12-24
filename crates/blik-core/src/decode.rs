@@ -428,7 +428,7 @@ fn decode_dispatch(
         };
     }
     match backend_for(ext, bytes) {
-        Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes, max_mb)?)),
+        Backend::Svg => Ok(Frames::still(crate::svg_helper::draw(bytes, max_mb)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes, max_mb)?)),
         Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes, max_mb)?)),
         Backend::Image => {
@@ -676,6 +676,8 @@ mod svg {
         }
     }
 }
+
+pub(crate) use svg::decode_svg as draw_svg;
 
 /// What a decoder library says about one interleaved 8-bit RGBA plane.
 #[cfg_attr(not(feature = "heif"), allow(dead_code))]

@@ -82,6 +82,7 @@ pub mod srgb;
 pub mod stats;
 pub mod strip;
 mod svg_cost;
+pub mod svg_helper;
 #[cfg(test)]
 mod testutil;
 pub mod thumb_cache;

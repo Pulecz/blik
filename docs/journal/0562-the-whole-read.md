@@ -48,10 +48,19 @@ What six workers may hold together is a number under a lock (`share.rs`). A work
 more,
 or two could wait for each other; the read-ahead thread never waits, so a folder of monsters does not hold up the picture.
 
+**A helper for SVG** (T-567, D-465). blik counted what an SVG costs before drawing it, and auditer got past the count five
+times. Two of the ways end the program whatever the count says: Rust ends a program whose allocation fails, and a stack that
+runs out is a signal, not an error. A limit that holds for everything can only come from the system, and it holds for a whole
+process; so the drawing has one of its own.
+blik starts itself for it. `/proc/self/exe` leads to the running program even after an upgrade replaced the file. The memory
+limit is on address space, so everything that reserves some without using it had to go: other threads (one rayon thread) and
+their malloc arenas (one).
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
 
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
-`cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`.
+`cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
+`cargo test -p blik --test cli_svg`.

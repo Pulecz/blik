@@ -961,6 +961,12 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 fn main() -> eframe::Result<()> {
+    // before anything else: this process may be the helper that draws SVGs (D-465)
+    if blik_core::svg_helper::asked() {
+        blik_core::svg_helper::serve();
+        return Ok(());
+    }
+    blik_core::svg_helper::use_helper();
     #[cfg(windows)]
     blik_core::os::join_terminal();
     pwd_follows_cwd();
