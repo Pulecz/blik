@@ -330,6 +330,7 @@ dependencies = [
  "libc",
  "libheif-rs",
  "md-5",
+ "memchr",
  "miniz_oxide",
  "moxcms",
  "oxipng",

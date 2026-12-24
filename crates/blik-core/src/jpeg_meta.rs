@@ -143,12 +143,12 @@ fn segments(jpeg: &[u8]) -> Vec<(u8, &[u8])> {
     out
 }
 
-const EXIF_ID: &[u8] = b"Exif\0\0";
-const ICC_ID: &[u8] = b"ICC_PROFILE\0";
+pub(crate) const EXIF_ID: &[u8] = b"Exif\0\0";
+pub(crate) const ICC_ID: &[u8] = b"ICC_PROFILE\0";
 /// An APP2 ICC chunk carries the id, a 1-based sequence number and the chunk count before its data.
 const ICC_HEADER: usize = 14;
 /// The largest payload one segment can hold (the 16-bit length counts its own two bytes).
-const MAX_PAYLOAD: usize = 65533;
+pub(crate) const MAX_PAYLOAD: usize = 65533;
 
 /// The TIFF body of the first `Exif` APP1 segment (what PNG `eXIf`, WebP `EXIF` and AVIF carry).
 pub(crate) fn exif_tiff(jpeg: &[u8]) -> Option<Vec<u8>> {
@@ -194,8 +194,8 @@ pub(crate) fn without_icc(segments: &[u8]) -> Vec<u8> {
     out
 }
 
-const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
-const MPF_ID: &[u8] = b"MPF\0";
+pub(crate) const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+pub(crate) const MPF_ID: &[u8] = b"MPF\0";
 
 /// The XMP packet of the first standard XMP APP1 segment (extended XMP is not joined).
 pub(crate) fn xmp(jpeg: &[u8]) -> Option<Vec<u8>> {

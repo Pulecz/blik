@@ -56,6 +56,10 @@ blik starts itself for it. `/proc/self/exe` leads to the running program even af
 limit is on address space, so everything that reserves some without using it had to go: other threads (one rayon thread) and
 their malloc arenas (one).
 
+**The old thumbnail** (T-568, D-466). auditer named the EXIF thumbnail; the same photo can hold its old self in seven more
+places, so the filter knows the forms and not one tag. A vendor's preview runs over several segments without a mark on the
+later ones: with one start found, none of the vendor segments stays.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
@@ -63,4 +67,4 @@ their malloc arenas (one).
 ## How to verify
 `cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test,
 `cargo test -p blik-core -- share:: jpeg_thumb:: jxl::`,
-`cargo test -p blik --test cli_svg`.
+`cargo test -p blik --test cli_svg`, `cargo test -p blik-core -- previews old_picture`.

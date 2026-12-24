@@ -205,7 +205,8 @@ pub struct Encoded {
 }
 
 /// Encode `img` (upright, straight RGBA) as `format`, with `meta` when given. The EXIF Orientation of
-/// the carried metadata is reset to 1: the pixels are already upright.
+/// the carried metadata is reset to 1: the pixels are already upright. The small pictures in it are left out
+/// (`previews.rs`): they show what the picture was before.
 pub fn encode(
     img: &DecodedImage,
     format: Format,
@@ -222,11 +223,13 @@ pub fn encode(
             reason = "a TIFF without the tag (its Err) is carried as is"
         )]
         let _ = jpeg_meta::patch_tiff_orientation(&mut t, 1);
+        crate::previews::drop_from_tiff(&mut t);
         t
     });
     let icc = meta.and_then(|m| m.icc.clone());
     let xmp = meta.and_then(|m| m.xmp.clone()).map(|mut x| {
         jpeg_meta::patch_xmp_orientation(&mut x);
+        crate::previews::blank_in_xmp(&mut x);
         x
     });
     if format != Format::Jpeg && meta.is_some_and(|m| m.other) {
@@ -240,7 +243,7 @@ pub fn encode(
             bytes = jpeg_rgb(&rgb, img.width, img.height, quality)?;
             if let Some(m) = meta {
                 let carried = match &m.jpeg_segments {
-                    Some(segs) => segs.clone(),
+                    Some(segs) => crate::previews::drop_from_segments(segs),
                     None => {
                         let mut s = Vec::new();
                         if let Some(t) = &exif {

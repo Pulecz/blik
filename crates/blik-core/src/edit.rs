@@ -748,7 +748,7 @@ mod jpeg {
         transform.perfect = true;
         let transformed = transformer()?.transform_to_vec(&transform, bytes);
         Ok(match transformed {
-            Ok(out) => Turned::Lossless(out),
+            Ok(out) => Turned::Lossless(crate::previews::drop_from_jpeg(&out)),
             Err(e) => Turned::Impossible(e.to_string()),
         })
     }
@@ -800,7 +800,7 @@ mod jpeg {
                 format: turbojpeg::PixelFormat::RGB,
             })
             .map_err(|e| format!("re-encode JPEG: {e}"))?;
-        let metadata = metadata_segments(bytes);
+        let metadata = crate::previews::drop_from_segments(&metadata_segments(bytes));
         if !metadata.is_empty() {
             splice_after_app0(&mut out, &metadata);
         }
@@ -903,6 +903,8 @@ mod jpeg {
         let mut out = transformer()?
             .transform_to_vec(&transform, &bytes)
             .map_err(|e| format!("lossless crop impossible ({e}) - file kept as is"))?;
+        // the camera's small copy still shows what was cut off
+        out = crate::previews::drop_from_jpeg(&out);
         if exif_orientation != 1 {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
@@ -1914,6 +1916,62 @@ mod tests {
                 max_diff(&decode(&out), &expect) <= 4,
                 "pixels = the framed screen region (IDCT rounding tolerance)"
             );
+            crate::testutil::remove_tree(&dir);
+        }
+
+        /// auditer 90b3f2ba, 3ded5ea1: what was cut off stood in the file still, as the camera's small copy.
+        #[test]
+        fn no_write_with_other_pixels_keeps_an_old_picture() {
+            use crate::previews::tests::{count, segments_with_old_pictures};
+            let dir = scratch_dir("old-pictures");
+            let mut photo = synth_jpeg(320, 240, turbojpeg::Subsamp::None);
+            crate::jpeg_meta::splice_after_app0(&mut photo, &segments_with_old_pictures());
+            assert_eq!(crate::exif::read_orientation_bytes(&photo), Some(6));
+            let clean = |what: &str, bytes: &[u8]| {
+                assert_eq!(count(bytes, "OLD PIC") + count(bytes, "TURE "), 0, "{what}");
+            };
+            let kept = |what: &str, bytes: &[u8]| {
+                clean(what, bytes);
+                for text in ["KEPT xmp", "KEPT iptc", "KEPT comment", "NOTE"] {
+                    assert_eq!(count(bytes, text), 1, "{what}: {text}");
+                }
+            };
+            let path = dir.join("crop.jpg");
+            std::fs::write(&path, &photo).unwrap();
+            let rect = CropRect {
+                x: 24,
+                y: 40,
+                w: 64,
+                h: 96,
+            };
+            write_crop(&path, rect, 0).unwrap();
+            kept("crop", &std::fs::read(&path).unwrap());
+            let turned = super::super::jpeg::upright(&photo, None).unwrap();
+            let crate::edit::Upright::Lossless(turned) = turned else {
+                panic!("a turn without loss");
+            };
+            kept("turn", &turned);
+            let again = super::super::jpeg::reencode_bytes(&photo, Orient::from_exif(6), 90);
+            kept("re-encoded", &again.unwrap());
+            let meta = crate::encode::Meta::read(&photo);
+            let shown = crate::decode::decode_bytes(None, &photo).unwrap();
+            let img = &shown.frames[0].image;
+            for format in crate::encode::CHOICES {
+                let settings = crate::encode::Settings {
+                    quality: 90,
+                    avif_speed: 10,
+                    webp_lossless: format.lossless,
+                };
+                let format = format.format;
+                if format == crate::encode::Format::Avif && !crate::encode::AVIF_OUT {
+                    continue;
+                }
+                let made = crate::encode::encode(img, format, settings, Some(&meta)).unwrap();
+                clean(&format!("{format:?}"), &made.bytes);
+                if format == crate::encode::Format::Jpeg {
+                    kept("jpeg", &made.bytes);
+                }
+            }
             crate::testutil::remove_tree(&dir);
         }
 
