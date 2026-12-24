@@ -145,9 +145,14 @@ pub fn parse(
                 "line {line_no}: the first clip is the reference, its offset is 0"
             ));
         }
-        if path.contains("://") {
+        if crate::source::scheme(path).is_some() {
             return Err(format!(
                 "line {line_no}: {path}: clip screens take files, not URLs"
+            ));
+        }
+        if crate::os::elsewhere(path.as_ref(), base.unwrap_or(Path::new(""))) {
+            return Err(format!(
+                "line {line_no}: {path}: a place outside this computer"
             ));
         }
         let full = match base {

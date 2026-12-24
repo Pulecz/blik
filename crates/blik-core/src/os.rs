@@ -84,6 +84,80 @@ pub fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     make.create(dir)
 }
 
+/// blik's folder for what lives no longer than the session: `$XDG_RUNTIME_DIR/blik`, else one of its own among the
+/// temporary files. Nobody else may write there; one that is not this user's alone is an error.
+pub fn run_dir() -> std::io::Result<PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let user = std::fs::metadata("/proc/self")?.uid();
+        let run = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty());
+        let dir = match run {
+            Some(run) => PathBuf::from(run).join("blik"),
+            None => std::env::temp_dir().join(format!("blik-{user}")),
+        };
+        private_dir(&dir)?;
+        let held = std::fs::symlink_metadata(&dir)?;
+        if !held.is_dir() || held.uid() != user || held.mode() & 0o022 != 0 {
+            let why = format!("{} is not this user's alone", dir.display());
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                why,
+            ));
+        }
+        Ok(dir)
+    }
+    #[cfg(windows)]
+    {
+        let dir = std::env::temp_dir().join("blik");
+        private_dir(&dir)?;
+        Ok(dir)
+    }
+}
+
+/// Whether a name that a list in `folder` holds leads to another computer or to a device. Windows logs in at
+/// `\\\\server` as soon as anything asks about a file there; the list's own server knows the user already.
+pub fn elsewhere(name: &OsStr, folder: &std::path::Path) -> bool {
+    cfg!(windows) && leads_elsewhere(&name.to_string_lossy(), &folder.to_string_lossy())
+}
+
+/// [`elsewhere`] by Windows' rules, which are the same text everywhere.
+fn leads_elsewhere(name: &str, folder: &str) -> bool {
+    let server = |path: &str| {
+        let path = path.replace('/', "\\");
+        let rest = path.strip_prefix("\\\\")?;
+        Some(rest.split('\\').next()?.to_ascii_lowercase())
+    };
+    if let Some(s) = server(name) {
+        return matches!(s.as_str(), "?" | "." | "") || server(folder) != Some(s);
+    }
+    // `C:\` is a drive; any other colon is a stream of a file, or a folder only that drive knows
+    let of_a_drive = |letter: &str, rest: &str| {
+        letter.len() == 1
+            && letter.starts_with(|c: char| c.is_ascii_alphabetic())
+            && rest.starts_with(['\\', '/'])
+    };
+    let rest = match name.split_once(':') {
+        Some((letter, rest)) if of_a_drive(letter, rest) => rest,
+        Some(_) => return true,
+        None => name,
+    };
+    rest.contains(':')
+        || rest.split(['\\', '/']).any(|part| {
+            let stem = part.split('.').next().unwrap_or_default().trim_end();
+            let stem = stem.to_ascii_uppercase();
+            let port = |of: &str| {
+                let n = stem.strip_prefix(of);
+                n.is_some_and(|n| n.chars().count() == 1 && !n.starts_with(char::is_alphabetic))
+            };
+            matches!(
+                stem.as_str(),
+                "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+            ) || port("COM")
+                || port("LPT")
+        })
+}
+
 /// The computer's drives as folders (`C:\\`), read from the system's table; none is looked at, since a network drive
 /// whose server is gone would hold the caller. Linux has one root and no drives.
 #[cfg(windows)]
@@ -326,6 +400,41 @@ pub fn opengl_is_enough(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_from_a_list_leads_nowhere_else() {
+        let here = "C:\\Videos";
+        for name in [
+            "a.mp4",
+            "..\\b\\c.mp4",
+            "D:\\x\\y.mp4",
+            "D:/x.mp4",
+            "\\x.mp4",
+            "console.mp4",
+            "com.mp4",
+            "company\\a",
+        ] {
+            assert!(!leads_elsewhere(name, here), "{name}");
+        }
+        for name in [
+            "\\\\evil\\share\\a.mp4",
+            "//evil/share/a.mp4",
+            "\\\\?\\UNC\\evil\\a",
+            "\\\\.\\pipe\\x",
+            "\\\\",
+            "NUL",
+            "con.mp4",
+            "a\\COM1.txt",
+            "lpt9",
+            "D:x.mp4",
+            "a.mp4:b",
+            "C:\\a:b",
+        ] {
+            assert!(leads_elsewhere(name, here), "{name}");
+        }
+        assert!(!leads_elsewhere("\\\\NAS\\v\\a.mp4", "\\\\nas\\lists"));
+        assert!(leads_elsewhere("\\\\evil\\v\\a.mp4", "\\\\nas\\lists"));
+    }
 
     #[test]
     fn a_file_is_itself_and_no_other() {

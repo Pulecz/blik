@@ -1,6 +1,6 @@
 //! Pictures out of a video without playing it: the grid's cells, contact sheets, the grid's slideshow.
 
-use super::calls::{command, get, FOLLOW};
+use super::calls::{command, get};
 use super::{err, ffi};
 use blik_core::DecodeError;
 use eframe::egui;
@@ -210,17 +210,16 @@ impl ThumbCore {
 
     /// `loadfile path replace` with per-file `opts` (mpv 0.38's fourth argument), if any.
     pub(crate) fn load(&mut self, path: &Path, opts: Option<String>) -> Result<(), String> {
-        let file = CString::new(blik_core::os::bytes(path.as_os_str()))
+        let given = blik_core::playable::playable(path.as_os_str())?;
+        let file = CString::new(blik_core::os::bytes(&given.sent))
             .map_err(|_| "a NUL in the path".to_string())?;
         // a frame the core still holds out (from the file before) would block the command below
         self.take_pending()?;
         let cmd = CString::new("loadfile").unwrap();
         let (flags, index) = (c"replace", c"-1");
-        // an EDL is nothing but other files; `edl::check` looked at them before
-        let opts = match opts {
-            Some(o) if blik_core::edl::is_edl(path) => Some(format!("{o},{FOLLOW}")),
-            None if blik_core::edl::is_edl(path) => Some(FOLLOW.to_string()),
-            o => o,
+        let opts = match (opts, given.options) {
+            (Some(o), Some(own)) => Some(format!("{o},{own}")),
+            (o, own) => o.or(own),
         };
         let opts = opts.map(|o| CString::new(o).unwrap());
         let mut args = match &opts {
@@ -561,31 +560,20 @@ pub fn grid_frame(
 ) -> Result<blik_core::DecodedImage, DecodeError> {
     let t = std::time::Instant::now();
     let mut core_ms = None;
-    // an EDL blik refuses never reaches libmpv here either (T-157, D-211); it fails as any cell does
-    let refused = if blik_core::edl::is_edl(path) {
-        blik_core::edl::check(path).err()
-    } else {
-        None
-    };
-    let result = refused.map_or_else(
-        || {
-            THUMB_CORE.with(|cell| {
-                let mut slot = cell.borrow_mut();
-                if slot.is_none() {
-                    *slot = Some(ThumbCore::new()?);
-                    core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
-                }
-                let core = slot.as_mut().unwrap();
-                core.px = f64::from(px);
-                let result = core.frame(path, None);
-                if result.is_err() {
-                    *slot = None;
-                }
-                result
-            })
-        },
-        Err,
-    );
+    let result = THUMB_CORE.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(ThumbCore::new()?);
+            core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        let core = slot.as_mut().unwrap();
+        core.px = f64::from(px);
+        let result = core.frame(path, None);
+        if result.is_err() {
+            *slot = None;
+        }
+        result
+    });
     if verbose {
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         match &result {

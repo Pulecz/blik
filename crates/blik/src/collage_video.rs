@@ -198,8 +198,10 @@ impl App {
                         v.set("mute", if mute { "yes" } else { "no" });
                     }
                     if !v.load_list(&[file.to_string_lossy().into_owned()]) {
+                        let why = v.refusal();
                         v.close(&format!("collage cell {id}"));
-                        self.alert(format!("cannot open: {}", file.display()));
+                        let why = why.unwrap_or_else(|| file.display().to_string());
+                        self.alert(format!("cannot open: {why}"));
                         continue;
                     }
                     if verbose {

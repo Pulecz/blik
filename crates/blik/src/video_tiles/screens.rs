@@ -198,7 +198,8 @@ impl App {
                     v.set_soon("pause", "yes");
                     v.set_soon("speed", &speed);
                     if !v.load_list(&files) {
-                        errors.push(format!("cannot open: {}", clip.path));
+                        let why = v.refusal().unwrap_or_else(|| clip.path.clone());
+                        errors.push(format!("cannot open: {why}"));
                     }
                 }
             } else {

@@ -18,11 +18,11 @@ use std::time::Instant;
 
 impl Video {
     /// Hand a command to the calls thread (T-192): the window thread never waits on libmpv's core.
-    pub(crate) fn call(&self, args: &[&str]) {
+    pub(crate) fn call<S: AsRef<str>>(&self, args: &[S]) {
         if let Some(c) = &self.calls {
             blik_core::besteffort::send(
                 c,
-                Call::Command(args.iter().map(|a| (*a).to_owned()).collect()),
+                Call::Command(args.iter().map(|a| a.as_ref().to_owned()).collect()),
             );
         }
     }
@@ -283,7 +283,7 @@ impl Video {
             *e += 1;
             *e
         };
-        if self.command(&loadfile(first, "replace", "-1")) < 0 {
+        if self.load_file(first) < 0 {
             return false;
         }
         self.append_soon(&files[1..], "append", epoch);
@@ -295,6 +295,31 @@ impl Video {
             println!("blik: tile list of {} loaded", files.len());
         }
         true
+    }
+
+    /// `file` in place of what plays; libmpv's code. What blik does not hand over is kept in `refusal`.
+    fn load_file(&mut self, file: &str) -> i32 {
+        match loadfile(file, "replace", "-1") {
+            Ok(args) => self.timed("command", "loadfile", || command(self.h.0, &args)),
+            Err(why) => {
+                self.refusal = Some(why);
+                -1
+            }
+        }
+    }
+
+    /// A neighbour into libmpv's playlist, without waiting; one blik does not hand over stays out.
+    fn join(&self, file: &str, how: &str, index: &str) {
+        match loadfile(file, how, index) {
+            Ok(args) => self.call(&args),
+            Err(why) if self.verbose => println!("blik: not in the playlist: {why}"),
+            Err(_) => {}
+        }
+    }
+
+    /// Why blik did not hand the last file over, once.
+    pub fn refusal(&mut self) -> Option<String> {
+        self.refusal.take()
     }
 
     /// More files at the end of a tile's list (`loadlist` / `loadfile` append on its socket, T-169);
@@ -344,7 +369,7 @@ impl Video {
         if let Ok(mut starts) = self.mirror.starts.lock() {
             starts.clear();
         }
-        let r = self.command(&loadfile(&s, "replace", "-1"));
+        let r = self.load_file(&s);
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
         self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
@@ -418,10 +443,10 @@ impl Video {
                 // through the calls thread (T-192): the file's first frames are when libmpv's vo
                 // waits for a render
                 if let Some(p) = prev.as_deref() {
-                    self.call(&loadfile(p, "insert-at", "0"));
+                    self.join(p, "insert-at", "0");
                 }
                 if let Some(n) = next.as_deref() {
-                    self.call(&loadfile(n, "append", "-1"));
+                    self.join(n, "append", "-1");
                 }
                 // the current file's index once both are in; `moved_dir` waits until the event
                 // thread hears the core say it

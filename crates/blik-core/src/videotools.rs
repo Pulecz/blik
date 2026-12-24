@@ -10,7 +10,8 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 /// The encoder program, found on PATH (installed with mpv, D-182).
 pub const FFMPEG: &str = "ffmpeg";
@@ -293,8 +294,7 @@ pub fn argv(
             push(&mut a, &["-t", &secs(r.duration())]);
         }
     }
-    a.push("-i".into());
-    a.push(src.as_os_str().to_owned());
+    a.extend(crate::playable::ffmpeg_input(src));
     match (range, copy_from) {
         (Some(_), _) if tool == Tool::Gif => {}
         // `-ss 0` after the input drops what the demuxer read before the start (its seek lands
@@ -377,7 +377,7 @@ pub fn argv(
     {
         push(&["-f", f]);
     }
-    a.push(dest.as_os_str().to_owned());
+    a.push(crate::playable::ffmpeg_file(dest));
     if tool == Tool::Gif {
         a.extend(
             [
@@ -414,7 +414,8 @@ pub struct CutStart {
 /// hold no keyframe.
 pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
     let packets = |from: f64| -> Result<String, String> {
-        let out = Command::new(FFPROBE)
+        let mut probe = Command::new(FFPROBE);
+        probe
             .args(["-v", "error", "-select_streams", "v:0", "-read_intervals"])
             .arg(format!("{}%{}", secs(from), secs(a + 0.05)))
             .args([
@@ -423,9 +424,9 @@ pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
                 "-of",
                 "csv=p=0",
             ])
-            .arg(src)
-            .stdin(Stdio::null())
-            .output()
+            .args(crate::playable::ffmpeg_input(src));
+        // from the start of a long video on a network disk this reads all of it
+        let out = answer(&mut probe, Duration::from_secs(300))
             .map_err(|e| format!("run {FFPROBE}: {e}"))?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
@@ -442,6 +443,48 @@ pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
     Ok(CutStart {
         seek: (dts - 0.001).max(0.0),
         at: pts,
+    })
+}
+
+/// What a program says, its errors with it, within `limit`: past that, or past 64 MB, it is ended. For programs that
+/// read a file a stranger made (T-565).
+pub(crate) fn answer(program: &mut Command, limit: Duration) -> std::io::Result<Output> {
+    const MOST: u64 = 64 << 20;
+    let said = |from: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let read = from.map(|f| f.take(MOST).read_to_end(&mut out));
+            read.transpose().map(|_| out)
+        })
+    };
+    let mut child = program
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let out = said(child.stdout.take().map(|p| Box::new(p) as _));
+    let err = said(child.stderr.take().map(|p| Box::new(p) as _));
+    let end = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() > end {
+            child.kill()?;
+            child.wait()?;
+            let why = format!("no answer in {} s", limit.as_secs());
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, why));
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    let read = |t: std::thread::JoinHandle<std::io::Result<Vec<u8>>>| {
+        t.join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("the reader died")))
+    };
+    Ok(Output {
+        status,
+        stdout: read(out)?,
+        stderr: read(err)?,
     })
 }
 
@@ -640,8 +683,67 @@ fn time_label(secs: f64, tenths: bool) -> String {
 mod tests {
     use super::*;
 
+    /// The words without what `playable` puts around a file's name (tested below and there).
     fn strs(a: &[OsString]) -> Vec<String> {
-        a.iter().map(|s| s.to_string_lossy().into_owned()).collect()
+        let around = ["-protocol_whitelist", "-format_whitelist"];
+        let mut out: Vec<String> = Vec::new();
+        let mut words = a.iter().map(|x| x.to_string_lossy().into_owned());
+        while let Some(w) = words.next() {
+            if around.contains(&w.as_str()) {
+                words.next();
+            } else {
+                out.push(w.strip_prefix("file:").map(str::to_string).unwrap_or(w));
+            }
+        }
+        out
+    }
+
+    /// auditer a8c6d171, 991377e3, bbf2246f: ffmpeg took a name for a protocol, and a list in the file for its input.
+    #[test]
+    fn a_file_reaches_ffmpeg_as_a_file_and_never_as_a_list() {
+        let (src, dest) = (Path::new("concat:a.mkv"), Path::new("x:o.mkv"));
+        let a = argv(src, dest, Tool::Remux, None, 0, 75, None).unwrap();
+        let input = crate::playable::ffmpeg_input(src);
+        assert!(a.windows(input.len()).any(|w| w == input), "{a:?}");
+        let here = std::env::current_dir().unwrap();
+        let named = format!("file:{}", here.join("x:o.mkv").display());
+        assert_eq!(a.last().unwrap(), &*named);
+        if tool_available().is_err() {
+            return;
+        }
+        let d = scratch("aslist");
+        std::fs::write(d.join("in.txt"), "file in.srt\n").unwrap();
+        std::fs::write(d.join("in.srt"), "1\n00:00:00,100 --> 00:00:01,000\nhi\n").unwrap();
+        let list = d.join("list.mkv");
+        std::fs::write(&list, "ffconcat version 1.0\nfile in.srt\n").unwrap();
+        let read = |args: Vec<OsString>| {
+            let mut probe = Command::new(FFPROBE);
+            answer(
+                probe.args(["-v", "error"]).args(args),
+                Duration::from_secs(60),
+            )
+            .unwrap()
+        };
+        assert!(
+            read(vec!["-i".into(), list.clone().into()])
+                .status
+                .success(),
+            "ffprobe alone follows it"
+        );
+        let held = read(crate::playable::ffmpeg_input(&list));
+        assert!(!held.status.success());
+        assert!(String::from_utf8_lossy(&held.stderr).contains("whitelist"));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn a_program_that_does_not_answer_is_ended() {
+        let t = Instant::now();
+        let e = answer(Command::new("sleep").arg("60"), Duration::from_millis(50)).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+        assert!(t.elapsed() < Duration::from_secs(30));
+        let said = answer(Command::new("echo").arg("a"), Duration::from_secs(60)).unwrap();
+        assert_eq!(said.stdout, b"a\n");
     }
 
     fn scratch(name: &str) -> PathBuf {

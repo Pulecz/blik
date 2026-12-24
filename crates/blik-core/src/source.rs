@@ -370,6 +370,27 @@ pub fn is_url(s: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://")
 }
 
+/// Whether an entry of a list in `folder` names what blik opens: a file of this computer, or an http address.
+pub fn may_name(entry: &str, folder: &Path) -> Result<(), String> {
+    match scheme(entry) {
+        Some(_) if is_url(entry) => Ok(()),
+        Some(name) => Err(format!(
+            "{name}:// is not opened, only files, http and https"
+        )),
+        None if crate::os::elsewhere(entry.as_ref(), folder) => {
+            Err(format!("{entry}: a place outside this computer"))
+        }
+        None => Ok(()),
+    }
+}
+
+/// The protocol an entry begins with (`smb` of `smb://h/a`), as libmpv finds it; `None` for a file's name.
+pub fn scheme(s: &str) -> Option<&str> {
+    let (name, _) = s.split_once("://")?;
+    let known = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_');
+    (name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.chars().all(known)).then_some(name)
+}
+
 /// mpv's `--http-header-fields`: `Name: value` fields separated by commas. A field without a colon or
 /// with an empty name is an error (fail loudly: a typo would otherwise send no login at all).
 pub fn parse_header_fields(s: &str) -> Result<Vec<(String, String)>, String> {

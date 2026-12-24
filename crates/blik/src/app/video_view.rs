@@ -332,26 +332,10 @@ impl App {
         self.say_video_hints();
     }
 
-    /// An EDL is read before libmpv sees it (T-157, D-211): once per file shown. True when blik refuses it.
+    /// Whether `path` is the EDL blik refused (T-157, D-211). Another file forgets it, so it is read again next time.
     #[cfg(feature = "video")]
     fn edl_is_refused(&mut self, path: &Path) -> bool {
-        if !blik_core::edl::is_edl(path) {
-            return false;
-        }
-        let known = self
-            .edl_refused
-            .as_ref()
-            .is_some_and(|(p, _)| p.as_path() == path);
-        if !known {
-            self.edl_refused = None;
-            if let Err(why) = blik_core::edl::check(path) {
-                if self.verbose {
-                    println!("blik: edl refused: {why}");
-                }
-                self.alert(format!("cannot open: {why}"));
-                self.edl_refused = Some((path.to_path_buf(), why));
-            }
-        }
+        self.edl_refused.take_if(|(p, _)| p.as_path() != path);
         self.edl_refused.is_some()
     }
 
@@ -461,17 +445,12 @@ impl App {
     #[cfg(feature = "video")]
     fn load_shown_video(&mut self, path: &Path) {
         let at = self.playlist.cursor();
-        // a neighbour EDL blik would refuse never joins libmpv's playlist (uosc's next would play it)
+        // files only: libmpv would fetch an address by itself, past `[plugins] http` and its limits (T-565)
         let near = |i: Option<usize>| {
-            i.and_then(|i| self.playlist.items().get(i))
-                .filter(|it| {
-                    it.source.path().is_none_or(|p| {
-                        !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
-                    })
-                })
-                .map(|it| it.source.address())
+            let p = self.playlist.items().get(i?)?.source.path()?;
+            Some(p.display().to_string())
         };
-        // only for a new load (`load` ignores them otherwise): the EDL check reads a file
+        // only for a new load (`load` ignores them otherwise)
         let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(path));
         let (prev, next) = if fresh {
             (near(at.checked_sub(1)), near(at.checked_add(1)))
@@ -491,7 +470,15 @@ impl App {
                 a.loads = Some(v.loads());
             }
         }
-        if v.load(path, prev.as_deref(), next.as_deref()) {
+        let loaded = v.load(path, prev.as_deref(), next.as_deref());
+        if let Some(why) = v.refusal() {
+            v.stop();
+            if self.verbose {
+                println!("blik: edl refused: {why}");
+            }
+            self.alert(format!("cannot open: {why}"));
+            self.edl_refused = Some((path.to_path_buf(), why));
+        } else if loaded {
             if self.slideshow {
                 v.set_soon("pause", if self.paused { "yes" } else { "no" });
             }

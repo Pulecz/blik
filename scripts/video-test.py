@@ -6145,10 +6145,24 @@ def edl_part(rig, kb):
     check("blik sheet refuses an EDL with a line (exit 2, nothing written)",
           r.returncode == 2 and "an EDL is a list of ranges" in r.stderr and not out.exists(),
           (r.returncode, r.stderr.strip()[-120:]))
-    lists_in_disguise(rig)
+    # as the media library organizer writes one (its buildEDL): counted whole paths, milliseconds, a file it removes
+    theirs = folder / "mpv-edl-123456.edl"
+    ranges = ((folder / "a.mp4", 0.5, 1.5), (folder / "parts/b.mkv", 1, 2), (folder / "a.mp4", 2, 1))
+    theirs.write_text("# mpv EDL v0\n" + "".join(
+        f"%{len(str(p).encode())}%{p},{a:.3f},{n:.3f}\n" for p, a, n in ranges))
+    b, ipc = opened(theirs)
+    try:
+        ok = wait_for(lambda: abs((ipc.get("duration") or 0) - want) < 0.05 and (ipc.get("time-pos") or 0) > 0.2, 15)
+        check("the organizer's list plays, to the millisecond", ok, ipc.get("duration"))
+        names = [ipc.get("path"), (ipc.get("playlist") or [{}])[0].get("filename"), ipc.get("filename")]
+        check("blik's copy of a list answers under the list's own name (path, playlist, filename)",
+              names == [str(theirs), str(theirs), theirs.name], names)
+    finally:
+        b.stop()
+    lists_in_disguise(rig, kb)
 
 
-def lists_in_disguise(rig):
+def lists_in_disguise(rig, kb):
     """D-448: a list with a video's name (HLS, a playlist, an EDL) names an address, and libmpv alone would
     ask it. A server here counts the requests: mpv by itself sends one for each file, blik's window, its
     grid and an EDL that names such a file send none."""
@@ -6209,7 +6223,39 @@ def lists_in_disguise(rig):
             rows = b.lines("blik: video thumb ")
             check("the grid: four cells fail, the EDL's with its reason, no request",
                   len(rows) == 4 and all(" failed: " in r for r in rows)
-                  and any("names a list: inner.mkv" in r for r in rows) and not asked, (rows, asked))
+                  and any("no video blik knows: inner.mkv" in r for r in rows) and not asked, (rows, asked))
+        finally:
+            b.stop()
+        # T-564: these three ways in had no look at the list
+        good = folder / "good.mkv"
+        shutil.copy(CLIPS / "h264-1080p60.mkv", good)
+        screens = folder / "screens.txt"
+        screens.write_text(f"{good}\n{named}\n")
+        asked.clear()
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("edl")), "--clip-screens", str(screens)],
+                 rig.env_for("blik-video", fresh=True))
+        try:
+            wait_for(lambda: b.lines("blik: tile 2 up"), 15)
+            hold(1.0, "measured: 1 s in which a list on a clip screen must send no request")
+            check("a clip screen refuses an EDL that names a list, no request",
+                  b.lines("blik: tile 2 up") and not asked, asked)
+        finally:
+            b.stop()
+        both = folder / "both"
+        both.mkdir()
+        for p in (named, folder / "inner.mkv", good):
+            os.link(p, both / p.name)
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("edl")), str(both)],
+                 rig.env_for("blik-video", fresh=True))
+        try:
+            wait_for(lambda: b.lines("first video frame"), 15)
+            if not has_focus(rig.driver_env(), b):
+                raise RuntimeError("blik is not focused - w not sent")
+            kb.tap("w")
+            wait_for(lambda: collage_plays(b), 20)
+            hold(1.0, "measured: 1 s in which a list in the collage must send no request")
+            check("the collage plays the video beside it and refuses the EDL, no request",
+                  collage_plays(b) and not asked, (collage_plays(b), asked))
         finally:
             b.stop()
     finally:

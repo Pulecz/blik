@@ -11,17 +11,16 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-/// The option that lets libmpv open the files a file names (D-448).
-pub(crate) const FOLLOW: &str = "access-references=yes";
-
-/// `loadfile FILE HOW INDEX [OPTIONS]`. libmpv opens what a file names only for an EDL, which blik's
-/// check has read, and for an address the user gave: every other file is played for itself.
-pub(crate) fn loadfile<'a>(file: &'a str, how: &'a str, index: &'a str) -> Vec<&'a str> {
-    let mut args = vec!["loadfile", file, how, index];
-    if file.contains("://") || blik_core::edl::is_edl(std::path::Path::new(file)) {
-        args.push(FOLLOW);
-    }
-    args
+/// `loadfile FILE HOW INDEX [OPTIONS]`, or why libmpv may not have the file (`blik_core::playable`).
+pub(crate) fn loadfile(file: &str, how: &str, index: &str) -> Result<Vec<String>, String> {
+    let p = blik_core::playable::playable(file.as_ref())?;
+    let mut args = vec![
+        "loadfile".to_string(),
+        p.sent.to_string_lossy().into_owned(),
+    ];
+    args.extend([how.to_string(), index.to_string()]);
+    args.extend(p.options);
+    Ok(args)
 }
 
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
@@ -205,10 +204,10 @@ pub(crate) fn append_files(
     (added, refused)
 }
 
-pub(crate) fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
+pub(crate) fn command<S: AsRef<str>>(h: *mut ffi::mpv_handle, args: &[S]) -> i32 {
     let Ok(owned) = args
         .iter()
-        .map(|a| CString::new(*a))
+        .map(|a| CString::new(a.as_ref()))
         .collect::<Result<Vec<CString>, _>>()
     else {
         return INVALID_PARAMETER;
@@ -257,7 +256,7 @@ pub(crate) fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
     let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
     // SAFETY: libmpv's own allocation, freed once, not read after (copied into `s` above)
     unsafe { ffi::mpv_free(p.cast()) };
-    Some(s)
+    Some(blik_core::playable::as_given(s))
 }
 
 /// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable now).
@@ -368,7 +367,7 @@ pub(crate) unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
     // SAFETY: each union field is read only under its format
     unsafe {
         match node.format {
-            ffi::FORMAT_STRING => Value::String(text(node.u.string)),
+            ffi::FORMAT_STRING => Value::String(blik_core::playable::as_given(text(node.u.string))),
             ffi::FORMAT_FLAG => Value::Bool(node.u.flag != 0),
             ffi::FORMAT_INT64 => Value::from(node.u.int64),
             ffi::FORMAT_DOUBLE => {

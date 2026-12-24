@@ -66,7 +66,8 @@ impl Tile {
             wrong = Some(e);
         } else if let Some(first) = self.files.first() {
             if !v.load_list(&self.files) {
-                wrong = Some(format!("cannot open: {first}"));
+                let why = v.refusal().unwrap_or_else(|| first.clone());
+                wrong = Some(format!("cannot open: {why}"));
             }
         }
         if verbose {

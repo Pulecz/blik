@@ -21,9 +21,20 @@ program before).
 `blik undo` is the one command that changes files with no option at all, so it does not start where something is named
 `undo`. The programs of "Open with" get absolute paths, which never begin with a dash.
 
+**Lists and addresses** (T-564, T-565, D-463). libmpv follows an `.edl` anywhere, so blik looked into each before, and
+auditer still found 22 ways past the look. They have one root: blik read the list, but libmpv read it again, by rules that
+differ in a dozen small places (`%0x10%` is a count for mpv, a repeated `file=` is taken from the front, a byte that is no
+text made a named list look like a video). More rules would only move the gap. Now libmpv never sees the list: blik writes
+its own from what it understood. The three ways in without any look, the collage, clip screens and an added sound track,
+cannot come back, since the function that builds the `loadfile` command is the one that asks.
+The same function ends the second kind: `x:/y.mp4` is a file in a folder named `x:` for blik and a protocol for mpv and
+ffmpeg, but `/home/me/x:/y.mp4` is a file for all three.
+mpv 0.42 has its own http reader and no longer uses ffmpeg's; the first try to switch the network off for such a file had
+no effect until that one was off as well.
+
 ## Concepts explained
 - **A glob** (`*`) is filled in by the shell. The program sees only the names, not that they came from a `*`.
 - **`OsString`** is a text as the system has it, in any bytes; `String` must be UTF-8.
 
 ## How to verify
-`cargo test -p blik --test cli_flags`.
+`cargo test -p blik --test cli_flags`, `cargo test -p blik-core -- edl:: playable:: turns::`, `PARTS=edl` of video-test.

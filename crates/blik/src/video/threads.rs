@@ -1,7 +1,9 @@
 //! The two threads of a player: one hears libmpv's events and writes them down in the [`Mirror`], one makes the calls that
 //! may have to wait, so the window thread never does (T-192, D-243).
 
-use super::calls::{append_files, bound_keys, command, get, get_json, loadfile, node_json, Call};
+use super::calls::{
+    append_files, bound_keys, command, get, get_json, loadfile, node_json, set, Call,
+};
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
     FULLSCREEN_ID, HDR_ID, INFO_BASE, INFO_PROPS, MUTE_ID, OBSERVE_BASE, PAUSE_ID, PLAYLIST_POS_ID,
@@ -254,7 +256,17 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 }
             }
             Call::AddTrack(cmd, path) => {
-                if command(h.0, &[cmd, &path]) < 0 {
+                // what plays may name other files (a list, an address); the track may not
+                const FOLLOWS: &str = "access-references";
+                let before = get(h.0, FOLLOWS);
+                set(h.0, FOLLOWS, "no");
+                let track = blik_core::playable::playable(path.as_ref());
+                let track = track.map(|p| p.sent.to_string_lossy().into_owned());
+                let added = track.map_or(-1, |t| command(h.0, &[cmd, &t]));
+                if let Some(before) = before {
+                    set(h.0, FOLLOWS, &before);
+                }
+                if added < 0 {
                     if let Ok(mut r) = m.refused.lock() {
                         *r = Some(path);
                     }
@@ -292,7 +304,7 @@ fn append(
 ) {
     let t0 = std::time::Instant::now();
     let (added, refused) = append_files(&m.list_epoch, epoch, files, |f| {
-        command(h, &loadfile(f, mode, "-1"))
+        loadfile(f, mode, "-1").map_or(-1, |args| command(h, &args))
     });
     if verbose {
         println!(

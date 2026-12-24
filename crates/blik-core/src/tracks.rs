@@ -5,9 +5,8 @@
 //! with: code, its other forms, English name; the most asked for first), so one line finds the same in both.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::videotools::FFPROBE;
@@ -234,16 +233,13 @@ pub fn read(video: &Path, beside: &Beside) -> Tracks {
         files: beside.of(video),
         ..Tracks::default()
     };
-    let mut url = OsString::from("file:");
-    url.push(video);
-    let out = Command::new(FFPROBE)
-        .args(["-v", "error", "-protocol_whitelist", "file"])
+    let mut probe = Command::new(FFPROBE);
+    probe
+        .args(["-v", "error"])
         .args(["-show_entries", "stream=codec_type:stream_tags=language"])
-        .args(["-of", "compact=print_section=0", "-i"])
-        .arg(url)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
+        .args(["-of", "compact=print_section=0"])
+        .args(crate::playable::ffmpeg_input(video));
+    let out = crate::videotools::answer(&mut probe, std::time::Duration::from_secs(20));
     match out {
         Ok(out) if out.status.success() => {
             tracks.read = true;

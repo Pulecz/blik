@@ -2,6 +2,7 @@
 //! and what becomes of that turn when a write puts it into the file.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use crate::edit::Orient;
 use crate::playlist::ItemId;
@@ -18,8 +19,9 @@ pub struct ListLine {
 }
 
 /// The items of a list file (`loadlist`, `--playlist`): one per line, blank lines and `#` comments (`#EXTM3U`)
-/// skipped. A `#BLIK-VIEW` that blik does not understand is an error: the picture would be shown wrong.
-pub fn list_lines(text: &str) -> Result<Vec<ListLine>, String> {
+/// skipped. A `#BLIK-VIEW` that blik does not understand is an error: the picture would be shown wrong. So is an
+/// address blik does not open, or a place that is not the user's own (T-565); `folder` is the list's.
+pub fn list_lines(text: &str, folder: &Path) -> Result<Vec<ListLine>, String> {
     let mut out = Vec::new();
     let mut turn = Orient::IDENTITY;
     for (n, line) in text.lines().enumerate() {
@@ -28,6 +30,7 @@ pub fn list_lines(text: &str) -> Result<Vec<ListLine>, String> {
         if words.next() == Some(WORD) {
             turn = view(words).map_err(|e| format!("line {}: {WORD} {e}", n + 1))?;
         } else if !line.is_empty() && !line.starts_with('#') {
+            crate::source::may_name(line, folder).map_err(|e| format!("line {}: {e}", n + 1))?;
             out.push(ListLine {
                 target: line.to_string(),
                 turn: std::mem::replace(&mut turn, Orient::IDENTITY),
@@ -100,6 +103,31 @@ impl Turns {
 mod tests {
     use super::*;
 
+    fn lines(text: &str) -> Result<Vec<ListLine>, String> {
+        list_lines(text, Path::new("/p"))
+    }
+
+    /// auditer 046d7642, 52de2305: every scheme but http and https became a file's name, and libmpv opened it.
+    #[test]
+    fn an_address_blik_does_not_open_is_an_error() {
+        for bad in [
+            "smb://h/a.mp4",
+            "edl://%5%a.mkv",
+            "av://v4l2:/dev/video0",
+            "file:///etc/x",
+            "FTP://h/a",
+        ] {
+            let why = lines(&format!("a.jpg\n{bad}")).unwrap_err();
+            assert!(why.starts_with("line 2: ") && why.contains("http"), "{why}");
+        }
+        assert_eq!(
+            lines("x:/a.jpg\n./x://a.jpg\nHTTPS://h/a\na b://c.jpg")
+                .unwrap()
+                .len(),
+            4
+        );
+    }
+
     fn turned(flip: bool, quarters: u8) -> Orient {
         Orient { flip, quarters }
     }
@@ -107,7 +135,7 @@ mod tests {
     #[test]
     fn a_view_line_is_for_the_next_item_only() {
         let text = "#EXTM3U\n\n#BLIK-VIEW turn=90 mirror=1\n# a note\n  /p/a b.jpg  \nhttp://h/blob/1\n#BLIK-VIEW turn=270\n/p/c.jpg\n#BLIK-VIEW mirror=1\n";
-        let got = list_lines(text).unwrap();
+        let got = lines(text).unwrap();
         let want = [
             ("/p/a b.jpg", turned(true, 1)),
             ("http://h/blob/1", Orient::IDENTITY),
@@ -116,10 +144,10 @@ mod tests {
         let got: Vec<_> = got.iter().map(|l| (l.target.as_str(), l.turn)).collect();
         assert_eq!(got, want);
         // an item's own line, the later one counts whole
-        let two = list_lines("#BLIK-VIEW turn=90 mirror=1\n#BLIK-VIEW turn=180\na.jpg").unwrap();
+        let two = lines("#BLIK-VIEW turn=90 mirror=1\n#BLIK-VIEW turn=180\na.jpg").unwrap();
         assert_eq!(two[0].turn, turned(false, 2));
         assert_eq!(
-            list_lines("#BLIK-VIEW\na.jpg").unwrap()[0].turn,
+            lines("#BLIK-VIEW\na.jpg").unwrap()[0].turn,
             turned(false, 0)
         );
     }
@@ -144,13 +172,10 @@ mod tests {
                 "line 2: #BLIK-VIEW 90: turn= and mirror= only",
             ),
         ] {
-            assert_eq!(
-                list_lines(&format!("a.jpg\n{line}\nb.jpg")).unwrap_err(),
-                says
-            );
+            assert_eq!(lines(&format!("a.jpg\n{line}\nb.jpg")).unwrap_err(), says);
         }
         // another word that begins the same is a comment
-        assert_eq!(list_lines("#BLIK-VIEWS turn=45\nb.jpg").unwrap().len(), 1);
+        assert_eq!(lines("#BLIK-VIEWS turn=45\nb.jpg").unwrap().len(), 1);
     }
 
     #[test]

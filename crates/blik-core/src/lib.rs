@@ -56,6 +56,7 @@ pub mod pack;
 pub mod palette;
 pub mod pass;
 pub mod places;
+pub mod playable;
 pub mod playlist;
 pub mod plugin;
 #[cfg(feature = "wasm")]

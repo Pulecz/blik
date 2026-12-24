@@ -312,7 +312,8 @@ impl App {
                 let text =
                     std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
-                let lines = blik_core::turns::list_lines(&text)
+                let folder = base.as_deref().unwrap_or(Path::new(""));
+                let lines = blik_core::turns::list_lines(&text, folder)
                     .map_err(|e| format!("loadlist {path}: {e}"))?;
                 self.tile_turns_nothing(n, &lines);
                 let files = (lines.iter())

@@ -154,7 +154,7 @@ fn open_book(path: &Path, verbose: bool) -> Opened {
 fn list_sources(list: &Path, headers: &Headers) -> Result<Vec<Source>, String> {
     let text = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
     let beside = list.parent().unwrap_or(Path::new(""));
-    let lines = blik_core::turns::list_lines(&text)?;
+    let lines = blik_core::turns::list_lines(&text, beside)?;
     let source = |l: &blik_core::turns::ListLine| match Source::from_arg(&l.target, headers) {
         Source::File(p) => Source::File(beside.join(p)),
         url => url,

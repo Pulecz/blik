@@ -257,6 +257,7 @@ impl Video {
             near: None,
             inserted: None,
             adopt: None,
+            refusal: None,
             aspect,
             seeks,
             mirror,

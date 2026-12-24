@@ -158,6 +158,8 @@ pub struct Video {
     /// The file the core loaded by itself (T-353, `strayed`): blik's next `load` of it takes what
     /// plays instead of loading it again.
     adopt: Option<PathBuf>,
+    /// Why blik did not hand the last file to the core (`refusal`).
+    refusal: Option<String>,
     /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161); the
     /// last one reported is held between files (T-222, `held_aspect`).
     aspect: Arc<AtomicU32>,

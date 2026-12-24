@@ -780,7 +780,8 @@ impl App {
                 let text =
                     std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
                 let base = Path::new(&path).parent().map(Path::to_path_buf);
-                let sources = blik_core::turns::list_lines(&text)
+                let folder = base.as_deref().unwrap_or(Path::new(""));
+                let sources = blik_core::turns::list_lines(&text, folder)
                     .map_err(|e| format!("loadlist {path}: {e}"))?
                     .iter()
                     .map(|l| self.ipc_source(&l.target, base.as_deref()).turned(l.turn))
