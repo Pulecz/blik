@@ -29,8 +29,11 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    Arch package and its suites again, the others are built by GitHub from the tag, each with its trial.
 4. auditer's large review (T-107), done 2026-12-24 on 92798805: 207 findings of 14 kinds, all fixed on top the same day (T-563 to
    T-576, journal 0562, DESIGN 52). Its small review of the fixes left 45 open, fixed the same day too (T-577 to T-584, journal 0563,
-   DESIGN 53; one stays, D-476). Left: its last look at those, and then the stamp. 92798805 stays in
-   the copy's history, since the large review is for it. After the review the code does not change; if it has to, `just test-slow`
+   DESIGN 53; one stays, D-476). Its look at those on 2026-12-25 closed them and found nine more next door, fixed the same day
+   (T-585 to T-588, journal 0564, DESIGN 54; one stays, D-485). Left: a look at that difference, and then the stamp. The whole copy was
+   made anew that day, with the name of the Windows test PC replaced: every id in it changed, so 92798805, c53a7989 and 425f80a2
+   of the letters and journals are others now (`bench/scratch/public/commit-map` has this repo's id for each). It was the last time.
+   After the review the code does not change; if it has to, `just test-slow`
    runs again, since GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The

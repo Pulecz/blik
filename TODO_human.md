@@ -40,20 +40,13 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-205** (2026-12-24, T-069, T-107) Two decisions before the public copy goes out. Answer in chat, for
-  example "1 yes, 2 accept".
-  1. **May the new lines be published?** You ruled on everything up to 2026-12-23. Since then about 17,700
-     lines were added in 63 commits: two thirds code and its tests, the rest scripts, docs and packaging.
-     The release check finds nothing private in them but point 2. Proposal: yes. The other way: name what
-     has to go; then those commits are written anew before auditer reads. To look through them:
-     `cd ~/playground/claude/blik_public && git log -p e13b21a66838..HEAD`
-     Done when: your yes stands in `.release-check` as the read-through row.
-  2. **The Windows test PC's name.** It is on your private word list since 2026-12-24 and stands in seven
-     places of the public copy (three files, their history, one commit message). Proposal: accept it. It is a
-     label like testpc, and tells nobody how to reach the PC. Against that: it stays public for good. The other
-     way, replacing it by "the Windows PC", gives 66 commits a new id, among them the two auditer has
-     already read against, so auditer gets a new range. That is free only before auditer starts.
-     Done when: a row in `.release-check` accepts it, or the copy is made without it.
+- **H-205** (2026-12-24, T-069, T-107) One decision before the public copy goes out. Answer in chat: yes, or what has to go.
+  **May the new lines be published?** You ruled on everything up to the afternoon of 2026-12-23. Since then about
+  19,500 lines were added in 70 commits: two thirds code and its tests, the rest scripts, docs and packaging. The release check
+  finds nothing private in them. Proposal: yes. Against it: what is out stays out, and nobody but the session has read
+  all of them. The other way: name what has to go; then those commits are written anew before auditer reads. To look
+  through them: `cd ~/playground/claude/blik_public && git log -p --since=2026-12-23T16:00:00+01:00`
+  Done when: your yes stands in `.release-check` as the read-through row.
 
 ## Parked
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-
