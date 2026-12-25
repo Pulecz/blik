@@ -26,6 +26,10 @@ pub const PAGE_MAX_BYTES: u64 = 256 << 20;
 #[cfg(feature = "comics")]
 const BOOK_MOST: (u32, usize, u64) = (100_000, 16 << 20, 16 << 30);
 
+/// How long one pass through a book may take (T-586): each page of a solid one unpacks it from its start again.
+#[cfg(feature = "comics")]
+const BOOK_TIME: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Whether `p` is named as a book (`.cbz`, `.cbr`, `.cbt`, `.cb7`, any case).
 pub fn is_book_name(p: &Path) -> bool {
     p.extension()
@@ -181,6 +185,7 @@ mod imp {
         PAGE_MAX_BYTES,
     };
     use std::ffi::{c_char, c_int, c_void, CStr};
+    use std::io::{Read, Seek, SeekFrom};
     use std::path::Path;
     use std::sync::OnceLock;
 
@@ -189,36 +194,10 @@ mod imp {
     const ARCHIVE_OK: c_int = 0;
     const ARCHIVE_RETRY: c_int = -10;
     const ARCHIVE_WARN: c_int = -20;
+    const ARCHIVE_FATAL: c_int = -30;
     const AE_IFREG: u32 = 0o100000;
-    /// libarchive's own block size for `archive_read_open_filename`.
+    /// How much of a book is read at a time, and how much of an entry.
     const BLOCK: usize = 64 * 1024;
-
-    /// What a path is made of where libarchive opens it: bytes, on Windows UTF-16.
-    #[cfg(unix)]
-    type PathUnit = c_char;
-    #[cfg(windows)]
-    type PathUnit = u16;
-
-    /// The book's path for `open_filename`, with its closing zero.
-    #[cfg(unix)]
-    fn path_units(book: &Path) -> Option<Vec<PathUnit>> {
-        let bytes = crate::os::bytes(book.as_os_str());
-        let path = std::ffi::CString::new(bytes).ok()?;
-        Some(
-            path.as_bytes_with_nul()
-                .iter()
-                .map(|b| *b as c_char)
-                .collect(),
-        )
-    }
-
-    /// The book's path for `open_filename`, with its closing zero.
-    #[cfg(windows)]
-    fn path_units(book: &Path) -> Option<Vec<PathUnit>> {
-        use std::os::windows::ffi::OsStrExt;
-        let path: Vec<u16> = book.as_os_str().encode_wide().collect();
-        (!path.contains(&0)).then(|| path.into_iter().chain([0]).collect())
-    }
 
     /// The functions blik calls, looked up once at the first book.
     struct Lib {
@@ -228,7 +207,12 @@ mod imp {
         /// outside programs fed the book's bytes, and `_format_all` a dozen readers (cab, lha, xar,
         /// iso9660, ...) no book needs.
         support_formats: [unsafe extern "C" fn(*mut c_void) -> c_int; 5],
-        open_filename: unsafe extern "C" fn(*mut c_void, *const PathUnit, usize) -> c_int,
+        support_zip_streamed: unsafe extern "C" fn(*mut c_void) -> c_int,
+        set_read: unsafe extern "C" fn(*mut c_void, ReadFn) -> c_int,
+        set_skip: unsafe extern "C" fn(*mut c_void, SkipFn) -> c_int,
+        set_seek: unsafe extern "C" fn(*mut c_void, SeekFn) -> c_int,
+        set_data: unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int,
+        open: unsafe extern "C" fn(*mut c_void) -> c_int,
         next_header: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> c_int,
         read_data: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) -> isize,
         read_free: unsafe extern "C" fn(*mut c_void) -> c_int,
@@ -261,20 +245,18 @@ mod imp {
         Ok(Lib {
             read_new: sym(h, c"archive_read_new")?,
             support_formats: [
-                sym(h, c"archive_read_support_format_zip")?,
+                sym(h, c"archive_read_support_format_zip_seekable")?,
                 sym(h, c"archive_read_support_format_rar")?,
                 sym(h, c"archive_read_support_format_rar5")?,
                 sym(h, c"archive_read_support_format_tar")?,
                 sym(h, c"archive_read_support_format_7zip")?,
             ],
-            open_filename: sym(
-                h,
-                if cfg!(windows) {
-                    c"archive_read_open_filename_w"
-                } else {
-                    c"archive_read_open_filename"
-                },
-            )?,
+            support_zip_streamed: sym(h, c"archive_read_support_format_zip_streamable")?,
+            set_read: sym(h, c"archive_read_set_read_callback")?,
+            set_skip: sym(h, c"archive_read_set_skip_callback")?,
+            set_seek: sym(h, c"archive_read_set_seek_callback")?,
+            set_data: sym(h, c"archive_read_set_callback_data")?,
+            open: sym(h, c"archive_read_open1")?,
             next_header: sym(h, c"archive_read_next_header")?,
             read_data: sym(h, c"archive_read_data")?,
             read_free: sym(h, c"archive_read_free")?,
@@ -348,16 +330,110 @@ mod imp {
         }
     }
 
+    type ReadFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut *const c_void) -> isize;
+    type SkipFn = unsafe extern "C" fn(*mut c_void, *mut c_void, i64) -> i64;
+    type SeekFn = unsafe extern "C" fn(*mut c_void, *mut c_void, i64, c_int) -> i64;
+
+    /// The book as libarchive reads it, through blik (T-586): to step over an entry it may unpack all of it in one call, so
+    /// the clock is asked each time it wants more of the file.
+    struct Input {
+        file: std::fs::File,
+        len: u64,
+        buf: Vec<u8>,
+        until: std::time::Instant,
+        late: bool,
+    }
+
+    impl Input {
+        fn open(book: &Path) -> std::io::Result<Input> {
+            let file = crate::os::open_file(book)?;
+            Ok(Input {
+                len: file.metadata()?.len(),
+                file,
+                buf: vec![0; BLOCK],
+                until: std::time::Instant::now() + super::BOOK_TIME,
+                late: false,
+            })
+        }
+
+        fn read(&mut self) -> Option<&[u8]> {
+            self.late |= std::time::Instant::now() > self.until;
+            if self.late {
+                return None;
+            }
+            loop {
+                match self.file.read(&mut self.buf) {
+                    Ok(n) => return self.buf.get(..n),
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => return None,
+                }
+            }
+        }
+
+        /// Steps over `n` bytes, never past the end: what is missing there has to be missed.
+        fn skip(&mut self, n: u64) -> std::io::Result<u64> {
+            let at = self.file.stream_position()?;
+            let n = n.min(self.len.saturating_sub(at));
+            self.file.seek(SeekFrom::Start(at + n))?;
+            Ok(n)
+        }
+    }
+
+    // SAFETY (all three): libarchive hands back `data` as it was set, the `Input` of the reader it runs for, and runs one
+    // callback at a time while the reader itself waits
+    unsafe extern "C" fn read_input(
+        _: *mut c_void,
+        data: *mut c_void,
+        out: *mut *const c_void,
+    ) -> isize {
+        // SAFETY: see above
+        let input = unsafe { &mut *data.cast::<Input>() };
+        let Some(got) = input.read() else {
+            return ARCHIVE_FATAL as isize;
+        };
+        // SAFETY: libarchive's own out pointer; the buffer stays as it is until the next call
+        unsafe { *out = got.as_ptr().cast::<c_void>() };
+        got.len() as isize
+    }
+
+    unsafe extern "C" fn skip_input(_: *mut c_void, data: *mut c_void, n: i64) -> i64 {
+        // SAFETY: see above
+        let input = unsafe { &mut *data.cast::<Input>() };
+        let skipped = input.skip(u64::try_from(n).unwrap_or(0));
+        skipped.map_or(i64::from(ARCHIVE_FATAL), |n| n as i64)
+    }
+
+    unsafe extern "C" fn seek_input(
+        _: *mut c_void,
+        data: *mut c_void,
+        to: i64,
+        from: c_int,
+    ) -> i64 {
+        // SAFETY: see above
+        let input = unsafe { &mut *data.cast::<Input>() };
+        let to = match from {
+            0 => SeekFrom::Start(u64::try_from(to).unwrap_or(0)),
+            1 => SeekFrom::Current(to),
+            _ => SeekFrom::End(to),
+        };
+        (input.file.seek(to)).map_or(i64::from(ARCHIVE_FATAL), |at| at as i64)
+    }
+
     /// One open reader on a book, freed on drop.
     struct Reader {
         lib: &'static Lib,
         a: *mut c_void,
+        /// What `a` reads: a raw pointer, since libarchive keeps one too.
+        input: *mut Input,
         _ctype: Option<Utf8Ctype>,
         /// Entries, bytes of names and bytes unpacked so far, held to `most`.
         seen: std::cell::Cell<(u32, usize, u64)>,
         most: (u32, usize, u64),
-        /// The current entry says no size (a zip whose end is missing): what comes out of it is counted.
-        without_size: bool,
+        /// A zip without the list at its end.
+        streamed: bool,
+        /// The current entry is read to its end, not stepped over: to find the one after it libarchive unpacks it anyway,
+        /// and says nothing of how much that was. Its header may say no size, or a wrong one.
+        pass: bool,
     }
 
     /// What a failed listing was: an encrypted book or anything else.
@@ -370,31 +446,74 @@ mod imp {
         fn open(book: &Path) -> Result<Reader, Fail> {
             let lib = lib().map_err(Fail::Other)?;
             let ctype = Utf8Ctype::set();
-            let path =
-                path_units(book).ok_or_else(|| Fail::Other("the path holds a NUL byte".into()))?;
-            // SAFETY: plain constructor; checked for null below
-            let a = unsafe { (lib.read_new)() };
-            if a.is_null() {
-                return Err(Fail::Other("libarchive could not make a reader".into()));
-            }
-            let r = Reader {
+            let input = Input::open(book).map_err(|e| Fail::Other(e.to_string()))?;
+            let mut r = Reader {
                 lib,
-                a,
+                a: std::ptr::null_mut(),
+                input: Box::into_raw(Box::new(input)),
                 _ctype: ctype,
                 seen: std::cell::Cell::new((0, 0, 0)),
                 most: super::BOOK_MOST,
-                without_size: false,
+                streamed: false,
+                pass: false,
             };
-            // SAFETY: a live reader; a NUL-terminated path that outlives the call
-            unsafe {
-                for support in lib.support_formats {
-                    support(a);
-                }
-                if (lib.open_filename)(a, path.as_ptr(), BLOCK) != ARCHIVE_OK {
-                    return Err(r.fail());
+            // no format blik knows: perhaps a zip whose end is missing
+            if let Err(why) = r.start() {
+                r.streamed = true;
+                if matches!(why, Fail::Encrypted) || r.late() || r.start().is_err() {
+                    return Err(why);
                 }
             }
             Ok(r)
+        }
+
+        /// A libarchive reader on the book from its first byte. A zip is read by the list at its end, which says how long
+        /// every entry is packed, so one that is not wanted is stepped over; `streamed`, by the headers before its entries.
+        fn start(&mut self) -> Result<(), Fail> {
+            let lib = self.lib;
+            // SAFETY: the reader this one had is freed once; `input` is this reader's own, and no libarchive reader is left
+            // that would use it
+            let a = unsafe {
+                if !self.a.is_null() {
+                    (lib.read_free)(self.a);
+                    self.a = std::ptr::null_mut();
+                }
+                (*self.input)
+                    .file
+                    .rewind()
+                    .map_err(|e| Fail::Other(e.to_string()))?;
+                (lib.read_new)()
+            };
+            if a.is_null() {
+                return Err(Fail::Other("libarchive could not make a reader".into()));
+            }
+            self.a = a;
+            // SAFETY: a live reader; functions with the types of archive.h's callbacks, and `input`, which outlives it
+            unsafe {
+                if self.streamed {
+                    (lib.support_zip_streamed)(a);
+                } else {
+                    for support in lib.support_formats {
+                        support(a);
+                    }
+                }
+                (lib.set_read)(a, read_input);
+                (lib.set_skip)(a, skip_input);
+                (lib.set_seek)(a, seek_input);
+                (lib.set_data)(a, self.input.cast::<c_void>());
+                if (lib.open)(a) != ARCHIVE_OK {
+                    return Err(self.fail());
+                }
+            }
+            Ok(())
+        }
+
+        /// Whether the time for this pass is over, or was when libarchive last asked for more of the book.
+        fn late(&self) -> bool {
+            // SAFETY: this reader's own, and libarchive does not run now
+            let input = unsafe { &mut *self.input };
+            input.late |= std::time::Instant::now() > input.until;
+            input.late
         }
 
         /// libarchive's own text for the last failure.
@@ -413,7 +532,12 @@ mod imp {
         /// encrypted header (rar4, rar5, 7z; bag's S5), never for a damaged book.
         fn fail(&self) -> Fail {
             let text = self.error();
-            if text.to_ascii_lowercase().contains("encrypt") {
+            if self.late() {
+                Fail::Other(format!(
+                    "more than {} seconds of unpacking",
+                    super::BOOK_TIME.as_secs()
+                ))
+            } else if text.to_ascii_lowercase().contains("encrypt") {
                 Fail::Encrypted
             } else {
                 Fail::Other(text)
@@ -423,7 +547,10 @@ mod imp {
         /// The next entry header, `None` at the end. Warnings are not failures (zathura-cb's way: a
         /// name it could not convert is a warning, and that entry has no name).
         fn next(&mut self) -> Result<Option<*mut c_void>, Fail> {
-            self.pass_without_size()?;
+            self.pass_by()?;
+            if self.late() {
+                return Err(self.fail());
+            }
             loop {
                 let mut e: *mut c_void = std::ptr::null_mut();
                 // SAFETY: a live reader and an out pointer for the entry it owns
@@ -433,8 +560,8 @@ mod imp {
                     ARCHIVE_RETRY => continue,
                     r if r < ARCHIVE_WARN => return Err(self.fail()),
                     _ => {
-                        let size = self.size(e);
-                        self.without_size = size.is_none();
+                        let size = self.size(e).filter(|_| !self.streamed);
+                        self.pass = size.is_none();
                         self.count(1, size.unwrap_or(0))?;
                         return Ok(Some(e));
                     }
@@ -457,23 +584,28 @@ mod imp {
             Ok(())
         }
 
-        /// Reads the current entry to its end when it says no size (auditer 528bf6af): to find the next one libarchive
-        /// unpacks it anyway, and counts nothing. What is wrong with it, the next header says.
-        fn pass_without_size(&mut self) -> Result<(), Fail> {
-            if !std::mem::take(&mut self.without_size) {
+        /// Reads the current entry to its end where it has to be (`pass`). One that breaks off, or is not as long as it says,
+        /// ends the pass: libarchive would unpack the rest of it in one call, and count nothing.
+        fn pass_by(&mut self) -> Result<(), Fail> {
+            if !std::mem::take(&mut self.pass) {
                 return Ok(());
             }
             let mut buf = vec![0u8; BLOCK];
             loop {
                 match self.block(&mut buf) {
                     n if n == ARCHIVE_RETRY as isize => {}
-                    n if n <= 0 => return Ok(()),
+                    n if n == 0 || n == ARCHIVE_WARN as isize => return Ok(()),
+                    n if n < 0 => return Err(self.fail()),
                     n => self.count(0, n as u64)?,
                 }
             }
         }
 
+        /// The next bytes of the current entry; an error's number once the time is over.
         fn block(&mut self, buf: &mut [u8]) -> isize {
+            if self.late() {
+                return ARCHIVE_FATAL as isize;
+            }
             // SAFETY: a live reader and a buffer of buf.len() writable bytes
             unsafe { (self.lib.read_data)(self.a, buf.as_mut_ptr().cast::<c_void>(), buf.len()) }
         }
@@ -543,7 +675,12 @@ mod imp {
                 match self.block(&mut buf) {
                     0 => return Ok(out),
                     n if n == ARCHIVE_RETRY as isize => continue,
-                    n if n < 0 => return Err(self.error()),
+                    n if n < 0 => {
+                        return Err(match self.fail() {
+                            Fail::Other(why) => why,
+                            Fail::Encrypted => self.error(),
+                        })
+                    }
                     n => {
                         out.extend_from_slice(&buf[..n as usize]);
                         if out.len() as u64 > max {
@@ -557,8 +694,13 @@ mod imp {
 
     impl Drop for Reader {
         fn drop(&mut self) {
-            // SAFETY: a live reader, freed once
-            unsafe { (self.lib.read_free)(self.a) };
+            // SAFETY: a reader freed once (null when there is none), then what it read from, made by `Box::into_raw`
+            unsafe {
+                if !self.a.is_null() {
+                    (self.lib.read_free)(self.a);
+                }
+                drop(Box::from_raw(self.input));
+            }
         }
     }
 
@@ -708,6 +850,51 @@ mod imp {
             let page = r.next().ok().flatten().unwrap();
             assert_eq!(r.name(page).as_deref(), Some("p1.png"));
             assert_eq!(r.seen.get().2, 3 << 20);
+            // auditer 0022d301 (T-586): the same with a header that says one byte
+            let mut lies = zip[..end].to_vec();
+            lies[22..26].copy_from_slice(&1u32.to_le_bytes());
+            std::fs::write(&book, &lies).unwrap();
+            let mut r = Reader::open(&book).ok().unwrap();
+            assert!(r.next().ok().flatten().is_some());
+            assert!(r.pass, "read by blik, which counts, and not stepped over");
+            r.most.2 = 2 << 20;
+            // libarchive 3.8 says it itself, once more came out than the header has
+            let why = r.next().err().map(|f| match f {
+                Fail::Other(e) => e,
+                Fail::Encrypted => "encrypted".to_string(),
+            });
+            let says = ["more than", "ZIP uncompressed data"];
+            assert!(why.is_some_and(|w| says.iter().any(|s| w.starts_with(s))));
+            assert!(r.seen.get().2 <= (2 << 20) + BLOCK as u64);
+        }
+
+        /// auditer a81de9e0 (T-586): a solid book had a limit in bytes and none in time, and a zip whose list says that an
+        /// entry is packed into nothing is unpacked inside one call.
+        #[test]
+        fn a_pass_through_a_book_ends_when_its_time_is_over() {
+            let d = crate::testutil::Scratch::new("archive", "late");
+            std::fs::write(d.join("fill.bin"), vec![0u8; 3 << 20]).unwrap();
+            std::fs::write(d.join("p1.png"), "a page").unwrap();
+            for (name, format) in [("a.cb7", "7zip"), ("a.cbz", "zip"), ("a.cbt", "ustar")] {
+                let made = std::process::Command::new("bsdtar")
+                    .current_dir(&*d)
+                    .args(["--format", format, "-c", "-f", name, "fill.bin", "p1.png"])
+                    .status();
+                assert!(made.unwrap().success());
+                let late = |r: &Reader| {
+                    // SAFETY: the reader's own, and libarchive does not run now
+                    unsafe { (*r.input).until = std::time::Instant::now() };
+                };
+                let says = |f: Fail| matches!(f, Fail::Other(e) if e.contains("seconds"));
+                let mut r = Reader::open(&d.join(name)).ok().unwrap();
+                late(&r);
+                assert!(r.next().err().is_some_and(says), "{name}: the first header");
+                let mut r = Reader::open(&d.join(name)).ok().unwrap();
+                assert!(r.next().ok().flatten().is_some());
+                late(&r);
+                let e = r.data(PAGE_MAX_BYTES).unwrap_err();
+                assert!(e.contains("seconds"), "{name}: {e}");
+            }
         }
     }
 }

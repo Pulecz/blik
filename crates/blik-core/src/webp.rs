@@ -148,6 +148,8 @@ mod dec {
 
     const DECODER_ABI: c_int = 0x0210;
     const MODE_RGBA: c_int = 1;
+    /// `WebPBitstreamFeatures.format` of a lossless picture.
+    const LOSSLESS: c_int = 2;
     const VP8_STATUS_OK: c_int = 0;
 
     #[repr(C)]
@@ -283,9 +285,16 @@ mod dec {
             }
             let (width, height) = (config.input.width as u32, config.input.height as u32);
             // T-299: the size libwebp itself read, held to blik's ceiling at the allocation
-            if crate::decode::check_size(width, height, max_mb).is_err() {
-                return None;
-            }
+            let rgba = crate::decode::rgba_bytes(width, height);
+            // T-587: a lossless picture stands in libwebp's own memory whole, beside ours
+            // and of any other one its transparency
+            let own = match (config.input.format, config.input.has_alpha) {
+                (LOSSLESS, _) => rgba,
+                (_, 0) => 0,
+                _ => rgba / 4,
+            };
+            let all = rgba.saturating_add(own);
+            crate::decode::check_and_hold((width, height), rgba, all, max_mb).ok()?;
             let stride = width as usize * 4;
             let mut rgba = vec![0u8; stride * height as usize];
             config.output.colorspace = MODE_RGBA;

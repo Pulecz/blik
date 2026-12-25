@@ -71,6 +71,8 @@ enum Handle {}
 enum Image {}
 
 const COLORSPACE_RGB: c_int = 1; // heif_colorspace_RGB
+const CHROMA_MONOCHROME: c_int = 0;
+const CHROMA_420: c_int = 1;
 const CHROMA_INTERLEAVED_RGBA: c_int = 11; // heif_chroma_interleaved_RGBA: 8 bits a channel, as today's path
 const CHANNEL_INTERLEAVED: c_int = 10; // heif_channel_interleaved
 
@@ -110,6 +112,13 @@ extern "C" {
     ) -> HeifError;
     fn heif_image_handle_get_width(handle: *const Handle) -> c_int;
     fn heif_image_handle_get_height(handle: *const Handle) -> c_int;
+    fn heif_image_handle_has_alpha_channel(handle: *const Handle) -> c_int;
+    fn heif_image_handle_get_luma_bits_per_pixel(handle: *const Handle) -> c_int;
+    fn heif_image_handle_get_preferred_decoding_colorspace(
+        handle: *const Handle,
+        out_colorspace: *mut c_int,
+        out_chroma: *mut c_int,
+    ) -> HeifError;
     fn heif_decode_image(
         handle: *const Handle,
         out: *mut *mut Image,
@@ -208,6 +217,32 @@ impl<'a> Opened<'a> {
         Ok(())
     }
 
+    /// The bytes a pixel libheif takes at its peak beside blik's copy, measured with 1.23 on pictures of 15 megapixels
+    /// (T-587): the colour planes, and what it makes of them on the way to RGBA. A picture that does not say is taken for the
+    /// largest kind.
+    fn bytes_a_pixel(&self) -> u64 {
+        let (mut space, mut chroma) = (0, -1);
+        // SAFETY: a live handle, and two numbers libheif writes
+        let (alpha, bits, said) = unsafe {
+            (
+                heif_image_handle_has_alpha_channel(self.handle) != 0,
+                heif_image_handle_get_luma_bits_per_pixel(self.handle),
+                heif_image_handle_get_preferred_decoding_colorspace(
+                    self.handle,
+                    &mut space,
+                    &mut chroma,
+                ),
+            )
+        };
+        let small = said.code == 0 && [CHROMA_MONOCHROME, CHROMA_420].contains(&chroma);
+        match (small, bits == 8) {
+            (true, true) if !alpha => 7,
+            (true, true) => 12,
+            (true, false) | (false, true) => 12,
+            (false, false) => 24,
+        }
+    }
+
     /// The grid's tiling as stored, or None when blik leaves the picture to the whole-picture path.
     fn tiling(&self) -> Result<Option<Tiling>, DecodeError> {
         // SAFETY: a live handle and context
@@ -261,11 +296,11 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// What libheif may take for a whole picture beside blik's copy: its planes (three quarters of the RGBA at most, for
-/// two bytes a sample), its own RGBA, and room for a coded picture somewhat larger than the declared one.
-fn whole_budget(width: u32, height: u32) -> u64 {
-    let rgba = crate::decode::rgba_bytes(width, height);
-    rgba.saturating_add(rgba / 4 * 3)
+/// What libheif may take for a whole picture beside blik's copy: `each` byte a pixel (`bytes_a_pixel`), and room for a coded
+/// picture somewhat larger than the declared one.
+fn whole_budget(width: u32, height: u32, each: u64) -> u64 {
+    (crate::decode::rgba_bytes(width, height) / 4)
+        .saturating_mul(each)
         .saturating_add(256 * 1024 * 1024)
 }
 
@@ -285,10 +320,10 @@ fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
         return Err(DecodeError::Format("heif: no size".into()));
     };
     // T-566: libheif's own copies are counted too, they were three times the ceiling for a picture just under it
-    let rgba = crate::decode::rgba_bytes(w, h);
-    let need = rgba.saturating_mul(2).saturating_add(rgba / 4 * 3);
+    let each = opened.bytes_a_pixel();
+    let need = (crate::decode::rgba_bytes(w, h) / 4).saturating_mul(4 + each);
     crate::decode::check_need((w, h), need, max_mb)?;
-    opened.budget(whole_budget(w, h))?;
+    opened.budget(whole_budget(w, h, each))?;
     Ok(opened)
 }
 
@@ -440,7 +475,7 @@ fn workers_for(t: &Tiling) -> usize {
 
 /// T-373: the picture's buffer plus the tiles in flight (one decoded tile per worker, RGBA at its
 /// coded size) under the decode ceiling (D-202), checked before either exists.
-fn in_flight_fits(t: &Tiling, workers: usize, max_mb: usize) -> Result<(), DecodeError> {
+fn in_flight_fits(t: &Tiling, each: u64, workers: usize, max_mb: usize) -> Result<(), DecodeError> {
     let picture = crate::decode::rgba_bytes(t.image_width, t.image_height);
     let tiles =
         crate::decode::rgba_bytes(t.tile_width, t.tile_height).saturating_mul(workers as u64);
@@ -456,8 +491,8 @@ fn in_flight_fits(t: &Tiling, workers: usize, max_mb: usize) -> Result<(), Decod
             need.div_ceil(1024 * 1024)
         )));
     }
-    // T-579: counted beside the other decodes with libheif's own copies of those tiles (`whole_budget`)
-    let held = need.saturating_add(tiles.saturating_add(tiles / 4 * 3));
+    // T-579: counted beside the other decodes with what libheif takes for those tiles (`each` byte a pixel)
+    let held = need.saturating_add((tiles / 4).saturating_mul(each));
     crate::decode::check_and_hold((t.image_width, t.image_height), need, held, max_mb)
 }
 
@@ -499,7 +534,7 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         return Ok(None);
     };
     let workers = workers_for(&t);
-    in_flight_fits(&t, workers, max_mb)?;
+    in_flight_fits(&t, first.bytes_a_pixel(), workers, max_mb)?;
     // the workers' share below comes to the whole ceiling, though most tiles take a fraction of it
     // T-422: what the picture's buffer leaves of the ceiling, shared by the workers' contexts
     let share = (max_mb as u64 * 1024 * 1024
@@ -566,8 +601,8 @@ mod tests {
     /// T-561: a declared size past 64 bits gives the largest budget, not a small one.
     #[test]
     fn a_whole_budget_never_wraps() {
-        assert_eq!(whole_budget(1 << 31, 1 << 31), u64::MAX);
-        assert_eq!(whole_budget(10, 10), 700 + (256 << 20));
+        assert_eq!(whole_budget(1 << 31, 1 << 31, 7), u64::MAX);
+        assert_eq!(whole_budget(10, 10, 7), 700 + (256 << 20));
     }
 
     #[test]
@@ -606,6 +641,21 @@ mod tests {
         );
     }
 
+    /// T-587: 10 bits a colour and full colour planes take libheif 24 bytes a pixel, not 7: such a picture of 35 megapixels
+    /// was refused by the budget.
+    #[test]
+    fn a_deep_picture_gets_the_memory_it_takes() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/yuv444-10bit.avif");
+        let bytes = std::fs::read(path).unwrap();
+        let opened = open_whole(&bytes, 256).unwrap();
+        assert_eq!(opened.bytes_a_pixel(), 24);
+        // SAFETY: the live context's own limits
+        let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
+        assert_eq!(limits.max_total_memory, 16 * 16 * 24 + (256 << 20));
+        assert!(decode_whole(&bytes, 256).is_ok());
+    }
+
     /// auditer fb920b15: a picture that is no grid is decoded under a budget too.
     #[test]
     fn a_whole_picture_has_a_memory_budget() {
@@ -617,7 +667,8 @@ mod tests {
         assert!(limits.max_total_memory < 257 * 1024 * 1024);
         assert!(decode_whole(&bytes, 256).is_ok());
         // T-566: libheif's share grows with the picture, whatever the ceiling, and counts against it
-        assert_eq!(whole_budget(20_000, 20_000), 2_800_000_000 + (256 << 20));
+        assert_eq!(opened.bytes_a_pixel(), 7);
+        assert_eq!(whole_budget(20_000, 20_000, 7), 2_800_000_000 + (256 << 20));
         let small = open_whole(&bytes, 0).err().map(|e| e.to_string());
         assert!(small.unwrap().contains("over the 0 MB limit"));
     }
@@ -625,23 +676,23 @@ mod tests {
     #[test]
     fn the_tiles_in_flight_count_against_the_ceiling() {
         let phone = grid(8, 6, (512, 512), (4032, 3024));
-        assert!(in_flight_fits(&phone, 4, 64).is_ok());
+        assert!(in_flight_fits(&phone, 7, 4, 64).is_ok());
         // two 8192 px tiles of a 16384 x 8192 picture: 512 MB of picture, 256 MB a tile
         let wide = grid(2, 1, (8192, 8192), (16384, 8192));
         assert!(usable(&wide));
-        assert!(in_flight_fits(&wide, 1, 1000).is_ok(), "768 MB");
-        assert!(in_flight_fits(&wide, 2, 1000).is_err(), "1024 MB");
+        assert!(in_flight_fits(&wide, 7, 1, 1000).is_ok(), "768 MB");
+        assert!(in_flight_fits(&wide, 7, 2, 1000).is_err(), "1024 MB");
         // T-579 (auditer b0a71e3e): beside the other decodes with libheif's own copies of those tiles
         {
             let _picture = crate::share::Scope::enter();
-            in_flight_fits(&phone, 4, 64).unwrap();
+            in_flight_fits(&phone, 7, 4, 64).unwrap();
             let tiles = 4 * 512 * 512 * 4;
             let all = 4032 * 3024 * 4 + tiles + tiles + tiles / 4 * 3;
             assert_eq!(crate::share::held(), all);
         }
         // T-566: a tile as large as a number goes came out as nothing
         let endless = grid(1, 1, (1 << 31, 1 << 31), (64, 64));
-        assert!(in_flight_fits(&endless, 4, 1000).is_err());
+        assert!(in_flight_fits(&endless, 7, 4, 1000).is_err());
         assert!(
             crate::decode::check_size(16384, 8192, 1000).is_ok(),
             "the picture alone fits"

@@ -115,7 +115,7 @@ pub(crate) fn grow(need: u64, most: u64) -> bool {
 }
 
 /// What this thread's picture holds.
-#[cfg(all(test, feature = "heif"))]
+#[cfg(test)]
 pub(crate) fn held() -> u64 {
     HELD.get()
 }

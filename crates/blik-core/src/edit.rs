@@ -460,6 +460,7 @@ pub fn write_crop_undoable(
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
 fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Result<String, String> {
+    let _picture = crate::share::Scope::enter();
     let img =
         crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let oriented = apply_orient_dynamic(&img, view);
@@ -510,6 +511,7 @@ fn write_png(
     keep_mtime: bool,
     sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
+    let _picture = crate::share::Scope::enter();
     let img =
         crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let net = extra;

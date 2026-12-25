@@ -303,19 +303,7 @@ fn raw_decode_under(p: &[u8], max_mb: usize) -> Option<DecodedImage> {
             let need = crate::decode::rgba_bytes(size.0, size.1).saturating_add(kept);
             crate::decode::check_need(size, need, max_mb)?;
         }
-        let mut reader =
-            image::ImageReader::with_format(std::io::Cursor::new(p), image::ImageFormat::Jpeg);
-        reader.limits(crate::decode::limits_for(max_mb));
-        let img = reader
-            .decode()
-            .map_err(|e| DecodeError::Format(e.to_string()))?
-            .to_rgba8();
-        let (width, height) = img.dimensions();
-        Ok(DecodedImage {
-            width,
-            height,
-            rgba: img.into_raw(),
-        })
+        crate::decode::decode_image_crate(p, max_mb)
     })
     .ok()
 }

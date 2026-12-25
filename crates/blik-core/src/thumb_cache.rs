@@ -136,15 +136,8 @@ fn load_from(root: &Path, path: &Path, stamp: Stamp, px: u32) -> Option<DecodedI
     if !(uri_ok && mtime_ok && size_ok) {
         return None;
     }
-    let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-        .ok()?
-        .to_rgba8();
-    let (width, height) = img.dimensions();
-    Some(DecodedImage {
-        width,
-        height,
-        rgba: img.into_raw(),
-    })
+    use crate::decode::{decode_image_crate, guarded, max_mb};
+    guarded(|| decode_image_crate(&bytes, max_mb())).ok()
 }
 
 /// Store `img` as the `px` thumbnail of `path` as it is now (`stamp`).

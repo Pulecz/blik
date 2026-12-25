@@ -29,16 +29,31 @@ pub fn image_limits() -> image::Limits {
 
 pub(crate) fn limits_for(max_mb: usize) -> image::Limits {
     let mut limits = image::Limits::default();
-    limits.max_alloc = Some(max_mb as u64 * 1024 * 1024);
+    limits.max_alloc = Some(most_bytes(max_mb));
     limits
 }
 
-/// `image::open` under blik's ceiling instead of the image crate's default.
+/// `image::open` under blik's ceiling instead of the image crate's default, for an edit: the picture, the changed one and a
+/// part cut out of it are counted in beside the other decodes under way, in the caller's `share::Scope`.
 pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicImage> {
+    use image::ImageDecoder;
     let file = std::io::BufReader::new(crate::os::open_file(path)?);
     let mut reader = image::ImageReader::new(file).with_guessed_format()?;
     reader.limits(image_limits());
-    reader.decode()
+    let mut decoder = reader.into_decoder()?;
+    let need = decoder.total_bytes();
+    let mut limits = image_limits();
+    limits.reserve(need)?;
+    decoder.set_limits(limits)?;
+    crate::share::hold(
+        need.saturating_mul(3).min(most_bytes(max_mb())),
+        most_bytes(max_mb()),
+    );
+    image::DynamicImage::from_decoder(decoder)
+}
+
+fn most_bytes(max_mb: usize) -> u64 {
+    max_mb as u64 * 1024 * 1024
 }
 
 /// The bytes of a picture's RGBA pixels. A header can claim sides whose product passes 64 bits (2^31 x 2^31 x 4
@@ -67,7 +82,7 @@ pub(crate) fn check_and_hold(
     held: u64,
     max_mb: usize,
 ) -> Result<(), DecodeError> {
-    let most = max_mb as u64 * 1024 * 1024;
+    let most = most_bytes(max_mb);
     if need > most {
         return Err(DecodeError::Format(format!(
             "{width} x {height} needs {} MB decoded, over the {max_mb} MB limit ([perf] decode_max_mb)",
@@ -125,13 +140,15 @@ impl Decoder for ImageDecoder {
 /// into the buffer's first three quarters and widened in place, so its peak is its RGBA size, not RGB
 /// plus an RGBA copy (a 216 MP PNG: 864 MB, not 1.5 GB). RGBA reads straight in; other colour types
 /// (grey, 16-bit, float) convert through `into_rgba8` as before.
-fn decode_image_crate(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+pub(crate) fn decode_image_crate(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
     use image::ImageDecoder;
     let format_err = |e: image::ImageError| DecodeError::Format(e.to_string());
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| DecodeError::Io(e.to_string()))?;
     reader.limits(limits_for(max_mb));
+    use image::ImageFormat as F;
+    let format = reader.format();
     let mut decoder = reader.into_decoder().map_err(format_err)?;
     let (width, height) = decoder.dimensions();
     let color = decoder.color_type();
@@ -146,6 +163,21 @@ fn decode_image_crate(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, Decod
     };
     let mut limits = limits_for(max_mb);
     limits.reserve(need).map_err(format_err)?;
+    // auditer 9a599bb4 (T-587): the picture as the decoder gives it, up to 16 bytes a pixel, stands beside its RGBA copy;
+    // the TIFF reader makes it in memory of its own first, and so may any other but these five, of which JPEG (a CMYK one,
+    // which libjpeg-turbo leaves to this) keeps a quarter
+    let copy = if rgb_or_rgba {
+        0
+    } else {
+        rgba_bytes(width, height)
+    };
+    let own = match format {
+        Some(F::Png | F::Bmp | F::Gif | F::WebP) => 0,
+        Some(F::Jpeg) => rgba_bytes(width, height) / 4,
+        _ => decoder.total_bytes(),
+    };
+    let all = need.saturating_add(copy.max(own));
+    check_and_hold((width, height), need, all, max_mb)?;
     decoder.set_limits(limits).map_err(format_err)?;
     let rgba = if rgb_or_rgba {
         let mut buf = vec![0u8; pixels * 4];
@@ -480,6 +512,11 @@ fn decode_dispatch(
             let img = match turned {
                 Some(img) => img,
                 None => {
+                    // T-587: turned a quarter here, the picture as it was stands beside the turned one
+                    if let (Some(5..=8), Some((w, h))) = (orient, file_size(bytes)) {
+                        let one = rgba_bytes(w, h);
+                        check_and_hold((w, h), one, one.saturating_mul(2), max_mb)?;
+                    }
                     // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), a
                     // still WebP through libwebp (T-083); otherwise - and whenever either refuses
                     // the file - through the image crate (zune-jpeg, image-webp) as before.
@@ -960,6 +997,121 @@ mod anim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The file a child of the test below decodes, alone in its process.
+    #[cfg(target_os = "linux")]
+    const MEASURED: &str = "BLIK_TEST_MEASURED";
+
+    /// Prints what the decode of [`MEASURED`] had counted in and what it really took, in bytes. With no file, nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_measures_one_decode() {
+        let Some(path) = std::env::var_os(MEASURED) else {
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap();
+        let ext = std::path::Path::new(&path).extension().unwrap().to_str();
+        let at = |field: &str| -> u64 {
+            let all = std::fs::read_to_string("/proc/self/status").unwrap();
+            let line = all.lines().find_map(|l| l.strip_prefix(field)).unwrap();
+            line.trim_start_matches(':')
+                .trim()
+                .trim_end_matches(" kB")
+                .parse::<u64>()
+                .unwrap()
+                << 10
+        };
+        let _picture = crate::share::Scope::enter();
+        std::fs::write("/proc/self/clear_refs", "5").unwrap(); // the peak begins anew
+        let before = at("VmRSS");
+        let img = guarded(|| decode_dispatch(ext, &bytes, 2048, 1)).unwrap();
+        let took = at("VmHWM") - before;
+        println!(
+            "MEASURED {} {took} {}",
+            crate::share::held(),
+            img.frames.len()
+        );
+    }
+
+    /// What each file in `files` had counted in and took, each in a process of its own.
+    #[cfg(target_os = "linux")]
+    fn measured(files: &[std::path::PathBuf]) -> Vec<(u64, u64)> {
+        let start = |f: &std::path::PathBuf| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "decode::tests::a_child_measures_one_decode",
+                    "--nocapture",
+                ])
+                .env(MEASURED, f)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        let children: Vec<_> = files.iter().map(start).collect();
+        let read = |(c, f): (std::process::Child, &std::path::PathBuf)| {
+            let out = String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap();
+            let line = out.lines().find_map(|l| Some(l.split_once("MEASURED ")?.1));
+            let line = line.unwrap_or_else(|| panic!("{}: {out}", f.display()));
+            let mut n = line.split(' ').map(|n| n.parse().unwrap());
+            (n.next().unwrap(), n.next().unwrap())
+        };
+        children.into_iter().zip(files).map(read).collect()
+    }
+
+    /// auditer 9a599bb4 (T-587): pictures with more than 8 bits a colour took three to five times what was counted in. The
+    /// real memory of every kind blik makes by itself is held against it here.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_decode_takes_no_more_than_was_counted_in() {
+        use image::DynamicImage as D;
+        let d = crate::testutil::Scratch::new("decode", "measured");
+        let (w, h) = (2400, 1600);
+        let img = D::ImageRgba8(image::RgbaImage::from_fn(w, h, |x, y| {
+            image::Rgba([
+                (x / 10) as u8,
+                (y / 7) as u8,
+                (x ^ y) as u8,
+                255 - (y / 9) as u8,
+            ])
+        }));
+        let mut files = Vec::new();
+        for (name, img) in [
+            ("rgba8.png", img.clone()),
+            ("rgb8.png", D::ImageRgb8(img.to_rgb8())),
+            ("grey8.png", D::ImageLuma8(img.to_luma8())),
+            ("rgb16.png", D::ImageRgb16(img.to_rgb16())),
+            ("rgba16.png", D::ImageRgba16(img.to_rgba16())),
+            ("rgb16.tiff", D::ImageRgb16(img.to_rgb16())),
+            ("rgb8.tiff", D::ImageRgb8(img.to_rgb8())),
+            ("rgb8.bmp", D::ImageRgb8(img.to_rgb8())),
+            ("lossless.webp", img.clone()),
+            ("still.gif", D::ImageRgb8(img.to_rgb8())),
+            ("plain.jpg", D::ImageRgb8(img.to_rgb8())),
+        ] {
+            img.save(d.join(name)).unwrap();
+            files.push(d.join(name));
+        }
+        let jpeg = std::fs::read(d.join("plain.jpg")).unwrap();
+        let app1 = crate::raw::orientation_app1(6);
+        std::fs::write(
+            d.join("turned.jpg"),
+            [&jpeg[..2], &app1, &jpeg[2..]].concat(),
+        )
+        .unwrap();
+        files.push(d.join("turned.jpg"));
+        // a small part is no picture: libc's, the decoders' tables and the code itself
+        let small = 8 << 20;
+        let mut wrong = Vec::new();
+        for ((held, took), f) in measured(&files).into_iter().zip(&files) {
+            let name = f.file_name().unwrap().to_str().unwrap();
+            println!("{name}: counted {} MB, took {} MB", held >> 20, took >> 20);
+            if took > held + held / 10 + small {
+                wrong.push((name, held, took));
+            }
+        }
+        assert!(wrong.is_empty(), "counted, took: {wrong:?}");
+    }
 
     /// T-298: the fuzzer's 72-byte GIF (a 1 x 0 screen, one frame placed far off it) asked 2.2 GB
     /// of the allocator; under blik's ceiling it is refused before the frame's buffer exists.

@@ -26,13 +26,30 @@ the next file and its login: such options are emptied before the login is put in
 this computer and one server was no mixed one, so mpv might open the server's file ahead without its login. And a request
 that waited in the line was judged by the login of the moment it was sent.
 
+**Comic books** (T-586, D-482). libarchive's reader for zips without a list at the end believes the size an entry claims.
+Yesterday's fix read an entry to its end when it claimed no size; an entry that claims a small one was stepped over, and
+libarchive unpacked all of it to find the next. Now blik chooses the way itself: the reader with the list first, and in
+the other one every entry is read and counted. A limit of time was missing for all formats, and the library can be busy
+for long inside one call. Such a call can only be ended from below, so blik now hands libarchive the bytes itself and
+stops handing them out after 60 s.
+
+**Memory** (T-587, D-483). auditer named one place: a PNG with 16 bits a colour was counted with 4 bytes a pixel and takes
+12. Rather than look for more by reading, I measured: a test starts itself again for each kind of picture, decodes it and
+compares the process's peak with the count. That found what nobody had looked for. The TIFF reader holds two copies. And
+in the other direction, an AVIF with 10 bits and full colour planes was refused from about 30 megapixels on: the budget
+for libheif, there since T-536, was worked out for quarter colour planes. The package installed today at 13:42 has that
+fault. The number for a kind is now the measured one: 9.4 bytes a pixel for the usual AVIF, 27.5 for the largest kind.
+
 ## Concepts explained
 - **A lock held over a call:** `Mutex::lock` gives a guard, and the value is locked as long as the guard lives. Here the
   guard lives until libmpv has added the track, so the login cannot change between the comparison and the request.
 
 ## Assumptions + risks (the postmortem ledger)
+- The bytes a pixel of libheif are measured with 1.23 and dav1d, libde265 of this day. A later version that takes more
+  makes the count too small again; nothing breaks at once, the sum of many decodes gets over the limit.
 - libmpv answers calls from other threads while it waits in the `on_load` hook. If a later libmpv does not, a track added
   while a file changes would hang the video. The suite's `tilehttp` part would then not end.
 
 ## How to verify
-`cargo test -p blik-core --lib a_held_login`, and `PARTS=tilehttp,tilesock` of the video suite.
+`cargo test -p blik-core --all-features --lib -- a_decode_takes a_deep_picture a_pass_through an_entry_that`; `cargo test
+-p blik-core --lib a_held_login`, and `PARTS=tilehttp,tilesock` of the video suite.
