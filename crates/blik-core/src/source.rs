@@ -1255,16 +1255,16 @@ mod tests {
     #[test]
     fn a_list_gets_header_fields_only_when_it_names_one_server() {
         let new = || ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
-        let two = ["/v/a.mp4", "http://evil/a", "http://home/user"];
+        let two = ["/v/a.mp4", "http://evil/a", "http://mine/b"];
         let (got, why) = new().for_list(two.into_iter());
         assert!(got.is_empty() && why.unwrap().contains("2 servers"));
-        let (got, why) = new().for_list(["http://home/user", "b.jpg", "http://HOME/b"].into_iter());
-        assert!(got.go_to("http://home/user") && why.is_none());
+        let (got, why) = new().for_list(["http://mine/a", "b.jpg", "http://MINE/b"].into_iter());
+        assert!(got.go_to("http://mine/c") && why.is_none());
         // an address that was typed decides for the lists after it
         let typed = new();
-        assert!(typed.go_to("http://home/user"));
+        assert!(typed.go_to("http://mine/a"));
         let (got, why) = typed.for_list(two.into_iter());
-        assert!(!got.go_to("http://evil/a") && got.go_to("http://home/user") && why.is_none());
+        assert!(!got.go_to("http://evil/a") && got.go_to("http://mine/b") && why.is_none());
         assert_eq!(ServerFields::default().for_list(two.into_iter()).1, None);
     }
 
