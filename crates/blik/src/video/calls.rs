@@ -1,9 +1,7 @@
 //! Asking libmpv: commands, properties, its key list, and the questions a tile's socket sends ([`Asker`]).
 
 use super::ffi;
-use super::mirror::BoundKeys;
-#[cfg(feature = "ipc")]
-use super::mirror::Mirror;
+use super::mirror::{BoundKeys, Mirror};
 use blik_core::source::{Logins, ServerFields};
 use std::ffi::{c_char, c_int, CStr, CString};
 #[cfg(feature = "ipc")]
@@ -52,52 +50,83 @@ pub(crate) fn loadfile(
 /// libmpv's option to open the next file of its queue while one plays.
 const AHEAD: &str = "prefetch-playlist";
 
-/// Whether a socket's or a key's words may go to a core with these logins as they are (T-578, D-474).
-#[cfg(feature = "ipc")]
-pub(crate) fn may_pass(words: &[String], logins: &Logins) -> Result<(), String> {
-    use blik_core::ipc::{for_core, ERR_PARAM};
-    for_core(words)?;
-    if words.iter().any(|w| logins.is_foreign(w)) {
+/// mpv's options that name files it opens beside the one it plays, some of them long after they were set.
+const BESIDE: [&str; 6] = [
+    "sub-files",
+    "audio-files",
+    "external-files",
+    "cover-art-files",
+    "ordered-chapters-files",
+    "glsl-shaders",
+];
+
+/// Runs `words` of a socket or a key by `run`, or says why the core does not get them (T-578, T-585, D-480). What is allowed
+/// depends on the login the core holds at that moment, so it is asked here, where the call is made, and stays what it is
+/// until the call has ended. A request that waited may meet another login than the one it was sent under.
+fn with_login<T>(m: &Mirror, words: &[String], run: impl FnOnce() -> T) -> Result<T, String> {
+    use blik_core::source::names_address;
+    let ahead = words.iter().any(|w| w.contains(AHEAD));
+    let logins = ahead.then(|| m.logins.lock().unwrap_or_else(PoisonError::into_inner));
+    if logins.as_ref().is_some_and(|l| l.mixed()) {
         return Err(format!(
-            "{ERR_PARAM}: an address of another server than the header fields are for"
+            "invalid parameter: {AHEAD} stays off: not all of the list is asked with the same header fields"
         ));
     }
-    if logins.mixed() && words.iter().any(|w| w.contains(AHEAD)) {
-        return Err(format!(
-            "{ERR_PARAM}: {AHEAD} stays off: the list has more than one server, and header fields"
-        ));
+    let asks = words.iter().any(|w| names_address(w));
+    let held = asks.then(|| m.held.lock().unwrap_or_else(PoisonError::into_inner));
+    if (held.as_ref()).is_some_and(|f| words.iter().any(|w| f.kept_from(w))) {
+        return Err(
+            "invalid parameter: an address of another server than the header fields are for".into(),
+        );
     }
-    Ok(())
+    Ok(run())
 }
 
 /// Called by libmpv's hook before it opens a file, while its core waits (T-578, D-474): an address is asked with its own
-/// server's fields. `held` is what the core has. A file of this computer asks nobody.
-pub(crate) fn before_opening(
-    h: *mut ffi::mpv_handle,
-    logins: &Mutex<Logins>,
-    held: &mut ServerFields,
-) {
+/// server's fields, and a file of this computer is played without any, since its tracks may come from anywhere (T-585).
+pub(crate) fn before_opening(h: *mut ffi::mpv_handle, m: &Mirror) {
     let url = get(h, "stream-open-filename").unwrap_or_default();
-    if !blik_core::source::is_url(&url) {
-        return;
-    }
-    let its = (logins.lock().unwrap_or_else(PoisonError::into_inner)).of(&url);
-    if its == *held {
-        return;
-    }
-    let code = set_fields(h, &its);
-    if code < 0 {
-        // the core may hold another server's: this address is not asked at all
-        eprintln!("blik: header fields for libmpv: {}", super::err(code));
-        set(h, "stream-open-filename", "");
-        return;
+    let its = if blik_core::source::is_url(&url) {
+        (m.logins.lock().unwrap_or_else(PoisonError::into_inner)).of(&url)
+    } else {
+        ServerFields::default()
+    };
+    let mut held = m.held.lock().unwrap_or_else(PoisonError::into_inner);
+    if its != *held {
+        let code = set_fields(h, &its);
+        if code < 0 {
+            // the core may hold another server's: this file is not opened at all
+            eprintln!("blik: header fields for libmpv: {}", super::err(code));
+            set(h, "stream-open-filename", "");
+            return;
+        }
     }
     *held = its;
+    // set at any time before, in an mpv.conf too, and opened with this file
+    for option in BESIDE.into_iter().filter(|_| !held.is_empty()) {
+        if get(h, option).is_some_and(|files| held.kept_from(&files)) {
+            eprintln!(
+                "blik: {option} is emptied: it names a server that must not get the header fields"
+            );
+            set(h, option, "");
+        }
+    }
 }
 
-/// An audio, picture or subtitle file for what plays, with mpv's words after it: libmpv's code. What plays may name other
-/// files (a list, an address); the track may not.
-pub(crate) fn add_track(h: *mut ffi::mpv_handle, cmd: &str, file: &str, more: &[String]) -> c_int {
+/// An audio, picture or subtitle file for what plays, with mpv's words after it: libmpv's code, or why it may not have it.
+/// What plays may name other files (a list, an address); the track may not.
+pub(crate) fn add_track(
+    h: *mut ffi::mpv_handle,
+    m: &Mirror,
+    cmd: &str,
+    file: &str,
+    more: &[String],
+) -> Result<c_int, String> {
+    let words = [&[file.to_string()], more].concat();
+    with_login(m, &words, || add_file(h, cmd, file, more))
+}
+
+fn add_file(h: *mut ffi::mpv_handle, cmd: &str, file: &str, more: &[String]) -> c_int {
     const FOLLOWS: &str = "access-references";
     let Ok(track) = blik_core::playable::playable(file.as_ref()) else {
         return INVALID_PARAMETER;
@@ -156,23 +185,38 @@ pub enum Answer {
     Value(Option<serde_json::Value>),
     Text(Option<String>),
     Code(i32),
+    /// blik did not hand it on, and why.
+    Refused(String),
 }
 
 #[cfg(feature = "ipc")]
 impl Ask {
-    pub(crate) fn run(&self, h: *mut ffi::mpv_handle) -> Answer {
-        match self {
-            Ask::Get(name) => Answer::Value(get_json(h, name)),
-            Ask::GetString(name) => Answer::Text(get(h, name)),
-            Ask::Set(name, value) => Answer::Code(set(h, name, value)),
-            Ask::Track(cmd, words) => Answer::Code(match words.split_first() {
-                Some((file, more)) => add_track(h, cmd, file, more),
-                None => INVALID_PARAMETER,
-            }),
-            Ask::Command(args) => {
-                let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                Answer::Code(command(h, &a))
+    pub(crate) fn run(&self, h: *mut ffi::mpv_handle, m: &Mirror) -> Answer {
+        let code = match self {
+            Ask::Get(name) => return Answer::Value(get_json(h, name)),
+            Ask::GetString(name) => return Answer::Text(get(h, name)),
+            Ask::Set(name, value) => {
+                let words = [name.clone(), value.clone()];
+                with_login(m, &words, || set(h, name, value))
             }
+            Ask::Track(cmd, words) => match words.split_first() {
+                Some((file, more)) => add_track(h, m, cmd, file, more),
+                None => Ok(INVALID_PARAMETER),
+            },
+            Ask::Command(args) => with_login(m, args, || command(h, args)),
+        };
+        code.map_or_else(Answer::Refused, Answer::Code)
+    }
+
+    /// Whether the login of the core decides if it may run, or it can wait for a server: for the calls thread alone.
+    pub fn minds_logins(&self) -> bool {
+        match self {
+            Ask::Track(..) => true,
+            Ask::Command(words) => {
+                let minds = |w: &String| w.contains(AHEAD) || blik_core::source::names_address(w);
+                words.iter().any(minds)
+            }
+            Ask::Get(_) | Ask::GetString(_) | Ask::Set(..) => false,
         }
     }
 }
@@ -276,7 +320,7 @@ impl Asker {
 
 /// libmpv's MPV_ERROR_INVALID_PARAMETER: a word with a NUL in it (from the IPC socket) never reaches
 /// libmpv.
-const INVALID_PARAMETER: c_int = -4;
+pub(crate) const INVALID_PARAMETER: c_int = -4;
 
 /// libmpv's MPV_ERROR_UNINITIALIZED: the answer to a socket request whose core closed first (T-264).
 #[cfg(feature = "ipc")]
@@ -564,44 +608,51 @@ mod tests {
         );
         let only = Some(ONLY_THIS.to_string());
         assert_eq!(words("http://h/a.mp4", "replace", &key), (1, only.clone()));
-        assert_eq!(words("/v/a.mp4", "append", &key), (1, None), "asks nobody");
         assert_eq!(words("http://h/b.mp4", "append", &key), (1, only.clone()));
-        // from the second server on, nothing is opened ahead of its turn
+        // from a file of this computer or a second server on, nothing is opened ahead of its turn
+        assert_eq!(words("/v/a.mp4", "append", &key), (2, None), "asks nobody");
         assert_eq!(words("http://evil/a.mp4", "append", &key), (2, follow));
         assert_eq!(words("http://h/c.mp4", "append", &key), (2, only.clone()));
         assert_eq!(words("http://h/d.mp4", "replace", &key), (1, only));
     }
 
-    #[cfg(feature = "ipc")]
+    /// auditer fe733c43, a48132d4 (T-585): what the core holds decides, at the moment the request runs.
     #[test]
     fn a_core_with_a_login_opens_no_other_server_s_track() {
         let key = ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
-        let mut logins = Logins::default();
-        let ask = |logins: &Logins, line: &str| {
+        let m = Mirror::new();
+        let ask = |line: &str| {
             let words: Vec<String> = line.split(' ').map(String::from).collect();
-            may_pass(&words, logins)
+            with_login(&m, &words, || ())
         };
-        assert!(
-            ask(&logins, "sub-add http://evil/a.srt").is_ok(),
-            "no login"
-        );
-        logins.queue("http://h/a.mp4", &key, true);
+        assert!(ask("sub-add http://evil/a.srt").is_ok(), "no login");
+        let queue = |file: &str, alone: bool| m.logins.lock().unwrap().queue(file, &key, alone);
+        assert!(queue("http://h/a.mp4", true));
+        *m.held.lock().unwrap() = key.clone();
+        // a new list is in the queue, the core still plays the old one
+        queue("/v/b.mp4", true);
         for ok in [
             "sub-add http://h/a.srt",
             "seek 5",
             "set prefetch-playlist yes",
         ] {
-            assert!(ask(&logins, ok).is_ok(), "{ok}");
+            assert!(ask(ok).is_ok(), "{ok}");
         }
         for no in [
             "sub-add http://evil/a.srt",
             "change-list sub-files append http://evil/a.srt",
-            "raw loadfile /v/a.mp4 insert-next",
+            "sub-files /v/a.srt:http\\://evil/a.srt",
         ] {
-            assert!(ask(&logins, no).is_err(), "{no}");
+            assert!(ask(no).is_err(), "{no}");
         }
-        logins.queue("http://evil/b.mp4", &key, false);
-        assert!(ask(&logins, "set prefetch-playlist yes").is_err());
+        queue("http://h/c.mp4", false);
+        assert!(
+            ask("set prefetch-playlist yes").is_err(),
+            "a file and a login"
+        );
+        // a file of this computer plays: its core holds none
+        *m.held.lock().unwrap() = ServerFields::default();
+        assert!(ask("sub-add http://evil/a.srt").is_ok());
     }
 
     #[cfg(feature = "ipc")]

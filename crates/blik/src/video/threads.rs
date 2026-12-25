@@ -3,7 +3,7 @@
 
 use super::calls::{
     add_track, append_files, before_opening, bound_keys, command, get, get_json, loadfile,
-    node_json, run_all, Call,
+    node_json, run_all, Call, INVALID_PARAMETER,
 };
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
@@ -34,8 +34,6 @@ pub(crate) struct Heard {
     pub(crate) aspect: Arc<AtomicU32>,
     /// How many seeks began.
     pub(crate) seeks: Arc<AtomicU64>,
-    /// The header fields the core has now.
-    pub(crate) held: std::cell::RefCell<ServerFields>,
 }
 
 impl Heard {
@@ -112,7 +110,7 @@ impl Heard {
                 }
             }
             ffi::EVENT_HOOK => {
-                before_opening(h.0, &heard.logins, &mut self.held.borrow_mut());
+                before_opening(h.0, heard);
                 // SAFETY: a HOOK event's data is an mpv_event_hook; its hook goes on once, here
                 unsafe { ffi::mpv_hook_continue(h.0, (*ev.data.cast::<ffi::mpv_event_hook>()).id) };
                 wake = Wake2::No;
@@ -266,7 +264,7 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 }
             }
             Call::AddTrack(cmd, path) => {
-                let added = add_track(h.0, cmd, &path, &[]);
+                let added = add_track(h.0, m, cmd, &path, &[]).unwrap_or(INVALID_PARAMETER);
                 if added < 0 {
                     if let Ok(mut r) = m.refused.lock() {
                         *r = Some(path);
@@ -294,7 +292,7 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 }
             }
             #[cfg(feature = "ipc")]
-            Call::Ask(ask, answering) => answering.answer(ask.run(h.0)),
+            Call::Ask(ask, answering) => answering.answer(ask.run(h.0, m)),
         }
     }
 }

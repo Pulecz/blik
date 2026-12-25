@@ -2,7 +2,7 @@
 
 use super::calls::{command, get, loadfile, run_all, set, Call};
 #[cfg(feature = "ipc")]
-use super::calls::{get_json, may_pass, Asker};
+use super::calls::{get_json, Asker};
 use super::mirror::{
     late_stray, move_waits, moved_dir, stray_of, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN, POS_UNKNOWN,
 };
@@ -290,16 +290,6 @@ impl Video {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .give(fields);
-    }
-
-    /// Whether a socket's or a key's words may go to this core as they are (T-578).
-    #[cfg(feature = "ipc")]
-    pub fn may_pass(&self, words: &[String]) -> Result<(), String> {
-        let logins = &self.mirror.logins;
-        may_pass(
-            words,
-            &logins.lock().unwrap_or_else(PoisonError::into_inner),
-        )
     }
 
     /// `load_list` with these header fields.

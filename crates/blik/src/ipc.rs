@@ -130,10 +130,11 @@ impl Later {
 
 /// libmpv's answer to a set or a command, as mpv's reply: its code (T-264).
 #[cfg(feature = "video")]
-fn answer_code(a: video::Answer) -> Result<Value, String> {
+pub(crate) fn answer_code(a: video::Answer) -> Result<Value, String> {
     match a {
         video::Answer::Code(r) if r < 0 => Err(video::error_text(r)),
         video::Answer::Code(_) => Ok(Value::Null),
+        video::Answer::Refused(why) => Err(why),
         video::Answer::Value(_) | video::Answer::Text(_) => Err(proto::ERR_UNAVAILABLE.to_string()),
     }
 }
@@ -144,6 +145,7 @@ fn answer_value(a: video::Answer) -> Result<Value, String> {
     match a {
         video::Answer::Value(Some(v)) => Ok(v),
         video::Answer::Text(Some(t)) => Ok(Value::String(t)),
+        video::Answer::Refused(why) => Err(why),
         video::Answer::Value(None) | video::Answer::Text(None) | video::Answer::Code(_) => {
             Err(proto::ERR_UNAVAILABLE.to_string())
         }
@@ -1433,7 +1435,7 @@ fn mpv_line(v: &video::Video, line: &str) -> Option<Reply> {
         .map(proto::text_of)
         .collect();
     let name = words.first()?.as_str();
-    if let Err(e) = v.may_pass(&words) {
+    if let Err(e) = proto::for_core(&words) {
         return Some(Reply::Now(Err(e)));
     }
     if let Some((cmd, track)) = proto::adds_track(&words) {

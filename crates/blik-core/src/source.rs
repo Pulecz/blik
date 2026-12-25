@@ -458,6 +458,12 @@ impl ServerFields {
         (ServerFields::default(), Some(why))
     }
 
+    /// Whether `word` names a web address, anywhere in it, that must not be asked while a player holds these: one of
+    /// another server, or any at all while no address has chosen theirs (T-585, D-480).
+    pub fn kept_from(&self, word: &str) -> bool {
+        !self.is_empty() && servers_in(word).iter().any(|s| self.home.get() != Some(s))
+    }
+
     /// The server they are for, once an address asked.
     pub fn server(&self) -> Option<&str> {
         self.home.get().map(|(_, host)| host.as_str())
@@ -499,6 +505,8 @@ pub struct Logins {
     queue: std::collections::HashMap<String, usize>,
     /// The servers in the queue, each with what it is asked with: mostly one.
     kinds: Vec<((String, String), ServerFields)>,
+    /// A file of this computer is in the queue: it is played without any.
+    local: bool,
 }
 
 impl Logins {
@@ -523,8 +531,10 @@ impl Logins {
         if alone {
             self.queue.clear();
             self.kinds.clear();
+            self.local = false;
         }
         if !is_url(entry) {
+            self.local = true;
             return false;
         }
         let kind = (origin(entry), fields.of(entry));
@@ -546,15 +556,7 @@ impl Logins {
     /// Whether a login is among them and not all are asked with the same: nothing may be opened ahead of its turn then,
     /// with the fields of the one before.
     pub fn mixed(&self) -> bool {
-        self.kinds.len() > 1 && self.kinds.iter().any(|(_, f)| !f.is_empty())
-    }
-
-    /// Whether `word` is an address that must not be asked while the player holds a login: one of a server without it.
-    pub fn is_foreign(&self, word: &str) -> bool {
-        let mut logins = (self.kinds.iter())
-            .filter(|(_, f)| !f.is_empty())
-            .peekable();
-        is_url(word) && logins.peek().is_some() && !logins.any(|(o, _)| *o == origin(word))
+        (self.kinds.len() > 1 || self.local) && self.kinds.iter().any(|(_, f)| !f.is_empty())
     }
 }
 
@@ -764,6 +766,23 @@ fn origin(url: &str) -> (String, String) {
     let authority = authority_of(rest);
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     (scheme.to_ascii_lowercase(), host.to_ascii_lowercase())
+}
+
+/// The servers of the web addresses in `word`, wherever they stand: mpv's lists hold several in one word, with a `\` before
+/// a separator, and other names before an address (`lavf://http://...`).
+fn servers_in(word: &str) -> Vec<(String, String)> {
+    let word = word.replace('\\', "").to_ascii_lowercase();
+    let parts: Vec<&str> = word.split("://").collect();
+    let server = |two: &[&str]| {
+        let scheme = (["https", "http"].into_iter()).find(|s| two[0].ends_with(s))?;
+        Some(origin(&format!("{scheme}://{}", two[1])))
+    };
+    parts.windows(2).filter_map(server).collect()
+}
+
+/// Whether a web address stands anywhere in `word`.
+pub fn names_address(word: &str) -> bool {
+    !servers_in(word).is_empty()
 }
 
 /// The authority of `rest` (a URL after its `://`), ended at the first `/`, `?` or `#` as RFC 3986
@@ -1228,7 +1247,11 @@ mod tests {
         let mut q = Logins::new(key("one"));
         let one = q.given();
         assert!(q.queue("http://a/1", &one, true) && !q.queue("/v/2.mp4", &one, false));
-        assert!(!q.mixed(), "one server");
+        assert!(q.mixed(), "a file of this computer is played without one");
+        assert!(
+            q.queue("http://a/1", &one, true) && !q.mixed(),
+            "one server"
+        );
         q.give(key("two"));
         // the rest of the first list comes after the change
         assert!(q.queue("http://a/3", &one, false));
@@ -1237,8 +1260,7 @@ mod tests {
         assert_eq!(q.of("http://a/1").as_word(), "X-Key: one");
         assert_eq!(q.of("http://b/4").as_word(), "X-Key: two");
         assert!(q.of("http://c/").is_empty(), "nobody queued it");
-        assert!(q.mixed() && q.is_foreign("http://c/x.srt"));
-        assert!(!q.is_foreign("http://a/x.srt") && !q.is_foreign("/v/x.srt"));
+        assert!(q.mixed());
         // an address of another server between them is asked without
         assert!(!q.queue("http://c/5", &two, false));
         // the same server with another login, and with none
@@ -1252,6 +1274,39 @@ mod tests {
             q.of("http://a/1").is_empty(),
             "a new list forgets the old one"
         );
+    }
+
+    /// auditer fe733c43, a48132d4 (T-585): an address inside a word was not seen, and which login the player holds was asked
+    /// of its queue.
+    #[test]
+    fn a_held_login_keeps_out_every_address_of_another_server() {
+        let key = ServerFields::new(vec![("X-Key".into(), "v".into())]);
+        assert!(
+            key.kept_from("http://a/x.srt"),
+            "nobody has chosen its server"
+        );
+        assert!(!key.kept_from("/v/x.srt") && !ServerFields::default().kept_from("http://b/"));
+        assert!(key.go_to("http://a/1.mp4"));
+        for own in [
+            "http://a/x.srt",
+            "/v/a.srt:http\\://A/x.srt",
+            "[\"http://a/x\"]",
+            "ftp://b/x",
+        ] {
+            assert!(!key.kept_from(own), "{own}");
+        }
+        for other in [
+            "http://b/x.srt",
+            "https://a/x.srt",
+            "/v/a.srt:http://b/x.srt",
+            "/v/a.srt:http\\://b/x.srt",
+            "http://a/x.srt:HTTP://b/x.srt",
+            "[\"/v/a.srt\",\"http://b/x\"]",
+            "lavf://http://b/x",
+            "http://a@b/x.srt",
+        ] {
+            assert!(key.kept_from(other) && names_address(other), "{other}");
+        }
     }
 
     #[test]

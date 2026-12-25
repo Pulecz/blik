@@ -2903,6 +2903,16 @@ def tilesock_part(rig, kb):
         tap(w, "x")
         got2 = t2.event_after(t0, "client-message", 3)
         got1 = t1.event_after(t0, "client-message", 0.5)
+        # auditer 8860a733 (T-585): a key's track with mpv's words after it is looked at as one without them
+        (folder / "own.srt").write_text("1\n00:00:00,000 --> 00:00:09,000\nown\n")
+        t2.cmd("keybind", "x", "audio-add av://lavfi:sine auto")
+        t2.cmd("keybind", "y", f"sub-add {folder / 'own.srt'} auto named")
+        tap(w, "x")
+        tap(w, "y")
+        added = wait_for(lambda: [t_ for t_ in t2.get("track-list") or [] if t_.get("external")], 5) or []
+        check("a key's sub-add with words after the file adds the file, and one that names no file adds nothing",
+              [(t_.get("type"), t_.get("title")) for t_ in added] == [("sub", "named")], added)
+        t2.cmd("keybind", "x", "script-message tile2 x")
         tap(w, "Tab")
         wait_for(lambda: tile_rects(w)[0] == 1, 3)
         t3 = time.monotonic()
@@ -4763,6 +4773,28 @@ def tilehttp_part(rig, kb):
               up and still and all(r_.get("error") not in (None, "success") and "tok-" not in json.dumps(r_)
                                    for r_ in said) and asked == first,
               (up, still, said, asked))
+        # T-585 (D-480): what the player holds decides, whatever its queue says and however a word names the address
+        with lock:
+            asked_other.clear()
+        marked = foreign.replace("://", "\\://")
+        said = [t2.cmd("set_property", "sub-files", foreign + "l1"),
+                t2.cmd("set_property", "sub-files", f"{folder / 'red.png'}:{marked}l2"),
+                t2.cmd("change-list", "sub-files", "append", foreign + "l3"),
+                t2.cmd("define-section", "s", f"x sub-add {foreign}l4"),
+                t2.cmd("expand-properties", "sub-add", "${user-data/a}")]
+        t2.cmd("loadfile", str(folder / "red.png"), "replace")
+        local = wait_for(lambda: (t2.get("path") or "").endswith("/red.png") and t2.get("width") == 320, 8)
+        beside = t2.cmd("video-add", foreign + "beside", "auto")
+        early = t2.cmd("set_property", "external-files", marked + "early")
+        t2.cmd("loadfile", base + "q4", "replace")
+        back = wait_for(lambda: (t2.get("path") or "").endswith("/q4") and t2.get("width") == 320, 8)
+        with lock:
+            asked = set(asked_other)
+        check("beside a file of this computer another server is asked without the login, and an option set there that names "
+              "one is emptied before the login is back",
+              local and back and all(r_.get("error") not in (None, "success") for r_ in said)
+              and beside.get("error") == "success" and early.get("error") == "success" and asked == {("/beside", "")},
+              (local, back, said, beside, early, asked, t2.get("external-files")))
         logs = [x.read_bytes() for x in folder.glob("t2.log*")]
         check("no login of these stands in libmpv's log", not any(b"tok-" in x for x in logs),
               [b"tok-" in x for x in logs])

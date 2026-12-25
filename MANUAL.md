@@ -434,6 +434,7 @@ and moves with it.
   never shows them there.
 - The log of `--log-file` is libmpv's: a password in an address stands in it, the header fields do
   not. Only you can read the file; look into it before you send it to somebody.
+- A subtitle or sound file from the web, added to a video of your own computer, is asked for without them.
 - The header fields go to one server only. With mpv before 0.42 and ffmpeg before 8.1 (Debian 13,
   Ubuntu 26.04) that server can send a video on to another one, which then gets them too.
 

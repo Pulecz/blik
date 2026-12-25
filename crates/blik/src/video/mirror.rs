@@ -2,7 +2,7 @@
 //! question that could wait.
 
 use super::{ffi, hdr};
-use blik_core::source::Logins;
+use blik_core::source::{Logins, ServerFields};
 use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
@@ -85,6 +85,9 @@ pub(crate) const PAUSE_UNKNOWN: u8 = 0;
 pub(crate) struct Mirror {
     /// The header fields of the addresses in this core's queue (T-578).
     pub(crate) logins: Mutex<Logins>,
+    /// The header fields the core has now. Locked by whoever sets them, and over every request that names an address (T-585);
+    /// never by the window thread, which would wait for a server.
+    pub(crate) held: Mutex<ServerFields>,
     /// `playlist-pos`, `POS_UNKNOWN` until the first event.
     pub(crate) playlist_pos: AtomicI64,
     /// `eof-reached` of the file loaded now (false again at each load and START_FILE).
@@ -205,6 +208,7 @@ impl Mirror {
     pub(crate) fn new() -> Mirror {
         Mirror {
             logins: Mutex::default(),
+            held: Mutex::default(),
             playlist_pos: AtomicI64::new(POS_UNKNOWN),
             eof: AtomicBool::new(false),
             pause: AtomicU8::new(PAUSE_UNKNOWN),

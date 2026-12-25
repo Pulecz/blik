@@ -416,9 +416,22 @@ impl App {
         };
         let words: Vec<String> = words.iter().map(proto::text_of).collect();
         let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
-        v.may_pass(&words)?;
-        if let Some((cmd, [file])) = proto::adds_track(&words) {
-            v.add_track(cmd, file);
+        proto::for_core(&words)?;
+        let ask = match proto::adds_track(&words) {
+            Some((cmd, track)) => video::Ask::Track(cmd, track.to_vec()),
+            None => video::Ask::Command(words.clone()),
+        };
+        // the window waits for no server, and which login the core holds is known where it runs (T-585)
+        if ask.minds_logins() {
+            let asker = v.asker().ok_or(proto::ERR_UNAVAILABLE)?;
+            asker.ask(
+                ask,
+                video::Answering::new(move |a| {
+                    if let Err(e) = crate::ipc::answer_code(a) {
+                        eprintln!("blik: tile {n}: a key's command: {e}");
+                    }
+                }),
+            );
             return Ok(Value::Null);
         }
         let args: Vec<&str> = words.iter().map(String::as_str).collect();

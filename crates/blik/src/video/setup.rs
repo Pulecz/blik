@@ -198,6 +198,7 @@ impl Video {
         // T-192: the values the window thread reads every frame, heard here (`Mirror`)
         let mirror = Arc::new(Mirror::new());
         *mirror.logins.lock().unwrap_or_else(PoisonError::into_inner) = Logins::new(fields.clone());
+        *mirror.held.lock().unwrap_or_else(PoisonError::into_inner) = fields.clone();
         // only a tile's core may get a login (`before_opening`); after mpv's own scripts, which may name another address
         if role == Role::Tile {
             // SAFETY: valid handle, a NUL-terminated name
@@ -235,7 +236,6 @@ impl Video {
             started: Arc::clone(&started),
             aspect: Arc::clone(&aspect),
             seeks: Arc::clone(&seeks),
-            held: fields.clone().into(),
         }
         .listen()?;
         let (calls, caller) = call_later(

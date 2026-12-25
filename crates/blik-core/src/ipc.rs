@@ -614,6 +614,21 @@ pub fn parse_request(line: &str) -> Request {
 /// mpv's name for the header fields of every http request: a login.
 pub const LOGIN: &str = "http-header-fields";
 
+/// mpv's word before a command that has `${...}` read in all its words.
+const EXPANDS: &str = "expand-properties";
+
+/// Whether a command among these of keys (`KEY COMMAND`, `;` between two, one key a line) has `${...}` in more than a text
+/// that is shown.
+fn puts_together(commands: &str) -> bool {
+    commands.split(['\n', ';']).any(|c| {
+        let mut words = c.split_whitespace().map(|w| w.trim_matches(['"', '\'']));
+        let shown = |w: &str| ["show-text", "show_text", "print-text", "print_text"].contains(&w);
+        // the key, a section's `{name}` and mpv's words before a command
+        let command = words.find(|w| shown(w) || w.contains("${"));
+        c.contains("${") && !command.is_some_and(shown)
+    })
+}
+
 /// mpv's words that may stand before a command.
 const PREFIXES: [&str; 12] = [
     "no-osd",
@@ -622,7 +637,7 @@ const PREFIXES: [&str; 12] = [
     "osd-msg",
     "osd-msg-bar",
     "raw",
-    "expand-properties",
+    EXPANDS,
     "repeatable",
     "nonrepeatable",
     "nonscalable",
@@ -644,9 +659,11 @@ fn command_of(words: &[String]) -> (String, &[String]) {
 
 /// Whether `words` may go to a video's core as they are (T-578, D-474). Not one that names the login, in whatever spelling
 /// (`options/...`, `change-list`, `${...}`): blik alone sets it, and nothing reads it back. Not one that loads a file: that
-/// goes through `playable`.
+/// goes through `playable`. Not one whose names mpv puts together itself, from `${...}` (T-585): nobody could say what it
+/// names.
 pub fn for_core(words: &[String]) -> Result<(), String> {
     let (name, rest) = command_of(words);
+    let before = &words[..words.len() - rest.len()];
     if words.iter().any(|w| w.contains(LOGIN)) {
         return Err(if name.starts_with("get-property") {
             ERR_UNAVAILABLE.to_string()
@@ -655,10 +672,17 @@ pub fn for_core(words: &[String]) -> Result<(), String> {
         });
     }
     let loads = |w: &str| ["loadfile", "loadlist"].contains(&w);
-    let nested = ["keybind", "define-section"].contains(&name.as_str())
-        && rest
-            .iter()
-            .any(|w| w.contains("loadfile") || w.contains("loadlist"));
+    // the commands of keys, run later, whatever login the player holds then
+    let nested = ["keybind", "define-section"].contains(&name.as_str());
+    if before.iter().any(|w| w == EXPANDS) || (nested && rest.iter().any(|w| puts_together(w))) {
+        return Err(format!(
+            "{ERR_PARAM}: ${{...}} stands in the text of show-text and print-text only"
+        ));
+    }
+    if nested && rest.iter().any(|w| crate::source::names_address(w)) {
+        return Err(format!("{ERR_PARAM}: a key's command names no web address"));
+    }
+    let nested = nested && (rest.iter()).any(|w| w.contains("loadfile") || w.contains("loadlist"));
     if loads(&name) || nested {
         return Err(format!(
             "{ERR_PARAM}: blik loads files itself: loadfile FILE [replace|append|append-play]"
@@ -1410,6 +1434,23 @@ mod tests {
             json!(["no-osd", "async", "loadlist", "/v/a.m3u"]),
             json!(["no-osd", "keybind", "x", "loadfile /v/a.m3u"]),
             json!(["define-section", "s", "x loadlist /v/a.m3u"]),
+            // auditer 2d11a7aa (T-585): a name in two parts, put together by mpv
+            json!(["expand-properties", "set", "${user-data/a}-fields", "A: t1"]),
+            json!([
+                "no-osd",
+                "expand-properties",
+                "expand-text",
+                "$${user-data/a}}"
+            ]),
+            json!(["define-section", "s", "x set ${user-data/a} 1"]),
+            json!(["define-section", "s", "x show-text a; set ${user-data/a} 1"]),
+            json!([
+                "define-section",
+                "s",
+                "x no-osd set ${user-data/a} show-text"
+            ]),
+            json!(["keybind", "x", "${user-data/a} /v/a.m3u"]),
+            json!(["keybind", "x", "sub-add http://b/x.srt"]),
         ] {
             assert!(ask(line.clone()).1.is_err(), "{line}");
         }
@@ -1421,6 +1462,13 @@ mod tests {
             json!(["vf", "set", "scale=1:1"]),
             json!(["get_property", "volume"]),
             json!(["seek", 5, "relative+exact"]),
+            json!(["set_property", "osd-msg1", "${time-pos}"]),
+            json!(["show-text", "${time-pos}"]),
+            json!([
+                "define-section",
+                "s",
+                "x show-text \"at ${time-pos}\"\ny no-osd seek 5; show-text ${speed}"
+            ]),
         ] {
             assert_eq!(ask(line.clone()).1, Ok(()), "{line}");
         }
