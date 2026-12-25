@@ -424,7 +424,9 @@ file is moved and trashed like a picture.
 **RAW** files show the preview the camera stored in them. A RAW beside its JPEG belongs to that JPEG
 and moves with it.
 
-**From the web:** `blik https://host/a.jpg` shows a picture and never writes it to disk.
+**From the web:** `blik https://host/a.jpg` shows a picture and never writes it to disk. When
+an `https` server sends it on to an address without encryption, blik says so and does not follow.
+The redirects of videos are libmpv's; it follows them.
 
 **Logins for the web,** and who can see them:
 - `https://user:password@host/...`: the whole address, with the password, can be read in the list of
@@ -1054,7 +1056,8 @@ These work without a window, on files and whole folders. `blik NAME --help` has 
 | `blik init` | writes the config file |
 
 `rename`, `datefolders`, `fixext` and `rawsplit` only show what they would do until you add `--apply`.
-Nothing writes over an existing file.
+Nothing writes over an existing file. `blik undo` puts a file back only if its old folder is still the
+same one: when a link stands in its place now, the file stays and the folder is named.
 
 ## 18. Driving blik from a script
 

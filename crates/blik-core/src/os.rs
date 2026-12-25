@@ -297,6 +297,48 @@ pub fn link_below(base: &Path, dir: &Path) -> bool {
         .any(Path::is_symlink)
 }
 
+/// Refuses a `dir` that a link below `base` leads to; `base` is the folder the user named, or the picture's own.
+pub fn no_link(base: &Path, dir: &Path) -> Result<(), String> {
+    if link_below(base, dir) {
+        return Err(format!(
+            "{} is a link, nothing goes through it",
+            dir.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Make `dir`, whose name blik found or was given with the pictures, below `base`, and what is missing between them. A link
+/// on the way is refused before anything is made, and looked for again when all of it is there (T-588).
+pub fn make_below(base: &Path, dir: &Path) -> Result<(), String> {
+    no_link(base, dir)?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    no_link(base, dir)
+}
+
+/// Where `dir` is once the links on the way are followed; what is missing of it stands as written. None when a link leads
+/// nowhere.
+pub fn real_place(dir: &Path) -> Option<PathBuf> {
+    let there = dir.ancestors().find(|a| a.symlink_metadata().is_ok());
+    let there = there.unwrap_or(Path::new(""));
+    let real = match there.as_os_str().is_empty() {
+        true => std::env::current_dir(),
+        false => there.canonicalize(),
+    };
+    Some(real.ok()?.join(dir.strip_prefix(there).ok()?))
+}
+
+/// Refuses a `dir` that is another folder now than `was`, which [`real_place`] gave when something was taken out of it.
+pub fn still_at(dir: &Path, was: &Path) -> Result<(), String> {
+    if real_place(dir).as_deref() == Some(was) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} leads to another folder now - left as is",
+        dir.display()
+    ))
+}
+
 /// Make `dir` and what is missing above it, for its user alone (Windows: as [`private`]).
 pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     let mut make = std::fs::DirBuilder::new();

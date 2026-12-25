@@ -27,6 +27,20 @@ pub struct TrashEntry {
     pub item: Item,
     pub trash_id: Option<String>,
     pub companions: Vec<(PathBuf, Option<String>)>,
+    /// Where its folder really was ([`home_of`]).
+    pub home: Option<PathBuf>,
+}
+
+/// The folder of `item` with the links on the way followed: undo puts nothing into another one that has its name now (T-588).
+fn home_of(item: &Item) -> Option<PathBuf> {
+    crate::os::real_place(item.source.path()?.parent()?)
+}
+
+fn at_home(path: &Path, home: Option<&Path>) -> Result<(), String> {
+    match (path.parent(), home) {
+        (Some(dir), Some(was)) => crate::os::still_at(dir, was),
+        _ => Ok(()),
+    }
 }
 
 /// Put a trashed file back: by its recorded trash id when there is one (no listing), else by path.
@@ -44,6 +58,8 @@ pub struct MoveEntry {
     pub item: Item,
     pub dest: PathBuf,
     pub companions: Vec<(PathBuf, PathBuf)>,
+    /// Where its folder really was ([`home_of`]).
+    pub home: Option<PathBuf>,
 }
 
 /// One cull op, for undo (the app keeps a history of them, D-061). Permanent delete records nothing (not
@@ -456,6 +472,7 @@ fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
                 );
                 tally.companions += gone.len();
                 entries.push(TrashEntry {
+                    home: home_of(&plan.item),
                     idx: plan.idx,
                     item: plan.item,
                     trash_id,
@@ -614,6 +631,7 @@ fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
                 );
                 tally.companions += moved.len();
                 entries.push(MoveEntry {
+                    home: home_of(&plan.item),
                     idx: plan.idx,
                     item: plan.item,
                     dest,
@@ -812,6 +830,7 @@ fn run_untrash(entries: Vec<TrashEntry>, reinsert: bool, tick: &dyn Fn()) -> Don
         entries,
         |e| match e.item.source.path() {
             Some(p) => {
+                at_home(p, e.home.as_deref())?;
                 restore_from_trash(p, e.trash_id.as_deref())?;
                 for (orig, id) in &e.companions {
                     if let Err(err) = restore_from_trash(orig, id.as_deref()) {
@@ -841,6 +860,7 @@ fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Do
         entries,
         |e| match e.item.source.path() {
             Some(p) => {
+                at_home(p, e.home.as_deref())?;
                 fileops::move_back(&e.dest, p)?;
                 restore_companions(
                     e.companions
@@ -1173,6 +1193,43 @@ mod tests {
         apply(&mut pl, &mut slot, done);
         assert_eq!(run(plan_undo(&mut slot, true)).folders(), one);
         cleanup(&[&inbox, &bin]);
+    }
+
+    /// T-588: the folder a picture came from became a link, and undo put the picture where the link leads.
+    #[cfg(unix)]
+    #[test]
+    fn undo_puts_nothing_into_another_folder_of_the_same_name() {
+        let (inbox, bin, mut pl, targets) = setup(2, 0);
+        let away = scratch();
+        let mut slot = None;
+        let rule = CompanionRule::none();
+        send_targets(&mut pl, &targets, &mut slot, 1, false, &rule);
+        let aside = inbox.with_extension("aside");
+        std::fs::rename(&inbox, &aside).unwrap();
+        std::os::unix::fs::symlink(&away, &inbox).unwrap();
+        let said = undo_last(&mut pl, &mut slot).status;
+        assert!(said.contains("leads to another folder"), "{said}");
+        // out of the trash the same, before the trash is looked at
+        let Some(CullOp::Moved(moved)) = &slot else {
+            panic!("the record stays for another try")
+        };
+        let trashed = TrashEntry {
+            idx: 0,
+            item: moved[0].item.clone(),
+            trash_id: None,
+            companions: Vec::new(),
+            home: moved[0].home.clone(),
+        };
+        let mut other = Some(CullOp::Trashed(vec![trashed]));
+        let said = undo_last(&mut pl, &mut other).status;
+        assert!(said.contains("leads to another folder"), "{said}");
+        assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0);
+        assert!(bin.join("img_0.png").exists());
+        std::fs::remove_file(&inbox).unwrap();
+        std::fs::rename(&aside, &inbox).unwrap();
+        undo_last(&mut pl, &mut slot);
+        assert!(slot.is_none() && inbox.join("img_0.png").exists());
+        cleanup(&[&inbox, &bin, &away]);
     }
 
     #[test]

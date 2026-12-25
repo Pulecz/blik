@@ -99,9 +99,9 @@ pub struct Job {
 pub struct Item {
     pub src: PathBuf,
     pub dest_dir: PathBuf,
-    /// `dest_dir` is a folder blik looks for beside the picture (`export`), not one the user named whole: a link there
-    /// came with the pictures and is not followed (D-467).
-    pub beside: bool,
+    /// The folder the user named that `dest_dir` is or lies below, or the picture's own for one beside it (`export`): a
+    /// link between the two came with the pictures or was there before, and is not followed (D-467, D-484).
+    pub below: PathBuf,
 }
 
 /// Expand the inputs: a file is itself (output flat in `out`), a folder is its images (`recursive`: and
@@ -122,7 +122,7 @@ pub fn plan(job: &Job) -> Result<Vec<Item>, String> {
                     .unwrap_or(Path::new(""));
                 items.push(Item {
                     dest_dir: job.out.join(rel),
-                    beside: false,
+                    below: job.out.clone(),
                     src: f,
                 });
             }
@@ -130,7 +130,7 @@ pub fn plan(job: &Job) -> Result<Vec<Item>, String> {
             items.push(Item {
                 src: input.clone(),
                 dest_dir: job.out.clone(),
-                beside: false,
+                below: job.out.clone(),
             });
         } else {
             return Err(format!("not found: {}", input.display()));
@@ -346,12 +346,7 @@ pub fn process(job: &Job, item: &Item) -> Outcome {
 
 impl Item {
     fn no_link(&self) -> Result<(), String> {
-        let folder = self.src.parent().unwrap_or(Path::new(""));
-        if self.beside && crate::os::link_below(folder, &self.dest_dir) {
-            let dest = self.dest_dir.display();
-            return Err(format!("{dest} is a link, nothing is written through it"));
-        }
-        Ok(())
+        crate::os::no_link(&self.below, &self.dest_dir)
     }
 
     /// [`write_new`] into this one's folder. The first look at it was before the decode, which may take a minute: it is
@@ -362,10 +357,7 @@ impl Item {
         bytes: &[u8],
         from: &[impl AsRef<Path>],
     ) -> Result<PathBuf, String> {
-        self.no_link()?;
-        make_dir(&self.dest_dir)?;
-        self.no_link()?;
-        crate::fileops::write_new_retrying(&self.dest_dir, name, bytes, from)
+        write_new(&self.below, &self.dest_dir, name, bytes, from)
     }
 }
 
@@ -892,20 +884,17 @@ fn output_name(src: &Path, format: Format) -> std::ffi::OsString {
     name
 }
 
-/// Write `bytes` to a NEW file in `dir`, made when missing, named `name`, or `name (n)` when taken, with the rights of the
+/// Write `bytes` to a NEW file in `dir`, made below `below` when missing ([`crate::os::make_below`]), named `name`, or `name (n)` when taken, with the rights of the
 /// files `from` it was made of.
 pub fn write_new(
+    below: &Path,
     dir: &Path,
     name: &OsStr,
     bytes: &[u8],
     from: &[impl AsRef<Path>],
 ) -> Result<PathBuf, String> {
-    make_dir(dir)?;
+    crate::os::make_below(below, dir)?;
     crate::fileops::write_new_retrying(dir, name, bytes, from)
-}
-
-fn make_dir(dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))
 }
 
 // ---- GUI exports (v0.7 slice 2, D-070): alt+s / alt+x write copies into an export folder ----
@@ -917,7 +906,7 @@ pub fn export_dir(image_dir: &Path, setting: &str) -> PathBuf {
     export_place(image_dir, setting, std::env::var_os("HOME")).0
 }
 
-/// [`export_dir`], and whether it is one beside the picture ([`Item::beside`]).
+/// [`export_dir`], and whether it is one beside the picture ([`Item::below`]).
 fn export_place(
     image_dir: &Path,
     setting: &str,
@@ -1004,8 +993,8 @@ pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
             let (dest_dir, beside) = export_place(dir, export_setting, std::env::var_os("HOME"));
             Item {
                 src: p.clone(),
+                below: if beside { dir.into() } else { dest_dir.clone() },
                 dest_dir,
-                beside,
             }
         })
         .collect()
@@ -1557,6 +1546,53 @@ mod tests {
         let e = item.put("b.png".as_ref(), b"x", &[&src]).unwrap_err();
         assert!(e.contains("is a link"), "{e}");
         assert!(!d.join("out/b.png").exists());
+    }
+
+    /// T-588: a folder below `--out` that is a link is not written through, by any of the three that make one there.
+    #[cfg(unix)]
+    #[test]
+    fn nothing_below_the_output_folder_goes_through_a_link() {
+        let d = scratch("out-link");
+        let (tree, out, away) = (d.join("tree"), d.join("out"), d.join("away"));
+        for dir in [&tree.join("2024/summer"), &out, &away] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for name in ["2024", "tree"] {
+            std::os::unix::fs::symlink(&away, out.join(name)).unwrap();
+        }
+        // the user may name a link
+        let named = d.join("named");
+        std::os::unix::fs::symlink(&out, &named).unwrap();
+        let jpg = encode::encode(&photo(64, 48), Format::Jpeg, settings(), None)
+            .unwrap()
+            .bytes;
+        std::fs::write(tree.join("top.jpg"), &jpg).unwrap();
+        std::fs::write(tree.join("2024/summer/x.jpg"), &jpg).unwrap();
+        let mut job = gui_job(
+            Op::Convert,
+            Some(Format::Png),
+            false,
+            &crate::config::BatchConfig::default(),
+        );
+        job.inputs = vec![tree.clone()];
+        job.recursive = true;
+        job.out = named.clone();
+        let s = run(&job, &plan(&job).unwrap(), &|_, _| {});
+        assert_eq!((s.written, s.failed), (1, 1));
+        let books = crate::pack::plan(&[tree], true).unwrap();
+        let book =
+            (books.iter()).find(|b| b.name.parent().is_some_and(|p| !p.as_os_str().is_empty()));
+        let book = book.expect("a book in a folder below the output folder");
+        let e = crate::pack::write(crate::pack::Kind::Cbz, book, &named).unwrap_err();
+        assert!(e.contains("is a link"), "{e}");
+        let layout = crate::sheet::Layout::default();
+        let sheets = crate::sheet::write_all(std::slice::from_ref(book), &layout, 80, &named, 1);
+        assert!(
+            sheets.failed[0].contains("is a link"),
+            "{:?}",
+            sheets.failed
+        );
+        assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0);
     }
 
     #[test]

@@ -287,10 +287,7 @@ pub struct Move {
 impl Move {
     fn no_link(&self) -> Result<(), String> {
         match (&self.below, self.to.parent()) {
-            (Some(base), Some(dir)) if crate::os::link_below(base, dir) => Err(format!(
-                "{} is a link, nothing moves through it",
-                dir.display()
-            )),
+            (Some(base), Some(dir)) => crate::os::no_link(base, dir),
             _ => Ok(()),
         }
     }
@@ -850,6 +847,22 @@ fn toml_str(s: &str) -> String {
     toml::Value::String(s.to_string()).to_string()
 }
 
+/// The log's line for where a folder is once links are followed: undo asks whether it still is there (T-588).
+fn real_line(dir: Option<&Path>) -> String {
+    let real = dir.and_then(crate::os::real_place);
+    let real = real.as_deref().and_then(Path::to_str);
+    real.map_or(String::new(), |r| format!("real = {}\n", toml_str(r)))
+}
+
+/// Refuses a folder of a log's `entry` that is another one now than when the log was written, by a link on the way. An
+/// older log does not say; there no link may lie below `shared`.
+fn still_there(entry: &toml::Table, dir: &Path, shared: &Path) -> Result<(), String> {
+    match entry.get("real").and_then(|v| v.as_str()) {
+        Some(was) => crate::os::still_at(dir, Path::new(was)),
+        None => crate::os::no_link(shared, dir),
+    }
+}
+
 /// Carry out `plan`, writing the undo log at `log` as it goes (each finished move is appended and
 /// flushed, so a crash still leaves a log of what moved). An image that fails keeps its companions
 /// where they are. Returns what moved and what failed.
@@ -908,7 +921,8 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                         return Err(format!("mkdir {}: {e}", dir.display()));
                     }
                 } else if let Some(s) = dir.to_str() {
-                    write(format!("[[dir]]\npath = {}\n\n", toml_str(s)))?;
+                    let real = real_line(Some(dir));
+                    write(format!("[[dir]]\npath = {}\n{real}\n", toml_str(s)))?;
                 }
             }
         }
@@ -924,12 +938,13 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                     mtime_ns: 0,
                 });
                 write(format!(
-                    "[[move]]\nfrom = {}\nto = {}\nlen = {}\nmtime_s = {}\nmtime_ns = {}\n\n",
+                    "[[move]]\nfrom = {}\nto = {}\nlen = {}\nmtime_s = {}\nmtime_ns = {}\n{}\n",
                     toml_str(from),
                     toml_str(to),
                     st.len,
                     st.mtime_s,
-                    st.mtime_ns
+                    st.mtime_ns,
+                    real_line(m.from.parent())
                 ))?;
             }
             Err(e) => {
@@ -1060,14 +1075,20 @@ pub fn undo(log: &Path) -> Result<Undone, String> {
             ));
             continue;
         }
-        if let Some(parent) = from.parent() {
+        // asked before the folder is made and before the file moves (auditer 82a880a6)
+        let shared = (from.ancestors()).find(|a| to.starts_with(a));
+        let (dir, shared) = (from.parent(), shared.unwrap_or(Path::new("")));
+        let there = || dir.map_or(Ok(()), |d| still_there(m, d, shared));
+        let back = there().and_then(|()| {
             #[expect(
                 let_underscore_drop,
                 reason = "the rename below reports a folder that could not be made"
             )]
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match fileops::rename_noclobber(&to, &from) {
+            let _ = dir.map(std::fs::create_dir_all);
+            there()?;
+            fileops::rename_noclobber(&to, &from)
+        });
+        match back {
             Ok(()) => out.restored += 1,
             Err(e) => out.refused.push((to, e)),
         }
@@ -1075,7 +1096,8 @@ pub fn undo(log: &Path) -> Result<Undone, String> {
     for d in entries("dir").iter().rev() {
         if let Some(p) = d.get("path").and_then(|v| v.as_str()) {
             // remove_dir only removes an EMPTY folder: anything the user put there keeps it.
-            if std::fs::remove_dir(p).is_ok() {
+            let p = Path::new(p);
+            if still_there(d, p, p).is_ok() && std::fs::remove_dir(p).is_ok() {
                 out.dirs_removed += 1;
             }
         }
@@ -1755,6 +1777,47 @@ mod tests {
             assert!(done.failed.iter().any(|(_, e)| e.contains("is a link")));
         }
         assert_eq!(std::fs::read_dir(d.join("out")).unwrap().count(), 0);
+    }
+
+    /// auditer 82a880a6: the folder a picture came from became a link after the run, and undo moved the picture through it.
+    #[cfg(unix)]
+    #[test]
+    fn undo_moves_nothing_through_a_link_that_came_after_the_run() {
+        let d = scratch("undo-link");
+        let (inside, out) = (d.join("in"), d.join("out"));
+        std::fs::create_dir_all(inside.join("old/deep")).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        // the user's own way to the pictures may be a link, before and after
+        let way = d.join("way");
+        std::os::unix::fs::symlink(&inside, &way).unwrap();
+        let of = |name: &str| dated(&way, name, "2026:10:07 14:32:05");
+        let these = [of("old/a.jpg"), of("old/deep/b.jpg"), of("c.jpg")];
+        let kind = Kind::DateFolders {
+            pattern: DEFAULT_FOLDER_PATTERN.into(),
+            root: None,
+        };
+        let p = plan(&inputs(&these, &way), &kind, false, &CompanionRule::none());
+        let log = d.join("log.toml");
+        assert_eq!(apply(&p, &log, "datefolders").unwrap().moved, 3);
+        let text = std::fs::read_to_string(&log).unwrap();
+        let before: String = (text.lines().filter(|l| !l.starts_with("real = ")))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::rename(inside.join("old"), d.join("aside")).unwrap();
+        std::os::unix::fs::symlink(&out, inside.join("old")).unwrap();
+        // a log of 0.7.0's time and an older one, which knows only the two paths
+        for text in [text, before] {
+            std::fs::write(&log, text).unwrap();
+            let u = undo(&log).unwrap();
+            assert_eq!(u.refused.len(), 2, "{:?}", u.refused);
+            assert!(!u.complete && std::fs::read_dir(&out).unwrap().count() == 0);
+        }
+        assert!(inside.join("c.jpg").exists());
+        // the folder is back: the rest goes home, one of them into a folder that is made again
+        std::fs::remove_file(inside.join("old")).unwrap();
+        let u = undo(&log).unwrap();
+        assert!(u.complete && u.restored == 2, "{:?}", u.refused);
+        assert!(inside.join("old/deep/b.jpg").exists());
     }
 
     /// T-574: `...jpg` has the stem `..`, so a pattern with `{name}` would leave the folder.

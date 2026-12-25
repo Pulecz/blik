@@ -469,7 +469,7 @@ pub fn write_all(
                 webp_lossless: false,
             };
             let written = crate::encode::encode(&img, crate::encode::Format::Jpeg, settings, None)
-                .and_then(|e| crate::batch::write_new(&dir, name.as_ref(), &e.bytes, chunk));
+                .and_then(|e| crate::batch::write_new(out, &dir, name.as_ref(), &e.bytes, chunk));
             match written {
                 Ok(dest) => s.sheets.push(dest),
                 Err(e) => s.failed.push(format!("{name}: {e}")),

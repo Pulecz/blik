@@ -40,6 +40,16 @@ in the other direction, an AVIF with 10 bits and full colour planes was refused 
 for libheif, there since T-536, was worked out for quarter colour planes. The package installed today at 13:42 has that
 fault. The number for a kind is now the measured one: 9.4 bytes a pixel for the usual AVIF, 27.5 for the largest kind.
 
+**Links on the way back** (T-588, D-484). Yesterday every move learned to refuse a link below the folder the user named,
+and undo did not: it makes the missing folders again and moves the file into them. auditer proposed to write the base
+folder into the log. That knows only one side: undo moves *out of* the date folders, and the folder a picture came from
+may lie anywhere, also behind a link of the user's own. So the log now has the real place of each folder, and undo
+compares. The same gap was in the window's own undo, for sorted and for trashed pictures. And `--out` with a tree of
+folders, `pack` and `sheet` made folders without any look; now one function makes them all.
+
+**https** (T-588, D-484). A server could send a picture's address on to one without encryption, and blik followed. Now it
+says so and stops.
+
 ## Concepts explained
 - **A lock held over a call:** `Mutex::lock` gives a guard, and the value is locked as long as the guard lives. Here the
   guard lives until libmpv has added the track, so the login cannot change between the comparison and the request.
@@ -47,6 +57,8 @@ fault. The number for a kind is now the measured one: 9.4 bytes a pixel for the 
 ## Assumptions + risks (the postmortem ledger)
 - The bytes a pixel of libheif are measured with 1.23 and dav1d, libde265 of this day. A later version that takes more
   makes the count too small again; nothing breaks at once, the sum of many decodes gets over the limit.
+- `real_place` compares paths as text. A disk that is mounted somewhere else at the time of the undo is another place for
+  it; the file then stays where it is and the message names the folder.
 - libmpv answers calls from other threads while it waits in the `on_load` hook. If a later libmpv does not, a track added
   while a file changes would hang the video. The suite's `tilehttp` part would then not end.
 

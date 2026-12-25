@@ -129,7 +129,7 @@ pub fn write(kind: Kind, archive: &Archive, out: &Path) -> Result<Written, Strin
         .map(|n| format!("{}.{}", n.to_string_lossy(), kind.ext()))
         .unwrap_or_else(|| format!("pages.{}", kind.ext()));
     let dir = out.join(archive.name.parent().unwrap_or(Path::new("")));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    crate::os::make_below(out, &dir)?;
     let dest = unique_dest(&dir, std::ffi::OsStr::new(&file_name));
     let file = crate::os::create_like(&dest, &archive.pages)
         .map_err(|e| format!("create {}: {e}", dest.display()))?;

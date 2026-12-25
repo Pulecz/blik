@@ -736,7 +736,7 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
             .ok_or_else(|| {
                 std::io::Error::other(format!("a redirect ({}) without a Location", resp.status()))
             })?;
-        current = resolve(&current, location);
+        current = next_hop(&current, location)?;
     };
     let declared = resp
         .headers()
@@ -752,6 +752,19 @@ fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Resul
             ureq::Error::BodyExceedsLimit(_) => check_length(Some(max + 1), max).unwrap_err(),
             other => err(other),
         })
+}
+
+/// The address a redirect of `current` leads to. From https to http is refused: everybody on the way could read the picture
+/// and put another in its place, and the address the user gave says that nobody can (auditer e9c69137).
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn next_hop(current: &str, location: &str) -> std::io::Result<String> {
+    let next = resolve(current, location);
+    if origin(current).0 == "https" && origin(&next).0 != "https" {
+        return Err(std::io::Error::other(
+            "the server sends this https address on to one without encryption: not followed",
+        ));
+    }
+    Ok(next)
 }
 
 /// Redirects blik follows for one picture, as ureq did before T-374.
@@ -983,6 +996,21 @@ mod tests {
         assert!(!same_origin("http://h:1/a", "http://h:2/a"));
         // a base with a query and no path: the query is no folder
         assert_eq!(resolve("http://h?q/a/b", "d.jpg"), "http://h/d.jpg");
+    }
+
+    #[test]
+    fn a_redirect_never_leaves_https() {
+        for (from, to, ok) in [
+            ("https://h/a", "http://h/a", false),
+            ("HTTPS://h/a", "HTTP://other/a", false),
+            ("https://h/a", "//other/b", true),
+            ("https://h/a", "/b", true),
+            ("https://h/a", "HTTPS://other/b", true),
+            ("http://h/a", "https://h/a", true),
+            ("http://h/a", "http://192.168.1.2/a", true),
+        ] {
+            assert_eq!(next_hop(from, to).is_ok(), ok, "{from} to {to}");
+        }
     }
 
     /// T-469 (auditer 91e4f53a5a9a1005): the authority ends at the first `/`, `?` or `#`, where the
