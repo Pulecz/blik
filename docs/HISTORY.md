@@ -671,4 +671,6 @@ every package (T-558), GitHub builds the packages people download (T-560, D-459)
 videos show without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two faults found by reading are fixed: a
 size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561);
 auditer's whole read, 207 findings of 14 kinds about what a stranger's file may do, is fixed in it (T-563 to T-576, D-462 to
-D-472, journal 0562; built again the same day), untagged until auditer has read the fixes (T-107).
+D-472, journal 0562; built again the same day), and what it found in three reads of the fixes, 62 more (T-577 to T-591, journals
+0563 to 0565; five stay with a reason, D-476, D-485, D-487); blik has a logo (T-540, D-486). Built last on 2026-12-25, untagged
+until auditer has read the last fixes (T-107).

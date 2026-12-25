@@ -31,7 +31,8 @@ says so.
 had promised that a folder of AVIF loads no slower, and it did load slower where the ceiling is 2048 MB, as on a PC with 8
 GB: 24 pictures of 25 megapixels took 3.3 s, 2.4 s before. Such room is needed by one kind of picture alone, a photo
 cropped without a new encode. So each gets a small room first, and only one that libheif refuses for it is decoded again
-with the large one.
+with the large one. Measured again, in turns with the program from before the repairs: 1.5 s for both, and 1.7 s for both
+with 40 pictures of 12 megapixels.
 
 **What strangers read.** The owner saw that the README names the mirror but not that all reports go there (D-489).
 CONTRIBUTING.md sent people to a form on zabagit. Two files were missing: `repo.toml` for zabagit's Issues tab and
@@ -54,6 +55,11 @@ longer. The picture of 2026-12-23 had the same gap in three of four. It waits fo
   read from 1.23, and `a_cropped_picture_gets_the_large_room` fails when that changes.
 - The list of what mpv decodes in double quotes is read from mpv 0.42: a later one with another escape would need another
   line.
+
+## Runs of 2026-12-25
+The package with all of it: 1,153 tests, 925 in the minimal build, three copies of them on one slow core; the suites on
+the test PC, 1,119 checks with the two parts of the video suite that have logins; the zip on Windows, 123 steps. zabagit,
+run here on the public copy's files, shows the logo, the six pictures and the film.
 
 ## How to verify
 `cargo test -p blik-core --lib -- a_held_login a_login_and_a_file a_place_is_noted libheif_takes_no_more
