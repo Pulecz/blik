@@ -6,7 +6,14 @@
 # Fedora builds every crate with one codegen unit; keep the project's own [profile.release]
 # value (cargo's default: 16) so the build takes the time the project measured (D-014).
 %global rustflags_codegen_units 16
+%global rustflags_debuginfo 0
 %endif
+%if 0%{?suse_version}
+%global build_rustflags -Clink-arg=-Wl,-z,relro,-z,now -C debuginfo=0 -C strip=none
+%endif
+# Both compile every crate with full debug information, for a second package that nobody gets: a release is the program alone.
+# It cost 81 of 373 s of compiling on Fedora (T-593). Without that package rpm leaves the names in the program: `install -s`.
+%global debug_package %{nil}
 
 # What each distribution has the libraries for. Fedora 45 has libjxl 0.11, blik needs 0.12: no
 # JPEG XL there. Tumbleweed has no Rust for wasm32: no histogram and no other plugin there.
@@ -91,8 +98,9 @@ BuildRequires:  pkgconfig(libdeflate)
 # the tests pack comic books with it, and open the libarchive it brings
 BuildRequires:  bsdtar
 BuildRequires:  desktop-file-utils
+# with a version: openSUSE's rpmlint takes every name in -theme for a brand and refuses it without one
+Requires:       hicolor-icon-theme >= 0.17
 # opened while blik runs, so rpm does not find them: videos, comic books, the window
-Requires:       hicolor-icon-theme
 Requires:       libmpv.so.2()(64bit)
 Requires:       libarchive.so.13()(64bit)
 Requires:       libEGL.so.1()(64bit)
@@ -134,12 +142,12 @@ It is made for Wayland. The manual is in the documentation folder.
 %install
 # the crates are a workspace: its one program and its one module are copied, for `cargo install` takes one crate
 %if 0%{?fedora}
-install -Dm0755 target/rpm/blik %{buildroot}%{_bindir}/blik
+install -s -Dm0755 target/rpm/blik %{buildroot}%{_bindir}/blik
 %endif
 %if 0%{?suse_version}
-install -Dm0755 target/release/blik %{buildroot}%{_bindir}/blik
+install -s -Dm0755 target/release/blik %{buildroot}%{_bindir}/blik
 # blik looks for its JPEG XL module in /usr/lib/blik, on every distribution
-install -Dm0755 target/release/libblik_jxl.so %{buildroot}%{_prefix}/lib/blik/libblik_jxl.so
+install -s -Dm0755 target/release/libblik_jxl.so %{buildroot}%{_prefix}/lib/blik/libblik_jxl.so
 %endif
 install -Dm0644 crates/blik-core/default-config.toml config.toml.example
 install -m0644 crates/blik/assets/LICENSE-* .
@@ -149,7 +157,8 @@ install -Dm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps pkg/icons
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop
 %if 0%{?fedora}
-%cargo_test -n -f %{features} -- --package blik --package blik-core -- %{skips}
+# not cargo_test, which compiles the tests with the release's flags, link-time optimisation for each of 19 programs among them
+CARGO_HOME=.cargo RUSTFLAGS= cargo test -j${RPM_BUILD_NCPUS} --no-fail-fast --config 'profile.dev.package."*".opt-level=0' --package blik --package blik-core --no-default-features --features %{features} -- %{skips}
 %endif
 %if 0%{?suse_version}
 # the test programs look for the JPEG XL module beside themselves

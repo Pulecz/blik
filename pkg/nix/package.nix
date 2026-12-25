@@ -63,14 +63,26 @@ rustPlatform.buildRustPackage {
     "--package=blik"
     "--package=blik-jxl"
   ];
+  # the tests as cargo builds them on their own, their libraries without optimisation: with the release flags of the program
+  # they took longer than the program itself
+  checkType = "debug";
   cargoTestFlags = [
+    "--no-fail-fast"
+    ''--config=profile.dev.package."*".opt-level=0''
     "--package=blik"
     "--package=blik-core"
   ];
-  # the tests pack comic books with bsdtar, and open libarchive and the JPEG XL module
+  # these three make a setuid file, which a Nix build may not
+  checkFlags = [
+    "--skip=an_edited_file_keeps_its_rights"
+    "--skip=a_copy_keeps_the_rights_and_never_setuid"
+    "--skip=a_new_file_opens_no_more_than_what_it_is_made_of"
+  ];
+  # the tests pack comic books with bsdtar, and open libarchive and the JPEG XL module, some through a blik beside it
   nativeCheckInputs = [ libarchive ];
   preCheck = ''
     install -D target/*/release/libblik_jxl.so target/release/libblik_jxl.so
+    install -D target/release/libblik_jxl.so target/x86_64-unknown-linux-gnu/debug/libblik_jxl.so
     export LD_LIBRARY_PATH=${lib.getLib libarchive}/lib
   '';
 

@@ -713,6 +713,13 @@ mod tests {
             tight.decode_tile(0, 0).is_err(),
             "a 64 px tile under 1000 bytes"
         );
+        // T-591: a whole HEIC needs no more than the usual room. It stands here, since the rpms leave out this test by name:
+        // Fedora and openSUSE have no HEVC decoder
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/grid-alpha-64.heic");
+        let heic = std::fs::read(path).unwrap();
+        let (_opened, image) = whole_in(&heic, Room::Usual, 512).unwrap();
+        drop(Tile(image.ok().expect("a HEIC in the usual room")));
     }
 
     /// T-587: 10 bits a colour and full colour planes take libheif 24 bytes a pixel, not 7: such a picture of 35 megapixels
@@ -751,12 +758,7 @@ mod tests {
         let _picture = crate::share::Scope::enter();
         decode_whole(&cropped, 512).unwrap();
         assert_eq!(crate::share::held(), 16 * 16 * 28 + SPARE, "and is counted");
-        for name in [
-            "yuv420.avif",
-            "yuv444-10bit.avif",
-            "yuv444-alpha.avif",
-            "grid-alpha-64.heic",
-        ] {
+        for name in ["yuv420.avif", "yuv444-10bit.avif", "yuv444-alpha.avif"] {
             assert_eq!(code(&read(name), Room::Usual), 0, "{name}");
         }
         // under a ceiling that has no room for it, it is refused
