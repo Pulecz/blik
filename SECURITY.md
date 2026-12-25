@@ -11,6 +11,9 @@ alone, and nobody else on the machine can open it. It is not "blik is safe on ho
 trusts and where each input is held, is DESIGN.md section 34.
 
 ## What has been checked (0.6.104 .. 0.7.0, 2026-11-14 .. 2026-12-25)
+auditer is [fuguhiki](https://git.pulec.foo/fuguhiki), a tool of the same owner: scanners, and a language model that reads
+the code without being told what its author claims. Nobody outside has reviewed blik.
+
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
@@ -62,7 +65,7 @@ trusts and where each input is held, is DESIGN.md section 34.
   crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not
   (journal 0357), and found it in 40 minutes of an hour's run, whose real twin ran 79.7M inputs with no crash (auditer,
   2026-11-24). The runs found T-298, T-299 and T-316, each fixed.
-- An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree, and a model's review of
+- A pass by auditer (2026-11-24): gitleaks, osv-scanner and shellcheck over the tree, and a model's review of
   0.6.100 .. 0.6.104. The one shipped advisory, rustix's RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven
   findings are fixed in 0.6.125 (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least
   (2026-11-28): eleven findings, six fixed in 0.6.134, one read, three accepted below, and the fuzz book target fixed so
