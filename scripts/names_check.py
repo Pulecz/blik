@@ -5,7 +5,8 @@ The map is the owner's, outside the repo: `~/.config/public_release_standard/lab
 name<TAB>label<TAB>flag; a name whose label is itself is public. Without the map (someone else's clone) there is nothing
 to check and the check says so. A name counts as release-check counts it: where it starts a word, one under six letters
 only where it ends one too, a row flagged `stamp` only before a version; not as the beginning of a public name of the
-map. Files git ignores are left out, new ones not. The messages of the commits since the last tag are read too: nothing
+map. The map also holds names of machines (MACHINES below): the bench records here are keyed by them, and `just public-copy`
+writes their labels into what goes out, where release-check looks for them (D-481). Files git ignores are left out, new ones not. The messages of the commits since the last tag are read too: nothing
 of them is pushed yet, so the last one can still be amended.
 
 A bench run's record gets its labels from bench_kit (bench/manifest.py, bench_kit:D-163).
@@ -21,19 +22,21 @@ import sys
 import tempfile
 from pathlib import Path
 
+# in the public copy these two read as their labels
+MACHINES = ("desktop", "laptop")
 REPO = Path(__file__).resolve().parent.parent
 MAP = Path(os.environ.get("NAMES_MAP", "~/.config/public_release_standard/labels.tsv")).expanduser()
 
 
-def rows(path=MAP):
-    """[(line, name, label, regex)] of the names a label replaces; None without the map."""
+def rows(path=MAP, machines=MACHINES):
+    """[(line, name, label, regex)] of the names a label replaces, but for the machines; None without the map."""
     try:
         lines = Path(path).read_text().splitlines()
     except FileNotFoundError:
         return None
     of = [(k, *(x.strip() for x in (line + "\t\t").split("\t")[:3])) for k, line in enumerate(lines, 1) if line[:1] not in ("", "#")]
     public = [name for _, name, label, _ in of if name == label]
-    return [(k, name, label, pattern(name, flag, public)) for k, name, label, flag in of if name != label]
+    return [(k, name, label, pattern(name, flag, public)) for k, name, label, flag in of if name != label and name not in machines]
 
 
 def pattern(name, flag="", public=()):
@@ -88,14 +91,16 @@ def find(repo, names):
 def selftest():
     with tempfile.TemporaryDirectory() as d:
         Path(d, "map.tsv").write_text("# head\nblik\tblik\t\nzorb\ta made-up tool\truled\nlongname\ta made-up tool\t\n"
-                                      "longname_site\tlongname_site\t\nkitty_x\ta kit\tstamp\n")
-        names = rows(Path(d, "map.tsv"))
+                                      "longname_site\tlongname_site\t\nkitty_x\ta kit\tstamp\nboxy\ta computer\truled\n")
+        names = rows(Path(d, "map.tsv"), ("boxy",))
+        every = rows(Path(d, "map.tsv"), ())
     text = "zorb's Zorb, zorba; longnames, longname_site, along longname; kitty_x_1, kitty_x v2"
     checks = [
         ("comments and public names are no rows", [r[:3] for r in names]
          == [(3, "zorb", "a made-up tool"), (4, "longname", "a made-up tool"), (6, "kitty_x", "a kit")]),
         ("a longer word and a public name that begins with one are none, a stamp only before a version",
          [re.findall(rx, text, re.IGNORECASE) for *_, rx in names] == [["zorb", "Zorb"], ["longname", "longname"], ["kitty_x"]]),
+        ("a machine of the list is no project, one that is not in it counts", [r[1] for r in every if r not in names] == ["boxy"]),
         ("no map, nothing to check", rows("/nonexistent/labels.tsv") is None),
     ]
     with tempfile.TemporaryDirectory() as d:
