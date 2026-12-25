@@ -40,13 +40,6 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-205** (2026-12-24, T-069, T-107) One decision before the public copy goes out. Answer in chat: yes, or what has to go.
-  **May the new lines be published?** You ruled on everything up to the afternoon of 2026-12-23. Since then about
-  19,500 lines were added in 70 commits: two thirds code and its tests, the rest scripts, docs and packaging. The release check
-  finds nothing private in them. Proposal: yes. Against it: what is out stays out, and nobody but the session has read
-  all of them. The other way: name what has to go; then those commits are written anew before auditer reads. To look
-  through them: `cd ~/playground/claude/blik_public && git log -p --since=2026-12-23T16:00:00+01:00`
-  Done when: your yes stands in `.release-check` as the read-through row.
 
 ## Parked
 - **H-155** (2026-11-15, T-324 done, D-329) Two upstream posts about the audio hang behind T-318, both outward-

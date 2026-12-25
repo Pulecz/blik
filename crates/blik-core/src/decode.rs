@@ -52,7 +52,7 @@ pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicIm
     image::DynamicImage::from_decoder(decoder)
 }
 
-fn most_bytes(max_mb: usize) -> u64 {
+pub(crate) fn most_bytes(max_mb: usize) -> u64 {
     max_mb as u64 * 1024 * 1024
 }
 

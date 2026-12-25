@@ -13,12 +13,12 @@ anything.
 - Supported: Arch Linux. Other platforms only where `DESIGN.md` has a decision for them.
 
 ## Issues
-- Report at https://git.pulec.foo/blik/issue-new.html, or on the mirror, https://github.com/Pulecz/blik.
+- Report on GitHub: https://github.com/Pulecz/blik/issues. Send a change as a pull request there.
+  The repo's home, https://git.pulec.foo/blik, takes neither.
 - One problem per issue: what you did, what happened, what you expected, `blik --version`,
   your Arch version, and your GPU and its driver (for a display problem).
 - Written with an LLM? Say so, and check that it is true before you send it.
-- A security problem: read `SECURITY.md` before you report it; it may ask for a private
-  report.
+- A security problem is no issue: `SECURITY.md` says how to report it privately.
 - Before a PR, claim the issue ("working on this"); one PR per issue.
 - The label says where an issue stands: `needs-info` (something of the list above is
   missing), `confirmed` (seen here too), `accepted` (a PR is welcome), `not-planned`

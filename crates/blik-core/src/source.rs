@@ -458,7 +458,7 @@ impl ServerFields {
         (ServerFields::default(), Some(why))
     }
 
-    /// Whether `word` names a web address, anywhere in it, that must not be asked while a player holds these: one of
+    /// Whether `word` names an address, anywhere in it, that must not be asked while a player holds these: one of
     /// another server, or any at all while no address has chosen theirs (T-585, D-480).
     pub fn kept_from(&self, word: &str) -> bool {
         !self.is_empty() && servers_in(word).iter().any(|s| self.home.get() != Some(s))
@@ -781,19 +781,24 @@ fn origin(url: &str) -> (String, String) {
     (scheme.to_ascii_lowercase(), host.to_ascii_lowercase())
 }
 
-/// The servers of the web addresses in `word`, wherever they stand: mpv's lists hold several in one word, with a `\` before
-/// a separator, and other names before an address (`lavf://http://...`).
+/// The servers of the addresses in `word`, wherever they stand: mpv's lists hold several in one word, with a `\` before
+/// a separator, and other names before an address (`lavf://http://...`). Whatever the scheme (auditer 303f5b8c): mpv asks
+/// `dav://` and others over http too, with the same login, and which ones depends on its build.
 fn servers_in(word: &str) -> Vec<(String, String)> {
     let word = word.replace('\\', "").to_ascii_lowercase();
     let parts: Vec<&str> = word.split("://").collect();
     let server = |two: &[&str]| {
-        let scheme = (["https", "http"].into_iter()).find(|s| two[0].ends_with(s))?;
-        Some(origin(&format!("{scheme}://{}", two[1])))
+        let other = |c: char| !(c.is_ascii_alphanumeric() || "+.-".contains(c));
+        let scheme = two[0].rsplit(other).next().unwrap_or_default();
+        let here = ["file", "memory"].contains(&scheme);
+        // only hands on the address right behind it; `lavf://http:host` has none, and asks that host
+        let hands_on = ["lavf", "ffmpeg"].contains(&scheme) && ["http", "https"].contains(&two[1]);
+        (!here && !hands_on).then(|| origin(&format!("{scheme}://{}", two[1])))
     };
     parts.windows(2).filter_map(server).collect()
 }
 
-/// Whether a web address stands anywhere in `word`.
+/// Whether an address stands anywhere in `word`.
 pub fn names_address(word: &str) -> bool {
     !servers_in(word).is_empty()
 }
@@ -1319,7 +1324,10 @@ mod tests {
             "http://a/x.srt",
             "/v/a.srt:http\\://A/x.srt",
             "[\"http://a/x\"]",
-            "ftp://b/x",
+            "lavf://http://a/x",
+            "/v/a.srt",
+            "file:///v/a.srt",
+            "memory://WEBVTT",
         ] {
             assert!(!key.kept_from(own), "{own}");
         }
@@ -1332,6 +1340,15 @@ mod tests {
             "[\"/v/a.srt\",\"http://b/x\"]",
             "lavf://http://b/x",
             "http://a@b/x.srt",
+            // auditer 303f5b8c: not http by name, and asked over http
+            "dav://b/x",
+            "/v/a.srt:webdavs\\://b/x.srt",
+            "dav://a/x",
+            "ftp://b/x",
+            "lavf://http:b/x",
+            "lavf://dav://b/x",
+            "file:///v/a.srt:dav://b/x",
+            "xhttp://a/x",
         ] {
             assert!(key.kept_from(other) && names_address(other), "{other}");
         }

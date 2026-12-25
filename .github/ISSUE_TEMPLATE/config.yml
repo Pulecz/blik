@@ -1,0 +1,6 @@
+# "New issue" on GitHub leads a security problem away from the public list, to the one place that SECURITY.md names.
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Pulecz/blik/security/advisories/new
+    about: Report it privately here, never as a public issue.

@@ -1077,6 +1077,9 @@ same one: when a link stands in its place now, the file stays and the folder is 
 chapter 16. With nothing named, blik starts empty and waits. The socket is yours alone and goes when
 blik quits. `[ipc] server = "auto"` opens one at every start.
 
+A tile has a socket of its own, and mpv's other commands work there too, `run` among them: whoever may write to it can
+start programs as you. The command of a `keybind` there names no file to load, no address, and no letter as a number (`\x6c`).
+
 A list for `loadlist` or `--playlist=FILE` has one path or address a line; a path without a `/` in front is
 beside the list. A line that begins with `#` is a comment, but for this one, which says how the next picture is shown:
 

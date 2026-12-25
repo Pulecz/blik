@@ -1902,6 +1902,10 @@ missing here.
 | D-484 | 2026-12-25 | Undo puts a file back only into the folder it was taken from: the place with every link followed is written down when the file moves, and compared before the way back. That holds for `blik undo` and for `u` in the window, trash included. Below the folder given with `--out` no link is followed; the folder itself may be one. A redirect from https to http is refused for a picture; one into the own network is allowed, since a media server is one. Against: whoever moves a folder to another disk and leaves a link in its place has to move the last files back by hand | T-588 | auditer's third read 2026-12-25 |
 | D-485 | 2026-12-25 | Between the last look for a link and the write in `batch.rs` `put` a folder can still be swapped, for some microseconds. That stays. Only somebody who may already write into the user's folder can do it, no file is replaced by it, and closing it means another way to write every file, right before the release | T-588 | the owner 2026-12-25, with the plan; auditer 67d2b299 |
 | D-486 | 2026-12-25 | blik's icon is a cat in a picture tile: the two mountains of the usual picture icon are its ears. The one with two open eyes is the default, since it is the clearest of the three at 16 pixels; the winking one and the one with a single big eye are installed beside it as `blik-wink` and `blik-one-eye`. Against: a wink on a click would be fun, but a panel draws the icon itself and no desktop hands a program the click; blik's own window can do it (T-589). Against three files: 2 kB more in a package, 90 kB in blik.exe | T-540 | the owner 2026-12-25: "I suggest all 3 B ones", the default left open |
+| D-487 | 2026-12-25 | Three findings of auditer's fourth read stay as they are. (1) The moment between the last look for a link and the write, at one more place: as D-485. (2) A proxy that was set before a login is used for the login too: that is what a proxy is for, and blik cannot know who set it. (3) A packed comic book has 60 seconds for each page and not for the whole book: it costs only time, and one limit for the book would cut off honest large ones | T-591 | the owner 2026-12-25, with the plan; auditer a88d11f2, 41a51173, c7bfd5a7 |
+| D-488 | 2026-12-25 | The control socket is as trusted as the user, and SECURITY.md says so: a tile's socket hands on mpv's `run`, so no line of it is "crafted". What `for_core` refuses there keeps blik's promises about files and logins (D-474, D-480) against mistakes: every address counts as a server whatever its scheme, and a key's command spells no letter as a number. What libheif may take beyond the picture is counted in, 256 MB for a whole picture and 16 MB for each tile, or what the ceiling leaves. Against: at `decode_max_mb` 2048 at most seven AVIF pictures are decoded at once. libjxl is not held to its count: it may take the whole ceiling while four times the pixels are counted, since a limit made from the count would refuse pictures that open today | T-591 | auditer's fourth read 2026-12-25: 303f5b8c, 8c45b38f, 7ce5d868 |
+| D-489 | 2026-12-25 | Issues, pull requests and private security reports of blik are on GitHub, and only there; the code's home stays zabagit. Every file for strangers names that one place, `repo.toml` leads zabagit's Issues tab there, and GitHub's own form leads a security problem to the private one. Against: without a GitHub account nobody can report | T-069 | the owner 2026-12-25 ("the GitHub holds all the issues"); llm_vibecoding_standard:D-060 |
+| D-490 | 2026-12-25 | The README's pictures are JPEG, its logo is a PNG in markdown, and all of them together stay under 1.9 MB: zabagit, where the README is read first, shows png, jpg, gif and svg, 512 KiB each and 2 MiB a page, and prints HTML as text. Against: about a third more bytes than WebP for the same picture. Not taken: waiting for WebP there, which is not decided | T-592 | llm_vibecoding_standard's letter 2026-12-25 |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -4023,10 +4027,10 @@ measured. The headless rig's numbers stand in for blik's timers, never screen ti
 (bench_kit:D-040).
 
 ## 34. Threat model (T-107; D-171)
-What blik trusts, what it does not, and where a crafted input is held. The claim blik wants
-to make at 1.0 is narrow: a crafted file, URL or socket line should not run code or exhaust
-the machine; it is not "blik is safe on hostile input". The code was vibecoded (the README's
-first block), so this is the shape of the defence, not a proof.
+What blik trusts, what it does not, and where a crafted input is held. The claim blik wants to make at 1.0 is narrow: a
+crafted file or URL should not run code or exhaust the machine; it is not "blik is safe on hostile input". Until
+2026-12-25 the claim named a socket line too, which a tile's socket contradicts (below). The code was vibecoded (the
+README's first block), so this is the shape of the defence, not a proof.
 
 ### The attack surfaces
 - **A crafted image file** (the main one: blik opens whatever the user points at, and the
@@ -4047,10 +4051,13 @@ first block), so this is the shape of the defence, not a proof.
   chmod); a line is at most 1 MiB (`MAX_LINE`). The commands are a fixed list
   (`ipc::parse_command`): loadfile / loadlist, playlist moves, get / set / observe of named
   properties, keybind, script-message, show-text, osd-overlay, quit, `blik` with one of
-  blik's own commands, blik-tile-open. No command runs a shell; a keybind binds a key to a
-  script-message, not to a program. A peer is as trusted as the user (it can load any file
-  the user can read, and the `blik` command can cull); the boundary is other users on the
-  box.
+  blik's own commands, blik-tile-open. None of these runs a program; a keybind binds a key
+  to a script-message. A tile's own socket,
+  and a tile's key, hand on mpv's other commands too, and mpv's `run` starts any program. So a
+  peer is as trusted as the user (it can load any file the user can read, cull, and start
+  what the user could); the boundary is other users on the box. What `ipc::for_core` refuses
+  there keeps blik's own promises about files and logins against mistakes, not against a peer
+  that means harm.
 - **WASM plugins** (D-160, D-167). Built in only: the eleven plugins under `plugins/` are
   compiled at build time and embedded (plugin.rs `include_bytes!`); blik loads no `.wasm`
   from disk. Each runs in wasmtime with a 256 MiB memory cap and a 2 s epoch deadline, and
@@ -5597,3 +5604,22 @@ move and each folder that the run made; a log without it lets no link lie below 
 keeps it in the record of each picture. `os::make_below` is the one way to make a folder whose name came with the
 pictures: the look for a link, the folder, the look again. Convert, export, `pack` and `sheet` use it. `source::next_hop`
 decides where a redirect may lead. libmpv follows the redirects of videos by itself, and blik does not see them.
+
+## 55. The fourth read (T-591; D-487 on) - DESIGNED 2026-12-25
+auditer read the fixes of section 54: all eight hold, and eight smaller things lie beside them. Three stay (D-487), five
+are repaired.
+
+**Addresses and keys** (D-488). `source::servers_in` finds every `scheme://` in a word. `file` and `memory` ask nobody;
+`lavf` and `ffmpeg` only hand on an `http://` right behind them, and count as a server of their own before anything else,
+since ffmpeg takes `http:host` too. `ipc::for_core` refuses `\x`, `\u` and `\U` in the command of a key, which mpv turns
+into letters when the key is pressed, and looks at `load-input-conf` as at a key's command.
+
+**The socket's folder.** `[ipc] server = "auto"` takes it from `os::run_dir`, like everything else that lives for a
+session: a folder there that is a link, or somebody else's, is an error.
+
+**The way back.** `os::noting` asks where a folder really is and then lets the file go, in this order, for `cull` and for
+the log of `organize`. A record without a place is not undone.
+
+**HEIC and AVIF.** `whole_budget` and `in_flight_fits` give the number that libheif is held to, and it is the number that
+is counted in. The count was smaller than the budget before: by 256 MB for a whole picture, and for the tiles of a grid by
+all that the ceiling left.

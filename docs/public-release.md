@@ -30,14 +30,19 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 4. auditer's large review (T-107), done 2026-12-24 on 92798805: 207 findings of 14 kinds, all fixed on top the same day (T-563 to
    T-576, journal 0562, DESIGN 52). Its small review of the fixes left 45 open, fixed the same day too (T-577 to T-584, journal 0563,
    DESIGN 53; one stays, D-476). Its look at those on 2026-12-25 closed them and found nine more next door, fixed the same day
-   (T-585 to T-588, journal 0564, DESIGN 54; one stays, D-485). Left: a look at that difference, and then the stamp. The whole copy was
-   made anew that day, with the name of the Windows test PC replaced: every id in it changed, so 92798805, c53a7989 and 425f80a2
-   of the letters and journals are others now (`bench/scratch/public/commit-map` has this repo's id for each). It was the last time.
+   (T-585 to T-588, journal 0564, DESIGN 54; one stays, D-485). Its look at those closed them too and left five small repairs
+   and three things that stay (T-591, journal 0565, DESIGN 55, D-487). Left: a look at those, and then the stamp. The whole copy
+   was made anew that day, with the name of the Windows test PC replaced: every id in it changed, so 92798805, c53a7989 and
+   425f80a2 of the letters and journals are others now (`bench/scratch/public/commit-map` has this repo's id for each). It was the
+   last time. The owner said yes on 2026-12-25 to publishing every line that came after the read-through (H-205).
    After the review the code does not change; if it has to, `just test-slow`
    runs again, since GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it, and
    the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp. The
-   owner pushes: zabagit first, then the mirror. On the tag GitHub builds the five files people download into a draft release
+   owner pushes: zabagit first, then the mirror, after llm_slop_rules, auditer, bench_kit and llm_lessons_learned are out
+   (llm_vibecoding_standard:D-061). Right after it the owner switches on private reports on GitHub (Settings, Advanced
+   Security, Private vulnerability reporting) and watches the repo: the link in SECURITY.md leads nowhere before.
+   On the tag GitHub builds the five files people download into a draft release
    (D-459); the owner looks at it and publishes it. Then `updpkgsums` and the AUR.
 6. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how long it
    took, what a stranger would need to know. Its T-072 waits for that.

@@ -352,21 +352,19 @@ pub(crate) fn features_line() -> String {
     }
 }
 
-/// `[ipc] server = "auto"` (T-066, D-132): `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`, its folder made
-/// owner-only at creation (a creation mode, never a chmod of an existing folder).
+/// `[ipc] server = "auto"` (T-066, D-132): `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`, in a folder that is this user's alone
+/// (auditer 57016cae); no other place, since a controller looks there.
 #[cfg(feature = "ipc")]
 pub(crate) fn auto_socket_path() -> Result<PathBuf, String> {
-    use std::os::unix::fs::DirBuilderExt;
-    let run = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
+    auto_socket_below(std::env::var_os("XDG_RUNTIME_DIR"))
+}
+
+#[cfg(feature = "ipc")]
+fn auto_socket_below(run: Option<std::ffi::OsString>) -> Result<PathBuf, String> {
+    let run = (run.filter(|v| !v.is_empty()))
         .ok_or("[ipc] server = \"auto\": no $XDG_RUNTIME_DIR, no socket")?;
-    let dir = PathBuf::from(run).join("blik");
-    if !dir.is_dir() {
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&dir)
-            .map_err(|e| format!("[ipc] server = \"auto\": {}: {e}", dir.display()))?;
-    }
+    let dir = blik_core::os::run_dir_below(Some(run))
+        .map_err(|e| format!("[ipc] server = \"auto\": {e}"))?;
     Ok(dir.join(format!("blik-{}.sock", std::process::id())))
 }
 
@@ -524,6 +522,23 @@ pub(crate) fn open_files() -> Option<(u64, u64)> {
 mod tests {
     use super::*;
     use crate::tests::{scratch, touch};
+
+    /// auditer 57016cae (T-591): a `blik` that was there already was taken, whosever it was.
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn the_socket_goes_into_a_folder_of_this_user_alone() {
+        let (run, other) = (scratch(), scratch());
+        let below = |run: &std::path::Path| auto_socket_below(Some(run.into()));
+        let made = below(&run).unwrap();
+        assert_eq!(made.parent(), Some(run.join("blik").as_path()));
+        assert_eq!(below(&run), Ok(made), "and again, now that it is there");
+        std::os::unix::fs::symlink(&run, other.join("blik")).unwrap();
+        assert!(below(&other).unwrap_err().contains("alone"));
+        assert!(auto_socket_below(None).unwrap_err().contains("no socket"));
+        for d in [run, other] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
 
     /// T-501: a flag `--help` lists and a command it names are in MANUAL.md.
     /// T-522: libXau's own answer, named ahead of it; what the user named stays.

@@ -6,8 +6,8 @@ blik runs in bench_kit's private headless sway, never on the owner's screen, on 
 here as /mnt/nas (ui-shots.py's mount namespace), so no folder of this machine shows. Keys go through the kit's virtual
 keyboard after a focus check and each waits for the frame that took it.
 
-  stills   docs/media/*.webp, 1600 x 900, each under 512 KiB
-  film     docs/media/film.webm (AV1, no sound, under 4 MiB) and its still film.webp. A line under the window names each
+  stills   docs/media/*.jpg, 1600 x 900: zabagit shows png, jpg, gif and svg, 2 MiB of them on a page (D-490)
+  film     docs/media/film.webm (AV1, no sound, under 4 MiB) and its still film.jpg. A line under the window names each
            key when it is pressed: the script writes the times down and burns them in below the picture, not over it.
 
 BLIK=<a blik> picks the binary (default the installed one). Pauses in the film are its pace, not a check.
@@ -37,7 +37,7 @@ OUT = ROOT / "docs" / "media"
 SETS = ROOT / "bench" / "images"
 STILL, FILM = (1600, 900), (1280, 720)
 CAPTION = 48  # px under the film's window
-STILL_CAP, FILM_CAP = 512 * 1024, 4 * 1024 * 1024
+STILL_CAP, FILM_CAP = 280 * 1024, 4 * 1024 * 1024
 FFMPEG = ("ffmpeg", "-v", "error", "-nostdin", "-init_hw_device", "vulkan")
 KEEPERS = "Pictures/2026/2026-12 Keepers"
 SEEN = Path("/mnt/nas")
@@ -148,10 +148,18 @@ def stills(rig, kb, ptr, library):
                                          (r"blik: tile \d+ strip ", "blik: tile strip hidden")])
         if why:
             raise RuntimeError(why)
+
+    def grid(s):
+        s.key("Return")
+        n0 = len(s.b.out)
+        s.key("t")
+        # a quiet window is not enough: the videos' thumbnails come seconds after the others
+        if not wait_for(lambda: any(x.startswith("blik: grid settled") for x in s.b.out[n0:]), ui.WAIT):
+            raise RuntimeError("a tile of the grid has no picture")
     todo = {
         "viewer": ('[ui]\nchrome = "full"\n', [str(keep / "neuschwanstein.jpg")], lambda s: None, True),
         "grid": ('[ui]\nchrome = "minimal"\n[grid]\ncell = 236\n', [str(keep / "granite-cliffs.jpg")],
-                 lambda s: (s.key("Return"), s.key("t")), True),
+                 grid, True),
         "sort": ('[ui]\nchrome = "minimal"\n' + CULL, [str(keep / "tinder-fungus.jpg")],
                  lambda s: (s.key("t"), s.key("Tab"), s.key("c"), s.still(), s.key("1")), True),
         "compare": ('[ui]\nchrome = "minimal"\n', [str(keep / "coast-clear-sky.jpg")], lambda s: s.key("d"), True),
@@ -174,14 +182,7 @@ def stills(rig, kb, ptr, library):
             subprocess.run(["grim", str(shot)], env=s.drv, check=True, stdin=subprocess.DEVNULL)
         finally:
             s.b.stop()
-        out = OUT / f"{name}.webp"
-        for q in (90, 84, 78, 70, 60):
-            Image.open(shot).convert("RGB").save(out, "WEBP", quality=q, method=6)
-            if out.stat().st_size <= STILL_CAP:
-                break
-        else:
-            raise SystemExit(f"demo: {name} stays over {STILL_CAP} bytes")
-        print(f"still {name}: {out.stat().st_size // 1024} KiB, quality {q}", flush=True)
+        save(Image.open(shot).convert("RGB"), name)
 
 
 def scenes(s):
@@ -241,6 +242,17 @@ def scenes(s):
     pace(6.0)
 
 
+def save(im, name):
+    # a colour for every pixel as long as it fits: small red and blue letters blur without it
+    out = OUT / f"{name}.jpg"
+    for q, colour in ((92, 0), (88, 0), (84, 0), (84, 2), (78, 2), (70, 2)):
+        im.save(out, "JPEG", quality=q, subsampling=colour, optimize=True, progressive=True)
+        if out.stat().st_size <= STILL_CAP:
+            print(f"picture {name}: {out.stat().st_size // 1024} KiB, quality {q}", flush=True)
+            return
+    raise SystemExit(f"demo: {name} stays over {STILL_CAP} bytes")
+
+
 def film_still(video, at):
     # the README's picture for the film: its frame at `at` seconds without the caption, with a play mark on it
     from PIL import Image, ImageDraw
@@ -257,7 +269,7 @@ def film_still(video, at):
     draw.ellipse((2 * n, 2 * n, 158 * n, 158 * n), outline=255, width=4 * n)
     draw.polygon([(60 * n, 42 * n), (60 * n, 118 * n), (122 * n, 80 * n)], fill=255)
     im.paste((255, 255, 255), (x - 80, y - 80), mark.resize((160, 160), Image.LANCZOS))
-    im.save(OUT / "film.webp", "WEBP", quality=88, method=6)
+    save(im, "film")
 
 
 def film(rig, kb, library):

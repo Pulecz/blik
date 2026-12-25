@@ -296,12 +296,21 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// What libheif may take for a whole picture beside blik's copy: `each` byte a pixel (`bytes_a_pixel`), and room for a coded
-/// picture somewhat larger than the declared one.
-fn whole_budget(width: u32, height: u32, each: u64) -> u64 {
-    (crate::decode::rgba_bytes(width, height) / 4)
-        .saturating_mul(each)
-        .saturating_add(256 * 1024 * 1024)
+/// Room for a coded picture larger than the declared one, as in a photo cropped without a new encode: for a whole picture,
+/// and for each tile of a grid.
+const SPARE: u64 = 256 << 20;
+const TILE_SPARE: u64 = 16 << 20;
+
+/// What libheif may take for a whole picture beside blik's copy: `each` byte a pixel (`bytes_a_pixel`) and the spare room,
+/// or what the ceiling leaves of it. With blik's copy that is what is counted in (auditer 7ce5d868).
+fn whole_budget(width: u32, height: u32, each: u64, max_mb: usize) -> Result<u64, DecodeError> {
+    let pixels = crate::decode::rgba_bytes(width, height) / 4;
+    let need = pixels.saturating_mul(4 + each);
+    let held = need
+        .saturating_add(SPARE)
+        .min(crate::decode::most_bytes(max_mb));
+    crate::decode::check_and_hold((width, height), need, held, max_mb)?;
+    Ok(held - pixels * 4)
 }
 
 /// The file opened for a whole picture's decode, its declared size checked against blik's ceiling and
@@ -320,10 +329,7 @@ fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
         return Err(DecodeError::Format("heif: no size".into()));
     };
     // T-566: libheif's own copies are counted too, they were three times the ceiling for a picture just under it
-    let each = opened.bytes_a_pixel();
-    let need = (crate::decode::rgba_bytes(w, h) / 4).saturating_mul(4 + each);
-    crate::decode::check_need((w, h), need, max_mb)?;
-    opened.budget(whole_budget(w, h, each))?;
+    opened.budget(whole_budget(w, h, opened.bytes_a_pixel(), max_mb)?)?;
     Ok(opened)
 }
 
@@ -474,8 +480,14 @@ fn workers_for(t: &Tiling) -> usize {
 }
 
 /// T-373: the picture's buffer plus the tiles in flight (one decoded tile per worker, RGBA at its
-/// coded size) under the decode ceiling (D-202), checked before either exists.
-fn in_flight_fits(t: &Tiling, each: u64, workers: usize, max_mb: usize) -> Result<(), DecodeError> {
+/// coded size) under the decode ceiling (D-202), checked before either exists. Gives what libheif may take for each
+/// worker's tile, which is counted in too.
+fn in_flight_fits(
+    t: &Tiling,
+    each: u64,
+    workers: usize,
+    max_mb: usize,
+) -> Result<u64, DecodeError> {
     let picture = crate::decode::rgba_bytes(t.image_width, t.image_height);
     let tiles =
         crate::decode::rgba_bytes(t.tile_width, t.tile_height).saturating_mul(workers as u64);
@@ -492,8 +504,12 @@ fn in_flight_fits(t: &Tiling, each: u64, workers: usize, max_mb: usize) -> Resul
         )));
     }
     // T-579: counted beside the other decodes with what libheif takes for those tiles (`each` byte a pixel)
-    let held = need.saturating_add((tiles / 4).saturating_mul(each));
-    crate::decode::check_and_hold((t.image_width, t.image_height), need, held, max_mb)
+    let own = (tiles / 4).saturating_mul(each);
+    let held = (need.saturating_add(own))
+        .saturating_add(TILE_SPARE * workers as u64)
+        .min(crate::decode::most_bytes(max_mb));
+    crate::decode::check_and_hold((t.image_width, t.image_height), need, held, max_mb)?;
+    Ok((held - picture) / workers as u64)
 }
 
 /// One worker's loop: take the next tile in row order, decode it, copy it into its band. Tiles,
@@ -534,12 +550,8 @@ pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, Decod
         return Ok(None);
     };
     let workers = workers_for(&t);
-    in_flight_fits(&t, first.bytes_a_pixel(), workers, max_mb)?;
-    // the workers' share below comes to the whole ceiling, though most tiles take a fraction of it
-    // T-422: what the picture's buffer leaves of the ceiling, shared by the workers' contexts
-    let share = (max_mb as u64 * 1024 * 1024
-        - u64::from(t.image_width) * u64::from(t.image_height) * 4)
-        / workers as u64;
+    // T-422: each worker's context is held to its share of what is counted in
+    let share = in_flight_fits(&t, first.bytes_a_pixel(), workers, max_mb)?;
     first.budget(share)?;
     let (width, height) = (t.image_width as usize, t.image_height as usize);
     let mut rgba = vec![0u8; width * height * 4];
@@ -601,8 +613,31 @@ mod tests {
     /// T-561: a declared size past 64 bits gives the largest budget, not a small one.
     #[test]
     fn a_whole_budget_never_wraps() {
-        assert_eq!(whole_budget(1 << 31, 1 << 31, 7), u64::MAX);
-        assert_eq!(whole_budget(10, 10, 7), 700 + (256 << 20));
+        assert!(whole_budget(1 << 31, 1 << 31, 7, 1 << 20).is_err());
+        assert_eq!(whole_budget(10, 10, 7, 2048).unwrap(), 700 + SPARE);
+    }
+
+    /// auditer 7ce5d868 (T-591): what libheif may take was more than what was counted beside the other decodes.
+    #[test]
+    fn libheif_takes_no_more_than_is_counted_in() {
+        for (w, h, max_mb) in [(4000, 3000, 2048), (4000, 3000, 256), (10, 10, 300)] {
+            let _picture = crate::share::Scope::enter();
+            let budget = whole_budget(w, h, 7, max_mb).unwrap();
+            let copy = u64::from(w * h * 4);
+            assert_eq!(
+                crate::share::held(),
+                copy + budget,
+                "{w} x {h}, {max_mb} MB"
+            );
+            assert!(budget >= u64::from(w * h * 7), "and it is enough");
+        }
+        let phone = grid(8, 6, (512, 512), (4032, 3024));
+        for max_mb in [64, 2048] {
+            let _picture = crate::share::Scope::enter();
+            let share = in_flight_fits(&phone, 7, 4, max_mb).unwrap();
+            assert!(4032 * 3024 * 4 + 4 * share <= crate::share::held());
+            assert!(share >= 512 * 512 * 11, "a tile and libheif's copies of it");
+        }
     }
 
     #[test]
@@ -652,7 +687,7 @@ mod tests {
         assert_eq!(opened.bytes_a_pixel(), 24);
         // SAFETY: the live context's own limits
         let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
-        assert_eq!(limits.max_total_memory, 16 * 16 * 24 + (256 << 20));
+        assert_eq!(limits.max_total_memory, (256 << 20) - 16 * 16 * 4);
         assert!(decode_whole(&bytes, 256).is_ok());
     }
 
@@ -668,7 +703,8 @@ mod tests {
         assert!(decode_whole(&bytes, 256).is_ok());
         // T-566: libheif's share grows with the picture, whatever the ceiling, and counts against it
         assert_eq!(opened.bytes_a_pixel(), 7);
-        assert_eq!(whole_budget(20_000, 20_000, 7), 2_800_000_000 + (256 << 20));
+        let large = whole_budget(20_000, 20_000, 7, 1 << 14).unwrap();
+        assert_eq!(large, 2_800_000_000 + SPARE);
         let small = open_whole(&bytes, 0).err().map(|e| e.to_string());
         assert!(small.unwrap().contains("over the 0 MB limit"));
     }
@@ -685,9 +721,9 @@ mod tests {
         // T-579 (auditer b0a71e3e): beside the other decodes with libheif's own copies of those tiles
         {
             let _picture = crate::share::Scope::enter();
-            in_flight_fits(&phone, 7, 4, 64).unwrap();
+            in_flight_fits(&phone, 7, 4, 256).unwrap();
             let tiles = 4 * 512 * 512 * 4;
-            let all = 4032 * 3024 * 4 + tiles + tiles + tiles / 4 * 3;
+            let all = 4032 * 3024 * 4 + tiles + tiles + tiles / 4 * 3 + 4 * TILE_SPARE;
             assert_eq!(crate::share::held(), all);
         }
         // T-566: a tile as large as a number goes came out as nothing

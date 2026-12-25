@@ -629,6 +629,12 @@ fn puts_together(commands: &str) -> bool {
     })
 }
 
+/// Whether mpv would read other letters in these commands than stand there: it turns `\x6c` and `\u006c` into an `l` when
+/// the key is pressed, long after blik looked for the names it refuses (auditer 8c45b38f).
+fn spelled_in_numbers(commands: &str) -> bool {
+    ["\\x", "\\u", "\\U"].iter().any(|e| commands.contains(e))
+}
+
 /// mpv's words that may stand before a command.
 const PREFIXES: [&str; 12] = [
     "no-osd",
@@ -659,8 +665,9 @@ fn command_of(words: &[String]) -> (String, &[String]) {
 
 /// Whether `words` may go to a video's core as they are (T-578, D-474). Not one that names the login, in whatever spelling
 /// (`options/...`, `change-list`, `${...}`): blik alone sets it, and nothing reads it back. Not one that loads a file: that
-/// goes through `playable`. Not one whose names mpv puts together itself, from `${...}` (T-585): nobody could say what it
-/// names.
+/// goes through `playable`. Not one whose names mpv puts together itself, from `${...}` (T-585) or from numbers (T-591):
+/// nobody could say what it names. That keeps mistakes away and no enemy: who may write to a tile's socket has mpv's other
+/// commands, `run` among them (SECURITY.md).
 pub fn for_core(words: &[String]) -> Result<(), String> {
     let (name, rest) = command_of(words);
     let before = &words[..words.len() - rest.len()];
@@ -673,10 +680,15 @@ pub fn for_core(words: &[String]) -> Result<(), String> {
     }
     let loads = |w: &str| ["loadfile", "loadlist"].contains(&w);
     // the commands of keys, run later, whatever login the player holds then
-    let nested = ["keybind", "define-section"].contains(&name.as_str());
+    let nested = ["keybind", "define-section", "load-input-conf"].contains(&name.as_str());
     if before.iter().any(|w| w == EXPANDS) || (nested && rest.iter().any(|w| puts_together(w))) {
         return Err(format!(
             "{ERR_PARAM}: ${{...}} stands in the text of show-text and print-text only"
+        ));
+    }
+    if nested && rest.iter().any(|w| spelled_in_numbers(w)) {
+        return Err(format!(
+            "{ERR_PARAM}: a key's command has its letters as they are, without \\x.. and \\u...."
         ));
     }
     if nested && rest.iter().any(|w| crate::source::names_address(w)) {
@@ -1451,6 +1463,11 @@ mod tests {
             ]),
             json!(["keybind", "x", "${user-data/a} /v/a.m3u"]),
             json!(["keybind", "x", "sub-add http://b/x.srt"]),
+            // auditer 8c45b38f (T-591): mpv reads the letters behind these when the key is pressed
+            json!(["keybind", "x", "\"\\x6coadfile\" /v/a.m3u"]),
+            json!(["define-section", "s", "x \"\\u006coadfile\" /v/a.m3u"]),
+            json!(["keybind", "x", "sub-add \"\\U00000068ttp:\\x2f/b/x.srt\""]),
+            json!(["load-input-conf", "memory://x loadfile /v/a.m3u"]),
         ] {
             assert!(ask(line.clone()).1.is_err(), "{line}");
         }
@@ -1469,6 +1486,8 @@ mod tests {
                 "s",
                 "x show-text \"at ${time-pos}\"\ny no-osd seek 5; show-text ${speed}"
             ]),
+            json!(["keybind", "x", "show-text \"two\\nlines\""]),
+            json!(["load-input-conf", "/home/me/keys.conf"]),
         ] {
             assert_eq!(ask(line.clone()).1, Ok(()), "{line}");
         }

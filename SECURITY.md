@@ -1,134 +1,115 @@
 # Security policy
 
-blik opens image files from anywhere (a crafted image is the attack), fetches http(s)
-pictures, listens on a local control socket and runs WASM plugins, so a vulnerability in it
-can hurt someone who only opened a file or a page. Report one privately first; the fix
-ships, then the details are published.
+blik opens image files from anywhere (a crafted image is the attack), fetches http(s) pictures, listens on a local control
+socket and runs WASM plugins, so a vulnerability in it can hurt someone who only opened a file or a page. Report one
+privately first; the fix ships, then the details are published.
 
 ## What is claimed
-Narrow, and only for the version named: a crafted image file, URL or control-socket line
-should not run code in blik or exhaust the machine. It is not "blik is safe on hostile
-input". The threat model, what blik trusts and where each input is held, is DESIGN.md
-section 34.
+Narrow, and only for the version named: a crafted image file or URL should not run code in blik or exhaust the machine.
+Whoever may write to the control socket can do what you can, start programs through mpv among it: the socket is yours
+alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
+trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.6.156, 2026-11-14 .. 2026-12-23)
-- Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from
-  crates.io) passes before every release since 0.6.102. Its first run found that 0.6.40 ..
-  0.6.100 had shipped known rustls, rustls-webpki and wasmtime advisories, fixed in 0.6.102
-  (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
+## What has been checked (0.6.104 .. 0.7.0, 2026-11-14 .. 2026-12-25)
+- Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
+  since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
+  advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 305 sites (0.6.156) carries a SAFETY note, listed in
-  docs/unsafe-inventory.md and checked against the code before every release (`just
-  unsafe-check`, journal 0345).
-- Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`,
-  set to a quarter of the RAM at the first start) before any buffer is made: at the image
-  crate's header, at each C decoder's own allocation (libjpeg-turbo, libwebp, libheif,
-  libjxl) and across an animation's frames (journals 0347, 0349, 0351); since 0.6.125 also a
-  HEIF grid's tiles in flight with its picture, and a RAW file's embedded preview (journal
-  0411); since 0.6.134 a JPEG's lossless rotate, flip, optimize and crop (libjpeg-turbo
-  sizes its coefficient arrays from the header), and each HEIF grid worker's own libheif
-  context holds a memory budget, its share of the ceiling, so a tile coded larger than its
-  grid says is refused by libheif before it allocates (journal 0431); since 0.6.155 a picture
-  without a grid has such a budget too (journal 0545).
-- A RAW file's tables and a photo's index of previews name places in the file, and a made-up
-  file can name bad ones: the search for a preview has a budget of about four times the file
-  (0.6.135, journal 0435), a place past the file's end is no preview (0.6.138, journal 0451),
-  the places waiting to be read are capped, and each preview is read once, at most 16 for a
-  thumbnail (0.6.148, journal 0510).
-- A fault that stops blik's own code on one file (a Rust panic) is that file's error; the
-  threads that load pictures and thumbnails go on (0.6.138, journal 0451).
-- An SVG reads no file outside itself, and the pictures it embeds are held to the same
-  ceiling (journal 0351); since 0.6.125 blik decodes each embedded picture itself and hands
-  the SVG renderer a PNG it wrote, so the size checked is the size decoded (D-365); since
-  0.6.134 all of an SVG's embedded pictures share that one ceiling (journal 0431). An https
-  picture is fetched once per open (journal 0346). Since 0.6.155 what an
-  SVG would cost is counted before it is drawn (D-447, journal 0545): its text (an `.svgz`'s
-  unpacked), its elements, every copy it asks for, its layers and patterns.
-- A comic book opens only as zip, rar, rar5, tar or 7z, with no compression filter (0.6.134,
-  journal 0431): libarchive runs no outside program (lrzip, grzip, lzop) on a book's bytes
-  and none of its other dozen readers sees them.
-- URLs (0.6.125, journal 0411): blik follows a redirect itself, and the
-  `--http-header-fields` go only to the first URL's scheme, host and port, never to another
-  host or from https to http; a URL's login never reaches the waiting line. Since 0.6.138 the
-  host ends where the HTTP client ends it, so no spelling of a redirect passes for the first
-  host (journal 0451); since 0.6.148 the window's title shows no part of a login either
-  (journal 0510), and since 0.6.155 neither do the info panel and the log (journal 0545).
-- A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an
-  HLS list or an EDL named as a video is not followed, and the files an `.edl` names are looked
-  at before libmpv gets it.
+- `unsafe`: each of the 350 sites (0.7.0) carries a SAFETY note, listed in docs/unsafe-inventory.md and checked against
+  the code before every release (`just unsafe-check`, journal 0345).
+- Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
+  the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation
+  (libjpeg-turbo, libwebp, libheif, libjxl) and across an animation's frames (journals 0347, 0349, 0351); since 0.6.125
+  also a HEIF grid's tiles in flight with its picture, and a RAW file's embedded preview (journal 0411); since 0.6.134 a
+  JPEG's lossless rotate, flip, optimize and crop (libjpeg-turbo sizes its coefficient arrays from the header), and each
+  HEIF grid worker's own libheif context holds a memory budget, its share of the ceiling, so a tile coded larger than its
+  grid says is refused by libheif before it allocates (journal 0431); since 0.6.155 a picture without a grid has such a
+  budget too (journal 0545). Since 0.7.0 what a decoder keeps for itself is counted as well, all decodes of the program
+  share the one ceiling, and a test measures a decode of each kind against the count (journals 0562, 0564, 0565).
+- A RAW file's tables and a photo's index of previews name places in the file, and a made-up file can name bad ones: the
+  search for a preview has a budget of about four times the file (0.6.135, journal 0435), a place past the file's end is
+  no preview (0.6.138, journal 0451), the places waiting to be read are capped, and each preview is read once, at most 16
+  for a thumbnail (0.6.148, journal 0510).
+- A fault that stops blik's own code on one file (a Rust panic) is that file's error; the threads that load pictures and
+  thumbnails go on (0.6.138, journal 0451).
+- An SVG reads no file outside itself, and the pictures it embeds are held to the same ceiling (journal 0351); since
+  0.6.125 blik decodes each embedded picture itself and hands the SVG renderer a PNG it wrote, so the size checked is the
+  size decoded (D-365); since 0.6.134 all of an SVG's embedded pictures share that one ceiling (journal 0431). An https
+  picture is fetched once per open (journal 0346). Since 0.6.155 what an SVG would cost is counted before it is drawn
+  (D-447, journal 0545): its text (an `.svgz`'s unpacked), its elements, every copy it asks for, its layers and patterns.
+- A comic book opens only as zip, rar, rar5, tar or 7z, with no compression filter (0.6.134, journal 0431): libarchive
+  runs no outside program (lrzip, grzip, lzop) on a book's bytes and none of its other dozen readers sees them. Since
+  0.7.0 a pass through a book ends after 60 seconds, and what it unpacks is counted, whatever sizes the book claims
+  (journal 0564).
+- URLs (0.6.125, journal 0411): blik follows a redirect itself, and the `--http-header-fields` go only to the first URL's
+  scheme, host and port, never to another host or from https to http; a URL's login never reaches the waiting line. Since
+  0.6.138 the host ends where the HTTP client ends it, so no spelling of a redirect passes for the first host (journal
+  0451); since 0.6.148 the window's title shows no part of a login either (journal 0510), and since 0.6.155 neither do the
+  info panel and the log (journal 0545). Since 0.7.0 a video's subtitles, sounds and other files from another server are
+  asked for without the login, and an https picture is never fetched from an address without encryption (journals 0563,
+  0564, 0565).
+- Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
+  stays where it is. What makes folders below an output folder follows no link there (0.7.0, journal 0564).
+- A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an HLS list or an EDL named
+  as a video is not followed, and the files an `.edl` names are looked at before libmpv gets it.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
   its lines, before the reply; a line that is not understood refuses the whole menu.
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
   beside blik.exe, and what those need comes from that folder or from Windows' own, never from the folder blik was started
   in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
-- Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the
-  decoders, the first 26 each run 15 minutes (the EDL and the filter's words, new in 0.6.155, one
-  minute so far) with libFuzzer's value profile and no crash left open. 25 of
-  them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did
-  not (journal 0357), and found it in 40 minutes of an hour's run, whose real twin ran 79.7M
-  inputs with no crash (auditer, 2026-11-24). The runs found T-298, T-299 and T-316, each
-  fixed.
-- An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree,
-  and a model's review of 0.6.100 .. 0.6.104. The one shipped advisory, rustix's
-  RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven findings are fixed in 0.6.125
-  (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least
-  (2026-11-28): eleven findings, six fixed in 0.6.134, one read, three accepted below, and
-  the fuzz book target fixed so libarchive runs under any runner (journal 0431). Its reviews
-  of 2026-12-18 and 2026-12-19 found the RAW search, the stopped threads and the redirect's
-  host above; one of the three came in with a fix of the day before. The review of 2026-12-22
-  held those fixes up and found four older weaknesses, fixed in 0.6.148; auditer has not
-  reviewed these four yet.
-- Not an attack, found by blik's own tests: several videos starting at once could crash in
-  libXau, which shares one buffer between threads without a lock. blik keeps out of it since
-  0.6.149 (D-431, journal 0512).
+- Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
+  15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
+  crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not
+  (journal 0357), and found it in 40 minutes of an hour's run, whose real twin ran 79.7M inputs with no crash (auditer,
+  2026-11-24). The runs found T-298, T-299 and T-316, each fixed.
+- An outside pass (auditer, 2026-11-24): gitleaks, osv-scanner and shellcheck over the tree, and a model's review of
+  0.6.100 .. 0.6.104. The one shipped advisory, rustix's RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven
+  findings are fixed in 0.6.125 (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least
+  (2026-11-28): eleven findings, six fixed in 0.6.134, one read, three accepted below, and the fuzz book target fixed so
+  libarchive runs under any runner (journal 0431). Its reviews of 2026-12-18 and 2026-12-19 found the RAW search, the
+  stopped threads and the redirect's host above; one of the three came in with a fix of the day before. The review of
+  2026-12-22 held those fixes up and found four older weaknesses, fixed in 0.6.148.
+- auditer read all of blik before 0.7.0 (2026-12-24): 207 findings of 14 kinds. They were fixed, and it read the fixes: 45
+  more, then 9, then 8. Each is fixed, or stays for a reason that `DESIGN.md` gives (D-476, D-485, D-487).
+- Not an attack, found by blik's own tests: several videos starting at once could crash in libXau, which shares one buffer
+  between threads without a lock. blik keeps out of it since 0.6.149 (D-431, journal 0512).
 
 ## Limits
-- The code was written by language models (the README's first block). These checks give the
-  defence its shape; they prove nothing.
-- No sandbox. The system C decoders (libjpeg-turbo, libwebp, libheif, libjxl, libarchive)
-  and, in a `video` build, libmpv and FFmpeg run inside blik's process with the user's
-  rights. A memory bug in one of them is a bug in blik. blik relies on the distribution's
-  updates for them. libjxl sits in blik's own module libblik_jxl.so, opened at the first
-  JPEG XL (T-347): from /usr/lib/blik for the package's /usr/bin/blik, from the binary's own
-  folder for any other copy, so a copy of blik in a folder others can write takes their
-  module too, as it would take their binary.
-- The fuzzing reaches those C libraries through blik's wrappers, but the system copies carry
-  no coverage instrumentation, so the fuzzer is blind inside them. Their own projects'
-  fuzzing is what covers their internals.
-- The ceiling counts the output picture, not a decoder's working memory, so a decoder can
-  use more for a while.
-- The filter's `subs:` and `audio:` run `ffprobe` on every video of the folder. It is told to
-  open local files only and gets one path, never a shell line; a fault in it is a fault in a
-  process of its own, with the user's rights (D-443).
-- A client of a window's tile socket can name where a new tile's socket is made and which
-  file its log goes to (`blik-tile-open`). The socket is the user's own (umask 077), and its
-  client already holds mpv's whole command set, `log-file` included (T-428, T-429).
-- A list's entries get the socket's `--http-header-fields` when they are all of one server, each sent only to that
-  entry's own host: the controller that sets the fields writes the list, and mpv sends them
-  for every entry too (T-430).
-- libjxl under the fuzzer grows to about 700 MB over 7.5M inputs with no leak report; its
-  reproducer alone peaks at 43 MB. Read as the sanitizer's allocator, not memory blik keeps
-  (T-425); not measured on the shipped build.
-- A redirect's `Location` with `../` is sent as written, not resolved; the server resolves it.
-  Which host the headers go to is decided on the host and port alone, so this changes no
-  header's way.
-- chrono, unmaintained (RUSTSEC-2026-0543), comes in through `trash`; it stays until `trash`
-  drops it (T-380).
-- Not fuzzed: videos (libmpv), the WASM plugins' host calls, the http client's handling of a
-  server's reply (only the URL text is), and the GUI's input.
+- The code was written by language models (the README's first block). These checks give the defence its shape; they prove
+  nothing.
+- No sandbox. The system C decoders (libjpeg-turbo, libwebp, libheif, libjxl, libarchive) and, in a `video` build, libmpv
+  and FFmpeg run inside blik's process with the user's rights. A memory bug in one of them is a bug in blik. blik relies
+  on the distribution's updates for them. libjxl sits in blik's own module libblik_jxl.so, opened at the first JPEG XL
+  (T-347): from /usr/lib/blik for the package's /usr/bin/blik, from the binary's own folder for any other copy, so a copy
+  of blik in a folder others can write takes their module too, as it would take their binary.
+- The fuzzing reaches those C libraries through blik's wrappers, but the system copies carry no coverage instrumentation,
+  so the fuzzer is blind inside them. Their own projects' fuzzing is what covers their internals.
+- What a decoder needs beside the picture is measured with the libraries of today, and a later one may take more. libjxl
+  may take as much as the whole ceiling for a picture that is counted with less.
+- The filter's `subs:` and `audio:` run `ffprobe` on every video of the folder. It is told to open local files only and
+  gets one path, never a shell line; a fault in it is a fault in a process of its own, with the user's rights (D-443).
+- A client of a window's tile socket can name where a new tile's socket is made and which file its log goes to
+  (`blik-tile-open`). The socket is the user's own (umask 077), and its client already holds mpv's whole command set,
+  `log-file` included (T-428, T-429).
+- A list's entries get the socket's `--http-header-fields` when they are all of one server, each sent only to that entry's
+  own host: the controller that sets the fields writes the list, and mpv sends them for every entry too (T-430).
+- libjxl under the fuzzer grows to about 700 MB over 7.5M inputs with no leak report; its reproducer alone peaks at 43 MB.
+  Read as the sanitizer's allocator, not memory blik keeps (T-425); not measured on the shipped build.
+- A redirect's `Location` with `../` is sent as written, not resolved; the server resolves it. Which host the headers go
+  to is decided on the host and port alone, so this changes no header's way.
+- Not fuzzed: videos (libmpv), the WASM plugins' host calls, the http client's handling of a server's reply (only the URL
+  text is), and the GUI's input.
 
 ## How to report
-- GitHub: the mirror's Security tab, "Report a vulnerability" (https://github.com/Pulecz/blik).
+- On GitHub: the Security tab, "Report a vulnerability" (https://github.com/Pulecz/blik/security/advisories/new). Only
+  pulec can read it. Please open no issue for it.
 
-Include what you found, how to reproduce it (a file or a request that triggers it), and
-which version (`blik --version`).
+Include what you found, how to reproduce it (a file or a request that triggers it), and which version (`blik --version`).
 
 ## What happens next
-- A reply that the report was seen; no fix time is promised. The code was vibecoded and may
-  be dangerous by design (see the README's first block).
+- A reply that the report was seen; no fix time is promised. The code was vibecoded and may be dangerous by design (see
+  the README's first block).
 - The fix ships in a commit whose message does not carry the recipe; a release follows.
-- About a week after the release the details are published as an advisory, crediting you
-  unless you ask not to be named.
+- About a week after the release the details are published as an advisory, crediting you unless you ask not to be named.
 
-Please do not publish the details before the advisory, or 90 days after your report,
-whichever comes first.
+Please do not publish the details before the advisory, or 90 days after your report, whichever comes first.

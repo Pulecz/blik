@@ -1,13 +1,15 @@
 # blik
 
-<img src="pkg/icons/blik.svg" alt="blik's logo: a cat whose ears are two mountains, with two yellow eyes" width="96">
+![blik's logo: a cat whose ears are two mountains, with two yellow eyes](crates/blik/assets/blik-128.png)
 
 blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded:
 pulec had it written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
 [llm_slop_rules](https://git.pulec.foo/llm_slop_rules). No human wrote it line by line. Treat it as potentially dangerous: it
 may contain hallucinated code.
 
-This repo's home is https://git.pulec.foo/blik; a copy on GitHub is a mirror of it.
+This repo's home is https://git.pulec.foo/blik; a copy on GitHub is a mirror of it. Bug reports, pull requests and security
+reports, which stay private, go to GitHub and only there: https://github.com/Pulecz/blik/issues, and for a security problem what
+`SECURITY.md` says.
 
 Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
 (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
@@ -18,7 +20,7 @@ plays videos in the same window through libmpv, one or many side by side, compar
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is
 GIMP/Krita) and NOT a photo-management DAM.
 
-[![Four videos playing side by side in one blik window](docs/media/film.webp)](docs/media/film.webm)
+[![Four videos playing side by side in one blik window](docs/media/film.jpg)](docs/media/film.webm)
 
 The film (40 seconds, no sound, a click opens it): from picture to picture, the facts about one, the folder tree, two pictures
 sorted into numbered folders and one of them back, the grid, two pictures compared, a video, four videos. The line at the
@@ -26,9 +28,9 @@ bottom names each key.
 
 | | |
 |---|---|
-| ![A castle filling the window under a menu bar and a row of buttons](docs/media/viewer.webp) One picture, with the toolbar; without it the picture has the whole window. | ![Twenty-two thumbnails beside a folder tree](docs/media/grid.webp) Enter: the folder as a grid, and t: the folder tree. |
-| ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.webp) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky](docs/media/compare.webp) d: two pictures side by side, zoomed and moved together. |
-| ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.webp) Shift+W: videos side by side, each with its own controls. | ![A search field with the commands that contain the word grid](docs/media/commands.webp) `:` finds a command by its name. |
+| ![A castle filling the window under a menu bar and a row of buttons](docs/media/viewer.jpg) One picture, with the toolbar; without it the picture has the whole window. | ![Twenty-two thumbnails beside a folder tree](docs/media/grid.jpg) Enter: the folder as a grid, and t: the folder tree. |
+| ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.jpg) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky](docs/media/compare.jpg) d: two pictures side by side, zoomed and moved together. |
+| ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.jpg) Shift+W: videos side by side, each with its own controls. | ![A search field with the commands that contain the word grid](docs/media/commands.jpg) `:` finds a command by its name. |
 
 The pictures and videos in them are CC0 or in the public domain; `bench/sets/SOURCES.toml` and `SOURCES-videos.toml` name
 their authors. `just demo` makes all of it again.

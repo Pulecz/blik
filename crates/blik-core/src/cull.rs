@@ -31,15 +31,19 @@ pub struct TrashEntry {
     pub home: Option<PathBuf>,
 }
 
-/// The folder of `item` with the links on the way followed: undo puts nothing into another one that has its name now (T-588).
-fn home_of(item: &Item) -> Option<PathBuf> {
-    crate::os::real_place(item.source.path()?.parent()?)
+/// The folder of `item`. Where it really is gets noted before the file goes (`os::noting`), and undo puts nothing into
+/// another one that has its name now (T-588).
+fn home_of(item: &Item) -> Option<&Path> {
+    item.source.path()?.parent()
 }
 
 fn at_home(path: &Path, home: Option<&Path>) -> Result<(), String> {
     match (path.parent(), home) {
         (Some(dir), Some(was)) => crate::os::still_at(dir, was),
-        _ => Ok(()),
+        _ => Err(format!(
+            "nobody noted which folder {} was in - left as is",
+            path.display()
+        )),
     }
 }
 
@@ -462,7 +466,8 @@ fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
         if tally.first_label.is_none() {
             tally.first_label = Some(plan.item.source.label());
         }
-        match delete(&plan.path) {
+        let (home, gone) = crate::os::noting(home_of(&plan.item), || delete(&plan.path));
+        match gone {
             Ok(trash_id) => {
                 let gone = with_companions(
                     &plan.companions,
@@ -472,7 +477,7 @@ fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
                 );
                 tally.companions += gone.len();
                 entries.push(TrashEntry {
-                    home: home_of(&plan.item),
+                    home,
                     idx: plan.idx,
                     item: plan.item,
                     trash_id,
@@ -621,7 +626,9 @@ fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
         if tally.first_label.is_none() {
             tally.first_label = Some(plan.item.source.label());
         }
-        match fileops::move_into(&plan.path, &dir) {
+        let go = || fileops::move_into(&plan.path, &dir);
+        let (home, gone) = crate::os::noting(home_of(&plan.item), go);
+        match gone {
             Ok(dest) => {
                 let moved = with_companions(
                     &plan.companions,
@@ -631,7 +638,7 @@ fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
                 );
                 tally.companions += moved.len();
                 entries.push(MoveEntry {
-                    home: home_of(&plan.item),
+                    home,
                     idx: plan.idx,
                     item: plan.item,
                     dest,
@@ -1223,6 +1230,12 @@ mod tests {
         let mut other = Some(CullOp::Trashed(vec![trashed]));
         let said = undo_last(&mut pl, &mut other).status;
         assert!(said.contains("leads to another folder"), "{said}");
+        // auditer 651d90c5 (T-591): nobody knows where it was, so it goes nowhere
+        if let Some(CullOp::Trashed(of)) = &mut other {
+            of[0].home = None;
+        }
+        let said = undo_last(&mut pl, &mut other).status;
+        assert!(said.contains("nobody noted"), "{said}");
         assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0);
         assert!(bin.join("img_0.png").exists());
         std::fs::remove_file(&inbox).unwrap();

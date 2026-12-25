@@ -848,8 +848,7 @@ fn toml_str(s: &str) -> String {
 }
 
 /// The log's line for where a folder is once links are followed: undo asks whether it still is there (T-588).
-fn real_line(dir: Option<&Path>) -> String {
-    let real = dir.and_then(crate::os::real_place);
+fn real_line(real: Option<PathBuf>) -> String {
     let real = real.as_deref().and_then(Path::to_str);
     real.map_or(String::new(), |r| format!("real = {}\n", toml_str(r)))
 }
@@ -921,15 +920,17 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                         return Err(format!("mkdir {}: {e}", dir.display()));
                     }
                 } else if let Some(s) = dir.to_str() {
-                    let real = real_line(Some(dir));
+                    let real = real_line(crate::os::real_place(dir));
                     write(format!("[[dir]]\npath = {}\n{real}\n", toml_str(s)))?;
                 }
             }
         }
-        match m
-            .no_link()
-            .and_then(|()| fileops::rename_noclobber(&m.from, &m.to))
-        {
+        let go = || {
+            m.no_link()
+                .and_then(|()| fileops::rename_noclobber(&m.from, &m.to))
+        };
+        let (real, gone) = crate::os::noting(m.from.parent(), go);
+        match gone {
             Ok(()) => {
                 out.moved += 1;
                 let st = Stamp::of(&m.to).unwrap_or(Stamp {
@@ -944,7 +945,7 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                     st.len,
                     st.mtime_s,
                     st.mtime_ns,
-                    real_line(m.from.parent())
+                    real_line(real)
                 ))?;
             }
             Err(e) => {

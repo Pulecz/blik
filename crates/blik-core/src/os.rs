@@ -328,6 +328,13 @@ pub fn real_place(dir: &Path) -> Option<PathBuf> {
     Some(real.ok()?.join(dir.strip_prefix(there).ok()?))
 }
 
+/// Does `take` with a file of `dir`, and says where that folder was before it (auditer 651d90c5): a link put there while the
+/// file went would be noted as the place it came from.
+pub(crate) fn noting<T>(dir: Option<&Path>, take: impl FnOnce() -> T) -> (Option<PathBuf>, T) {
+    let was = dir.and_then(real_place);
+    (was, take())
+}
+
 /// Refuses a `dir` that is another folder now than `was`, which [`real_place`] gave when something was taken out of it.
 pub fn still_at(dir: &Path, was: &Path) -> Result<(), String> {
     if real_place(dir).as_deref() == Some(was) {
@@ -402,12 +409,16 @@ pub fn new_private_dir(dir: &Path) -> std::io::Result<()> {
 /// blik's folder for what lives no longer than the session: `$XDG_RUNTIME_DIR/blik`, else one of its own among the
 /// temporary files. Nobody else may write there; one that is not this user's alone is an error.
 pub fn run_dir() -> std::io::Result<PathBuf> {
+    run_dir_below(std::env::var_os("XDG_RUNTIME_DIR"))
+}
+
+/// [`run_dir`] for what `$XDG_RUNTIME_DIR` says.
+pub fn run_dir_below(run: Option<std::ffi::OsString>) -> std::io::Result<PathBuf> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         let user = std::fs::metadata("/proc/self")?.uid();
-        let run = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty());
-        let dir = match run {
+        let dir = match run.filter(|v| !v.is_empty()) {
             Some(run) => PathBuf::from(run).join("blik"),
             None => std::env::temp_dir().join(format!("blik-{user}")),
         };
@@ -424,6 +435,7 @@ pub fn run_dir() -> std::io::Result<PathBuf> {
     }
     #[cfg(windows)]
     {
+        let _ = run;
         let dir = std::env::temp_dir().join("blik");
         private_dir(&dir)?;
         Ok(dir)
@@ -726,6 +738,23 @@ mod tests {
         assert_eq!(e.to_string(), "over 1.0 MiB");
         assert_eq!(read_within(&[7u8; 9][..], 4, 9).unwrap(), [7; 9]);
         assert!(read_within(&[7u8; 9][..], 9, 8).is_err());
+    }
+
+    /// auditer 651d90c5 (T-591): the place was asked for after the file had gone.
+    #[cfg(unix)]
+    #[test]
+    fn a_place_is_noted_before_the_file_goes() {
+        let d = crate::testutil::Scratch::new("os", "noting");
+        let (dir, aside, away) = (d.join("in"), d.join("aside"), d.join("away"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(&away).unwrap();
+        let was = dir.canonicalize().unwrap();
+        let (noted, done) = noting(Some(&dir), || {
+            std::fs::rename(&dir, &aside).and_then(|()| std::os::unix::fs::symlink(&away, &dir))
+        });
+        done.unwrap();
+        assert_eq!(noted, Some(was.clone()));
+        assert!(still_at(&dir, &was).is_err());
     }
 
     /// T-570 (auditer kind 8): what is made of a private file is private; blik's own files always are.
