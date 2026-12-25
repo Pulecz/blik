@@ -10,4 +10,4 @@ accept	path	vendor/eframe/src/web/web_logger.rs	2	examples in eframe's tests; ve
 accept	path	crates/blik/src/info_view.rs	1	a test's made-up path, cut in the middle by the code it tests
 accept	path	crates/blik/src/fit.rs	1	the same test before it moved
 accept	mail	crates/blik-core/src/source.rs	8	a test's made-up names: a file with an @ in it, which must not be taken for a login, and a login before a made-up host
-read-through	f5b7146b1e0f655e2177bdf283c9048f84ef0d8e	2026-12-25
+read-through	62ce96893215c1c5c93f781e5eed29834bdaabeb	2026-12-25
