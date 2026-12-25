@@ -1001,6 +1001,8 @@ mod tests {
     /// The file a child of the test below decodes, alone in its process.
     #[cfg(target_os = "linux")]
     const MEASURED: &str = "BLIK_TEST_MEASURED";
+    #[cfg(target_os = "linux")]
+    const SMALL: &str = "small-";
 
     /// Prints what the decode of [`MEASURED`] had counted in and what it really took, in bytes. With no file, nothing.
     #[cfg(target_os = "linux")]
@@ -1021,9 +1023,15 @@ mod tests {
                 .unwrap()
                 << 10
         };
+        // a small one of its kind first: the code and the tables a decoder brings along are no part of a picture
+        let path = std::path::Path::new(&path);
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if let Ok(small) = std::fs::read(path.with_file_name(format!("{SMALL}{name}"))) {
+            guarded(|| decode_dispatch(ext, &small, 2048, 1)).unwrap();
+        }
         let _picture = crate::share::Scope::enter();
         std::fs::write("/proc/self/clear_refs", "5").unwrap(); // the peak begins anew
-        let before = at("VmRSS");
+        let before = at("VmHWM");
         let img = guarded(|| decode_dispatch(ext, &bytes, 2048, 1)).unwrap();
         let took = at("VmHWM") - before;
         println!(
@@ -1066,42 +1074,48 @@ mod tests {
     fn a_decode_takes_no_more_than_was_counted_in() {
         use image::DynamicImage as D;
         let d = crate::testutil::Scratch::new("decode", "measured");
-        let (w, h) = (2400, 1600);
-        let img = D::ImageRgba8(image::RgbaImage::from_fn(w, h, |x, y| {
-            image::Rgba([
-                (x / 10) as u8,
-                (y / 7) as u8,
-                (x ^ y) as u8,
-                255 - (y / 9) as u8,
-            ])
-        }));
-        let mut files = Vec::new();
-        for (name, img) in [
-            ("rgba8.png", img.clone()),
-            ("rgb8.png", D::ImageRgb8(img.to_rgb8())),
-            ("grey8.png", D::ImageLuma8(img.to_luma8())),
-            ("rgb16.png", D::ImageRgb16(img.to_rgb16())),
-            ("rgba16.png", D::ImageRgba16(img.to_rgba16())),
-            ("rgb16.tiff", D::ImageRgb16(img.to_rgb16())),
-            ("rgb8.tiff", D::ImageRgb8(img.to_rgb8())),
-            ("rgb8.bmp", D::ImageRgb8(img.to_rgb8())),
-            ("lossless.webp", img.clone()),
-            ("still.gif", D::ImageRgb8(img.to_rgb8())),
-            ("plain.jpg", D::ImageRgb8(img.to_rgb8())),
-        ] {
-            img.save(d.join(name)).unwrap();
-            files.push(d.join(name));
+        type Kind = (&'static str, fn(&D) -> D);
+        let kinds: [Kind; 11] = [
+            ("rgba8.png", |i| i.clone()),
+            ("rgb8.png", |i| D::ImageRgb8(i.to_rgb8())),
+            ("grey8.png", |i| D::ImageLuma8(i.to_luma8())),
+            ("rgb16.png", |i| D::ImageRgb16(i.to_rgb16())),
+            ("rgba16.png", |i| D::ImageRgba16(i.to_rgba16())),
+            ("rgb16.tiff", |i| D::ImageRgb16(i.to_rgb16())),
+            ("rgb8.tiff", |i| D::ImageRgb8(i.to_rgb8())),
+            ("rgb8.bmp", |i| D::ImageRgb8(i.to_rgb8())),
+            ("lossless.webp", |i| i.clone()),
+            ("still.gif", |i| D::ImageRgb8(i.to_rgb8())),
+            ("plain.jpg", |i| D::ImageRgb8(i.to_rgb8())),
+        ];
+        for (before, w, h) in [("", 1500, 1000), (SMALL, 60, 40)] {
+            let img = &D::ImageRgba8(image::RgbaImage::from_fn(w, h, |x, y| {
+                image::Rgba([
+                    (x / 10) as u8,
+                    (y / 7) as u8,
+                    (x ^ y) as u8,
+                    255 - (y / 9) as u8,
+                ])
+            }));
+            // side by side: the package builds its tests without optimizing
+            std::thread::scope(|s| {
+                for (name, of) in kinds {
+                    let to = d.join(format!("{before}{name}"));
+                    s.spawn(move || of(img).save(to).unwrap());
+                }
+            });
+            let jpeg = std::fs::read(d.join(format!("{before}plain.jpg"))).unwrap();
+            let app1 = crate::raw::orientation_app1(6);
+            std::fs::write(
+                d.join(format!("{before}turned.jpg")),
+                [&jpeg[..2], &app1, &jpeg[2..]].concat(),
+            )
+            .unwrap();
         }
-        let jpeg = std::fs::read(d.join("plain.jpg")).unwrap();
-        let app1 = crate::raw::orientation_app1(6);
-        std::fs::write(
-            d.join("turned.jpg"),
-            [&jpeg[..2], &app1, &jpeg[2..]].concat(),
-        )
-        .unwrap();
-        files.push(d.join("turned.jpg"));
-        // a small part is no picture: libc's, the decoders' tables and the code itself
-        let small = 8 << 20;
+        let names = kinds.iter().map(|k| k.0).chain(["turned.jpg"]);
+        let files: Vec<_> = names.map(|n| d.join(n)).collect();
+        // built without optimizing (the packages' tests), a decode takes 2 to 3 MB more, whatever the picture's size
+        let small = 4 << 20;
         let mut wrong = Vec::new();
         for ((held, took), f) in measured(&files).into_iter().zip(&files) {
             let name = f.file_name().unwrap().to_str().unwrap();

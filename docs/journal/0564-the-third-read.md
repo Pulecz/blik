@@ -50,6 +50,12 @@ folders, `pack` and `sheet` made folders without any look; now one function make
 **https** (T-588, D-484). A server could send a picture's address on to one without encryption, and blik followed. Now it
 says so and stops.
 
+**The same test in the package's build.** The first build of the package stopped on the new memory test. It compared the
+process's peak with nothing before it, so the program itself was in the number. Now a small picture of the same kind goes
+first, and the peak after it is where the count begins. Built with optimizing, count and memory agree to the megabyte; in
+the packages' test build, without it, every kind takes 2 to 3 MB more. That is the same for 1 and for 1.5 megapixels, on
+one core and with huge pages off. What it is I did not find; the test allows 4 MB.
+
 ## Concepts explained
 - **A lock held over a call:** `Mutex::lock` gives a guard, and the value is locked as long as the guard lives. Here the
   guard lives until libmpv has added the track, so the login cannot change between the comparison and the request.
