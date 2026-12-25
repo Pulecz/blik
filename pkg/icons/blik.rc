@@ -1,0 +1,4 @@
+// the first is what blik.exe shows; "Change icon" of a shortcut offers all three
+1 ICON "blik.ico"
+2 ICON "blik-wink.ico"
+3 ICON "blik-one-eye.ico"

@@ -57,6 +57,16 @@ q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves tha
 **Formats:** JPEG, PNG, GIF, WebP, SVG, BMP, TIFF, JPEG XL, HEIC, AVIF, the previews inside camera
 RAWs, comic archives, and videos through libmpv. `blik --version` names the parts a build has.
 
+**The icon** comes in three kinds: `blik`, a cat with two open eyes, `blik-wink` and `blik-one-eye`.
+For another one than the first, make a menu entry of your own, which goes before the package's:
+
+```sh
+mkdir -p ~/.local/share/applications
+sed 's/^Icon=.*/Icon=blik-wink/' /usr/share/applications/blik.desktop > ~/.local/share/applications/blik.desktop
+```
+
+Some desktops show it only after the next login. On Windows make a shortcut to `blik.exe`: Properties, Change Icon.
+
 ## 2. Looking at a picture
 
 - **Zoom:** + and -, or the wheel at the pointer. One press is x1.5, a held key and the wheel go in

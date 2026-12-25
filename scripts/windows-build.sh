@@ -28,7 +28,7 @@ podman run --rm \
     -v "$crates":/usr/local/cargo/registry \
     -e CARGO_TARGET_DIR=/target \
     -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-posix \
-    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static -C link-arg=-fstack-protector-strong -C link-arg=-Wl,--no-insert-timestamp -C strip=symbols" \
+    -e CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-static -C link-arg=-fstack-protector-strong -C link-arg=-Wl,--no-insert-timestamp -C link-arg=/target/icons.o -C strip=symbols" \
     -e CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc-posix \
     -e CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++-posix \
     -e CFLAGS_x86_64_pc_windows_gnu="-fstack-protector-strong -D_FORTIFY_SOURCE=3" \
@@ -36,6 +36,7 @@ podman run --rm \
     -e PKG_CONFIG_ALLOW_CROSS=1 -e PKG_CONFIG_ALL_STATIC=1 -e PKG_CONFIG_LIBDIR="$pc" \
     -w /project \
     "$image" \
+    sh -c 'x86_64-w64-mingw32-windres -I pkg/icons pkg/icons/blik.rc -O coff -o /target/icons.o && exec "$@"' with-icons \
     nice -n 15 cargo "${1:-build}" --release --locked -j "${JOBS:-12}" --target x86_64-pc-windows-gnu \
     --package blik --package blik-jxl --no-default-features --features "blik/${features//,/,blik/}"
 [ "${1:-build}" = build ] || exit 0
@@ -45,6 +46,8 @@ mkdir -p "$target/blik/lib"
 cp "$made/blik.exe" "$target/blik/"
 cp "$made/blik_jxl.dll" "$libs"/out/lib/*.dll "$target/blik/lib/"
 # only what every Windows has may be missing in the folder
+parts=$(objdump -h "$target/blik/blik.exe")
+case $parts in *.rsrc*) ;; *) echo "windows-build: blik.exe has no icon" >&2; exit 1 ;; esac
 if missing=$(for f in "$target"/blik/blik.exe "$target"/blik/lib/*.dll; do objdump -p "$f" | sed -n "s/.*DLL Name: //p"; done |
     sort -u | grep -iE "^(lib|zlib)|gcc|stdc|winpthread|vulkan"); then
     echo "windows-build: needed and not in the folder: $missing" >&2

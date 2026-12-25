@@ -92,6 +92,7 @@ BuildRequires:  pkgconfig(libdeflate)
 BuildRequires:  bsdtar
 BuildRequires:  desktop-file-utils
 # opened while blik runs, so rpm does not find them: videos, comic books, the window
+Requires:       hicolor-icon-theme
 Requires:       libmpv.so.2()(64bit)
 Requires:       libarchive.so.13()(64bit)
 Requires:       libEGL.so.1()(64bit)
@@ -143,6 +144,7 @@ install -Dm0755 target/release/libblik_jxl.so %{buildroot}%{_prefix}/lib/blik/li
 install -Dm0644 crates/blik-core/default-config.toml config.toml.example
 install -m0644 crates/blik/assets/LICENSE-* .
 install -Dm0644 pkg/blik.desktop %{buildroot}%{_datadir}/applications/blik.desktop
+install -Dm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps pkg/icons/*.svg
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop
@@ -164,6 +166,7 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %endif
 %doc README.md MANUAL.md config.toml.example
 %{_datadir}/applications/blik.desktop
+%{_datadir}/icons/hicolor/scalable/apps/blik*.svg
 %{_bindir}/blik
 %if 0%{?suse_version}
 %dir %{_prefix}/lib/blik

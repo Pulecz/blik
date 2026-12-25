@@ -394,12 +394,20 @@ fn on_glow(loaded: &LoadedConfig) -> bool {
     loaded.perf_gpu && renderer_of(loaded) == Renderer::Glow
 }
 
+/// The cat of `pkg/icons/blik.svg` on blik's windows (T-540), for Windows and X11; a Wayland desktop takes the menu entry's.
+/// Without one eframe shows its own.
+pub(crate) fn icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../assets/blik-128.png"))
+        .unwrap_or_default()
+}
+
 pub(crate) fn native_options(loaded: &LoadedConfig) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_app_id("blik")
-            .with_title("blik"),
+            .with_title("blik")
+            .with_icon(icon()),
         renderer: if on_glow(loaded) {
             eframe::Renderer::Glow
         } else {

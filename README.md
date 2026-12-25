@@ -1,5 +1,7 @@
 # blik
 
+<img src="pkg/icons/blik.svg" alt="blik's logo: a cat whose ears are two mountains, with two yellow eyes" width="96">
+
 blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded:
 pulec had it written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
 [llm_slop_rules](https://git.pulec.foo/llm_slop_rules). No human wrote it line by line. Treat it as potentially dangerous: it

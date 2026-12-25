@@ -41,7 +41,8 @@ pub(crate) fn stop_in_window(loaded: &LoadedConfig, verbose: bool) {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([960.0, 120.0 + 22.0 * lines.len().min(20) as f32])
             .with_app_id("blik")
-            .with_title("blik: the config stops the start"),
+            .with_title("blik: the config stops the start")
+            .with_icon(crate::app::launch::icon()),
         // the build's own renderer: the file that names one is the file refused
         renderer: if cfg!(feature = "video") {
             eframe::Renderer::Glow

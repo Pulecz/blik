@@ -56,6 +56,10 @@ first, and the peak after it is where the count begins. Built with optimizing, c
 the packages' test build, without it, every kind takes 2 to 3 MB more. That is the same for 1 and for 1.5 megapixels, on
 one core and with huge pages off. What it is I did not find; the test allows 4 MB.
 
+**The icon** (T-540, D-486). Of six drawings the owner kept the three cats and could not choose. All three are in the
+packages; the one with two open eyes is the default, since the wink is hard to see at 16 pixels. The packages' menu entry
+named an icon of the theme until now, and blik's window on Windows and X11 showed the one of the toolkit.
+
 ## Concepts explained
 - **A lock held over a call:** `Mutex::lock` gives a guard, and the value is locked as long as the guard lives. Here the
   guard lives until libmpv has added the track, so the login cannot change between the comparison and the request.

@@ -20,7 +20,7 @@ license=('GPL-3.0-or-later')
 # libvulkan.so.1 for winit / wgpu to load; libEGL.so.1 / libGL from libglvnd for the glow
 # renderer, the default of a build with `video`, D-179). fontconfig dropped in 0.6.1: neither linked nor
 # loaded, and blik never asks resvg's fontdb for system fonts (no load_system_fonts call).
-depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif>=1.20' 'libwebp' 'libdeflate' 'libjxl'
+depends=('glibc' 'libgcc' 'hicolor-icon-theme' 'libjpeg-turbo' 'libheif>=1.20' 'libwebp' 'libdeflate' 'libjxl'
          'mpv' 'libarchive' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
 makedepends=('cargo' 'rust-wasm')
 optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default without `video`)'
@@ -126,6 +126,7 @@ package() {
 	install -Dm644 crates/blik-core/default-config.toml \
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
 	install -Dm644 pkg/blik.desktop -t "$pkgdir/usr/share/applications/"
+	install -Dm644 pkg/icons/*.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 	install -Dm644 MANUAL.md "$pkgdir/usr/share/doc/$pkgname/MANUAL.md"
 	# the built-in fonts' own licences: egui's four and the toolbar's Phosphor icons (T-314, T-069)

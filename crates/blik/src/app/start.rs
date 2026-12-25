@@ -802,6 +802,24 @@ pub(crate) fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
 mod tests {
     use super::*;
 
+    /// T-540: a picture that cannot be read would leave the window without an icon, and nobody told.
+    #[test]
+    fn the_window_and_the_menu_entry_have_their_icon() {
+        let icon = crate::app::launch::icon();
+        assert_eq!((icon.width, icon.height), (128, 128));
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pkg");
+        let entry = std::fs::read_to_string(root.join("blik.desktop")).unwrap();
+        let name = entry.lines().find_map(|l| l.strip_prefix("Icon=")).unwrap();
+        for name in [name, "blik-wink", "blik-one-eye"] {
+            for ext in ["svg", "ico"] {
+                assert!(
+                    root.join(format!("icons/{name}.{ext}")).is_file(),
+                    "{name}.{ext}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn no_gpu_takes_the_cpu_adapter_and_never_a_gpu() {
         use eframe::wgpu::DeviceType as T;

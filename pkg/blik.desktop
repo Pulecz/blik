@@ -5,8 +5,8 @@ GenericName=Image Viewer
 Comment=View pictures and videos and sort them into folders
 Exec=blik %F
 TryExec=blik
-# the generic picture of every icon theme, until blik has a logo of its own (T-540)
-Icon=image-x-generic
+# pkg/icons/blik.svg; blik-wink and blik-one-eye lie beside it (T-540)
+Icon=blik
 Terminal=false
 StartupNotify=false
 StartupWMClass=blik
