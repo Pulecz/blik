@@ -27,6 +27,12 @@ request. The log of `blik organize` noted the folder after the move, like `cull`
 ceiling between them, where a fraction was counted. And libjxl may take the whole ceiling: that stays, and SECURITY.md
 says so.
 
+**Measured, and changed once more.** The first form of the last repair counted 256 MB beside each whole picture. The plan
+had promised that a folder of AVIF loads no slower, and it did load slower where the ceiling is 2048 MB, as on a PC with 8
+GB: 24 pictures of 25 megapixels took 3.3 s, 2.4 s before. Such room is needed by one kind of picture alone, a photo
+cropped without a new encode. So each gets a small room first, and only one that libheif refuses for it is decoded again
+with the large one.
+
 **What strangers read.** The owner saw that the README names the mirror but not that all reports go there (D-489).
 CONTRIBUTING.md sent people to a form on zabagit. Two files were missing: `repo.toml` for zabagit's Issues tab and
 `config.yml` for GitHub's form. SECURITY.md was a version behind: it said that auditer had not looked, that only the
@@ -43,8 +49,9 @@ longer. The picture of 2026-12-23 had the same gap in three of four. It waits fo
   first, then act" stands in one place, and a test can put the bad moment into the function itself.
 
 ## Assumptions + risks (the postmortem ledger)
-- 16 MB beside each tile and 256 MB beside a whole picture are enough for every photo tried here. A photo cropped from a
-  much larger one without a new encode needs more, and is then refused with libheif's message.
+- 256 MB beside a whole picture are enough for every photo tried here. One cropped from a much larger photo without a new
+  encode needs more, and is then refused with libheif's message. That libheif answers a passed limit with its error 6 is
+  read from 1.23, and `a_cropped_picture_gets_the_large_room` fails when that changes.
 - The list of what mpv decodes in double quotes is read from mpv 0.42: a later one with another escape would need another
   line.
 

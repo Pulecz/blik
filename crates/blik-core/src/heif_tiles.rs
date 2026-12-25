@@ -70,6 +70,8 @@ enum Ctx {}
 enum Handle {}
 enum Image {}
 
+/// heif_error_Memory_allocation_error: also what a passed limit of the context comes back as.
+const MEMORY_ERROR: c_int = 6;
 const COLORSPACE_RGB: c_int = 1; // heif_colorspace_RGB
 const CHROMA_MONOCHROME: c_int = 0;
 const CHROMA_420: c_int = 1;
@@ -296,18 +298,36 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// Room for a coded picture larger than the declared one, as in a photo cropped without a new encode: for a whole picture,
-/// and for each tile of a grid.
+/// Room for a coded picture larger than the declared one, as in a photo cropped without a new encode: for a whole picture
+/// that did not fit without it, and for each tile of a grid.
 const SPARE: u64 = 256 << 20;
 const TILE_SPARE: u64 = 16 << 20;
 
+/// The spare room of a whole picture's decode.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Room {
+    /// For the edge that a coded picture has beside the declared one. With `SPARE` for each, a folder of 25 megapixel AVIFs
+    /// took a third longer under a ceiling of 2048 MB, since fewer were decoded at once.
+    Usual,
+    Large,
+}
+
 /// What libheif may take for a whole picture beside blik's copy: `each` byte a pixel (`bytes_a_pixel`) and the spare room,
 /// or what the ceiling leaves of it. With blik's copy that is what is counted in (auditer 7ce5d868).
-fn whole_budget(width: u32, height: u32, each: u64, max_mb: usize) -> Result<u64, DecodeError> {
+fn whole_budget(
+    (width, height): (u32, u32),
+    each: u64,
+    room: Room,
+    max_mb: usize,
+) -> Result<u64, DecodeError> {
     let pixels = crate::decode::rgba_bytes(width, height) / 4;
     let need = pixels.saturating_mul(4 + each);
+    let spare = match room {
+        Room::Usual => (pixels.saturating_mul(each) / 8 + (8 << 20)).min(SPARE),
+        Room::Large => SPARE,
+    };
     let held = need
-        .saturating_add(SPARE)
+        .saturating_add(spare)
         .min(crate::decode::most_bytes(max_mb));
     crate::decode::check_and_hold((width, height), need, held, max_mb)?;
     Ok(held - pixels * 4)
@@ -316,7 +336,7 @@ fn whole_budget(width: u32, height: u32, each: u64, max_mb: usize) -> Result<u64
 /// The file opened for a whole picture's decode, its declared size checked against blik's ceiling and
 /// its context under a budget (auditer fb920b15): a coded picture larger than the declared one is
 /// allocated by libheif before blik sees it.
-fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
+fn open_whole(bytes: &[u8], room: Room, max_mb: usize) -> Result<Opened<'_>, DecodeError> {
     let opened = Opened::new(bytes)?;
     // SAFETY: a live handle
     let (w, h) = unsafe {
@@ -329,27 +349,44 @@ fn open_whole(bytes: &[u8], max_mb: usize) -> Result<Opened<'_>, DecodeError> {
         return Err(DecodeError::Format("heif: no size".into()));
     };
     // T-566: libheif's own copies are counted too, they were three times the ceiling for a picture just under it
-    opened.budget(whole_budget(w, h, opened.bytes_a_pixel(), max_mb)?)?;
+    opened.budget(whole_budget((w, h), opened.bytes_a_pixel(), room, max_mb)?)?;
     Ok(opened)
+}
+
+/// One try of `decode_whole`: libheif's picture, for `Tile` to release, or its error, whose text lives with the context.
+#[allow(clippy::type_complexity)]
+fn whole_in(
+    bytes: &[u8],
+    room: Room,
+    max_mb: usize,
+) -> Result<(Opened<'_>, Result<*mut Image, HeifError>), DecodeError> {
+    let opened = open_whole(bytes, room, max_mb)?;
+    let mut image = std::ptr::null_mut();
+    // SAFETY: a live handle; libheif allocates the picture, which `Tile` releases
+    let said = unsafe {
+        heif_decode_image(
+            opened.handle,
+            &mut image,
+            COLORSPACE_RGB,
+            CHROMA_INTERLEAVED_RGBA,
+            std::ptr::null(),
+        )
+    };
+    let made = if said.code == 0 { Ok(image) } else { Err(said) };
+    Ok((opened, made))
 }
 
 /// The picture as libheif decodes it whole, every transformation done, copied into blik's buffer.
 pub fn decode_whole(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
-    let opened = open_whole(bytes, max_mb)?;
-    let mut image = std::ptr::null_mut();
-    check(
-        // SAFETY: a live handle; libheif allocates the picture, which `Tile` releases
-        unsafe {
-            heif_decode_image(
-                opened.handle,
-                &mut image,
-                COLORSPACE_RGB,
-                CHROMA_INTERLEAVED_RGBA,
-                std::ptr::null(),
-            )
-        },
-        "decode",
-    )?;
+    let (_opened, image) = match whole_in(bytes, Room::Usual, max_mb)? {
+        (opened, Err(e)) if e.code == MEMORY_ERROR => {
+            // what it took is freed before the larger room is waited for
+            drop(opened);
+            whole_in(bytes, Room::Large, max_mb)?
+        }
+        done => done,
+    };
+    let image = image.or_else(|e| check(e, "decode").map(|()| std::ptr::null_mut()))?;
     if image.is_null() {
         return Err(DecodeError::Format("heif: no picture".into()));
     }
@@ -613,8 +650,11 @@ mod tests {
     /// T-561: a declared size past 64 bits gives the largest budget, not a small one.
     #[test]
     fn a_whole_budget_never_wraps() {
-        assert!(whole_budget(1 << 31, 1 << 31, 7, 1 << 20).is_err());
-        assert_eq!(whole_budget(10, 10, 7, 2048).unwrap(), 700 + SPARE);
+        let budget = |size, room, max_mb| whole_budget(size, 7, room, max_mb);
+        for room in [Room::Usual, Room::Large] {
+            assert!(budget((1 << 31, 1 << 31), room, 1 << 20).is_err());
+        }
+        assert_eq!(budget((10, 10), Room::Large, 2048).unwrap(), 700 + SPARE);
     }
 
     /// auditer 7ce5d868 (T-591): what libheif may take was more than what was counted beside the other decodes.
@@ -622,14 +662,13 @@ mod tests {
     fn libheif_takes_no_more_than_is_counted_in() {
         for (w, h, max_mb) in [(4000, 3000, 2048), (4000, 3000, 256), (10, 10, 300)] {
             let _picture = crate::share::Scope::enter();
-            let budget = whole_budget(w, h, 7, max_mb).unwrap();
             let copy = u64::from(w * h * 4);
-            assert_eq!(
-                crate::share::held(),
-                copy + budget,
-                "{w} x {h}, {max_mb} MB"
-            );
-            assert!(budget >= u64::from(w * h * 7), "and it is enough");
+            for room in [Room::Usual, Room::Large] {
+                let budget = whole_budget((w, h), 7, room, max_mb).unwrap();
+                let held = crate::share::held();
+                assert_eq!(held, copy + budget, "{w} x {h}, {room:?}, {max_mb} MB");
+                assert!(budget >= u64::from(w * h * 7), "and it is enough");
+            }
         }
         let phone = grid(8, 6, (512, 512), (4032, 3024));
         for max_mb in [64, 2048] {
@@ -683,7 +722,7 @@ mod tests {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/yuv444-10bit.avif");
         let bytes = std::fs::read(path).unwrap();
-        let opened = open_whole(&bytes, 256).unwrap();
+        let opened = open_whole(&bytes, Room::Large, 256).unwrap();
         assert_eq!(opened.bytes_a_pixel(), 24);
         // SAFETY: the live context's own limits
         let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
@@ -691,21 +730,56 @@ mod tests {
         assert!(decode_whole(&bytes, 256).is_ok());
     }
 
+    /// T-591: a photo cropped without a new encode is coded larger than it says, here 2048 px a side for 16. The usual room is
+    /// not enough for it, and it opens all the same; an ordinary one needs no second try.
+    #[test]
+    fn a_cropped_picture_gets_the_large_room() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let read = |name: &str| std::fs::read(data.join(name)).unwrap();
+        let code = |bytes: &[u8], room| match whole_in(bytes, room, 512).unwrap() {
+            (_opened, Ok(image)) => {
+                drop(Tile(image));
+                0
+            }
+            (_opened, Err(e)) => e.code,
+        };
+        let cropped = read("cropped-2048.avif");
+        assert_eq!(code(&cropped, Room::Usual), MEMORY_ERROR);
+        assert_eq!(code(&cropped, Room::Large), 0);
+        let image = decode_whole(&cropped, 512).unwrap();
+        assert_eq!((image.width, image.height), (16, 16));
+        let _picture = crate::share::Scope::enter();
+        decode_whole(&cropped, 512).unwrap();
+        assert_eq!(crate::share::held(), 16 * 16 * 28 + SPARE, "and is counted");
+        for name in [
+            "yuv420.avif",
+            "yuv444-10bit.avif",
+            "yuv444-alpha.avif",
+            "grid-alpha-64.heic",
+        ] {
+            assert_eq!(code(&read(name), Room::Usual), 0, "{name}");
+        }
+        // under a ceiling that has no room for it, it is refused
+        assert!(decode_whole(&cropped, 10).is_err());
+    }
+
     /// auditer fb920b15: a picture that is no grid is decoded under a budget too.
     #[test]
     fn a_whole_picture_has_a_memory_budget() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/yuv420.avif");
         let bytes = std::fs::read(path).unwrap();
-        let opened = open_whole(&bytes, 256).unwrap();
+        let opened = open_whole(&bytes, Room::Usual, 256).unwrap();
         // SAFETY: the live context's own limits
         let limits = unsafe { &*heif_context_get_security_limits(opened.ctx) };
-        assert!(limits.max_total_memory < 257 * 1024 * 1024);
+        assert!(limits.max_total_memory < 9 * 1024 * 1024);
         assert!(decode_whole(&bytes, 256).is_ok());
         // T-566: libheif's share grows with the picture, whatever the ceiling, and counts against it
         assert_eq!(opened.bytes_a_pixel(), 7);
-        let large = whole_budget(20_000, 20_000, 7, 1 << 14).unwrap();
+        let large = whole_budget((20_000, 20_000), 7, Room::Large, 1 << 14).unwrap();
         assert_eq!(large, 2_800_000_000 + SPARE);
-        let small = open_whole(&bytes, 0).err().map(|e| e.to_string());
+        let small = open_whole(&bytes, Room::Usual, 0)
+            .err()
+            .map(|e| e.to_string());
         assert!(small.unwrap().contains("over the 0 MB limit"));
     }
 

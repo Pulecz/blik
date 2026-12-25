@@ -295,7 +295,7 @@ targets (T-295) run these libraries through blik's own wrappers.
 | crates/blik-core/src/heif_tiles.rs | block | `tiling` | a live handle and a version-1 struct to fill |
 | crates/blik-core/src/heif_tiles.rs | block | `decode_tile` | a live handle; libheif allocates the tile's picture, which `Tile` releases |
 | crates/blik-core/src/heif_tiles.rs | block | `open_whole` | a live handle |
-| crates/blik-core/src/heif_tiles.rs | block | `decode_whole` | a live handle; libheif allocates the picture, which `Tile` releases |
+| crates/blik-core/src/heif_tiles.rs | block | `whole_in` | a live handle; libheif allocates the picture, which `Tile` releases |
 | crates/blik-core/src/heif_tiles.rs | block | `decode_whole` | libheif's plane holds `height` rows of `stride` bytes, and `plane` checked that a row fits its stride; it stays valid until `image` is dropped |
 | crates/blik-core/src/heif_tiles.rs | block | `drop` | the picture libheif gave `decode_tile` or `decode_whole`, released once |
 | crates/blik-core/src/heif_tiles.rs | block | `plane` | a live decoded picture; the plane stays valid until the picture is released |
