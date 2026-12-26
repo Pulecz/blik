@@ -7287,6 +7287,90 @@ def tilesize_part(rig, kb):
             h.stop()
 
 
+def tiledouble_part(rig, kb, ptr):
+    """T-600 (D-498): a double click fills the window with any tile, and again returns. A bare tile, a view tile on
+    pictures and a view tile on a video, as the controller starts them; the hand moves 3 pixels between the two
+    clicks. On the pictures the first click goes to the next one at once and the second comes back to the one that
+    was clicked. The window's own fullscreen stays as it was (mpv's double click toggles it), no core is paused by
+    it, and two clicks 0.6 s apart are two clicks: two pictures on, nothing filled."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tiledouble"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [folder / f"c{k}.mkv" for k in (1, 3)]
+    for c in clips:
+        sound_clip(c, "1280x720")
+    pics = []
+    for i in (1, 2, 3, 4):
+        p = folder / f"p{i}.jpg"
+        os.link(PICS / f"cc0-camera-0{i}.jpg", p)
+        pics.append(p)
+    env = rig.env_for("blik-video-tiledouble", fresh=True)
+    cfg = str(config("tiledouble", '\n[video]\nat_end = "stay"\ntiles_bar = "off"\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in (1, 2, 3)]
+    procs, ipcs = [], []
+    w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs.append(w)
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        for k, argv in enumerate(([str(clips[0])],
+                                  ["--tile-view", "--keys=mpv", "--image-display-duration=inf", *map(str, pics)],
+                                  ["--tile-view", "--keys=mpv", str(clips[1])]), 1):
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                               f"--input-ipc-server={socks[k - 1]}", *argv], env))
+            wait_for(lambda k=k: len(tile_rects(w)[2]) == k, 20)
+        own = [Ipc(sk, timeout=10) for sk in socks]
+        ipcs.extend(own)
+        up = wait_for(lambda: all((own[i].get("time-pos") or 0) > 0.5 for i in (0, 2))
+                      and own[1].get("path") == str(pics[0]), 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        x, y, ww, wh = window_rect(drv, w.proc.pid)
+        fs0 = window_fullscreen(drv, w.proc.pid)
+        if not check("tiledouble: a bare tile, a view tile on pictures and one on a video are up", up,
+                     (tile_rects(w)[2], own[1].get("path"))):
+            return
+
+        def click(px, py):
+            if not has_focus(drv, w):
+                raise RuntimeError("tiledouble: blik is not focused - click not sent")
+            ptr.move_to(px, py)
+            ptr.click("left")
+
+        def twice(px, py, gap):
+            click(px, py)
+            hold(gap, "measured: the gap between the two clicks")
+            click(px + 3, py)
+            hold(0.6, "measured: more than a double click's time since the last pair, nothing more happens")
+
+        def middle(k):
+            r = tile_rects(w)[2][k]
+            # above the middle: blik's strip and the row stand along the edges
+            return x + r[0] + r[2] / 2, y + r[1] + r[3] * 0.45
+
+        for k, what in ((1, "a picture in a view tile"), (2, "a video in a view tile"), (0, "a bare video tile")):
+            path, paused = own[k].get("path"), own[k].get("pause")
+            twice(*middle(k), 0.08)
+            fill = wait_for(lambda k=k: tile_rects(w)[:2] == (k + 1, True), 3)
+            got = (tile_rects(w)[:2], window_fullscreen(drv, w.proc.pid), own[k].get("path"), own[k].get("pause"))
+            check(f"tiledouble: a double click on {what} fills the window with what was clicked, the window's fullscreen "
+                  "stays", fill and got[1:] == (fs0, path, paused), (got, fs0, path, paused))
+            twice(x + ww / 2, y + wh * 0.45, 0.08)
+            back = wait_for(lambda k=k: tile_rects(w)[:2] == (k + 1, False), 3)
+            got = (tile_rects(w)[:2], window_fullscreen(drv, w.proc.pid), own[k].get("path"), own[k].get("pause"))
+            check(f"tiledouble: a double click on {what} again returns to the tiles",
+                  back and got[1:] == (fs0, path, paused), (got, fs0, path, paused))
+        twice(*middle(1), 0.6)
+        two = wait_for(lambda: own[1].get("path") == str(pics[2]), 3)
+        check("tiledouble: two clicks 0.6 s apart go two pictures on and fill nothing",
+              two and tile_rects(w)[:2] == (2, False), (own[1].get("path"), tile_rects(w)[:2]))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for p in reversed(procs):
+            p.stop()
+
+
 def tilectl_part(rig, kb, ptr):
     """T-367 (D-361, D-362, DESIGN 40.5, 40.6): a controller's own buttons and the tiles' order on the window's
     socket. A plain video tile and a view tile on pictures, each with its own socket. A bar button added on the
@@ -10954,6 +11038,7 @@ PART_AREAS = {
     "viewtile": _TILES + [_MAIN],
     "tilefs": _TILES + [_MAIN, "crates/blik/src/collage.rs", "crates/blik-core/src/tiles.rs"],
     "tileleave": _TILES + [_MAIN, "crates/blik-core/src/config.rs"],
+    "tiledouble": _TILES + [_MAIN],
     "palette": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs", "crates/blik-core/src/palette.rs",
                          "crates/blik-core/src/input.rs"],
     "thumbnames": [_VIDEO],
@@ -11009,7 +11094,7 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "palette",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "tiledouble", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
               "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "cliptime", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
@@ -11440,7 +11525,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
                 "edl": 8, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
-                "tileleave": 2, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
+                "tileleave": 2, "tiledouble": 14, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
                 "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
@@ -11620,6 +11705,7 @@ def main():
                  "viewtile": lambda: viewtile_part(rig, kb, ptr),
                  "tilefs": lambda: tilefs_part(rig, kb),
                  "tileleave": lambda: tileleave_part(rig, kb, ptr),
+                 "tiledouble": lambda: tiledouble_part(rig, kb, ptr),
                  "palette": lambda: palette_part(rig, kb),
                  "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),

@@ -47,7 +47,9 @@ impl App {
         let toggle_window = t.fullscreen_asked(verbose);
         let painter = ui.painter().clone();
         t.draw_pictures(&painter, rect);
-        let view_click = t.draw_views(ui, ctx, rect, self.tiles_cfg.sound == TileSound::All);
+        let double = t.double_click(ctx, rect, ui.layer_id());
+        let sound_all = self.tiles_cfg.sound == TileSound::All;
+        let view_click = t.draw_views(ui, ctx, rect, sound_all, double.map(|(i, _)| i));
         // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
         // gives a click to the last widget made under the pointer, so `resp` (made before them) never
         // saw a click on a view tile, the kind the controller starts for every list
@@ -83,6 +85,10 @@ impl App {
         } else {
             t.click(resp, rect, verbose);
             t.mouse(ctx, rect, over, by_pointer, profile, verbose);
+            if let Some((i, shown)) = double {
+                t.double_clicked(i, shown, verbose);
+                ctx.request_repaint();
+            }
         }
         if toggle_window {
             self.execute(Command::ToggleFullscreen, ctx);
@@ -291,7 +297,7 @@ impl Tiles {
 
     /// The view tiles (T-208, D-260): each a whole blik view drawn in its cell (or over the whole
     /// area when it fills the window), clipped to it, its egui ids its own; the one whose sound button was
-    /// clicked. In the reorder mode no view sees the pointer (T-384): its video passed every click to its
+    /// clicked. `double` is the tile whose double click ends now. In the reorder mode no view sees the pointer (T-384): its video passed every click to its
     /// mpv, and mpv 0.42's right click opened its context menu over the tile; the pointer is back for the
     /// reorder's own sense.
     fn draw_views(
@@ -300,6 +306,7 @@ impl Tiles {
         ctx: &egui::Context,
         rect: egui::Rect,
         sound_all: bool,
+        double: Option<usize>,
     ) -> Option<(usize, buttons::TileButton)> {
         let hidden = (self.reorder.is_some() || self.menu.is_some()).then(|| hide_pointer(ctx));
         // a press or the wheel on the row, its more list or the bar's is theirs, never a view's (T-390)
@@ -325,7 +332,10 @@ impl Tiles {
                         .id_salt(("blik-view-tile", n)),
                 );
                 child.set_clip_rect(r);
+                // egui still tells the view of the double click's second one (T-600)
+                v.click_taken = double == Some(i);
                 v.frame_ui(&mut child, None);
+                v.click_taken = false;
                 if std::mem::take(&mut v.vid_strip.sound_clicked) {
                     view_click = Some((i, buttons::TileButton::Sound));
                 }

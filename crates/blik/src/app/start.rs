@@ -449,6 +449,8 @@ impl App {
             zoom_limits: blik_core::view::ZoomLimits::default(),
             zoom_band: None,
             wheel_touch: false,
+            click_taken: false,
+            strip_back: None,
             key_held: false,
             waits: waits::Waits::default(),
             empty_said: None,

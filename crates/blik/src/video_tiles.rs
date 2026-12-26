@@ -274,6 +274,8 @@ pub(crate) struct Tiles {
     sound_for: Option<usize>,
     /// The tile a mouse button went down on: its release goes there too.
     pressed: Option<usize>,
+    /// The clicks of a double click (T-600), with what a view tile showed at the first one.
+    pairs: pointer::Pairs<Option<crate::app::picture_view::Clicked>>,
     /// The pointer's last place inside the window (T-271); None = it left or never came.
     last_pointer: Option<egui::Pos2>,
     /// alt+] / alt+[ (T-226, D-276): the big tile's share of the width, an index into
@@ -479,6 +481,7 @@ impl Tiles {
             quitting: false,
             sound_for: None,
             pressed: None,
+            pairs: pointer::Pairs::default(),
             last_pointer: None,
             share: None,
             fill_pauses: cfg.fill_pauses,
@@ -1702,6 +1705,7 @@ mod tests {
             quitting: false,
             sound_for: None,
             pressed: None,
+            pairs: pointer::Pairs::default(),
             last_pointer: None,
             share: None,
             fill_pauses: true,

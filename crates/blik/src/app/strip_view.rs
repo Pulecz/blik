@@ -42,6 +42,22 @@ impl App {
         Some(blik_core::view::strip_pan_limit(shown_h, ah))
     }
 
+    /// How much of a strip lies above the window's top edge, as a share of its height.
+    pub(crate) fn strip_place(&self) -> Option<f32> {
+        let limit = self.strip_limit()?;
+        Some((limit - self.view.pan.1) / (2.0 * limit + self.view_area.1))
+    }
+
+    /// The strip with `down` of its height above the window's top edge, as near as its ends allow.
+    pub(crate) fn strip_to(&mut self, down: f32) {
+        if let Some(limit) = self.strip_limit() {
+            self.view.strip_end(true, limit);
+            let above = down * (2.0 * limit + self.view_area.1);
+            self.view.strip_scroll(above, limit);
+            self.note_strip("back", limit);
+        }
+    }
+
     /// `--verbose`: where a strip stands, 0 = its top (the headless strip test reads it).
     pub(crate) fn note_strip(&self, what: &str, limit: f32) {
         if self.verbose {

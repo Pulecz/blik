@@ -37,6 +37,18 @@ What it covers of the owner's window, 3440 x 1440, against `best`:
 
 It takes 9 ms for 12 tiles and 17 ms for 99, once each time a shape changes.
 
+**A double click fills any tile** (T-600). The letter said it is there for every tile. It was there for one kind, blik's
+own video tiles, and even those toggled the window's fullscreen on the way back: 2 of the new part's 8 checks passed on
+0.7.0, 8 of 8 now. The controller starts view tiles, a whole blik in a cell, and that one took the clicks: on a picture
+two steps on, on a video mpv's own double click.
+
+The window now looks at the presses before any tile does. The first click acts at once, so it has already gone to the
+next picture; the second one is withheld from everybody, goes back to the picture that was clicked and fills with it.
+
+Reading that code showed a fault beside it. A long picture's place is kept as an offset from its middle, in points. When
+the tile or the window changes size, the same offset is another place, so a page read at its top jumped towards its
+middle. It keeps the row at the top edge now.
+
 ## Concepts explained
 - **Dynamic programming:** the best tree for tiles 1 to 6 is made of a best tree for 1 to k and one for the rest. So the
   best trees of all short runs are made first and kept, and nothing is worked out twice. That is only right because the
@@ -44,13 +56,21 @@ It takes 9 ms for 12 tiles and 17 ms for 99, once each time a shape changes.
 - **Why a logarithm turns a product into that sum:** a tile's share of the window is its share of its block, times the
   block's share of the next one, and so on. The logarithm of a product is the sum of the logarithms.
 
+- **Why egui's own double click is not enough:** egui knows it when the button comes up the second time. mpv acts when it
+  goes down. Whoever wants to keep the second press from mpv has to recognise it at the press.
+
 ## Key files walked
 - `crates/blik-core/src/mosaic.rs` - `mosaic`, `Runs::made_of` - the trees; `Runs::place` - where the tiles lie.
 - `crates/blik-core/src/tiles.rs` - `zoomed` - the next number of tiles.
+- `crates/blik/src/video_tiles/pointer.rs` - `Pairs` - two presses that belong together; `tiles_mouse.rs` `double_click`.
+- `crates/blik/src/app/strip_view.rs` - `strip_place`, `strip_to` - where a long picture stands, as a share of its height.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** two tiles that change seats at most four places apart find a good enough order. **Would break if:** a list
   has all its upright tiles at one end; then some black stays. **DESIGN bet:** D-497.
 
+- **Assumed:** 0.35 s from press to press is always a pair for mpv too (it counts 0.3 s by its own clock). **Would break
+  if:** a user's mpv.conf raises `input-doubleclick-time`; then the slow second press toggles fullscreen again.
+
 ## How to verify
-`cargo test -p blik-core --lib -- mosaic zoom_goes`
+`cargo test -p blik-core --lib -- mosaic zoom_goes`; `PARTS=tiledouble python -I scripts/video-test.py`

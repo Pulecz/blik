@@ -185,6 +185,58 @@ impl OutlineTimer {
     }
 }
 
+/// T-600 (D-498): two clicks of the left button on one tile are a double click. It is known at the second press, where
+/// egui tells it at the release: mpv must not see that press, or its own double click toggles the window's fullscreen.
+#[derive(Debug)]
+pub(crate) struct Pairs<T> {
+    /// The tile's number, where and when the first press was, and what the tile showed.
+    first: Option<(usize, egui::Pos2, f64, T)>,
+    second: Option<(usize, egui::Pos2, T)>,
+}
+
+/// From press to press. mpv counts 0.3 s, so a pair for mpv is one here too, the time to its thread included.
+const PAIR_SECS: f64 = 0.35;
+/// How far the hand may move, in points: egui's own for a click.
+const PAIR_MOVE: f32 = 6.0;
+
+impl<T> Default for Pairs<T> {
+    fn default() -> Self {
+        Pairs {
+            first: None,
+            second: None,
+        }
+    }
+}
+
+impl<T> Pairs<T> {
+    /// A press at `at`, on a tile (its number, what it shows) or beside them: whether it is the second of two.
+    pub(crate) fn press(&mut self, on: Option<(usize, T)>, at: egui::Pos2, now: f64) -> bool {
+        let first = self.first.take();
+        let Some((n, shows)) = on else {
+            return false;
+        };
+        match first {
+            Some((m, was, then, showed))
+                if m == n && now - then <= PAIR_SECS && was.distance(at) <= PAIR_MOVE =>
+            {
+                self.second = Some((n, at, showed));
+                true
+            }
+            _ => {
+                self.first = Some((n, at, now, shows));
+                false
+            }
+        }
+    }
+
+    /// The release: None when the press before it was not the second of two, else that tile and what it showed at the
+    /// first press; `Some(None)` when the hand has dragged since.
+    pub(crate) fn release(&mut self, at: egui::Pos2) -> Option<Option<(usize, T)>> {
+        let (n, was, showed) = self.second.take()?;
+        Some((was.distance(at) <= PAIR_MOVE).then_some((n, showed)))
+    }
+}
+
 /// The pointer's part of egui's input, taken out while the view tiles draw in the reorder mode
 /// (T-384).
 pub(crate) struct HiddenPointer {
@@ -255,6 +307,33 @@ pub(crate) fn show_pointer(ctx: &egui::Context, h: HiddenPointer) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_presses_on_one_tile_are_a_pair() {
+        let at = |x: f32| egui::pos2(x, 100.0);
+        let mut p = Pairs::default();
+        assert!(!p.press(Some((2, "a")), at(100.0), 1.0));
+        assert_eq!(
+            p.release(at(100.0)),
+            None,
+            "the first release is the tile's"
+        );
+        // the hand moved 3 points; what counts is what the first press was on
+        assert!(p.press(Some((2, "b")), at(103.0), 1.13));
+        assert_eq!(p.release(at(103.0)), Some(Some((2, "a"))));
+        // a third press begins anew
+        assert!(!p.press(Some((2, "b")), at(103.0), 1.26));
+        assert_eq!(p.release(at(103.0)), None);
+        // too late, too far, another tile, a button between them
+        assert!(!p.press(Some((2, "b")), at(103.0), 1.7));
+        assert!(!p.press(Some((2, "b")), at(110.0), 1.8));
+        assert!(!p.press(Some((3, "c")), at(110.0), 1.9));
+        assert!(!p.press(None, at(110.0), 2.0));
+        assert!(!p.press(Some((3, "c")), at(110.0), 2.1));
+        // the second press dragged: nobody's click
+        assert!(p.press(Some((3, "c")), at(110.0), 2.2));
+        assert_eq!(p.release(at(150.0)), Some(None));
+    }
 
     // T-384: the reorder mode's views draw with no pointer at all, and the reorder's own sense after
     // them gets every pointer event back

@@ -86,6 +86,7 @@ impl App {
         }
         self.strip_pending = true;
         self.strip_shown = false;
+        self.strip_back = None;
         self.anim_base = Instant::now();
         self.anim_offset_ms = 0;
         self.playing = !self.paused;

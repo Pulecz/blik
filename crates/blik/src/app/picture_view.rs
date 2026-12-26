@@ -62,6 +62,14 @@ pub(crate) struct ViewHeld {
     pub(crate) cells: Vec<ItemId>,
 }
 
+/// What a view tile showed when it was clicked (T-600): the file, and how far down a long picture was.
+#[cfg(feature = "video")]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Clicked {
+    item: ItemId,
+    down: Option<f32>,
+}
+
 /// The time left before the information line `line` fades, or None once it is due.
 pub(crate) fn fade_left(line: &str, age: Duration) -> Option<Duration> {
     stays_for(line).checked_sub(age).filter(|d| !d.is_zero())
@@ -499,7 +507,15 @@ impl App {
 
     /// A long picture (T-085, D-177) opens at its top, at the window's width, once it is decoded.
     fn open_strip(&mut self, view: egui::Rect) {
-        self.view_area = (view.width(), view.height());
+        let area = (view.width(), view.height());
+        if area != self.view_area {
+            // the row at the top edge stays there when the window or the tile changes its size
+            let place = self.strip_place().filter(|_| self.strip_shown);
+            self.view_area = area;
+            if let Some(down) = place {
+                self.strip_to(down);
+            }
+        }
         if self.strip_pending
             && self
                 .playlist
@@ -512,10 +528,47 @@ impl App {
                 self.view.set_mode(ScaleMode::Width);
                 if let Some(limit) = self.strip_limit() {
                     self.view.strip_end(true, limit);
+                    if let Some(down) = self.strip_back.take() {
+                        self.strip_to(down);
+                    }
                     self.note_strip("open", limit);
                     // its top screen gets a whole slideshow interval (D-191)
                     self.slide_timer.restart(Instant::now());
                 }
+            }
+        }
+    }
+
+    /// T-600 (D-498): what this view tile shows, when a click at `at` is on it: not on its strip, and not while
+    /// something of its own takes the clicks.
+    #[cfg(feature = "video")]
+    pub(crate) fn clicked_at(&self, at: egui::Pos2) -> Option<Clicked> {
+        let own = [
+            self.pic_strip.rect,
+            self.vid_strip.rect,
+            self.vid_strip.column,
+        ];
+        let plain = self.mode == Mode::Viewer
+            && !self.collage_on()
+            && self.compare.is_none()
+            && self.crop.is_none()
+            && self.context_menu.is_none()
+            && !self.prompt_open()
+            && !own.iter().flatten().any(|r| r.contains(at));
+        let item = self.playlist.current_id().filter(|_| plain)?;
+        Some(Clicked {
+            item,
+            down: self.strip_place(),
+        })
+    }
+
+    /// T-600: back to what was clicked, a long picture to where it was.
+    #[cfg(feature = "video")]
+    pub(crate) fn back_to(&mut self, clicked: Clicked) {
+        if let Some(i) = self.playlist.index_of(clicked.item) {
+            if i != self.playlist.cursor() {
+                self.go(i);
+                self.strip_back = clicked.down;
             }
         }
     }
@@ -594,6 +647,10 @@ impl App {
     }
 
     fn clicks(&mut self, ctx: &egui::Context, resp: &egui::Response, area: &Area, strip: bool) {
+        // the second click of a double click on this tile (T-600)
+        if self.click_taken {
+            return;
+        }
         // Mouse clicks (egui reports no click for a press that became a drag, so panning never steps):
         // middle = fit; with `[mouse] click_navigates`, left = next and right = prev; under
         // `--keys=mpv` right pauses the slideshow and middle is prev (D-337). Only fit works in a crop.

@@ -587,6 +587,10 @@ struct App {
     zoom_band: Option<blik_core::view::ZoomBand>,
     /// The last wheel event came from a touchpad (pixels), not from a wheel (lines).
     wheel_touch: bool,
+    /// This frame's click is the second one of a double click on the tile this view is in (T-600).
+    click_taken: bool,
+    /// Where the long picture that opens next was left (T-600): `strip_place`.
+    strip_back: Option<f32>,
     /// The key being run is a held key's repeat.
     key_held: bool,
     /// T-450: what is not on screen yet, and since when.

@@ -23,7 +23,7 @@ on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, 
 Next: 0.7.0, the first public release, an alpha (D-449): on `main`, UNTAGGED until auditer stamps `../blik_public`,
 after the standard's next version (T-107, T-069; docs/public-release.md). The standard's letter is applied on `main`.
 This branch, `next`, is 0.8.0 (D-496, T-600 to T-605): no tag, not public yet.
-Release by release: docs/HISTORY.md; milestone order: ROADMAP.md.
+The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

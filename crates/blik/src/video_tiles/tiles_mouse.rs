@@ -1,25 +1,104 @@
 //! The mouse over the tiles: a click focuses, a double click fills, everything else goes to the mpv of the tile under it.
 
-use super::pointer::{pointer_focus, press_target, row_wakes, PressRects};
+use super::pointer::{pointer_focus, press_target, row_wakes, Pairs, PressRects};
 use super::Tiles;
+use crate::app::picture_view::Clicked;
 use crate::video;
 use blik_core::KeyProfile;
 use eframe::egui;
 use std::time::Instant;
 
 impl Tiles {
-    /// A click focuses, a double click fills (egui reports both on the release).
+    /// T-600 (D-498): the tile whose double click ends in this frame, and what its view showed at the first click.
+    /// The second press and its release leave the frame's events, before any view or mpv reads them.
+    pub(super) fn double_click(
+        &mut self,
+        ctx: &egui::Context,
+        rect: egui::Rect,
+        ground: egui::LayerId,
+    ) -> Option<(usize, Option<Clicked>)> {
+        // one tile has nothing to fill, and in the reorder mode or a menu a click is theirs
+        if self.reorder.is_some() || self.menu.is_some() || self.tiles.len() < 2 {
+            self.pairs = Pairs::default();
+            return None;
+        }
+        let left = |e: &egui::Event| match e {
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                ..
+            } => Some((*pos, *pressed)),
+            _ => None,
+        };
+        if !ctx.input(|i| i.events.iter().any(|e| left(e).is_some())) {
+            return None;
+        }
+        let (now, mut events) = ctx.input_mut(|i| (i.time, std::mem::take(&mut i.events)));
+        let mut done = None;
+        events.retain(|e| match left(e) {
+            Some((pos, true)) => {
+                let on = self
+                    .clicked_on(pos, rect)
+                    .filter(|_| ctx.layer_id_at(pos) == Some(ground));
+                !self.pairs.press(on, pos, now)
+            }
+            Some((pos, false)) => match self.pairs.release(pos) {
+                Some(pair) => {
+                    done = pair;
+                    false
+                }
+                None => true,
+            },
+            None => true,
+        });
+        ctx.input_mut(|i| i.events = events);
+        let (n, shown) = done?;
+        let i = self.tiles.iter().position(|t| t.n == n)?;
+        Some((i, shown))
+    }
+
+    /// The tile a press at `pos` is on, by its number, and what its view shows. None on a button, a strip, an open
+    /// list or the bar, and in a view whose own double click means something (its grid, its collage).
+    fn clicked_on(&self, pos: egui::Pos2, rect: egui::Rect) -> Option<(usize, Option<Clicked>)> {
+        let own = [
+            self.row_prev,
+            self.line_prev,
+            self.column_prev,
+            self.more.and_then(|m| m.rect),
+            self.bar_rect,
+        ];
+        if own.iter().flatten().any(|r| r.contains(pos)) {
+            return None;
+        }
+        let tile = &self.tiles[self.hit(pos, rect)?];
+        let shown = match tile.view.as_ref() {
+            Some(v) => Some(v.clicked_at(pos)?),
+            None => None,
+        };
+        Some((tile.n, shown))
+    }
+
+    /// The double click on tile `i` (D-498): back to what was clicked, and the fill on or off.
+    pub(super) fn double_clicked(&mut self, i: usize, shown: Option<Clicked>, verbose: bool) {
+        self.focus = i;
+        if verbose {
+            println!("blik: tile {} double click", self.tiles[i].n);
+        }
+        if let (Some(v), Some(shown)) = (self.tiles[i].view.as_mut(), shown) {
+            v.back_to(shown);
+        }
+        self.set_fill(!self.filled, verbose);
+    }
+
+    /// A click focuses (egui reports it on the release).
     pub(super) fn click(&mut self, resp: &egui::Response, rect: egui::Rect, verbose: bool) {
-        if resp.clicked() || resp.double_clicked() {
+        if resp.clicked() {
             if let Some(i) = resp.interact_pointer_pos().and_then(|p| self.hit(p, rect)) {
                 if i != self.focus && verbose {
                     println!("blik: tile focus {}", self.tiles[i].n);
                 }
                 self.focus = i;
-                if resp.double_clicked() && self.tiles.len() > 1 {
-                    let on = !self.filled;
-                    self.set_fill(on, verbose);
-                }
             }
         }
     }
