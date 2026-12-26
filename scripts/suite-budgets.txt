@@ -21,9 +21,10 @@ desktop   dialog   40
 # look 66: twenty-one parts in two rigs side by side (2026-12-22, 0.6.149's package, 224 checks, 53 s at load 6; the
 # grid's and the tree's parts came with T-512 to T-515, T-462, T-463) + 25 %
 desktop   look     66
-# answer: testpc's row until a run here has given its own (T-601, 2026-12-27: this PC was busy)
+# answer, and its 25 s in the lanes' 95: testpc's numbers until a run here has given its own (T-601, 2026-12-27:
+# this PC was busy)
 desktop   answer   40
-desktop   lanes    70
+desktop   lanes    95
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 2 lanes): the longest of its fleet runs of 2026-11-13
 # (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
 # suite's row is its seconds beside the others plus its timing checks alone (D-314)
@@ -43,4 +44,5 @@ testpc   look     70
 testpc   answer   40
 # lanes 140: seven suites with 1,078 checks (2026-12-24; 128 was for the 102 s of 2026-11-13, look alone grew from 24 s to
 # 54 s since): 129 s by its suites, 8 % over it
-testpc   lanes    140
+# lanes 180: with the answer suite alone after them (2026-12-27; 139 s with it in a lane) + 25 %
+testpc   lanes    180

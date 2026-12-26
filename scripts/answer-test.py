@@ -209,7 +209,7 @@ def main():
     rig = kit_rig.Rig("blik-answer", SCRATCH / "rig")
     rig.up(gui=True)
     try:
-        with ThreadPoolExecutor(6) as pool:
+        with ThreadPoolExecutor(max(4, min(12, (os.cpu_count() or 8) // 2))) as pool:
             try:
                 run(rig, pool, places, stay)
             finally:

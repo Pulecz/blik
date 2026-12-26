@@ -54,7 +54,8 @@ first run over all 226 commands in the viewer named 18. Some had nothing to say 
 filter that is on already, a frame step on a still picture), some did nothing at all (a frame step from the menu or the
 palette on a video never reached mpv; it does now). Now blik compares what is on screen before and after each command,
 so the fallback word needs no help from the command: "the last one already", "scale: the width", "in the grid only". A new
-suite, `scripts/answer-test.py`, sends every command twice in nine places and allows no silent one: 30 s on testpc.
+suite, `scripts/answer-test.py`, sends every command twice in nine places and allows no silent one: 30 s on testpc. It
+starts several windows at a time, so it runs alone after the other suites: beside them their rigs found the box busy.
 
 **The slideshow reads** (T-602). A tall strip was read down already, a step each `slideshow_secs`. A step has its own time
 now (`slideshow_scroll_secs`, 2.5 s), `slideshow_scroll = "smooth"` moves evenly, and the last screen keeps the page's

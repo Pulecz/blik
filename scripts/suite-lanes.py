@@ -5,7 +5,8 @@ budget first onto the lane with the fewest seconds so far; a lane runs its suite
 suite's output goes to
 bench/scratch/installed-test-SUITE.out, and when the suite ends its PASS / FAIL / NOTE / launches lines are
 printed whole, with its seconds and the phase's seconds so far. The suites with timing checks (TIMED) run
-them with SUITE_TIMED=skip side by side, then alone, one after another, with SUITE_TIMED=only (-timed.out).
+them with SUITE_TIMED=skip side by side, then alone, one after another, with SUITE_TIMED=only (-timed.out). A suite that
+loads the box by itself (ALONE) runs only there.
 Then each suite's seconds (side by side plus alone) against its budget and the phase's wall time against
 the `lanes` row (scripts/suite-budgets.txt, T-238; BUDGET=N sets every budget). Every wait is a process's
 exit; nothing sleeps.
@@ -22,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TIMED = ("plugin", "collage")  # the suites whose timing checks run alone (plugin X, collage's CPU share)
+ALONE = ("answer",)  # several windows at a time: beside it the other lanes' rigs would find the box busy
 SUMMARY = re.compile(r"^(\d+)/(\d+) checks PASS$")
 SHOWN = re.compile(r"^(PASS|FAIL|NOTE|launches) ")
 
@@ -91,9 +93,9 @@ def main(argv):
     if missing:
         print(f"CHECK FAIL: no budget for {' '.join(missing)} on {host} in scripts/suite-budgets.txt (T-238, D-314)")
         return 2
-    lanes = lanes_for(suites, n, weights)
-    print(f"lanes: {len(lanes)} ({', '.join(' '.join(lane) for lane in lanes)}); timing checks alone after: "
-          f"{' '.join(s for s in suites if s in TIMED) or 'none'}", flush=True)
+    lanes = lanes_for([s for s in suites if s not in ALONE], n, weights)
+    print(f"lanes: {len(lanes)} ({', '.join(' '.join(lane) for lane in lanes)}); alone after: "
+          f"{' '.join(s for s in suites if s in TIMED + ALONE) or 'none'}", flush=True)
     t0 = time.monotonic()
     lock = threading.Lock()
     results = {}
@@ -117,6 +119,10 @@ def main(argv):
         out = ROOT / "bench" / "scratch" / f"installed-test-{s}-timed.out"
         alone[s] = run_suite(s, blik, since, "only", out)
         print(block(s, version, "[timing checks alone]", out, alone[s]), flush=True)
+    for s in (s for s in suites if s in ALONE):
+        out = ROOT / "bench" / "scratch" / f"installed-test-{s}.out"
+        results[s] = run_suite(s, blik, since, None, out)
+        print(block(s, version, "[alone]", out, results[s]), flush=True)
     wall = time.monotonic() - t0
     fail = False
     for s in suites:
