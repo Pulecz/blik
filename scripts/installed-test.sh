@@ -49,6 +49,8 @@ area() {
         ipc) echo crates/blik-core/src/ipc.rs crates/blik/src/ipc.rs crates/blik-core/src/input.rs crates/blik-core/src/input/ \
             scripts/ipc-test.py ;;
         compare) echo crates/blik/src/compare.rs crates/blik-core/src/compare.rs scripts/compare-test.py ;;
+        answer) echo crates/blik-core/src/input/ crates/blik/src/app/answers.rs crates/blik/src/app/commands.rs \
+            crates/blik/src/list_filter.rs scripts/answer-test.py ;;
         collage) echo crates/blik/src/collage.rs crates/blik-core/src/collage.rs \
             crates/blik-core/src/slideshow.rs scripts/collage-test.py ;;
     esac
@@ -86,7 +88,7 @@ if [ -n "$SUITES" ]; then
     echo "suites: $suites (SUITES)"
 else
     suites="chrome dialog look"
-    for s in video plugin ipc compare collage; do
+    for s in video plugin ipc answer compare collage; do
         case "$s:${VIDEO:-auto}" in
             video:1|video:all) suites="$suites video"; echo "video part: runs (VIDEO=$VIDEO)"; continue ;;
             video:0) echo "NOTE: video part skipped: VIDEO=0"; continue ;;

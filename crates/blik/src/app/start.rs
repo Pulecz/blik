@@ -582,6 +582,8 @@ impl App {
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             first_run_said: false,
             status_alert: false,
+            status_again: false,
+            key_answers: loaded.view_key_answers,
             status_alert_shown: false,
             status_sticky: false,
             status_shown: None,

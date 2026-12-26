@@ -49,6 +49,13 @@ Reading that code showed a fault beside it. A long picture's place is kept as an
 the tile or the window changes size, the same offset is another place, so a page read at its top jumped towards its
 middle. It keeps the row at the top edge now.
 
+**Every key answers** (T-601). The first count was wrong in both directions: reading the code, few keys looked silent; the
+first run over all 226 commands in the viewer named 18. Some had nothing to say because nobody had thought of the case (a
+filter that is on already, a frame step on a still picture), some did nothing at all (a frame step from the menu or the
+palette on a video never reached mpv; it does now). Now blik compares what is on screen before and after each command,
+so the fallback word needs no help from the command: "the last one already", "scale: the width", "in the grid only". A new
+suite, `scripts/answer-test.py`, sends every command twice in nine places and allows no silent one: 30 s on testpc.
+
 ## Concepts explained
 - **Dynamic programming:** the best tree for tiles 1 to 6 is made of a best tree for 1 to k and one for the rest. So the
   best trees of all short runs are made first and kept, and nothing is worked out twice. That is only right because the
@@ -59,10 +66,15 @@ middle. It keeps the row at the top edge now.
 - **Why egui's own double click is not enough:** egui knows it when the button comes up the second time. mpv acts when it
   goes down. Whoever wants to keep the second press from mpv has to recognise it at the press.
 
+- **Why compare the drawn size and not the scale's name:** on a picture that fits exactly, "fit" and "the width" are two
+  names for one size. The key changed a field, and the reader saw nothing. So the note holds what is drawn.
+
 ## Key files walked
 - `crates/blik-core/src/mosaic.rs` - `mosaic`, `Runs::made_of` - the trees; `Runs::place` - where the tiles lie.
 - `crates/blik-core/src/tiles.rs` - `zoomed` - the next number of tiles.
 - `crates/blik/src/video_tiles/pointer.rs` - `Pairs` - two presses that belong together; `tiles_mouse.rs` `double_click`.
+- `crates/blik-core/src/input/answer.rs` - `Command::answer` - the table; `crates/blik/src/app/answers.rs` - `answer_begin`,
+  `answer_end`, `unchanged` - the note, the comparison, the word.
 - `crates/blik/src/app/strip_view.rs` - `strip_place`, `strip_to` - where a long picture stands, as a share of its height.
 
 ## Assumptions + risks (the postmortem ledger)
@@ -72,5 +84,8 @@ middle. It keeps the row at the top edge now.
 - **Assumed:** 0.35 s from press to press is always a pair for mpv too (it counts 0.3 s by its own clock). **Would break
   if:** a user's mpv.conf raises `input-doubleclick-time`; then the slow second press toggles fullscreen again.
 
+- **Assumed:** the note in `on_screen` holds everything a `Shown` command can change. **Would break if:** a new thing on
+  screen is left out of it; then its key says "nothing changed" words although it did. The suite cannot see that.
+
 ## How to verify
-`cargo test -p blik-core --lib -- mosaic zoom_goes`; `PARTS=tiledouble python -I scripts/video-test.py`
+`cargo test -p blik-core --lib -- mosaic zoom_goes`; `PARTS=tiledouble python -I scripts/video-test.py`; `just answer-test`

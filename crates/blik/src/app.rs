@@ -1,6 +1,7 @@
 //! The window's work, one file a topic. [`App`](crate::App), the state they all share, is in main.rs: a private field is seen in
 //! its own file and the files below it.
 
+mod answers;
 pub(crate) mod args;
 pub(crate) mod books;
 pub(crate) mod commands;

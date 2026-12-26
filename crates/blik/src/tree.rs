@@ -337,6 +337,11 @@ impl Panel {
         self.pending_scroll = self.model.cursor_index(&self.rows);
     }
 
+    /// The branches that are open, as a number of rows (T-601).
+    pub(crate) fn seen_rows(&self) -> usize {
+        self.rows.len()
+    }
+
     /// PageUp / PageDown step by the rows visible last frame.
     pub fn page_rows(&self) -> usize {
         self.last_range.len().max(1)

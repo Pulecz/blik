@@ -48,7 +48,8 @@ fi
 # setting it turns on): committed, generated test data
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
          bench/images/public-videos-1/* crates/blik-core/testdata/jxl-lossless.jxl \
-         crates/blik-core/testdata/colour-p3.png crates/blik-core/default-config.toml; do
+         crates/blik-core/testdata/colour-p3.png crates/blik-core/default-config.toml \
+         crates/blik-core/src/input/command.rs; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
 done
 # T-397: the video suite's generated clips, kept here by their ffmpeg arguments (video-test.py cached_clip):

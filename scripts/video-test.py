@@ -11326,7 +11326,8 @@ def touched_items(old_text, new_text, diff, words=VIDEO_WORDS):
 
 
 # T-288: the word of each area suite in installed-test.sh, for a changed main.rs item (D-289's rule B)
-SUITE_WORDS = {"collage": re.compile(r"collage", re.IGNORECASE),
+SUITE_WORDS = {"answer": re.compile(r"answer|status", re.IGNORECASE),
+               "collage": re.compile(r"collage", re.IGNORECASE),
                "compare": re.compile(r"compare", re.IGNORECASE),
                "ipc": re.compile(r"ipc|socket", re.IGNORECASE),
                "plugin": re.compile(r"plugin|wasm", re.IGNORECASE)}

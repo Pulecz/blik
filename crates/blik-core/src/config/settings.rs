@@ -279,6 +279,8 @@ pub struct LoadedConfig {
     /// `[view] strip_detect` (T-085, D-156, D-177, default true): a tall strip (`view::is_strip`) opens
     /// fitted to the width at its top and scrolls; false = every picture opens as today.
     pub view_strip_detect: bool,
+    /// `[view] key_answers` (T-601, D-499, default true): a key says in a word what it did, or that nothing changed.
+    pub view_key_answers: bool,
     /// `[view] remember` (default "off"; T-333, D-341 R3): "session" keeps each picture's zoom, pan,
     /// scale mode and view rotation for the session and gives them back on return.
     pub view_remember: bool,
@@ -557,6 +559,7 @@ impl LoadedConfig {
             open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             view_strip_detect: true,
+            view_key_answers: true,
             view_remember: false,
             view_colour_management: true,
             view_wide_colour: WideColour::Auto,

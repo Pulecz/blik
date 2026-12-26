@@ -135,12 +135,21 @@ impl FilterRun {
 impl App {
     /// alt+f (T-330, D-423): one star more asked for, 1 .. 5, then none.
     pub(crate) fn filter_stars(&mut self, ctx: &egui::Context) {
-        self.filter_type(query::one_star_more(&self.list_filter.line), false, ctx);
+        self.filter_key(query::one_star_more(&self.list_filter.line), ctx);
+    }
+
+    /// A key's filter: said again when it is the one that is on (T-601).
+    fn filter_key(&mut self, line: String, ctx: &egui::Context) {
+        let same = self.list_filter.line == line;
+        self.filter_type(line, false, ctx);
+        if same && self.status.is_none() {
+            self.status = Some(self.list_filter.said.clone());
+        }
     }
 
     /// One of the filters with a command of their own, in place of the line.
     pub(crate) fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
-        self.filter_type(next.words().to_string(), false, ctx);
+        self.filter_key(next.words().to_string(), ctx);
     }
 
     /// The filter is `line` now. While a word of it is `half` typed, the list stays as it is.

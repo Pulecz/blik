@@ -132,7 +132,8 @@ impl App {
     /// repaint wake at the fade, so an idle window draws nothing in between).
     pub(crate) fn settle_status(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
-        if self.status_alert || self.status != self.status_shown {
+        let again = std::mem::take(&mut self.status_again);
+        if self.status_alert || again || self.status != self.status_shown {
             self.status_shown = self.status.clone();
             self.status_since = now;
             self.status_alert_shown = std::mem::take(&mut self.status_alert);
@@ -169,7 +170,7 @@ impl App {
 
     /// A question on the plate waits for its answer (T-388's close every tile): its line stays until it
     /// is answered, never faded (h171: a faded question's next click closed every tile unasked).
-    fn status_question_open(&self) -> bool {
+    pub(crate) fn status_question_open(&self) -> bool {
         #[cfg(feature = "video")]
         return self.tiles_question_open();
         #[cfg(not(feature = "video"))]
@@ -180,9 +181,14 @@ impl App {
     /// One command run, from a key, a menu, the palette or the socket.
     pub(crate) fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
         self.before_command(cmd);
-        if self.refused(cmd) {
-            return;
+        let before = self.answer_begin();
+        if !self.refused(cmd) {
+            self.run(cmd, ctx);
         }
+        self.answer_end(cmd, before);
+    }
+
+    fn run(&mut self, cmd: Command, ctx: &egui::Context) {
         if !matches!(cmd, Command::ZoomIn | Command::ZoomOut) {
             self.zoom_settle();
         }
@@ -298,7 +304,10 @@ impl App {
             Command::ShrinkPrompt => self.ask_shrink_size(),
             Command::Convert => self.ask_format(),
             Command::VideoTools => self.open_video_tools(),
-            Command::TogglePlay => self.set_paused(!self.paused),
+            Command::TogglePlay => {
+                self.set_paused(!self.paused);
+                self.status = Some(if self.paused { "paused" } else { "playing" }.to_string());
+            }
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.toggle_info(),
@@ -369,7 +378,15 @@ impl App {
             Command::TreeNewFolder => {
                 self.tree.open_prompt_here();
             }
-            Command::TreeToggleHidden => self.tree.toggle_hidden(),
+            Command::TreeToggleHidden => {
+                self.tree.toggle_hidden();
+                let how = if self.tree.model.show_hidden {
+                    "shown"
+                } else {
+                    "not shown"
+                };
+                self.status = Some(format!("hidden folders {how}"));
+            }
             Command::TreeToggleCounts => self.tree_counts_toggle(),
             Command::Recent => self.show_recent_folders(),
             Command::Palette => self.open_palette(ctx),
@@ -450,8 +467,13 @@ impl App {
         let unfilled = self.tiles_reorder_cancel() || self.tiles_unfill();
         #[cfg(not(feature = "video"))]
         let unfilled = false;
-        if !unfilled && ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {
+        if unfilled {
+            return;
+        }
+        if ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {
             self.execute(Command::ToggleFullscreen, ctx);
+        } else {
+            self.status = Some("not in fullscreen".to_string());
         }
     }
 
@@ -572,6 +594,8 @@ impl App {
         self.grid_zoom.anchor = Some(anchor);
         self.grid_scroll_to_cursor = true;
         self.grid_names.on = !self.grid_names.on;
+        let how = if self.grid_names.on { "on" } else { "off" };
+        self.status = Some(format!("names {how}"));
     }
 
     /// The grid's cells a step larger or smaller.

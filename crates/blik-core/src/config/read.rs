@@ -254,6 +254,7 @@ fn read_view(cfg: &mut LoadedConfig, file: &File) {
     cfg.view_checker =
         view.word("transparency", &["checker", "background"], "checker") == "checker";
     cfg.view_strip_detect = view.on("strip_detect", true);
+    cfg.view_key_answers = view.on("key_answers", true);
     cfg.view_remember = view.word("remember", &["off", "session"], "off") == "session";
     cfg.view_colour_management = view.on("colour_management", true);
     cfg.view_wide_colour = match view.word("wide_colour", &["auto", "on", "off"], "auto") {
@@ -1443,6 +1444,8 @@ mod tests {
         use crate::view::ScaleMode;
         assert_eq!(parse("", "t").view_fullscreen_fit, ScaleMode::Fit);
         assert!(parse("", "t").view_strip_detect);
+        assert!(parse("", "t").view_key_answers);
+        assert!(!parse("[view]\nkey_answers = false\n", "t").view_key_answers);
         let cfg = parse("[view]\nstrip_detect = false\n", "t");
         assert!(!cfg.view_strip_detect && cfg.warnings.is_empty());
         let cfg = parse("[view]\nfullscreen_fit = \"actual\"\n", "t");

@@ -672,6 +672,8 @@
 # fullscreen_fit = "fit"      # the scale mode F11 switches to: fit | actual | width | height | fill
 # strip_detect = true         # a tall strip (height >= 3 x width and >= 3000 px) opens fitted to the
 ##                             # width at its top: the wheel scrolls, ctrl+wheel zooms; false = as any picture
+# key_answers = true          # T-601: every key answers with a word at the bottom: what it did, or that nothing changed
+##                             # ("the last one"); false = only warnings, questions and what was done to a file
 # colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
 ##                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG,
 ##                             # but see hdr) and CMYK show as decoded with a note; false = every picture as decoded

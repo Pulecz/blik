@@ -62,6 +62,13 @@ impl App {
         self.collage.as_ref().is_some_and(|c| !c.zoomed)
     }
 
+    /// What a command of the collage changes on screen (T-601).
+    pub(crate) fn collage_seen(&self) -> String {
+        self.collage.as_ref().map_or_else(String::new, |c| {
+            format!("{:?}{}{}", c.cells, c.layout, c.zoomed)
+        })
+    }
+
     /// The playlist indexes the collage page draws, in placement order: the cells that got a
     /// rectangle last frame (a layout may fit fewer). Empty without a page on screen (T-158, D-211:
     /// the `blik-collage` property the controller shares engaged time over).

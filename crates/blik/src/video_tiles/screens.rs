@@ -17,7 +17,7 @@ pub(crate) enum NoScreen {
 /// `--clip-screens FILE` / `loadlist FILE clip-screens` (T-216): the screens and the one shown (0-based).
 pub(crate) struct ClipScreens {
     list: Vec<clip_screens::Screen>,
-    at: usize,
+    pub(crate) at: usize,
     /// By time (T-530): the second of the reference each screen begins at. None: by frame number.
     pub(crate) by_time: Option<f64>,
     /// The last pick of each screen with its number (T-219); a new list starts afresh.

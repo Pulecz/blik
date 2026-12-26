@@ -536,6 +536,7 @@ offered too, without those that paste the name into such a text.
 | `transparency` | `"checker"` | behind a see-through picture: squares, or `"background"` for the plain canvas |
 | `fullscreen_fit` | `"fit"` | the scale F11 changes to: `"fit"`, `"actual"`, `"width"`, `"height"`, `"fill"` |
 | `strip_detect` | `true` | a very tall picture opens fitted to the width and scrolls |
+| `key_answers` | `true` | a key says in a word what it did, or that nothing changed; false keeps only warnings, questions and what was done to a file |
 | `colour_management` | `true` | a picture's colour profile is converted for the screen |
 | `wide_colour` | `"auto"` | colours past sRGB in the picture view and in compare: `"auto"` while the screen is in HDR, `"on"` always, `"off"` |
 | `hdr` | `"auto"` | an HDR video or photo alone in the window has its real brightness: `"auto"` while the screen is in HDR, `"off"` |

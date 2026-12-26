@@ -9,10 +9,12 @@
 //!
 //! `command` holds what can be done, `key` how a key press is written, `keymap` which key does what.
 
+mod answer;
 mod command;
 mod key;
 mod keymap;
 
+pub use answer::Answer;
 pub use command::{Command, OrderPick, ThemePick};
 pub use key::{Key, KeyChord, Mods};
 pub use keymap::{

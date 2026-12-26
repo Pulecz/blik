@@ -49,6 +49,10 @@ test-package: _target-cap
 strip-test:
     python -I scripts/strip-test.py
 
+# T-601: every command answers its key, in nine places (headless)
+answer-test:
+    python -I scripts/answer-test.py
+
 # T-116: videos inside blik through libmpv (keys, mouse, IPC, the end, cull, the video tools; `video =
 # false`), headless with the kit's private sound (needs bench-build and S22's clips). 4K60 drops and CPU
 # against mpv only by name: `PARTS=load just video-test` (D-199)

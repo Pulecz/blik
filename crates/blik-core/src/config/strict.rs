@@ -96,6 +96,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("transparency", Kind::Str),
             ("fullscreen_fit", Kind::Str),
             ("strip_detect", Kind::Bool),
+            ("key_answers", Kind::Bool),
             ("colour_management", Kind::Bool),
             ("wide_colour", Kind::Str),
             ("hdr", Kind::Str),
@@ -769,7 +770,7 @@ mod tests {
          view.slideshow_secs view.slideshow_loop view.slideshow_order \
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
-         view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect \
+         view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect view.key_answers \
          view.colour_management view.wide_colour view.hdr view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \

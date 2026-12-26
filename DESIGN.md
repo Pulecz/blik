@@ -5674,9 +5674,12 @@ which is too late for mpv: it toggles its fullscreen at the second press, within
 or the bar is no part of a pair. A long picture comes back at the row it was at, and keeps that row at the top edge
 whenever its tile or the window changes size.
 
-**56.3 Keys that answer** (D-499). `Command::answer` in blik-core is an exhaustive match: `Picture` (what is shown
-changes; a word when it did not), `Panel` (something opens or closes), `Words` (always the plate), `File` (the plate,
-whatever the setting). `App::answer` puts a plain word on the plate, `App::alert` a warning.
+**56.3 Keys that answer** (D-499). `Command::answer` in blik-core is an exhaustive match: `Shown` (what is on screen
+changes; its words when it did not), `Panel` (something opens or closes), `Words` (always the plate), `File` (the plate,
+whatever the setting). `App::execute` notes what is on screen before a command and compares after it (`app/answers.rs`), so
+no command has to tell that it did nothing, and the same words said again start their time anew. `--verbose` prints for each
+`blik: answer NAME words | shown | unchanged | silent`; `scripts/answer-test.py` sends all of them in nine places and
+allows no `silent`. A key that goes to mpv is mpv's to answer.
 
 **56.4 The slideshow that reads** (D-500). `strip_limit` is the one question whether a page is read down, for the keys and
 for the slideshow. The clock of a page has two times: what is below the window's edge asks for the step's, the last screen

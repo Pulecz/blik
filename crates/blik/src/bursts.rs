@@ -377,6 +377,9 @@ impl App {
         }
         self.bursts.swap = self.playlist.current_id();
         self.poll_bursts(ctx);
+        if self.bursts.swap.is_some() {
+            self.status = Some("looking for the burst".to_string());
+        }
     }
 
     /// alt+g: every burst in one cell, or all open.
@@ -394,9 +397,12 @@ impl App {
         b.turned.clear();
         b.turns += 1;
         b.asked = b.folded;
-        if !b.folded {
-            self.status = Some("bursts open".to_string());
-        }
+        let how = if b.folded {
+            "looking for bursts"
+        } else {
+            "bursts open"
+        };
+        self.status = Some(how.to_string());
         if self.verbose {
             println!("blik: bursts folded {}", self.bursts.folded);
         }

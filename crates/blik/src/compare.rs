@@ -202,7 +202,9 @@ impl App {
                 self.go(next);
                 self.refocus();
             }
-            Command::CompareBlink => {} // the key loop records the held key (compare_blink)
+            // the key loop recorded the held key (compare_blink)
+            Command::CompareBlink if self.compare_blink.is_some() => {}
+            Command::CompareBlink => self.alert("compare_blink: only while its key is held down"),
             Command::CompareFlip => {
                 c.split = Some(self.compare_split.flipped());
             }

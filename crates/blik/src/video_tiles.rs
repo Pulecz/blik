@@ -1453,6 +1453,18 @@ impl App {
         self.tiles_after_close(ctx);
     }
 
+    /// What a command of the tiles changes on screen (T-601).
+    pub(crate) fn tiles_seen(&self) -> String {
+        self.video_tiles.as_ref().map_or_else(String::new, |t| {
+            let order: Vec<usize> = t.tiles.iter().map(|x| x.n).collect();
+            let screen = t.screens.as_ref().map(|s| s.at);
+            format!(
+                "{}{}{:?}{:?}{order:?}{:?}{screen:?}",
+                t.focus, t.filled, t.layout, t.share, t.reorder
+            )
+        })
+    }
+
     /// The close-all question is asked and waits for its answer (T-388): its line stays on the plate
     /// (`settle_status`), since a press after a faded question would close every tile unasked.
     pub(crate) fn tiles_question_open(&self) -> bool {

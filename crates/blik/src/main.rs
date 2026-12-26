@@ -859,6 +859,10 @@ struct App {
     /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
     /// progress line (" ...") stays until replaced; every other line fades after `stays_for` it.
     status_alert: bool,
+    /// The same words again: their time on the plate starts anew (T-601).
+    status_again: bool,
+    /// `[view] key_answers` (T-601, D-499): the plain words of a command show.
+    key_answers: bool,
     /// The line on screen is an alert (D-150: drawn amber); set when the line settles.
     status_alert_shown: bool,
     status_sticky: bool,

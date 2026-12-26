@@ -923,17 +923,34 @@ impl App {
     }
 
     /// Step the current animation `delta` frames (mpv-style `,` / `.`), pausing and pinning the clock to that
-    /// frame's start so the paint shows exactly it. A no-op on a still image.
+    /// frame's start so the paint shows exactly it. A still image has nothing to step.
     pub(crate) fn frame_step(&mut self, delta: isize) {
         let Some(id) = self.playlist.current_id() else {
             return;
         };
+        #[cfg(feature = "video")]
+        {
+            let tile = self.tiles_focused_video();
+            let alone = self.video.as_ref().filter(|_| self.video_shown().is_some());
+            if let Some(v) = tile.or(alone) {
+                let (word, says) = if delta < 0 {
+                    ("frame-back-step", "a frame back")
+                } else {
+                    ("frame-step", "a frame forward")
+                };
+                v.command_soon(&[word]);
+                self.status = Some(says.to_string());
+                return;
+            }
+        }
         let Some(ready) = self.prefetch.get(id) else {
+            self.status = Some("no frames to step here".to_string());
             return;
         };
         let frames = &ready.frames;
         let n = frames.frames.len();
         if n <= 1 {
+            self.status = Some("a still picture: no frames to step".to_string());
             return;
         }
         let cur = frames.frame_at(self.elapsed_ms());

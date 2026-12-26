@@ -149,7 +149,11 @@ impl App {
     /// it is up (D-427). The rect is framed on
     /// the DISPLAY image; `edit::crop_grid` gives the snap grid for the origin (JPEG MCU, 1x1 PNG).
     pub(crate) fn enter_crop(&mut self) {
-        if self.mode != Mode::Viewer || self.crop.is_some() || self.disk_busy() {
+        if self.crop.is_some() || self.disk_busy() {
+            return;
+        }
+        if self.mode != Mode::Viewer {
+            self.alert("crop: in the picture view only");
             return;
         }
         let Some(item) = self.playlist.current() else {
