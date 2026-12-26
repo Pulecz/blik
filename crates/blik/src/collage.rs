@@ -2,7 +2,7 @@
 //! page of cells, their textures, the cursor, and the slideshow's pages / rolling cells and fade. The
 //! layouts live in blik-core's `collage`, the order and the timer in blik-core's `slideshow`.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use eframe::egui;
 
@@ -566,11 +566,6 @@ impl App {
 
     // ----- the slideshow (single picture and collage) -----
 
-    /// The interval of one picture or page.
-    pub(crate) fn slide_interval(&self) -> Duration {
-        blik_core::units::wait(self.slideshow_secs.max(0.1).into())
-    }
-
     /// Whether the progress bar shows now (D-138): a slideshow runs, nothing holds it on one GIF, and
     /// the window state matches `[view] slideshow_progress`.
     pub(crate) fn progress_shows(&self, ctx: &egui::Context) -> bool {
@@ -588,9 +583,13 @@ impl App {
     /// taller than the fill, under a white fill from the left (`slideshow_progress_color` recolours
     /// the fill only).
     pub(crate) fn draw_progress(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let f = self
-            .slide_timer
-            .fraction(Instant::now(), self.slide_interval());
+        let f = match self.strip_limit().filter(|_| self.strip_glide.is_some()) {
+            // in even motion: how far down the page
+            Some(limit) => (limit - self.view.pan.1) / (2.0 * limit),
+            None => self
+                .slide_timer
+                .fraction(Instant::now(), self.slide_interval()),
+        };
         let h = self.slideshow_cfg.progress_px;
         let c = self
             .slideshow_cfg

@@ -56,6 +56,11 @@ palette on a video never reached mpv; it does now). Now blik compares what is on
 so the fallback word needs no help from the command: "the last one already", "scale: the width", "in the grid only". A new
 suite, `scripts/answer-test.py`, sends every command twice in nine places and allows no silent one: 30 s on testpc.
 
+**The slideshow reads** (T-602). A tall strip was read down already, a step each `slideshow_secs`. A step has its own time
+now (`slideshow_scroll_secs`, 2.5 s), `slideshow_scroll = "smooth"` moves evenly, and the last screen keeps the page's
+time. For comics the missing part was another one: a scale chosen on a page was gone on the next page, so nobody could read
+a book at the width. It holds for the book now (D-501), and such a page starts at its top.
+
 ## Concepts explained
 - **Dynamic programming:** the best tree for tiles 1 to 6 is made of a best tree for 1 to k and one for the rest. So the
   best trees of all short runs are made first and kept, and nothing is worked out twice. That is only right because the
@@ -87,5 +92,9 @@ suite, `scripts/answer-test.py`, sends every command twice in nine places and al
 - **Assumed:** the note in `on_screen` holds everything a `Shown` command can change. **Would break if:** a new thing on
   screen is left out of it; then its key says "nothing changed" words although it did. The suite cannot see that.
 
+- **Assumed:** 75 % of the window in 2.5 s is slow enough to read in even motion. **Would break if:** the owner's comics
+  have more text; the setting and `[` answer it. **DESIGN bet:** D-500.
+
 ## How to verify
-`cargo test -p blik-core --lib -- mosaic zoom_goes`; `PARTS=tiledouble python -I scripts/video-test.py`; `just answer-test`
+`cargo test -p blik-core --lib -- mosaic zoom_goes`; `PARTS=tiledouble python -I scripts/video-test.py`; `just
+answer-test`; `ONLY=slideshow just strip-test`

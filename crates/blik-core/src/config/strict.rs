@@ -89,6 +89,8 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
             ("slideshow_transition", Kind::Str),
             ("slideshow_fade_ms", Kind::Int),
             ("slideshow_step", Kind::Num),
+            ("slideshow_scroll", Kind::Str),
+            ("slideshow_scroll_secs", Kind::Num),
             ("slideshow_progress", Kind::Str),
             ("slideshow_progress_px", Kind::Int),
             ("slideshow_progress_color", Kind::Str),
@@ -771,6 +773,7 @@ mod tests {
          view.slideshow_transition view.slideshow_fade_ms view.slideshow_step \
          view.slideshow_progress view.slideshow_progress_px view.slideshow_progress_color \
          view.slideshow_hover_pause view.transparency view.fullscreen_fit view.strip_detect view.key_answers \
+         view.slideshow_scroll view.slideshow_scroll_secs \
          view.colour_management view.wide_colour view.hdr view.picture_strip view.strip_height view.strip_neighbour_preview view.loupe view.list_end view.remember cull.arm_on_start cull.companions \
          cull.companion_exts cull.group_gap_s perf.thumb_workers perf.cache_mb \
          perf.decode_max_mb perf.gpu perf.renderer perf.thumb_cache info.fields \

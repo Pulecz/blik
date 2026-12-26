@@ -668,6 +668,24 @@ fn slideshow_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) ->
             label,
             w,
         ),
+        smooth: section_choice(
+            table,
+            "view",
+            "slideshow_scroll",
+            &["steps", "smooth"],
+            "steps",
+            label,
+            w,
+        ) == "smooth",
+        scroll_secs: section_float(
+            table,
+            "view",
+            "slideshow_scroll_secs",
+            crate::slideshow::SECS_RANGE,
+            d.scroll_secs,
+            label,
+            w,
+        ),
         progress: Progress::from_name(progress).unwrap_or(d.progress),
         progress_px: section_integer(
             table,
@@ -1561,7 +1579,7 @@ mod tests {
              [view]\nslideshow_order = \"shuffle\"\nslideshow_transition = \"fade\"\n\
              slideshow_fade_ms = 1000\nslideshow_step = 1\nslideshow_progress = \"always\"\n\
              slideshow_progress_px = 4\nslideshow_progress_color = \"255,0,0\"\n\
-             slideshow_hover_pause = true\n",
+             slideshow_hover_pause = true\nslideshow_scroll = \"smooth\"\nslideshow_scroll_secs = 3\n",
             "t",
         );
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
@@ -1572,6 +1590,7 @@ mod tests {
         assert!(s.shuffle && s.hover_pause);
         assert_eq!(s.fade_ms, Some(1000));
         assert_eq!(s.step, 1.0);
+        assert!(s.smooth && s.scroll_secs == 3.0);
         assert_eq!(s.progress, Progress::Always);
         assert_eq!(s.progress_px, 4.0);
         assert_eq!(s.progress_color, Some([255, 0, 0]));
@@ -1584,12 +1603,13 @@ mod tests {
         );
         let cfg = parse(
             "[collage]\ncount = 0\nlayouts = [\"mosaic\"]\n[view]\nslideshow_progress = \"often\"\n\
-             slideshow_step = 0\nslideshow_progress_color = \"red\"\n",
+             slideshow_step = 0\nslideshow_progress_color = \"red\"\nslideshow_scroll = \"up\"\n\
+             slideshow_scroll_secs = 0\n",
             "t",
         );
         assert_eq!(cfg.collage, CollageConfig::default());
         assert_eq!(cfg.slideshow, SlideshowConfig::default());
-        assert_eq!(cfg.warnings.len(), 6, "{:?}", cfg.warnings);
+        assert_eq!(cfg.warnings.len(), 8, "{:?}", cfg.warnings);
     }
 
     #[test]

@@ -246,6 +246,8 @@ impl App {
             strip_detect: loaded.view_strip_detect,
             strip_pending: true,
             strip_shown: false,
+            strip_glide: None,
+            book_scale: None,
             view_memory: loaded
                 .view_remember
                 .then(blik_core::view::ViewMemory::default),

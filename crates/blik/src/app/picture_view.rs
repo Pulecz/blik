@@ -609,6 +609,8 @@ impl App {
                 if scroll != 0.0 && resp.hovered() {
                     self.view.strip_scroll(-scroll, limit);
                     self.note_strip("wheel", limit);
+                    // a hand that scrolls gets a whole step's time to read (D-500)
+                    self.slide_timer.restart(Instant::now());
                 } else {
                     self.view.strip_scroll(0.0, limit);
                 }

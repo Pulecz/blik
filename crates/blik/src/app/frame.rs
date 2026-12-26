@@ -990,12 +990,15 @@ impl App {
                     self.slide_timer.restart(now);
                 } else if self.collage_videos_wait() {
                     // D-262: a video cell is replaced only after one full play; its frames wake us
-                } else if !self.strip_slide() {
+                } else if !self.strip_slide(now) {
                     self.slideshow_advance();
                 }
+            } else {
+                self.strip_glide = None;
             }
             if self.slideshow && !self.slide_timer.paused() {
-                let mut wake = self.slide_timer.left(Instant::now(), interval);
+                // the last screen's time is another than the one that brought it up
+                let mut wake = self.slide_timer.left(Instant::now(), self.slide_interval());
                 if self.collage_videos_wait() {
                     wake = wake.max(Duration::from_millis(100));
                 }

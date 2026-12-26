@@ -8,12 +8,14 @@ Ctrl+wheel through its virtual pointer (bench_kit >= 0.2.33), each after a focus
 --verbose lines: `blik: strip <what> at <pos> of <range> zoom <z>` (pos 0 = the strip's top) and
 `blik: showing <path> ... texture WxH`.
 
-BLIK=<a blik> picks the binary (default target/release/blik). usage: python -I scripts/strip-test.py
+BLIK=<a blik> picks the binary (default target/release/blik); ONLY=slideshow runs the slideshow's checks alone. usage: python -I scripts/strip-test.py
 """
 
+import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -94,7 +96,6 @@ class Blik:
 
 
 def focused_pid(drv):
-    import json  # noqa: PLC0415
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True,
                                      text=True, check=True).stdout)
     stack = [tree]
@@ -189,7 +190,6 @@ def run(rig, kb, ptr):
 
 
 def window_height(drv, pid):
-    import json  # noqa: PLC0415
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True,
                                      text=True, check=True).stdout)
     stack = [tree]
@@ -201,55 +201,147 @@ def window_height(drv, pid):
     return None
 
 
-def run_slideshow(rig):
-    """D-191 (the media library organizer's handoff 2026-10-17): a slideshow walks a strip, 75 % of the
-    window an interval, with no input. The bottom gets a whole interval, then the next picture shows, and no
-    line of the old strip comes between its bottom and the next picture."""
-    drv = rig.driver_env()
-    env = rig.env_for("blik-strip-slide", fresh=True)
-    conf = SCRATCH / "slide.toml"
-    conf.write_text('[ui]\nchrome = "minimal"\n')
-    b = Blik(env, "--config", str(conf), "--image-display-duration=1", str(PICS))
-    timeline, seen = [], 0
-    try:
-        def record():
-            nonlocal seen
-            while seen < len(b.out):
-                timeline.append((time.monotonic(), b.out[seen]))
-                seen += 1
-            return any("b-strip-10-gutters" in x for _, x in timeline if x.startswith("blik: showing "))
+def ipc(b, sock, *words):
+    """One command over blik's socket; blik answers when it ran."""
+    s = wait_for(lambda: connect(sock), 10)
+    with s:
+        s.sendall(json.dumps({"command": list(words)}).encode() + b"\n")
+        return s.recv(4096)
 
-        wait_for(record, 40, 0.01)  # each line's arrival time kept, until the next strip shows
-        h = window_height(drv, b.proc.pid)
+
+def connect(sock):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(str(sock))
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
+def watch(b, done, secs):
+    """[(when it came, line)] of `b` until `done(lines)`."""
+    timeline = []
+
+    def record():
+        while len(timeline) < len(b.out):
+            timeline.append((time.monotonic(), b.out[len(timeline)]))
+        return done([x for _, x in timeline])
+
+    wait_for(record, secs, 0.01)
+    return timeline
+
+
+def walk_of(timeline):
+    return [(t, *STRIP.match(x).groups()) for t, x in timeline if STRIP.match(x)]
+
+
+def reading(rig, name, view, files, done, secs, then=None, last=None):
+    """A slideshow of 1.6 s a page and 0.6 s a screen, with no input: (its lines, the window's height)."""
+    conf = SCRATCH / f"{name}.toml"
+    conf.write_text(f'[view]\nslideshow_scroll_secs = 0.6\n{view}[ui]\nchrome = "minimal"\n')
+    sock = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"blik-{name}-{os.getpid()}"
+    b = Blik(rig.env_for(f"blik-{name}", fresh=True), "--config", str(conf), "--image-display-duration=1.6",
+             f"--input-ipc-server={sock}", *files)
+    try:
+        if then:
+            wait_for(lambda: b.showing(), 15)
+            then(b, sock)
+        timeline = watch(b, done, secs)
+        if last:
+            last(b, sock)
+        return timeline, window_height(rig.driver_env(), b.proc.pid)
     finally:
         b.stop()
-    walk = [(t, STRIP.match(x).groups()) for t, x in timeline if STRIP.match(x)]
-    opened = [g for _, g in walk if g[0] == "open"]
-    slides = [(t, int(g[1]), int(g[2])) for t, g in walk if g[0] == "slide"]
-    nxt = [t for t, x in timeline if x.startswith("blik: showing ") and "b-strip-10-gutters" in x]
-    check("slideshow: the strip opens at its top", opened and opened[0][1] == "0", str(opened[:1]))
-    check("slideshow: the intervals walk the strip down (no input)", len(slides) >= 3,
-          f"{len(slides)} steps, {[p for _, p, _ in slides]}")
-    if len(slides) < 3 or not h:
+
+
+def check_steps(name, walk, end, h):
+    """The first page of `walk` read in steps from its top to its bottom, `end` = when the next page came."""
+    slides = [(t, int(pos), int(rng)) for t, what, pos, rng in walk if what == "slide" and t < end]
+    if not check(f"{name}: it goes down with no input", len(slides) >= 2, str(walk[:6])):
         return
     rng = slides[0][2]
-    steps = [b2 - a2 for (_, a2, _), (_, b2, _) in zip([(0, 0, 0), *slides], slides)]
-    full = steps[:-1]
-    check("slideshow: each step is 75 % of the window (PgDn's 90 % stays the keys')",
-          all(abs(d - 0.75 * h) <= 2 for d in full), f"steps {full}, window {h}")
-    check("slideshow: the last step stops at the bottom", slides[-1][1] == rng and steps[-1] <= 0.75 * h + 2,
+    steps = [y[1] - x[1] for x, y in zip([(0, 0, 0), *slides], slides)]
+    check(f"{name}: each step is 75 % of the window (PgDn's 90 % stays the keys')",
+          all(abs(d - 0.75 * h) <= 2 for d in steps[:-1]), f"steps {steps}, window {h}")
+    check(f"{name}: the last step stops at the bottom", slides[-1][1] == rng and steps[-1] <= 0.75 * h + 2,
           f"last {slides[-1][1]} of {rng}")
-    gaps = [b2[0] - a2[0] for a2, b2 in zip(slides, slides[1:])]
-    check("slideshow: one step an interval (about 1 s)", all(0.8 <= g <= 1.4 for g in gaps),
+    gaps = [y[0] - x[0] for x, y in zip(slides, slides[1:])]
+    check(f"{name}: a step takes slideshow_scroll_secs (0.6)", all(0.45 <= g <= 0.95 for g in gaps),
           str([f"{g:.2f}" for g in gaps]))
-    bottom = nxt[0] - slides[-1][0] if nxt else 0
-    check("slideshow: the bottom gets a whole interval, then the next picture", nxt and 0.8 <= bottom <= 1.6,
-          f"{bottom:.2f} s")
-    # the next strip's own "open" line may come first; the old strip's lines carry its range
-    between = [x for t, x in timeline
-               if nxt and slides[-1][0] < t < nxt[0] and STRIP.match(x) and int(STRIP.match(x).group(3)) == rng]
-    check("slideshow: no line of the old strip between its bottom and the next picture", not between,
-          str(between[:2]))
+    check(f"{name}: the last screen waits the page's own seconds (1.6), then the next page comes",
+          1.4 <= end - slides[-1][0] <= 2.2, f"{end - slides[-1][0]:.2f} s")
+
+
+def run_slideshow(rig):
+    """D-191, D-500 (T-602): a slideshow reads a strip down, 75 % of the window at a time or in even motion, with
+    no input, and a comic's page at the width; the last screen has the page's own time, then the next page shows."""
+    def next_strip(lines):
+        return any("b-strip-10-gutters" in x for x in lines if x.startswith("blik: showing "))
+
+    for name, view in (("slide", ""), ("smooth", 'slideshow_scroll = "smooth"\n')):
+        timeline, h = reading(rig, f"strip-{name}", view, [str(PICS)], next_strip, 40)
+        walk = walk_of(timeline)
+        check(f"{name}: the strip opens at its top", walk and walk[0][1:3] == ("open", "0"), str(walk[:1]))
+        end = next((t for t, x in timeline if x.startswith("blik: showing ") and "b-strip-10" in x), 0)
+        if name == "slide":
+            check_steps(name, walk, end, h)
+            rng = walk[0][3]
+            last = max((t for t, what, _, r in walk if what == "slide" and r == rng), default=0)
+            between = [w for w in walk if last < w[0] < end and w[3] == rng]
+            check("slide: no line of the old strip between its bottom and the next picture", not between, str(between))
+            continue
+        glide = [w for w in walk if w[1] == "glide"]
+        bottom = [w for w in walk if w[1] == "slide" and w[0] < end]
+        if check("smooth: one motion from the top to the bottom", len(glide) == 1 and len(bottom) == 1
+                 and glide[0][2] == "0" and bottom[0][2] == bottom[0][3], str(walk[:6])):
+            check("smooth: the top stays a step's time (0.6)", 0.45 <= glide[0][0] - walk[0][0] <= 0.95,
+                  f"{glide[0][0] - walk[0][0]:.2f} s")
+            takes, wants = bottom[0][0] - glide[0][0], int(bottom[0][3]) / (0.75 * h) * 0.6
+            check("smooth: 75 % of the window a step's time", 0.9 * wants <= takes <= 1.2 * wants,
+                  f"{takes:.2f} s, {wants:.2f} expected")
+            check("smooth: the last screen waits the page's own seconds (1.6)", 1.4 <= end - bottom[0][0] <= 2.2,
+                  f"{end - bottom[0][0]:.2f} s")
+    run_comic(rig)
+
+
+def run_comic(rig):
+    """D-500, D-501: a comic at the scale "the width": the scale holds for the book, a page starts at its top."""
+    import io  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    book = SCRATCH / "book.cbz"
+    with zipfile.ZipFile(book, "w") as z:
+        for i, rgb in enumerate(((200, 90, 60), (60, 140, 90), (70, 90, 200)), 1):
+            page = io.BytesIO()
+            Image.new("RGB", (800, 1240), rgb).save(page, "PNG")
+            z.writestr(f"p{i}.png", page.getvalue())
+
+    def third(lines):
+        return any(x.startswith("blik: showing ") and "p3.png" in x for x in lines)
+
+    def slower(b, sock):
+        """`[` on the first screen of page 3 and on its last one: the time that runs is the one that changes."""
+        wait_for(lambda: sum(w[0] == "open" for w in b.strips()) >= 3, 5)
+        ipc(b, sock, "blik", "slideshow_slower")
+        ipc(b, sock, "blik", "scroll_bottom")
+        ipc(b, sock, "blik", "slideshow_slower")
+
+        def said(line):
+            return wait_for(lambda: line in b.out, 3)
+        check("comic: `[` changes the screen's time, and on the last screen the page's",
+              said("blik: slideshow_scroll_secs=1.1") and said("blik: slideshow_secs=2.1"), str(b.out[-6:]))
+
+    timeline, h = reading(rig, "comic", "", [str(book)], third, 30,
+                          then=lambda b, sock: ipc(b, sock, "blik", "scale_width"), last=slower)
+    walk = walk_of(timeline)
+    second = next((t for t, x in timeline if x.startswith("blik: showing ") and "p2.png" in x), 0)
+    end = next((t for t, x in timeline if x.startswith("blik: showing ") and "p3.png" in x), 0)
+    opened = [w for w in walk if w[1] == "open"]
+    check("comic: at the width a page starts at its top, and so does the next one",
+          len(opened) >= 2 and all(w[2] == "0" for w in opened) and opened[1][0] >= second - 0.2, str(opened))
+    check_steps("comic, page 1", walk, second, h)
+    check_steps("comic, page 2", [w for w in walk if w[0] > second], end, h)
 
 
 def make_tall():
@@ -350,7 +442,8 @@ def main():
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__)
-    if not KNOBS.exists():
+    only = os.environ.get("ONLY")
+    if not only and not KNOBS.exists():
         print(f"no {KNOBS}: run `just bench-build-knobs` first (the seam check)", file=sys.stderr)
         return 2
     if not BLIK.exists():
@@ -375,11 +468,12 @@ def main():
         kb = VirtualKeyboard(rig.driver_env())
         ptr = VirtualPointer(rig.driver_env())
         ptr.move_to(ptr.size[0] // 2, ptr.size[1] // 2)
-        run(rig, kb, ptr)
         run_slideshow(rig)
-        make_tall()
-        run_tall(rig, kb, ptr)
-        run_seam(rig, kb)
+        if only != "slideshow":
+            run(rig, kb, ptr)
+            make_tall()
+            run_tall(rig, kb, ptr)
+            run_seam(rig, kb)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

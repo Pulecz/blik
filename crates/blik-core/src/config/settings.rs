@@ -760,6 +760,10 @@ pub struct SlideshowConfig {
     pub fade_ms: Option<u32>,
     /// `slideshow_step` (0.1-60 seconds, default 0.5): what `[` / `]` add or take away.
     pub step: f32,
+    /// `slideshow_scroll = "smooth"` (default "steps"), D-500: how a page longer than the window is read down.
+    pub smooth: bool,
+    /// `slideshow_scroll_secs` (0.1-86400, default 2.5): the time for 75 % of the window.
+    pub scroll_secs: f32,
     /// `slideshow_progress` (default windowed), `slideshow_progress_px` (1-20, default 2),
     /// `slideshow_progress_color` ("R,G,B" or "#rrggbb"; unset = white over a dark track, D-369).
     pub progress: crate::slideshow::Progress,
@@ -775,6 +779,8 @@ impl Default for SlideshowConfig {
             shuffle: false,
             fade_ms: None,
             step: 0.5,
+            smooth: false,
+            scroll_secs: 2.5,
             progress: crate::slideshow::Progress::Windowed,
             progress_px: 2.0,
             progress_color: None,

@@ -2,9 +2,9 @@
 
 use super::picture_view::tile_image;
 use crate::App;
-use blik_core::{base_scale, Command};
+use blik_core::{base_scale, Command, ScaleMode};
 use eframe::egui;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl App {
     /// A list of the video's strip takes letters (T-496).
@@ -25,13 +25,20 @@ impl App {
     /// The strip view (T-085, D-177): when the current picture is a tall strip shown in the viewer, how far
     /// its centre may move up or down (`view::strip_pan_limit`); `None` for any other picture, while it is
     /// still decoding, in the collage or when comparing, or with `[view] strip_detect = false`.
+    /// A comic's page at the scale "the width" is one too when it is taller than the window (T-602, D-500).
     pub(crate) fn strip_limit(&self) -> Option<f32> {
-        if !self.strip_detect || self.collage.is_some() || self.compare.is_some() {
+        if self.collage.is_some() || self.compare.is_some() {
             return None;
         }
-        let ready = self.prefetch.get(self.playlist.current_id()?)?;
+        let item = self.playlist.current()?;
+        let ready = self.prefetch.get(item.id)?;
         let (w, h) = ready.full_dims;
-        if !blik_core::view::is_strip(w, h) {
+        let tall = self.strip_detect && blik_core::view::is_strip(w, h);
+        let page = item.source.is_page()
+            && self.view.mode == ScaleMode::Width
+            && self.view.rotation_quarters == 0
+            && self.spread_partner().is_none();
+        if !tall && !page {
             return None;
         }
         let (aw, ah) = self.view_area;
@@ -39,7 +46,29 @@ impl App {
             return None;
         }
         let shown_h = h as f32 * base_scale(self.view.mode, w, h, aw, ah) * self.view.zoom;
-        Some(blik_core::view::strip_pan_limit(shown_h, ah))
+        let limit = blik_core::view::strip_pan_limit(shown_h, ah);
+        (tall || limit > 0.5).then_some(limit)
+    }
+
+    /// A scale chosen on a comic's page holds for the whole book (D-501); at the width the page starts at its top.
+    pub(crate) fn page_scaled(&mut self) {
+        let page = self.playlist.current().filter(|it| it.source.is_page());
+        let Some(book) = page.and_then(|it| it.source.made_of()) else {
+            return;
+        };
+        self.book_scale = Some((book.to_path_buf(), self.view.mode));
+        if self.view.mode == ScaleMode::Width {
+            self.strip_pending = true;
+        } else if std::mem::take(&mut self.strip_shown) {
+            self.view.pan = (0.0, 0.0);
+        }
+    }
+
+    /// The scale the reader chose for the book whose page is shown now.
+    pub(crate) fn page_scale(&self) -> Option<ScaleMode> {
+        let page = self.playlist.current().filter(|it| it.source.is_page())?;
+        let (book, mode) = self.book_scale.as_ref()?;
+        (page.source.made_of() == Some(book.as_path())).then_some(*mode)
     }
 
     /// How much of a strip lies above the window's top edge, as a share of its height.
@@ -267,22 +296,55 @@ impl App {
             _ => return false,
         }
         self.note_strip("key", limit);
+        self.slide_timer.restart(Instant::now());
         true
     }
 
-    /// The slideshow on a strip (D-191): an interval scrolls it 75 % of the window down from where it
-    /// stands. False = not a strip, or at its bottom, so the slideshow moves on.
-    pub(crate) fn strip_slide(&mut self) -> bool {
-        let Some(limit) = self.strip_limit() else {
+    /// The slideshow reads (D-500): the page on screen goes on below the window's edge.
+    pub(crate) fn reads_on(&self) -> bool {
+        self.strip_limit()
+            .is_some_and(|limit| !self.view.strip_at_end(false, limit))
+    }
+
+    /// The time that runs now: a step's while there is more of the page below, else the page's own.
+    pub(crate) fn slide_interval(&self) -> Duration {
+        let secs = if self.reads_on() {
+            self.slideshow_cfg.scroll_secs
+        } else {
+            self.slideshow_secs
+        };
+        blik_core::units::wait(secs.max(0.1).into())
+    }
+
+    /// The slideshow on a page longer than the window (D-191, D-500), its step's time over: 75 % of the window
+    /// down, at once, or with `slideshow_scroll = "smooth"` in even motion from here to the bottom, a frame's part
+    /// of it now. False = not such a page, or at its bottom, so the slideshow moves on.
+    pub(crate) fn strip_slide(&mut self, now: Instant) -> bool {
+        let Some(limit) = self.strip_limit().filter(|_| self.reads_on()) else {
             return false;
         };
-        if self.view.strip_at_end(false, limit) {
-            return false;
-        }
         let step = blik_core::view::strip_slide_step(self.view_area.1);
-        self.view.strip_scroll(step, limit);
-        self.note_strip("slide", limit);
-        self.slide_timer.restart(Instant::now());
+        if !self.slideshow_cfg.smooth {
+            self.view.strip_scroll(step, limit);
+            self.note_strip("slide", limit);
+            self.slide_timer.restart(now);
+            return true;
+        }
+        match self.strip_glide.replace(now) {
+            None => self.note_strip("glide", limit),
+            Some(last) => {
+                // a window nobody drew for a while goes on from where it stood
+                let s = now.duration_since(last).as_secs_f32().min(0.1);
+                let part = s / self.slideshow_cfg.scroll_secs.max(0.1);
+                self.view.strip_scroll(step * part, limit);
+            }
+        }
+        if !self.reads_on() {
+            self.strip_glide = None;
+            self.note_strip("slide", limit);
+            // the last screen has the page's own time
+            self.slide_timer.restart(now);
+        }
         true
     }
 }

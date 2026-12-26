@@ -352,6 +352,12 @@ s starts and stops the slideshow, `[` and `]` make it slower and faster, shift+s
 A thin line at the bottom fills as the time runs. `[view]` has its seconds, the fade and what
 happens at the end.
 
+**It reads what is longer than the window:** a tall strip, and a comic's page at the scale "the width".
+Every 2.5 seconds it goes down by three quarters of the window, or in even motion with `[view]
+slideshow_scroll = "smooth"`. The last screen stays as long as a picture that fits, then the next one
+comes. `[` and `]` change the time that runs at that moment: the screen's or the page's. Scroll by hand
+and the screen's time starts anew.
+
 w shows several pictures on one page. The arrows move the cursor, space and backspace turn the page,
 + and - change how many, v the layout (rows, grid, columns, one large), Enter shows one full size. s
 in the collage is a slideshow of pages, or of one picture at a time (r switches). Videos play in
@@ -427,9 +433,11 @@ lies 2.5 seconds further in its file. `--clips-by-time=60` begins a minute in.
 ## 12. Comic books, RAW, pictures from the web
 
 **Comic books** (`.cbz`, `.cbr`, `.cbt`, `.cb7`) open like folders: Enter on one shows its pages,
-alt+Up goes back. b shows two pages at once, shift+b shifts the pairing by one page, alt+b reads right
-to left (a book that says it is a manga does so by itself). Pages are for viewing only; the book as a
-file is moved and trashed like a picture.
+alt+Up goes back. A scale you choose holds for the whole book; at the scale "the width" a page
+starts at its top, and the wheel and space go down it, then to the next one. b shows two pages at
+once, shift+b shifts the pairing by one page, alt+b reads right to left (a book that says it is a
+manga does so by itself). Pages are for viewing only; the book as a file is moved and trashed like a
+picture.
 
 **RAW** files show the preview the camera stored in them. A RAW beside its JPEG belongs to that JPEG
 and moves with it.
@@ -529,6 +537,8 @@ offered too, without those that paste the name into such a text.
 | `slideshow_transition` | `"none"` | or `"fade"` |
 | `slideshow_fade_ms` | `500` | the fade's length, 50 to 10000 |
 | `slideshow_step` | `0.5` | the seconds `[` and `]` add or take, 0.1 to 60 |
+| `slideshow_scroll` | `"steps"` | how the slideshow reads a picture longer than the window: 75 % of the window at a time, or `"smooth"` in even motion |
+| `slideshow_scroll_secs` | `2.5` | the seconds for 75 % of the window, 0.1 to 86400 |
 | `slideshow_progress` | `"windowed"` | when the time line shows: `"windowed"`, `"fullscreen"`, `"always"`, `"never"` |
 | `slideshow_progress_px` | `2` | its thickness, 1 to 20 |
 | `slideshow_progress_color` | unset | its colour, `"#rrggbb"` or `"R,G,B"`; unset is white |

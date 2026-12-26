@@ -648,6 +648,9 @@
 ## `slideshow_order`: "in-order" or "shuffle" (each picture once a round; shift+s switches).
 ##   `slideshow_transition`: "none" or "fade" (a cross-fade of `slideshow_fade_ms`, 50 .. 10000).
 ##   `slideshow_step`: the seconds `[` and `]` add or take away (0.1 .. 60).
+##   `slideshow_scroll`: how the slideshow reads a picture longer than the window (a tall strip, a comic's page at
+##   the scale "the width"): "steps" = 75 % of the window at a time, or "smooth" = in even motion, after one such
+##   time at the top. `slideshow_scroll_secs` is that time (0.1 .. 86400); the last screen waits `slideshow_secs`.
 ##   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
 ##   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
 ##   while paused; it looks as uosc's bar on a video, a fill over a dark track one pixel taller.
@@ -665,6 +668,8 @@
 # slideshow_transition = "none"
 # slideshow_fade_ms = 500
 # slideshow_step = 0.5
+# slideshow_scroll = "steps"
+# slideshow_scroll_secs = 2.5
 # slideshow_progress = "windowed"
 # slideshow_progress_px = 2
 # slideshow_hover_pause = false

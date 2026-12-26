@@ -240,6 +240,10 @@ struct App {
     strip_pending: bool,
     /// The shown picture opened as a strip (T-085): its view is the strip's own, never kept (T-333).
     strip_shown: bool,
+    /// T-602: the last frame of a slideshow that scrolls smoothly, while it moves.
+    strip_glide: Option<Instant>,
+    /// D-501: the comic whose reader chose a scale, and the scale.
+    book_scale: Option<(PathBuf, ScaleMode)>,
     /// T-333 (D-341 R3): each picture's view for the session, with `[view] remember = "session"`.
     view_memory: Option<blik_core::view::ViewMemory>,
     /// The file the viewer's view belongs to now, kept under it when the viewer leaves (T-333).

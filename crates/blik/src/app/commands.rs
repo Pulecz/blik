@@ -82,6 +82,9 @@ impl App {
             self.tone_reset();
             self.keep_view();
             self.view.reset();
+            if let Some(mode) = self.page_scale() {
+                self.view.set_mode(mode);
+            }
             self.recall_view();
         }
         self.strip_pending = true;
@@ -183,7 +186,11 @@ impl App {
         self.before_command(cmd);
         let before = self.answer_begin();
         if !self.refused(cmd) {
+            let scale = self.view.mode;
             self.run(cmd, ctx);
+            if self.view.mode != scale && cmd.scales() {
+                self.page_scaled();
+            }
         }
         self.answer_end(cmd, before);
     }
@@ -416,8 +423,18 @@ impl App {
     /// One step of `[slideshow] step` slower or faster.
     fn slideshow_speed(&mut self, cmd: Command) {
         let faster = cmd == Command::SlideshowFaster;
-        self.slideshow_secs =
-            blik_core::slideshow::stepped(self.slideshow_secs, self.slideshow_cfg.step, faster);
+        let step = self.slideshow_cfg.step;
+        // the time that runs now is the one that changes (D-500)
+        if self.slideshow && self.reads_on() {
+            let secs = blik_core::slideshow::stepped(self.slideshow_cfg.scroll_secs, step, faster);
+            self.slideshow_cfg.scroll_secs = secs;
+            self.status = Some(format!("slideshow {secs:.1} s a screen"));
+            if self.verbose {
+                println!("blik: slideshow_scroll_secs={secs:.1}");
+            }
+            return;
+        }
+        self.slideshow_secs = blik_core::slideshow::stepped(self.slideshow_secs, step, faster);
         self.status = Some(format!("slideshow {:.1} s", self.slideshow_secs));
         if self.verbose {
             println!("blik: slideshow_secs={:.1}", self.slideshow_secs);

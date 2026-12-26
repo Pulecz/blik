@@ -654,6 +654,21 @@ commands! {
 }
 
 impl Command {
+    /// Whether it chooses how large the picture is for the window.
+    pub fn scales(self) -> bool {
+        matches!(
+            self,
+            Command::Fit
+                | Command::ScaleFit
+                | Command::ScaleFill
+                | Command::ScaleActual
+                | Command::ScaleWidth
+                | Command::ScaleHeight
+                | Command::ScaleCycleNext
+                | Command::ScaleCyclePrev
+        )
+    }
+
     /// The tiles' commands that are blik's only while clip screens are open (T-216, T-219); without
     /// screens their keys go to the focused tile's mpv (PageDown / PageUp its chapters).
     pub fn clip_screens_only(self) -> bool {
