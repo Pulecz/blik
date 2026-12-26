@@ -10,7 +10,7 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.7.0, 2026-11-14 .. 2026-12-25)
+## What has been checked (0.6.104 .. 0.7.0, 2026-11-14 .. 2026-12-26)
 auditer is [fuguhiki](https://git.pulec.foo/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
@@ -52,7 +52,8 @@ the code without being told what its author claims. Nobody outside has reviewed 
   asked for without the login, and an https picture is never fetched from an address without encryption (journals 0563,
   0564, 0565).
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
-  stays where it is. What makes folders below an output folder follows no link there (0.7.0, journal 0564).
+  stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no
+  link there (0.7.0, journals 0564, 0567).
 - A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an HLS list or an EDL named
   as a video is not followed, and the files an `.edl` names are looked at before libmpv gets it.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
@@ -73,7 +74,7 @@ the code without being told what its author claims. Nobody outside has reviewed 
   stopped threads and the redirect's host above; one of the three came in with a fix of the day before. The review of
   2026-12-22 held those fixes up and found four older weaknesses, fixed in 0.6.148.
 - auditer read all of blik before 0.7.0 (2026-12-24): 207 findings of 14 kinds. They were fixed, and it read the fixes: 45
-  more, then 9, then 8. Each is fixed, or stays for a reason that `DESIGN.md` gives (D-476, D-485, D-487).
+  more, then 11, then 8, then 1. Each is fixed, or stays for a reason that `DESIGN.md` gives (D-474, D-476, D-485, D-487).
 - Not an attack, found by blik's own tests: several videos starting at once could crash in libXau, which shares one buffer
   between threads without a lock. blik keeps out of it since 0.6.149 (D-431, journal 0512).
 
