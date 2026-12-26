@@ -52,6 +52,7 @@ pub mod lut;
 #[cfg(test)]
 mod manual;
 pub mod module;
+pub mod mosaic;
 pub mod open_with;
 pub mod organize;
 pub mod os;

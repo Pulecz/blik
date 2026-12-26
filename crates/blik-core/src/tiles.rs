@@ -98,6 +98,21 @@ pub fn deal(files: usize, tiles: usize) -> Vec<Vec<usize>> {
     out
 }
 
+/// How many tiles the window shows when it is zoomed (D-497), below the number that is open.
+const STOPS: [usize; 11] = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+
+/// The next stop from `now` (`None` = every tile) with `open` tiles, towards more or fewer; the same
+/// again at either end.
+pub fn zoomed(now: Option<usize>, open: usize, more: bool) -> Option<usize> {
+    let now = now.filter(|k| *k < open);
+    let mut stops = STOPS.into_iter().filter(|k| *k < open);
+    match (now, more) {
+        (None, true) => None,
+        (Some(k), true) => stops.find(|s| *s > k),
+        (now, false) => stops.rfind(|s| now.is_none_or(|k| *s < k)).or(now),
+    }
+}
+
 /// The tile after (or before) `from` among `len`, wrapping round (Tab / shift+Tab).
 pub fn step(from: usize, len: usize, forward: bool) -> usize {
     if len == 0 {
@@ -165,6 +180,35 @@ pub fn reordered(picks: &[usize], len: usize, big: usize) -> Option<Vec<usize>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_zoom_goes_down_to_two_tiles_and_back_to_all() {
+        let down = |open| {
+            let mut now = None;
+            let mut seen = Vec::new();
+            loop {
+                let next = zoomed(now, open, false);
+                if next == now {
+                    break seen;
+                }
+                now = next;
+                seen.push(now.unwrap());
+            }
+        };
+        assert_eq!(down(12), [8, 6, 4, 3, 2]);
+        assert_eq!(down(13), [12, 8, 6, 4, 3, 2]);
+        assert_eq!(down(5), [4, 3, 2]);
+        assert_eq!(down(99)[..3], [64, 48, 32]);
+        // nothing to leave out
+        assert!(down(2).is_empty() && down(1).is_empty() && down(0).is_empty());
+        // and back
+        assert_eq!(zoomed(Some(2), 12, true), Some(3));
+        assert_eq!(zoomed(Some(8), 12, true), None);
+        assert_eq!(zoomed(None, 12, true), None);
+        // tiles closed since: the stop shows them all, and the next one is below what is open
+        assert_eq!(zoomed(Some(8), 5, false), Some(4));
+        assert_eq!(zoomed(Some(8), 5, true), None);
+    }
 
     #[test]
     fn a_tile_core_asking_for_fullscreen_toggles_the_window_and_stays_windowed() {
