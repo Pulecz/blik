@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0567 | 2026-12-26 | auditer's fifth read: one finding, and what a log leaves out | (this) | T-594, D-492, DESIGN 55 |
 | 0566 | 2026-12-25 | The rpms and the Nix package build again, and what made them slow | (this) | T-593, D-491 |
 | 0565 | 2026-12-25 | auditer's fourth read: five repairs, and what strangers read | the commit of T-591 and T-592 | D-487 to D-490, T-591, T-592, DESIGN 55 |
 | 0564 | 2026-12-25 | auditer's third read: nine findings beside the fixes, and what measuring found | the commits of T-585 to T-588 | D-480 on, T-585 to T-588, DESIGN 54 |

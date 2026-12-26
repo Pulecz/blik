@@ -1,0 +1,58 @@
+# 0567 - auditer's fifth read: what a log cannot say
+
+- **Date:** 2026-12-26
+- **Commits:** this commit
+- **Tier:** 2
+- **Tasks:** T-594
+- **Decisions:** D-492 (DESIGN 55)
+- **Done when:** each repair has a test that fails without it
+
+## What + why
+auditer read the five repairs of journal 0565. All of them hold. It found one more thing, LOW, in the undo log of `blik
+organize`.
+
+The log notes for every move where the folder really was, with all links followed. Undo compares that before it puts a
+picture back. Sometimes there is nothing to note: the link leads nowhere, or the real name is not UTF-8 and cannot stand
+in a TOML file. The log then had no line for it. A log of an older blik has no line either, and for those undo asks a
+weaker question. So "I do not know" was read as "I am old".
+
+The log says `real = false` now, and undo refuses such an entry in the words that `cull` uses for a picture out of the
+window's own history. Only a log without the line is an old one.
+
+**The same next door.** `edit-undo.toml` holds the newest edit, so that `u` works after a restart. For a file whose name
+is not UTF-8 it cannot be written, and the function gave up before it touched the file. The edit before it stayed there,
+and after a restart `u` undid that one. The older edit was undone correctly, but it was not the one the user meant. Now a
+record that cannot be written removes the older one. The status line already says "u to undo until quit".
+
+The file of the numbered targets, `targets.toml`, had it a third time. The exit prompt's "save" wrote a folder whose name
+is not UTF-8 with a replacement character in it. After the next start the number stood for another folder, and since a
+missing target is made, pictures would have gone into a new one of that wrong name. Saving is an error now, and the prompt
+says which number it is about; "forget" still quits.
+
+`session.toml` and `recent.toml` were looked at too: a name they cannot hold leads to a folder that is not there, nothing
+is made from it, and a missing field means less, not more.
+
+**A new clippy.** Rust 1.101 came with the system's update today and has one complaint about old code, a closure where a
+value does. It is fixed in `videotools.rs`; nothing changes for the program.
+
+## Concepts explained
+- **`Option<&Path>` as a parameter:** a place that may be unknown. The function that compares has to say what happens
+  then, and no caller can forget it. Before, each of the two callers decided that alone, and one of them decided wrongly.
+- **Non-UTF-8 names:** a file name on Linux is bytes. Most are UTF-8 text, some old ones are not, and TOML holds text
+  only.
+
+## Key files walked
+- `crates/blik-core/src/os.rs` - `still_at` - compares a folder with its noted place, refuses when none was noted.
+- `crates/blik-core/src/organize.rs` - `real_line`, `still_there` - the log's line, and how undo reads it.
+- `crates/blik-core/src/edit_undo.rs` - `save_to` - keeps the newest edit or none.
+- `crates/blik-core/src/config/write.rs` - `save_targets_to` - writes all targets or says which one it cannot.
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a log without any `real` line was written before 0.7.0. **Would break if:** a program other than blik
+  writes such logs. **DESIGN bet:** D-492.
+- **Risk:** the package 0.7.0-1 that the owner has installed does not have this yet. It is built again at the tag (the
+  owner, 2026-12-25: no more builds).
+
+## How to verify
+`cargo test -p blik-core --lib -- undo_refuses_a_folder_whose an_edit_that_cannot_be_kept`; both were red before the
+repair.

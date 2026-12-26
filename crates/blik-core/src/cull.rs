@@ -38,13 +38,7 @@ fn home_of(item: &Item) -> Option<&Path> {
 }
 
 fn at_home(path: &Path, home: Option<&Path>) -> Result<(), String> {
-    match (path.parent(), home) {
-        (Some(dir), Some(was)) => crate::os::still_at(dir, was),
-        _ => Err(format!(
-            "nobody noted which folder {} was in - left as is",
-            path.display()
-        )),
-    }
+    crate::os::still_at(path.parent().unwrap_or(path), home)
 }
 
 /// Put a trashed file back: by its recorded trash id when there is one (no listing), else by path.

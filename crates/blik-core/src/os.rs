@@ -335,15 +335,15 @@ pub(crate) fn noting<T>(dir: Option<&Path>, take: impl FnOnce() -> T) -> (Option
     (was, take())
 }
 
-/// Refuses a `dir` that is another folder now than `was`, which [`real_place`] gave when something was taken out of it.
-pub fn still_at(dir: &Path, was: &Path) -> Result<(), String> {
-    if real_place(dir).as_deref() == Some(was) {
-        return Ok(());
-    }
-    Err(format!(
-        "{} leads to another folder now - left as is",
-        dir.display()
-    ))
+/// Refuses a `dir` that is another folder now than `was`, which [`real_place`] gave when something was taken out of it. With
+/// no place noted nobody can tell, so that is refused too.
+pub fn still_at(dir: &Path, was: Option<&Path>) -> Result<(), String> {
+    let why = match was {
+        Some(was) if real_place(dir).as_deref() == Some(was) => return Ok(()),
+        Some(_) => "leads to another folder now",
+        None => "is a folder whose place nobody noted",
+    };
+    Err(format!("{} {why} - left as is", dir.display()))
 }
 
 /// Make `dir` and what is missing above it, for its user alone (Windows: as [`private`]).
@@ -754,7 +754,7 @@ mod tests {
         });
         done.unwrap();
         assert_eq!(noted, Some(was.clone()));
-        assert!(still_at(&dir, &was).is_err());
+        assert!(still_at(&dir, Some(&was)).is_err());
     }
 
     /// T-570 (auditer kind 8): what is made of a private file is private; blik's own files always are.

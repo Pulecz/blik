@@ -66,10 +66,14 @@ fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), St
     let mut slots = toml::Table::new();
     for (i, t) in targets.iter().enumerate() {
         if let Some(p) = t {
-            slots.insert(
-                (i + 1).to_string(),
-                toml::Value::String(p.to_string_lossy().into_owned()),
-            );
+            let n = i + 1;
+            let name = p.to_str().ok_or_else(|| {
+                format!(
+                    "{n} = {}: the name is not UTF-8, the file cannot hold it",
+                    p.display()
+                )
+            })?;
+            slots.insert(n.to_string(), name.into());
         }
     }
     let mut root = toml::Table::new();
@@ -363,6 +367,25 @@ mod tests {
         assert_eq!(warnings.len(), 1);
         assert_eq!(targets[0], Some(PathBuf::from("/keep")));
         crate::testutil::remove_tree(&dir);
+    }
+
+    /// T-594: a target whose name is not UTF-8 was saved as another name, and the next session's pictures went into a new
+    /// folder that was called so.
+    #[cfg(unix)]
+    #[test]
+    fn a_target_the_file_cannot_hold_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = crate::testutil::Scratch::new("config", "targets-bytes");
+        let file = dir.join("targets.toml");
+        let mut saved = no_targets();
+        saved[0] = Some(PathBuf::from("/keep"));
+        save_targets_to(&file, &saved).unwrap();
+        saved[1] = Some(PathBuf::from(std::ffi::OsStr::from_bytes(b"/\xff")));
+        let e = save_targets_to(&file, &saved).unwrap_err();
+        assert!(e.starts_with("2 = "), "{e}");
+        let mut kept = no_targets();
+        overlay_targets_from(&file, &mut kept, &mut Vec::new());
+        assert_eq!((kept[0].is_some(), kept[1].is_some()), (true, false));
     }
 
     #[test]

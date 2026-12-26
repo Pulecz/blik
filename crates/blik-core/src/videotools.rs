@@ -566,7 +566,7 @@ impl Progress {
         match key {
             "out_time_us" => {
                 let us: i64 = value.parse().ok()?;
-                self.out = (us >= 0).then(|| us as f64 / 1e6)?;
+                self.out = (us >= 0).then_some(us as f64 / 1e6)?;
             }
             "frame_t" => self.frame = value.parse::<f64>().ok().filter(|s| s.is_finite())?,
             "read_t" => self.read = value.parse::<f64>().ok().filter(|s| s.is_finite())?,

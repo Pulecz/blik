@@ -481,7 +481,8 @@ pub fn record_file() -> Option<PathBuf> {
 }
 
 /// Remember `rec` across restarts (trash + inverse records; a memory record cannot outlive the
-/// process, so it clears the file instead - an older record must not come back after it).
+/// process, so it clears the file instead - an older record must not come back after it, nor after
+/// one that could not be written, T-594).
 pub fn save(rec: &EditUndo) -> Result<(), String> {
     let file = record_file().ok_or("no state directory (HOME unset?)")?;
     save_to(&file, rec)
@@ -501,6 +502,14 @@ pub fn load() -> Option<EditUndo> {
 }
 
 fn save_to(file: &Path, rec: &EditUndo) -> Result<(), String> {
+    let saved = write_record(file, rec);
+    if saved.is_err() {
+        crate::besteffort::remove_file(file);
+    }
+    saved
+}
+
+fn write_record(file: &Path, rec: &EditUndo) -> Result<(), String> {
     let mut t = toml::Table::new();
     let path_str = rec
         .path()
@@ -823,6 +832,29 @@ pub(crate) mod tests {
         std::fs::write(&file, "kind = 'trash'\n").unwrap();
         assert_eq!(load_from(&file), None, "a damaged record is ignored");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// T-594: an edit that cannot be written down left the one before it in the file, and `u` undid that after a restart.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_that_cannot_be_kept_takes_the_older_record_with_it() {
+        use std::os::unix::ffi::OsStrExt;
+        let d = scratch("persist-bytes");
+        let file = d.join("state/edit-undo.toml");
+        let of = |name: &[u8]| EditUndo::Trash {
+            path: d.join(std::ffi::OsStr::from_bytes(name)),
+            trash_id: "id".into(),
+            edited: Stamp {
+                len: 7,
+                mtime_s: 1_700_000_000,
+                mtime_ns: 123,
+            },
+        };
+        save_to(&file, &of(b"a.jpg")).unwrap();
+        assert!(load_from(&file).is_some());
+        assert!(save_to(&file, &of(b"\xff.jpg")).is_err());
+        assert_eq!(load_from(&file), None);
+        crate::testutil::remove_tree(&d);
     }
 
     /// auditer 41588a94: a private photo was open to all after an edit.

@@ -847,17 +847,18 @@ fn toml_str(s: &str) -> String {
     toml::Value::String(s.to_string()).to_string()
 }
 
-/// The log's line for where a folder is once links are followed: undo asks whether it still is there (T-588).
+/// The log's line for where a folder is once links are followed: undo asks whether it still is there (T-588). `false` when
+/// nobody could say, or the log cannot hold the name: without a line it would pass for an older log's (T-594).
 fn real_line(real: Option<PathBuf>) -> String {
     let real = real.as_deref().and_then(Path::to_str);
-    real.map_or(String::new(), |r| format!("real = {}\n", toml_str(r)))
+    format!("real = {}\n", real.map_or("false".into(), toml_str))
 }
 
-/// Refuses a folder of a log's `entry` that is another one now than when the log was written, by a link on the way. An
-/// older log does not say; there no link may lie below `shared`.
+/// Refuses a folder of a log's `entry` that is another one now than when the log was written, by a link on the way, or
+/// whose place the log could not say. An older log has no line for it; there no link may lie below `shared`.
 fn still_there(entry: &toml::Table, dir: &Path, shared: &Path) -> Result<(), String> {
-    match entry.get("real").and_then(|v| v.as_str()) {
-        Some(was) => crate::os::still_at(dir, Path::new(was)),
+    match entry.get("real") {
+        Some(was) => crate::os::still_at(dir, was.as_str().map(Path::new)),
         None => crate::os::no_link(shared, dir),
     }
 }
@@ -1819,6 +1820,30 @@ mod tests {
         let u = undo(&log).unwrap();
         assert!(u.complete && u.restored == 2, "{:?}", u.refused);
         assert!(inside.join("old/deep/b.jpg").exists());
+    }
+
+    /// auditer 55c289f9 (T-594): a folder whose real name the log cannot hold was taken for one of an older log, and undo
+    /// asked less.
+    #[cfg(unix)]
+    #[test]
+    fn undo_refuses_a_folder_whose_place_the_log_could_not_say() {
+        use std::os::unix::ffi::OsStrExt;
+        let d = scratch("undo-bytes");
+        let (real, way) = (d.join(std::ffi::OsStr::from_bytes(b"\xff")), d.join("way"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &way).unwrap();
+        let these = [dated(&way, "a.jpg", "2026:10:07 14:32:05")];
+        let kind = Kind::DateFolders {
+            pattern: DEFAULT_FOLDER_PATTERN.into(),
+            root: None,
+        };
+        let p = plan(&inputs(&these, &way), &kind, false, &CompanionRule::none());
+        let log = d.join("log.toml");
+        assert_eq!(apply(&p, &log, "datefolders").unwrap().moved, 1);
+        let u = undo(&log).unwrap();
+        assert_eq!((u.restored, u.dirs_removed, u.complete), (0, 0, false));
+        assert!(u.refused[0].1.contains("nobody noted"), "{:?}", u.refused);
+        assert!(p.moves[0].to.exists() && !these[0].exists());
     }
 
     /// T-574: `...jpg` has the stem `..`, so a pattern with `{name}` would leave the folder.
