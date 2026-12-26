@@ -1,9 +1,9 @@
 # 0567 - auditer's fifth read: what a log cannot say
 
 - **Date:** 2026-12-26
-- **Commits:** this commit
+- **Commits:** 448214da (the repairs); the kit in a commit of its own
 - **Tier:** 2
-- **Tasks:** T-594
+- **Tasks:** T-594, T-595
 - **Decisions:** D-492 (DESIGN 55)
 - **Done when:** each repair has a test that fails without it
 
@@ -35,6 +35,23 @@ is made from it, and a missing field means less, not more.
 **A new clippy.** Rust 1.101 came with the system's update today and has one complaint about old code, a closure where a
 value does. It is fixed in `videotools.rs`; nothing changes for the program.
 
+## The standard's kit, 2.38.0 to 2.42.0
+What holds auditer's stamp are ten faults in the checking scripts that every project has from llm_vibecoding_standard, one
+of them HIGH. They matter on a branch of somebody else: a file name chosen there could steer the check. 2.42.0 repairs
+them, and the upgrade took one more fix that was made after it (77a21d2 there).
+
+What changes for a session here:
+- A git hook holds the checksums of the two scripts it starts and refuses others. After `scripts/check-standard.sh` or
+  `scripts/commit-msg.sh` changed, `just hook` accepts the change; an upgrade renews the hooks itself.
+- A `*_handoff.md` that git tracks came with a commit, so it is outside text and no order.
+- `release.just` is the new one. The old one would have run a command that stands in a tag's name.
+- `just start` prints what a session begins with, `just memory-cap` a memory cap for this PC.
+
+The standard makes one more version after the owner's walk on the laptop, and auditer looks at blik with that one in it.
+So the public copy is extended then, once.
+
+Today's `release-check` over `../blik_public` (6b3614f6) fails on the missing stamp alone.
+
 ## Concepts explained
 - **`Option<&Path>` as a parameter:** a place that may be unknown. The function that compares has to say what happens
   then, and no caller can forget it. Before, each of the two callers decided that alone, and one of them decided wrongly.
@@ -56,3 +73,9 @@ value does. It is fixed in `videotools.rs`; nothing changes for the program.
 ## How to verify
 `cargo test -p blik-core --lib -- undo_refuses_a_folder_whose an_edit_that_cannot_be_kept`; both were red before the
 repair.
+
+## Standard feedback
+- Helped: the letter says which steps have nothing to do here, so the upgrade took minutes. And that `make upgrade` renews
+  the hooks itself: no owner step was needed.
+- Hurt: rule 5 and the kit's own commit: a page of its own for an upgrade says little, so it shares this one.
+- Never applied: rule 26's two minutes for a check that nobody named; every long run today is named by the plan or a rule.

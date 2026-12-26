@@ -386,7 +386,8 @@ that commit, pointing to the new place.
 - `just test-sets` - the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (D-327);
   `just test` fails without it.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
-  run (it chmods, TODO_human).
+  run (it chmods, TODO_human). A hook refuses the two scripts it starts once they changed, until `just hook` accepts
+  them; an upgrade of the standard renews the hooks itself.
 - `just names-check` - a private project's name in any file or path fails, by file and line (D-388; the map is the owner's).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails; names-check runs with it.
 - `just windows-zip` - blik for Windows with its libraries and licences as one zip, made in a container, about a
