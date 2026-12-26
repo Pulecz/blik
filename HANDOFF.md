@@ -11,6 +11,9 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
 - Current status: CLAUDE.md "Status" paragraph. Release history: ROADMAP.md milestones and
   the journal (docs/journal/, JOURNAL.md index). The long status log this section used to
   carry was deleted then - every line of it is in a journal entry.
+- Two lines since 2026-12-26 (D-496): `main` is 0.7.0, waiting for its stamp, and takes only what that needs (its next ids:
+  T-596, D-493, journal 0568); `next` is 0.8.0 (from T-600, D-496, journal 0570). `git switch main` before the standard's
+  letter is applied, then `git rebase main next`.
 - LLM work queue: TASKS.md. Owner queue (package tests, real-folder runs, decisions):
   TODO_human.md. Rulings: DESIGN "Decisions ledger" (D-nnn).
 - Read order and commands: CLAUDE.md.
