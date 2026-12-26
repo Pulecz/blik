@@ -25,6 +25,20 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-206** (2026-12-27, D-401; T-603, T-604) Say yes or no to two drawings; nothing of them is built before.
+  1. Open this page in your browser:
+     ```
+     ~/playground/claude/image_viewer_organizator/bench/local/drawings-0.8/index.html
+     ```
+     you should see: the tiles at 12, 8, 6, 4, 3 and 2, the new layout beside today's `best`, the tiles bar with three new
+     buttons, and four pictures of the comics bar.
+  2. Question 1, the zoom and the layout `mosaic`: yes, or what should be different. Proposal: yes. For: 6 of 12 mixed
+     tiles cover 95 % of the window (`best` 67 %), nothing is cut. Against: a wide tile can come out larger than an upright
+     one before it; two wide videos alone cover 69 % in both layouts.
+  3. Question 2, what stays on screen in a slideshow while the pointer is away: A or B. Proposal: A, two thin lines (white
+     the time to the next step, amber the place in the book); for: 9 points of the page covered; against: no page number.
+     B, the bar stays; for: page and seconds to read; against: 32 points over the last line of text.
+  Done when: both are answered; then T-603 and T-604 are built. Report back: "1 yes, 2 A", or your changes.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
