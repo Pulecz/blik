@@ -42,6 +42,7 @@ Recommends:
  libheif-plugin-dav1d,
  libheif-plugin-libde265,
 Suggests:
+ desktop-file-utils,
  mesa-vulkan-drivers,
  wl-clipboard,
 Description: keyboard-driven viewer that sorts pictures and videos into folders

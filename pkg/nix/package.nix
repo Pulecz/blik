@@ -108,6 +108,7 @@ rustPlatform.buildRustPackage {
       --run '[ -e /run/opengl-driver ] || export __EGL_VENDOR_LIBRARY_FILENAMES=${mesa}/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_DRIVERS_PATH=${mesa}/lib/dri GBM_BACKENDS_PATH=${mesa}/lib/gbm'
     install -Dm644 -t $out/share/applications pkg/blik.desktop
     install -Dm644 -t $out/share/icons/hicolor/scalable/apps pkg/icons/*.svg
+    install -Dm644 -t $out/share/man/man1 pkg/blik.1
     install -Dm644 -t $out/share/doc/blik README.md MANUAL.md
     install -Dm644 crates/blik-core/default-config.toml $out/share/doc/blik/config.toml.example
     install -Dm644 -t $out/share/licenses/blik LICENSE crates/blik/assets/LICENSE-*

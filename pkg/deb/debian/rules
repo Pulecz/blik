@@ -51,6 +51,7 @@ override_dh_auto_install:
 	install -Dm644 pkg/blik.desktop debian/blik/usr/share/applications/blik.desktop
 	install -Dm644 -t debian/blik/usr/share/icons/hicolor/scalable/apps pkg/icons/*.svg
 	install -Dm644 crates/blik-core/default-config.toml debian/blik/usr/share/doc/blik/config.toml.example
+	install -Dm644 -t debian/blik/usr/share/man/man1 pkg/blik.1
 
 # the manual is read as it is
 override_dh_compress:

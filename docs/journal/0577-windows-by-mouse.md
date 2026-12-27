@@ -38,6 +38,12 @@ shell32.dll,OpenAs_RunDLL` asks at once. The default app opened the picture in P
 
 Each part was then run with one step put wrong (`--break`), and each has to fail there.
 
+**The other packages.** Their recipes were as old as 0.7.0: no `man blik`, and nothing about `desktop-file-utils`, which the
+pick of another icon needs. All five were built from a throwaway repo tagged v0.8.3 on testpc, two at a time, and each showed a
+picture and played a clip in a fresh container, on Wayland and on X11: Fedora 630 s, Debian 13 with Ubuntu 26.04 714 s,
+openSUSE 548 s, Debian testing 695 s, Nix 408 s, 27 minutes for all. That tree was the one before the repair of "Windows asks",
+which only Windows compiles.
+
 ## Concepts explained
 - **`#[cfg(windows)]`** in front of a function: the compiler leaves it out on Linux. What stands behind it is therefore
   not checked by a build here; `just windows-build` compiles it in a container.

@@ -31,7 +31,7 @@
 %global skips %{skips} --skip p3_heif_icc_and_avif_colour_tag --skip grid_heic_tile_by_tile --skip a_workers_context_holds_its_tiles
 
 Name:           blik
-Version:        0.7.0
+Version:        0.8.3
 Release:        1%{?dist}
 Summary:        Keyboard-driven viewer for pictures and videos that sorts them into folders
 # cargo2rpm license-summary of the vendored crates (skill_rpm D-018):
@@ -113,6 +113,8 @@ Requires:       libX11-xcb.so.1()(64bit)
 Requires:       libXcursor.so.1()(64bit)
 Requires:       libXi.so.6()(64bit)
 Requires:       libxkbcommon-x11.so.0()(64bit)
+# another of the three icons (View, Icon)
+Suggests:       desktop-file-utils
 
 %description
 blik opens a picture, goes through its folder, shows the folder as a grid
@@ -153,6 +155,7 @@ install -Dm0644 crates/blik-core/default-config.toml config.toml.example
 install -m0644 crates/blik/assets/LICENSE-* .
 install -Dm0644 pkg/blik.desktop %{buildroot}%{_datadir}/applications/blik.desktop
 install -Dm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps pkg/icons/*.svg
+install -Dm0644 -t %{buildroot}%{_mandir}/man1 pkg/blik.1
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop
@@ -176,6 +179,7 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %doc README.md MANUAL.md config.toml.example
 %{_datadir}/applications/blik.desktop
 %{_datadir}/icons/hicolor/scalable/apps/blik*.svg
+%{_mandir}/man1/blik.1*
 %{_bindir}/blik
 %if 0%{?suse_version}
 %dir %{_prefix}/lib/blik
@@ -183,5 +187,8 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %endif
 
 %changelog
+* Sun Dec 27 2026 pulec - 0.8.3-1
+- Release 0.8.3
+
 * Thu Dec 24 2026 pulec - 0.7.0-1
 - Release 0.7.0
