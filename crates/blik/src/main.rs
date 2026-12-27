@@ -45,6 +45,8 @@ mod loupe;
 #[cfg(target_os = "macos")]
 mod mac;
 mod notice;
+#[cfg(not(windows))]
+mod own_colours;
 mod palette_ui;
 mod picture_strip;
 mod rename;
@@ -69,7 +71,8 @@ mod video;
 mod video_tiles;
 mod views;
 mod waits;
-#[cfg_attr(any(windows, target_os = "macos"), path = "wide_colour_none.rs")]
+#[cfg_attr(windows, path = "wide_colour_none.rs")]
+#[cfg_attr(target_os = "macos", path = "wide_colour_mac.rs")]
 mod wide_colour;
 mod words;
 

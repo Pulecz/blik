@@ -33,7 +33,7 @@ pub fn enabled() -> bool {
 pub enum Space {
     #[default]
     Srgb,
-    /// BT.2020 with gamma 2.2: colours past sRGB (`crate::wide`, T-460).
+    /// BT.2020 with gamma 2.2, on macOS Display P3: colours past sRGB (`crate::wide`, T-460).
     Wide,
     /// BT.2020 with PQ: light past SDR's white (`crate::hdr`, T-526).
     Hdr,
@@ -120,7 +120,7 @@ pub enum Colour {
     Converted(String),
     /// Converted to sRGB from a wider profile, its strongest colours cut; [`Colour::Wide`] on a wide screen.
     Clipped(String),
-    /// In BT.2020 with gamma 2.2 (`crate::wide`), for a window that tells the compositor so (T-460).
+    /// In [`Space::Wide`] (`crate::wide`), for a window that tells the compositor so (T-460).
     Wide(String),
     /// An HDR picture (PQ, HLG) in PQ, for a window that tells the compositor so (T-526).
     Hdr(String),
@@ -427,14 +427,20 @@ mod tests {
     }
 
     #[test]
-    fn a_wide_window_gets_bt2020_only_where_srgb_is_too_small() {
+    fn a_wide_window_gets_wide_pixels_only_where_srgb_is_too_small() {
         let icc = |p: ColorProfile| Profile::Icc(p.encode().unwrap());
         let mut img = picture(&[[255, 0, 0]]);
         let c = manage_images([&mut img], Some(&icc(ColorProfile::new_display_p3())), WIDE);
         assert!(matches!(c, Colour::Wide(_)), "{c:?}");
         assert!(c.line().ends_with(", wide"), "{}", c.line());
         let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
-        assert!(near(&img.rgba[..3], [224, 65, 18]), "{:?}", img.rgba);
+        // macOS' wide window is Display P3 itself
+        let red = if cfg!(target_os = "macos") {
+            [255, 0, 0]
+        } else {
+            [224, 65, 18]
+        };
+        assert!(near(&img.rgba[..3], red), "{:?}", img.rgba);
         // sRGB, a grey profile and no profile: the same answer and pixels on every screen
         for p in [
             Some(icc(ColorProfile::new_srgb())),

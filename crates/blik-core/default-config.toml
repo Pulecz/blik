@@ -694,7 +694,7 @@
 ##                             # them, in the picture view: auto = while the screen is in HDR | on = always, for a
 ##                             # wide screen without HDR (sway: color_profile --device-primaries), which the
 ##                             # compositor does not tell | off. Wayland, [perf] renderer = "glow", the Vulkan
-##                             # renderer of sway 1.12 or newer
+##                             # renderer of sway 1.12 or newer. On macOS auto = while the screen shows Display P3
 # hdr = "auto"                # T-526: an HDR video or photo (PQ, HLG) with its real brightness, alone in the window:
 ##                             # auto = while the screen is in HDR (sway: output NAME hdr on), else tone-mapped as
 ##                             # before | off. blik never switches the screen. Needs what wide_colour needs

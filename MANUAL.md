@@ -1214,7 +1214,8 @@ A version to try, which you build yourself (README.md). Linux is the system blik
 
 It does what this manual says, with these differences:
 - Cmd works as ctrl does, and Cmd+Q, Cmd+H and the Dock are macOS' own;
-- colours are shown as sRGB, and an HDR video in the range of a normal screen;
+- a photo's colours past sRGB show on every screen with Display P3, with no HDR and no setting; an HDR video or photo shows
+  in the range of a normal screen;
 - the trash is macOS' own; `u` takes a picture out of it again;
 - ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
 - `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;

@@ -56,7 +56,7 @@ wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # Cmd+Q, the Dock's Quit and the window's colour space (mac.rs): what the lock had already.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSColorSpace", "NSResponder", "NSWindow"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSColorSpace", "NSGraphics", "NSOpenGL", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray"] }
 
 [features]
