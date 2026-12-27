@@ -1,7 +1,7 @@
 //! blik, an image viewer and light organizer: [`App`], the state of its window, and `main`, the order of a start.
 //!
 //! What is done with the state is in `app`, one file a topic (DESIGN section 4 has the map, `just code-map` prints
-//! it). The command line is read in `app/flags.rs`, its help is `app/args.rs`; the keys are the table of
+//! it). The command line is read in `app/flags.rs`, its help is `usage.rs`; the keys are the table of
 //! blik-core's `input/keymap.rs`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -57,6 +57,7 @@ mod style;
 mod tile_into;
 mod tree;
 mod tree_rows;
+mod usage;
 #[cfg(feature = "video")]
 mod video;
 #[cfg(feature = "video")]

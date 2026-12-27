@@ -1921,6 +1921,7 @@ missing here.
 | D-506 | 2026-12-27 | A tile says on its own socket that it is out of sight: `blik-tile-held`, a bool that is read and never set. `true` while the zoom (D-497) or another tile's fill (D-276) hides it, whether blik holds it or not (`tile_fill = "play"` too); `false` in the reorder mode, which shows all, on the window's own socket and in a window without tiles. An observer gets the value at once and then each change. Why: a controller that counts watched time reads a video's pause, and a picture has none. Against: a video left playing behind a filled one says it is out of sight as well, and a controller may stop counting it. Not taken: `pause` and `mute` both on as the sign (a silent tile the user holds reads the same) | 58.1, T-609 | the media library organizer's handoff of 2026-12-27 |
 | D-507 | 2026-12-27 | `loop-file` on the socket of a blik window and of a view tile says what is on screen: over a video the video's own repeat, whoever set it (blik's menu, mpv's key, a command), over a picture blik's hold on its slideshow. A set is the hold, as before, kept while a video shows. Against: a controller that sets only the hold over a video reads `false` back. Not taken: `inf` when either is on, as asked: a hold set earlier would keep a repeat button lit after the user turned the repeat off | 58.2, T-610 | the media library organizer's handoff of 2026-12-27, 2 |
 | D-508 | 2026-12-27 | The first public release is 0.8, not 0.7.0: everything built up to it goes into `../blik_public` and auditer reads it there, once. `next` went into `main` the same day and `main` is the one line again. Amends D-449 (the version; an alpha as before, the same packages) and D-496 (no second branch). Against: auditer reads about 2,300 changed lines more, and what 0.8.2 adds, before its stamp; the public waits longer. Not taken: 0.7.0 first, as planned | T-069, T-107, D-449, D-458, D-496 | the owner 2026-12-27: "Release waits, we are at 0.8 we will put everything into blik public, get auditer stamp, the works." |
+| D-512 | 2026-12-27 | `blik --help` is one screen with the everyday flags (40 lines of 100 columns at most, held by a test), `blik --help all` has every flag by group, and `man blik` has these, each command's own help and all commands with their keys. The three come from one table (`usage.rs`), the man page is written by a test into `pkg/blik.1`. A wrong flag prints its error and one line that names the two helps, no longer the whole text. Why: 79 lines in one block, the flags of a controlling program among those of every day. Measured habit: curl 22 and 274 lines, fd 39 and 395, rg 139 and 1,691; curl, rg, fd, mpv, feh, imv and swayimg have a man page. Against: a flag that is not everyday is found with one step more. Not taken: `-h` short and `--help` long as fd has it (one cannot see that they differ) | 59.6, T-615 | the owner 2026-12-27: "Short, and full one" |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5736,3 +5737,37 @@ guard for a way that does not.
 
 **58.2 The repeat** (D-507). A read goes the way of `pause`: from the video's core, asked on its own thread (T-264), an
 observer's from the core's events (T-192). Without a video, or before the core has a value, it is blik's own.
+
+## 59. Everything by mouse, a view selector, a details list, a help one can read (T-611 to T-615; D-509 on) - DRAWN 2026-12-27
+The owner asked for a selector in the place of the grid's switch, a details list, a button for the names, and whether
+every action that has a key can be found with the mouse. The drawings are `bench/scratch/ui-0.8.2/views.html`; 59.1 to
+59.5 are built when the owner has seen them. Closest tools: the file managers Dolphin and Nautilus and the Windows
+Explorer have the views side by side in their toolbar and a list whose heading sorts, a second click turning it round;
+curl has a short help and `--help all`. Searches: none new, all of them known and used here.
+
+**59.1 The menus** (T-611). A sixth menu, Tools, has compare, the collage, the video tiles, the slideshow and the copies;
+View gets the four views and the submenus Order, Filter, Theme, Folder tree and Icon. No row: what moves a cursor or
+scrolls, what is held down (a button on compare's bar), what the folder's own menu has. A test walks the table of commands
+and fails for one that has neither a row nor a named reason. Greying asks `palette::refusal`, which has the words already.
+
+**59.2 The selector** (T-612). Four buttons that belong together: picture, grid, rows, details, at the same place over the
+picture and over the grid. The last view of a folder is in `session.toml`; `[grid] shape` in the config wins; a window
+with a controller keeps the shape of the config. Beside it a switch all / pictures / videos, only in a folder that has
+both, which writes `kind:` into the one filter of D-420's bar.
+
+**59.3 The details** (T-613). `Layout::even` with one column, so keys, clicks, marks and the drag onto the tree are the
+grid's own. The facts come as they do for the names under the pictures (`grid_names`): read on a thread, for the lines on
+screen, kept. Sorting by pixels, date or rating needs them for the whole folder: read then, with the count in the bottom
+line.
+
+**59.4 The bars of the modes** (T-614). `TOOLBAR_COMPARE` and `TOOLBAR_COLLAGE` beside `TOOLBAR_GRID` (D-422), with words,
+since these are not known by heart; the words go when the window is too narrow.
+
+**59.5 The icon** (T-589). The first start asks a second question on the same card. The answer writes a menu entry of the
+user's own on Linux and nothing for the icon that is there anyway.
+
+**59.6 The help** (D-512, T-615) - BUILT 2026-12-27. `crates/blik/src/usage.rs` has one table of the flags (group, form,
+words, more words, everyday or not) and one of the commands. `blik --help` prints the everyday ones on 34 lines, `blik
+--help all` every one with its longer words, and a test writes `pkg/blik.1` from both, the commands' own helps and the
+keys of MANUAL chapter 16. A test reads the arms of `app/flags.rs`: a flag that is read and not told fails, and one that
+is told and not read. A refusal is two lines, the error and where the help is, for the commands too.

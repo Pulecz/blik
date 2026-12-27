@@ -1067,7 +1067,8 @@ others say where they hold.
 | `--mpv-config`, `--mpv-profile` | the mpv folder and profile videos use |
 | `--log-file` | libmpv's own log |
 | `--verbose`, `-v` | say what blik does, on stdout |
-| `--help`, `--version` | |
+| `--help`, `-h` | one screen; `--help all` has every flag, by group, and `man blik` these, the commands and the keys |
+| `--version`, `-V` | the version, and what this build can do |
 | `--input-ipc-server` | a control socket (chapter 18) |
 | `--tile-into`, `--tile-view`, `--tile-starter`, `--tiles-bar-hidden` | for a program that fills a tiles window |
 | `--selftest`, `--selftest-thumbs`, `--selftest-collage`, `--selftest-decode`, `--selftest-cull` | measurements without a window; the last one moves files and wants its own folder |

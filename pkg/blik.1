@@ -1,0 +1,1105 @@
+.\" written by crates/blik/src/usage.rs: BLIK_WRITE_MANUAL=1 cargo test -p blik usage
+.TH BLIK 1 "" blik "User Commands"
+.SH NAME
+blik \- show pictures and videos and sort them into folders
+.SH SYNOPSIS
+.B blik
+[\fIFLAGS\fR] [\fIFILE\fR | \fIFOLDER\fR | \fIADDRESS\fR ...]
+.br
+.B blik
+\fICOMMAND\fR [\fIFLAGS\fR] \fIINPUT\fR...
+.SH DESCRIPTION
+What it is given decides what it shows:
+.TP
+.B FILE
+its whole folder, beginning at that file; several files: only these
+.TP
+.B FOLDER
+its pictures and videos, at the one you saw last there
+.TP
+.B BOOK.cbz
+a comic archive (.cbz .cbr .cbt .cb7), page by page
+.TP
+.B http://...
+a picture from the web, held in memory
+.TP
+.B (nothing)
+the last folder again
+.TP
+.B \-\- *
+every name in this folder, also one that begins with a dash
+.SH OPTIONS
+.SS How it opens
+.TP
+.B \-\-grid
+start in the grid of small pictures
+.TP
+.B \-r, \-\-recursive
+a folder with its subfolders; its own pictures first, then each subfolder's
+.TP
+.B \-\-single
+only the named file, its folder is not read; fast in a huge folder or on a slow drive
+.TP
+.B \-\-playlist=FILE
+the files and addresses a list names, one a line; a line \fB#BLIK\-VIEW turn=90 mirror=1\fR before a picture shows it so (turn 0, 90, 180 or 270 clockwise, mirror 0 or 1, done first); its file stays as it is
+.TP
+.B \-\-compare\-pairs A B ...
+compare two pictures side by side, then the next two; A is the reference; an even count of files
+.TP
+.B \-\-tiles[=LAYOUT]
+play the videos side by side: grid, centre, best or mosaic; each tile is a player with a list of its own; \fB[video] tiles\fR says how many there are (6), and more files are dealt over them. With \-\-input\-ipc\-server and no file the window waits for its tiles
+.TP
+.B \-\-image\-display\-duration=SECONDS
+start the slideshow, a picture every SECONDS; inf holds
+.TP
+.B \-\-http\-header\-fields='NAME: VALUE,...'
+headers, a login say, for the server of the first address
+.SS How it runs
+.TP
+.B \-\-config PATH
+another config file for this run
+.TP
+.B \-\-keys=mpv
+mpv's keys on pictures too, where they fit; > < and Enter change the picture, f and Esc the full screen, Space pauses, Alt+arrows move the picture, F8 and Shift+Enter open the grid; a right click pauses, a middle click goes back. The other keys stay blik's
+.TP
+.B \-\-no\-gpu
+draw on the processor, not the graphics card; Mesa's lavapipe (package vulkan\-swrast): no memory of the card is used, a zoom costs the processor. \fB[perf] gpu = false\fR does it always
+.TP
+.B \-v, \-\-verbose
+say on stdout what is opened and shown
+.TP
+.B \-h, \-\-help [all]
+this help; with all, every flag there is
+.TP
+.B \-V, \-\-version
+the version and what this build can do
+.SS Videos
+.TP
+.B \-\-mpv\-config=DIR
+the mpv folder videos use: mpv.conf, input.conf, scripts; \fBmpv\fR in blik's config folder when it is not given
+.TP
+.B \-\-mpv\-profile=NAME
+a profile of that mpv.conf
+.TP
+.B \-\-log\-file=PATH
+mpv's own log of the video; as detailed as \fBmpv \-v \-v\fR; the tiles of a window write PATH\-tile1, PATH\-tile2 and so on. The small players in the grid write none, and blik's own lines stay on stderr
+.TP
+.B \-\-tile\-sound=all|focused
+whose sound you hear in the tiles: all, or the one with the frame; over \fB[video] tile_sound\fR
+.TP
+.B \-\-tiles\-bar\-hidden
+the tiles' bar stays away until the pointer comes to its edge; needs \fB[video] tiles_bar_hide_secs\fR above 0
+.SS Clips side by side, to judge encodes
+.TP
+.B \-\-clip\-screens FILE
+2 to 6 labelled clips a screen, one screen after the other; FILE holds PATH<TAB>LABEL lines, a blank line between two screens; the first clip of a screen is the reference. PageDown and PageUp change the screen, y picks the clip with the frame, = says that none looks different
+.TP
+.B \-\-clips\-by\-time[=SECONDS]
+match them by time, not by frame number, from SECONDS on; for whole videos of any frame rate. A line may be PATH<TAB>LABEL<TAB>OFFSET, that clip shown OFFSET seconds further than the reference, or less when it is below 0
+.TP
+.B \-\-clip\-picks FILE
+write each pick into FILE, which must not exist yet; a line is SCREEN<TAB>TILE<TAB>LABEL<TAB>PATH, or SCREEN<TAB>same
+.SS For a program that drives blik
+.TP
+.B \-\-input\-ipc\-server=PATH
+a control socket that speaks mpv's JSON protocol; loadfile, loadlist, playlist\-next, observe_property, keybind and more. With nothing named, blik starts empty and waits
+.TP
+.B \-\-tile\-into=SOCKET
+a new tile in the tiles window that answers on SOCKET; the window is started when nothing answers there. The tile's own socket is \-\-input\-ipc\-server; this call ends when the tile closes, so it stands in the place of a player
+.TP
+.B \-\-tile\-view
+with \-\-tile\-into: the tile is a whole blik, not a bare player
+.TP
+.B \-\-tile\-starter=PID
+with \-\-tiles: quit when PID ends before a tile came; \-\-tile\-into sets it on the window it starts
+.SS Measurements without a window
+.TP
+.B \-\-selftest FOLDER|FILE
+read a folder ahead as the viewer does
+.TP
+.B \-\-selftest\-thumbs FOLDER [MOST]
+make the small pictures
+.TP
+.B \-\-selftest\-collage FOLDER [COUNT]
+two collage pages: time and memory
+.TP
+.B \-\-selftest\-decode FOLDER
+read every picture: how many of each format open
+.TP
+.B \-\-selftest\-cull FOLDER
+move and delete files there and undo it; this one CHANGES the folder, which must hold a file .blik\-cull\-sandbox
+.SH COMMANDS
+These open no window. None of them writes over an existing file.
+.TP
+.B blik shrink \-o DIR INPUT...
+smaller copies into DIR
+.TP
+.B blik convert \-o DIR \-\-to FORMAT INPUT...
+copies in another format
+.TP
+.B blik optimize \-o DIR INPUT...
+the same pixels in fewer bytes (JPEG, PNG)
+.TP
+.B blik strip \-o DIR INPUT...
+without metadata, or only without the place
+.TP
+.B blik orient \-o DIR INPUT...
+turned upright
+.TP
+.B blik recompress \-o DIR [\-\-restore] INPUT...
+JPEG to JPEG XL and back, byte for byte
+.TP
+.B blik rename INPUT...
+names by capture date
+.TP
+.B blik datefolders INPUT...
+into folders by date
+.TP
+.B blik fixext INPUT...
+the extension that fits what is in the file
+.TP
+.B blik rawsplit INPUT...
+the RAWs of pairs into RAW/
+.TP
+.B blik undo [LOG]
+take the last of these four back
+.TP
+.B blik check INPUT...
+find damaged files
+.TP
+.B blik stats INPUT...
+what is in a folder: formats, dates, cameras
+.TP
+.B blik dupes INPUT...
+list the same and nearly the same pictures
+.TP
+.B blik pack \-\-cbz|\-\-pdf \-o DIR INPUT...
+each folder as one comic archive or PDF
+.TP
+.B blik sheet \-o DIR INPUT...
+contact sheets, also of a video
+.TP
+.B blik theme NAME
+print a shipped theme's file, to start your own from
+.TP
+.B blik init
+write the config file with every setting in it; one that is there stays
+.SS shrink, convert
+.nf
+blik shrink  \-o DIR [OPTIONS] INPUT...
+blik convert \-o DIR \-\-to FMT [OPTIONS] INPUT...
+
+  Write NEW files into DIR (created if missing). Sources are only read; a file already in DIR is
+  never replaced \- the new one is named 'name (1).jpg'. INPUT = image files and folders.
+
+  \-o, \-\-out DIR        output folder (required)
+  \-r, \-\-recursive      folders include their subfolders, mirrored under DIR
+  \-\-to FMT             jpeg | png | webp | avif   (shrink default: JPEG and PNG stay,
+                       anything else becomes JPEG, or PNG when it has transparency)
+  \-\-quality Q          1\-100 for jpeg / webp / avif ([batch] jpeg_quality 85, webp_quality 80,
+                       avif_quality 70)
+  \-\-lossless           webp: lossless instead of lossy (screenshots, graphics \- big for photos)
+  \-\-metadata all|none  carry EXIF / ICC / XMP as far as the format can ([batch] metadata, all)
+  \-\-first\-frame        write the first frame of an animated image (default: skip it; convert
+                       \-\-to webp keeps the whole animation instead)
+  \-\-srgb               a picture with an embedded colour profile (Adobe RGB, Display P3, ...) is
+                       converted to sRGB and written without the profile, so it looks right
+                       where profiles are ignored; untagged pictures are sRGB already. A CMYK or
+                       HDR (PQ / HLG) profile is refused for that file
+  \-j, \-\-jobs N         images at once (0 = up to 4; an AVIF encode itself uses every core)
+  \-v, \-\-verbose        print each written file and the metadata it could not carry
+  shrink only:
+  \-\-size N | WxH       fit inside N x N (or W x H) pixels, never enlarge ([batch] shrink_size 2048)
+  \-\-fill WxH           centre\-crop to that aspect, then scale to exactly W x H (never enlarge)
+  \-\-max\-size SIZE      at most SIZE bytes (500K, 2M; KiB / MiB for 1024s): lowers the jpeg / webp / avif
+                       quality down to 30, else that file is not written and reported
+.fi
+.SS optimize, strip, orient, recompress
+.nf
+blik strip  \-o DIR [\-\-gps\-only] [OPTIONS] INPUT...
+blik orient \-o DIR [\-\-allow\-lossy] [OPTIONS] INPUT...
+blik optimize \-o DIR [\-\-progressive] [\-\-level N] [OPTIONS] INPUT...
+blik recompress \-o DIR [\-\-restore] [OPTIONS] INPUT...
+
+  Write NEW files into DIR under their own names (created if missing). Sources are only read; a
+  file already in DIR is never replaced \- the new one is named 'name (1).jpg'.
+
+  strip    remove metadata WITHOUT re\-encoding (JPEG, PNG, WebP; other formats are skipped):
+           everything but the ICC colour profile \- EXIF, XMP, IPTC, comments, camera previews. A
+           rotated photo keeps an Orientation\-only EXIF so it still shows upright.
+  \-\-gps\-only   remove just the GPS position (and XMP / camera previews, which can hold a copy);
+               dates, camera and the rest stay
+  orient   turn photos upright by their EXIF Orientation and reset the tag: JPEG losslessly, PNG
+           re\-encoded (lossless); upright files are copied as they are; other formats skipped
+  \-\-allow\-lossy  a JPEG whose size is not a multiple of its 8 / 16 px blocks cannot turn
+                 losslessly \- skipped unless this re\-encodes it ([edit] jpeg_fallback_quality 95)
+  optimize the same pixels in fewer bytes: JPEG re\-coded with optimized Huffman tables by
+           libjpeg\-turbo, PNG recompressed by oxipng; all metadata kept; a file that would not
+           get smaller is copied as it is; other formats skipped
+  \-\-progressive  optimize: write JPEGs progressive (often a few % smaller again)
+  \-\-level N      optimize: oxipng effort 0\-6 (default 2; higher is slower, rarely much smaller)
+  recompress  each JPEG into NAME.jxl, a JPEG XL that holds the JPEG's exact bytes (about 20 %
+           smaller; libjxl's cjxl \-\-lossless_jpeg=1); checked to give the JPEG back byte for byte
+           before it is written; other formats skipped. Needs cjxl (libjxl)
+  \-\-restore      recompress: each such JPEG XL back into NAME.jpg, identical to the original
+                 (no tool needed); a JPEG XL of pixels only has no original and is skipped
+
+  \-o, \-\-out DIR        output folder (required)
+  \-r, \-\-recursive      folders include their subfolders, mirrored under DIR
+  \-j, \-\-jobs N         images at once (0 = up to 4)
+  \-v, \-\-verbose        print each written file
+.fi
+.SS rename, datefolders, fixext, rawsplit, undo
+.nf
+blik rename      [\-r] [\-\-apply] [\-\-mtime\-fallback] [\-v] INPUT...
+blik datefolders [\-r] [\-\-apply] [\-\-to ROOT] [\-\-mtime\-fallback] [\-v] INPUT...
+blik fixext      [\-r] [\-\-apply] [\-v] INPUT...
+blik rawsplit    [\-r] [\-\-apply] [\-v] INPUT...
+blik undo [LOG]
+
+  Organize images in place by their capture date (EXIF DateTimeOriginal). WITHOUT \-\-apply
+  nothing changes: the plan and its counts are printed. Nothing is ever replaced; companion
+  files (xmp, json, the RAW of a pair) move with their image. Every \-\-apply writes an undo
+  log and prints its path; `blik undo` reverses the newest one (or the LOG given).
+
+  rename           20261007_143205_P1260112.jpg ([organize] rename_pattern: the date, {name},
+                   {make} {model} {lens} from EXIF, {n} a counter, {genre} the genre plugin)
+  datefolders      INPUT/2026/2026\-10\-07/P1260112.jpg ([organize] folder_pattern)
+  fixext           a PNG named photo.jpg becomes photo.png (the bytes decide; .JPG \-> .PNG)
+  rawsplit         the RAW of a RAW+JPEG pair moves into RAW/: shot.jpg stays, RAW/shot.CR2
+  \-r, \-\-recursive  folders include their subfolders
+  \-\-to ROOT        datefolders: build the date tree under ROOT instead of each input folder
+  \-\-mtime\-fallback files without a capture date use their modification time (else skipped)
+  \-v, \-\-verbose    list every planned move (the dry run shows the first 20)
+.fi
+.SS check, stats, dupes
+.nf
+blik check [\-r] [\-j N] INPUT...
+blik stats [\-r] INPUT...
+blik dupes [\-r] [\-j N] [\-\-threshold N] [\-\-json] INPUT...
+       (each also takes \-\-files\-from FILE|\- [\-0] instead of / besides INPUT)
+
+  Read\-only: nothing is written, moved or deleted. INPUT = image files and folders.
+
+  check    decode every file and walk its structure; damaged files and warnings are printed
+           with their paths, then one summary line. Exit 1 when anything is damaged or
+           unreadable. JPEG (via libjpeg\-turbo), PNG and GIF damage is found anywhere in the
+           file; for WebP, AVIF / HEIC, TIFF and BMP only a cut\-off file or a broken header \-
+           damage inside their picture data cannot be detected (no checksum)
+  stats    what the files are, from headers and EXIF only (fast): formats, sizes, pixel and
+           date ranges, photos per day, cameras, lenses, ISO / focal length / aperture.
+           Counts only \- no file names
+  dupes    duplicate images: exact (the same bytes) and near (the same picture re\-encoded,
+           resized, converted or slightly cropped, by a 64\-bit picture fingerprint). Prints
+           each group's paths, then one summary line. Report only \- nothing is deleted
+
+  \-r, \-\-recursive      folders include their subfolders
+  \-j, \-\-jobs N         check: files at once (0 = up to 4); dupes: decodes at once (0 = up to 6)
+  \-\-threshold N        dupes: how different a near duplicate may be, in bits of 64 (0\-32,
+                       default 4; 0 = identical fingerprints, 6 and up starts joining
+                       burst shots)
+  \-\-json               dupes: one JSON object per group per line (absolute paths); the
+                       summary goes to stderr
+  \-\-files\-from FILE    read more INPUT paths from FILE (`\-` = stdin), one per line
+  \-0, \-\-null           with \-\-files\-from: the paths are NUL\-separated (find \-print0)
+.fi
+.SS pack
+.nf
+blik pack \-\-cbz | \-\-pdf \-o DIR [\-r] [\-v] INPUT...
+
+  Pack each folder's images into ONE file in DIR (created if missing), pages in natural order
+  (p2 before p10). Sources are only read; a file already in DIR is never replaced ('name (1).cbz').
+
+  \-\-cbz            a comic archive: a ZIP of the pages, stored (not recompressed), renamed
+                   0001.jpg, 0002.png, ... so every reader keeps the order
+  \-\-pdf            one page per image: a JPEG goes in as it is (not re\-encoded) and turns by its
+                   EXIF orientation; other formats are decoded; page size from the image's DPI,
+                   else 96 dpi
+  INPUT            folders (one archive each, named after the folder) or files (one archive per
+                   folder they are in)
+  \-o, \-\-out DIR    output folder (required)
+  \-r, \-\-recursive  every subfolder with images becomes its own archive, mirrored under DIR
+  \-v, \-\-verbose    print each archive written
+.fi
+.SS sheet
+.nf
+blik sheet \-o DIR [\-\-cols N] [\-\-rows N] [\-\-size PX] [\-\-no\-labels] [\-\-theme NAME]
+                  [\-\-background R,G,B] [\-\-ink R,G,B] [\-\-every SECONDS] [\-r] [\-v] INPUT...
+
+  Contact sheets: each folder's photos as a grid of upright thumbnails with the file name under
+  each, one JPEG per page in DIR ('Holiday\-sheet.jpg', or '\-sheet\-01.jpg', '\-02' ... when the
+  folder needs more pages). Sources are only read; nothing in DIR is ever replaced.
+
+  INPUT            folders (one set of sheets each) or files (grouped by their folder)
+  \-o, \-\-out DIR    output folder (required)
+  \-\-cols N         thumbnails per row (1\-20, default 6)
+  \-\-rows N         rows per page (1\-50, default 8)
+  \-\-size PX        thumbnail box edge in pixels (64\-1024, default 256)
+  \-\-no\-labels      no file names
+  \-\-theme NAME     dark (film proof, default) | light (230 grey) | print (white, framed photos)
+  \-\-background C   page colour over the theme's: R,G,B (0\-255 each) or #rrggbb
+  \-\-ink C          name colour over the theme's
+  \-r, \-\-recursive  every subfolder with photos gets its own sheets, mirrored under DIR
+  \-j, \-\-jobs N     decodes at once (0 = up to 6)
+  \-v, \-\-verbose    print each sheet written
+  \-\-every SECONDS  a VIDEO's sheet: one frame every SECONDS (default 16 frames evenly spaced)
+  A video file given as INPUT gets its own sheet, 'clip\-sheet.jpg': frames labelled with their
+  time, 4 a row (\-\-cols / \-\-rows / \-\-size are for photos).
+  The JPEG quality is [batch] jpeg_quality (85); [sheet] theme / background / ink set the defaults.
+.fi
+.SS theme
+.nf
+blik theme NAME
+  prints a shipped theme's file: dark | black | grey | high\-contrast.
+  Your own theme starts as a copy of one:
+    mkdir \-p ~/.config/blik/themes
+    blik theme grey > ~/.config/blik/themes/mine.toml
+  Edit its colours, then pick "theme: mine" in blik's command list (:), each time you change it.
+  [ui] theme = "mine" in config.toml starts with it.
+.fi
+.SH KEYS
+Each line is a command by the name that \fB[keys.*]\fR in the config takes and \fB:\fR finds, what it does, and its keys as they are shipped. A key without a word in front is the viewer's.
+.SS navigate
+.TP
+.B next
+next picture (\fB>\fR \fBj\fR \fBl\fR \fBright\fR)
+.TP
+.B prev
+previous picture (\fB<\fR \fBh\fR \fBk\fR \fBleft\fR \fBbackspace\fR)
+.TP
+.B first
+first picture (\fBg\fR; grid: \fBhome\fR)
+.TP
+.B last
+last picture (\fBshift+g\fR; grid: \fBend\fR)
+.TP
+.B scroll_page_down
+a screen down in a strip, else next (\fBspace\fR \fBpagedown\fR)
+.TP
+.B scroll_page_up
+a screen up in a strip, else previous (\fBpageup\fR)
+.TP
+.B scroll_top
+a strip's top, else first (\fBhome\fR)
+.TP
+.B scroll_bottom
+a strip's bottom, else last (\fBend\fR)
+.TP
+.B pan_left
+pan left (\fBshift+left\fR)
+.TP
+.B pan_right
+pan right (\fBshift+right\fR)
+.TP
+.B pan_up
+pan up (\fBshift+up\fR)
+.TP
+.B pan_down
+pan down (\fBshift+down\fR)
+.TP
+.B grid_up
+grid: a row up (grid: \fBk\fR \fBup\fR)
+.TP
+.B grid_down
+grid: a row down (grid: \fBj\fR \fBdown\fR)
+.TP
+.B grid_page_up
+grid: a page up (grid: \fBpageup\fR)
+.TP
+.B grid_page_down
+grid: a page down (grid: \fBpagedown\fR)
+.TP
+.B group_next
+next time group (in the time order) (\fBctrl+right\fR)
+.TP
+.B group_prev
+previous time group (\fBctrl+left\fR)
+.SS view
+.TP
+.B zoom_in
+zoom in (\fBplus\fR \fBequals\fR)
+.TP
+.B zoom_out
+zoom out (\fBminus\fR)
+.TP
+.B fit
+fit the window (reset the view) (\fBf\fR)
+.TP
+.B scale_fit
+scale: fit
+.TP
+.B scale_fill
+scale: fill
+.TP
+.B scale_actual
+scale: 100 %
+.TP
+.B scale_width
+scale: the width
+.TP
+.B scale_height
+scale: the height
+.TP
+.B rotate_cw
+turn the view right (\fBr\fR)
+.TP
+.B rotate_ccw
+turn the view left (\fBshift+r\fR)
+.TP
+.B contrast_down
+less contrast on screen (\fBalt+1\fR)
+.TP
+.B contrast_up
+more contrast on screen (\fBalt+2\fR)
+.TP
+.B brightness_down
+darker on screen (\fBalt+3\fR)
+.TP
+.B brightness_up
+brighter on screen (\fBalt+4\fR)
+.TP
+.B tone_reset
+brightness and contrast as the file is (\fBalt+0\fR)
+.TP
+.B toggle_play
+play / pause (\fBp\fR)
+.TP
+.B frame_prev
+a frame back (\fB,\fR)
+.TP
+.B frame_next
+a frame forward (\fB\&.\fR)
+.TP
+.B toggle_info
+the information panel on / off (\fBi\fR)
+.TP
+.B video_stats
+mpv's stats page on / off (video: \fBshift+i\fR; tiles: \fBshift+i\fR)
+.TP
+.B lut_next
+next LUT preview (\fBshift+l\fR)
+.TP
+.B peaking_toggle
+focus peaking on / off (\fBshift+f\fR)
+.TP
+.B loupe
+loupe: the pixels under the pointer, 16 times (\fBshift+z\fR)
+.TP
+.B toggle_slideshow
+slideshow on / off (\fBs\fR)
+.TP
+.B slideshow_slower
+slideshow slower (\fB[\fR)
+.TP
+.B slideshow_faster
+slideshow faster (\fB]\fR)
+.TP
+.B slideshow_shuffle
+slideshow: in order / shuffled (\fBshift+s\fR)
+.TP
+.B toggle_grid
+grid on / off (\fBenter\fR \fBshift+enter\fR)
+.TP
+.B scale_cycle
+next scale mode (\fB0\fR)
+.TP
+.B scale_cycle_rev
+previous scale mode (\fBshift+0\fR)
+.TP
+.B grid_larger
+grid: larger cells (grid: \fBplus\fR \fBequals\fR)
+.TP
+.B grid_smaller
+grid: smaller cells (grid: \fBminus\fR)
+.TP
+.B grid_names
+grid: names under the pictures (grid: \fBshift+n\fR)
+.TP
+.B burst_fold
+grid: fold the bursts, or open them (grid: \fBalt+g\fR)
+.TP
+.B sort_next
+order: list, sharpest, colour, time (\fBshift+o\fR)
+.TP
+.B filter_bar
+the filter: stars, labels, kinds and typed words (\fBctrl+f\fR)
+.TP
+.B filter_stars
+filter: one more star, 1 .. 5 or more, then all (\fBalt+f\fR)
+.TP
+.B spread_toggle
+two\-page spreads on / off (\fBb\fR)
+.TP
+.B spread_shift
+shift the spreads' pairing (\fBshift+b\fR)
+.TP
+.B reading_order
+right to left / left to right (\fBalt+b\fR)
+.TP
+.B toggle_filter
+smoothing: auto, sharp, smooth (\fBn\fR)
+.TP
+.B toggle_fullscreen
+fullscreen on / off (\fBf11\fR)
+.TP
+.B fullscreen_off
+leave fullscreen (tiles: \fBesc\fR)
+.TP
+.B reload
+read the picture again (\fBf5\fR)
+.TP
+.B menu_bar
+menu bar on / off (\fBf10\fR)
+.TP
+.B order_list
+order: the list's own
+.TP
+.B order_sharpest
+order: sharpest first
+.TP
+.B order_colour
+order: by colour
+.TP
+.B order_time
+order: by time
+.TP
+.B filter_all
+filter: off, every picture
+.TP
+.B filter_rated
+filter: the rated
+.TP
+.B filter_labelled
+filter: the labelled
+.TP
+.B filter_no_screenshots
+filter: no screenshots
+.TP
+.B theme_dark
+theme: dark
+.TP
+.B theme_black
+theme: black
+.TP
+.B theme_grey
+theme: grey
+.TP
+.B theme_high_contrast
+theme: high contrast
+.TP
+.B colour_management_toggle
+colour management (embedded profiles to sRGB)
+.TP
+.B stats_report
+stats: a report on the marked or the list
+.TP
+.B chrome_minimal
+chrome: minimal
+.TP
+.B chrome_menus
+chrome: menus
+.TP
+.B chrome_toolbar
+chrome: toolbar
+.TP
+.B chrome_full
+chrome: full
+.SS compare
+.TP
+.B compare
+compare on / off (\fBd\fR; compare: \fBesc\fR)
+.TP
+.B compare_swap
+swap the panes (compare: \fBx\fR)
+.TP
+.B compare_promote
+the shown one becomes the reference (compare: \fBshift+x\fR)
+.TP
+.B compare_blink
+hold: the other picture in the same place (compare: \fBb\fR)
+.TP
+.B compare_flip
+side by side / stacked (compare: \fBv\fR)
+.TP
+.B compare_link
+link the panes' zoom on / off (compare: \fBshift+d\fR)
+.TP
+.B compare_link_mode
+link: same region / same scale (compare: \fBz\fR)
+.TP
+.B compare_pin
+hold the shown one as a new pane (compare: \fBa\fR)
+.TP
+.B compare_unpin
+drop the active pane (compare: \fBshift+a\fR)
+.TP
+.B compare_next_pane
+the next pane active (compare: \fBctrl+tab\fR)
+.SS collage
+.TP
+.B collage
+collage on / off (\fBw\fR; collage: \fBesc\fR)
+.TP
+.B collage_layout
+next layout (collage: \fBv\fR)
+.TP
+.B collage_more
+one picture more (collage: \fBplus\fR \fBequals\fR)
+.TP
+.B collage_fewer
+one picture fewer (collage: \fBminus\fR)
+.TP
+.B collage_left
+cursor left (collage: \fBh\fR \fBleft\fR)
+.TP
+.B collage_right
+cursor right (collage: \fBl\fR \fBright\fR)
+.TP
+.B collage_up
+cursor up (collage: \fBk\fR \fBup\fR)
+.TP
+.B collage_down
+cursor down (collage: \fBj\fR \fBdown\fR)
+.TP
+.B collage_page_next
+next page (collage: \fBspace\fR)
+.TP
+.B collage_page_prev
+previous page (collage: \fBbackspace\fR)
+.TP
+.B collage_slideshow_mode
+slideshow: pages / rolling (collage: \fBr\fR)
+.TP
+.B collage_open
+the picture full size, and back (collage: \fBenter\fR)
+.TP
+.B collage_layout_justified
+collage layout: justified
+.TP
+.B collage_layout_grid
+collage layout: grid
+.TP
+.B collage_layout_masonry
+collage layout: masonry
+.TP
+.B collage_layout_featured
+collage layout: featured
+.SS tiles
+.TP
+.B tiles
+video tiles on / off (\fBshift+w\fR)
+.TP
+.B tile_next
+focus the next tile (tiles: \fBtab\fR \fBctrl+tab\fR)
+.TP
+.B tile_prev
+focus the previous tile (tiles: \fBshift+tab\fR \fBctrl+shift+tab\fR)
+.TP
+.B tile_left
+focus the tile on the left (tiles: \fBalt+left\fR)
+.TP
+.B tile_right
+focus the tile on the right (tiles: \fBalt+right\fR)
+.TP
+.B tile_up
+focus the tile above (tiles: \fBalt+up\fR)
+.TP
+.B tile_down
+focus the tile below (tiles: \fBalt+down\fR)
+.TP
+.B tile_fill
+the tile fills the window, and back (tiles: \fBalt+enter\fR)
+.TP
+.B tile_close
+close the tile (tiles: \fBq\fR)
+.TP
+.B tiles_layout
+next layout (tiles: \fBalt+l\fR)
+.TP
+.B tile_big
+the tile takes the big place (tiles: \fBalt+b\fR)
+.TP
+.B tile_move_left
+move the tile left (tiles: \fBalt+shift+left\fR)
+.TP
+.B tile_move_right
+move the tile right (tiles: \fBalt+shift+right\fR)
+.TP
+.B tile_move_up
+move the tile up (tiles: \fBalt+shift+up\fR)
+.TP
+.B tile_move_down
+move the tile down (tiles: \fBalt+shift+down\fR)
+.TP
+.B tile_grow
+the tile larger (tiles: \fBalt+]\fR)
+.TP
+.B tile_shrink
+the tile smaller (tiles: \fBalt+[\fR)
+.TP
+.B tiles_pause_all
+pause / play every tile (tiles: \fBalt+p\fR)
+.TP
+.B tiles_sound
+sound on every tile / the focused one (tiles: \fBalt+a\fR)
+.TP
+.B tiles_fewer
+fewer tiles in the window, larger (tiles: \fBalt+pageup\fR)
+.TP
+.B tiles_more
+more tiles in the window, up to all (tiles: \fBalt+pagedown\fR)
+.TP
+.B tiles_reorder
+reorder the tiles by clicks (tiles: \fBalt+o\fR)
+.TP
+.B tiles_close_all
+close every tile (tiles: \fBalt+q\fR)
+.TP
+.B clip_screen_next
+next clip screen (tiles: \fBpagedown\fR)
+.TP
+.B clip_screen_prev
+previous clip screen (tiles: \fBpageup\fR)
+.TP
+.B clip_pick
+pick this screen (tiles: \fBy\fR)
+.TP
+.B clip_pick_same
+no visible difference (tiles: \fBequals\fR)
+.TP
+.B tile_sound_focused
+tile sound: the focused tile only
+.TP
+.B tile_sound_all
+tile sound: every tile
+.TP
+.B tiles_bar_bottom
+tiles bar: at the bottom
+.TP
+.B tiles_bar_top
+tiles bar: at the top
+.TP
+.B tiles_bar_left
+tiles bar: at the left
+.TP
+.B tiles_bar_right
+tiles bar: at the right
+.TP
+.B tiles_bar_off
+tiles bar: off
+.TP
+.B tiles_layout_grid
+tiles layout: grid
+.TP
+.B tiles_layout_centre
+tiles layout: centre
+.TP
+.B tiles_layout_best
+tiles layout: best
+.TP
+.B tiles_layout_mosaic
+tiles layout: mosaic
+.SS cull
+.TP
+.B trash
+to the trash (\fBdelete\fR)
+.TP
+.B delete_permanent
+delete for good (no undo) (\fBshift+delete\fR)
+.TP
+.B undo
+undo (\fBu\fR)
+.TP
+.B redo
+redo (\fBshift+u\fR)
+.TP
+.B mark_toggle
+mark on / off (\fBm\fR; video: \fBctrl+m\fR)
+.TP
+.B mark_clear
+clear the marks (\fBshift+m\fR)
+.TP
+.B mark_range
+mark from the last marked to here (\fBalt+shift+m\fR)
+.TP
+.B mark_invert
+invert the marks (\fBctrl+shift+m\fR)
+.TP
+.B burst_swap_marks
+swap the marks inside this burst (\fBctrl+g\fR)
+.TP
+.B mark_below
+mark the less sharp ones (\fBalt+m\fR)
+.TP
+.B mark_dupes_keep_sharpest
+mark near duplicates but the sharpest (\fBalt+d\fR)
+.TP
+.B rename_marked
+rename (\fBf2\fR)
+.TP
+.B datefolders_marked
+move into date folders
+.TP
+.B toggle_cull_arm
+arm / disarm the digit keys (\fBc\fR)
+.TP
+.B move_to_1
+move to target 1 (\fB1\fR)
+.TP
+.B copy_to_1
+copy to target 1 (\fBshift+1\fR)
+.TP
+.B move_to_2
+move to target 2 (\fB2\fR)
+.TP
+.B copy_to_2
+copy to target 2 (\fBshift+2\fR)
+.TP
+.B move_to_3
+move to target 3 (\fB3\fR)
+.TP
+.B copy_to_3
+copy to target 3 (\fBshift+3\fR)
+.TP
+.B move_to_4
+move to target 4 (\fB4\fR)
+.TP
+.B copy_to_4
+copy to target 4 (\fBshift+4\fR)
+.TP
+.B move_to_5
+move to target 5 (\fB5\fR)
+.TP
+.B copy_to_5
+copy to target 5 (\fBshift+5\fR)
+.TP
+.B move_to_6
+move to target 6 (\fB6\fR)
+.TP
+.B copy_to_6
+copy to target 6 (\fBshift+6\fR)
+.TP
+.B move_to_7
+move to target 7 (\fB7\fR)
+.TP
+.B copy_to_7
+copy to target 7 (\fBshift+7\fR)
+.TP
+.B move_to_8
+move to target 8 (\fB8\fR)
+.TP
+.B copy_to_8
+copy to target 8 (\fBshift+8\fR)
+.TP
+.B move_to_9
+move to target 9 (\fB9\fR)
+.TP
+.B copy_to_9
+copy to target 9 (\fBshift+9\fR)
+.SS edit the file
+.TP
+.B write_rotate_cw
+turn the file right (\fBalt+r\fR)
+.TP
+.B write_rotate_ccw
+turn the file left (\fBalt+shift+r\fR)
+.TP
+.B write_flip_horizontal
+flip the file left to right (\fBalt+h\fR)
+.TP
+.B write_flip_vertical
+flip the file upside down (\fBalt+v\fR)
+.TP
+.B crop
+crop the file (\fBalt+c\fR)
+.SS export copies
+.TP
+.B shrink
+smaller copies (\fBalt+s\fR)
+.TP
+.B shrink_prompt
+smaller copies, a typed size (\fBalt+shift+s\fR)
+.TP
+.B optimize_marked
+optimize: smaller copies, same pixels
+.TP
+.B strip_marked
+strip: copies without metadata
+.TP
+.B orient_marked
+orient: copies turned upright
+.TP
+.B recompress_marked
+recompress: JPEG XL copies of JPEGs
+.TP
+.B convert
+copies in another format (\fBalt+x\fR)
+.TP
+.B video_tools
+video tools: cut, frames (video: \fBalt+x\fR)
+.TP
+.B copy_image
+copy the picture (\fBctrl+c\fR)
+.TP
+.B copy_path
+copy its path (\fBctrl+shift+c\fR)
+.TP
+.B save_copy
+save a copy as... (\fBctrl+s\fR)
+.SS open with
+.TP
+.B open_with
+open with... (\fBo\fR)
+.TP
+.B open_with_1
+open with entry 1 (\fBe\fR)
+.TP
+.B open_with_2
+open with entry 2
+.TP
+.B open_with_3
+open with entry 3
+.TP
+.B open_with_4
+open with entry 4
+.TP
+.B open_with_5
+open with entry 5
+.TP
+.B open_with_6
+open with entry 6
+.TP
+.B open_with_7
+open with entry 7
+.TP
+.B open_with_8
+open with entry 8
+.TP
+.B open_with_9
+open with entry 9
+.SS folders
+.TP
+.B toggle_tree
+folder tree on / off (\fBt\fR)
+.TP
+.B tree_hop
+focus: tree / content (\fBtab\fR; tree: \fBesc\fR)
+.TP
+.B tree_up
+tree: up (tree: \fBk\fR \fBup\fR)
+.TP
+.B tree_down
+tree: down (tree: \fBj\fR \fBdown\fR)
+.TP
+.B tree_page_up
+tree: a page up (tree: \fBpageup\fR)
+.TP
+.B tree_page_down
+tree: a page down (tree: \fBpagedown\fR)
+.TP
+.B tree_home
+tree: top (tree: \fBg\fR \fBhome\fR)
+.TP
+.B tree_end
+tree: bottom (tree: \fBend\fR \fBshift+g\fR)
+.TP
+.B tree_expand
+open the folder's branch (tree: \fBl\fR \fBright\fR)
+.TP
+.B tree_collapse
+close the folder's branch (tree: \fBh\fR \fBleft\fR)
+.TP
+.B tree_toggle_expand
+open / close the branch (tree: \fBspace\fR)
+.TP
+.B tree_open
+load the folder (tree: \fBenter\fR)
+.TP
+.B tree_open_recursive
+load the folder with its subfolders (tree: \fBshift+enter\fR)
+.TP
+.B tree_new_folder
+new folder (tree: \fBn\fR)
+.TP
+.B tree_toggle_hidden
+hidden folders on / off (tree: \fB\&.\fR)
+.TP
+.B tree_toggle_counts
+picture counts on / off (tree: \fBc\fR)
+.TP
+.B recent
+recent folders (\fBctrl+r\fR; tree: \fBr\fR)
+.TP
+.B leave_book
+back out of the comic book (\fBalt+up\fR)
+.TP
+.B open_file
+open a file... (\fBctrl+o\fR)
+.TP
+.B open_folder
+open a folder... (\fBctrl+shift+o\fR)
+.TP
+.B set_target_1
+set target 1 to this folder (tree: \fB1\fR)
+.TP
+.B set_target_2
+set target 2 to this folder (tree: \fB2\fR)
+.TP
+.B set_target_3
+set target 3 to this folder (tree: \fB3\fR)
+.TP
+.B set_target_4
+set target 4 to this folder (tree: \fB4\fR)
+.TP
+.B set_target_5
+set target 5 to this folder (tree: \fB5\fR)
+.TP
+.B set_target_6
+set target 6 to this folder (tree: \fB6\fR)
+.TP
+.B set_target_7
+set target 7 to this folder (tree: \fB7\fR)
+.TP
+.B set_target_8
+set target 8 to this folder (tree: \fB8\fR)
+.TP
+.B set_target_9
+set target 9 to this folder (tree: \fB9\fR)
+.SS app
+.TP
+.B help
+this help (\fB?\fR \fBf1\fR \fBshift+/\fR)
+.TP
+.B palette
+command palette (\fB:\fR \fBctrl+p\fR)
+.TP
+.B quit
+quit (\fBq\fR \fBesc\fR)
+.SH FILES
+.TP
+.I ~/.config/blik/config.toml
+The settings; \fBblik init\fR writes the file with every one in it and its default.
+.TP
+.I ~/.config/blik/themes/
+Your own themes.
+.TP
+.I ~/.config/blik/mpv/
+What videos use in the place of \fI~/.config/mpv\fR.
+.TP
+.I ~/.local/state/blik/
+The last folders, the undo log, the log of events.
+.TP
+.I /usr/share/doc/blik/MANUAL.md
+The manual, with every setting.
+.SH EXIT STATUS
+.TP
+.B 0
+All went well.
+.TP
+.B 1
+Some file failed, or a check found damage.
+.TP
+.B 2
+The command line or the config was refused.
+.SH SEE ALSO
+.BR mpv (1)

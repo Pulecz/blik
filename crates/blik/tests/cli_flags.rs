@@ -90,3 +90,33 @@ fn a_file_named_like_a_flag_is_never_one() {
     assert!(said.contains("a file here has that name"), "{said}");
     common::remove_tree(&r);
 }
+
+/// T-615: a wrong flag gets its error and one line, `--help` one screen, `--help all` every flag.
+#[test]
+fn a_wrong_flag_says_where_the_help_is_and_no_more() {
+    let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-help");
+    common::remove_tree(&r);
+    std::fs::create_dir_all(&r).unwrap();
+    let blik = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_blik"))
+            .args(args)
+            .current_dir(&r)
+            .env("BLIK_CONFIG_HOME", r.join("config"))
+            .env("BLIK_STATE_HOME", r.join("state"))
+            .output()
+            .expect("blik runs");
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (o.status.code(), text(&o.stdout), text(&o.stderr))
+    };
+    for args in [&["--gird"][..], &["shrink", "--gird"], &["dupes", "--gird"]] {
+        let (code, _, said) = blik(args);
+        assert_eq!(code, Some(2), "{args:?}: {said}");
+        assert_eq!(said.lines().count(), 2, "{args:?}: {said}");
+        assert!(said.contains("--gird") && said.contains("--help"), "{said}");
+    }
+    let (short, full) = (blik(&["--help"]), blik(&["--help", "all"]));
+    assert_eq!((short.0, full.0), (Some(0), Some(0)));
+    assert!(short.1.contains("--grid") && !short.1.contains("--tile-into"));
+    assert!(full.1.contains("--grid") && full.1.contains("--tile-into"));
+    common::remove_tree(&r);
+}

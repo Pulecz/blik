@@ -87,6 +87,15 @@ pub const PACK_USAGE: &str = "usage: blik pack --cbz | --pdf -o DIR [-r] [-v] IN
   -r, --recursive  every subfolder with images becomes its own archive, mirrored under DIR
   -v, --verbose    print each archive written";
 
+/// Why a command line was refused, and where the command's help is.
+fn refuse(command: &str, why: &str) {
+    eprint_text!(
+        "blik {command}: {}\n{}",
+        say::line(why),
+        crate::usage::hint(command)
+    );
+}
+
 /// The config of a command, which sets the decode limits too; its warnings are said. `Err` = the exit status when blik
 /// refuses it.
 fn config_of(path: Option<&Path>) -> Result<blik_core::config::LoadedConfig, i32> {
@@ -106,7 +115,7 @@ pub fn run_pack(args: &mut Words, config_path: Option<&Path>) -> i32 {
     let (mut kind, mut out, mut recursive, mut verbose) = (None, None, false, false);
     let mut inputs = Vec::new();
     let usage = |e: &str| {
-        eprint_text!("blik pack: {}\n{PACK_USAGE}", say::line(e));
+        refuse("pack", e);
         2
     };
     loop {
@@ -217,7 +226,7 @@ pub const SHEET_USAGE: &str =
   time, 4 a row (--cols / --rows / --size are for photos).
   The JPEG quality is [batch] jpeg_quality (85); [sheet] theme / background / ink set the defaults.";
 
-const THEME_USAGE: &str = "usage: blik theme NAME
+pub const THEME_USAGE: &str = "usage: blik theme NAME
   prints a shipped theme's file: dark | black | grey | high-contrast.
   Your own theme starts as a copy of one:
     mkdir -p ~/.config/blik/themes
@@ -231,6 +240,7 @@ pub fn run_theme(args: &[String]) -> i32 {
         let mut all = blik_core::config::THEMES.iter();
         all.find(|(n, _)| *n == name).map(|(_, text)| *text)
     };
+    let names = || blik_core::config::THEMES.map(|(n, _)| n).join(" | ");
     match args {
         [a] if a == "-h" || a == "--help" => {
             print_text!("{THEME_USAGE}");
@@ -242,15 +252,12 @@ pub fn run_theme(args: &[String]) -> i32 {
                 0
             }
             None => {
-                eprint_text!(
-                    "blik theme: no shipped theme '{}'\n{THEME_USAGE}",
-                    say::line(name)
-                );
+                refuse("theme", &format!("no shipped theme '{name}': {}", names()));
                 2
             }
         },
         _ => {
-            eprint_text!("{THEME_USAGE}");
+            refuse("theme", &format!("it takes one NAME: {}", names()));
             2
         }
     }
@@ -265,7 +272,7 @@ pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
     let (mut theme, mut background, mut ink) = (None, None, None);
     let mut every: Option<f64> = None;
     let usage = |e: &str| {
-        eprint_text!("blik sheet: {}\n{SHEET_USAGE}", say::line(e));
+        refuse("sheet", e);
         2
     };
     loop {
@@ -490,7 +497,7 @@ pub fn run(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
             return 0;
         }
         Err(e) => {
-            eprint_text!("blik {sub}: {}\n{}", say::line(&e), usage(sub));
+            refuse(sub, &e);
             return 2;
         }
     };
@@ -719,7 +726,7 @@ pub const ORGANIZE_USAGE: &str =
 pub fn run_organize(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::organize;
     let fail = |e: String| {
-        eprint_text!("blik {sub}: {}\n{ORGANIZE_USAGE}", say::line(&e));
+        refuse(sub, &e);
         2
     };
     let mut recursive = false;
@@ -962,7 +969,7 @@ pub fn run_undo(args: &[String]) -> i32 {
         }
         [l] => PathBuf::from(l),
         _ => {
-            eprint_text!("blik undo: one LOG at most\n{ORGANIZE_USAGE}");
+            refuse("undo", "one LOG at most");
             return 2;
         }
     };
@@ -1224,7 +1231,7 @@ fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
 }
 
 fn inspect_usage(sub: &str, e: &str) -> i32 {
-    eprint_text!("blik {sub}: {}\n{INSPECT_USAGE}", say::line(e));
+    refuse(sub, e);
     2
 }
 

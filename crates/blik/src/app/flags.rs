@@ -2,7 +2,7 @@
 //! subcommands, `init`, `--tile-into` and the self-tests.
 
 use super::args::{
-    features_line, key_profile, parse_tile_sound, tiles_layout, usage_error, MpvFlags, USAGE,
+    features_line, key_profile, parse_tile_sound, tiles_layout, usage_error, MpvFlags,
 };
 use super::selftests::{
     run_selftest_collage, run_selftest_cull, run_selftest_decode, run_selftest_thumbs,
@@ -10,6 +10,7 @@ use super::selftests::{
 use crate::cli;
 #[cfg(all(feature = "ipc", feature = "video"))]
 use crate::tile_into;
+use crate::usage;
 use crate::words::{self, Word, Words};
 use blik_core::KeyProfile;
 use std::ffi::OsString;
@@ -99,7 +100,8 @@ impl Flags {
             let text = |v| words::text(&a, v).unwrap_or_else(|e| usage_error(&e));
             match a.as_str() {
                 "--help" | "-h" => {
-                    print_text!("{USAGE}");
+                    let all = args.value().is_some_and(|w| w == "all");
+                    print_text!("{}", if all { usage::full() } else { usage::short() });
                     return None;
                 }
                 "--version" | "-V" => {

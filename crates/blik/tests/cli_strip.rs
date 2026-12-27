@@ -146,8 +146,8 @@ fn encoder_flags_and_foreign_flags_are_refused() {
             text(&o.stderr)
         );
         assert!(
-            text(&o.stderr).contains("blik strip  -o DIR"),
-            "the strip usage"
+            text(&o.stderr).ends_with(&format!("`blik {} --help` has its flags\n", args[0])),
+            "one line, not the whole help"
         );
     }
     assert!(!r.join("x").exists(), "nothing written");

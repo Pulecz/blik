@@ -93,87 +93,6 @@ pub(crate) fn absolute_dir(dir: &Path) -> PathBuf {
     std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
 }
 
-/// The command-line usage (`--help`, and the tail of every usage error).
-pub(crate) const USAGE: &str = "usage: blik [OPTIONS] [--] <file...|dir|http://URL...>
-       blik init            write the complete default config (never overwrites an existing one)
-       blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
-       blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
-       blik strip | orient -o DIR INPUT...      metadata-free / upright copies (`blik strip --help`)
-       blik optimize -o DIR INPUT...            the same pixels in fewer bytes (JPEG, PNG)
-       blik recompress -o DIR [--restore] INPUT...  JPEG <-> JPEG XL, the JPEG kept byte-exact
-       blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
-       blik fixext | rawsplit INPUT...          right extensions / RAW halves into RAW/ (dry run)
-       blik undo [LOG]                          reverse the newest rename / datefolders run
-       blik check | stats INPUT...              find damaged files / what is in a folder
-       blik dupes INPUT...                      exact + near-duplicate images (report only)
-       blik pack --cbz | --pdf -o DIR INPUT...  each folder's images as one comic archive / PDF
-       blik sheet -o DIR INPUT...               contact sheets: thumbnails + names, one JPEG per page
-       blik theme NAME                          print a shipped theme's file, to start your own from
-       blik --help | --version
-
-  one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
-  blik -- *    every name in the folder, also one that begins with a dash: after -- nothing is a flag
-  no argument  reopens the last folder at the last image; a dir returns to its last image ([session])
-  BOOK.cbz     a comic archive (.cbz / .cbr / .cbt / .cb7, the format from its content): its pages, view-only
-  --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
-  --single         open just the one file, no folder scan (fast on a huge or slow folder)
-  --grid           start in the thumbnail grid instead of the viewer
-  --compare-pairs A1 B1 A2 B2 ...  open the files as compare pairs: A1 the reference, B1 the
-                   active pane, next / prev move both to the next pair (an even count of files)
-  --tiles[=grid|centre|best]  play the videos among the files side by side in this window, each
-                   tile its own mpv with its own list ([video] tiles = 6 at most, more files dealt
-                   over them); Tab / alt+arrows move the focus, double click fills, q closes a tile,
-                   alt+l the next layout; with
-                   --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
-  --clip-screens FILE  screens of labelled clips side by side, one screen at a time: FILE holds
-                   PATH<TAB>LABEL lines, a blank line between screens, 2 to 6 clips a screen, the
-                   first the reference (REF); PageDown / PageUp the next / previous screen, y picks
-                   the focused tile, = marks no visible difference
-  --clips-by-time[=SECONDS]  the clips of --clip-screens are whole videos of any frame rate: play,
-                   pause, seek and step keep them on one moment of the reference, not on one frame
-                   number, each screen begun SECONDS in; a line may be PATH<TAB>LABEL<TAB>OFFSET,
-                   the clip shown OFFSET seconds further than the reference (or less, below 0)
-  --clip-picks FILE  append each pick on clip screens to FILE (made new; an existing file is
-                   refused), a line SCREEN<TAB>TILE<TAB>LABEL<TAB>PATH or SCREEN<TAB>same
-  --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
-                   (all: every tile; focused: the outlined one); a --tile-into helper passes it on
-  --tiles-bar-hidden  the tiles window starts with its bar away until the pointer reaches its
-                   edge (needs [video] tiles_bar_hide_secs above 0); a --tile-into helper passes it on
-  --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
-                   SOCK (started when nothing answers there), its own socket OWN; waits until the
-                   tile closes (a controller starts this in place of a player)
-  --tile-view      with --tile-into: the tile is a blik view (viewer, grid, collage, slideshow, its
-                   videos in blik's core; OWN speaks as a blik window's socket), not a bare mpv
-  --tile-starter=PID  with --tiles (a --tile-into helper sets it on the window it starts): the
-                   window quits when PID ends before any tile came
-  --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
-                   Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
-                   on the rest; a right click pauses, a middle click is the previous picture
-  --playlist=FILE  the files and URLs a list names, one a line, in its order; a line `#BLIK-VIEW turn=90
-                   mirror=1` before a picture shows it so (turn 0, 90, 180, 270 clockwise, mirror
-                   0 or 1, done first), its file untouched
-  --config PATH    use this config file for the run
-  --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
-                   zooming costs CPU ([perf] gpu = false does it always)
-  --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
-  http(s)://URL    a picture over http or https, held in memory, view-only (several URLs and files =
-                   one list; [plugins] http = false turns URLs off, [http] max_mb caps them)
-  --input-ipc-server=PATH  a control socket speaking mpv's JSON protocol (loadlist, playlist-next,
-                   observe_property, keybind, ...); with nothing named, blik starts empty and waits
-  --image-display-duration=SECS|inf  mpv's slideshow: next picture every SECS (inf = hold)
-  --http-header-fields='Name: value,...'  headers for the server of the first URL (a login)
-  --mpv-config=DIR --mpv-profile=NAME  the mpv folder and profile videos use (default
-                   ~/.config/blik/mpv): a video plays through libmpv with mpv's keys, mouse and
-                   on-screen controls; blik keeps its file keys ([keys.video])
-  --log-file=PATH  libmpv's own log of the video core (mpv's log-file, at least -v -v): the tiles
-                   this window opens log to PATH-tileN, a --tile-into helper's tile to the
-                   helper's PATH; the grid's previews never log; blik's own lines stay on stderr
-  --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
-  --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
-  --selftest-collage <dir> [count]  two collage pages decoded at cell size: time, memory (read-only)
-  --selftest-decode <dir>        decode every image headless: ok / failed counts per format (read-only)
-  --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
-
 /// mpv's flags blik takes (T-063, T-074): what a controller that drives mpv for pictures passes.
 #[derive(Default)]
 pub(crate) struct MpvFlags {
@@ -376,9 +295,10 @@ fn auto_socket_below(run: Option<std::ffi::OsString>) -> Result<PathBuf, String>
     Ok(dir.join(format!("blik-{}.sock", std::process::id())))
 }
 
-/// Print a usage error + the usage text to stderr and exit 2.
+/// Print a usage error and where the help is to stderr, and exit 2.
 pub(crate) fn usage_error(msg: &str) -> ! {
-    blik_core::os::end_start(&format!("{}\n{USAGE}", blik_core::say::line(msg)), 2)
+    let hint = crate::usage::HINT;
+    blik_core::os::end_start(&format!("{}\n{hint}", blik_core::say::line(msg)), 2)
 }
 
 /// `--tiles=LAYOUT` (T-161, D-226; centre and best D-229): a tile layout, or a usage error naming them.
@@ -567,37 +487,6 @@ mod tests {
         ] {
             assert_eq!(x_authority(named, home), None);
         }
-    }
-
-    #[test]
-    fn the_manual_names_every_flag_and_command_of_the_help() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../MANUAL.md");
-        let manual = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let mut names: Vec<String> = Vec::new();
-        for line in super::USAGE.lines().map(str::trim_start) {
-            if line.starts_with("--") {
-                let flags = line.split_whitespace().filter(|w| w.starts_with("--"));
-                let name = |w: &str| {
-                    w.split(['=', '[', ',', ':'])
-                        .next()
-                        .unwrap_or_default()
-                        .to_string()
-                };
-                names.extend(flags.map(name));
-            } else if let Some(rest) = line.strip_prefix("blik ") {
-                // the command, before the gap its words stand behind
-                let rest = rest.split("  ").next().unwrap_or(rest);
-                let subs = rest.split_whitespace().take_while(|w| !w.starts_with('-'));
-                let lower = |w: &&str| w.chars().all(|c| c.is_ascii_lowercase());
-                names.extend(subs.take(3).filter(lower).map(|w| format!("blik {w}")));
-            }
-        }
-        assert!(names.len() > 40, "{names:?}");
-        let missing: Vec<&String> = names
-            .iter()
-            .filter(|n| !manual.contains(&format!("`{n}")))
-            .collect();
-        assert!(missing.is_empty(), "MANUAL.md names no {missing:?}");
     }
 
     #[test]

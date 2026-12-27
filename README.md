@@ -97,7 +97,7 @@ To build one of the files yourself, with podman and git: `bash scripts/release-f
 
 ## Build / run
 - `cargo build --release`, then `target/release/blik <file...|dir>`. `blik --version` names the
-  features a build has, `blik --help` every flag.
+  features a build has, `blik --help` the everyday flags and `blik --help all` every one.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system `libheif`)
   and lossy WebP output (the system `libwebp`); the default build has lossless JPEG edits
   (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, the system libjxl), the IPC
