@@ -145,8 +145,10 @@ Small.
 
 Not read: most of `chrome.rs`, `dialog.rs`, `style.rs` and the tiles' drawing, `video/ffi.rs` against libmpv's headers,
 the fuzz targets, `scripts/`, `spikes/`; MANUAL.md was not held against every setting.
-A lead, not confirmed in blik: mpv's default scaler draws a thin black line beside bright edges when it enlarges an HDR
-video, and it flickers as things move. `scale-antiring=1` took it away in a trial outside blik (macOS, libmpv 0.42).
+A lead, not looked at in blik: when mpv's default scaler enlarges an HDR video, the pixels beside a bright edge come out
+nearly black, and how dark changes from frame to frame. Measured in libmpv 0.42's output on macOS, outside blik;
+`scale-antiring=1` ends it there. It is not the black line that a tester saw run with a moving bar: that one was also
+there on a bar drawn without mpv or HDR, and gone when the film stood still.
 
 ## Self-test (answer before working)
 1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-003, structural only;
