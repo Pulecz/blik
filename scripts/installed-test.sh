@@ -4,7 +4,7 @@
 # on the release build before `just dist` and on the installed package after the owner's install; an
 # owner script (hNN.sh) never runs it (the owner, 2026-10-17: "I don't want to wait 300s when I have
 # to verify the functionality"). Once per binary version: a rerun prints the earlier pass; a failed run
-# leaves no marker, so the next run tries again; `just clean` removes the markers with bench/scratch.
+# leaves no marker, so the next run tries again; `just clean-scratch yes` removes the markers.
 # The video suite (~5 min) runs only for a release that changes video code (D-249): VIDEO=auto (the
 # default) runs it when a video file changed since the last tag before this version, VIDEO=1 always
 # (main.rs's video parts, an eframe / glow / libmpv bump: the session's call, D-199), VIDEO=0 never.

@@ -19,7 +19,7 @@ the tree shows a real depth and none of this machine's folder names; skipped, an
 
   python -I scripts/ui-shots.py [NAME ...]      (SIZES=3440x1440,1280x720 BLIK=... OUT=DIR THEME=NAME)
 
-Writes bench/scratch/ui-shots/<size>/<name>.png (gitignored, deleted with `just clean`; OUT=DIR writes
+Writes bench/scratch/ui-shots/<size>/<name>.png (gitignored, deleted with `just clean-scratch yes`; OUT=DIR writes
 DIR/<size>/ instead, a before / after set for scripts/shots-diff.py; THEME=NAME sets `[ui] theme` in every
 shot's config, T-310) and prints one line per shot;
 exits non-zero when a shot was not taken. Every blik is stopped by its recorded pid.

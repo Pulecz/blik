@@ -5740,7 +5740,7 @@ observer's from the core's events (T-192). Without a video, or before the core h
 
 ## 59. Everything by mouse, a view selector, a details list, a help one can read (T-611 to T-615; D-509 on) - DRAWN 2026-12-27
 The owner asked for a selector in the place of the grid's switch, a details list, a button for the names, and whether
-every action that has a key can be found with the mouse. The drawings are `bench/scratch/ui-0.8.2/views.html`; 59.1 to
+every action that has a key can be found with the mouse. The drawings are `bench/local/drawings-0.8.2/views.html`; 59.1 to
 59.5 are built when the owner has seen them. Closest tools: the file managers Dolphin and Nautilus and the Windows
 Explorer have the views side by side in their toolbar and a list whose heading sorts, a second click turning it round;
 curl has a short help and `--help all`. Searches: none new, all of them known and used here.

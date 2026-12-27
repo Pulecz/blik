@@ -14,6 +14,8 @@ man page.
 
 Two unit tests left a folder in /tmp at each run. Their helper made it and trusted every test to remove it at its end.
 
+Beside it: `just clean` no longer deletes bench/scratch (POSTMORTEM 2026-12-27); `just clean-scratch` does, with a word.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A table instead of a text.** `const FLAGS: [(&str, &[Flag]); 6]` is a list of groups, each a list of flags, known
   when blik is compiled. A printer walks it and wraps the words itself, so nobody counts columns.

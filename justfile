@@ -139,8 +139,8 @@ fuzz-plant SECONDS="120":
 unsafe-check:
     python -I scripts/unsafe-inventory.py --check
 
-# cargo clean the workspace, the fuzz crate AND every spike's own target/ (they are separate workspaces, some nested one
-# level deeper: spikes/gui_hotpath/egui), then the bench's disposable scratch (rebuilt by bench.py)
+# separate workspaces, some of the spikes' nested one level deeper (spikes/gui_hotpath/egui); bench/scratch stays (POSTMORTEM 2026-12-27)
+# cargo clean the workspace, the fuzz crate and every spike's own target/
 clean:
     #!/bin/sh
     set -e
@@ -150,6 +150,14 @@ clean:
         (cd "$(dirname "$d")" && cargo clean)
     done
     (cd fuzz && cargo clean)
+
+# what the suites and benches left in bench/scratch, the largest first; `just clean-scratch yes` deletes all of it
+clean-scratch YES="":
+    #!/bin/sh
+    set -e
+    [ -d bench/scratch ] || { echo "bench/scratch is not there"; exit 0; }
+    du -x --max-depth=1 --block-size=1M bench/scratch | sort -rn | sed -n '1,30p'
+    [ {{quote(YES)}} = yes ] || { echo 'nothing deleted; to delete all of it: just clean-scratch yes'; exit 0; }
     rm -rf bench/scratch
 
 # every source file with its length and what it owns, or only those that name WORD (T-109)

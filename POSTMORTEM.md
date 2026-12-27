@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-12-27 - `just clean` deleted 7.3 GB of bench/scratch, a page the owner was to look at among them (short)
+- What failed: after a round of builds the session ran `just clean` where the owner's rule says `cargo clean`. Its
+  last line was `rm -rf bench/scratch`: all of what earlier sessions kept there went, and the drawings of 0.8.2, whose
+  path had been given to the owner half an hour before.
+- Caught by: the session's own `du` right after.
+- Cause: one recipe for two things, builds that come back by themselves and files that do not; and the session had not
+  read it.
+- Fix: this commit. `just clean` cleans builds only; `just clean-scratch` lists the folder and deletes with `yes`. The
+  drawings and the demo's pictures were made again from their scripts within the minute. Lost for good: old binaries,
+  logs and pictures of past runs. No open row and no open item of the owner names one of them. The first form of the
+  new recipe deleted too, without the word: its message had the command in backticks, inside double quotes, so the
+  shell ran it. Both ways are tried now.
+- Lesson: a recipe that deletes says what, and asks for a word. What the owner is to see goes to bench/local, never to
+  a scratch.
+
 ## 2026-12-23 - 29 GB of old test folders on the owner's disk (short)
 - What failed: bench/scratch had grown to 29 GB while the disk had 7 GB left. 28 folders of it no script reads: screen
   shots, clips, copies of the repo, core dumps, one or more from nearly every session since 2026-11-24.

@@ -34,7 +34,7 @@ KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "video"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
 # T-397: the clips the parts generate (lit_clip, sound_clip), made once per box and kept by their ffmpeg
-# arguments; the parts link them into their own folders (`just clean` empties it)
+# arguments; the parts link them into their own folders (`just clean-scratch yes` empties it)
 CLIP_CACHE = ROOT / "bench" / "scratch" / "video-clips"
 # D-298: bench/images is the NAS through a symlink; the parts read local copies, staged by bench_sets.stage
 # (a hard link from the NAS into the scratch cannot exist). public-camera is staged once a run, in main().
