@@ -324,6 +324,10 @@ pub(crate) fn features_line() -> String {
         ("tiles-most-99", cfg!(feature = "video") && TILES_MOST_WORD),
         // T-608 (D-505): the commands `tiles_bar_bottom` .. `tiles_bar_off`
         ("tiles-bar-place", cfg!(feature = "video")),
+        // T-600, T-604 (D-497, D-498): a double click fills with any tile, the zoom, the fourth layout
+        ("tiles-double-click", cfg!(feature = "video")),
+        ("tiles-zoom", cfg!(feature = "video")),
+        ("tiles-mosaic", cfg!(feature = "video")),
         // T-419 (D-390): a refused `button_add` replies `invalid parameter: <reason>`
         (
             "button-add-reason",

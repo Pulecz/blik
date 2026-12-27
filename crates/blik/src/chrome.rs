@@ -24,7 +24,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 53] = [
+const GLYPHS: [(&str, &str); 56] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -43,6 +43,15 @@ const GLYPHS: [(&str, &str); 53] = [
     ),
     ("arrow-clockwise", egui_phosphor::regular::ARROW_CLOCKWISE),
     ("grid-four", egui_phosphor::regular::GRID_FOUR),
+    ("wall", egui_phosphor::regular::WALL),
+    (
+        "magnifying-glass-plus",
+        egui_phosphor::regular::MAGNIFYING_GLASS_PLUS,
+    ),
+    (
+        "magnifying-glass-minus",
+        egui_phosphor::regular::MAGNIFYING_GLASS_MINUS,
+    ),
     ("tree-structure", egui_phosphor::regular::TREE_STRUCTURE),
     ("columns", egui_phosphor::regular::COLUMNS),
     ("squares-four", egui_phosphor::regular::SQUARES_FOUR),

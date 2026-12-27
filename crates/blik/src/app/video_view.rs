@@ -144,21 +144,30 @@ impl App {
     /// kept for `fill_release`. A second hold keeps the first's state.
     #[cfg(feature = "video")]
     pub(crate) fn fill_hold(&mut self, mute: bool) {
-        if self.fill_held.is_some() {
+        if self
+            .fill_held
+            .as_ref()
+            .is_some_and(|h| h.video_paused.is_some())
+        {
             return;
         }
-        let (video_paused, video_muted) = match self.video.as_ref() {
-            Some(v) => {
-                let paused = v.paused() == Some(true);
-                let muted = mute.then(|| v.muted() == Some(true));
-                v.set_soon("pause", "yes");
-                if mute {
-                    v.set_soon("mute", "yes");
+        // a core that is not up yet, or a video a controller loads meanwhile, is held once it says how it is
+        let (video_paused, video_muted) =
+            match self.video.as_ref().and_then(|v| Some((v, v.paused()?))) {
+                Some((v, paused)) => {
+                    let muted = mute.then(|| v.muted() == Some(true));
+                    v.set_soon("pause", "yes");
+                    if mute {
+                        v.set_soon("mute", "yes");
+                    }
+                    (Some(paused), muted)
                 }
-                (Some(paused), muted)
-            }
-            None => (None, None),
-        };
+                None => (None, None),
+            };
+        if let Some(h) = self.fill_held.as_mut() {
+            (h.video_paused, h.video_muted) = (video_paused, video_muted);
+            return;
+        }
         let slideshow = std::mem::replace(&mut self.slideshow, false);
         let cells = self.cell_cores.hold();
         if self.verbose {

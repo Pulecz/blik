@@ -160,6 +160,8 @@ struct Tile {
     /// A view tile (T-208, D-260): a whole blik view (viewer, grid, collage, slideshow, its videos in
     /// blik's core) with its own list and socket; None = a bare mpv tile.
     view: Option<Box<App>>,
+    /// The shape a view tile last showed, for `mosaic` (T-604).
+    shape: f32,
     /// Its own mute under `tile_sound = "focused"` (T-223, D-269): the user's m holds across focus moves.
     own_mute: video::OwnMute,
     /// When a seek by key last started on its core (T-524).
@@ -207,6 +209,7 @@ impl Tile {
             files,
             tex: None,
             rect: egui::Rect::NOTHING,
+            shape: UNKNOWN_ASPECT,
             pending: true,
             closing: false,
             #[cfg(feature = "ipc")]
@@ -285,6 +288,12 @@ pub(crate) struct Tiles {
     /// alt+] / alt+[ (T-226, D-276): the big tile's share of the width, an index into
     /// `collage::BIG_SHARES`; None = the layout.
     share: Option<usize>,
+    /// The zoom (T-604, D-497): only the first so many tiles are laid out, the rest hold still; None = all.
+    zoom: Option<usize>,
+    /// How far alt and the wheel have turned towards the zoom's next step.
+    zoom_turned: f32,
+    /// What `mosaic` was packed for last, and the places.
+    packed: Option<Packed>,
     /// `[video] tile_fill = "pause"`: a fill holds the other tiles (D-276).
     fill_pauses: bool,
     /// `tile_sound = "all"`: a held tile is muted too (under "focused" the focus mutes it).
@@ -351,6 +360,9 @@ pub(crate) struct Tiles {
     slider_for: Option<usize>,
     column_prev: Option<egui::Rect>,
 }
+
+/// The free part, the area and the shapes `mosaic` packed, and the places they got.
+type Packed = ((Pane, Pane, Vec<f32>), Vec<Pane>);
 
 /// T-251: the helper that started a tiles window, watched until it ends. A window it started
 /// outlives it (a session of its own), so a helper killed before its tile opened (the controller's
@@ -490,6 +502,9 @@ impl Tiles {
             pairs: pointer::Pairs::default(),
             last_pointer: None,
             share: None,
+            zoom: None,
+            zoom_turned: 0.0,
+            packed: None,
             fill_pauses: cfg.fill_pauses,
             sound_all: cfg.sound == TileSound::All,
             area: None,
@@ -567,7 +582,89 @@ impl Tiles {
         if self.filled {
             (i == self.focus).then_some(area)
         } else {
-            self.tiles.get(i).map(|t| t.rect)
+            self.tiles
+                .get(i)
+                .filter(|_| i < self.on_screen())
+                .map(|t| t.rect)
+        }
+    }
+
+    /// Whether the zoom keeps some tiles out of sight.
+    pub(crate) fn zoomed(&self) -> bool {
+        self.zoom_shows() < self.tiles.len()
+    }
+
+    /// How many tiles the zoom shows.
+    fn zoom_shows(&self) -> usize {
+        // clip screens have their own way through their clips (D-291)
+        let zoom = self.zoom.filter(|_| self.screens.is_none());
+        zoom.map_or(self.tiles.len(), |k| k.min(self.tiles.len()))
+    }
+
+    /// How many tiles are laid out: the zoom's, and all of them in the reorder mode, which says who the first
+    /// ones are.
+    fn on_screen(&self) -> usize {
+        if self.reorder.is_some() {
+            self.tiles.len()
+        } else {
+            self.zoom_shows()
+        }
+    }
+
+    /// The focus on a tile the zoom shows, and every tile held or playing as the fill and the zoom ask: at each
+    /// frame, since a tile that opens out of sight can be held only once its core is up.
+    fn settle(&mut self) {
+        let shown = self.zoom_shows();
+        if self.focus >= shown && self.reorder.is_none() {
+            self.focus = shown.saturating_sub(1);
+        }
+        for i in 0..self.tiles.len() {
+            let alone = self.filled && i == self.focus;
+            let covered = self.filled && self.fill_pauses;
+            if (i >= shown || covered) && !alone {
+                self.hold(i);
+            } else {
+                self.release(i);
+            }
+        }
+    }
+
+    /// One step of the zoom (D-497), or out of a fill: the plate's words.
+    fn zoom_step(&mut self, more: bool, verbose: bool) -> String {
+        let open = self.tiles.len();
+        if self.screens.is_some() {
+            return "tiles: a clip screen shows all its clips".to_string();
+        }
+        if self.reorder.is_some() {
+            return "tiles: first finish the reorder, or Esc".to_string();
+        }
+        if self.filled {
+            if !more {
+                return "tiles: one tile fills the window".to_string();
+            }
+            self.set_fill(false, verbose);
+        } else {
+            let to = tiles::zoomed(self.zoom, open, more);
+            if to == self.zoom.filter(|k| *k < open) {
+                return match to {
+                    Some(k) => format!("{k} of {open} tiles, no fewer"),
+                    None if more => format!("all {open} tiles"),
+                    None => format!("{open} tiles, no fewer"),
+                };
+            }
+            self.zoom = to;
+            self.pressed = None;
+            self.settle();
+        }
+        let shown = self.zoom_shows();
+        if verbose {
+            let held = self.tiles.iter().filter(|t| t.held.is_some()).count();
+            println!("blik: tiles zoom {shown} of {open}, {held} held");
+        }
+        if shown < open {
+            format!("{shown} of {open} tiles")
+        } else {
+            format!("all {open} tiles")
         }
     }
 
@@ -621,10 +718,9 @@ impl Tiles {
         self.pressed = None;
         if self.tiles.len() < 2 {
             self.set_fill(false, verbose);
-        } else if self.filled {
-            // the filled tile closed: the tile that now has the focus fills, and plays
-            self.release(self.focus);
         }
+        // the filled tile closed: the tile that now has the focus fills, and plays
+        self.settle();
     }
 
     /// A fill on or off (alt+enter, a double click, Esc, the last but one close). Under
@@ -638,13 +734,7 @@ impl Tiles {
         if verbose {
             println!("blik: tile fill {}", if on { "on" } else { "off" });
         }
-        for i in 0..self.tiles.len() {
-            if on && i != self.focus {
-                self.hold(i);
-            } else if !on {
-                self.release(i);
-            }
-        }
+        self.settle();
         if verbose && self.fill_pauses {
             let held = self.tiles.iter().filter(|t| t.held.is_some()).count();
             println!("blik: tiles held {held}");
@@ -733,17 +823,14 @@ impl Tiles {
         }
     }
 
-    /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill, keeping what it
-    /// had; nothing under `tile_fill = "play"`. A view tile holds its own video, slideshow and collage
+    /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill or while the zoom keeps
+    /// it out of sight, keeping what it had. A view tile holds its own video, slideshow and collage
     /// cells (T-363: since the controller starts every list as a view tile, a fill held nothing).
     fn hold(&mut self, i: usize) {
-        let (pauses, all) = (self.fill_pauses, self.sound_all);
+        let all = self.sound_all;
         let Some(tile) = self.tiles.get_mut(i) else {
             return;
         };
-        if !pauses || tile.held.is_some() {
-            return;
-        }
         if let Some(view) = tile.view.as_mut() {
             view.fill_hold(all);
             // the marker only: the view keeps what it had
@@ -753,11 +840,15 @@ impl Tiles {
             });
             return;
         }
-        let Some(v) = tile.video.as_ref() else {
+        if tile.held.is_some() {
+            return;
+        }
+        // a core that has just started is held by a later frame, once it says how it is
+        let Some((v, paused)) = tile.video.as_ref().and_then(|v| Some((v, v.paused()?))) else {
             return;
         };
         let held = Held {
-            paused: v.paused() == Some(true),
+            paused,
             muted: all.then(|| v.muted() == Some(true)),
         };
         v.set_soon("pause", "yes");
@@ -819,7 +910,8 @@ impl Tiles {
         }
     }
 
-    /// T-365 (D-359): the reorder mode on (a fill ends first: every tile shows its place) or off.
+    /// T-365 (D-359): the reorder mode on (a fill ends first, and the zoom waits: every tile shows its place)
+    /// or off.
     fn reorder_toggle(&mut self, verbose: bool) -> bool {
         let on = self.reorder.is_none() && self.tiles.len() > 1;
         if on {
@@ -910,6 +1002,13 @@ impl Tiles {
             let names: Vec<String> = order.iter().map(|o| (o + 1).to_string()).collect();
             println!("blik: tiles order {}", names.join(","));
         }
+    }
+
+    /// The tile on screen beside the focused one.
+    fn beside(&self, dir: Dir) -> Option<usize> {
+        let shown = self.tiles.iter().take(self.on_screen());
+        let panes: Vec<Pane> = shown.map(|tile| to_pane(tile.rect)).collect();
+        collage::neighbour(&panes, self.focus, dir)
     }
 
     /// The layout's big place (D-275): centre's middle cell, else the first (best's big one, grid's
@@ -1270,10 +1369,11 @@ impl App {
                 cmd.name()
             ));
         };
-        let len = t.tiles.len();
-        if len == 0 {
+        if t.tiles.is_empty() {
             return;
         }
+        // the keys go through what the zoom shows
+        let len = t.on_screen();
         let before = t.focus;
         match cmd {
             Command::TileNext | Command::TilePrev => {
@@ -1286,8 +1386,7 @@ impl App {
                     Command::TileUp => Dir::Up,
                     _ => Dir::Down,
                 };
-                let panes: Vec<Pane> = t.tiles.iter().map(|tile| to_pane(tile.rect)).collect();
-                if let Some(j) = collage::neighbour(&panes, t.focus, dir) {
+                if let Some(j) = t.beside(dir) {
                     t.focus = j;
                 }
             }
@@ -1305,8 +1404,7 @@ impl App {
                     Command::TileMoveUp => Dir::Up,
                     _ => Dir::Down,
                 };
-                let panes: Vec<Pane> = t.tiles.iter().map(|tile| to_pane(tile.rect)).collect();
-                if let Some(j) = collage::neighbour(&panes, t.focus, dir) {
+                if let Some(j) = t.beside(dir) {
                     t.swap_focused(j, verbose);
                 }
             }
@@ -1364,6 +1462,11 @@ impl App {
                 ctx.request_repaint();
                 return;
             }
+            Command::TilesFewer | Command::TilesMore => {
+                self.status = Some(t.zoom_step(cmd == Command::TilesMore, verbose));
+                ctx.request_repaint();
+                return;
+            }
             Command::TilesReorder => {
                 let on = t.reorder_toggle(verbose);
                 self.status = Some(if on {
@@ -1403,11 +1506,7 @@ impl App {
             }
         }
         // a filled window shows the focused tile: the one it leaves is held, the one it shows plays
-        if t.filled && t.focus != before && before < t.tiles.len() {
-            let now = t.focus;
-            t.hold(before);
-            t.release(now);
-        }
+        t.settle();
         ctx.request_repaint();
     }
 
@@ -1472,8 +1571,13 @@ impl App {
             let order: Vec<usize> = t.tiles.iter().map(|x| x.n).collect();
             let screen = t.screens.as_ref().map(|s| s.at);
             format!(
-                "{}{}{:?}{:?}{order:?}{:?}{screen:?}",
-                t.focus, t.filled, t.layout, t.share, t.reorder
+                "{}{}{:?}{:?}{order:?}{:?}{screen:?}{}",
+                t.focus,
+                t.filled,
+                t.layout,
+                t.share,
+                t.reorder,
+                t.zoom_shows()
             )
         })
     }
@@ -1750,6 +1854,9 @@ mod tests {
             pairs: pointer::Pairs::default(),
             last_pointer: None,
             share: None,
+            zoom: None,
+            zoom_turned: 0.0,
+            packed: None,
             fill_pauses: true,
             sound_all: false,
             area: None,
@@ -1868,6 +1975,55 @@ mod tests {
         assert!(t.filled && t.tiles.iter().all(|x| x.held.is_none()));
         t.set_fill(false, false);
         assert!(!t.filled);
+    }
+
+    #[test]
+    fn the_zoom_shows_the_first_tiles_and_takes_the_focus_along() {
+        let area = r(0.0, 0.0, 120.0, 10.0);
+        let mut t = tiles_of(&[0.0; 7].map(|_| r(0.0, 0.0, 10.0, 10.0)));
+        for (i, x) in t.tiles.iter_mut().enumerate() {
+            x.rect = r(10.0 * i as f32, 0.0, 10.0, 10.0);
+        }
+        t.focus = 6;
+        assert_eq!(t.zoom_step(true, false), "all 7 tiles");
+        assert_eq!(t.zoom_step(false, false), "6 of 7 tiles");
+        assert_eq!((t.focus, t.zoomed()), (5, true));
+        // the hidden one is under no pointer and beside nobody
+        assert_eq!(
+            (t.shown(6, area), t.hit(egui::pos2(65.0, 5.0), area)),
+            (None, None)
+        );
+        assert_eq!((t.beside(Dir::Left), t.beside(Dir::Right)), (Some(4), None));
+        for words in [
+            "4 of 7 tiles",
+            "3 of 7 tiles",
+            "2 of 7 tiles",
+            "2 of 7 tiles, no fewer",
+        ] {
+            assert_eq!(t.zoom_step(false, false), words);
+        }
+        // a fill is one step further in: out of it the zoom is as before
+        t.set_fill(true, false);
+        assert_eq!(
+            t.zoom_step(false, false),
+            "tiles: one tile fills the window"
+        );
+        assert_eq!(
+            (t.zoom_step(true, false).as_str(), t.filled),
+            ("2 of 7 tiles", false)
+        );
+        // the reorder mode shows them all
+        t.reorder_toggle(false);
+        assert_eq!((t.on_screen(), t.zoom_shows()), (7, 2));
+        t.reorder_toggle(false);
+        // the stop stays while tiles close, until there are no more than it shows
+        while t.tiles.len() > 3 {
+            t.close(0, false);
+        }
+        assert_eq!((t.on_screen(), t.zoomed()), (2, true));
+        t.close(0, false);
+        assert_eq!((t.on_screen(), t.zoomed()), (2, false));
+        assert_eq!(t.zoom_step(false, false), "2 tiles, no fewer");
     }
 
     #[test]

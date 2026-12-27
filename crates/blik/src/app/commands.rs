@@ -278,6 +278,8 @@ impl App {
             | Command::TilesPauseAll
             | Command::TilesSound
             | Command::TilesReorder
+            | Command::TilesFewer
+            | Command::TilesMore
             | Command::TilesCloseAll
             | Command::ClipScreenNext
             | Command::ClipScreenPrev

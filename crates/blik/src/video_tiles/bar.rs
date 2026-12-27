@@ -59,7 +59,7 @@ struct Button {
 }
 
 impl App {
-    /// The bar in its strip `rect`: the three layouts (the current one lit), the reorder mode (T-365),
+    /// The bar in its strip `rect`: the four layouts (the current one lit), the zoom (T-604), the reorder mode (T-365),
     /// pause / play every tile,
     /// the sound on every tile, the focused tile larger / smaller, the window's fullscreen. A click
     /// runs the button's command after the strip is drawn; `--verbose` prints each button's place
@@ -77,8 +77,9 @@ impl App {
         let playing = t.any_playing();
         let grown = t.share.is_some();
         let reordering = t.reorder.is_some();
+        let zoomed = t.zoomed();
         let asked = t.close_all_asked;
-        let groups: [&[Button]; 6] = [
+        let groups: [&[Button]; 7] = [
             &[
                 Button {
                     name: "grid",
@@ -103,6 +104,32 @@ impl App {
                     icon: "layout",
                     words: "layout: best",
                     lit: layout == Some(Layout::Best),
+                },
+                Button {
+                    name: "mosaic",
+                    short: "mosaic",
+                    cmd: Command::TilesLayoutTo(Layout::Mosaic),
+                    icon: "wall",
+                    words: "layout: mosaic",
+                    lit: layout == Some(Layout::Mosaic),
+                },
+            ],
+            &[
+                Button {
+                    name: "fewer",
+                    short: "fewer",
+                    cmd: Command::TilesFewer,
+                    icon: "magnifying-glass-plus",
+                    words: "fewer tiles, larger",
+                    lit: zoomed,
+                },
+                Button {
+                    name: "more",
+                    short: "more",
+                    cmd: Command::TilesMore,
+                    icon: "magnifying-glass-minus",
+                    words: "more tiles, up to all",
+                    lit: false,
                 },
             ],
             &[Button {

@@ -2448,11 +2448,12 @@ mod tests {
                         | Command::FilterTo(_)
                         | Command::CollageLayoutTo(_)
                         | Command::TilesLayoutTo(_)
+                        | Command::TilesBarTo(_)
                         | Command::Theme(_)
                 )
             })
             .collect();
-        assert_eq!(picks.len(), 4 + 4 + 4 + 3 + 4);
+        assert_eq!(picks.len(), 4 + 4 + 4 + 4 + 5 + 4);
         let keys = "abcdefghijklmnopqrstuvwxyz";
         let mut text = String::from("[keys.viewer]\n");
         for (c, k) in picks.iter().zip(keys.chars()) {

@@ -68,7 +68,7 @@ pub enum Prop {
     /// The playlist indexes the collage draws, in placement order; `[]` without a collage page
     /// (T-158, D-211). Read-only.
     Collage,
-    /// The video tiles' layout, `grid` | `centre` | `best`, on the window's and every tile's socket;
+    /// The video tiles' layout, `grid` | `centre` | `best` | `mosaic`, on the window's and every tile's socket;
     /// null without tiles (T-170, D-229).
     TilesLayout,
     /// The tiles' own socket paths in place order (T-367, D-362), `""` for a tile without one; on the

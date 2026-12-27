@@ -540,6 +540,31 @@ impl App {
         }
     }
 
+    /// T-604: the shape (width by height) of what this view tile shows, for `mosaic`: its video's, its picture's as it
+    /// is turned, both pages' of a double one; the grid and the pages of many are 16:9. None while it is read. A
+    /// picture to read down is as tall as a page.
+    #[cfg(feature = "video")]
+    pub(crate) fn shape(&self) -> Option<f32> {
+        if self.mode != Mode::Viewer || self.collage_on() || self.compare.is_some() {
+            return Some(blik_core::collage::TILE_ASPECT);
+        }
+        if self.video_shown().is_some() {
+            return self.video.as_ref()?.aspect();
+        }
+        let of = |id| {
+            let (w, h) = self.prefetch.get(id)?.full_dims;
+            (w > 0 && h > 0).then_some(w as f32 / h as f32)
+        };
+        let one = of(self.playlist.current_id()?)?;
+        let both = one + self.spread_partner().and_then(of).unwrap_or(0.0);
+        let shape = if self.view.rotation_quarters % 2 == 1 {
+            1.0 / both
+        } else {
+            both
+        };
+        Some(shape.clamp(0.4, 4.0))
+    }
+
     /// T-600 (D-498): what this view tile shows, when a click at `at` is on it: not on its strip, and not while
     /// something of its own takes the clicks.
     #[cfg(feature = "video")]

@@ -48,6 +48,7 @@ impl App {
         let painter = ui.painter().clone();
         t.draw_pictures(&painter, rect);
         let double = t.double_click(ctx, rect, ui.layer_id());
+        let turned = t.zoom_wheel(ctx, rect);
         let sound_all = self.tiles_cfg.sound == TileSound::All;
         let view_click = t.draw_views(ui, ctx, rect, sound_all, double.map(|(i, _)| i));
         // T-365: in the reorder mode one sense over the whole area, made after the view tiles: egui
@@ -92,6 +93,14 @@ impl App {
         }
         if toggle_window {
             self.execute(Command::ToggleFullscreen, ctx);
+        }
+        for _ in 0..turned.abs() {
+            let zoom = if turned > 0 {
+                Command::TilesFewer
+            } else {
+                Command::TilesMore
+            };
+            self.execute(zoom, ctx);
         }
     }
 

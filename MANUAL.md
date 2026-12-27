@@ -410,12 +410,18 @@ from the shown one on; `blik --tiles FILES` does it from the start. Each tile is
 | Tab, alt+arrows | another tile gets the keys |
 | alt+shift+arrows | move the tile |
 | alt+enter, a double click | the tile fills the window, and back |
-| alt+l | the next layout: a grid, the second in the middle, the best fit |
+| alt+l | the next layout: a grid, the second in the middle, the best fit, a mosaic |
+| alt+PageUp and alt+PageDown, alt+wheel | fewer tiles, larger; more again |
 | alt+] and alt+[ | the tile larger, smaller |
 | alt+p | pause or play all |
 | alt+a | sound from all, or from the one with the keys |
 | alt+o | reorder: click the tiles in their new order |
 | q, alt+q | close the tile, close all |
+
+**Fewer tiles at a time.** With twelve tiles open, alt+PageUp shows the first 8, then 6, 4, 3 and 2; alt+PageDown
+goes back, up to all. The others are paused and muted meanwhile and go on where they were. alt+o puts the ones you
+want to the front. `mosaic` is the layout without black between the tiles: each keeps its own shape and none is cut,
+the first ones are the large ones.
 
 A strip at a tile's bottom has previous, back, pause, forward, next, the time (press or drag to
 seek) and the sound, whose slider rises under the pointer, and for 2 seconds after the wheel over the
@@ -616,7 +622,7 @@ offered too, without those that paste the name into such a text.
 | `progress` | `"windowed"` | a thin line at a video's bottom edge while its strip is hidden, not in fullscreen (a tile counts as windowed); `"fullscreen"`, `"always"`, `"never"` |
 | `hint` | `"once"` | mpv's keys on one line at the first video of a list; `"help"` shows them under `?` only |
 | `tiles` | `6` | how many tiles open at most, 1 to 99; more files are dealt over them |
-| `tiles_layout` | `"grid"` | or `"centre"`, `"best"` |
+| `tiles_layout` | `"grid"` | or `"centre"`, `"best"`, `"mosaic"` |
 | `tile_sound` | `"focused"` | whose sound plays: the tile with the keys, or `"all"` |
 | `tile_focus` | `"pointer"` | the pointer moving into a tile gives it the keys; `"click"` needs a click |
 | `tile_fill` | `"pause"` | what the others do while one tile fills the window; `"play"` lets them run |
@@ -902,6 +908,8 @@ others say where they hold.
 | `tile_shrink` | the tile smaller | tiles: `alt+[` |
 | `tiles_pause_all` | pause / play every tile | tiles: `alt+p` |
 | `tiles_sound` | sound on every tile / the focused one | tiles: `alt+a` |
+| `tiles_fewer` | fewer tiles in the window, larger | tiles: `alt+pageup` |
+| `tiles_more` | more tiles in the window, up to all | tiles: `alt+pagedown` |
 | `tiles_reorder` | reorder the tiles by clicks | tiles: `alt+o` |
 | `tiles_close_all` | close every tile | tiles: `alt+q` |
 | `clip_screen_next` | next clip screen | tiles: `pagedown` |
@@ -918,6 +926,7 @@ others say where they hold.
 | `tiles_layout_grid` | tiles layout: grid |  |
 | `tiles_layout_centre` | tiles layout: centre |  |
 | `tiles_layout_best` | tiles layout: best |  |
+| `tiles_layout_mosaic` | tiles layout: mosaic |  |
 
 ### cull
 | command | what it does | keys |
@@ -1046,7 +1055,7 @@ others say where they hold.
 | `--single` | only the named file |
 | `--compare-pairs` | the files as pairs to compare |
 | `--playlist=FILE` | the files and addresses a list names, one a line (chapter 18) |
-| `--tiles` | the videos side by side; `--tiles=grid`, `centre` or `best` |
+| `--tiles` | the videos side by side; `--tiles=grid`, `centre`, `best` or `mosaic` |
 | `--tile-sound` | `all` or `focused`, for this window |
 | `--clip-screens`, `--clip-picks` | screens of labelled clips, and where the picks are written |
 | `--clips-by-time` | the clips are matched by time, `=SECONDS` for where they begin |

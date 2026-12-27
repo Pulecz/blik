@@ -611,6 +611,9 @@ fn tiles_keys() -> Binds {
         (a(Char('a')), TilesSound),
         // the reorder mode (T-365, D-363): mpv 0.42 binds no Alt+o
         (a(Char('o')), TilesReorder),
+        // fewer and more of the tiles (T-604, D-497): mpv 0.42 binds no Alt+PgUp and no Alt+PgDn
+        (a(PageUp), TilesFewer),
+        (a(PageDown), TilesMore),
         // close every tile (T-388, D-375): mpv 0.42 binds no Alt+q
         (a(Char('q')), TilesCloseAll),
         // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP

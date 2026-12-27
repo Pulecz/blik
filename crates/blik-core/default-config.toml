@@ -40,7 +40,7 @@
 ##   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
 ##   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
 ##   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout tile_big tile_move_left
-##   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
+##   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink tiles_fewer tiles_more clip_screen_next
 ##   clip_screen_prev clip_pick clip_pick_same) |
 ##   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 ##   grid_larger grid_smaller (grid mode: the cells' size) | grid_names (the names under them) |
@@ -61,7 +61,7 @@
 ##   order_list order_sharpest order_colour order_time (shift+o's orders by name) |
 ##   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
 ##   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
-##   tiles_layout_grid tiles_layout_centre tiles_layout_best |
+##   tiles_layout_grid tiles_layout_centre tiles_layout_best tiles_layout_mosaic |
 ##   theme_dark theme_black theme_grey theme_high_contrast (a shipped theme for the session; [colors] stays
 ##   over it) |
 ##   colour_management_toggle tile_sound_focused tile_sound_all ([view] / [video] below, for the session) |
@@ -287,8 +287,8 @@
 ## [keys.video] above does for one video. Tab / shift+tab and alt+arrows move the focus, a click focuses
 ## a tile (and goes to its mpv), a double click or alt+enter fills the window with it and back; q closes
 ## the focused tile as q closes an mpv window, the last one quits blik (or, opened with shift+w, goes back
-## to the viewer). alt+l lays the tiles out by the next layout, grid -> centre -> best (T-170, D-229; mpv
-## binds no alt+l). Each tile is its own mpv with its own list: blik's marks and cull keys stay outside.
+## to the viewer). alt+l lays the tiles out by the next layout, grid -> centre -> best -> mosaic (T-170,
+## D-229; mpv binds no alt+l). Each tile is its own mpv with its own list: blik's marks and cull keys stay outside.
 # [keys.tiles]
 # tab = "tile_next"
 # "shift+tab" = "tile_prev"
@@ -312,6 +312,10 @@
 ## the size (D-276): alt+] the focused tile larger beside a column of the others, alt+[ back
 # "alt+]" = "tile_grow"
 # "alt+[" = "tile_shrink"
+## the zoom (T-604, D-497): the first 12, 8, 6, 4, 3 or 2 tiles, larger, the others paused and muted until they
+## come back; alt+wheel over the tiles does the same
+# "alt+pageup" = "tiles_fewer"
+# "alt+pagedown" = "tiles_more"
 ## the bar's buttons (T-364, D-363): every tile paused / played, the sound on every tile / the focused one
 # "alt+p" = "tiles_pause_all"
 # "alt+a" = "tiles_sound"
@@ -1004,7 +1008,8 @@
 ##   most (1 .. 99; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
 ##   they are laid out ("grid": equal cells, each video at its own shape; "centre": tile 2 in the middle
 ##   at twice a side tile's width, the rest down the sides; "best": the layout whose smallest tile is
-##   biggest, tile 1 in the big place; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play
+##   biggest, tile 1 in the big place; "mosaic": packed at their own shapes with no black between them, the
+##   first ones large, D-497; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play
 ##   their sound: "focused" (default, only the tile with the keyboard) or "all" (every tile, mixed).
 ##   `tile_focus` what focuses a tile besides the keys: "pointer" (default: moving the pointer into a
 ##   tile, and a click) or "click" (a click only; T-271, D-313).
@@ -1018,8 +1023,9 @@
 ##   window and the bar is drawn over their edge, shown at the open, while the pointer is within its
 ##   36 px of the edge or over it and while its more list or the close-all question is open, hidden that
 ##   many seconds after the pointer leaves it; it waits while the pointer is on a tile's buttons (D-503).
-##   tiles_bar_bottom, _top, _left, _right and _off are commands that move it for the session. 0 keeps it a strip of its own beside the tiles, always shown. Its buttons: the three layouts,
-##   pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
+##   tiles_bar_bottom, _top, _left, _right and _off are commands that move it for the session (D-505).
+##   `tiles_bar_hide_secs = 0` keeps it a strip of its own beside the tiles, always shown. Its buttons: the four
+##   layouts, fewer / more tiles (alt+pageup / alt+pagedown), pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
 ##   larger / smaller (alt+] / alt+[), the reorder mode (alt+o), the window's fullscreen (f11) and
 ##   close every tile (alt+q).
 ##   `tiles_close_all_confirm` (default true; T-388, D-375): close every tile asks on the status plate

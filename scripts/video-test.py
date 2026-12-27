@@ -2672,14 +2672,15 @@ def tilesettings_part(rig, kb, ptr):
         floor = tops[-1] - 4 if tops else wh  # the last line: the window's size now, not its first frame's
         dark = pixels(drv, wx, wy + floor - 40, 400, 40)
         names_seen = []
-        for want in ["grid", "centre", "best"]:
+        for want in ["mosaic", "grid", "centre", "best"]:
             tap(b, "alt+l")
             ok = wait_for(lambda: laid(b, want), 3)
             names_seen.append(want if ok else tile_rects(b))
             if want == "centre":
                 _, _, rc = tile_rects(b)
-        check("alt+l cycles the layout: grid -> centre -> best", names_seen == ["grid", "centre", "best"]
-              and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == ["grid", "centre", "best"],
+        check("alt+l cycles the layout: best -> mosaic -> grid -> centre -> best",
+              names_seen == ["mosaic", "grid", "centre", "best"]
+              and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == names_seen,
               (names_seen, b.lines("blik: tiles layout ")))
         frames_after(b, last_index(b, "blik: tiles layout "), 2, 0.9)  # the last name on the plate
         lit = pixels(drv, wx, wy + floor - 40, 400, 40)
@@ -7520,6 +7521,160 @@ def baredge_part(rig, kb, ptr):
             q.stop()
 
 
+ZOOMED = re.compile(r"blik: tiles (\d+)(?: of (\d+))? (\w+) focus (\d+)( filled)?: (.*)$")
+
+
+def tilezoom_part(rig, kb, ptr):
+    """T-604 (D-497): twelve tiles of four shapes, ten bare, a view tile on an upright picture and one on a video,
+    `tile_sound = "all"`. In each of the four layouts the window goes down to 8, 6, 4, 3 and 2 tiles and back to
+    12, by key, alt+wheel and the bar's buttons in turn: the shown ones lie inside the window and apart. In
+    `mosaic` every tile has its own shape and they cover what the window has. The hidden ones are paused and
+    muted, and come back as they were: tile 5 paused by hand, tile 6 muted by hand. alt+wheel changes no volume and
+    no picture. The focus goes to the last tile shown. A tile opened at two shown is held, one that closes lets
+    the next one in, and a fill is one step further in."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilezoom"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    sizes = ["320x180", "180x320", "240x240", "320x180"]
+    clips = []
+    for size in sizes[:3]:
+        clips.append(folder / f"c{size}.mkv")
+        sound_clip(clips[-1], size, secs=120)
+    from PIL import Image  # noqa: PLC0415
+    pic = folder / "p.png"
+    Image.new("RGB", (400, 600), (60, 120, 180)).save(pic)
+    # twelve: the shapes in turn, the 4th the picture (2:3), the 8th a view tile on a video
+    what = [clips[k % 3] for k in range(12)]
+    what[3] = pic
+    shapes = [{0: 16 / 9, 1: 9 / 16, 2: 1.0}[k % 3] for k in range(12)]
+    shapes[3] = 2 / 3
+    cfg = str(config("tilezoom", '\n[video]\nat_end = "stay"\ntile_sound = "all"\ntiles_bar_hide_secs = 0\n'))
+    win = folder / "w.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"],
+             rig.env_for("blik-video-tilezoom", fresh=True))
+    ipcs = []
+    bar_pat = re.compile(r"blik: tiles bar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+
+    def now():
+        """(shown, open, layout, focus, filled, rects) as last said."""
+        m = next((m for x in reversed(w.out) if (m := ZOOMED.match(x))), None)
+        if not m:
+            return 0, 0, None, 0, False, []
+        rects = [tuple(float(v) for v in r.split(",")) for r in m[6].split()]
+        return int(m[1]), int(m[2] or m[1]), m[3], int(m[4]), bool(m[5]), rects
+
+    def guard():
+        if not has_focus(drv, w):
+            raise RuntimeError("tilezoom: blik is not focused - nothing sent")
+
+    def by_key(fewer):
+        guard()
+        kb.tap("alt+Page_Up" if fewer else "alt+Page_Down")
+
+    def by_wheel(fewer):
+        guard()
+        # in `centre` with two tiles nothing but black is there: it zooms as well
+        ptr.move_to(wx + ww // 2, wy + wh - 60)
+        with kb.held("alt"):
+            ptr.scroll(-1 if fewer else 1)
+
+    def by_button(fewer):
+        guard()
+        at = next(m for x in reversed(w.out) if (m := bar_pat.match(x)) and m[1] == ("fewer" if fewer else "more"))
+        x, y, bw, bh = (int(at[k]) for k in range(2, 6))
+        for dx in (0, 1):  # a second motion: egui sees the pointer over the button before the press
+            ptr.move_to(wx + x + bw // 2 + dx, wy + y + bh // 2)
+            frames_after(w, len(w.out), 1, 1.0)
+        ptr.click("left")
+
+    def open_tile(k, path, view=False):
+        ipcs[0].cmd("blik-tile-open", str(folder / f"t{k}.sock"), *(["--view"] if view else []), "--", str(path))
+        wait_for(lambda: now()[1] == k, 15)
+        ipcs.append(Ipc(folder / f"t{k}.sock", timeout=10))
+        return ipcs[-1]
+
+    def apart(rects):
+        inside = all(r[0] >= -1 and r[1] >= -1 and r[0] + r[2] <= ww + 1 and r[1] + r[3] <= wh + 1 for r in rects)
+        return inside and all(a[0] + a[2] <= b[0] + 1 or b[0] + b[2] <= a[0] + 1 or a[1] + a[3] <= b[1] + 1
+                              or b[1] + b[3] <= a[1] + 1 for i, a in enumerate(rects) for b in rects[:i])
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        own = [open_tile(k, p, view=k in (4, 8)) for k, p in enumerate(what, 1)]
+        videos = [i for i in range(12) if i != 3]
+        up = wait_for(lambda: all((own[i].get("time-pos") or 0) > 0.3 for i in videos), 25)
+        wait_for(lambda: has_focus(drv, w), 10)
+        wx, wy, ww, wh = window_rect(drv, w.proc.pid)
+        if not check("tilezoom: twelve tiles are up", up and now()[:2] == (12, 12), now()):
+            return
+        own[4].cmd("set_property", "pause", True)
+        own[5].cmd("set_property", "mute", True)
+        hand = lambda: [(own[i].get("pause"), own[i].get("mute")) for i in videos]  # noqa: E731
+        as_set = [(i == 4, i == 5) for i in videos]
+        wait_for(lambda: hand() == as_set, 3)
+        volumes = [own[i].get("volume") for i in videos]
+        drawn = len(w.lines("blik: picture drawn"))
+        down, back = [8, 6, 4, 3, 2], [3, 4, 6, 8, 12]
+        for layout, how, turn in (("grid", "alt+PageUp and alt+PageDown", by_key), ("centre", "alt+wheel", by_wheel),
+                                  ("best", "the bar's buttons", by_button), ("mosaic", "the keys", by_key)):
+            ipcs[0].cmd("set_property", "blik-tiles-layout", layout)
+            wait_for(lambda layout=layout: now()[2] == layout, 3)
+            went, bad = [], []
+            for want, fewer in [(k, True) for k in down] + [(k, False) for k in back]:
+                turn(fewer)
+                wait_for(lambda want=want: now()[0] == want, 3)
+                shown, opened, name, _, _, rects = now()
+                went.append(shown)
+                if not (opened == 12 and name == layout and len(rects) == shown and apart(rects)):
+                    bad.append((want, now()))
+                if want == 2:
+                    held = wait_for(lambda: hand() == [(i == 4 or i > 1, i == 5 or i > 1) for i in videos], 3)
+                    at_two = hand()
+            given = wait_for(lambda: hand() == as_set, 3)
+            check(f"tilezoom: {layout}, by {how}: 8, 6, 4, 3, 2 and back to 12, the shown ones inside and apart",
+                  went == down + back and not bad, (went, bad[:2]))
+            check(f"tilezoom: {layout}: at two the other ten are paused and muted, and come back as they were",
+                  held and given, (at_two, hand()))
+        rects = now()[5]
+        true = [abs(r[2] / r[3] / s - 1) < 0.03 for r, s in zip(rects, shapes)]
+        area = sum(r[2] * r[3] for r in rects) / (ww * (wh - 36))
+        check(f"tilezoom: mosaic: each tile at its own shape, the picture's too, and {area:.0%} of the window covered",
+              all(true) and area > 0.85, (true, rects))
+        check("tilezoom: alt+wheel changed no volume and no picture", [own[i].get("volume") for i in videos] == volumes,
+              (volumes, len(w.lines("blik: picture drawn")) - drawn))
+        for _ in range(12):  # the pointer's way over the tiles took the focus somewhere
+            if now()[3] == 12:
+                break
+            guard()
+            at = now()[3]
+            kb.tap("shift+Tab")
+            wait_for(lambda at=at: now()[3] != at, 3)
+        last = now()[3] == 12
+        by_key(True)
+        check("tilezoom: the focus on the last tile goes to the last one shown", last
+              and wait_for(lambda: now()[0] == 8 and now()[3] == 8, 3), now())
+        for want in down[1:]:
+            by_key(True)
+            wait_for(lambda want=want: now()[0] == want, 3)
+        new = open_tile(13, clips[0])
+        check("tilezoom: a tile that opens at two shown stays out of sight, paused",
+              wait_for(lambda: new.get("pause") is True, 5) and now()[:2] == (2, 13), (new.get("pause"), now()))
+        own[0].cmd("quit")
+        check("tilezoom: a shown tile closes: the next one comes into sight and plays",
+              wait_for(lambda: now()[:2] == (2, 12) and own[2].get("pause") is False, 5), (now(), own[2].get("pause")))
+        guard()
+        kb.tap("alt+Return")
+        full = wait_for(lambda: now()[4], 3)
+        by_key(False)
+        check("tilezoom: out of a fill the first step is the two again", full
+              and wait_for(lambda: now()[0] == 2 and not now()[4], 3), now())
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+
+
 def strip_button(w, name):
     """The button `name` of the bare tile's own strip as last drawn, (x, y, w, h) in the window; None while hidden."""
     for line in reversed(w.out):
@@ -9347,7 +9502,7 @@ def tilebar_part(rig, kb, ptr):
         ipcs.extend(own)
         wait_for(lambda: all((o.get("time-pos") or -1) > 0.5 for o in own), 20)
         wait_for(lambda: has_focus(drv, w), 10)
-        names = ["grid", "centre", "best", "reorder", "pause_all", "sound", "grow", "shrink", "fullscreen",
+        names = ["grid", "centre", "best", "mosaic", "fewer", "more", "reorder", "pause_all", "sound", "grow", "shrink", "fullscreen",
                  "close_all"]
         wait_for(lambda: set(names) <= set(buttons(w)), 5)
         wx, wy, ww, wh = window_rect(drv, w.proc.pid)
@@ -9355,7 +9510,7 @@ def tilebar_part(rig, kb, ptr):
         rects = tile_rects(w)[2]
         inside = all(n in got and got[n][1] >= wh - 36 and got[n][1] + got[n][3] <= wh for n in names)
         clear = bool(rects) and max(r[1] + r[3] for r in rects) <= wh - 36
-        check("tilebar: the bar is a strip of its own at the bottom, its 10 buttons in it, no tile under it",
+        check("tilebar: the bar is a strip of its own at the bottom, its 13 buttons in it, no tile under it",
               inside and clear, (sorted(got.items()), rects, (ww, wh)))
 
         def click(name):
@@ -9372,10 +9527,10 @@ def tilebar_part(rig, kb, ptr):
             return n0, wait_for(lambda: said in w.out[n0:], 2)
 
         seen = []
-        for name in ("centre", "best", "grid"):
+        for name in ("centre", "best", "mosaic", "grid"):
             n0, ok = click(name)
             seen.append((name, ok, wait_for(lambda name=name: label(w) == name, 2) and label(w)))
-        check("tilebar: centre, best and grid set the layout", all(ok and lab == n for n, ok, lab in seen), seen)
+        check("tilebar: centre, best, mosaic and grid set the layout", all(ok and lab == n for n, ok, lab in seen), seen)
         state = lambda: [o.get("pause") for o in own]  # noqa: E731
         n0, ok1 = click("pause_all")
         paused = wait_for(lambda: state() == [True, True, True], 3)
@@ -9476,12 +9631,12 @@ def tilebar_part(rig, kb, ptr):
         try:
             wait_for(lambda: len(tile_rects(b)[2]) == 1, 20)
             if want:
-                wait_for(lambda: len(buttons(b)) == 10, 5)
+                wait_for(lambda: len(buttons(b)) == 13, 5)
             else:
                 frames_after(b, len(b.out), 3, 3.0)
             got = buttons(b)
             rects = tile_rects(b)[2]
-            ok = (len(got) == 10 and all(r[1] >= 0 and r[1] + r[3] <= 36 for r in got.values())
+            ok = (len(got) == 13 and all(r[1] >= 0 and r[1] + r[3] <= 36 for r in got.values())
                   and min(r[1] for r in rects) >= 36) \
                 if want else (not got and bool(rects))
             check(f'tilebar: tiles_bar = "{edge}" puts the bar {"at the top" if want else "nowhere"}', ok,
@@ -11299,6 +11454,7 @@ PART_AREAS = {
     "tileleave": _TILES + [_MAIN, "crates/blik-core/src/config.rs"],
     "tiledouble": _TILES + [_MAIN],
     "baredge": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs"],
+    "tilezoom": _TILES + [_MAIN, "crates/blik-core/src/collage.rs", "crates/blik-core/src/mosaic.rs"],
     "videoline": _TILES + [_VIDEO, _MAIN, "crates/blik/src/single_strip.rs", "crates/blik/src/collage.rs"],
     "palette": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs", "crates/blik-core/src/palette.rs",
                          "crates/blik-core/src/input.rs"],
@@ -11355,7 +11511,7 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "tiledouble", "baredge", "videoline", "palette",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "tiledouble", "baredge", "tilezoom", "videoline", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
               "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "cliptime", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
@@ -11787,7 +11943,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
                 "edl": 8, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
-                "tileleave": 2, "tiledouble": 14, "baredge": 25, "videoline": 12, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
+                "tileleave": 2, "tiledouble": 14, "baredge": 25, "tilezoom": 10, "videoline": 12, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
                 "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
@@ -11969,6 +12125,7 @@ def main():
                  "tileleave": lambda: tileleave_part(rig, kb, ptr),
                  "tiledouble": lambda: tiledouble_part(rig, kb, ptr),
                  "baredge": lambda: baredge_part(rig, kb, ptr),
+                 "tilezoom": lambda: tilezoom_part(rig, kb, ptr),
                  "videoline": lambda: videoline_part(rig, ptr),
                  "palette": lambda: palette_part(rig, kb),
                  "viewmem": lambda: viewmem_part(rig),

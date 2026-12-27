@@ -189,7 +189,7 @@ pub enum Command {
     TileFill,
     /// Close the focused tile; the last one quits blik (or returns to the viewer after shift+w).
     TileClose,
-    /// The tiles' next layout: grid -> centre -> best (T-170, D-229).
+    /// The tiles' next layout: grid -> centre -> best -> mosaic (T-170, D-229, D-497).
     TilesLayout,
     /// The focused tile takes the layout's big place: best's first cell, centre's middle, grid's
     /// first (T-225, D-275).
@@ -210,6 +210,10 @@ pub enum Command {
     TilesSound,
     /// T-365 (D-359, D-363): the reorder mode: click the tiles in their new order; again leaves it.
     TilesReorder,
+    /// Fewer tiles in the window, larger ones (T-604, D-497): the next of 12, 8, 6, 4, 3, 2.
+    TilesFewer,
+    /// More tiles in the window again, up to all of them.
+    TilesMore,
     /// T-388 (D-375): close every tile; under `[video] tiles_close_all_confirm` the first press asks.
     TilesCloseAll,
     /// Clip screens (T-216, D-291): the next / previous screen of `--clip-screens` or `loadlist FILE
@@ -512,6 +516,8 @@ commands! {
     TileShrink                          "tile_shrink"              "tiles"         "the tile smaller";
     TilesPauseAll                       "tiles_pause_all"          "tiles"         "pause / play every tile";
     TilesSound                          "tiles_sound"              "tiles"         "sound on every tile / the focused one";
+    TilesFewer                          "tiles_fewer"              "tiles"         "fewer tiles in the window, larger";
+    TilesMore                           "tiles_more"               "tiles"         "more tiles in the window, up to all";
     TilesReorder                        "tiles_reorder"            "tiles"         "reorder the tiles by clicks";
     TilesCloseAll                       "tiles_close_all"          "tiles"         "close every tile";
     ClipScreenNext                      "clip_screen_next"         "tiles"         "next clip screen";
@@ -658,6 +664,7 @@ commands! {
     TilesLayoutTo(Layout::Grid)         "tiles_layout_grid"        "tiles"         "tiles layout: grid";
     TilesLayoutTo(Layout::Centre)       "tiles_layout_centre"      "tiles"         "tiles layout: centre";
     TilesLayoutTo(Layout::Best)         "tiles_layout_best"        "tiles"         "tiles layout: best";
+    TilesLayoutTo(Layout::Mosaic)       "tiles_layout_mosaic"      "tiles"         "tiles layout: mosaic";
 }
 
 impl Command {

@@ -5,6 +5,7 @@ use super::{
     collage, need_glow, snap_px, to_pane, to_rect, Tile, Tiles, TilesCfg, GAP, UNKNOWN_ASPECT,
 };
 use crate::{video, App};
+use blik_core::collage::Layout;
 use blik_core::config::TileSound;
 use eframe::egui;
 
@@ -109,6 +110,7 @@ impl App {
         if t.tiles.is_empty() {
             return self.no_tiles_left(ctx, &errors);
         }
+        t.settle();
         t.views_frame(ctx, frame, sound);
         t.sound_to_focus(sound, verbose);
         t.lay_out(ctx);
@@ -229,43 +231,73 @@ impl Tiles {
         }
     }
 
-    /// The layout: each video at its own shape (16:9 until mpv reports it).
+    /// The layout of the tiles the zoom shows (D-497): each video at its own shape (16:9 until mpv reports
+    /// it). A view tile fills its cell and fits what it shows into it; only `mosaic`, which has no cells,
+    /// asks it for its shape.
     fn lay_out(&mut self, ctx: &egui::Context) {
         let area = self.area.unwrap_or_else(|| ctx.content_rect());
-        let aspects: Vec<f32> = self
-            .tiles
-            .iter()
-            .map(|tile| {
-                tile.video
-                    .as_ref()
+        let shown = self.on_screen();
+        let packed = self.layout == Layout::Mosaic && self.share.is_none();
+        let aspects: Vec<f32> = self.tiles[..shown]
+            .iter_mut()
+            .map(|tile| match tile.view.as_ref() {
+                Some(v) if packed => {
+                    // between two files it keeps the last one's, so nothing moves
+                    tile.shape = v.shape().unwrap_or(tile.shape);
+                    tile.shape
+                }
+                _ => (tile.video.as_ref())
                     .and_then(video::Video::aspect)
-                    .unwrap_or(UNKNOWN_ASPECT)
+                    .unwrap_or(UNKNOWN_ASPECT),
             })
             .collect();
+        let (room, area) = (to_pane(self.room.unwrap_or(area)), to_pane(area));
         let panes = match self.share {
-            Some(i) => collage::big_share(to_pane(area), &aspects, collage::BIG_SHARES[i], GAP),
-            None => {
-                let room = self.room.unwrap_or(area);
-                collage::layout_chosen_in(self.layout, to_pane(room), to_pane(area), &aspects, GAP)
+            Some(i) => collage::big_share(area, &aspects, collage::BIG_SHARES[i], GAP),
+            None if packed => {
+                // some 10 ms for a dozen tiles: once for each change of a shape or a size
+                let asked = (room, area, aspects);
+                if self.packed.as_ref().is_none_or(|(of, _)| *of != asked) {
+                    let (room, area, aspects) = &asked;
+                    let panes = collage::layout_chosen_in(self.layout, *room, *area, aspects, GAP);
+                    self.packed = Some((asked, panes));
+                }
+                self.packed
+                    .as_ref()
+                    .map_or_else(Vec::new, |(_, p)| p.clone())
             }
+            None => collage::layout_chosen_in(self.layout, room, area, &aspects, GAP),
         };
         let ppp = ctx.pixels_per_point();
         for (tile, p) in self.tiles.iter_mut().zip(&panes) {
             tile.rect = snap_px(to_rect(*p), ppp);
+        }
+        // a tile that opened out of sight draws its first picture at a size it may get
+        let last = self.tiles.get(shown - 1).map(|t| t.rect);
+        for tile in self.tiles.iter_mut().skip(shown) {
+            if !tile.rect.is_positive() {
+                tile.rect = last.unwrap_or(tile.rect);
+            }
         }
     }
 
     /// `--verbose`: where the tiles are, said when it changes.
     fn say_layout(&mut self) {
         let n = self.focused().map_or(0, |f| f.n);
+        let (shown, open) = (self.on_screen(), self.tiles.len());
         let line = format!(
-            "blik: tiles {} {} focus {n}{}: {}",
-            self.tiles.len(),
+            "blik: tiles {}{} {} focus {n}{}: {}",
+            shown,
+            if shown < open {
+                format!(" of {open}")
+            } else {
+                String::new()
+            },
             self.layout_label(),
             if self.filled { " filled" } else { "" },
             // the drawn rects (snapped edges), not the layout's panes rounded field by field, which
             // could end a pixel short of the tile (T-370's bar checks read the bottom row)
-            self.tiles
+            self.tiles[..shown]
                 .iter()
                 .map(|tile| {
                     let r = tile.rect;

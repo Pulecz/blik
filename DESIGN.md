@@ -5671,7 +5671,12 @@ hidden tile answers, and says `pause` as it is.
   9 ms for 12, 17 ms for 99, once each time a shape changes. As a rule, "no tile is larger than one before it" left two
   thirds of the window black with mixed shapes.
 - **A view tile's shape** is what it shows: its video's, its picture's; the grid and the collage are 16:9. It keeps the
-  last one between two files (D-268), so nothing moves while the next picture is read.
+  last one between two files (D-268), so nothing moves while the next picture is read. Only `mosaic` asks for it: in the
+  other layouts a view tile fills its cell and fits its picture into it. A picture longer than 2 : 5 counts as 2 : 5.
+- **Built 2026-12-27.** `Tiles::settle` runs in every frame and is the one place that says who is held: a tile the zoom
+  keeps out of sight, and under a fill all but one. A core that has just started says how it is some frames later, so a
+  tile that opens out of sight is held then. A fill is one step further in: "more" leads out of it, back to the zoom. In
+  the reorder mode every tile shows, since the order says who the first ones are.
 
 **56.2 The double click** (D-498). The tiles window looks at the presses before any tile does (`pointer.rs` `Pairs`): two on
 one tile within 0.35 s and 6 points are a pair, and the second goes to nobody. egui tells a double click at the release,

@@ -126,6 +126,8 @@ impl Command {
             | C::TileSoundTo(_)
             | C::TilesBarTo(_)
             | C::TilesReorder
+            | C::TilesFewer
+            | C::TilesMore
             | C::ClipPick
             | C::ClipPickSame
             | C::GridLarger

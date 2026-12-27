@@ -4,6 +4,7 @@
 //! rectangles are [`Pane`]s in points.
 
 use crate::compare::Pane;
+use crate::mosaic::mosaic;
 
 /// Points between two pictures.
 pub const GAP: f32 = 4.0;
@@ -32,6 +33,9 @@ pub enum Layout {
     /// Video tiles (T-170, D-229, the controller's `TileLayout`): of the grids and one big with the
     /// rest stacked beside it, the layout whose smallest tile is biggest.
     Best,
+    /// Video tiles (T-604, D-497): packed at their own shapes with no black between them, the first ones
+    /// large (`mosaic.rs`).
+    Mosaic,
 }
 
 impl Layout {
@@ -44,15 +48,16 @@ impl Layout {
     ];
 
     /// The video tiles' layouts, in alt+l's order (`--tiles=LAYOUT`, `[video] tiles_layout`, D-229).
-    pub const TILES: [Layout; 3] = [Layout::Grid, Layout::Centre, Layout::Best];
+    pub const TILES: [Layout; 4] = [Layout::Grid, Layout::Centre, Layout::Best, Layout::Mosaic];
 
-    const EVERY: [Layout; 6] = [
+    const EVERY: [Layout; 7] = [
         Layout::Justified,
         Layout::Grid,
         Layout::Masonry,
         Layout::Featured,
         Layout::Centre,
         Layout::Best,
+        Layout::Mosaic,
     ];
 
     pub fn name(self) -> &'static str {
@@ -63,6 +68,7 @@ impl Layout {
             Layout::Featured => "featured",
             Layout::Centre => "centre",
             Layout::Best => "best",
+            Layout::Mosaic => "mosaic",
         }
     }
 
@@ -93,12 +99,13 @@ pub fn layout(kind: Layout, area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> 
         Layout::Featured => featured(area, &aspects, gap),
         Layout::Centre => centre(area, &aspects, gap),
         Layout::Best => best_tiles(area, &aspects, gap),
+        Layout::Mosaic => mosaic(area, area, &aspects, gap),
     }
 }
 
 /// [`layout`] in `area`, its arrangement (how many columns or rows, one big or not) chosen for `room`
 /// (T-525): the tiles pass the area their bar leaves, so they keep their places when it hides.
-/// Only the tile layouts that choose ([`Layout::Grid`], [`Layout::Best`]) read `room`.
+/// Only the tile layouts that choose ([`Layout::Grid`], [`Layout::Best`], [`Layout::Mosaic`]) read `room`.
 pub fn layout_chosen_in(
     kind: Layout,
     room: Pane,
@@ -114,6 +121,7 @@ pub fn layout_chosen_in(
             Layout::Best => best_choice(room, &clean, gap)
                 .and_then(|c| best_cells(area, clean.len(), c, gap))
                 .map(|cells| fit_cells(&cells, &clean)),
+            Layout::Mosaic => Some(mosaic(room, area, &clean, gap)),
             _ => None,
         };
         if let Some(rects) = kept {
@@ -696,11 +704,12 @@ mod tests {
         for kind in Layout::EVERY {
             assert_eq!(Layout::from_name(kind.name()), Some(kind));
         }
-        assert_eq!(Layout::from_name("mosaic"), None);
+        assert_eq!(Layout::from_name("wall"), None);
         // alt+l's cycle (D-229)
         assert_eq!(Layout::Grid.next_tile_layout(), Layout::Centre);
         assert_eq!(Layout::Centre.next_tile_layout(), Layout::Best);
-        assert_eq!(Layout::Best.next_tile_layout(), Layout::Grid);
+        assert_eq!(Layout::Best.next_tile_layout(), Layout::Mosaic);
+        assert_eq!(Layout::Mosaic.next_tile_layout(), Layout::Grid);
         assert_eq!(Layout::Masonry.next_tile_layout(), Layout::Grid);
     }
 

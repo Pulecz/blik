@@ -8,6 +8,9 @@ use blik_core::KeyProfile;
 use eframe::egui;
 use std::time::Instant;
 
+/// A touchpad's way for one step of the zoom, in points (a wheel's detent is one step).
+const PIXELS_PER_STEP: f32 = 60.0;
+
 impl Tiles {
     /// T-600 (D-498): the tile whose double click ends in this frame, and what its view showed at the first click.
     /// The second press and its release leave the frame's events, before any view or mpv reads them.
@@ -77,6 +80,45 @@ impl Tiles {
             None => None,
         };
         Some((tile.n, shown))
+    }
+
+    /// T-604 (D-497): alt and the wheel, up for fewer and larger tiles: the steps of this frame, taken before any
+    /// view or mpv reads them. Off the tiles' area and on clip screens the wheel stays what it is.
+    pub(super) fn zoom_wheel(&mut self, ctx: &egui::Context, rect: egui::Rect) -> i32 {
+        let on = |p: egui::Pos2| rect.contains(p);
+        if self.screens.is_some()
+            || self.menu.is_some()
+            || !ctx.input(|i| i.pointer.hover_pos()).is_some_and(on)
+        {
+            return 0;
+        }
+        let turned = |e: &egui::Event| match e {
+            egui::Event::MouseWheel {
+                unit,
+                delta,
+                modifiers,
+                ..
+            } if modifiers.alt && !modifiers.ctrl && delta.y != 0.0 => Some(match unit {
+                egui::MouseWheelUnit::Line => delta.y,
+                egui::MouseWheelUnit::Point => delta.y / PIXELS_PER_STEP,
+                egui::MouseWheelUnit::Page => delta.y.signum(),
+            }),
+            _ => None,
+        };
+        let sum: Option<f32> =
+            ctx.input(|i| i.events.iter().filter_map(turned).reduce(|a, b| a + b));
+        if let Some(sum) = sum {
+            self.zoom_turned += sum;
+            ctx.input_mut(|i| i.events.retain(|e| turned(e).is_none()));
+        } else if !ctx.input(|i| i.modifiers.alt) {
+            self.zoom_turned = 0.0;
+            return 0;
+        }
+        // what egui smooths a turn into would scroll or zoom a view for some frames more
+        ctx.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+        let steps = self.zoom_turned.trunc();
+        self.zoom_turned -= steps;
+        steps as i32
     }
 
     /// The double click on tile `i` (D-498): back to what was clicked, and the fill on or off.
