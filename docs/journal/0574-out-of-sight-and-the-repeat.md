@@ -19,6 +19,9 @@ own hold on the slideshow only, so the organizer's repeat button stayed dark. Ov
 The organizer asked for "on when either is on". That was not built: it sets both when its button is pressed, so after the user
 turned the repeat off in the menu the hold would have kept the button lit.
 
+The same day the version went to 0.8.1 on `next`, for one Arch package on the owner's PC, as 0.8.0 (D-496): no tag, nothing
+public. Nothing changes on blik's own screen, so the owner has no script to run; they see it in the organizer.
+
 ## Concepts explained
 - **A fact with one source:** "is this tile drawn" was worked out inside the drawing. The socket needed the same answer, so it
   became a function, and the drawing asks it too. Two copies would part ways with the next rule.
