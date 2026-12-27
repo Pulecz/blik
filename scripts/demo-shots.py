@@ -56,6 +56,7 @@ VIDEOS = {"video-1-island": "v4k-kalem-boat.webm", "video-2-city": "vhd-leningra
 HDR = {"v4k-kalem-boat.webm"}  # HLG: into SDR here, as mpv shows it; a plain frame of it is pale
 TO_SDR = ("libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390:"
           "format=yuv420p")
+RATED = {"cathedral": 4, "coast-polarizing-filter": 5, "granite-cliffs": 3, "minster-ceiling": 5, "island": 4}
 OTHER = {"2026/2026-10 Coast": 118, "2026/2026-08 Mountains": 64, "2026/2026-05 Garden": 33, "2025/2025-12 Winter": 42,
          "2025/2025-07 Lake": 86, "2024": 131, "Print": 0, "Wallpapers": 0}
 
@@ -97,6 +98,10 @@ def make_library():
     for i, f in enumerate(sorted(pics.iterdir())):
         os.link(f, keep / f.name)
         os.utime(f, (1766000000 + i * 9000,) * 2)  # hours apart: made in one second they would count as bursts
+        if stars := RATED.get(f.stem):
+            (keep / f"{f.name}.xmp").write_text(
+                '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+                f'<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{stars}"/></rdf:RDF></x:xmpmeta>')
     return top
 
 
@@ -137,10 +142,6 @@ def stills(rig, kb, ptr, library):
     keep = SEEN / KEEPERS
     videos = [str(keep / f"{v}.mp4") for v in VIDEOS]
 
-    def typed(s, words):
-        for ch in words:
-            s.key("space" if ch == " " else ch)
-
     def tiles(s):
         if not wait_for(lambda: len(ui.first_frames(s.b)) >= len(videos), ui.WAIT):
             raise RuntimeError("a tile drew no video")
@@ -162,10 +163,10 @@ def stills(rig, kb, ptr, library):
                  grid, True),
         "sort": ('[ui]\nchrome = "minimal"\n' + CULL, [str(keep / "tinder-fungus.jpg")],
                  lambda s: (s.key("t"), s.key("Tab"), s.key("c"), s.still(), s.key("1")), True),
-        "compare": ('[ui]\nchrome = "minimal"\n', [str(keep / "coast-clear-sky.jpg")], lambda s: s.key("d"), True),
+        "compare": ('[ui]\nchrome = "toolbar"\n', [str(keep / "coast-clear-sky.jpg")], lambda s: s.key("d"), True),
         "tiles": ('[ui]\nchrome = "minimal"\n', ["--tiles=best", *videos], tiles, False),
-        "commands": ('[ui]\nchrome = "minimal"\n', [str(keep / "spruce-forest.jpg")],
-                     lambda s: (s.key("shift+semicolon"), typed(s, "grid")), True),
+        "details": ('[ui]\nchrome = "toolbar"\n[grid]\nshape = "details"\n', [str(keep / "granite-cliffs.jpg")],
+                    lambda s: s.key("Return"), True),
     }
     only = set(filter(None, os.environ.get("STILLS", "").split(",")))
     for name, (cfg, args, act, quiet) in todo.items():

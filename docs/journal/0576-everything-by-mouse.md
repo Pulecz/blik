@@ -54,6 +54,9 @@ alone, not with the copy beside it, and again after `update-desktop-database` ha
 runs it, and without it takes the copy back. The manual told people since 0.7.0 to make such a copy by hand, without
 that step.
 
+**The README's pictures.** The one of the command field went for one of the details list, since the page may hold 2 MiB of
+pictures and had 1.8; compare is shown with its bar now. The film is as it was: it has no bars in it.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap

@@ -14,8 +14,9 @@ reports, which stay private, go to GitHub and only there: https://github.com/Pul
 Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
 (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
 
-blik opens a picture, riffles through its folder, shows the folder as a grid beside a folder tree,
-and sorts files into target folders by single keys, with 100 steps of undo. It
+blik opens a picture, riffles through its folder, shows the folder as a grid, as rows or as a list
+beside a folder tree, and sorts files into target folders by single keys, with 100 steps of undo.
+Everything it does is in its menus too, with the key beside it. It
 plays videos in the same window through libmpv, one or many side by side, compares pictures pane by
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is
 GIMP/Krita) and NOT a photo-management DAM.
@@ -29,8 +30,8 @@ bottom names each key.
 | | |
 |---|---|
 | ![A castle filling the window under a menu bar and a row of buttons](docs/media/viewer.jpg) One picture, with the toolbar; without it the picture has the whole window. | ![Twenty-two thumbnails beside a folder tree](docs/media/grid.jpg) Enter: the folder as a grid, and t: the folder tree. |
-| ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.jpg) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky](docs/media/compare.jpg) d: two pictures side by side, zoomed and moved together. |
-| ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.jpg) Shift+W: videos side by side, each with its own controls. | ![A search field with the commands that contain the word grid](docs/media/commands.jpg) `:` finds a command by its name. |
+| ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.jpg) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky, under a row of buttons with words](docs/media/compare.jpg) d: two pictures side by side, zoomed and moved together. |
+| ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.jpg) Shift+W: videos side by side, each with its own controls. | ![A list of files with a small picture, name, type, pixels, size, date and stars in each line](docs/media/details.jpg) The folder as a list; a click on a heading sorts by it. |
 
 The pictures and videos in them are CC0 or in the public domain; `bench/sets/SOURCES.toml` and `SOURCES-videos.toml` name
 their authors. `just demo` makes all of it again.

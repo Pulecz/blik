@@ -357,7 +357,7 @@ You look at one spot and see what changes.
 x swaps the panes, shift+x makes the active one the reference, v puts them above each other, shift+d
 lets each have its own zoom, z links by the same pixel size instead of the same part. a keeps the
 active picture as another pane (up to four), shift+a drops it, ctrl+tab goes to the next pane. d or
-Esc ends it.
+Esc ends it. The toolbar has a button for each while you compare (chapter 13).
 
 The strip under each pane has the name, the pixels, the size and the date. The active one stands
 under a blue line; a plus stands behind what is larger than in the other picture. Two marked
@@ -378,7 +378,7 @@ and the screen's time starts anew.
 w shows several pictures on one page. The arrows move the cursor, space and backspace turn the page,
 + and - change how many, v the layout (rows, grid, columns, one large), Enter shows one full size. s
 in the collage is a slideshow of pages, or of one picture at a time (r switches). Videos play in
-their places.
+their places. The toolbar has these as buttons while the collage is open.
 
 ## 11. Videos and video tiles
 
