@@ -54,6 +54,9 @@ each showed a picture and played a clip in a fresh container, on Wayland and on 
 26.04 714 s, openSUSE 548 s, Debian testing 695 s, Nix 408 s, 27 minutes for all. That tree was the one before the
 repair of "Windows asks", which only Windows compiles.
 
+**The Arch package.** `just build` 309 s with its 1,194 tests, namcap with the seven warnings it always has, and testpc's suites
+on it: 1,084 checks, no failure, 233 s by the clock.
+
 ## Concepts explained
 - **`#[cfg(windows)]`** in front of a function: the compiler leaves it out on Linux. What stands behind it is therefore
   not checked by a build here; `just windows-build` compiles it in a container.

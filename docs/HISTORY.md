@@ -687,4 +687,9 @@ Everything by mouse: each action has a menu row (T-611, D-511), a selector of fo
 all / pictures / videos (T-612, T-613, D-509, D-510), own buttons for compare and the collage (T-614), the icon in the first
 start's question (T-589, D-513), `--help` on one screen and `man blik` (T-615, D-512) = 0.8.2 (built the same day, one Arch
 package; testpc's suites on it video's tile, grid and menu parts 287, ipc 352, look 341, chrome 119, compare 80, collage 61,
-dialog 40, answer 12, no fail). No tag for any of the three before auditer has read them.
+dialog 40, answer 12, no fail).
+Windows does what it left to Linux programs: the clipboard, open with, ffmpeg's absence in its own words (T-619, D-514), and is
+tested with the mouse (T-616) = 0.8.3 (2026-12-27: the Arch package, Debian 13 with Ubuntu, Debian testing, Fedora, openSUSE,
+Nix and the Windows zip, each tried; testpc's suites on the Arch package look 341, ipc 352, chrome 119, compare 80, video's
+tools, rotated, containers and gridshow 79, collage 61, dialog 40, answer 12, no fail; Windows 385 steps, no fail). No tag for
+any of the four before auditer has read them.
