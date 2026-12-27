@@ -405,8 +405,10 @@ title d.jpg (4/5)
 said shown index=3 kind=picture
 note {THERE}\more\d.jpg
 key alt+r
+then : written
 changed {THERE}\more\d.jpg
 key u
+then undo edit: 1/1 back
 same {THERE}\more\d.jpg
 key right
 title e.cbz

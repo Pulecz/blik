@@ -115,9 +115,15 @@ function Place($what, $new) {
     }
     $script:found
 }
-# a picture file's width and height, without keeping the file open
+# a file's bytes. A file that somebody reads cannot be moved on Windows unless the reader allows it, and blik moves files: this
+# one allows it, and the steps look at a file only once blik has said that it is done with it
+function Bytes($file) {
+    $f = New-Object IO.FileStream $file, "Open", "Read", "ReadWrite, Delete"
+    try { $m = New-Object IO.MemoryStream; $f.CopyTo($m); $m.Position = 0; , $m } finally { $f.Dispose() }
+}
+# a picture file's width and height
 function Shape($file) {
-    try { $s = [IO.File]::OpenRead($file); $p = [Drawing.Image]::FromStream($s, $false, $false); "$($p.Width)x$($p.Height)"; $p.Dispose() } catch { "" } finally { if ($s) { $s.Dispose() } }
+    try { $s = Bytes $file; $p = [Drawing.Image]::FromStream($s, $false, $false); "$($p.Width)x$($p.Height)"; $p.Dispose() } catch { "" } finally { if ($s) { $s.Dispose() } }
 }
 function IconSum {
     $h = [Desk]::Icon($blik.MainWindowHandle)
@@ -135,7 +141,7 @@ function Shot($name) {
     $pen.Dispose(); $bits.Dispose()
 }
 # a file that is being written anew is not there for a moment
-function Sum($file) { try { (Get-FileHash $file).Hash } catch { $null } }
+function Sum($file) { try { (Get-FileHash -InputStream (Bytes $file)).Hash } catch { $null } }
 
 foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
     $verb, $rest = $line -split " ", 2
