@@ -445,6 +445,9 @@ struct App {
     /// `[video] single_ui` (T-495, D-415): whose controls a single video has, and blik's strip.
     #[cfg(feature = "video")]
     single_ui: blik_core::config::SingleUi,
+    /// `[video] progress` (T-607, D-504): when a video shows its thin line.
+    #[cfg(feature = "video")]
+    video_progress: blik_core::slideshow::Progress,
     /// The config names it: nothing to say about scripts that do not run (T-504).
     #[cfg(feature = "video")]
     single_ui_named: bool,

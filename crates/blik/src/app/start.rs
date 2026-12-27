@@ -371,6 +371,8 @@ impl App {
             #[cfg(feature = "video")]
             single_ui: loaded.video_single_ui,
             #[cfg(feature = "video")]
+            video_progress: loaded.video_progress,
+            #[cfg(feature = "video")]
             single_ui_named: loaded.video_single_ui_named,
             #[cfg(feature = "video")]
             vid_strip: single_strip::VideoStrip::default(),

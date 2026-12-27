@@ -616,6 +616,8 @@ impl App {
             Command::ColourManagementToggle => blik_core::colour::enabled(),
             #[cfg(feature = "video")]
             Command::TileSoundTo(s) => self.tiles_cfg.sound == s,
+            #[cfg(feature = "video")]
+            Command::TilesBarTo(b) => self.tiles_cfg.bar == b,
             _ => false,
         }
     }

@@ -414,6 +414,8 @@ pub struct LoadedConfig {
     /// config names it: without it, mpv scripts that no longer run are said (T-504).
     pub video_single_ui: SingleUi,
     pub video_single_ui_named: bool,
+    /// `[video] progress` (default windowed; T-607, D-504): when a video shows its thin line.
+    pub video_progress: crate::slideshow::Progress,
     /// `[video] hint` (default once; T-128, D-245): true = the first video of each list shows mpv's
     /// keys on one line; false ("help") = only `?` lists them.
     pub video_hint_once: bool,
@@ -613,6 +615,7 @@ impl LoadedConfig {
             video_at_end: VideoEnd::Next,
             video_single_ui: SingleUi::Blik,
             video_single_ui_named: false,
+            video_progress: crate::slideshow::Progress::Windowed,
             video_hint_once: true,
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
@@ -973,6 +976,28 @@ impl TilesBar {
             "right" => Some(TilesBar::Right),
             "off" => Some(TilesBar::Off),
             _ => None,
+        }
+    }
+
+    /// Its name in the config.
+    pub fn name(self) -> &'static str {
+        match self {
+            TilesBar::Bottom => "bottom",
+            TilesBar::Top => "top",
+            TilesBar::Left => "left",
+            TilesBar::Right => "right",
+            TilesBar::Off => "off",
+        }
+    }
+
+    /// Where it is, in words.
+    pub fn words(self) -> &'static str {
+        match self {
+            TilesBar::Bottom => "at the bottom",
+            TilesBar::Top => "at the top",
+            TilesBar::Left => "at the left",
+            TilesBar::Right => "at the right",
+            TilesBar::Off => "off",
         }
     }
 }

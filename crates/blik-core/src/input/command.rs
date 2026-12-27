@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use crate::chrome::Chrome;
 use crate::collage::Layout;
-use crate::config::TileSound;
+use crate::config::{TileSound, TilesBar};
 use crate::filter::ListFilter;
 
 /// A direct pick of shift+o's order (T-332, DESIGN 36.3 item 1): the state by name, where shift+o
@@ -388,6 +388,8 @@ pub enum Command {
     StatsReport,
     /// T-340: `[video] tile_sound` by name for the running session (the tiles and the collage's videos).
     TileSoundTo(TileSound),
+    /// `[video] tiles_bar` for this session (T-608, D-505).
+    TilesBarTo(TilesBar),
     Quit,
 }
 
@@ -603,6 +605,11 @@ commands! {
     StatsReport                         "stats_report"             "view"          "stats: a report on the marked or the list";
     TileSoundTo(TileSound::Focused)     "tile_sound_focused"       "tiles"         "tile sound: the focused tile only";
     TileSoundTo(TileSound::All)         "tile_sound_all"           "tiles"         "tile sound: every tile";
+    TilesBarTo(TilesBar::Bottom)        "tiles_bar_bottom"         "tiles"         "tiles bar: at the bottom";
+    TilesBarTo(TilesBar::Top)           "tiles_bar_top"            "tiles"         "tiles bar: at the top";
+    TilesBarTo(TilesBar::Left)          "tiles_bar_left"           "tiles"         "tiles bar: at the left";
+    TilesBarTo(TilesBar::Right)         "tiles_bar_right"          "tiles"         "tiles bar: at the right";
+    TilesBarTo(TilesBar::Off)           "tiles_bar_off"            "tiles"         "tiles bar: off";
     Quit                                "quit"                     "app"           "quit";
     MoveToTarget(1)                     "move_to_1"                "cull"          "move to target 1";
     CopyToTarget(1)                     "copy_to_1"                "cull"          "copy to target 1";

@@ -147,6 +147,12 @@ impl Video {
         t.is_finite().then_some(t)
     }
 
+    /// How much of the video has run, 0 ..= 1; None while its place or its length is unknown (a stream).
+    pub fn share_done(&self) -> Option<f32> {
+        let whole = self.duration().filter(|d| *d > 0.0)?;
+        Some((self.time_pos()? / whole).clamp(0.0, 1.0) as f32)
+    }
+
     /// A property a socket or blik's strip (T-495) observes, from libmpv's own events (T-192): the first read asks libmpv
     /// for them and returns None, as does every read until libmpv's first event; then the last
     /// value it sent (null while unavailable).

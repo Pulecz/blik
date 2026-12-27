@@ -322,6 +322,8 @@ pub(crate) fn features_line() -> String {
         // T-416 (D-389): a tiles window takes up to `tiles::MOST` (99) tiles, so a controller's 10th
         // and later `--tile-into` helpers join it instead of opening a second window
         ("tiles-most-99", cfg!(feature = "video") && TILES_MOST_WORD),
+        // T-608 (D-505): the commands `tiles_bar_bottom` .. `tiles_bar_off`
+        ("tiles-bar-place", cfg!(feature = "video")),
         // T-419 (D-390): a refused `button_add` replies `invalid parameter: <reason>`
         (
             "button-add-reason",

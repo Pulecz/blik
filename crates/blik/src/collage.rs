@@ -590,6 +590,11 @@ impl App {
                 .slide_timer
                 .fraction(Instant::now(), self.slide_interval()),
         };
+        self.thin_line(painter, rect, f);
+    }
+
+    /// The thin line in the configured height and colour, filled over fraction `f`.
+    pub(crate) fn thin_line(&self, painter: &egui::Painter, rect: egui::Rect, f: f32) {
         let h = self.slideshow_cfg.progress_px;
         let c = self
             .slideshow_cfg

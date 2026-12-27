@@ -7371,6 +7371,267 @@ def tiledouble_part(rig, kb, ptr):
             p.stop()
 
 
+def baredge_part(rig, kb, ptr):
+    """T-606, T-608 (D-503, D-505): what opens the tiles window's bar and what only holds it. A bare video tile and a
+    view tile on a picture, `tiles_bar_hide_secs = 1`. The bar away, the pointer moves over a tile for 1.5 s: its
+    buttons show and no bar comes. The bar shown at its edge, the pointer moves on over the tiles: it goes 1 s after
+    the pointer left it. Shown again, the pointer rests on a tile's button for 2 s: it stays, and goes 1 s after the
+    pointer left the button. Then the commands move it to the top, the left and the right: the plate names the
+    place, the bar stands in its 36 px and no tile under it, and once it is away a button of a filled tile that
+    stands inside those 36 px is clicked without the bar opening; the edge beside the buttons opens it."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "baredge"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "c1.mkv"
+    sound_clip(clip, "1280x720")
+    pic = folder / "p1.jpg"
+    os.link(PICS / "cc0-camera-01.jpg", pic)
+    env = rig.env_for("blik-video-baredge", fresh=True)
+    cfg = str(config("baredge", '\n[video]\nat_end = "stay"\ntiles_bar_hide_secs = 1\n'))
+    win = folder / "w.sock"
+    socks = [folder / "t1.sock", folder / "t2.sock"]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs, ipcs = [w], []
+    bar_pat = re.compile(r"blik: tiles bar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+    row_pat = re.compile(r"blik: tile (\d+) buttons (.*)$")
+    try:
+        for k, argv in enumerate(([str(clip)], ["--tile-view", "--image-display-duration=inf", str(pic)]), 1):
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                               f"--input-ipc-server={socks[k - 1]}", *argv], env))
+            wait_for(lambda k=k: len(tile_rects(w)[2]) == k, 20)
+        ipcs.append(Ipc(win, timeout=10))
+        wait_for(lambda: has_focus(drv, w), 10)
+        x, y, ww, wh = window_rect(drv, w.proc.pid)
+
+        def go(px, py):
+            """The pointer to window point (px, py), twice a pixel apart, a frame after each."""
+            if not has_focus(drv, w):
+                raise RuntimeError("baredge: blik is not focused - move not sent")
+            for dx in (0, 1):
+                n0 = len(w.out)
+                ptr.move_to(int(x + px) + dx, int(y + py))
+                frames_after(w, n0, 1, 0.5)
+
+        def said(what, n0):
+            return f"blik: tiles bar {what}" in w.out[n0:]
+
+        def wander(secs, k=0, until=lambda: False):
+            """The pointer moves about the middle of tile k for `secs` s, or until `until()`; the seconds it took."""
+            r = (0, 0, ww, wh) if tile_rects(w)[1] else tile_rects(w)[2][k]
+            t0 = time.monotonic()
+            step = 0
+            while time.monotonic() - t0 < secs and not until():
+                go(r[0] + r[2] * (0.4 + 0.02 * (step % 10)), r[1] + r[3] * (0.45 + 0.01 * (step % 7)))
+                step += 1
+            return time.monotonic() - t0
+
+        def row(k):
+            """Tile k's own buttons as last drawn: {name: (x, y, w, h)} in the window."""
+            for line in reversed(w.out):
+                if line == "blik: tile buttons hidden":
+                    return {}
+                m = row_pat.match(line)
+                if m and int(m.group(1)) == k + 1:
+                    return {part.partition(" at ")[0]: tuple(int(float(v)) for v in part.partition(" at ")[2].split(","))
+                            for part in m.group(2).split("; ") if " at " in part}
+            return {}
+
+        go(ww / 2, wh * 0.5)
+        wait_for(lambda: said("away", 0), 6)
+        n0 = len(w.out)
+        wander(1.5)
+        rows = [line for line in w.out[n0:] if row_pat.match(line)]
+        check("baredge: the bar away and the pointer moving over a tile: the tile's buttons show, no bar comes (T-606)",
+              bool(rows or row(0)) and said("away", 0) and not said("shown", n0),
+              [line for line in w.out[n0:] if "bar" in line][:3])
+        go(ww / 2, wh - 12)
+        shown = wait_for(lambda: said("shown", n0), 2)
+        n1 = len(w.out)
+        secs = wander(4, until=lambda: said("away", n1))
+        check("baredge: at its edge it comes, and goes 1 s after the pointer left it while the pointer moves on over "
+              "the tiles (T-606)", shown and said("away", n1) and 0.7 <= secs <= 2.2, (shown, round(secs, 2)))
+        n0 = len(w.out)
+        go(ww / 2, wh - 12)
+        shown = wait_for(lambda: said("shown", n0), 2)
+        wander(0.2)
+        wait_for(lambda: row(0), 2)
+        bx, by, bw, bh = row(0)["close"]
+        go(bx + bw / 2, by + bh / 2)
+        n1 = len(w.out)
+        rests = never(lambda: said("away", n1), 2.0, "measured: twice the bar's 1 s with the pointer on a button")
+        secs = wander(4, until=lambda: said("away", n1))
+        check("baredge: it waits while the pointer rests on a tile's button, and goes 1 s after that (T-606, D-398)",
+              shown and rests and said("away", n1) and 0.7 <= secs <= 2.2, (shown, rests, round(secs, 2)))
+
+        def placed():
+            got = {}
+            for line in w.lines("blik: tiles bar "):
+                m = bar_pat.match(line)
+                if m:
+                    got[m.group(1)] = tuple(int(m.group(k)) for k in range(2, 6))
+            return got
+
+        inside = {"top": lambda r: r[1] >= 0 and r[1] + r[3] <= 36, "left": lambda r: r[0] >= 0 and r[0] + r[2] <= 36,
+                  "right": lambda r: r[0] >= ww - 36 and r[0] + r[2] <= ww}
+        clear = {"top": lambda r: r[1] >= 36, "left": lambda r: r[0] >= 36, "right": lambda r: r[0] + r[2] <= ww - 36}
+        words = {"top": "at the top", "left": "at the left", "right": "at the right"}
+        for edge in ("top", "right", "left"):
+            wander(0.1)
+            n0 = len(w.out)
+            ipcs[0].cmd("blik", f"tiles_bar_{edge}")
+            line = f'tiles bar: {words[edge]} (this session; tiles_bar = "{edge}" in [video] keeps it)'
+            told = wait_for(lambda: any(line in o for o in w.out[n0:]), 3)
+            stands = wait_for(lambda: placed() and all(inside[edge](r) for r in placed().values())
+                              and all(clear[edge](r) for r in tile_rects(w)[2]), 3)
+            check(f"baredge: tiles_bar_{edge} moves the bar {words[edge]}, its buttons in its 36 px and no tile under it, "
+                  "and the plate says how to keep it (T-608)", told and stands, (told, placed(), tile_rects(w)[2]))
+            # one tile over the whole window: its row and its strip reach the edges
+            ipcs[0].cmd("blik", "tile_fill")
+            filled = wait_for(lambda: tile_rects(w)[1], 3)
+            wander(4, until=lambda: said("away", n0))
+            gone = filled and said("away", n0)
+            wander(0.3)
+            find = {"top": lambda: row(0).get("info"), "right": lambda: row(0).get("close"),
+                    "left": lambda: strip_button(w, "prev")}[edge]
+            at = wait_for(find, 2)
+            n1 = len(w.out)
+            on = (at[0] + at[2] / 2, at[1] + at[3] / 2) if at else (0, 0)
+            within = {"top": on[1] < 36, "right": on[0] > ww - 36, "left": on[0] < 36}[edge]
+            go(*on)
+            quiet = never(lambda: said("shown", n1), 0.6, "measured: 0.6 s on a tile's button in the bar's strip")
+            clicked = True
+            if edge != "right":  # a click on close would end the tile
+                ptr.click("left")
+                clicked = wait_for(lambda: any(" button " in o for o in w.out[n1:]), 2)
+            check(f"baredge: a tile's button inside the strip of a bar {words[edge]} is reached and no bar opens (T-608)",
+                  gone and within and quiet and bool(clicked), (gone, at, within, quiet, clicked))
+            n1 = len(w.out)
+            beside = {"top": (ww * 0.25, 5), "right": (ww - 5, wh * 0.5), "left": (5, wh * 0.5)}[edge]
+            go(*beside)
+            check(f"baredge: the edge beside the buttons opens the bar {words[edge]} (T-608)",
+                  wait_for(lambda: said("shown", n1), 2), w.out[-3:])
+            ipcs[0].cmd("blik", "tile_fill")
+            wait_for(lambda: not tile_rects(w)[1], 3)
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for q in reversed(procs):
+            q.stop()
+
+
+def strip_button(w, name):
+    """The button `name` of the bare tile's own strip as last drawn, (x, y, w, h) in the window; None while hidden."""
+    for line in reversed(w.out):
+        if line == "blik: tile strip hidden":
+            return None
+        m = re.match(r"blik: tile \d+ strip (.*)$", line)
+        if m:
+            for part in m.group(1).split("; "):
+                label, sep, at = part.partition(" at ")
+                if sep and label == name:
+                    return tuple(int(float(v)) for v in at.split(","))
+    return None
+
+
+def videoline_part(rig, ptr):
+    """T-607 (D-504): the thin line of a video whose strip is hidden, read from the screen: a white fill over a dark
+    track, as a picture's (`bar_look`). A video alone in the window, a bare tile and a view tile, each paused at a
+    quarter and then at three quarters of its length: the fill follows. It stands still on pause. With the pointer on
+    the video the strip is there and no line. `progress = "never"` shows none; `single_ui = "uosc"` leaves it to
+    mpv's own controls."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "videoline"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "v.mkv"
+    sound_clip(clip, "1280x720", secs=20, picture="color=c=0x404040")
+    env = rig.env_for("blik-video-videoline", fresh=True)
+
+    def fill(box, share, timeout=5):
+        got = []
+
+        def ok():
+            got[:] = [bar_rows(drv, *box)]
+            return abs(got[0][0] - share * box[2]) <= 0.03 * box[2]
+        wait_for(ok, timeout, 0.05)
+        return got[0] if got else (0, [])
+
+    def at(ipc, percent):
+        ipc.cmd("set", "pause", "yes")
+        ipc.cmd("seek", str(percent), "absolute-percent+exact")
+        wait_for(lambda: abs((ipc.get("percent-pos") or 0) - percent) < 1, 5)
+
+    def follows(what, ipc, box):
+        looks = []
+        for percent in (25, 75):
+            at(ipc, percent)
+            run, rows = fill(box, percent / 100)
+            looks.append((*bar_look(run, rows, box[2], False), round(run / max(1, box[2]), 2)))
+        ok = all(x[0] for x in looks) and abs(looks[0][2] - 0.25) <= 0.03 and abs(looks[1][2] - 0.75) <= 0.03
+        first = bar_rows(drv, *box)[0]
+        # within one picture (1/600 of the clip): a seek lands on the time asked for, then on its picture's own
+        hold(0.5, "measured: the line of a paused video stands still")
+        then = bar_rows(drv, *box)[0]
+        check(f"videoline: {what} shows how far it is, a white fill over a dark track, and it stands on pause (T-607)",
+              ok and first > 0 and abs(first - then) <= 0.003 * box[2], (first, then, ipc.get("time-pos"), looks))
+
+    ptr.move_to(5, 5)
+    for name, extra, want in (("single", 'at_end = "stay"\n', True),
+                              ("never", 'at_end = "stay"\nprogress = "never"\n', False),
+                              ("uosc", UOSC_UI.replace("\n[video]\n", "") + 'at_end = "stay"\n', False)):
+        sock = folder / f"{name}.sock"
+        b = Proc([str(BLIK), "--verbose", "--config", str(config(f"videoline-{name}", "\n[video]\n" + extra)),
+                  f"--input-ipc-server={sock}", str(clip)], env)
+        ipc = None
+        try:
+            ipc = Ipc(sock)
+            wait_for(lambda ip=ipc: (ip.get("time-pos") or -1) > 0.2, 15)
+            box = mapped_rect(drv, b.proc.pid, 10)
+            wait_for(lambda b=b: "blik: video strip hidden" in b.out or not want, 4)
+            if want:
+                follows("a video alone in the window", ipc, box)
+                n0 = len(b.out)
+                for dx in (0, 5, 10):
+                    ptr.move_to(box[0] + box[2] // 2 + dx, box[1] + box[3] - 60)
+                    frames_after(b, len(b.out), 1, 0.5)
+                strip = wait_for(lambda b=b: any(o.startswith("blik: video strip at ") for o in b.out[n0:]), 3)
+                frames_after(b, len(b.out), 1, 0.5)
+                run = bar_rows(drv, *box)[0]
+                check("videoline: with the strip up there is no line (T-607)", strip and run < 0.6 * box[2], (strip, run))
+                ptr.move_to(5, 5)
+            else:
+                at(ipc, 50)
+                hold(0.3, "measured: no line comes")
+                run = bar_rows(drv, *box)[0]
+                check(f"videoline: {name}: no line of blik's (T-607)", run < 0.4 * box[2], run)
+        finally:
+            if ipc:
+                ipc.close()
+            b.stop()
+            sock.unlink(missing_ok=True)
+    win = folder / "w.sock"
+    cfg = str(config("videoline-tiles", '\n[video]\nat_end = "stay"\ntiles_bar = "off"\n'))
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs, ipcs = [w], []
+    try:
+        for k, view in ((1, []), (2, ["--tile-view"])):
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", *view, "--config", cfg,
+                               f"--input-ipc-server={folder / f't{k}.sock'}", str(clip)], env))
+            wait_for(lambda k=k: len(tile_rects(w)[2]) == k, 20)
+        ipcs = [Ipc(folder / f"t{k}.sock", timeout=10) for k in (1, 2)]
+        wait_for(lambda: all((i.get("time-pos") or -1) > 0.2 for i in ipcs), 15)
+        wx, wy, _, _ = mapped_rect(drv, w.proc.pid, 10)
+        frames_after(w, len(w.out), 2, 1.0)
+        for k, what in ((0, "a bare video tile"), (1, "a view tile's video")):
+            follows(what, ipcs[k], tile_box(wx, wy, tile_rects(w)[2][k]))
+    finally:
+        for i in ipcs:
+            i.close()
+        for q in reversed(procs):
+            q.stop()
+
+
 def tilectl_part(rig, kb, ptr):
     """T-367 (D-361, D-362, DESIGN 40.5, 40.6): a controller's own buttons and the tiles' order on the window's
     socket. A plain video tile and a view tile on pictures, each with its own socket. A bar button added on the
@@ -9040,7 +9301,7 @@ def tilebar_part(rig, kb, ptr):
     `status faded`), Esc keeps both tiles, two clicks close them
     and `--tiles` quits; with `tiles_close_all_confirm = false` one click does. The checks above run with
     `tiles_bar_hide_secs = 0`, the strip of its own; with the default 3 (T-391, D-371) the bar shows with the
-    pointer at the window's bottom edge, `tiles bar away` 2.5 .. 4.5 s after the tile's row hides (D-398), and
+    pointer at the window's bottom edge, `tiles bar away` 2.5 .. 4.5 s after it left the strip (D-503), and
     T-393 (D-376): while it shows the tile stops at its strip, once it hides the tile reaches the window's
     bottom, and shown again it stops at the strip as before; the close-all clicks go through that bar."""
     drv = rig.driver_env()
@@ -9269,10 +9530,9 @@ def tilebar_part(rig, kb, ptr):
         n0 = len(b.out)
         ptr.move_to(x0 + bw0 // 2, y0 + bh0 // 3)  # off the bar's strip, inside the window
         frames_after(b, len(b.out), 1, 1.0)
-        # T-471 (D-398): the tile's row shows there and holds the bar; the 3 s count from its hide
-        hid = wait_for(lambda: "blik: tile buttons hidden" in b.out[n0:], 3.5)
+        # T-606 (D-503): the 3 s count from the move off the strip, whatever shows on the tile
         moved = time.monotonic()
-        away = hid and wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 6)
+        away = wait_for(lambda: "blik: tiles bar away" in b.out[n0:], 6)
         secs = time.monotonic() - moved
         frames_after(b, len(b.out), 2, 1.0)
         kept = tile_rects(b)[2]
@@ -9284,9 +9544,8 @@ def tilebar_part(rig, kb, ptr):
         frames_after(b, len(b.out), 2, 1.0)
         after = tile_rects(b)[2]
         check("tilebar: tiles_bar_hide_secs = 3 (default): the hidden bar shows at the bottom edge, goes 3 s after "
-              "the pointer leaves it and the tile's row hides (D-398), and comes back at the edge",
-              edge_shows and hid and away and 2.5 <= secs <= 4.5 and shown,
-              (edge_shows, hid, round(secs, 2), b.out[-4:]))
+              "the pointer leaves it (D-503), and comes back at the edge",
+              edge_shows and away and 2.5 <= secs <= 4.5 and shown, (edge_shows, round(secs, 2), b.out[-4:]))
         check("tilebar: T-393: the tile stops at the shown bar's strip, reaches the window's bottom once it hides, "
               "and stops at the strip again",
               bool(before) and low(before) <= bh0 - 36 + 1 and low(kept) > bh0 - 36 + 1 and before == after,
@@ -11039,6 +11298,8 @@ PART_AREAS = {
     "tilefs": _TILES + [_MAIN, "crates/blik/src/collage.rs", "crates/blik-core/src/tiles.rs"],
     "tileleave": _TILES + [_MAIN, "crates/blik-core/src/config.rs"],
     "tiledouble": _TILES + [_MAIN],
+    "baredge": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs"],
+    "videoline": _TILES + [_VIDEO, _MAIN, "crates/blik/src/single_strip.rs", "crates/blik/src/collage.rs"],
     "palette": _TILES + [_MAIN, "crates/blik/src/palette_ui.rs", "crates/blik-core/src/palette.rs",
                          "crates/blik-core/src/input.rs"],
     "thumbnames": [_VIDEO],
@@ -11094,7 +11355,7 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc", "progressbar",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "tiledouble", "palette",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "tilefs", "tileleave", "tiledouble", "baredge", "videoline", "palette",
               "viewmem", "thumbnames", "logfile", "firstframe", "redraw", "ctltiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "stuckcore", "quitlist", "info", "tileorder", "tilesize",
               "tileinfo", "tilebuttons", "t369", "single", "rowclick", "firstrow", "tilectl", "tileburst", "tilebar", "tilereorder", "collagevideo", "collageload", "blackheal", "clipscreens", "clippick", "clipsync", "cliptime", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
@@ -11526,7 +11787,7 @@ PART_SECONDS = {"keys": 10, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint
                 "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
                 "slideshow_video": 14, "uosc": 5, "progressbar": 6, "tools": 41, "rotated": 8, "containers": 15,
                 "edl": 8, "tiles": 15, "tilesettings": 8, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "tilefs": 1,
-                "tileleave": 2, "tiledouble": 14, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
+                "tileleave": 2, "tiledouble": 14, "baredge": 25, "videoline": 12, "palette": 1, "thumbnames": 1, "logfile": 2, "firstframe": 6, "redraw": 3,
                 "ctltiles": 26, "tilechurn": 11, "mute": 17, "signal": 1, "stuckcore": 3, "quitlist": 8,
                 "info": 20, "tileorder": 1, "tilesize": 2, "tilebar": 19, "tilereorder": 8, "tilebuttons": 15,
                 "t369": 20, "single": 13, "rowclick": 20, "firstrow": 0, "tilectl": 9, "tileburst": 0, "tileinfo": 2,
@@ -11707,6 +11968,8 @@ def main():
                  "tilefs": lambda: tilefs_part(rig, kb),
                  "tileleave": lambda: tileleave_part(rig, kb, ptr),
                  "tiledouble": lambda: tiledouble_part(rig, kb, ptr),
+                 "baredge": lambda: baredge_part(rig, kb, ptr),
+                 "videoline": lambda: videoline_part(rig, ptr),
                  "palette": lambda: palette_part(rig, kb),
                  "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),

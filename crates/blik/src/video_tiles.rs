@@ -99,6 +99,10 @@ pub(crate) struct TilesCfg {
     pub(crate) bar_start_hidden: bool,
 }
 
+/// How many frames the pointer stands in the strip of a hidden bar at the top or a side before the bar
+/// opens (D-505): the first tells the tile, the second draws its row, and the third knows where it is.
+const BAR_WAITS: u8 = 2;
+
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
 /// `blik-tile-open` options for the tile it asked for; never another tile's.
 #[derive(Debug, Clone, Default)]
@@ -314,6 +318,8 @@ pub(crate) struct Tiles {
     bar_shown: bool,
     /// None: no reason held yet (`--tiles-bar-hidden`, T-403), so the bar starts away.
     bar_held_at: Option<std::time::Instant>,
+    /// For how many frames the pointer has been in the strip of a hidden bar (D-505).
+    bar_near: u8,
     /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
@@ -514,6 +520,7 @@ impl Tiles {
             // T-403 (D-383): `--tiles-bar-hidden` starts with no reason held, so the bar is away
             bar_shown: !cfg.bar_start_hidden,
             bar_held_at: (!cfg.bar_start_hidden).then(std::time::Instant::now),
+            bar_near: 0,
         }
     }
 
@@ -547,6 +554,12 @@ impl Tiles {
             println!("blik: tiles layout {}", layout.name());
         }
         Some(format!("tiles: layout {}", layout.name()))
+    }
+
+    /// The bar has another place: it shows there from now, as at the window's open.
+    pub(crate) fn bar_moved(&mut self) {
+        self.bar_held_at = Some(std::time::Instant::now());
+        self.bar_rect = None;
     }
 
     /// Where tile `i` shows now: the whole area when it fills the window, else its layout cell.
@@ -1490,24 +1503,41 @@ impl App {
     /// Whether the bar over the tiles shows this frame (T-391, D-371): always for a strip of its own;
     /// over the tiles while the pointer is in `strip` (its 36 px at the window's edge), its more list or
     /// the close-all question is open, and `tiles_bar_hide_secs` after the last of those (the window's
-    /// open counts as one). A hide is a scheduled repaint, never a frame loop.
+    /// open counts as one). What works a tile only keeps a bar that shows, it opens none (D-503): the
+    /// pointer on a tile's row, strip or slider, a list or a menu of a tile, a button held down. A hide
+    /// is a scheduled repaint, never a frame loop.
     pub(crate) fn tiles_bar_shows(&mut self, ctx: &egui::Context, strip: egui::Rect) -> bool {
         let Some(hide) = self.tiles_cfg.bar_hides else {
             return true;
         };
         let verbose = self.verbose;
+        let bottom = self.tiles_cfg.bar == blik_core::config::TilesBar::Bottom;
         let Some(t) = self.video_tiles.as_mut() else {
             return false;
         };
         let now = std::time::Instant::now();
-        // T-471 (D-398): a tile's row showing (the pointer working a tile) holds it too: its hide
-        // reshapes the tiles, and a row button aimed at moved from under the press
-        let held = ctx
-            .input(|i| i.pointer.hover_pos())
-            .is_some_and(|p| strip.contains(p))
-            || t.more.is_some_and(|m| m.at == more::MoreAt::Bar)
-            || t.close_all_asked
-            || t.row_prev.is_some();
+        let (pointer, down) = ctx.input(|i| (i.pointer.hover_pos(), i.pointer.any_down()));
+        // as the frame before drew them
+        let controls = [t.row_prev, t.line_prev, t.column_prev];
+        let on_controls = pointer.is_some_and(|p| controls.iter().flatten().any(|r| r.contains(p)));
+        // D-505: at the top and the sides a tile's own controls stand inside the bar's strip. They are
+        // drawn some frames after the pointer comes, so the strip waits for those before it opens the bar
+        let in_strip =
+            pointer.is_some_and(|p| strip.contains(p)) && (bottom || t.bar_shown || !on_controls);
+        t.bar_near = if in_strip {
+            t.bar_near.saturating_add(1)
+        } else {
+            0
+        };
+        let at_edge = in_strip && (bottom || t.bar_shown || t.bar_near > BAR_WAITS);
+        if in_strip && !at_edge {
+            ctx.request_repaint();
+        }
+        let opens =
+            at_edge || t.more.is_some_and(|m| m.at == more::MoreAt::Bar) || t.close_all_asked;
+        // T-471 (D-398): its hide reshapes the tiles, and a button aimed at would move from under the press
+        let works = on_controls || down || t.more.is_some() || t.menu.is_some();
+        let held = opens || (t.bar_shown && works);
         if held {
             t.bar_held_at = Some(now);
         }
@@ -1749,6 +1779,7 @@ mod tests {
             close_all_ok: Vec::new(),
             bar_shown: true,
             bar_held_at: Some(std::time::Instant::now()),
+            bar_near: 0,
         }
     }
 

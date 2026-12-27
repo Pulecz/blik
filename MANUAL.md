@@ -374,7 +374,8 @@ at_end = "stay"` keeps the last frame).
 A video has the strip a picture has. It shows while the pointer moves near the window's bottom: previous,
 back, pause, forward, next, the time (press or drag to seek; the plate over it shows the frame there and
 names the chapter, the marks are where chapters start), the sound with its slider, fullscreen.
-`[view] strip_height` makes it higher. The wheel over the video, 9 and 0 raise the slider for 2 seconds.
+While it is hidden a thin line shows how far the video is (`[video] progress`). `[view] strip_height` makes the
+strip higher. The wheel over the video, 9 and 0 raise the slider for 2 seconds.
 
 mpv's own configuration for blik lives in `~/.config/blik/mpv/` (`mpv.conf`, `input.conf`,
 `scripts/`). Its scripts do not run under the strip. `[video] single_ui = "uosc"` runs them and gives a
@@ -416,8 +417,9 @@ from the shown one on; `blik --tiles FILES` does it from the start. Each tile is
 
 A strip at a tile's bottom has previous, back, pause, forward, next, the time (press or drag to
 seek) and the sound, whose slider rises under the pointer, and for 2 seconds after the wheel over the
-tile, 9 or 0. Buttons at its top right show while the pointer moves over it. The bar at the window's
-bottom has what acts on all tiles.
+tile, 9 or 0. Buttons at its top right show while the pointer moves over it. The bar with what acts on
+all tiles comes when the pointer is at the window's bottom edge. `[video] tiles_bar` puts it at the top,
+the left or the right; `:` and "tiles bar" moves it for the moment.
 
 **Clip screens.** `blik --clip-screens FILE` compares encodes: each line of the file is a path, a tab
 and a label, a blank line starts the next screen. PageDown and PageUp change the screen, y picks the
@@ -609,6 +611,7 @@ offered too, without those that paste the name into such a text.
 |---|---|---|
 | `at_end` | `"next"` | a video's end: the next file, or `"stay"` on the last frame |
 | `single_ui` | `"blik"` | a single video's controls: the strip, or `"uosc"`, mpv's own and every mpv script (chapter 11) |
+| `progress` | `"windowed"` | a thin line at a video's bottom edge while its strip is hidden, not in fullscreen (a tile counts as windowed); `"fullscreen"`, `"always"`, `"never"` |
 | `hint` | `"once"` | mpv's keys on one line at the first video of a list; `"help"` shows them under `?` only |
 | `tiles` | `6` | how many tiles open at most, 1 to 99; more files are dealt over them |
 | `tiles_layout` | `"grid"` | or `"centre"`, `"best"` |
@@ -617,7 +620,7 @@ offered too, without those that paste the name into such a text.
 | `tile_fill` | `"pause"` | what the others do while one tile fills the window; `"play"` lets them run |
 | `tile_outline_secs` | `0` | the outline of the tile with the keys goes after this many seconds; 0 never |
 | `tiles_bar` | `"bottom"` | where the tiles' bar is: `"bottom"`, `"top"`, `"left"`, `"right"`, `"off"` |
-| `tiles_bar_hide_secs` | `3` | the bar goes this long after the pointer leaves it; 0 keeps it, beside the tiles |
+| `tiles_bar_hide_secs` | `3` | the bar goes this long after the pointer leaves it, and waits while the pointer is on a tile's buttons; 0 keeps it, beside the tiles |
 | `tiles_close_all_confirm` | `true` | closing every tile asks first |
 | `clip_framedrop` | `"no"` | mpv's framedrop on clip screens; `"vo"` lets it skip late frames |
 | `clip_back_frames_mib` | `512` | video memory for frames already shown on clip screens; 0 is none |
@@ -905,6 +908,11 @@ others say where they hold.
 | `clip_pick_same` | no visible difference | tiles: `equals` |
 | `tile_sound_focused` | tile sound: the focused tile only |  |
 | `tile_sound_all` | tile sound: every tile |  |
+| `tiles_bar_bottom` | tiles bar: at the bottom |  |
+| `tiles_bar_top` | tiles bar: at the top |  |
+| `tiles_bar_left` | tiles bar: at the left |  |
+| `tiles_bar_right` | tiles bar: at the right |  |
+| `tiles_bar_off` | tiles bar: off |  |
 | `tiles_layout_grid` | tiles layout: grid |  |
 | `tiles_layout_centre` | tiles layout: centre |  |
 | `tiles_layout_best` | tiles layout: best |  |

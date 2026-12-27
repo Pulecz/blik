@@ -5,7 +5,7 @@ use super::pointer::{
     hide_pointer, input_active, row_since, show_pointer, take_presses_in, PressRects,
 };
 use super::{buttons, more, snap_px, tiles_area, timeline, Tiles, OUTLINE, PLATE_INSET, PLATE_PAD};
-use crate::{color, style, App};
+use crate::{color, style, video, App};
 use blik_core::config::TileSound;
 use blik_core::{tiles, Command};
 use eframe::egui;
@@ -170,6 +170,11 @@ impl App {
         });
         let other = woken.filter(|w| row_for.is_some_and(|x| x.0 != w.0));
         let drew = other.and_then(|x| self.tile_strip(ui, ctx, x, timeline::Which::Woken));
+        let with_strip = [
+            strip.as_ref().map(|(i, _)| *i),
+            other.filter(|_| drew.is_some()).map(|x| x.0),
+        ];
+        self.tile_lines(ui.painter(), rect, with_strip);
         if let (None, true, Some(t)) = (drew, verbose, self.video_tiles.as_mut()) {
             t.said[timeline::Which::Woken as usize].say(None, None);
         }
@@ -219,6 +224,25 @@ impl App {
             list: t.more.and_then(|m| m.rect),
             bar: t.bar_rect,
         })
+    }
+
+    /// T-607 (D-504): the thin line of each bare video tile that has no strip up; a view tile's video draws
+    /// its own. Clip screens have one transport for all.
+    fn tile_lines(&self, painter: &egui::Painter, area: egui::Rect, strips: [Option<usize>; 2]) {
+        let Some(t) = self
+            .video_tiles
+            .as_ref()
+            .filter(|t| self.video_progress.shows(false) && !t.clip_screens_open())
+        else {
+            return;
+        };
+        for (i, tile) in t.tiles.iter().enumerate() {
+            let bare = tile.view.is_none() && tile.tex.is_some() && !strips.contains(&Some(i));
+            let v = tile.video.as_ref().filter(|_| bare);
+            if let Some((f, r)) = v.and_then(video::Video::share_done).zip(t.shown(i, area)) {
+                self.thin_line(&painter.with_clip_rect(r), r, f);
+            }
+        }
     }
 
     /// The reorder mode's own clicks (T-365).

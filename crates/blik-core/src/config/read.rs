@@ -401,6 +401,9 @@ fn read_video(cfg: &mut LoadedConfig, file: &File) {
         .get("video")
         .and_then(|v| v.get("single_ui"))
         .is_some();
+    use crate::slideshow::Progress;
+    cfg.video_progress = Progress::from_name(video.word("progress", &Progress::NAMES, "windowed"))
+        .unwrap_or(Progress::Windowed);
     cfg.video_hint_once = video.word("hint", &["once", "help"], "once") == "once";
     cfg.video_clip_framedrop = video.word("clip_framedrop", &["no", "vo"], "no");
     let (range, frames) = (&CLIP_BACK_FRAMES_MIB_RANGE, DEFAULT_CLIP_BACK_FRAMES_MIB);
@@ -2197,6 +2200,19 @@ mod tests {
             parse("[video]\nfoo = 1\n", "t").errors,
             vec!["config: t:2: [video] foo is not a blik setting"]
         );
+    }
+
+    #[test]
+    fn a_video_s_line_has_the_words_of_a_picture_s() {
+        use crate::slideshow::Progress;
+        assert_eq!(parse("", "t").video_progress, Progress::Windowed);
+        for name in Progress::NAMES {
+            let c = parse(&format!("[video]\nprogress = \"{name}\"\n"), "t");
+            assert_eq!(Some(c.video_progress), Progress::from_name(name));
+            assert!(c.warnings.is_empty());
+        }
+        let odd = parse("[video]\nprogress = \"often\"\n", "t");
+        assert!(odd.video_progress == Progress::Windowed && odd.warnings.len() == 1);
     }
 
     #[test]

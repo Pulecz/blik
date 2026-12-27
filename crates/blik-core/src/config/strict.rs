@@ -212,6 +212,7 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
         &[
             ("at_end", Kind::Str),
             ("single_ui", Kind::Str),
+            ("progress", Kind::Str),
             ("hint", Kind::Str),
             ("tiles", Kind::Int),
             ("tiles_layout", Kind::Str),
@@ -786,7 +787,7 @@ mod tests {
          plugins.wasm plugins.histogram plugins.shake plugins.tilt plugins.phone \
          plugins.genre plugins.colours plugins.screenshot plugins.xmp plugins.lut \
          plugins.peaking plugins.assess plugins.brisque plugins.video video.at_end \
-         video.single_ui video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
+         video.single_ui video.progress video.hint video.tiles video.tiles_layout video.tile_sound video.tile_focus \
          video.tile_fill video.tile_outline_secs video.tiles_bar video.tiles_close_all_confirm \
          video.tiles_bar_hide_secs video.tile_ui \
          video.clip_framedrop \

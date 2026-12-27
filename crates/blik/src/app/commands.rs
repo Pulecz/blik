@@ -403,6 +403,7 @@ impl App {
             Command::ColourManagementToggle => self.colour_management_toggle(ctx),
             Command::StatsReport => self.open_stats(ctx),
             Command::TileSoundTo(sound) => self.tile_sound_to(sound, ctx),
+            Command::TilesBarTo(bar) => self.tiles_bar_to(bar, ctx),
             Command::Quit => self.request_quit(ctx),
         }
     }
@@ -829,6 +830,9 @@ impl App {
 
     #[cfg(not(feature = "video"))]
     fn tile_sound_to(&mut self, _sound: blik_core::config::TileSound, _ctx: &egui::Context) {}
+
+    #[cfg(not(feature = "video"))]
+    fn tiles_bar_to(&mut self, _bar: blik_core::config::TilesBar, _ctx: &egui::Context) {}
 
     /// Enter on a comic book in a folder's list opens it, on a picture it toggles the grid (T-182, D-237:
     /// the owner's choice of two meanings for one key). A key on a folded burst opens it (T-463); the button

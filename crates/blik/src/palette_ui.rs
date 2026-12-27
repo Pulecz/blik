@@ -910,6 +910,25 @@ impl App {
         self.refocus();
     }
 
+    /// D-505: `[video] tiles_bar` for the running session. The bar shows at its new place, then hides as ever.
+    #[cfg(feature = "video")]
+    pub(crate) fn tiles_bar_to(&mut self, bar: blik_core::config::TilesBar, ctx: &egui::Context) {
+        self.tiles_cfg.bar = bar;
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.bar_moved();
+        }
+        let line = format!(
+            "tiles bar: {} (this session; tiles_bar = \"{}\" in [video] keeps it)",
+            bar.words(),
+            bar.name()
+        );
+        if self.verbose {
+            println!("blik: {line}");
+        }
+        self.status = Some(line);
+        ctx.request_repaint();
+    }
+
     /// T-340: `[video] tile_sound` for the running session: the tiles window's tiles and the collage's
     /// videos follow at once; the config file is not written.
     #[cfg(feature = "video")]

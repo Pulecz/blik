@@ -992,6 +992,10 @@
 ##   (default since 0.6.148): the strip a picture has, with a video's parts; no script of the mpv folder
 ##   runs then (uosc, thumbfast, your own), its mpv.conf and input.conf do. "uosc": mpv's own controls,
 ##   or uosc's when the mpv folder or profile loads it, and every script runs.
+## progress (T-607, D-504): when a video shows a thin line along its bottom edge, how far it is, while its
+##   strip is hidden: "windowed" (default, not in fullscreen; a tile always counts as windowed),
+##   "fullscreen", "always" or "never". [view] slideshow_progress_px and slideshow_progress_color are its
+##   height and colour too.
 ## hint (T-128, D-245): "once" (default) shows mpv's keys on one line at the first video of each list;
 ##   "help" shows no line, only ? lists them (? lists them in any list that holds a video).
 ## Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
@@ -1010,10 +1014,9 @@
 ##   `tiles_bar` is where the tiles window's bar sits (T-364, D-358): "bottom" (default), "top", "left",
 ##   "right" or "off". `tiles_bar_hide_secs` (default 3; T-391, D-371): the tiles take the whole
 ##   window and the bar is drawn over their edge, shown at the open, while the pointer is within its
-##   36 px of the edge or over it, while its more list or the close-all question is open, and while a
-##   tile's button row shows (D-398), hidden that many seconds after the pointer leaves it and the
-##   last row hid; at the bottom it covers the bottom row's uosc
-##   timeline while it shows. 0 keeps it a strip of its own beside the tiles, always shown. Its buttons: the three layouts,
+##   36 px of the edge or over it and while its more list or the close-all question is open, hidden that
+##   many seconds after the pointer leaves it; it waits while the pointer is on a tile's buttons (D-503).
+##   tiles_bar_bottom, _top, _left, _right and _off are commands that move it for the session. 0 keeps it a strip of its own beside the tiles, always shown. Its buttons: the three layouts,
 ##   pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
 ##   larger / smaller (alt+] / alt+[), the reorder mode (alt+o), the window's fullscreen (f11) and
 ##   close every tile (alt+q).
@@ -1030,6 +1033,7 @@
 # [video]
 # at_end = "next"
 # single_ui = "blik"
+# progress = "windowed"
 # hint = "once"
 # tiles = 6
 # tiles_layout = "grid"

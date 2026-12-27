@@ -279,7 +279,7 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         ));
     }
     let video_need = matches!(need(cmd), Need::Tiles | Need::ClipScreens | Need::Video);
-    if (video_need || matches!(cmd, TileSoundTo(_))) && !s.videos {
+    if (video_need || matches!(cmd, TileSoundTo(_) | TilesBarTo(_))) && !s.videos {
         return Some(format!("{id}: this build plays no videos"));
     }
     match cmd {
@@ -489,6 +489,7 @@ fn need(cmd: Command) -> Need {
         | ColourManagementToggle
         | StatsReport
         | TileSoundTo(_)
+        | TilesBarTo(_)
         | SetChrome(_)
         | Quit => Need::Any,
     }

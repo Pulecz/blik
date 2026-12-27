@@ -715,6 +715,22 @@ impl App {
         true
     }
 
+    /// The thin line of a video whose strip is hidden (T-607, D-504): how far it is, along the bottom edge of
+    /// `rect`. None under mpv's own controls, before the first picture, and without a length.
+    #[cfg(feature = "video")]
+    fn video_line(&self, painter: &egui::Painter, ctx: &egui::Context, rect: egui::Rect) {
+        // a view tile is windowed whatever the tiles window is (D-334)
+        let fullscreen =
+            self.host == Host::Window && ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+        let blik = self.single_ui == blik_core::config::SingleUi::Blik;
+        if !blik || self.video_tex.is_none() || !self.video_progress.shows(fullscreen) {
+            return;
+        }
+        if let Some(f) = self.video.as_ref().and_then(video::Video::share_done) {
+            self.thin_line(painter, rect, f);
+        }
+    }
+
     /// The viewer on a video: its frame over black, the mouse handed to mpv (its OSC, right click
     /// pause, the wheel's volume, D-180).
     #[cfg(feature = "video")]
@@ -776,6 +792,9 @@ impl App {
             }
         }
         let strip = self.video_strip_layout(ctx, rect);
+        if strip.is_none() {
+            self.video_line(ui.painter(), ctx, rect);
+        }
         let wheel_is_strips = strip
             .as_ref()
             .zip(ctx.pointer_hover_pos())
