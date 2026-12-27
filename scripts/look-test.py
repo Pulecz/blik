@@ -878,6 +878,118 @@ def strip(k):
     pointer.close()
 
 
+SAYS = re.compile(r"blik: picture strip says (.+), ([0-9.]+) read$")
+
+
+def bookbar(k):
+    """T-603 (D-502): the bar on a page that is read down and on a double page, and a comic's two lines without it."""
+    import io  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    d = fresh(k.rig, "bookbar")
+    ground = (40, 90, 160)
+    with zipfile.ZipFile(d / "book.cbz", "w") as z:
+        for i in range(8):
+            page = io.BytesIO()
+            Image.new("RGB", (800, 1240), ground).save(page, "PNG")
+            z.writestr(f"p{i}.png", page.getvalue())
+    conf = ("[view]\nslideshow_secs = 40\nslideshow_scroll_secs = 20\n"
+            '[keys.viewer]\nw = "scale_width"\ns = "toggle_slideshow"\ne = "scroll_bottom"\n')
+    b = k.start("bookbar", MINIMAL + conf, d / "book.cbz")
+    pointer = k.pointer()
+
+    def told(want, n0, t=3):
+        """The strip's words since line `n0` once they fit `want`, else its last ones: (matched, words, share read)."""
+        got = wait_for(lambda: (m := last(b, SAYS, n0)) and re.fullmatch(want, m[1]) and m, t)
+        m = got or last(b, SAYS)
+        return bool(got), m and m[1], float(m[2]) if m else -1.0
+
+    try:
+        wait_for(lambda: halves(b))
+        k.key("w")
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.move(b, pointer, 640, 600)
+        got = told("1 / 8, 20 s", n0)
+        at = strip_parts(b, n0)
+        check("bookbar: a page taller than the window has the bar: its place, a step's seconds, and what is read of the book",
+              got[0] and 0.02 < got[2] < 0.12 and at.get("band"), (got, at))
+        bx, by, bw, bh = at["band"]
+        spot = lambda n: (bx + bw * (n - 0.5) / 8, by + bh / 2)  # noqa: E731
+        n0 = len(b.out)
+        k.move(b, pointer, *spot(1))
+        k.key("s")
+        left = lambda: [int(m[1]) for x in b.out[n0:] if (m := re.match(r"blik: picture strip says 1 / 8, (\d+) s,", x))]  # noqa: E731
+        wait_for(lambda: left() and min(left()) <= 18, 5)
+        run = left()
+        check("bookbar: the slideshow on, the seconds that are left count down", 18 in run and 19 in run and run == sorted(run, reverse=True), run)
+        n0 = len(b.out)
+        k.move(b, pointer, at["secs"][0] + 24, at["secs"][1] + 16)
+        got = told("1 / 8, 20 s", n0)
+        pointer.scroll(-1)
+        more = told("1 / 8, 20.5 s", n0)
+        check("bookbar: the pointer on them shows what is set, and the wheel changes the time that runs: a step's",
+              got[0] and more[0] and "blik: slideshow_scroll_secs=20.5" in b.out[n0:], (got, more, b.out[-3:]))
+        n0 = len(b.out)
+        k.move(b, pointer, *spot(1))
+        k.key("e")
+        got = told(r"1 / 8, (40|39|38) s", n0)
+        check("bookbar: on the page's last screen the page's own time runs, and the page is read", got[0] and abs(got[2] - 0.125) < 0.002, got)
+        n0 = len(b.out)
+        with pointer.held():
+            k.move(b, pointer, *spot(5))
+        got = told(r"5 / 8, \d+ s", n0)
+        check("bookbar: a press on the band goes to the page there, at its top",
+              got[0] and "blik: picture strip goes to 5 of 8" in b.out[n0:] and 0.51 < got[2] < 0.6, (got, b.out[-3:]))
+        read = got[2]
+        n0 = len(b.out)
+        k.move(b, pointer, 640, 100)
+        wait_for(lambda: "blik: picture strip hidden" in b.out[n0:], 4)
+        # the white line is drawn at most 30 times a second and has begun at the press
+        white = lambda s: pixel(s, 6, s.h - 1)  # noqa: E731
+        s = wait_for(lambda: (s := k.shot()) and min(white(s)) > 230 and s, 4) or k.shot()
+        amber, dark = pixel(s, s.w * read - 20, s.h - 5), pixel(s, s.w * read + 20, s.h - 5)
+        check(f"bookbar: the pointer away, an amber line has the place in the book {amber} {dark}",
+              near(amber, (255, 176, 0), 12) and max(dark) < 60, (read, amber, dark))
+        white, track, over = white(s), pixel(s, s.w - 20, s.h - 1), pixel(s, s.w - 20, s.h - 9)
+        check(f"bookbar: under it a white one the time, the page above both {white} {track} {over}",
+              min(white) > 230 and max(track) < 60 and near(over, ground, 6), (white, track, over))
+        k.key("s")
+        k.key("b")
+        drawing_stopped(b, 0.3, 5)
+        n0 = len(b.out)
+        k.move(b, pointer, 640, 600)
+        two = told(r"\d-\d / 8, [0-9.]+ s", 0)
+        first = int(two[1][0]) if two[0] else 0
+        check("bookbar: a double page has the bar with both its numbers and is read to its end",
+              two[0] and two[1].startswith(f"{first}-{first + 1} / 8") and abs(two[2] - (first + 1) / 8) < 0.002, two)
+        n0 = len(b.out)
+        k.move(b, pointer, *spot(first + 1))
+        with pointer.held():
+            frames_after(b, len(b.out), 2, 0.45)
+        frames_after(b, len(b.out), 2, 0.45)
+        check("bookbar: a press on the second page's place stays", not [x for x in b.out[n0:] if "goes to" in x], b.out[-3:])
+        with pointer.held():
+            k.move(b, pointer, *spot(1))
+        got = told(r"1 / 8, [0-9.]+ s", n0)
+        check("bookbar: and on the first one goes there", got[0], got)
+    finally:
+        k.stop(b)
+    t = fresh(k.rig, "bookbar-tall")
+    picture(t / "a.png", (600, 4000), ground)
+    picture(t / "b.png", (900, 600), ground)
+    b = k.start("bookbar-tall", MINIMAL, t)
+    try:
+        wait_for(lambda: halves(b))
+        drawing_stopped(b, 0.3, 5)
+        k.move(b, pointer, 640, 640)
+        got = told("1 / 2, 2.5 s", 0)
+        check("bookbar: a tall picture has the bar too", got[0] and 0.0 < got[2] < 0.5, got)
+    finally:
+        k.stop(b)
+        pointer.close()
+
+
 LOUPE = re.compile(r"blik: loupe (\w+) at (-?\d+),(-?\d+), squares from (-?\d+),(-?\d+): x (\d+)  y (\d+); "
                    r"(\d+) (\d+) (\d+)  #([0-9a-f]{6})$")
 
@@ -2228,10 +2340,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, loupe, tone, end, info, menus, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
 
 
 def lanes():

@@ -5695,7 +5695,9 @@ chosen scale holds for the book (D-501); without that no page but the first was 
 
 **56.5 The bar** (T-603). D-412's bar, on tall pictures and double pages too, where a tall page had nothing and a comic
 nothing but its line. Drawn first, and approved on 2026-12-27. With the pointer away a comic's slideshow keeps two thin
-lines (D-502): white the time to the next step, amber the place in the book.
+lines (D-502): white the time to the next step, amber the place in the book. The band's fill and the amber line are one
+number, `read_share`: the pages before this one and, of this one, what lies above the window's bottom edge. The seconds
+count down in whole ones; under the pointer they show what is set, since that is what the wheel changes. Built 2026-12-27.
 
 ## 57. The bar's edge and place, and a line on videos (T-606 to T-608; D-503 on) - DESIGNED 2026-12-27
 Two faults the owner met in the tiles window, and a wish. Closest tools: mpv's own controls open at the bottom and top

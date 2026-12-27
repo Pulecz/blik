@@ -300,6 +300,32 @@ impl App {
         true
     }
 
+    /// How much of the list has been read, 0 ..= 1: up to the end of the shown picture, or of a page that goes on
+    /// below the window's edge, up to that edge (T-603).
+    pub(crate) fn read_share(&self) -> f32 {
+        let (cursor, len) = (self.playlist.cursor(), self.playlist.len().max(1));
+        let shown = 1 + usize::from(self.spread_partner().is_some());
+        let below = self.strip_limit().map_or(0.0, |limit| {
+            (limit + self.view.pan.1).max(0.0) / (2.0 * limit + self.view_area.1).max(1.0)
+        });
+        (((cursor + shown) as f32 - below) / len as f32).clamp(0.0, 1.0)
+    }
+
+    /// What is left of the time that runs now: of the page's, of a step's, or in even motion until the page's end
+    /// is on screen.
+    pub(crate) fn slide_left(&self, now: Instant) -> Duration {
+        let gliding = self.strip_limit().filter(|_| self.strip_glide.is_some());
+        match gliding {
+            Some(limit) => {
+                let step = blik_core::view::strip_slide_step(self.view_area.1).max(1.0);
+                let secs =
+                    (limit + self.view.pan.1).max(0.0) / step * self.slideshow_cfg.scroll_secs;
+                blik_core::units::wait(secs.into())
+            }
+            None => self.slide_timer.left(now, self.slide_interval()),
+        }
+    }
+
     /// The slideshow reads (D-500): the page on screen goes on below the window's edge.
     pub(crate) fn reads_on(&self) -> bool {
         self.strip_limit()

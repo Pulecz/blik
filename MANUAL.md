@@ -132,7 +132,9 @@ click_navigates = false` a right click alone opens it, and on a video a right cl
 **The strip.** Move the pointer near a picture's bottom edge and a strip comes up: previous, the
 slideshow, next, a band, the slideshow's seconds. The band is the folder: it is filled up to where
 you are, a press or a drag goes to that place, and a plate shows the picture there before you let
-go. The wheel over the seconds changes them. The strip goes 2 seconds after the pointer stops.
+go. The wheel over the seconds changes them; while the slideshow runs they count down what is left. The
+strip goes 2 seconds after the pointer stops. On a page or a tall picture that is read down the band
+fills with the reading, and a double page shows both its numbers.
 `[view] picture_strip = false` turns it off; `strip_neighbour_preview = true` shows the plate over
 `<` and `>` too.
 
@@ -349,8 +351,8 @@ pictures open as the pair. `blik --compare-pairs A1 B1 A2 B2` goes through pairs
 ## 10. Slideshow and collage
 
 s starts and stops the slideshow, `[` and `]` make it slower and faster, shift+s shuffles, p pauses.
-A thin line at the bottom fills as the time runs. `[view]` has its seconds, the fade and what
-happens at the end.
+A thin line at the bottom fills as the time runs. In a comic book an amber line over it shows how far
+you are in the book. `[view]` has the seconds, the fade and what happens at the end.
 
 **It reads what is longer than the window:** a tall strip, and a comic's page at the scale "the width".
 Every 2.5 seconds it goes down by three quarters of the window, or in even motion with `[view]

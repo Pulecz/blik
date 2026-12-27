@@ -5,7 +5,8 @@
 //! when the list goes from a picture to a video), the band, the slideshow's seconds.
 //!
 //! The band is the list: filled up to the shown picture's place, a press or a drag goes to the place under
-//! the pointer, and a plate over it shows that place's thumbnail, number and name.
+//! the pointer, and a plate over it shows that place's thumbnail, number and name. On a page that is read down
+//! the fill goes on with the reading (T-603), and a double page has both its numbers.
 
 #[cfg(feature = "video")]
 use blik_core::input::Mode;
@@ -74,12 +75,15 @@ pub(crate) struct PictureStrip {
     pub(crate) has: bool,
     /// A press that began on the strip is still down.
     held: bool,
+    /// The place that press asked for last: a double page's second number shows the first.
+    asked: Option<usize>,
     /// The plate's thumbnail as uploaded, with its tier.
     /// The plate's thumbnail: whose, its size step, the space of the window its pixels are for (T-460).
     thumb: Option<(ItemId, u32, blik_core::colour::Space, egui::TextureHandle)>,
     /// `--verbose`: the lines said last.
     said: Option<String>,
     said_plate: Option<String>,
+    said_words: Option<String>,
 }
 
 /// Where the strip's parts lie.
@@ -142,10 +146,18 @@ pub(crate) fn place_at(x: f32, band: egui::Rect, len: usize) -> usize {
     ((f * len as f64) as usize).min(len.saturating_sub(1))
 }
 
-/// Where the band's fill ends for the picture at `cursor`: at its part's end, so the last one fills it.
-pub(crate) fn filled_to(band: egui::Rect, cursor: usize, len: usize) -> f32 {
-    let f = (cursor + 1) as f64 / len.max(1) as f64;
-    band.min.x + (f64::from(band.width()) * f) as f32
+/// Where the band's fill ends with `share` of the list read: the last picture fills it.
+pub(crate) fn filled_to(band: egui::Rect, share: f32) -> f32 {
+    band.min.x + band.width() * share.clamp(0.0, 1.0)
+}
+
+/// The place in words: "12 / 48", a double page "12-13 / 48".
+pub(crate) fn place_text(cursor: usize, pair: bool, len: usize) -> String {
+    if pair {
+        format!("{}-{} / {len}", cursor + 1, cursor + 2)
+    } else {
+        format!("{} / {len}", cursor + 1)
+    }
 }
 
 /// The slideshow's seconds as the strip writes them: "4 s", "2.5 s".
@@ -170,8 +182,8 @@ impl App {
         self.pic_strip.has && self.mode == Mode::Viewer && self.video_shown().is_none()
     }
 
-    /// Whether the picture this view shows has a strip, shown or hidden (`plain`: no compare, collage, crop,
-    /// spread or tall strip, which have their own bottom or scroll).
+    /// Whether the picture this view shows has a strip, shown or hidden (`plain`: no compare, collage or crop,
+    /// which have their own bottom).
     fn picture_has_strip(&self, rect: egui::Rect, plain: bool) -> bool {
         self.picture_strip_on
             && plain
@@ -236,6 +248,7 @@ impl App {
         let mut run = None;
         let mut near = None;
         let (cursor, len) = (self.playlist.cursor(), self.playlist.len());
+        let pair = self.spread_partner().is_some();
         for &(part, rect) in &at.buttons {
             let (name, short, words) = part.faces(self.slideshow);
             let face = chrome::face(name, short, icons, icon);
@@ -259,12 +272,14 @@ impl App {
                 near = to.map(|n| (n, rect.center().x));
             }
         }
-        // the seconds: a click is pause's, the wheel a step each
+        // the seconds that are left, under the pointer the ones that are set: a click is pause's, the wheel a
+        // step each
+        let mut secs_said = None;
         if let Some(r) = at.secs {
             let resp = ui
                 .interact(r, salt.with("secs"), egui::Sense::click())
                 .on_hover_text(
-                    "seconds a picture: the wheel changes them, a click starts or stops",
+                    "the slideshow's seconds: the wheel changes them, a click starts or stops",
                 );
             if resp.hovered() {
                 painter.rect_filled(r, 0.0, style::BAND_PLAYED);
@@ -280,10 +295,23 @@ impl App {
             if resp.clicked() {
                 run = Some(Command::ToggleSlideshow);
             }
+            let set = self.slide_interval().as_secs_f32();
+            let runs = self.slideshow && !self.loop_hold && !self.slide_timer.paused();
+            let words = if runs && !resp.hovered() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                secs_text(
+                    self.slide_left(std::time::Instant::now())
+                        .as_secs_f32()
+                        .ceil(),
+                )
+            } else {
+                secs_text(set)
+            };
+            secs_said = Some(words.clone());
             painter.text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
-                secs_text(self.slideshow_secs),
+                words,
                 style::prop(style::strip_text(side)),
                 style::OSD_TEXT,
             );
@@ -291,10 +319,13 @@ impl App {
         // the band: a press or a drag goes to the place under the pointer, once a picture
         let band = ui.interact(at.band, salt.with("band"), egui::Sense::click_and_drag());
         self.pic_strip.held = whole.is_pointer_button_down_on() || band.is_pointer_button_down_on();
-        if band.is_pointer_button_down_on() {
+        if !band.is_pointer_button_down_on() {
+            self.pic_strip.asked = None;
+        } else {
             if let Some(p) = band.interact_pointer_pos() {
                 let to = place_at(p.x, at.band, len);
-                if to != cursor {
+                let here = to == cursor || pair && to == cursor + 1;
+                if self.pic_strip.asked.replace(to) != Some(to) && !here {
                     if self.verbose {
                         println!("blik: picture strip goes to {} of {len}", to + 1);
                     }
@@ -329,6 +360,13 @@ impl App {
                 println!("{line}");
                 self.pic_strip.said = Some(line);
             }
+            let place = place_text(cursor, pair, len);
+            let left = secs_said.map_or_else(String::new, |s| format!(", {s}"));
+            let words = format!("blik: picture strip says {place}{left}");
+            if self.pic_strip.said_words.as_ref() != Some(&words) {
+                println!("{words}, {:.3} read", self.read_share());
+                self.pic_strip.said_words = Some(words);
+            }
         }
         if let Some(cmd) = run {
             if self.verbose {
@@ -341,7 +379,7 @@ impl App {
     /// The band's fill up to the shown picture's place, its number at the left and its name at the right.
     fn draw_place_band(&self, painter: &egui::Painter, band: egui::Rect) {
         let (cursor, len) = (self.playlist.cursor(), self.playlist.len());
-        let head = filled_to(band, cursor, len);
+        let head = filled_to(band, self.read_share());
         painter.rect_filled(band.with_max_x(head), 0.0, style::BAND_PLAYED);
         painter.rect_filled(
             egui::Rect::from_min_max(
@@ -357,7 +395,7 @@ impl App {
         } else {
             style::strip_text(band.height())
         });
-        let place = format!("{} / {len}", cursor + 1);
+        let place = place_text(cursor, self.spread_partner().is_some(), len);
         let place = painter.layout_no_wrap(place, font.clone(), ink);
         let y = band.center().y - place.size().y / 2.0;
         let room = band.width() - place.size().x - 4.0 * style::PAD;
@@ -529,14 +567,22 @@ mod tests {
         for len in [2, 7, 340, 20_000] {
             for x in [100.0, 133.3, 271.0, 439.9] {
                 let i = place_at(x, band, len);
-                let end = filled_to(band, i, len);
+                let end = filled_to(band, (i + 1) as f32 / len as f32);
                 assert!(
                     end >= x - 0.1 && end <= x + 340.0 / len as f32 + 0.1,
                     "{len} {x} {end}"
                 );
             }
-            assert_eq!(filled_to(band, len - 1, len), 440.0);
         }
+    }
+
+    #[test]
+    fn the_band_says_the_place_and_fills_with_what_is_read() {
+        let band = area(340.0, 32.0);
+        let ends = [-0.1, 0.0, 0.5, 1.0, 1.2].map(|share| filled_to(band, share));
+        assert_eq!(ends, [100.0, 100.0, 270.0, 440.0, 440.0]);
+        assert_eq!(place_text(11, false, 48), "12 / 48");
+        assert_eq!(place_text(11, true, 48), "12-13 / 48");
     }
 
     #[test]

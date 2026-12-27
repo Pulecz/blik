@@ -653,7 +653,8 @@
 ##   time at the top. `slideshow_scroll_secs` is that time (0.1 .. 86400); the last screen waits `slideshow_secs`.
 ##   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
 ##   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
-##   while paused; it looks as uosc's bar on a video, a fill over a dark track one pixel taller.
+##   while paused; it looks as uosc's bar on a video, a fill over a dark track one pixel taller. In a comic
+##   book a second one over it, in the theme's `alert` colour, shows the place in the book (D-502).
 ##   `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` the fill's colour
 ##   ("R,G,B" or "#rrggbb"; unset = white). `slideshow_hover_pause` = true waits while the pointer is
 ##   over the window.
@@ -693,7 +694,8 @@
 # picture_strip = true        # T-483: a strip along a picture's bottom while the pointer moves near it (in a
 ##                             # view tile: over the tile), gone 2 s after it stops: previous, the slideshow,
 ##                             # next, the place in the folder (press or drag to go there; a plate shows the
-##                             # picture under the pointer), the slideshow's seconds (the wheel changes them)
+##                             # picture under the pointer), the slideshow's seconds (the wheel changes them;
+##                             # while it runs they count down). On tall pictures and double pages too (T-603)
 # strip_height = 32           # T-505: the strip's height in the window, on pictures and videos, 24 .. 64; its
 ##                             # buttons, icons, words and lists grow with it. A tile's strip stays 24
 # strip_neighbour_preview = false   # true = the plate also over the strip's < and >, with the picture each goes to

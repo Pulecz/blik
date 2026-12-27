@@ -593,6 +593,26 @@ impl App {
         self.thin_line(painter, rect, f);
     }
 
+    /// Over the time's line, while a comic's slideshow runs, the place in the book in amber (T-603, D-502).
+    pub(crate) fn draw_book_line(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let h = self.slideshow_cfg.progress_px;
+        let page = self
+            .playlist
+            .current()
+            .is_some_and(|it| it.source.is_page());
+        if page {
+            // the time's track is a pixel taller than its fill, and a pixel stays free between the two
+            let over = rect.with_max_y(rect.max.y - h - 2.0);
+            progress_line(
+                painter,
+                over,
+                h,
+                self.read_share(),
+                color(self.palette.alert),
+            );
+        }
+    }
+
     /// The thin line in the configured height and colour, filled over fraction `f`.
     pub(crate) fn thin_line(&self, painter: &egui::Painter, rect: egui::Rect, f: f32) {
         let h = self.slideshow_cfg.progress_px;

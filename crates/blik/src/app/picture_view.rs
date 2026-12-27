@@ -343,11 +343,8 @@ impl App {
         let top = self.paint_info(painter, ctx, &resp, &area, &now);
         self.draw_ipc_text(painter, rect, top + 10.0);
         // T-483 (D-412): the picture's own strip, drawn last; the lines at the bottom stand above it
-        let plain = area.is_plain()
-            && !strip
-            && self.crop.is_none()
-            && self.spread_partner().is_none()
-            && !now.spread_wait;
+        // tall pictures and double pages too (T-603)
+        let plain = area.is_plain() && self.crop.is_none() && !now.spread_wait;
         let pic_strip = self.picture_strip_layout(ctx, rect, plain);
         // Bottom overlays sit above the compare view's strips (the hint covered the ACTIVE strip).
         let overlay = if area.cells.is_some() {
@@ -369,7 +366,11 @@ impl App {
         // the slideshow's progress bar (D-138): a thin line along the bottom edge
         if self.progress_shows(ctx) {
             let above = pic_strip.as_ref().map_or(rect.max.y, |at| at.strip.min.y);
-            self.draw_progress(painter, rect.with_max_y(above));
+            let line = rect.with_max_y(above);
+            self.draw_progress(painter, line);
+            if pic_strip.is_none() {
+                self.draw_book_line(painter, line);
+            }
         }
         if let Some(at) = &pic_strip {
             self.picture_strip(ui, ctx, rect, at);
