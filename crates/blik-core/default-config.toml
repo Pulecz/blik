@@ -917,7 +917,7 @@
 ##   "menus":   a menu bar on top; every entry shows its key.
 ##   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
 ##   "full":    the menu bar and the toolbar.
-##   The bars hide in full screen. View > Chrome (or chrome_minimal / chrome_menus / chrome_toolbar /
+##   The bars hide in full screen. View > Bars (or chrome_minimal / chrome_menus / chrome_toolbar /
 ##   chrome_full) switches for the session; this key keeps it. The first start without a config file
 ##   asks once and writes this file with the answer.
 ## picker_path_line (default true): File > Open... and Open folder... open the file picker with its path

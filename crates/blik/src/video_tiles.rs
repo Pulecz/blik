@@ -1536,11 +1536,7 @@ impl App {
     fn tiles_close_all(&mut self, ctx: &egui::Context) {
         let verbose = self.verbose;
         let confirm = self.tiles_cfg.close_all_confirm;
-        let key = self
-            .tile_key_text
-            .get(Command::TilesCloseAll.name())
-            .cloned()
-            .unwrap_or_default();
+        let key = self.tile_key_of(Command::TilesCloseAll);
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };

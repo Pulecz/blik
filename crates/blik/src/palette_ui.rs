@@ -203,6 +203,15 @@ impl App {
             Mode::Tiles
         } else if self.tree.focused() {
             Mode::Tree
+        } else {
+            self.content_mode()
+        }
+    }
+
+    /// [`App::key_mode`] beside the folder tree: the tree's own keys leave the menus' as they are.
+    pub(crate) fn content_mode(&self) -> Mode {
+        if self.tiles_on() {
+            Mode::Tiles
         } else if self.video_shown().is_some() {
             Mode::Video
         } else if self.compare.is_some() && self.mode == Mode::Viewer {
@@ -281,7 +290,7 @@ impl App {
             .iter()
             .map(|r| match r.cmd {
                 Command::MoveToTarget(_) | Command::CopyToTarget(_) => {
-                    let (label, _) = self.entry_label(r.cmd);
+                    let label = self.entry_label(r.cmd);
                     let name = label.split_once(": ").map_or(label.as_str(), |(_, n)| n);
                     format!("({name})")
                 }

@@ -49,6 +49,46 @@ pub(crate) fn key_texts(keymap: &Keymap, mode: Mode) -> HashMap<&'static str, St
     out
 }
 
+/// The key tables in the order a command without a key in the open one is looked up in.
+const TABLES: [Mode; 7] = [
+    Mode::Viewer,
+    Mode::Grid,
+    Mode::Compare,
+    Mode::Collage,
+    Mode::Tiles,
+    Mode::Video,
+    Mode::Tree,
+];
+
+/// Each command's shortest key in every key table (rebinds included): the menus', the tooltips' and the notes'.
+pub(crate) struct Keys(Vec<(Mode, HashMap<&'static str, String>)>);
+
+impl Keys {
+    pub(crate) fn new(keymap: &Keymap) -> Keys {
+        Keys(TABLES.map(|m| (m, key_texts(keymap, m))).into())
+    }
+
+    /// The key of `cmd` in the table of `mode` alone, or "".
+    pub(crate) fn of(&self, mode: Mode, cmd: Command) -> &str {
+        let table = self.0.iter().find(|(m, _)| *m == mode);
+        table
+            .and_then(|(_, keys)| keys.get(cmd.name()))
+            .map_or("", String::as_str)
+    }
+
+    /// The key a menu shows for `cmd` while `mode` is open: the one that works there, else the one that works where the
+    /// command does (T-611). Over a video and the tiles a key that is not in their table is mpv's, so a row that can
+    /// act there (`acts`) shows none.
+    pub(crate) fn shown(&self, mode: Mode, cmd: Command, acts: bool) -> &str {
+        let here = self.of(mode, cmd);
+        if !here.is_empty() || (acts && matches!(mode, Mode::Video | Mode::Tiles)) {
+            return here;
+        }
+        let elsewhere = TABLES.iter().map(|m| self.of(*m, cmd));
+        elsewhere.into_iter().find(|k| !k.is_empty()).unwrap_or("")
+    }
+}
+
 impl App {
     /// A prompt with a text field is up (egui's widget focus is its).
     pub(crate) fn prompt_open(&self) -> bool {
@@ -1343,6 +1383,34 @@ mod tests {
             assert_eq!(chord.mpv_name().as_deref(), Some(name));
             assert!(blik_core::clip_screens::op_for_key(name).is_some());
         }
+    }
+
+    #[test]
+    fn a_menu_row_shows_the_key_of_the_mode_its_command_is_for() {
+        let keys = Keys::new(&Keymap::defaults());
+        let viewer = |c| keys.shown(Mode::Viewer, c, true);
+        assert_eq!(viewer(Command::Trash), "delete");
+        // over the picture the rows of the other modes are grey, with the key they have there
+        for (mode, cmd) in [
+            (Mode::Compare, Command::CompareSwap),
+            (Mode::Collage, Command::CollageMore),
+            (Mode::Tiles, Command::TileFill),
+            (Mode::Grid, Command::BurstFold),
+        ] {
+            assert!(!keys.of(mode, cmd).is_empty(), "{}", cmd.name());
+            assert_eq!(
+                keys.shown(Mode::Viewer, cmd, false),
+                keys.of(mode, cmd),
+                "{}",
+                cmd.name()
+            );
+        }
+        // the picture's zoom key is mpv's over a video
+        assert_eq!(keys.of(Mode::Video, Command::RotateCW), "");
+        assert!(!viewer(Command::RotateCW).is_empty());
+        assert_eq!(keys.shown(Mode::Video, Command::RotateCW, true), "");
+        // no key anywhere
+        assert_eq!(viewer(Command::StripMarked), "");
     }
 
     #[test]

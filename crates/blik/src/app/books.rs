@@ -2,7 +2,7 @@
 
 use super::args::absolute_dir;
 use crate::{file_name_of, App};
-use blik_core::{Command, Source};
+use blik_core::{Command, Mode, Source};
 use std::path::{Path, PathBuf};
 
 /// Where alt+Up goes from inside a comic book (T-182, D-237): the folder list the book was opened
@@ -136,8 +136,9 @@ impl App {
                 false
             }
         };
-        let key = self.key_text.get(Command::LeaveBook.name());
-        let line = opened_book_line(&file_name_of(book), n, self.rtl, key.map(String::as_str));
+        let key = self.keys.of(Mode::Viewer, Command::LeaveBook);
+        let key = (!key.is_empty()).then_some(key);
+        let line = opened_book_line(&file_name_of(book), n, self.rtl, key);
         if self.verbose {
             println!("blik: book opened {line}");
         }
@@ -259,7 +260,7 @@ pub(crate) fn book_sources(book: &Path) -> Result<BookPages, String> {
 mod tests {
     use super::*;
     use crate::app::frame::key_texts;
-    use blik_core::{Keymap, Mode};
+    use blik_core::Keymap;
 
     #[test]
     fn an_opened_book_names_its_pages_and_the_key_back() {

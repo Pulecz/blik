@@ -8,10 +8,10 @@ with keys from the kit's virtual keyboard and clicks from wlrctl's virtual point
   python -I scripts/chrome-test.py            (or: just chrome-test)
 
 Checks (T-062's done-when, H-58): each of the four `[ui] chrome` modes shows its bars (menus / full:
-the five menus, toolbar / full: 17 buttons, minimal: neither); an unknown mode warns and runs minimal;
+the six menus, toolbar / full: 17 buttons, minimal: neither); an unknown mode warns and runs minimal;
 in `toolbar` F10 shows the menu bar on the very top with the toolbar below it (D-147), F10 and Esc
 hide it and the toolbar moves back (Esc does not quit); in `minimal` it floats at y=0; a click on the
-toolbar's Next runs the same command as the key; View > Chrome's command switches for the session;
+toolbar's Next runs the same command as the key; View > Bars' command switches for the session;
 the first interactive start with no config asks, 1-4 picks, writes the config once (create_new, with
 `[perf] decode_max_mb` a quarter of the RAM, T-141) and
 the next start does not ask; Esc answers minimal; a config that cannot be written leaves a status line
@@ -74,7 +74,7 @@ SCRATCH = ROOT / "bench" / "scratch" / "chrome"
 ct.SCRATCH = SCRATCH
 CHROME = re.compile(r"blik: chrome (\w+): menu bar (.+); toolbar (\w+)$")
 BUTTON = re.compile(r"blik: toolbar (\w+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
-MENUS = "File Edit View Go Help"
+MENUS = "File Edit View Go Tools Help"
 # T-307 (D-324): one grid step on 1000 files, the grid's part of its frame, in ms, per box (`uname -n`;
 # a box's numbers are its own, as in suite-budgets.txt): its first measurement x 1.5. 2026-11-15: desktop
 # 0.3 / 0.1 / 1.7 ms, testpc 0.2 / 0.1 / 3.7 ms; the slow one is the step back to the kept 256 tier,

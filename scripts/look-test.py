@@ -4,7 +4,7 @@
 Runs blik (BLIK, default target/release/blik) in bench_kit's private headless sway - never the owner's
 screen - with the kit's virtual keyboard and pointer, on pictures made here:
 
-  python -I scripts/look-test.py            (LOOK=zoom,margins runs those parts only)
+  python -I scripts/look-test.py            (LOOK=zoom,margins runs those parts only; LOOK_KEEP=1 keeps pictures)
 
 Parts: `margins` (T-442: the grid's left and right margin equal at three window widths, the columns where
 the `grid layout` line says they are); `cells` (T-512: the cells of a folder of landscapes, of
@@ -31,7 +31,8 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 `strip_neighbour_preview`); `info` (T-506: the `i` panel's rows by name, the taken date before the file's, one
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
-they act on, and the tree's menu with its nine targets); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
+they act on, and the tree's menu with its nine targets); `menubar` (T-611: the six menus of the bar, each whole in the
+window, a mode's rows grey until it is open, a click on one); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
 filter by typed words, icons and keys, over the grid and a picture); `burst` (T-463: a burst's
 line and plate, folded by click, Enter and alt+g, ctrl+g and a move); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
@@ -78,7 +79,7 @@ LIST = re.compile(r"blik: list ([^:]+): (.+)$")
 LIST_LINE = re.compile(r"(\*?\S?) (.+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
 ACCENT = (0x54, 0xa0, 0xf0)
 MARK = (0xf0, 0xc0, 0x40)
-MENU = re.compile(r"blik: (menu|tree menu) at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
+MENU = re.compile(r"blik: (menu(?: \w+)?|tree menu) at (-?\d+),(-?\d+),(\d+),(\d+): (.+)$")
 
 
 def blend(ground, ink, share):
@@ -168,6 +169,20 @@ class Look:
         s.grab()
         return s
 
+    def mode(self, w, h):
+        """The rig's screen, and with it blik's window, `w` x `h`."""
+        out = subprocess.run(["swaymsg", "-t", "get_outputs"], env=self.drv, capture_output=True, text=True, check=True).stdout
+        output = re.search(r'"name": "([^"]+)"', out).group(1)
+        # one argument: swaymsg would take --custom for its own option
+        subprocess.run(["swaymsg", f"output {output} mode --custom {w}x{h}"], env=self.drv, check=True, capture_output=True)
+
+    def keep(self, name):
+        """With LOOK_KEEP=1 the window as it is now, for a person's eyes: bench/scratch/look/kept/NAME.png."""
+        if os.environ.get("LOOK_KEEP"):
+            d = SCRATCH / "kept"
+            d.mkdir(exist_ok=True)
+            self.shot().img.save(d / f"{name}.png")
+
     def move(self, b, pointer, x, y):
         """The pointer at window pixel `x`,`y`, the window's frame after it begun."""
         s = Screen(self.drv)
@@ -210,16 +225,10 @@ def many(rig, name, n):
 def margins(k):
     d = many(k.rig, "margins", 200)
     b = k.start("margins", MINIMAL, "--grid", d)
-    out = subprocess.run(["swaymsg", "-t", "get_outputs"], env=k.drv, capture_output=True, text=True, check=True).stdout
-    output = re.search(r'"name": "([^"]+)"', out).group(1)
-
-    def mode(w, h):
-        # one argument: swaymsg would take --custom for its own option
-        subprocess.run(["swaymsg", f"output {output} mode --custom {w}x{h}"], env=k.drv, check=True, capture_output=True)
     for w, h in ((1280, 720), (1130, 700), (930, 700)):
         n0 = 0 if w == 1280 else len(b.out)
         if n0:
-            mode(w, h)
+            k.mode(w, h)
         cells = wait_for(lambda: grid_places(b.out[n0:]))
         lay = last(b, LAYOUT, n0)
         if not (lay and cells):
@@ -235,7 +244,7 @@ def margins(k):
         gaps = all(near(pixel(s, a + cell + (b0 - a - cell) // 2, mid), GRID) for a, b0 in zip(lefts, lefts[1:]))
         check(f"margins at {s.w} px: {n} columns, {x0} px left and {right} px right, each column where the line says (T-442)",
               s.w == w and abs(x0 - right) <= 1 and shown and gaps, f"{lay[0]} shown {shown} gaps {gaps}")
-    mode(1280, 720)
+    k.mode(1280, 720)
     k.stop(b)
 
 
@@ -1771,6 +1780,100 @@ def menus(k):
             k.stop(w)
 
 
+def menu_of(b, n0, title):
+    """The menu bar's `title` ("titles": the bar itself) as last drawn since `n0`: {words: (x, y, w, h)}, a grey row's
+    words end with " off"; empty when it is not there."""
+    m = next((m for x in reversed(b.out[n0:]) if (m := MENU.match(x)) and m[1] == f"menu {title}"), None)
+    out = {}
+    for part in m[6].split("; ") if m else ():
+        words, at = part.rsplit(" at ", 1)
+        at, _, off = at.partition(" ")
+        out[words + (" off" if off else "")] = tuple(map(int, at.split(",")))
+    return out
+
+
+def menubar(k):
+    """The menu bar (T-611): every action in it by a click, grey where it cannot act."""
+    d = fresh(k.rig, "menubar")
+    for i, n in enumerate("abc"):
+        picture(d / f"{n}.png", (900, 600), (60 * i, 60, 160))
+    b = k.start("menubar", '[ui]\nchrome = "menus"\n', d)
+    wait_for(lambda: halves(b))
+    drawing_stopped(b, 0.3, 5)
+    titles = menu_of(b, 0, "titles")
+    pointer = k.pointer()
+
+    def at(place, click=True):
+        x, y, w, h = place
+        k.move(b, pointer, x + w / 2, y + h / 2)
+        if click:
+            pointer.click()
+
+    def opened(title, sub=None, has=None):
+        """The menu `title`, opened by a click, its submenu `sub` by the pointer on it, once it holds `has`."""
+        n0 = len(b.out)
+        at(titles[title])
+        rows = wait_for(lambda: menu_of(b, n0, title), 3) or {}
+        if sub:
+            at(rows[sub], click=False)
+            rows = wait_for(lambda: (lambda m: m if any(w.startswith(has) for w in m) else None)(menu_of(b, n0, title)), 3) or {}
+        drawing_stopped(b, 0.15, 3)
+        return menu_of(b, n0, title)
+    try:
+        check("menubar: six menus", list(titles) == ["File", "Edit", "View", "Go", "Tools", "Help"], list(titles))
+        for title in titles:
+            rows = opened(title)
+            k.keep(f"menu-{title}")
+            whole = all(x >= 0 and y >= 0 and x + w <= 1280 and y + h <= 720 for x, y, w, h in rows.values())
+            tops = sorted((y, h) for _, y, _, h in rows.values())
+            apart = all(y1 + h1 <= y2 for (y1, h1), (y2, _) in zip(tops, tops[1:]))
+            check(f"menubar: {title} has its {len(rows)} rows whole in the window, none over another", rows and whole and apart, rows)
+            k.key("Escape")
+            drawing_stopped(b, 0.15, 3)
+        rows = opened("Tools", "Compare", "Compare on")
+        k.keep("menu-Tools-Compare")
+        check("menubar: compare's rows are grey while it is off, only its switch acts",
+              "Compare on / off" in rows and "Swap the pictures off" in rows, list(rows))
+        n0 = len(b.out)
+        at(rows.get("Swap the pictures off", (0, 0, 0, 0)))
+        frames_after(b, n0, 2, 0.45)
+        k.keep("menu-reason")
+        check("menubar: a click on a grey row runs nothing", not any("chrome picked" in x for x in b.out[n0:]), b.out[n0:][-3:])
+        at(rows["Compare on / off"])
+        check("menubar: that row opens compare", wait_for(lambda: "blik: chrome picked compare" in b.out[n0:]), b.out[n0:][-3:])
+        drawing_stopped(b, 0.3, 5)
+        rows = opened("Tools", "Compare", "Compare on")
+        check("menubar: in compare its rows act", "Swap the pictures" in rows, list(rows))
+        n0 = len(b.out)
+        at(rows.get("Swap the pictures", (0, 0, 0, 0)))
+        check("menubar: and a click runs one", wait_for(lambda: "blik: chrome picked compare_swap" in b.out[n0:]), b.out[n0:][-3:])
+        k.key("d")
+        drawing_stopped(b, 0.3, 5)
+        k.mode(800, 400)
+        drawing_stopped(b, 0.3, 5)
+        pointer.close()
+        pointer = k.pointer()  # it is told the screen's size when it is made
+        rows = opened("View")
+        last_row = lambda m: next(((x, y, w, h) for t, (x, y, w, h) in m.items() if t == "Bars"), (0, 0, 0, 999))  # noqa: E731
+        under = last_row(rows)[1]
+        n0 = len(b.out)
+        at(rows.get("Zoom", (0, 0, 0, 0)), click=False)
+        for _ in range(12):
+            pointer.scroll(1)
+            frames_after(b, len(b.out), 1, 0.2)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("menu-View-low")
+        end = last_row(menu_of(b, n0, "View"))
+        check("menubar: in a window lower than the menu the wheel brings its last row up", under > 400 and end[1] + end[3] <= 400, (under, end))
+        first = rows.get("Grid", (0, 0, 0, 0))
+        check("menubar: and the menu starts below the bar", first[1] >= titles["View"][1] + titles["View"][3], (first, titles["View"]))
+        k.key("Escape")
+    finally:
+        pointer.close()
+        k.mode(1280, 720)
+        k.stop(b)
+
+
 TREE_ROW = re.compile(r"blik: tree row at (-?\d+),(-?\d+),(\d+),(\d+): depth=(\d+) arrow=(\w+) icon=(\S*) target=(\S*) count=(\S*) name=(.+)$")
 
 
@@ -2340,10 +2443,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
 
 
 def lanes():

@@ -4,7 +4,7 @@
 
 use blik_core::collage::Layout;
 use blik_core::config::{TileSound, TilesBar};
-use blik_core::Command;
+use blik_core::{Command, Mode};
 use eframe::egui;
 
 use crate::video_tiles::more::{self, MoreAt, MoreItem, MoreOpen};
@@ -493,11 +493,8 @@ impl App {
     }
 
     /// The command's shortest key in the tiles' table (rebinds included), or "".
-    fn tile_key_of(&self, cmd: Command) -> String {
-        self.tile_key_text
-            .get(cmd.name())
-            .cloned()
-            .unwrap_or_default()
+    pub(super) fn tile_key_of(&self, cmd: Command) -> String {
+        self.keys.of(Mode::Tiles, cmd).to_string()
     }
 }
 

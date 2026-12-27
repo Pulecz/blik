@@ -243,7 +243,7 @@ impl App {
         } else {
             Command::Last
         };
-        let far = self.key_text.get(other.name()).map_or("", String::as_str);
+        let far = self.keys.of(Mode::Viewer, other);
         let line = words(forward, self.playlist.len(), &card.how, far, &card.beyond);
         // above a status line, which stands at the same height
         let lift = if self.status.is_some() {

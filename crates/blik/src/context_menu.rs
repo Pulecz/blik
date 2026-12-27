@@ -4,11 +4,10 @@
 //! (`chrome::context_items`), drawn and run as the menu bar's. The folder tree's menu has the same look,
 //! the nine targets as rows of its own.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use blik_core::chrome::{self, Item};
-use blik_core::input::{Command, MouseButton};
+use blik_core::input::{Command, Mode, MouseButton};
 use blik_core::ItemId;
 use eframe::egui;
 
@@ -21,8 +20,8 @@ pub(crate) struct ContextMenu {
     /// video's end), so a row never acts on a picture the user did not click.
     of: Option<ItemId>,
     grid: bool,
-    /// The keys of the mode it opened in, for the rows' right side.
-    keys: HashMap<&'static str, String>,
+    /// The mode it opened in: the rows show that one's keys.
+    mode: Mode,
     opening: bool,
     said: String,
 }
@@ -45,7 +44,7 @@ pub(crate) enum TreePick {
 }
 
 /// Each row's words, place and state as drawn, for `--verbose` (the look test clicks them).
-type Rows = Vec<(String, egui::Rect, bool)>;
+pub(crate) type Rows = Vec<(String, egui::Rect, bool)>;
 
 /// ctrl at the last right press among one frame's events: the click comes at the release, when ctrl may be
 /// up again (as a shift click's, D-355).
@@ -76,7 +75,7 @@ fn last_part(dir: &Path) -> String {
     )
 }
 
-fn log_rows(what: &str, menu: egui::Rect, rows: &Rows, ppp: f32, said: &mut String) {
+pub(crate) fn log_rows(what: &str, menu: egui::Rect, rows: &Rows, ppp: f32, said: &mut String) {
     let px = |r: egui::Rect| {
         format!(
             "{},{},{},{}",
@@ -122,8 +121,8 @@ impl App {
         self.context_menu = Some(ContextMenu {
             at,
             of: self.playlist.current_id(),
-            grid: self.mode == blik_core::input::Mode::Grid,
-            keys: crate::key_texts(&self.keymap, self.key_mode()),
+            grid: self.mode == Mode::Grid,
+            mode: self.key_mode(),
             opening: true,
             said: String::new(),
         });
@@ -223,8 +222,8 @@ impl App {
                         for i in items {
                             let Item::Cmd(Some(s), cmd) = i else { continue };
                             // a slot without a folder is no row here: `Choose a folder...` stands for it
-                            if s == sub && (!sends || self.entry_label(*cmd).1) {
-                                let words = match self.entry_label(*cmd).0.split_once(": ") {
+                            if s == sub && (!sends || self.entry_refused(*cmd).is_none()) {
+                                let words = match self.entry_label(*cmd).split_once(": ") {
                                     Some((n, name)) => format!("{n}  {name}"),
                                     None => cmd.label(),
                                 };
@@ -262,9 +261,9 @@ impl App {
     ) {
         let refused = self.refusal(cmd);
         // a target's row starts with its digit: the same digit as its key would only say it twice
-        let key = m.keys.get(cmd.name()).map(String::as_str);
-        let key = key.filter(|k| words.split_once("  ").is_none_or(|(n, _)| n != *k));
-        let key = key.unwrap_or_default();
+        let key = self.keys.of(m.mode, cmd);
+        let twice = words.split_once("  ").is_some_and(|(n, _)| n == key);
+        let key = if twice { "" } else { key };
         let button = egui::Button::new(self.inked(cmd, egui::RichText::new(&words)))
             .shortcut_text(key)
             .selected(cmd == Command::ToggleInfo && self.show_info);
@@ -287,8 +286,7 @@ impl App {
         dir: &Path,
         branch: Option<bool>,
     ) -> Option<TreePick> {
-        let keys = crate::key_texts(&self.keymap, blik_core::input::Mode::Tree);
-        let key = |c: Command| keys.get(c.name()).map_or("", String::as_str);
+        let key = |c: Command| self.keys.of(Mode::Tree, c);
         let mut pick = None;
         let mut rows = Rows::new();
         let mut row = |ui: &mut egui::Ui, words: String, key: &str, on: bool, p: TreePick| {
@@ -339,14 +337,24 @@ impl App {
         ui.separator();
         let k = key(Command::TreeNewFolder);
         row(ui, "New folder...".into(), k, false, TreePick::NewFolder);
+        self.say_rows(ui, "tree menu", &rows);
+        pick
+    }
+
+    /// `rows` of the menu `ui` draws, for `--verbose`, once per opening and change.
+    pub(crate) fn say_rows(&self, ui: &egui::Ui, what: &str, rows: &Rows) {
         if self.verbose {
             let id = ui.scope_id().with("said");
-            let mut said: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+            let pass = ui.ctx().cumulative_pass_nr();
+            let last: Option<(u64, String)> = ui.data(|d| d.get_temp(id));
+            // opened again it says them again
+            let mut said = last
+                .filter(|(at, _)| at + 1 >= pass)
+                .map_or_else(String::new, |(_, said)| said);
             let ppp = ui.ctx().pixels_per_point();
-            log_rows("tree menu", ui.min_rect(), &rows, ppp, &mut said);
-            ui.data_mut(|d| d.insert_temp(id, said));
+            log_rows(what, ui.min_rect(), rows, ppp, &mut said);
+            ui.data_mut(|d| d.insert_temp(id, (pass, said)));
         }
-        pick
     }
 }
 

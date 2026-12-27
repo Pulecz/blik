@@ -7,6 +7,7 @@ use blik_core::chrome::{self, Chrome, Item, Menu};
 use blik_core::input::{Command, Mode};
 use eframe::egui;
 
+use crate::context_menu::Rows;
 use crate::style;
 
 use crate::App;
@@ -284,6 +285,13 @@ fn corner_mark(
     plate
 }
 
+/// egui's menu bar, whose menus stay open at a click on a grey row (its reason is what the user reads there).
+fn menus_bar() -> egui::MenuBar {
+    let config = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    egui::MenuBar::new().config(config)
+}
+
 /// What the bars showed last frame, logged once per change under `--verbose` (the chrome test reads it).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Shown {
@@ -328,7 +336,7 @@ impl App {
             egui::Panel::top("menu_bar")
                 .frame(bar_frame)
                 .show(ui, |ui| {
-                    egui::MenuBar::new().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
+                    menus_bar().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
                 });
         }
         let mut buttons = Vec::new();
@@ -357,7 +365,7 @@ impl App {
                 .default_width(1.0)
                 .show(ctx, |ui| {
                     style::floating(ui, style::Level::Menu, float_frame, |ui| {
-                        egui::MenuBar::new().ui(ui, |ui| {
+                        menus_bar().ui(ui, |ui| {
                             self.menus(ui, fullscreen, &mut picked);
                             titles_end = ui.cursor().min.x - ui.spacing().item_spacing.x;
                         });
@@ -415,11 +423,23 @@ impl App {
     }
 
     fn menus(&self, ui: &mut egui::Ui, fullscreen: bool, picked: &mut Option<Command>) {
+        let mut titles = Rows::new();
+        // a window lower than a menu scrolls it
+        let titles_end = ui.max_rect().top() + ui.spacing().interact_size.y;
+        let below = ui.ctx().content_rect().bottom() - titles_end - 6.0 * style::STEP;
         for m in Menu::ALL {
-            ui.menu_button(m.label(), |ui| {
-                self.menu_rows(ui, chrome::items(m), fullscreen, picked)
+            let r = ui.menu_button(m.label(), |ui| {
+                let rows = egui::ScrollArea::vertical()
+                    .max_height(below)
+                    .show(ui, |ui| {
+                        self.menu_rows(ui, chrome::items(m), fullscreen, picked)
+                    })
+                    .inner;
+                self.say_rows(ui, &format!("menu {}", m.label()), &rows);
             });
+            titles.push((m.label().to_string(), r.response.rect, true));
         }
+        self.say_rows(ui, "menu titles", &titles);
     }
 
     /// A menu's rows; the rows sharing a submenu name become one submenu at the first of them.
@@ -429,7 +449,8 @@ impl App {
         items: &[Item],
         fullscreen: bool,
         picked: &mut Option<Command>,
-    ) {
+    ) -> Rows {
+        let mut rows = Rows::new();
         let mut subs_done: Vec<&str> = Vec::new();
         for item in items {
             match item {
@@ -438,24 +459,28 @@ impl App {
                 }
                 // A build without `comics` opens no book, so the way out of one is no row there.
                 Item::Cmd(None, Command::LeaveBook) if !cfg!(feature = "comics") => {}
-                Item::Cmd(None, c) => self.menu_row(ui, *c, fullscreen, picked),
+                Item::Cmd(None, c) => rows.push(self.menu_row(ui, *c, fullscreen, picked)),
                 Item::Cmd(Some(sub), _) => {
                     if subs_done.contains(sub) {
                         continue;
                     }
                     subs_done.push(sub);
-                    ui.menu_button(*sub, |ui| {
+                    let mut inner = Rows::new();
+                    let r = ui.menu_button(*sub, |ui| {
                         for i in items {
                             if let Item::Cmd(Some(s), c) = i {
                                 if s == sub {
-                                    self.menu_row(ui, *c, fullscreen, picked);
+                                    inner.push(self.menu_row(ui, *c, fullscreen, picked));
                                 }
                             }
                         }
                     });
+                    rows.push(((*sub).to_string(), r.response.rect, true));
+                    rows.append(&mut inner);
                 }
             }
         }
+        rows
     }
 
     fn menu_row(
@@ -464,15 +489,22 @@ impl App {
         cmd: Command,
         fullscreen: bool,
         picked: &mut Option<Command>,
-    ) {
-        let (label, enabled) = self.entry_label(cmd);
-        let button = egui::Button::new(self.inked(cmd, egui::RichText::new(label)))
+    ) -> (String, egui::Rect, bool) {
+        let refused = self.entry_refused(cmd);
+        let words = self.entry_label(cmd);
+        let button = egui::Button::new(self.inked(cmd, egui::RichText::new(words.as_str())))
             .shortcut_text(self.key_of(cmd))
             .selected(self.command_on(cmd, fullscreen));
-        if ui.add_enabled(enabled, button).clicked() {
+        let mut row = ui.add_enabled(refused.is_none(), button);
+        let acts = refused.is_none();
+        if let Some(why) = refused {
+            row = row.on_disabled_hover_text(why);
+        }
+        if row.clicked() {
             *picked = Some(cmd);
             ui.close();
         }
+        (words, row.rect, acts)
     }
 
     /// A button's or a row's words, in the alert colour when `cmd` takes a file away (T-445).
@@ -572,39 +604,52 @@ impl App {
             .rect
     }
 
-    /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed,
-    /// and so is Leave the comic book outside a book (T-189, D-239).
-    pub(crate) fn entry_label(&self, cmd: Command) -> (String, bool) {
+    /// The folder a Move to or Copy to row sends to.
+    fn row_target(&self, cmd: Command) -> Option<(u8, Option<&std::path::Path>)> {
         match cmd {
-            Command::LeaveBook => (cmd.label(), self.book_return.is_some()),
             Command::MoveToTarget(n) | Command::CopyToTarget(n) => {
-                match &self.targets[(n.clamp(1, 9) - 1) as usize] {
-                    Some(dir) => {
-                        let name = dir.file_name().map_or_else(
-                            || dir.display().to_string(),
-                            |s| s.to_string_lossy().into_owned(),
-                        );
-                        (format!("{n}: {name}"), true)
-                    }
-                    None => (format!("{n}: no target"), false),
-                }
+                let n = n.clamp(1, 9);
+                Some((n, self.targets[usize::from(n) - 1].as_deref()))
             }
-            // the picture's zoom and turn, while the grid hides it (T-514)
-            c if self.mode == Mode::Grid && blik_core::palette::turns_the_view(c) => {
-                (cmd.label(), false)
-            }
-            _ => (cmd.label(), true),
+            _ => None,
         }
     }
 
-    /// The command's shortest key (rebinds included) in the grid's table while that is open, else in the viewer's,
-    /// or "".
+    /// The row's text: the target folders name the Move to / Copy to rows.
+    pub(crate) fn entry_label(&self, cmd: Command) -> String {
+        match self.row_target(cmd) {
+            Some((n, Some(dir))) => {
+                let name = dir.file_name().map_or_else(
+                    || dir.display().to_string(),
+                    |s| s.to_string_lossy().into_owned(),
+                );
+                format!("{n}: {name}")
+            }
+            Some((n, None)) => format!("{n}: no target"),
+            None => cmd.label(),
+        }
+    }
+
+    /// Why the row is grey (T-611, D-511): what `execute` would refuse it with, or its target that is not set.
+    pub(crate) fn entry_refused(&self, cmd: Command) -> Option<String> {
+        if let Some((n, None)) = self.row_target(cmd) {
+            return Some(format!(
+                "no folder yet: right-click one in the folder tree and make it target {n}"
+            ));
+        }
+        // the row's own words stand beside the reason, its config name is no help there
+        let line = self.refusal(cmd)?;
+        let why = line
+            .strip_prefix(cmd.name())
+            .and_then(|l| l.strip_prefix(": "));
+        Some(why.unwrap_or(&line).to_string())
+    }
+
+    /// The command's shortest key (rebinds included): the one that works now, or for a row of a mode that is not
+    /// open the one it has there, or "".
     pub(crate) fn key_of(&self, cmd: Command) -> String {
-        let grid = (self.mode == Mode::Grid).then(|| self.grid_key_text.get(cmd.name()));
-        grid.flatten()
-            .or_else(|| self.key_text.get(cmd.name()))
-            .cloned()
-            .unwrap_or_default()
+        let acts = self.refusal(cmd).is_none();
+        self.keys.shown(self.content_mode(), cmd, acts).to_string()
     }
 
     /// Whether a toggle is on now, shown as a selected row or button.
@@ -708,7 +753,7 @@ impl App {
         }
     }
 
-    /// View > Chrome or a `chrome_*` key: for this session; the config key keeps it.
+    /// View > Bars or a `chrome_*` key: for this session; the config key keeps it.
     pub(crate) fn set_chrome(&mut self, c: Chrome) {
         self.chrome = c;
         self.menu_bar_shown = false;
@@ -755,7 +800,7 @@ impl App {
                         .min_size(egui::vec2(0.0, 28.0));
                     ok = ui.add(button).clicked();
                     ui.add_space(6.0);
-                    ui.label("1 to 4 try one, Enter keeps it. View, Chrome changes it later.");
+                    ui.label("1 to 4 try one, Enter keeps it. View, Bars changes it later.");
                 });
             });
         });

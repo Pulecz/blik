@@ -50,7 +50,8 @@ ctrl+o shows the highlighted picture with its size and date at the right (in a w
 pixels wide).
 
 The first start without a config file asks once which bars you want around the picture (1 to 4,
-Enter). F10 shows the menu bar at any time.
+Enter). F10 shows the menu bar at any time. Every action has a row in it, with its key beside it;
+where it cannot act now the row is grey, and the pointer on it shows why.
 
 q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves that mode.
 
@@ -474,7 +475,7 @@ The redirects of videos are libmpv's; it follows them.
 
 `[ui] chrome` is `"minimal"` (nothing around the picture), `"menus"`, `"toolbar"` or `"full"` (both).
 In the grid the toolbar has buttons of its own: the cells' size, names, order, filter, marks, Move to.
-View > Chrome switches for now. In fullscreen the bars hide.
+View > Bars switches for now. In fullscreen the bars hide.
 
 Four themes come with blik: dark, black (for OLED screens), grey (a neutral #606060 around the
 picture, for judging colour) and high-contrast. `:` and "theme" switches for now; `[ui] theme`

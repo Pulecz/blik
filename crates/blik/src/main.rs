@@ -82,8 +82,8 @@ use app::flags::{init_config, Flags};
 use app::folder::Watch;
 #[cfg(feature = "video")]
 pub(crate) use app::frame::mouse_button;
+pub(crate) use app::frame::to_core_key;
 use app::frame::RepaintTally;
-pub(crate) use app::frame::{key_texts, to_core_key};
 use app::launch;
 #[cfg(feature = "wasm")]
 use app::order::SharpRun;
@@ -825,7 +825,7 @@ struct App {
     /// PNG edits whose program is still open, or whose way back to the original's format runs
     /// (T-362, D-356).
     png_backs: Vec<PngBack>,
-    /// `[ui] chrome` for this session (T-062, D-124); View > Chrome switches it.
+    /// `[ui] chrome` for this session (T-062, D-124); View > Bars switches it.
     chrome: blik_core::chrome::Chrome,
     /// F10: the menu bar floating over the picture where it is not shown already.
     menu_bar_shown: bool,
@@ -834,13 +834,8 @@ struct App {
     icons_pass: Option<u64>,
     /// What the bars showed, logged once per change under `--verbose`.
     chrome_logged: Option<chrome::Shown>,
-    /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
-    key_text: HashMap<&'static str, String>,
-    /// The same of the grid's table, while the grid is open (T-514).
-    grid_key_text: HashMap<&'static str, String>,
-    /// The tiles' table's shortest key per command (the tiles bar's tooltips, T-364).
-    #[cfg(feature = "video")]
-    tile_key_text: HashMap<&'static str, String>,
+    /// Each command's shortest key, beside its menu row and in its tooltip.
+    keys: app::frame::Keys,
     /// A controller's own buttons (T-367, D-361): the window's bar and every tile's, or a view tile's
     /// own (its view's socket adds them).
     #[cfg(feature = "video")]

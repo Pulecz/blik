@@ -1,6 +1,6 @@
 //! From the arguments to a running window: [`App`] built from the config, and which graphics path eframe gets.
 
-use super::frame::{key_texts, RepaintTally};
+use super::frame::{Keys, RepaintTally};
 use super::order::SortBy;
 use super::picture_view::Filter;
 use super::strip_view::tile_rows_knob;
@@ -177,10 +177,7 @@ impl App {
         start_grid: bool,
         started: Instant,
     ) -> Self {
-        let key_text = key_texts(&loaded.keymap, Mode::Viewer);
-        let grid_key_text = key_texts(&loaded.keymap, Mode::Grid);
-        #[cfg(feature = "video")]
-        let tile_key_text = key_texts(&loaded.keymap, Mode::Tiles);
+        let keys = Keys::new(&loaded.keymap);
         #[cfg(feature = "video")]
         let tiles_cfg = tiles_cfg(&loaded);
         let tree_panel = tree_panel(&seed, host, &playlist, &loaded, &cur_dir, verbose);
@@ -568,10 +565,7 @@ impl App {
             menu_bar_shown: false,
             icons_pass: None,
             chrome_logged: None,
-            key_text,
-            grid_key_text,
-            #[cfg(feature = "video")]
-            tile_key_text,
+            keys,
             #[cfg(feature = "video")]
             ctl_buttons: Vec::new(),
             #[cfg(feature = "video")]
