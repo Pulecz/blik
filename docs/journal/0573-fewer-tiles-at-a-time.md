@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Commits:** the commit of T-604, on the branch `next`
 - **Tier:** 2
-- **Tasks:** T-604
+- **Tasks:** T-604, T-605
 - **Decisions:** D-497 (DESIGN 56.1)
 - **Done when:** T-604's line; the owner looks at it with 0.8.0's package
 
@@ -11,6 +11,9 @@
 With twelve tiles open each is small. alt+PageUp, alt and the wheel, or a button of the bar show the first 8, 6, 4, 3 or 2 of
 them; the other way leads back to all. The rest are paused and muted meanwhile, with their own state kept. The fourth layout,
 `mosaic`, puts the tiles side by side at their own shapes; with twelve of mixed shapes they cover 97 % of the window.
+
+The same day the version went to 0.8.0 on `next`, for one Arch package on the owner's PC: no tag, nothing public (D-496). The
+packages for other systems keep 0.7.0's recipes until a public release raises them (D-458).
 
 ## Concepts explained
 - **One place that settles a state:** who is held depended on a fill, a focus that moved under it and a tile that closed, each

@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing chrome-test's helpers leaves no __pycache__ in scripts/
@@ -2107,6 +2108,110 @@ def route_h192(rig, kb, ptr, env, order, tag):
             b.stop()
 
 
+def route_h195(rig, kb, ptr, env, order, tag):
+    """h195-bar-and-zoom.sh: six bare tiles of four shapes in a window of 1600 x 900, then a comic of eight pages.
+    `order` names the script's steps: "over" (the mouse over the videos, no bar), "edge" (the bar comes and goes),
+    "zoom" (alt+PageUp three times and back), "mosaic" (alt+l three times), "top" (the palette's `tiles bar top`)."""
+    run = SCRATCH / "rig" / "h195" / tag[0]  # short: a socket path has 108 bytes
+    if run.exists():
+        rig.scratch_rmtree(run)
+    (run / "clips").mkdir(parents=True)
+    (run / "pages").mkdir()
+    for k, size in enumerate(("640x360", "360x640", "480x480", "640x360", "360x640", "640x272"), 1):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=30:duration=120", "-c:v",
+                        "libx264", "-preset", "ultrafast", str(run / "clips" / f"clip-{k}.mkv")],
+                       stdin=subprocess.DEVNULL, check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=800x1240:rate=1:duration=8",
+                    str(run / "pages" / "p%d.png")], stdin=subprocess.DEVNULL, check=True)
+    with zipfile.ZipFile(run / "book.cbz", "w") as z:
+        for k in range(1, 9):
+            z.write(run / "pages" / f"p{k}.png", f"p{k}.png")
+    (run / "bz.toml").write_text('[ui]\nchrome = "minimal"\n')
+    w = Blik(env, "--config", "bz.toml", "--tiles", "--input-ipc-server=w.sock", cwd=run)
+    helpers, comic = [], None
+
+    def said(rx, n0, t=5):
+        return bool(wait_for(lambda: any(re.match(rx, x) for x in w.out[n0:]), t))
+    try:
+        wait_for(lambda: (run / "w.sock").is_socket(), 15)
+        floated = h171_float(rig, w, (1600, 900))
+        for k in range(1, 7):
+            helpers.append(Blik(env, "--tile-into=w.sock", "--config", "bz.toml", f"--input-ipc-server=t{k}.sock",
+                                f"clips/clip-{k}.mkv", cwd=run))
+            wait_for(lambda k=k: (run / f"t{k}.sock").is_socket(), 20)
+        up = wait_for(lambda: len(tile_rects(w)) == 6, 20)
+        check(f"H195 {tag}: the window floated to 1600 x 900, six tiles up", floated and bool(up), h168_why(w, helpers))
+        if not up:
+            return
+        mouse = Mouse(rig, ptr, w)
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        away = said("blik: tiles bar away", 0, 8) or not said("blik: tiles bar shown", 0, 0.1)
+        for step in order:
+            n0 = len(w.out)
+            if step == "over":
+                for i in range(6):
+                    mouse.hover(i)
+                n1 = len([x for x in w.out[n0:] if x == "blik: tiles bar shown"])
+                check(f"H195 {tag} over: the bar was away and stayed away over six tiles", away and n1 == 0, w.out[-4:])
+            elif step == "edge":
+                mouse.move(800, 896)
+                came = said("blik: tiles bar shown", n0)
+                mouse.move(800, 300)
+                check(f"H195 {tag} edge: the bar came at the bottom edge and went", came and said("blik: tiles bar away", n0, 6),
+                      w.out[-4:])
+            elif step == "zoom":
+                for k in (4, 3, 2):
+                    kb.tap("alt+Page_Up")
+                    said(f"blik: tiles zoom {k} of 6", n0)
+                fewer = said("blik: tiles zoom 2 of 6", n0)
+                n1 = len(w.out)
+                for k in (3, 4, 6):
+                    kb.tap("alt+Page_Down")
+                    said(f"blik: tiles zoom {k} of 6", n1)
+                check(f"H195 {tag} zoom: down to two and back to six", fewer and said("blik: tiles zoom 6 of 6", n1), w.out[-4:])
+            elif step == "mosaic":
+                for name in ("centre", "best", "mosaic"):
+                    kb.tap("alt+l")
+                    said(f"blik: tiles 6 {name} ", n0)
+                check(f"H195 {tag} mosaic: three times alt+l", said("blik: tiles 6 mosaic ", n0), w.out[-4:])
+            elif step == "top":
+                kb.tap("shift+semicolon")
+                said("blik: palette opens in ", n0)
+                for ch in "tiles bar top":
+                    kb.tap("space" if ch == " " else ch)
+                kb.tap("Return")
+                moved = said("blik: tiles bar: at the top", n0)
+                n1 = len(w.out)
+                mouse.move(800, 4)
+                check(f"H195 {tag} top: the palette's line moves the bar, the top edge has it",
+                      moved and (said("blik: tiles bar shown", n1, 2) or "blik: tiles bar shown" in w.out[n0:]), w.out[-6:])
+        for h in helpers:
+            h.stop()
+        w.stop()
+        comic = Blik(env, "--config", "bz.toml", "book.cbz", cwd=run)
+        drawn = wait_for(lambda: any(x.startswith("blik: shown ") for x in comic.out), 15)
+        wait_for(lambda: cht.blik_focused(rig.driver_env()), 10)
+        kb.tap("s")
+        x, y, ww, wh = sway_rect(rig.driver_env(), comic.proc.pid)
+        ptr.move_to(x + ww // 2, y + wh // 3)
+
+        def lines():
+            scr = Screen(rig.driver_env())
+            scr.grab()
+            row = lambda up: [scr.img.getpixel((x + c, y + wh - up)) for c in range(0, ww, 8)]  # noqa: E731
+            amber = sum(1 for q in row(5) if q[0] > 200 and 120 < q[1] < 210 and q[2] < 80)
+            white = sum(1 for q in row(1) if min(q[:3]) > 225)
+            return amber > 0 and white > 0 and (amber, white)
+        both = wait_for(lines, 8)
+        check(f"H195 {tag} comic: s, then an amber line and a white one at the bottom", bool(drawn and both), (drawn, both, comic.out[-4:]))
+        kb.tap("q")
+        check(f"H195 {tag} comic: q quits", wait_for(lambda: comic.proc.poll() is not None, 5), comic.out[-3:])
+        script_counts(f"H195 {tag}", "h195-bar-and-zoom.sh", {"tiles": w.out})
+    finally:
+        for b in [*helpers, w, *([comic] if comic else [])]:
+            b.stop()
+
+
 def route_h186(rig, kb, ptr, env, order, tag):
     """h186-look.sh: ten public pictures in the grey theme from the grid, `order` naming the script's steps:
     "hover" (the pointer over the first cells), "open" (Enter: a picture alone), "steps" (+ four times), "hold"
@@ -2766,7 +2871,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191|h192) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191|h192|h195) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -2896,6 +3001,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h192"):
             route_h192(rig, kb, ptr, env, ["wheel", "key"], "script")
             route_h192(rig, kb, ptr, env, ["key", "wheel"], "other")
+        # h195's script (0.8.0): the tiles window's bar, the zoom, mosaic, then a comic; then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h195"):
+            route_h195(rig, kb, ptr, env, ["over", "edge", "zoom", "mosaic", "top"], "script")
+            route_h195(rig, kb, ptr, env, ["top", "mosaic", "zoom"], "other")
         # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
         if os.environ.get("ROUTES", "all") in ("all", "h189"):
             route_h189(rig, kb, ptr, env, ["info", "menu", "crop", "formats", "names", "open", "compare", "quit"], "script")

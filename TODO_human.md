@@ -25,6 +25,11 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-207** (2026-12-27, T-605) Look at 0.8.0: the bar of the tiles window comes only at its edge, videos have their thin
+  line, the bar can stand at the top, fewer tiles at a time, the layout mosaic, a comic's slideshow with two lines.
+  1. `cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.0-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h195-bar-and-zoom.sh` (seven steps, about 3 minutes)
+  Report back: "done", and what looks wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
