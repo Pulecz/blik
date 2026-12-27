@@ -4459,8 +4459,8 @@ when its window gains focus [RESEARCH_Emulsion.md].
 - While one of blik's own file runs is on its worker (a cull, an undo, a write-back, F2 or
   datefolders, a bulk turn, an export), the batches wait: blik's own update lands with the
   run, and the batch then finds those files where blik put them, so nothing counts twice.
-- A queue overflow rescans the folder against the list; the folder deleted or moved says so
-  and ends the watch.
+- A queue overflow rescans the folder against the list; the folder deleted or moved, or its
+  disk unmounted, says so and ends the watch.
 - Not watched: a folder whose `statfs` type sends no events for changes made elsewhere
   (FUSE, which sshfs is, NFS, SMB, 9p, Ceph, AFS), and the system's inotify limit reached.
   The status line names the reason: `not watched: an sshfs or other FUSE mount`.

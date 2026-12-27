@@ -414,7 +414,7 @@ fn on_event(fd: RawFd, tree: &mut Tree, pending: &mut Pending, ev: &Event) {
         tree.dirs.remove(&ev.wd);
         return;
     }
-    if ev.mask & (libc::IN_DELETE_SELF | libc::IN_MOVE_SELF) != 0 {
+    if ev.mask & (libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_UNMOUNT) != 0 {
         if ev.wd == tree.root_wd {
             pending.root_gone = true;
         }
@@ -644,6 +644,28 @@ mod tests {
         assert!(c.root_gone);
         drop(w);
         crate::testutil::remove_tree(&d);
+    }
+
+    /// The kernel sends it for every watch on the disk, asked for or not.
+    #[test]
+    fn a_disk_taken_out_ends_the_watch() {
+        let gone = |wd| {
+            let mut tree = Tree {
+                dirs: HashMap::from([(1, "/mnt/card".into()), (2, "/mnt/card/sub".into())]),
+                root_wd: 1,
+                recursive: true,
+            };
+            let mut pending = Pending::default();
+            let ev = Event {
+                wd,
+                mask: libc::IN_UNMOUNT,
+                cookie: 0,
+                name: Vec::new(),
+            };
+            on_event(-1, &mut tree, &mut pending, &ev);
+            pending.root_gone
+        };
+        assert!(gone(1) && !gone(2));
     }
 
     #[test]
