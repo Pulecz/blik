@@ -583,9 +583,26 @@ pub fn say_in_window(text: &str) {
     };
 }
 
-/// What the Explorer does with a file: `open` starts the program that belongs to its kind, `openas` asks which one.
+/// Windows' own question which program shall open `path`. Through `rundll32`, as the Explorer of old did it: the verb
+/// `openas` is refused by the Windows 11 blik is tested on, and `SHOpenWithDialog` waits until the question is answered.
 #[cfg(windows)]
-pub fn explorer(verb: &str, path: &Path) -> Result<(), String> {
+pub fn ask_for_program(path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let root = std::env::var_os("SystemRoot").ok_or("Windows does not say where it is")?;
+    let mut line = std::ffi::OsString::from("shell32.dll,OpenAs_RunDLL ");
+    line.push(path);
+    // the name as it is, without quotes: all that follows the comma's word is taken for it, blanks too
+    tool(Path::new(&root).join("System32").join("rundll32.exe"))
+        .raw_arg(line)
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("Windows does not ask: {e}"))
+}
+
+/// Opens `path` as a double click in the Explorer does: with the program that belongs to its kind; where there is none,
+/// Windows asks.
+#[cfg(windows)]
+pub fn open_by_kind(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     type H = *mut core::ffi::c_void;
     #[link(name = "shell32")]
@@ -601,7 +618,7 @@ pub fn explorer(verb: &str, path: &Path) -> Result<(), String> {
     }
     const SHOW_NORMAL: i32 = 1;
     let wide = |s: &OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
-    let (verb, file) = (wide(OsStr::new(verb)), wide(path.as_os_str()));
+    let (verb, file) = (wide(OsStr::new("open")), wide(path.as_os_str()));
     let none = std::ptr::null();
     // SAFETY: both texts end in a zero and live through the call; no owner, no arguments and no folder are allowed
     let said = unsafe {
@@ -619,7 +636,7 @@ pub fn explorer(verb: &str, path: &Path) -> Result<(), String> {
         33.. => Ok(()),
         2 | 3 => Err("Windows does not find the file".into()),
         5 => Err("Windows denies it".into()),
-        31 => Err("no program belongs to this kind of file".into()),
+        31 => ask_for_program(path), // no program belongs to this kind of file
         n => Err(format!("Windows says error {n}")),
     }
 }

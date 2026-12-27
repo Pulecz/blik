@@ -10,7 +10,7 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.7.0, 2026-11-14 .. 2026-12-26)
+## What has been checked (0.6.104 .. 0.8.3, 2026-11-14 .. 2026-12-27)
 auditer is [fuguhiki](https://git.pulec.foo/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
@@ -18,7 +18,7 @@ the code without being told what its author claims. Nobody outside has reviewed 
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 350 sites (0.7.0) carries a SAFETY note, listed in docs/unsafe-inventory.md and checked against
+- `unsafe`: each of the 351 sites (0.8.3) carries a SAFETY note, listed in docs/unsafe-inventory.md and checked against
   the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation
@@ -61,6 +61,8 @@ the code without being told what its author claims. Nobody outside has reviewed 
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
   beside blik.exe, and what those need comes from that folder or from Windows' own, never from the folder blik was started
   in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
+  Windows goes by a file's name when it opens one, so `o` hands on only names of pictures and videos there, whatever is
+  in the file (0.8.3, D-514).
 - Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
   15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
   crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not
@@ -90,7 +92,8 @@ the code without being told what its author claims. Nobody outside has reviewed 
   so the fuzzer is blind inside them. Their own projects' fuzzing is what covers their internals.
 - What a decoder needs beside the picture is measured with the libraries of today, and a later one may take more. libjxl
   may take as much as the whole ceiling for a picture that is counted with less.
-- The filter's `subs:` and `audio:` run `ffprobe` on every video of the folder. It is told to open local files only and
+- The filter's `subs:` and `audio:` run `ffprobe` on every video of the folder, and the details list runs it on the
+  videos in sight, on all of them when it is sorted by their pixels (0.8.2, D-510). It is told to open local files only and
   gets one path, never a shell line; a fault in it is a fault in a process of its own, with the user's rights (D-443).
 - A client of a window's tile socket can name where a new tile's socket is made and which file its log goes to
   (`blik-tile-open`). The socket is the user's own (umask 077), and its client already holds mpv's whole command set,

@@ -278,9 +278,12 @@ pub fn pick_index(c: char) -> Option<usize> {
     }
 }
 
-/// Not programs: what Windows itself does with a file ([`crate::os::explorer`]). No file there can have such a name.
+/// Not programs: what Windows itself does with a file. No file there can have such a name.
 #[cfg(windows)]
-const ASKS_WINDOWS: [(&str, &str); 2] = [("<open>", "open"), ("<openas>", "openas")];
+const ASKS_WINDOWS: [(&str, fn(&Path) -> Result<(), String>); 2] = [
+    ("<open>", crate::os::open_by_kind),
+    ("<ask>", crate::os::ask_for_program),
+];
 
 /// What the desktop has for the file, last in the chooser: its default app, on Windows also its list of programs.
 pub fn default_apps() -> Vec<Entry> {
@@ -292,7 +295,7 @@ pub fn default_apps() -> Vec<Entry> {
     match cfg!(windows) {
         true => vec![
             entry("default app", "<open>"),
-            entry("another app, Windows asks", "<openas>"),
+            entry("another app, Windows asks", "<ask>"),
         ],
         false => vec![entry("default app (xdg-open)", "xdg-open")],
     }
@@ -532,7 +535,7 @@ fn runnable(program: &str) -> bool {
 pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
     let (program, args) = argv.split_first().ok_or("empty command")?;
     #[cfg(windows)]
-    if let Some((_, verb)) = ASKS_WINDOWS.iter().find(|(name, _)| program == name) {
+    if let Some((_, opens)) = ASKS_WINDOWS.iter().find(|(name, _)| program == name) {
         let path = Path::new(args.first().ok_or("no file")?);
         if !(crate::scan::is_image(path)
             || crate::scan::is_video(path)
@@ -542,7 +545,8 @@ pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String>
             return Err("its name is not that of a picture or a video".into());
         }
         // Windows does not say when that program ends
-        return crate::os::explorer(verb, path).map(|()| std::sync::mpsc::channel().1);
+        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+        return opens(&path).map(|()| std::sync::mpsc::channel().1);
     }
     let mut child = std::process::Command::new(program)
         .args(args)

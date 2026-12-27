@@ -19,6 +19,25 @@ eframe's own way (`ctx.copy_image`) does not say whether the copy worked, and bl
 Open with starts a file by its name on Windows: `x.bat` is run, whatever is in it. blik opens a file by what is in it, so
 a picture could carry such a name. The two entries that ask Windows refuse a name that is not a picture's or a video's.
 
+**The test learned the mouse** (T-616). It was 123 steps of keys in one row, and the first that failed ended it. Now it
+has 17 parts that each begin with their own copies of the pictures and with no settings, so one that fails says nothing
+about the next. The driver on the PC clicks where blik says its buttons are (`blik: toolbar compare at 733,2,34,22`),
+types, holds a button, drags, turns the wheel, reads the colour of the screen, the clipboard and the window's icon, and
+runs the commands without a window. What counts is what is on the disk, on the screen or on the clipboard afterwards. A
+part that fails leaves a picture of the screen.
+
+Before the PC was free, the steps were played on Linux by a small stand-in in the headless rig. It found several wrong
+expectations of mine (what the menu of a picture holds, which side compare shows first, an undo pressed while the rename
+was still running), which would have cost the booked time on the PC.
+
+**What the PC said** (Windows 11, build 26300, 2026-12-27). Of the four repairs the clipboard worked at once, with the
+pixels and with a path that holds a blank and a letter outside ASCII. "Another app, Windows asks" did not: the verb
+`openas`, which every description of Windows names, comes back with "no program belongs to this kind of file" there.
+`SHOpenWithDialog`, the documented call, shows the question but does not return until it is answered. `rundll32
+shell32.dll,OpenAs_RunDLL` asks at once. The default app opened the picture in Photos.
+
+Each part was then run with one step put wrong (`--break`), and each has to fail there.
+
 ## Concepts explained
 - **`#[cfg(windows)]`** in front of a function: the compiler leaves it out on Linux. What stands behind it is therefore
   not checked by a build here; `just windows-build` compiles it in a container.
@@ -26,10 +45,11 @@ a picture could carry such a name. The two entries that ask Windows refuse a nam
   the compiler cannot check what is on the other side: hence `unsafe`, with the reason beside it.
 
 ## Key files walked
-- `crates/blik-core/src/os.rs` - `tool`, `install`, `explorer`: what differs between the two systems.
+- `crates/blik-core/src/os.rs` - `tool`, `install`, `open_by_kind`, `ask_for_program`: what differs between the two systems.
 - `crates/blik-core/src/clipboard.rs` - `pixels`: the picture upright, as the clipboard takes it.
 - `crates/blik-core/src/open_with.rs` - `default_apps`: the last entries of the list, one on Linux, two on Windows.
 - `crates/blik/src/style.rs` - the test that finds a program started beside `os::tool`.
+- `scripts/windows-test.py` - `PARTS`, `BREAKS`; `scripts/windows-drive.ps1` - what each step does on the PC.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** people on Windows want the pixels, not the file. **Would break if:** somebody pastes into a folder or a
@@ -37,4 +57,4 @@ a picture could carry such a name. The two entries that ask Windows refuse a nam
 - **Assumed:** the clipboard keeps the picture after blik has closed; Windows owns it once it is set.
 
 ## How to verify
-`just windows-test`: the parts `edit` and `words` read the clipboard, `edit` waits for Windows' question.
+`just windows-test`: the parts `edit` and `words` read the clipboard, `edit` waits for Photos, `words` for Windows' question.

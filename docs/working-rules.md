@@ -391,8 +391,9 @@ that commit, pointing to the new place.
 - `just names-check` - a private project's name in any file or path fails, by file and line (D-388; the map is the owner's).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails; names-check runs with it.
 - `just windows-zip` - blik for Windows with its libraries and licences as one zip, made in a container, about a
-  minute (10 the first time; `just windows-build` is the folder alone); `just windows-test` - sorting, undo, videos
-  and every format from that zip on the Windows PC, 45 s (T-541, T-547, T-548). Both for a change to paths, file
+  minute (10 the first time; `just windows-build` is the folder alone); `just windows-test` - what
+  people use, by keys and mouse, from that zip on the Windows PC, 2 min at most (T-541, T-547, T-548, T-616); its parts
+  one by one with `--part`, and `--break PART` must fail. Both for a change to paths, file
   operations, videos, the window or os.rs, and at the public release, not at others (D-458).
 - `just rpm TAG`, `just deb TAG`, `just nix-check TAG` - the packages for Fedora, openSUSE, Debian and Nix, built from a
   tag in containers and tried in fresh ones (DESIGN 51). ONLY at the public release (D-458, the owner): every other release

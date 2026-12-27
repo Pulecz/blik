@@ -1198,7 +1198,7 @@ It does what this manual says, with these differences:
 - `o`, open with, has your programs from `[open_with]`, then the default app, then the list that Windows keeps;
 - if another program renames the folder you are in, blik does not notice.
 
-Three things need programs that Windows does not have. blik says so when one is missing; it is found once its folder is on
+Some things need programs that Windows does not have. blik says so when one is missing; it is found once its folder is on
 the PATH:
 - `ffmpeg` with `ffprobe`: cut a video, make a GIF or WebP of a part, turn it, change it between mkv and mp4, take its
   sound out; the pixels of videos in the details list; `subs:` and `audio:` in the filter;

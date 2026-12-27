@@ -1,19 +1,20 @@
 #!/usr/bin/env python
-"""blik on Windows, tested from here in one command (T-547): the zip of `just windows-zip`, unpacked, goes to the fleet's Windows
-PC, opens a folder there, steps, shows the grid, moves a file to a numbered folder, undoes it, deletes, undoes that, follows its
-folder and keeps a setting over a restart; two clips play to their end, every format of the lib folder opens, and all but it
-without that folder; DirectX 12, OpenGL and the processor each draw once. What is checked is on the PC's disk, in the window's title and
-in blik's own --verbose lines. The PC is booked for the run and released after it; blik's folder there goes away again.
+"""blik on Windows, tested from here in one command (T-547, T-616): the zip of `just windows-zip`, unpacked, goes to the fleet's
+Windows PC and is used there with keys and the mouse, part by part (PARTS): files moved, deleted and brought back; the views;
+menus; compare; the collage; crop, export, rename, the clipboard, other programs; the filter; the slideshow; names with a
+blank and other letters; the icon; the commands without a window; clips, tiles, every format; DirectX 12, OpenGL and the
+processor; and blik without its lib folder. What is checked is on the PC's disk, on its screen, in the window's title and in
+blik's own --verbose lines. The PC is booked for the run and released after it; blik's folder there goes away again.
 
-  python -I scripts/windows-test.py [--folder DIR] [--shots DIR] [--break]      (or: just windows-test)
+  python -I scripts/windows-test.py [--folder DIR] [--part A,B] [--shots DIR] [--break A,B]      (or: just windows-test)
 
 --folder tests a folder as it is, target/windows/blik of `just windows-build` for one, instead of the zip.
-
---break points key 1 at another folder than the check looks in: the run must then FAIL (the test of this test).
+--break puts one step of each of these parts wrong (BREAKS) and runs them alone: each must then FAIL (the test of this test).
 Exit 0: all passed. 1: a check failed. 2: the PC could not be used.
 """
 import argparse
 import base64
+import gzip
 import os
 import re
 import shutil
@@ -46,8 +47,10 @@ def unpacked():
         z.extractall(into)
     return into / file.stem
 
-# one start of blik a paragraph; pics holds p1 to p4; a folder opened again opens at the file shown last
-STEPS = rf"""
+# one start of blik a paragraph; pics holds p1 to p4; a folder opened again opens at the file shown last. Every part begins with
+# all pictures as they were made and without settings (`session` puts `fresh NAME` before it), so each runs alone too (--part).
+PARTS = {}
+PARTS["files"] = rf"""
 watched -v {THERE}\pics
 title p1.png (1/4)
 said (glow)
@@ -101,7 +104,273 @@ said renamed 1 held
 remove {THERE}\pics\p9.png
 title p3.png (2/3)
 quit
-
+file {THERE}\local\blik\state\events.log
+"""
+PARTS["mouse"] = rf"""
+start -v --config {THERE}\plain.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+screen 0.5 0.5 aa2828
+mouse left 0.5 0.5
+title p2.png (2/4)
+screen 0.5 0.5 288c50
+mouse right 0.5 0.5
+title p1.png (1/4)
+mouse wheel 0.5 0.5
+then picture drawn
+mouse ctrlright 0.5 0.5
+pick menu|Information
+then menu picked toggle_info
+quit
+"""
+PARTS["views"] = rf"""
+start -v --config {THERE}\tool.toml {THERE}\mix\a1.png
+title a1.png (1/4)
+click toolbar view_details
+then details from 0: a1.png
+pick details headings|Size
+then details headings
+click toolbar filter_videos
+then details from 0: v1.mp4
+click toolbar filter_any_kind
+then details from 0:
+click toolbar view_rows
+then chrome picked view_rows
+click toolbar view_grid
+then chrome picked view_grid
+click toolbar grid_names
+then grid names from 0:
+click toolbar view_details
+then chrome picked view_details
+quit
+start -v --config {THERE}\tool.toml {THERE}\pics
+title p1.png (1/4)
+key enter
+then details from 0: p1.png
+quit
+"""
+PARTS["menus"] = rf"""
+start -v --config {THERE}\menus.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+click menu titles|View
+pick menu View|Grid
+then chrome picked view_grid
+click menu titles|View
+pick menu View|Picture
+then chrome picked view_picture
+click menu titles|Tools
+over menu Tools|Compare
+pick menu Tools|Compare on / off
+then compare on
+key d
+then compare off
+key :
+then palette opens
+type view_details
+key enter
+then palette runs view_details
+then details from 0: p1.png
+quit
+"""
+PARTS["compare"] = rf"""
+start -v --config {THERE}\tool.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+click toolbar compare
+then compare on
+screen 0.25 0.5 288c50
+screen 0.75 0.5 aa2828
+click toolbar compare_swap
+screen 0.25 0.5 aa2828
+screen 0.75 0.5 288c50
+hold toolbar compare_blink
+then compare: the other one held
+letgo
+then compare: the other one let go
+click toolbar compare_flip
+screen 0.5 0.3 aa2828
+screen 0.5 0.75 288c50
+click toolbar compare
+then compare off
+screen 0.5 0.5 aa2828
+quit
+"""
+PARTS["collage"] = rf"""
+start -v --config {THERE}\tool.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+key w
+then collage on
+screen 0.25 0.3 aa2828
+click toolbar collage_layout_masonry
+then collage layout masonry
+click toolbar collage_fewer
+then chrome picked collage_fewer
+key w
+then collage off
+quit
+"""
+PARTS["edit"] = rf"""
+start -v --config {THERE}\edit.toml {THERE}\edit\c1.jpg
+title c1.jpg (1/2)
+size {THERE}\edit\c1.jpg 640x400
+key ctrl+c
+then copied c1.jpg
+clip picture 640x400
+key ctrl+shift+c
+then copied the path
+clip text {THERE}\edit\c1.jpg
+key alt+s
+then export done shrink
+file {THERE}\edit\export\c1.jpg
+key alt+x
+pick list|WebP
+then export done
+file {THERE}\edit\export\c1.webp
+key alt+c
+then crop line
+mouse drag 0.35 0.35 0.65 0.65
+then crop frame
+key enter
+then edit crop: written
+notsize {THERE}\edit\c1.jpg 640x400
+key u
+then undo edit: 1/1 back
+size {THERE}\edit\c1.jpg 640x400
+key f2
+then rename plan 1 images
+key enter
+then rename applied
+nofile {THERE}\edit\c1.jpg
+file {THERE}\edit\20261007_143205_c1.jpg
+key u
+then rename undone
+file {THERE}\edit\c1.jpg
+key e
+file {THERE}\kept\handed.jpg
+key o
+pick list Open with|default app
+then opened c1.jpg
+came Photos
+key ctrl+o
+then dialog
+key esc
+then dialog cancelled
+quit
+"""
+PARTS["filter"] = rf"""
+start -v --config {THERE}\tool.toml {THERE}\mix\a1.png
+title a1.png (1/4)
+click toolbar view_grid
+then grid shape
+key ctrl+f
+then filter bar at
+type a2
+then filter: a2, 1 of 4
+key enter
+said grid line: 1 of 1 | a2.png
+quit
+"""
+PARTS["slideshow"] = rf"""
+start -v --config {THERE}\plain.toml --image-display-duration=1 {THERE}\pics\p1.png
+said shown index=1 kind=picture
+said shown index=2 kind=picture
+title p4.png (4/4)
+quit
+"""
+PARTS["words"] = rf"""
+start -v --config {THERE}\edit.toml "{THERE}\@SUMMER@\@CAT@ 1.png"
+title @CAT@ 1.png (1/2)
+key c
+key 1
+file {THERE}\kept\@CAT@ 1.png
+nofile {THERE}\@SUMMER@\@CAT@ 1.png
+key u
+file {THERE}\@SUMMER@\@CAT@ 1.png
+key ctrl+shift+c
+clip text {THERE}\@SUMMER@\@CAT@ 1.png
+key o
+pick list Open with|another app, Windows asks
+then opened @CAT@ 1.png
+came OpenWith
+quit
+start -v --config {THERE}\plain.toml {THERE}\kept\kind.svgz
+title kind.svgz (1/1)
+key o
+pick list Open with|default app
+then opened kind.svgz
+came OpenWith
+quit
+"""
+PARTS["icon"] = rf"""
+start -v {THERE}\pics
+said first-run: icon blik-one-eye at
+icon note
+click first-run: icon blik-one-eye
+then first-run: showing icon blik-one-eye
+key 3
+key enter
+then first-run: chrome toolbar written
+file {THERE}\local\blik\state\icon
+icon other
+quit
+start -v {THERE}\pics
+title p1.png (1/4)
+said chrome toolbar
+icon other
+quit
+"""
+PARTS["commands"] = rf"""
+run 0 --version
+ran blik
+run 0 --help
+ran --help all
+run 2 --nope
+ran unknown flag
+run 0 init
+file {THERE}\roaming\blik\config.toml
+run 0 theme grey
+ran background
+run 0 shrink -o {THERE}\out\shrink {THERE}\cli\c1.jpg
+file {THERE}\out\shrink\c1.jpg
+run 0 convert -o {THERE}\out\convert --to webp {THERE}\cli\c1.jpg
+file {THERE}\out\convert\c1.webp
+run 0 convert -o {THERE}\out\convert --to avif {THERE}\cli\c1.jpg
+file {THERE}\out\convert\c1.avif
+run 0 optimize -o {THERE}\out\optimize {THERE}\pics
+file {THERE}\out\optimize\p1.png
+run 0 strip -o {THERE}\out\strip {THERE}\cli\c1.jpg
+file {THERE}\out\strip\c1.jpg
+run 0 orient -o {THERE}\out\orient {THERE}\cli\turned.jpg
+size {THERE}\out\orient\turned.jpg 400x640
+run 0 rename --apply {THERE}\cli\c1.jpg
+file {THERE}\cli\20261007_143205_c1.jpg
+nofile {THERE}\cli\c1.jpg
+run 0 undo
+file {THERE}\cli\c1.jpg
+run 0 datefolders --apply {THERE}\cli\c1.jpg
+file {THERE}\cli\2026\2026-10-07\c1.jpg
+run 0 undo
+file {THERE}\cli\c1.jpg
+run 0 fixext --apply {THERE}\cli\wrong.png
+file {THERE}\cli\wrong.jpg
+run 0 rawsplit --apply {THERE}\cli
+file {THERE}\cli\RAW\pair.dng
+run 0 check {THERE}\pics
+run 1 check {THERE}\cli\cut.jpg
+run 0 stats {THERE}\cli
+ran 2026
+run 0 dupes {THERE}\cli
+ran c1.jpg
+run 0 pack --cbz -o {THERE}\out\pack {THERE}\pics
+file {THERE}\out\pack\pics.cbz
+run 0 pack --pdf -o {THERE}\out\pack {THERE}\pics
+file {THERE}\out\pack\pics.pdf
+run 0 sheet -o {THERE}\out\sheet {THERE}\pics
+file {THERE}\out\sheet\pics-sheet.jpg
+run 0 sheet -o {THERE}\out\sheet {THERE}\clips\h264.mp4
+file {THERE}\out\sheet\h264-sheet.jpg
+run 1 recompress -o {THERE}\out\jxl {THERE}\cli\c1.jpg
+ran 'cjxl' not found - install
+"""
+PARTS["clips"] = rf"""
 start -v --config {THERE}\plain.toml {THERE}\clips
 title h264.mp4 (1/2)
 said video core up
@@ -115,7 +384,13 @@ frames 350
 key left
 frames 480
 quit
-
+"""
+PARTS["tiles"] = rf"""
+start -v --config {THERE}\plain.toml --tiles {THERE}\clips\h264.mp4 {THERE}\clips\hevc.mkv
+said tiles open 2 for 2 files
+quit
+"""
+PARTS["formats"] = rf"""
 start -v --config {THERE}\plain.toml {THERE}\more
 title a.jxl (1/5)
 said shown index=0 kind=picture
@@ -137,15 +412,12 @@ key right
 title e.cbz
 said shown index=4
 quit
-
-start -v --config {THERE}\plain.toml --tiles {THERE}\clips\h264.mp4 {THERE}\clips\hevc.mkv
-said tiles open 2 for 2 files
-quit
-
+"""
+PARTS["draw"] = rf"""
 start -v --config {THERE}\dx.toml {THERE}\pics
-title p3.png (2/3)
+title p1.png (1/4)
 said Dx12)
-said shown index=1
+said shown index=0
 quit
 
 start -v --config {THERE}\dx.toml {THERE}\clips\h264.mp4
@@ -154,15 +426,16 @@ said videos play on the OpenGL renderer
 quit
 
 watched -v --no-gpu {THERE}\pics
-title p3.png (2/3)
+title p1.png (1/4)
 said (Cpu, Dx12)
-said shown index=1
+said shown index=0
 quit
-
+"""
+PARTS["nolib"] = rf"""
 rename {THERE}\blik\lib {THERE}\blik\away
 start -v --config {THERE}\plain.toml {THERE}\pics
-title p3.png (2/3)
-said shown index=1
+title p1.png (1/4)
+said shown index=0
 quit
 start -v --config {THERE}\plain.toml {THERE}\more\a.jxl
 title a.jxl (1/5)
@@ -178,8 +451,28 @@ quit
 doubleclick
 title blik
 quit
-file {THERE}\local\blik\state\events.log
+rename {THERE}\blik\away {THERE}\blik\lib
 """
+# what --break PART puts wrong, so that the part must FAIL: (the step, what stands there instead)
+BREAKS = {
+    "files": ("1 = \"@SLOT@\"", "1 = \"@ELSEWHERE@\""),
+    "mouse": ("mouse left 0.5 0.5", "mouse none 0.5 0.5"),
+    "views": ("click toolbar filter_videos", "click toolbar filter_pictures"),
+    "menus": ("pick menu Tools|Compare on / off", "over menu Tools|Compare on / off"),
+    "compare": ("click toolbar compare_swap", "over toolbar compare_swap"),
+    "collage": ("click toolbar collage_layout_masonry", "over toolbar collage_layout_masonry"),
+    "edit": ("key ctrl+c", "key ctrl+shift+c"),
+    "filter": ("type a2", "type b1"),
+    "slideshow": ("--image-display-duration=1", "--image-display-duration=inf"),
+    "words": ("key 1", "key 2"),
+    "icon": ("click first-run: icon blik-one-eye", "over first-run: icon blik-one-eye"),
+    "commands": ("run 0 undo", "run 0 --version"),
+    "clips": ("frames 175", "frames 17500"),
+    "tiles": ("said tiles open 2 for 2 files", "said tiles open 3 for 3 files"),
+    "formats": ("key alt+r", "key shift+m"),
+    "draw": ("said Dx12)", "said Dx11)"),
+    "nolib": ("rename {THERE}\\blik\\lib {THERE}\\blik\\away", "copy {THERE}\\pics\\p1.png {THERE}\\blik\\away"),
+}
 
 
 def png(path, rgb, w=640, h=400):
@@ -227,8 +520,11 @@ def media(d):
 
 
 def session(folder, steps, fill, shots=None):
-    """The program in `folder` goes over with what `fill(dir)` makes, does `steps` there, and its files go away again. Returns the
-    log's lines; the pictures of the `shot` steps are written into `shots`."""
+    """The program in `folder` goes over with what `fill(dir)` makes, does `steps` there (a text, or parts by name, of which each
+    runs whatever became of the one before), and its files go away again. Returns the log's lines; the pictures of the `shot`
+    steps and of the screen where a part failed are written into `shots`."""
+    if not isinstance(steps, str):
+        steps = "\n".join(f"fresh {name}\n{part.strip()}" for name, part in steps.items())
     busy = fleet("busy", HOST)
     if busy.returncode:
         refuse(f"{HOST} is taken: {(busy.stdout + busy.stderr).strip()}")
@@ -237,9 +533,13 @@ def session(folder, steps, fill, shots=None):
         shutil.rmtree(send)
     send.mkdir(parents=True)
     fill(send)
+    # what the parts change waits here: `fresh` copies it anew for each
+    (send / "made").mkdir()
+    for d in [d for d in send.iterdir() if d.is_dir() and d.name not in ("made", "clips", "more")]:
+        d.rename(send / "made" / d.name)
     shutil.copytree(folder, send / "blik")
     shutil.copyfile(ROOT / "scripts/windows-drive.ps1", send / "windows-drive.ps1")
-    (send / "steps.txt").write_text("\n".join(ln for ln in steps.splitlines() if ln) + "\n")
+    (send / "steps.txt").write_text("\n".join(ln for ln in steps.splitlines() if ln) + "\n", encoding="utf-8")
 
     until = time.strftime("%H:%M", time.localtime(time.time() + 600))
     held = fleet("hold", HOST, NAME, "--until", until, "--by", "blik")
@@ -249,7 +549,7 @@ def session(folder, steps, fill, shots=None):
            "EXARCH_BUSY_ALLOW": f"bench-kit-hold-{NAME}"}
 
     def there(command):
-        return call(["bin/exarch", "run", HOST, "--", command], EXARCH, env)
+        return call(["bin/exarch", "run", HOST, "--", command], EXARCH, env, 300)
 
     clean = f"if (Test-Path {THERE}) {{ Remove-Item -Recurse -Force {THERE} }}"
     try:
@@ -258,11 +558,14 @@ def session(folder, steps, fill, shots=None):
         if pushed.returncode:
             refuse(f"the files did not go over: {(pushed.stdout + pushed.stderr).strip()}")
         drive = f"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File {THERE}\\windows-drive.ps1 {THERE}"
-        run = there(f"C:\\exarch\\bin\\open.ps1 powershell.exe \"{drive}\" {THERE}; $end = (Get-Date).AddSeconds(110); "
+        run = there(f"$wrong = $null; [Management.Automation.Language.Parser]::ParseFile('{THERE}\\windows-drive.ps1', [ref]$null, [ref]$wrong) | Out-Null; "
+                    f"if ($wrong) {{ $wrong | ForEach-Object {{ \"FAIL the driver, line $($_.Extent.StartLineNumber): $($_.Message)\" }}; exit 1 }}; "
+                    f"C:\\exarch\\bin\\open.ps1 powershell.exe \"{drive}\" {THERE}; $end = (Get-Date).AddSeconds(240); "
                     f"while (-not (Test-Path {THERE}\\log.txt) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; "
-                    f"Get-Content {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
+                    f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
                     f"{{ \"blik said:\"; Get-Content {THERE}\\out.txt, {THERE}\\err.txt | Select-Object -Last 15 }}")
-        for name in [*(f"{n}.jpg" for n in re.findall(r"^shot (\S+)$", steps, re.M)), "out.txt", "mpv.log"] if shots else ():
+        pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M)
+        for name in [*(f"{n}.jpg" for n in pictures_of), *(f"fail-{n}.jpg" for n in pictures_of), "out.txt", "mpv.log"] if shots else ():
             got = there(f"[Convert]::ToBase64String([IO.File]::ReadAllBytes('{THERE}\\{name}'))")
             if got.returncode == 0:
                 (shots / name).write_bytes(base64.b64decode(got.stdout))
@@ -272,34 +575,94 @@ def session(folder, steps, fill, shots=None):
     return [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
 
 
+def dated(jpeg, turn=1):
+    """The JPEG `jpeg` with a camera's date in it, 2026-10-07 14:32:05, and its orientation `turn`."""
+    exif = b"II*\0" + struct.pack("<I", 8)
+    exif += struct.pack("<H", 2) + struct.pack("<HHIHH", 0x112, 3, 1, turn, 0) + struct.pack("<HHII", 0x8769, 4, 1, 38) + bytes(4)
+    exif += struct.pack("<H", 1) + struct.pack("<HHII", 0x9003, 2, 20, 56) + bytes(4) + b"2026:10:07 14:32:05\0"
+    body = b"Exif\0\0" + exif
+    return jpeg[:2] + b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body + jpeg[2:]
+
+
+# a folder and a file as people here name them; the repo itself holds ASCII only
+SUMMER, CAT = "L\u00e9to 2026", "ko\u010dka"
+
+
 def pictures(d):
     (d / "pics").mkdir()
     for i, rgb in enumerate([(170, 40, 40), (40, 140, 80), (60, 90, 200), (220, 140, 20)], 1):
         png(d / f"pics/p{i}.png", rgb)
     (d / "plain.toml").write_text('[ui]\nchrome = "minimal"\n[video]\nat_end = "stay"\n')
     (d / "dx.toml").write_text('[ui]\nchrome = "minimal"\n[perf]\nrenderer = "dx12"\n')
+    (d / "tool.toml").write_text('[ui]\nchrome = "toolbar"\n')
+    (d / "menus.toml").write_text('[ui]\nchrome = "menus"\n')
+    there = THERE.replace("\\", "/")
+    (d / "edit.toml").write_text(f'[ui]\nchrome = "minimal"\n[targets]\n1 = "{there}/kept"\n[open_with]\n'
+                                 f'copy = ["cmd.exe", "/c", "copy", "{{path}}", \'{THERE}\\kept\\handed.jpg\']\n')
     media(d)
+    for name in ("mix", "edit", "cli", SUMMER, "kept"):
+        (d / name).mkdir()
+    png(d / "mix/a1.png", (170, 40, 40))
+    png(d / "mix/a2.png", (40, 140, 80), 400, 640)
+    png(d / "mix/b1.png", (60, 90, 200), 900, 300)
+    call(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2", "-pix_fmt", "yuv420p", "mix/v1.mp4"], d)
+    plain = (d / "more/d.jpg").read_bytes()
+    for name, turn in (("edit/c1.jpg", 1), ("edit/c2.jpg", 1), ("cli/c1.jpg", 1), ("cli/turned.jpg", 6)):
+        (d / name).write_bytes(dated(plain, turn))
+    # a kind of picture that no program of Windows takes
+    (d / "kept/kind.svgz").write_bytes(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><path fill="#a02828" d="M0 0h64v40H0z"/></svg>'))
+    (d / "cli/wrong.png").write_bytes(plain)
+    (d / "cli/cut.jpg").write_bytes(plain[:len(plain) // 2])
+    for n in ("jpg", "dng"):
+        (d / f"cli/pair.{n}").write_bytes(plain)
+    for n in (1, 2):
+        (d / SUMMER / f"{CAT} {n}.png").write_bytes((d / f"pics/p{n}.png").read_bytes())
+
+
+def parts_of(names, broken=False):
+    """The steps of the parts `names`, in PARTS' order; `broken`: one step of each put wrong."""
+    out = {}
+    for name in (n for n in PARTS if n in names):
+        text = PARTS[name]
+        if broken:
+            old, new = (x.replace("{THERE}", THERE) for x in BREAKS[name])
+            assert old in text, f"BREAKS[{name}]: no such step"
+            text = text.replace(old, new, 1)
+        slots = {"@SLOT@": f"{THERE}/kept", "@ELSEWHERE@": f"{THERE}/elsewhere"}
+        for k, v in {**{k: v.replace("\\", "/") for k, v in slots.items()}, "@SUMMER@": SUMMER, "@CAT@": CAT}.items():
+            text = text.replace(k, v)
+        out[name] = text
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--folder", type=Path)
-    ap.add_argument("--break", dest="broken", action="store_true")
+    ap.add_argument("--part", default="", help=f"these alone, by commas: {', '.join(PARTS)}")
+    ap.add_argument("--break", dest="broken", default="", help="these alone, one step of each put wrong; each must FAIL")
     ap.add_argument("--shots", type=Path, help="write the pictures of the `shot` steps and what blik said last into this folder")
     a = ap.parse_args()
     folder = a.folder or unpacked()
     if not (folder / "blik.exe").is_file():
         refuse(f"no blik.exe in {folder}")
     began = time.monotonic()
-    slot = f"{THERE}/{'elsewhere' if a.broken else 'kept'}".replace("\\", "/")
-    lines = session(folder, STEPS.replace("@SLOT@", slot), pictures, a.shots)
+    names = [n for n in (a.broken or a.part).split(",") if n] or list(PARTS)
+    if unknown := [n for n in names if n not in PARTS]:
+        refuse(f"no part {', '.join(unknown)}; the parts: {', '.join(PARTS)}")
+    lines = session(folder, parts_of(names, bool(a.broken)), pictures, a.shots)
     good = [ln for ln in lines if ln.startswith("ok ")]
+    print("\n".join(ln for ln in lines if ln.startswith(("part ", "looked"))))
+    if a.broken:
+        print("\n".join(ln for ln in lines if ln.startswith("FAIL")))
+        blind = [n for n in names if not any(re.match(rf"part {n} .*FAIL$", ln) for ln in lines)]
+        print(f"FAIL windows-test: a wrong step goes unseen in {', '.join(blind)}" if blind else
+              f"PASS windows-test: {len(names)} parts, each fails with a step put wrong")
+        return 1 if blind else 0
     if "DONE 0" in lines:
-        looked = next(ln for ln in lines if ln.startswith("looked")).split(";")[0]
-        print(f"PASS windows-test: {len(good)} steps in {time.monotonic() - began:.0f} s; a new window was {looked}")
+        print(f"PASS windows-test: {len(good)} steps, {len(names)} parts, in {time.monotonic() - began:.0f} s")
         return 0
-    print("\n".join(ln for ln in lines if ln not in good))
-    print(f"FAIL windows-test: {len(good)} steps passed before it")
+    print("\n".join(ln for ln in lines if ln not in good and not ln.startswith(("part ", "looked"))))
+    print(f"FAIL windows-test: {len(good)} steps passed")
     return 1
 
 

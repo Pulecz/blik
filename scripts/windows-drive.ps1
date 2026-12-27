@@ -1,8 +1,15 @@
 # windows-drive.ps1 FOLDER - the half of scripts/windows-test.py that runs on the Windows desktop (T-547): it does the lines
-# of FOLDER\steps.txt one after the other and writes FOLDER\log.txt. Keys go out only while blik has the focus; every wait is for
-# a title, a file or a line of blik's own, never for a time. blik's settings and logs go into FOLDER, not into the account's.
+# of FOLDER\steps.txt one after the other and writes FOLDER\log.txt. Keys and clicks go out only while blik has the focus; every
+# wait is for a title, a file, the screen or a line of blik's own, never for a time. blik's settings and logs go into FOLDER, not
+# into the account's. `fresh NAME` begins a part, with the folders of made\ as they were: a step that fails ends its part, and
+# the next one runs.
+#   key, type, click, pick, over, hold, letgo, mouse   act; "said" looks at all blik said since its start, "then" at what it
+#   said since the last of these. click, pick, over and hold take WHERE or WHERE|WORDS: the place blik gave WORDS in its line
+#   "blik: WHERE ..."; pick and over want a line said since the last act, click and hold take an older one too.
 param([string]$Folder)
 $ErrorActionPreference = "Stop"
+# what goes wrong outside a step ends the run, and the reader hears it
+trap { Set-Content "$Folder\log.txt" "FAIL the driver, line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Encoding UTF8; exit 1 }
 $env:APPDATA = "$Folder\roaming"; $env:LOCALAPPDATA = "$Folder\local"
 New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
 $lines = New-Object Collections.Generic.List[string]
@@ -16,6 +23,29 @@ public static class Desk {
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
   [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+  [DllImport("user32.dll")] static extern short VkKeyScan(char c);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint what, IntPtr a, IntPtr b);
+  [StructLayout(LayoutKind.Sequential)] struct Spot { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int left, top, right, bottom; }
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Spot p);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box b);
+  static Spot At(IntPtr h, double x, double y) { var p = new Spot { x = (int)Math.Round(x), y = (int)Math.Round(y) }; ClientToScreen(h, ref p); return p; }
+  public static int[] Size(IntPtr h) { Box b; GetClientRect(h, out b); return new[] { b.right, b.bottom }; }
+  // the colour of a pixel of the window, as rrggbb
+  public static int Pixel(IntPtr h, double x, double y) { var p = At(h, x, y); IntPtr dc = GetDC(IntPtr.Zero); uint c = GetPixel(dc, p.x, p.y);
+    ReleaseDC(IntPtr.Zero, dc); return (int)((c & 0xff) << 16 | (c & 0xff00) | c >> 16 & 0xff); }
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  // a hand moves before it presses: the window sees where the pointer is first
+  public static void Move(IntPtr h, double x, double y) { var p = At(h, x, y); SetCursorPos(p.x - 2, p.y); Thread.Sleep(30); SetCursorPos(p.x, p.y); Thread.Sleep(30); }
+  public static void Press(bool down, bool right) { mouse_event(right ? (down ? 8u : 16u) : (down ? 2u : 4u), 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); }
+  public static void Wheel(int detents) { mouse_event(0x800, 0, 0, detents * 120, UIntPtr.Zero); }
+  public static void Hold(byte vk, bool down) { Send(vk, down ? 0u : 2u); Thread.Sleep(80); }
+  public static void Type(string s) { foreach (char c in s) { short k = VkKeyScan(c); Key((byte)(k & 0xff), false, (k & 0x100) != 0 ? new byte[] { 0x10 } : new byte[0]); } }
+  // the window's small icon: 0 when it has none of its own
+  public static IntPtr Icon(IntPtr h) { return SendMessage(h, 0x7F, (IntPtr)0, IntPtr.Zero); }
   // looks at one spot of the screen as often as the screen changes, from its own thread. Windows fades a new window in, so a
   // white one shows as the desktop getting light: all three colours over the half counts (the desktop is dark at the spot)
   static volatile bool looking; static Thread eye;
@@ -26,7 +56,7 @@ public static class Desk {
       while (looking) { uint c = GetPixel(dc, x, y); Looks++; if ((c & 0x808080) == 0x808080) White++;
         if (c != was) { Colours += " " + t.ElapsedMilliseconds + ":" + c.ToString("x6"); was = c; } Now = c; } });
     eye.Start(); }
-  public static void LookAway() { looking = false; eye.Join(); }
+  public static void LookAway() { looking = false; if (eye != null) eye.Join(); }
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int what, out int value, int size);
   // there and not kept out of sight (blik hides a new window until it is drawn)
   public static bool Seen(IntPtr h) { int hidden; return DwmGetWindowAttribute(h, 14, out hidden, 4) == 0 && hidden == 0; }
@@ -34,16 +64,20 @@ public static class Desk {
   public static string Text(IntPtr box) { var s = new System.Text.StringBuilder(2000); GetDlgItemText(box, 0xFFFF, s, 2000); return s.ToString(); }
   public static uint Front() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   static void Send(byte vk, uint flags) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), flags, UIntPtr.Zero); }
-  // Shift or alt is held around the key as a finger holds it: blik asks whether it is down when its frame runs
-  public static void Key(byte vk, bool ext, byte held) {
-    if (held != 0) { Send(held, 0); Thread.Sleep(80); }
+  // Shift, ctrl or alt is held around the key as a finger holds it: blik asks whether it is down when its frame runs
+  public static void Key(byte vk, bool ext, byte[] held) {
+    foreach (byte h in held) Send(h, 0);
+    if (held.Length > 0) Thread.Sleep(80);
     Send(vk, ext ? 1u : 0u); Send(vk, ext ? 3u : 2u);
-    if (held != 0) { Thread.Sleep(80); Send(held, 2); } }
+    if (held.Length > 0) Thread.Sleep(80);
+    foreach (byte h in held) Send(h, 2); }
 }
 "@
-$named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC }
-$blik = $null; $rc = 0
+$named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC; ":"=0; esc=0x1B; f2=0x71 }
+$mods = @{ shift=0x10; ctrl=0x11; alt=0x12 }
+$blik = $null; $rc = 0; $since = 0; $failed = $false; $part = ""; $clock = $null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+[Desk]::SetProcessDPIAware() | Out-Null
 
 function Until($what, $test, $secs = 15) {
     $end = (Get-Date).AddSeconds($secs)
@@ -58,13 +92,69 @@ function Said {
     $f = New-Object IO.FileStream "$Folder\out.txt", "Open", "Read", "ReadWrite"
     try { (New-Object IO.StreamReader $f).ReadToEnd() } finally { $f.Dispose() }
 }
+# what blik said since the last act
+function Since { $all = Said; if ($all.Length -gt $since) { $all.Substring($since) } else { "" } }
+function Focus {
+    if ([Desk]::Front() -ne $blik.Id) { $blik.Refresh(); [Desk]::SetForegroundWindow($blik.MainWindowHandle) | Out-Null }
+    Until "the focus" { [Desk]::Front() -eq $blik.Id } 10
+    $script:since = (Said).Length
+}
+# the middle of what blik named: "WHERE|WORDS" is WORDS in its last line "blik: WHERE ...", in the lines since the last act when $new
+function Place($what, $new) {
+    $where, $words = $what -split "\|", 2
+    $gap = if ($where -like "list*") { "[^|]*?" } else { "(?: up| down)?" }
+    $at = if ($words) { "(?:^|[ :;*])" + [regex]::Escape($words) + $gap + "(?: at)? (-?\d+),(-?\d+),(\d+),(\d+)" } else { "^ at (-?\d+),(-?\d+),(\d+),(\d+)" }
+    $script:found = $null
+    Until "a place for $what" {
+        $lines = @($(if ($new) { Since } else { Said }) -split "\r?\n" | Where-Object { $_.StartsWith("blik: $where") })
+        for ($i = $lines.Count - 1; $i -ge 0 -and -not $script:found; $i--) {
+            $m = [regex]::Matches($lines[$i].Substring("blik: $where".Length), $at)
+            if ($m.Count) { $g = $m[$m.Count - 1].Groups; $script:found = @(([int]$g[1].Value + [int]$g[3].Value / 2), ([int]$g[2].Value + [int]$g[4].Value / 2)) }
+        }
+        $null -ne $script:found
+    }
+    $script:found
+}
+# a picture file's width and height, without keeping the file open
+function Shape($file) {
+    try { $s = [IO.File]::OpenRead($file); $p = [Drawing.Image]::FromStream($s, $false, $false); "$($p.Width)x$($p.Height)"; $p.Dispose() } catch { "" } finally { if ($s) { $s.Dispose() } }
+}
+function IconSum {
+    $h = [Desk]::Icon($blik.MainWindowHandle)
+    if ($h -eq [IntPtr]::Zero) { return "none" }
+    $b = [Drawing.Icon]::FromHandle($h).ToBitmap(); $sum = New-Object Text.StringBuilder
+    for ($y = 0; $y -lt $b.Height; $y++) { for ($x = 0; $x -lt $b.Width; $x++) { $sum.Append($b.GetPixel($x, $y).ToArgb()).Append(",") | Out-Null } }
+    $sum.ToString()
+}
+function Shot($name) {
+    $all = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bits = New-Object Drawing.Bitmap $all.Width, $all.Height
+    $pen = [Drawing.Graphics]::FromImage($bits)
+    $pen.CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
+    $bits.Save("$Folder\$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+    $pen.Dispose(); $bits.Dispose()
+}
 # a file that is being written anew is not there for a moment
 function Sum($file) { try { (Get-FileHash $file).Hash } catch { $null } }
 
-try {
-    foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
-        $verb, $rest = $line -split " ", 2
+foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
+    $verb, $rest = $line -split " ", 2
+    if ($failed -and $verb -ne "fresh") { continue }
+    try {
         switch ($verb) {
+            "fresh" {
+                if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
+                $part = $rest; $failed = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
+                # what the part before left in blik's own folders stays beside, for a look
+                foreach ($d in $env:APPDATA, $env:LOCALAPPDATA) {
+                    if (Test-Path "$d\blik") { Move-Item "$d\blik" "$d\before-$rest" }
+                }
+                New-Item -ItemType Directory "$Folder\before-$rest" | Out-Null
+                foreach ($d in Get-ChildItem "$Folder\made" -Directory) {
+                    $old = "$Folder\$($d.Name)"; if (Test-Path $old) { Move-Item $old "$Folder\before-$rest" }
+                    Copy-Item -Recurse $d.FullName $Folder
+                }
+            }
             "start" {
                 $blik = Start-Process "$Folder\blik\blik.exe" $rest -PassThru -RedirectStandardOutput "$Folder\out.txt" -RedirectStandardError "$Folder\err.txt"
                 # by its title: winit has a window of its own before it, which must not be the one that "quit" closes
@@ -106,25 +196,92 @@ try {
             "frames" { Until "$rest frames of video" { ([regex]::Matches((Said), "blik: vframe")).Count -ge [int]$rest } 30 }
             "title" { Until "the title $rest" { $blik.Refresh(); $blik.MainWindowTitle.Contains($rest) } }
             "said" { Until "blik saying $rest" { (Said).Contains($rest) } }
+            "then" { Until "blik saying $rest after that" { (Since).Contains($rest) } }
+            { $_ -in "click", "pick", "over", "hold" } {
+                $x, $y = Place $rest ($verb -in "pick", "over")
+                Focus
+                [Desk]::Move($blik.MainWindowHandle, $x, $y)
+                if ($verb -ne "over") { [Desk]::Press($true, $false) }
+                if ($verb -in "click", "pick") { [Desk]::Press($false, $false) }
+            }
+            "letgo" { $since = (Said).Length; [Desk]::Press($false, $false) }
+            "mouse" {
+                # places are shares of the window's width and height
+                $how, $at = $rest -split " "; $at = @($at | ForEach-Object { [double]$_ })
+                Focus
+                $w, $h = [Desk]::Size($blik.MainWindowHandle)
+                [Desk]::Move($blik.MainWindowHandle, $w * $at[0], $h * $at[1])
+                switch ($how) {
+                    "left" { [Desk]::Press($true, $false); [Desk]::Press($false, $false) }
+                    "right" { [Desk]::Press($true, $true); [Desk]::Press($false, $true) }
+                    "ctrlright" { [Desk]::Hold(0x11, $true); [Desk]::Press($true, $true); [Desk]::Press($false, $true); [Desk]::Hold(0x11, $false) }
+                    "wheel" { [Desk]::Wheel(1) }
+                    "drag" {
+                        [Desk]::Press($true, $false)
+                        foreach ($i in 1..8) { [Desk]::Move($blik.MainWindowHandle, $w * ($at[0] + ($at[2] - $at[0]) * $i / 8), $h * ($at[1] + ($at[3] - $at[1]) * $i / 8)) }
+                        [Desk]::Press($false, $false)
+                    }
+                    "none" { }
+                    default { throw "no such hand" }
+                }
+            }
+            "type" { Focus; [Desk]::Type($rest) }
+            "screen" {
+                $fx, $fy, $rgb = $rest -split " "
+                $w, $h = [Desk]::Size($blik.MainWindowHandle); $want = [Convert]::ToInt32($rgb, 16)
+                Until "$rgb on the screen at $fx $fy" {
+                    $script:is = [Desk]::Pixel($blik.MainWindowHandle, $w * $fx, $h * $fy)
+                    (0, 8, 16 | ForEach-Object { [Math]::Abs((($script:is -shr $_) -band 255) - (($want -shr $_) -band 255)) } | Measure-Object -Maximum).Maximum -le 6
+                }
+            }
+            "clip" {
+                $kind, $want = $rest -split " ", 2
+                if ($kind -eq "text") { Until "the clipboard with $want" { [Windows.Forms.Clipboard]::GetText() -eq $want } }
+                else { Until "a picture of $want on the clipboard" { $p = [Windows.Forms.Clipboard]::GetImage(); $p -and "$($p.Width)x$($p.Height)" -eq $want } }
+            }
+            "size" { $f, $want = $rest -split " (?=\d+x\d+$)"; Until "$f as $want" { (Shape $f) -eq $want } }
+            "notsize" { $f, $want = $rest -split " (?=\d+x\d+$)"; Until "$f not as $want" { (Shape $f) -notin $want, "" } }
+            "icon" {
+                if ($rest -eq "note") { $icon = IconSum; if ($icon -eq "none") { throw "the window has no icon" } }
+                else { Until "another icon" { (IconSum) -notin $icon, "none" } }
+            }
+            "came" {
+                # a program of that name in front, begun since the last key; it and nothing older is ended again
+                $since_then = { Get-Process $rest -ErrorAction SilentlyContinue | Where-Object StartTime -gt $acted }
+                try { Until "$rest in front" { (Get-Process -Id ([Desk]::Front()) -ErrorAction SilentlyContinue).Name -eq $rest -and (& $since_then) } }
+                catch {
+                    $new = Get-Process | Where-Object { try { $_.StartTime -gt $acted } catch { $false } } | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" }
+                    throw "$_; in front: $((Get-Process -Id ([Desk]::Front())).Name); begun since: $($new -join ', ')"
+                }
+                finally { Shot "came-$rest"; & $since_then | Stop-Process -Force -ErrorAction SilentlyContinue }
+            }
+            "run" {
+                $code, $args_ = $rest -split " ", 2
+                $ran = Start-Process "$Folder\blik\blik.exe" $args_ -PassThru -RedirectStandardOutput "$Folder\ran.txt" -RedirectStandardError "$Folder\ranerr.txt"
+                $null = $ran.Handle # without it there is no exit code later
+                if (-not $ran.WaitForExit(60000)) { Stop-Process -Id $ran.Id; throw "still at it after 60 s" }
+                if ($ran.ExitCode -ne $code) { throw "ended with $($ran.ExitCode): $((Get-Content "$Folder\ran.txt", "$Folder\ranerr.txt" -Encoding UTF8 | Select-Object -Last 3) -join ' / ')" }
+            }
+            "ran" {
+                $all = (Get-Content "$Folder\ran.txt", "$Folder\ranerr.txt" -Encoding UTF8) -join "`n"
+                if (-not $all.Contains($rest)) { throw "it said: $($all.Substring(0, [Math]::Min(300, $all.Length)))" }
+            }
             "file" { Until "the file $rest" { Test-Path -LiteralPath $rest } }
             "nofile" { Until "the file $rest to be gone" { -not (Test-Path -LiteralPath $rest) } }
             "append" { $file, $text = $rest -split " ", 2; Add-Content $file $text -Encoding ASCII }
             "key" {
-                if ([Desk]::Front() -ne $blik.Id) { $blik.Refresh(); [Desk]::SetForegroundWindow($blik.MainWindowHandle) | Out-Null }
-                Until "the focus" { [Desk]::Front() -eq $blik.Id } 10
-                $name = $rest -replace "^(shift|alt)\+"
-                $held = if ($rest -match "^shift\+|^[<>]$") { 0x10 } elseif ($rest -match "^alt\+") { 0x12 } else { 0 }
-                $code = if ($named.ContainsKey($name)) { $named[$name] } else { [byte][char]$name.ToUpper() }
-                [Desk]::Key($code, ($code -ge 0x25 -and $code -le 0x2E), $held)
+                Focus; $acted = Get-Date
+                $names = $rest -split "\+(?=.)"
+                $name = $names[-1]
+                $held = @($names | Select-Object -SkipLast 1 | ForEach-Object { $mods[$_] })
+                if ($name -in ">", "<") { $held += 0x10 }
+                if ($name -eq ":") { [Desk]::Type(":") }
+                else {
+                    $code = if ($named.ContainsKey($name)) { $named[$name] } else { [byte][char]$name.ToUpper() }
+                    [Desk]::Key($code, ($code -ge 0x25 -and $code -le 0x2E), [byte[]]$held)
+                }
             }
-            "shot" {
-                $all = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-                $bits = New-Object Drawing.Bitmap $all.Width, $all.Height
-                $pen = [Drawing.Graphics]::FromImage($bits)
-                $pen.CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
-                $bits.Save("$Folder\$rest.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
-                $pen.Dispose(); $bits.Dispose()
-            }
+            "shot" { Shot $rest }
             "quit" {
                 $blik.Refresh()
                 $blik.CloseMainWindow() | Out-Null
@@ -134,11 +291,18 @@ try {
             default { throw "no such step" }
         }
         $lines.Add("ok $line")
+    } catch {
+        $lines.Add("FAIL $part, $line : $($_.Exception.Message)"); $rc = 1; $failed = $true
+        [Desk]::LookAway()
+        Shot "fail-$part"
+        if ($blik -and -not $blik.HasExited) {
+            (Said) -split "\r?\n" | Select-Object -Last 12 | Where-Object { $_ -notlike "blik: frame *" } | ForEach-Object { $lines.Add("  $_") }
+            Stop-Process -Id $blik.Id; $blik.WaitForExit(10000) | Out-Null
+        }
+        $blik = $null
     }
-} catch {
-    $lines.Add("FAIL $line : $($_.Exception.Message)"); $rc = 1
-    if ($blik -and -not $blik.HasExited) { Stop-Process -Id $blik.Id }
 }
+if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
 $lines.Add("DONE $rc")
 # written beside and renamed, so the reader never sees half a file
 Set-Content "$Folder\log.part" $lines -Encoding UTF8
