@@ -8,6 +8,7 @@ use crate::collage::Layout;
 use crate::config::{TileSound, TilesBar};
 use crate::details::FolderView;
 use crate::filter::ListFilter;
+use crate::icon::Icon;
 
 /// A direct pick of shift+o's order (T-332, DESIGN 36.3 item 1): the state by name, where shift+o
 /// cycles through them.
@@ -412,6 +413,8 @@ pub enum Command {
     TilesLayoutTo(Layout),
     /// T-332: a shipped theme for the session.
     Theme(ThemePick),
+    /// Which cat is blik's icon, for good (T-589).
+    IconTo(Icon),
     /// T-340 (DESIGN 36.3 item 5): `[view] colour_management` on / off for the running session.
     ColourManagementToggle,
     /// T-339 (DESIGN 36.3 item 4): `blik stats`'s report on a plate, for the marked files, else
@@ -647,6 +650,9 @@ commands! {
     Theme(ThemePick::Black)             "theme_black"              "view"          "theme: black";
     Theme(ThemePick::Grey)              "theme_grey"               "view"          "theme: grey";
     Theme(ThemePick::HighContrast)      "theme_high_contrast"      "view"          "theme: high contrast";
+    IconTo(Icon::BothEyes)              "icon_both"                "view"          "icon: the cat with both eyes open";
+    IconTo(Icon::Wink)                  "icon_wink"                "view"          "icon: the cat that winks";
+    IconTo(Icon::OneEye)                "icon_one"                 "view"          "icon: the cat with one eye";
     ColourManagementToggle              "colour_management_toggle" "view"          "colour management (embedded profiles to sRGB)";
     StatsReport                         "stats_report"             "view"          "stats: a report on the marked or the list";
     TileSoundTo(TileSound::Focused)     "tile_sound_focused"       "tiles"         "tile sound: the focused tile only";

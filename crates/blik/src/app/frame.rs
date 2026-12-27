@@ -567,7 +567,7 @@ impl App {
         owned |= self.crop_keys(chords, ctx, menu_open);
         owned |= self.rename_keys(chords, ctx, menu_open);
         owned |= self.fix_keys(chords, ctx, menu_open);
-        owned |= self.first_run_keys(chords);
+        owned |= self.first_run_keys(chords, ctx);
         self.dialog_keys(chords);
         owned
     }
@@ -789,9 +789,9 @@ impl App {
         fix_owned_keys
     }
 
-    /// The first-run question (D-125): 1-4 show a mode behind it, Enter writes the shown one, Esc writes
-    /// minimal (H-59).
-    fn first_run_keys(&mut self, chords: &[(KeyChord, bool)]) -> bool {
+    /// The first-run question (D-125): 1-4 show a mode behind it, 5-7 pick a cat, Enter writes both, Esc writes
+    /// minimal (H-59) and leaves the icon.
+    fn first_run_keys(&mut self, chords: &[(KeyChord, bool)], ctx: &egui::Context) -> bool {
         let first_run_owned_keys = self.first_run;
         if first_run_owned_keys && !self.exit_dialog {
             for (chord, repeat) in chords {
@@ -803,8 +803,11 @@ impl App {
                         let i = c as usize - '1' as usize;
                         self.preview_first_run(blik_core::chrome::Chrome::ALL[i]);
                     }
-                    Key::Enter => self.answer_first_run(self.first_run_pick),
-                    Key::Esc => self.answer_first_run(blik_core::chrome::Chrome::Minimal),
+                    Key::Char(c @ '5'..='7') if self.cats.ask => {
+                        self.preview_icon(blik_core::icon::Icon::ALL[c as usize - '5' as usize]);
+                    }
+                    Key::Enter => self.answer_first_run(true, ctx),
+                    Key::Esc => self.answer_first_run(false, ctx),
                     _ => {}
                 }
             }

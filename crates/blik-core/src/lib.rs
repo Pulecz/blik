@@ -41,6 +41,7 @@ pub mod hdr;
 #[cfg(feature = "heif")]
 mod heif_tiles;
 pub mod history;
+pub mod icon;
 pub mod input;
 #[cfg(feature = "ipc")]
 pub mod ipc;

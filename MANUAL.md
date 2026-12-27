@@ -49,9 +49,10 @@ file picker the path line is ready to type; the folders you had open lately stan
 ctrl+o shows the highlighted picture with its size and date at the right (in a window at least 900
 pixels wide).
 
-The first start without a config file asks once which bars you want around the picture (1 to 4,
-Enter). F10 shows the menu bar at any time. Every action has a row in it, with its key beside it;
-where it cannot act now the row is grey, and the pointer on it shows why.
+The first start without a config file asks once which bars you want around the picture (1 to 4) and
+which cat is blik's icon (5 to 7); Enter keeps both. F10 shows the menu bar at any time. Every
+action has a row in it, with its key beside it; where it cannot act now the row is grey, and the
+pointer on it shows why.
 
 q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves that mode.
 
@@ -59,14 +60,13 @@ q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves tha
 RAWs, comic archives, and videos through libmpv. `blik --version` names the parts a build has.
 
 **The icon** comes in three kinds: `blik`, a cat with two open eyes, `blik-wink` and `blik-one-eye`.
-For another one than the first, make a menu entry of your own, which goes before the package's:
-
-```sh
-mkdir -p ~/.local/share/applications
-sed 's/^Icon=.*/Icon=blik-wink/' /usr/share/applications/blik.desktop > ~/.local/share/applications/blik.desktop
-```
-
-Some desktops show it only after the next login. On Windows make a shortcut to `blik.exe`: Properties, Change Icon.
+The first start asks for one, and View, Icon changes it at any time. On Linux blik writes a menu
+entry of your own for it, `~/.local/share/applications/blik.desktop`, which goes before the
+package's; the first cat needs none, so picking it again takes that file away. If you had an entry
+of your own there, only its `Icon=` line changes. `update-desktop-database` (package
+desktop-file-utils) has to be there: it keeps blik under "Open with". Some desktops show the new one
+only after the next login. On Windows the window takes it; for the icon of a shortcut: Properties,
+Change Icon.
 
 ## 2. Looking at a picture
 
@@ -877,6 +877,9 @@ others say where they hold.
 | `theme_black` | theme: black |  |
 | `theme_grey` | theme: grey |  |
 | `theme_high_contrast` | theme: high contrast |  |
+| `icon_both` | icon: the cat with both eyes open |  |
+| `icon_wink` | icon: the cat that winks |  |
+| `icon_one` | icon: the cat with one eye |  |
 | `colour_management_toggle` | colour management (embedded profiles to sRGB) |  |
 | `stats_report` | stats: a report on the marked or the list |  |
 | `chrome_minimal` | chrome: minimal |  |
@@ -1176,6 +1179,7 @@ event with the words NAME, `menu`, ID and KEY: NAME is the ID up to its first da
 | `~/.local/state/blik/targets.toml` | targets set in the tree and saved |
 | `~/.local/state/blik/edit-undo.toml` | the newest edit, so undo works after a restart |
 | `~/.local/state/blik/events.log` | the log of `[log] events`, 1 MB at most and one older file |
+| `~/.local/share/applications/blik.desktop` | the menu entry with another icon than the package's, when you picked one |
 | `~/.cache/thumbnails/` | thumbnails, only with `[perf] thumb_cache = true` |
 
 Deleted pictures go to the desktop's trash.

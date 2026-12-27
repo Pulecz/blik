@@ -36,7 +36,8 @@ window, a mode's rows grey until it is open, a click on one); `views` (T-612, T-
 wide window and in a narrow one; the details list's headings over their columns, each sorting both ways; the switch
 between pictures and videos; the view picked last after a restart, and the config's line before it); `modebars` (T-614: the toolbar's own buttons in
 compare and in the collage, each clicked, the other picture while its button is held, the words gone in a narrow window,
-none in minimal, the picture's own after); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
+none in minimal, the picture's own after); `cats` (T-589: the icon in the first start's question, by key and by click, the
+first one winking, the menu entry it writes, View > Icon after it, and no such question without a menu entry); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
 filter by typed words, icons and keys, over the grid and a picture); `burst` (T-463: a burst's
 line and plate, folded by click, Enter and alt+g, ctrl+g and a move); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
@@ -2111,6 +2112,94 @@ def modebars(k):
     k.stop(b)
 
 
+def cats(k):
+    d = fresh(k.rig, "cats")
+    picture(d / "1.png", (600, 400), (200, 40, 40))
+    row = re.compile(r"blik: first-run: (?:icon )?([\w-]+) at (-?\d+),(-?\d+),(\d+),(\d+)$")
+    entry = "[Desktop Entry]\nType=Application\nName=blik\nExec=blik %F\nIcon=blik\nMimeType=image/png;\n"
+
+    def begin(name, package=True, fresh=True, asked=True):
+        """blik with no config file of its own, and with or without a package's menu entry."""
+        env = k.rig.env_for(f"blik-look-{name}", fresh=fresh)
+        shared = Path(env["HOME"]) / "usr-share"
+        (shared / "applications").mkdir(parents=True, exist_ok=True)
+        if package:
+            (shared / "applications" / "blik.desktop").write_text(entry)
+        env["XDG_DATA_DIRS"] = str(shared)
+        b = Blik(env, str(d))
+        k.started.append(b)
+        wait_for(lambda: any(FRAME_MS.match(x) for x in b.out))
+        wait_for(k.focused)
+        if asked:
+            wait_for(lambda: any(row.match(x) for x in b.out))
+        drawing_stopped(b, 0.3, 5)
+        return b, Path(env["XDG_DATA_HOME"]) / "applications" / "blik.desktop", Path(env["XDG_CONFIG_HOME"]) / "blik" / "config.toml"
+
+    def rows(b):
+        return {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out if (m := row.match(x))}
+
+    def said(b, text, n0=0):
+        return wait_for(lambda: any(x.startswith(text) for x in b.out[n0:]), 3)
+    names = ["minimal", "menus", "toolbar", "full", "blik", "blik-wink", "blik-one-eye"]
+    b, own, conf = begin("cats")
+    k.keep("cats")
+    at = rows(b)
+    check("cats: the question has four rows and three cats, all in the window",
+          list(at) == names and all(x >= 0 and y >= 0 and x + w <= 1280 and y + h <= 720 for x, y, w, h in at.values()), at)
+    pointer = k.pointer()
+    try:
+        x, y, w, h = at["blik"]
+
+        def cat():
+            s = k.shot()
+            return s.img.crop((s.x + x + 24, s.y + y + 6, s.x + x + w - 24, s.y + y + 78)).tobytes()
+        k.move(b, pointer, x + w / 2, y + h / 2)
+        drawing_stopped(b, 0.3, 5)
+        still = cat()
+        n0 = len(b.out)
+        pointer.click()
+        winked = wait_for(lambda: cat() != still, 2)
+        check("cats: a click makes the first one wink", winked and said(b, "blik: first-run: the cat winks", n0))
+        check("cats: and its eye opens again", wait_for(lambda: cat() == still, 2))
+        k.key("3")
+        k.key("6")
+        said(b, "blik: first-run: showing icon blik-wink")
+        drawing_stopped(b, 0.3, 5)
+        k.keep("cats-picked")
+        check("cats: nothing is written before the answer", not own.exists() and not conf.exists())
+        k.key("Return")
+        ok = said(b, "blik: icon blik-wink written to ") and said(b, "blik: first-run: chrome toolbar written")
+        text = own.read_text() if own.exists() else ""
+        check("cats: Enter writes the bars, and a menu entry with the cat that winks",
+              ok and "\nIcon=blik-wink\n" in text and "\nMimeType=image/png;\n" in text and conf.exists(), text)
+        kinds = own.with_name("mimeinfo.cache")
+        check("cats: and the list that keeps blik under Open with", kinds.exists() and "image/png=blik.desktop;" in kinds.read_text())
+    finally:
+        pointer.close()
+    k.stop(b)
+    b, own, conf = begin("cats", fresh=False, asked=False)
+    check("cats: the next start does not ask", not rows(b))
+    k.stop(b)
+    b, own, conf = begin("cats-esc")
+    k.key("6")
+    k.key("Escape")
+    check("cats: Esc leaves the icon as it is", said(b, "blik: first-run: chrome minimal written") and not own.exists())
+    k.stop(b)
+    b, own, conf = begin("cats-none", package=False)
+    k.key("6")
+    k.key("Return")
+    check("cats: without a menu entry the icon is not asked", list(rows(b)) == names[:4]
+          and said(b, "blik: first-run: chrome ") and not own.exists(), rows(b))
+    k.stop(b)
+    k.mode(640, 400)
+    b, own, conf = begin("cats-low")
+    k.keep("cats-low")
+    k.key("Return")
+    check("cats: in a low window too", said(b, "blik: first-run: chrome minimal written"))
+    k.stop(b)
+    k.mode(1280, 720)
+
+
 def line_of(b, n0=0):
     """The words of the line below the grid, as last said since line `n0`."""
     return next((x[len("blik: grid line: "):].split(" | ") for x in reversed(b.out[n0:]) if x.startswith("blik: grid line: ")), None)
@@ -2767,10 +2856,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, views, modebars, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, views, modebars, cats, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone", "views", "modebars"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone", "views", "modebars", "cats"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
 
 
 def lanes():

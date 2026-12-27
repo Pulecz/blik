@@ -11,6 +11,7 @@ extern crate blik_core;
 
 mod app;
 mod bursts;
+mod cats;
 mod chrome;
 mod cli;
 mod collage;
@@ -880,6 +881,9 @@ struct App {
     first_run_pick: blik_core::chrome::Chrome,
     /// Where its rows stand was said under `--verbose`.
     first_run_said: bool,
+    /// Its second half, the icon; and the icon that is on now (T-589).
+    cats: cats::Cats,
+    icon: blik_core::icon::Icon,
     /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
     /// progress line (" ...") stays until replaced; every other line fades after `stays_for` it.
     status_alert: bool,

@@ -2460,10 +2460,11 @@ mod tests {
                         | Command::TilesLayoutTo(_)
                         | Command::TilesBarTo(_)
                         | Command::Theme(_)
+                        | Command::IconTo(_)
                 )
             })
             .collect();
-        assert_eq!(picks.len(), 9 + 7 + 4 + 4 + 5 + 4);
+        assert_eq!(picks.len(), 9 + 7 + 4 + 4 + 5 + 4 + 3);
         let keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         let mut text = String::from("[keys.viewer]\n");
         for (c, k) in picks.iter().zip(keys.chars()) {

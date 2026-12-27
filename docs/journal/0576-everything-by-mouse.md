@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Commits:** the commits of T-611, T-612, T-613, T-614 and T-589, each adds its part here
 - **Tier:** 2
-- **Decisions:** D-509, D-510, D-511
+- **Decisions:** D-509, D-510, D-511, D-513
 - **Done when:** no command is without a menu row or a named reason (T-611); the views are picked by mouse, menu and name
   and the last one comes back (T-612); the details list reads files only while it is open (T-613)
 
@@ -44,6 +44,16 @@ says the words go in a narrow window; whether they fit is worked out from the la
 the bar does not have to be drawn wide to find out. "Hold: the other one" is the first button of blik that acts while it
 is pressed and not at the click.
 
+**The icon** (T-589). No desktop lets a program on Wayland say what its icon is; it looks the window's app id up among
+the menu entries. So the pick is a menu entry, and blik reads its own icon back from there. A copy of the package's
+entry would get old: the next package may open one more kind of file, and the copy, which goes first, would hide it.
+blik's copy is marked and is made anew at a start when the package's has changed.
+
+A copy also hides more than the icon. Asked for the programs that open a PNG, GLib named blik with the package's entry
+alone, not with the copy beside it, and again after `update-desktop-database` had run on the copy's folder. So blik
+runs it, and without it takes the copy back. The manual told people since 0.7.0 to make such a copy by hand, without
+that step.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap
@@ -82,6 +92,6 @@ is pressed and not at the click.
   submenus are one table to change.
 
 ## How to verify
-`cargo test -p blik-core chrome`, `LOOK=menubar,views,modebars python -I scripts/look-test.py`.
+`cargo test -p blik-core chrome`, `LOOK=menubar,views,modebars,cats python -I scripts/look-test.py`.
 By hand: F10, Tools, Compare, the pointer
 on a grey row.

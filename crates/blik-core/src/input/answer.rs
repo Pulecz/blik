@@ -161,6 +161,7 @@ impl Command {
             | C::ReadingOrder
             | C::ToggleFilter
             | C::Theme(_)
+            | C::IconTo(_)
             | C::ColourManagementToggle => Words,
 
             C::TilesCloseAll

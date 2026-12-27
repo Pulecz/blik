@@ -405,6 +405,7 @@ impl App {
             Command::ViewTo(view) => self.view_to(Some(view)),
             Command::FilterTo(f) => self.filter_set(f, ctx),
             Command::Theme(pick) => self.theme_to(pick.theme(), ctx),
+            Command::IconTo(icon) => self.pick_icon(icon, ctx),
             Command::ColourManagementToggle => self.colour_management_toggle(ctx),
             Command::StatsReport => self.open_stats(ctx),
             Command::TileSoundTo(sound) => self.tile_sound_to(sound, ctx),

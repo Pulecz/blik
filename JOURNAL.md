@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0576 | 2026-12-27 | Everything by mouse: the menus, the selector, the details | the commits of T-611 to T-614 and T-589 | D-509, D-510, D-511, DESIGN 59 |
+| 0576 | 2026-12-27 | Everything by mouse: the menus, the selector, the details | the commits of T-611 to T-614 and T-589 | D-509, D-510, D-511, D-513, DESIGN 59 |
 | 0575 | 2026-12-27 | The help from one table: one screen, everything, and a man page | the commits of T-615 and T-590 | D-512, DESIGN 59.6 |
 | 0574 | 2026-12-27 | A tile says it is out of sight, and a video's own repeat | the commit of T-609 and T-610 | D-506, D-507, DESIGN 58 |
 | 0573 | 2026-12-27 | Fewer tiles at a time, and a layout without black between them | the commit of T-604 | D-497, DESIGN 56.1 |

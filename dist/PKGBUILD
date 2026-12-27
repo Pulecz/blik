@@ -28,7 +28,8 @@ optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default withou
             'libxi: a desktop on X11'
             'libxkbcommon-x11: a desktop on X11'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
-            'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)')
+            'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)'
+            'desktop-file-utils: another of the three icons (View, Icon)')
 # !lto (T-064, journal 0128): the http feature's TLS uses ring, which compiles C. makepkg's
 # -flto=auto makes those objects GCC LTO bytecode, and rustc's linker (lld) cannot read it: the link
 # fails with "undefined symbol: ring_core_0_17_14__..." (checked with makepkg's exact flags). The

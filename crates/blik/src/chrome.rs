@@ -885,6 +885,7 @@ impl App {
             Command::Loupe => self.loupe.is_some(),
             Command::ToggleFullscreen => fullscreen,
             Command::SetChrome(c) => self.chrome == c,
+            Command::IconTo(icon) => self.icon == icon,
             Command::ColourManagementToggle => blik_core::colour::enabled(),
             #[cfg(feature = "video")]
             Command::TileSoundTo(s) => self.tiles_cfg.sound == s,
@@ -995,7 +996,7 @@ impl App {
 
     /// The first-run question (D-125, D-126) while it is up: four choices with a sketch each; the
     /// picked one shows behind the question at once, OK writes it (H-59: "a preview and
-    /// confirmation before accepting it").
+    /// confirmation before accepting it"). Below them the three cats, where a pick has an effect (T-589).
     pub(crate) fn show_first_run(&mut self, ctx: &egui::Context) {
         if !self.first_run {
             return;
@@ -1004,20 +1005,33 @@ impl App {
         let mut ok = false;
         let mut sizing = false;
         let mut rows: Vec<egui::Rect> = Vec::new();
+        let ask_icon = self.cats.ask;
+        let (mut cat, mut cats) = (None, Vec::new());
+        // in a low window the two questions scroll, and the button stays in sight
+        let most = (ctx.content_rect().height() - 90.0).max(120.0);
         let modal = style::modal(ctx, egui::Id::unique("first_run"), |ui| {
             egui::Frame::new().inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(FIRST_RUN_W);
                 let ink = style::text(&self.palette);
-                ui.heading(egui::RichText::new("How should blik look?").color(ink));
-                ui.add_space(4.0);
-                for (i, c) in Chrome::ALL.into_iter().enumerate() {
-                    let picked = self.first_run_pick == c;
-                    let row = first_run_row(ui, i + 1, c, picked, &self.palette);
-                    if row.clicked() {
-                        preview = Some(c);
+                let questions = egui::ScrollArea::vertical().max_height(most);
+                questions.show(ui, |ui| {
+                    ui.heading(egui::RichText::new("How should blik look?").color(ink));
+                    ui.add_space(4.0);
+                    for (i, c) in Chrome::ALL.into_iter().enumerate() {
+                        let picked = self.first_run_pick == c;
+                        let row = first_run_row(ui, i + 1, c, picked, &self.palette);
+                        if row.clicked() {
+                            preview = Some(c);
+                        }
+                        rows.push(row.rect);
                     }
-                    rows.push(row.rect);
-                }
+                    if ask_icon {
+                        ui.add_space(8.0);
+                        ui.heading(egui::RichText::new("And which cat?").color(ink));
+                        ui.add_space(4.0);
+                        (cat, cats) = self.cats_row(ui);
+                    }
+                });
                 sizing = ui.is_sizing_pass();
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -1029,25 +1043,35 @@ impl App {
                         .min_size(egui::vec2(0.0, 28.0));
                     ok = ui.add(button).clicked();
                     ui.add_space(6.0);
-                    ui.label("1 to 4 try one, Enter keeps it. View, Bars changes it later.");
+                    ui.label(if ask_icon {
+                        "1 to 7 try one, Enter keeps it. View, Bars and Icon change it later."
+                    } else {
+                        "1 to 4 try one, Enter keeps it. View, Bars changes it later."
+                    });
                 });
             });
         });
         if self.verbose && !sizing && !std::mem::replace(&mut self.first_run_said, true) {
             let ppp = ctx.pixels_per_point();
-            for (c, r) in Chrome::ALL.into_iter().zip(&rows) {
+            let bars = Chrome::ALL.into_iter().map(|c| c.name().to_string());
+            let icons = blik_core::icon::Icon::ALL.map(|i| format!("icon {}", i.name()));
+            let all = bars.zip(&rows).chain(icons.into_iter().zip(&cats));
+            for (name, r) in all {
                 let [x, y, w, h] =
                     [r.min.x, r.min.y, r.width(), r.height()].map(|v| (v * ppp).round());
-                println!("blik: first-run: {} at {x},{y},{w},{h}", c.name());
+                println!("blik: first-run: {name} at {x},{y},{w},{h}");
             }
         }
         if let Some(c) = preview {
             self.preview_first_run(c);
         }
+        if let Some(icon) = cat {
+            self.preview_icon(icon);
+        }
         if ok {
-            self.answer_first_run(self.first_run_pick);
+            self.answer_first_run(true, ctx);
         } else if modal.should_close() {
-            self.answer_first_run(Chrome::Minimal);
+            self.answer_first_run(false, ctx);
         }
     }
 
@@ -1061,11 +1085,18 @@ impl App {
         }
     }
 
-    /// The answer: this session's mode, and the config file written once with it (create_new).
-    pub(crate) fn answer_first_run(&mut self, c: Chrome) {
+    /// The answer, what is `picked` or minimal and the icon as it is: this session's mode, and the config file written
+    /// once with it (create_new); another icon goes where the desktop reads it.
+    pub(crate) fn answer_first_run(&mut self, picked: bool, ctx: &egui::Context) {
         if !self.first_run {
             return;
         }
+        let c = match picked {
+            true => self.first_run_pick,
+            false => Chrome::Minimal,
+        };
+        let icon =
+            (picked && self.cats.pick != self.icon).then(|| self.keep_icon(self.cats.pick, ctx));
         self.first_run = false;
         self.chrome = c;
         match blik_core::config::write_first_run(c) {
@@ -1073,11 +1104,12 @@ impl App {
                 if self.verbose {
                     println!("blik: first-run: chrome {} written", c.name());
                 }
-                self.status = Some(format!(
-                    "chrome: {} - written to {}",
-                    c.name(),
-                    path.display()
-                ));
+                let said = format!("chrome: {} - written to {}", c.name(), path.display());
+                match icon {
+                    None => self.status = Some(said),
+                    Some(Ok(icon)) => self.status = Some(format!("{said}; {icon}")),
+                    Some(Err(e)) => self.alert(format!("{said}; the icon was not: {e}")),
+                }
             }
             Err(e) => {
                 if self.verbose {

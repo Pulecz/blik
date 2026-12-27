@@ -510,6 +510,7 @@ fn need(cmd: Command) -> Need {
         | OrderReverse
         | FilterTo(_)
         | Theme(_)
+        | IconTo(_)
         | ColourManagementToggle
         | StatsReport
         | TileSoundTo(_)

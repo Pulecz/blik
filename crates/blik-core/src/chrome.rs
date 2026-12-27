@@ -11,6 +11,7 @@ use crate::collage::Layout;
 use crate::config::{TileSound, TilesBar};
 use crate::details::FolderView;
 use crate::filter::ListFilter;
+use crate::icon::Icon;
 use crate::input::{Command, OrderPick, ThemePick};
 
 /// `[ui] chrome` (D-124).
@@ -252,6 +253,9 @@ const VIEW: &[Item] = &[
     sub("Bars", C::SetChrome(Chrome::Toolbar)),
     sub("Bars", C::SetChrome(Chrome::Full)),
     sub("Bars", C::MenuBar),
+    sub("Icon", C::IconTo(Icon::BothEyes)),
+    sub("Icon", C::IconTo(Icon::Wink)),
+    sub("Icon", C::IconTo(Icon::OneEye)),
 ];
 
 const GO: &[Item] = &[
@@ -558,6 +562,9 @@ impl Command {
             C::TreeToggleHidden => "Hidden folders",
             C::TreeToggleCounts => "Numbers of pictures",
             C::ToggleFullscreen => "Full screen",
+            C::IconTo(Icon::BothEyes) => "Both eyes",
+            C::IconTo(Icon::Wink) => "A wink",
+            C::IconTo(Icon::OneEye) => "One eye",
             C::Theme(ThemePick::Dark) => "Dark",
             C::Theme(ThemePick::Black) => "Black",
             C::Theme(ThemePick::Grey) => "Grey",

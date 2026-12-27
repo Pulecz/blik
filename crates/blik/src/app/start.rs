@@ -594,6 +594,8 @@ impl App {
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             first_run_said: false,
+            cats: Default::default(),
+            icon: Default::default(),
             status_alert: false,
             status_again: false,
             key_answers: loaded.view_key_answers,
@@ -824,12 +826,15 @@ mod tests {
     /// T-540: a picture that cannot be read would leave the window without an icon, and nobody told.
     #[test]
     fn the_window_and_the_menu_entry_have_their_icon() {
-        let icon = crate::app::launch::icon();
-        assert_eq!((icon.width, icon.height), (128, 128));
+        for icon in blik_core::icon::Icon::ALL {
+            let picture = crate::cats::picture(icon);
+            assert_eq!((picture.width, picture.height), (128, 128));
+        }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pkg");
         let entry = std::fs::read_to_string(root.join("blik.desktop")).unwrap();
         let name = entry.lines().find_map(|l| l.strip_prefix("Icon=")).unwrap();
-        for name in [name, "blik-wink", "blik-one-eye"] {
+        assert_eq!(name, blik_core::icon::Icon::default().name());
+        for name in blik_core::icon::Icon::ALL.map(|i| i.name()) {
             for ext in ["svg", "ico"] {
                 assert!(
                     root.join(format!("icons/{name}.{ext}")).is_file(),
