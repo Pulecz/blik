@@ -28,8 +28,9 @@ disk what is there, and knows a rename by the file's number, which both names sh
 went. macOS' own call does say it, so undo takes back that very file. No program may list the Trash, so a file whose place
 was not told cannot be taken back.
 
-**The SVG helper's memory.** Linux holds the helper to its memory with `RLIMIT_AS`; macOS answers that call with an error.
-There a second thread of the helper looks every 5 ms at how much the process takes and ends it when it is too much.
+**The SVG helper's memory.** Linux holds the helper to its memory with `RLIMIT_AS`. On macOS that counts hundreds of gigabytes
+of reserved addresses. There a second thread of the helper looks every 5 ms at how much the process takes and ends it when
+it is too much; behind it stands the kernel's own limit, set by `taskpolicy -m`, which macOS has from version 26 on.
 
 **Quit.** Cmd+Q ends a program built on winit at once, in the middle of a file that is being written. winit's own class for
 the application gets one more method at run time, which says no and closes the window instead: the way its button goes.
@@ -49,7 +50,8 @@ letters, so the watch asks what a file is really called.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a rename's two events come in one call. **Would break if:** macOS splits them: the file then leaves the list and
   joins it again, its mark and view are lost.
-- **Assumed:** a drawing takes no dangerous amount of memory within 5 ms. **Would break if:** one asks for gigabytes at once.
+- **Assumed:** before macOS 26, a drawing takes no dangerous amount of memory within 5 ms. **Would break if:** one asks for
+  gigabytes at once.
 - **Assumed:** winit's delegate has no `applicationShouldTerminate:` of its own. **Would break if:** a new winit brings one: it
   is kept, and Cmd+Q does what winit says.
 

@@ -103,7 +103,7 @@ fn ask(
     time: Duration,
 ) -> Answer {
     let idle = waiting().helpers.pop().map(|(child, _)| child);
-    let mut child = match idle.map_or_else(|| start(program), Ok) {
+    let mut child = match idle.map_or_else(|| start(program, most), Ok) {
         Ok(child) => child,
         Err(e) => return Answer::NoHelper(e.to_string()),
     };
@@ -185,8 +185,13 @@ fn keep(child: Child) {
     now.watched = std::thread::Builder::new().name(name).spawn(watch).is_ok();
 }
 
-fn start(program: &std::path::Path) -> std::io::Result<Child> {
+/// Starts a helper. On macOS its first drawing is its only one, so what that may take, `most` MB, is known here.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+fn start(program: &std::path::Path, most: usize) -> std::io::Result<Child> {
+    #[cfg(not(target_os = "macos"))]
     let mut cmd = Command::new(program);
+    #[cfg(target_os = "macos")]
+    let mut cmd = limited(program, most);
     cmd.env(ASKED, "1")
         // one thread: each other one would take address space from the drawing
         .env("RAYON_NUM_THREADS", "1")
@@ -214,6 +219,32 @@ fn start(program: &std::path::Path) -> std::io::Result<Child> {
         unsafe { libc::fcntl(out.as_raw_fd(), libc::F_SETPIPE_SZ, 1 << 20) };
     }
     Ok(child)
+}
+
+/// macOS 26 and newer hold a program to its memory when it is started this way: over it, the kernel kills it. `taskpolicy`
+/// becomes the program, so the child is the helper itself.
+#[cfg(target_os = "macos")]
+fn limited(program: &std::path::Path, most: usize) -> Command {
+    const TASKPOLICY: &str = "/usr/sbin/taskpolicy";
+    /// What the program itself takes, and room for the helper to end itself first.
+    const OWN_MB: usize = 16;
+    static KNOWS_LIMITS: OnceLock<bool> = OnceLock::new();
+    let knows = KNOWS_LIMITS.get_or_init(|| {
+        let mut try_it = Command::new(TASKPOLICY);
+        try_it.args(["-m", "64", "/usr/bin/true"]);
+        try_it.stdin(Stdio::null()).stdout(Stdio::null());
+        try_it
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    });
+    // a program that is not there is told by its own start; taskpolicy would only end
+    if !knows || !program.exists() {
+        return Command::new(program);
+    }
+    let mut cmd = Command::new(TASKPOLICY);
+    cmd.args(["-m", &(most + OWN_MB).to_string()]).arg(program);
+    cmd
 }
 
 fn send(to: &mut impl Write, bytes: &[u8], max_mb: usize, most: usize) -> std::io::Result<()> {
@@ -296,8 +327,8 @@ pub fn serve() {
     }
 }
 
-/// What the helper may take. macOS has no limit for a process's memory (it refuses RLIMIT_AS), so the helper looks at its
-/// own while it draws, and ends itself.
+/// What the helper may take. macOS counts reserved address space in RLIMIT_AS, hundreds of gigabytes from the start, so the
+/// helper looks at its own memory while it draws, and ends itself. The kernel's limit behind it is set in `limited`.
 #[cfg(target_os = "macos")]
 mod limits {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -314,7 +345,7 @@ mod limits {
 
     impl Limits {
         pub fn new() -> Limits {
-            // shortcut: a drawing can go over for as long as a look is away, a limit of the system's when macOS has one
+            // shortcut: before macOS 26 a drawing can go over for as long as a look is away, drop this when those are not supported
             const LOOK: Duration = Duration::from_millis(5);
             let most = Arc::new(AtomicU64::new(0));
             let limit = Arc::clone(&most);
@@ -541,6 +572,26 @@ mod tests {
         assert!(matches!(got, Ok(Err(why)) if why.len() == REASON_MOST) && left == 0);
         assert!(answer(REASON_MOST + 1, REASON_MOST + 1).0.is_err());
         assert!(answer(9, 5).0.is_err(), "it died in the middle");
+    }
+
+    /// Perl reads its program from the standard input, and does not look at its own memory.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_kernel_ends_a_helper_over_its_memory() {
+        use std::os::unix::process::ExitStatusExt;
+        let perl = std::path::Path::new("/usr/bin/perl");
+        if limited(perl, 8).get_program() == perl {
+            return; // macOS 15 and older
+        }
+        let ended_by = |most: usize| {
+            let mut child = start(perl, most).unwrap();
+            let mut to = child.stdin.take().unwrap();
+            to.write_all(b"my $x = 'a' x 200_000_000;").unwrap();
+            drop(to);
+            child.wait().unwrap().signal()
+        };
+        assert_eq!(ended_by(8), Some(libc::SIGKILL));
+        assert_eq!(ended_by(1024), None);
     }
 
     #[test]
