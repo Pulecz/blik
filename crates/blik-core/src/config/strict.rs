@@ -717,6 +717,8 @@ mod tests {
         }
         // the template names every setting; unset, a blik with mpv scripts says they do not run (T-504)
         assert!(std::mem::take(&mut on.video_single_ui_named));
+        // and the view: unset, it is the one picked last (D-509)
+        assert_eq!(on.grid_view.take(), Some(Default::default()));
         // the keymap's maps print in no fixed order: compared as maps, the rest field by field
         let builtin = LoadedConfig::builtin();
         assert_eq!(on.keymap, builtin.keymap);

@@ -58,8 +58,11 @@
 ##   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 ##   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
 ##   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
-##   order_list order_sharpest order_colour order_time (shift+o's orders by name) |
-##   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name) |
+##   view_picture view_grid view_rows view_details (the picture, or its folder in that view) |
+##   order_list order_name order_type order_pixels order_size order_time order_rating order_sharpest
+##   order_colour (an order by name) order_reverse (the same from its other end) |
+##   filter_all filter_rated filter_labelled filter_no_screenshots (ctrl+f's filters by name)
+##   filter_pictures filter_videos filter_any_kind (the kind alone, the rest of the filter stays) |
 ##   collage_layout_justified collage_layout_grid collage_layout_masonry collage_layout_featured |
 ##   tiles_layout_grid tiles_layout_centre tiles_layout_best tiles_layout_mosaic |
 ##   theme_dark theme_black theme_grey theme_high_contrast (a shipped theme for the session; [colors] stays
@@ -1062,9 +1065,10 @@
 ##   make the cells larger and - smaller, x1.25 a step, ctrl+wheel and a touchpad pinch the same way,
 ##   for the session. Thumbnails are 256 px up to a 256 px cell (the cell times the screen's scale)
 ##   and 512 px above that.
-## The shape (D-421): "folder" (default) gives every cell the folder's shape, the mean of its first 50
+## The view (D-421, D-509): shape = "folder" gives every cell the folder's shape, the mean of its first 50
 ##   pictures; another shape is fitted into it, never cut. "rows" fills each row to the edge, every picture
-##   in its own shape.
+##   in its own shape. "details" is a list, a line for each file. Without the line blik starts with the view
+##   picked last, "folder" the first time.
 ## The names (D-422): names = true writes name_format under each picture from the start, shift+n switches them.
 ##   name_format is text with {name} {ext} {size} {dims} {date} {time} {rating} {label}, one line, cut at
 ##   its end: "{name}" (default), "{name} {size}", "{date} {time}". date and time are when the picture was

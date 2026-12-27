@@ -450,6 +450,30 @@ pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
     })
 }
 
+/// Width and height of the video at `path` as it is shown, turned as its file says; `None` where ffprobe does not tell.
+pub fn shown_size(path: &Path) -> Option<(u32, u32)> {
+    let mut probe = Command::new(FFPROBE);
+    probe
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["stream=width,height:stream_side_data=rotation", "-of"])
+        .arg("default=nw=1")
+        .args(crate::playable::ffmpeg_input(path));
+    let out = answer(&mut probe, Duration::from_secs(10)).ok()?;
+    size_said(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// The size in ffprobe's `width=`, `height=` and `rotation=` lines.
+fn size_said(lines: &str) -> Option<(u32, u32)> {
+    let of = |key: &str| {
+        let mut all = lines.lines().filter_map(|l| l.trim().split_once('='));
+        all.find(|(k, _)| *k == key)?.1.parse::<i64>().ok()
+    };
+    let side = |key| u32::try_from(of(key)?).ok().filter(|n| *n > 0);
+    let (w, h) = (side("width")?, side("height")?);
+    let on_its_side = of("rotation").is_some_and(|deg| deg.rem_euclid(180) == 90);
+    Some(if on_its_side { (h, w) } else { (w, h) })
+}
+
 /// What a program says, its errors with it, within `limit`: past that, or past 64 MB, it is ended. For programs that
 /// read a file a stranger made (T-565).
 pub(crate) fn answer(program: &mut Command, limit: Duration) -> std::io::Result<Output> {
@@ -769,6 +793,24 @@ fn time_label(secs: f64, tenths: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_videos_size_is_read_from_ffprobes_lines_and_turned() {
+        let of = |s: &str| size_said(s);
+        assert_eq!(of("width=1920\nheight=1080\n"), Some((1920, 1080)));
+        let on_its_side = "width=1920\nheight=1080\nrotation=-90\n";
+        assert_eq!(of(on_its_side), Some((1080, 1920)));
+        let on_its_head = "width=1920\r\nheight=1080\r\nrotation=180\r\n";
+        assert_eq!(of(on_its_head), Some((1920, 1080)));
+        for bad in [
+            "",
+            "width=1920\n",
+            "width=0\nheight=0\n",
+            "width=N/A\nheight=9\n",
+        ] {
+            assert_eq!(of(bad), None, "{bad:?}");
+        }
+    }
+
     /// auditer 7a4a9c04 (T-579).
     #[test]
     fn of_endless_complaints_the_last_ones_stay() {

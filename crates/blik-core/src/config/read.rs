@@ -13,6 +13,7 @@ use super::settings::{
 use super::strict::{strict_check, RETIRED};
 use super::theme::{colors_from_toml, theme_from_toml};
 use crate::collage::Layout;
+use crate::details::FolderView;
 use crate::input::{Keymap, Mode};
 use crate::scan::SortKey;
 use crate::ScaleMode;
@@ -198,6 +199,11 @@ impl Section<'_> {
             self.file.label,
             self.w,
         )
+    }
+
+    fn has(&self, key: &str) -> bool {
+        let table = self.file.table.get(self.name).and_then(|s| s.as_table());
+        table.is_some_and(|t| t.contains_key(key))
     }
 
     /// One word of `choices`.
@@ -442,7 +448,11 @@ fn read_grid(cfg: &mut LoadedConfig, file: &File) {
     let mut grid = file.section("grid", w);
     cfg.grid_cell = grid.whole("cell", &GRID_CELL_RANGE, DEFAULT_GRID_CELL);
     cfg.grid_stars = grid.on("stars", true);
-    cfg.grid_rows = grid.word("shape", &["folder", "rows"], "folder") == "rows";
+    // without a line the view picked last stays (D-509)
+    cfg.grid_view = grid
+        .has("shape")
+        .then(|| grid.word("shape", &["folder", "rows", "details"], "folder"))
+        .and_then(FolderView::from_name);
     cfg.grid_names = grid.on("names", false);
     cfg.grid_line = grid.on("line", true);
     cfg.grid_bursts = match grid.word("bursts", &["line", "folded", "off"], "line") {
@@ -2007,14 +2017,14 @@ mod tests {
     }
 
     #[test]
-    fn grid_shape_is_the_folders_or_rows() {
-        assert!(!parse("", "t").grid_rows);
-        for (v, rows) in [("folder", false), ("rows", true)] {
-            let c = parse(&format!("[grid]\nshape = \"{v}\"\n"), "t");
-            assert_eq!((c.grid_rows, c.warnings.len()), (rows, 0), "{v}");
+    fn grid_shape_is_one_of_the_three_views_or_not_said() {
+        assert_eq!(parse("", "t").grid_view, None);
+        for v in FolderView::ALL {
+            let c = parse(&format!("[grid]\nshape = \"{}\"\n", v.name()), "t");
+            assert_eq!((c.grid_view, c.warnings.len()), (Some(v), 0), "{v:?}");
         }
         let c = parse("[grid]\nshape = \"square\"\n", "t");
-        assert!(!c.grid_rows && c.warnings.len() == 1, "{:?}", c.warnings);
+        assert_eq!((c.grid_view, c.warnings.len()), (Some(FolderView::Grid), 1));
     }
 
     #[test]
@@ -2453,8 +2463,8 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(picks.len(), 4 + 4 + 4 + 4 + 5 + 4);
-        let keys = "abcdefghijklmnopqrstuvwxyz";
+        assert_eq!(picks.len(), 9 + 7 + 4 + 4 + 5 + 4);
+        let keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         let mut text = String::from("[keys.viewer]\n");
         for (c, k) in picks.iter().zip(keys.chars()) {
             text.push_str(&format!("\"alt+ctrl+{k}\" = \"{}\"\n", c.name()));

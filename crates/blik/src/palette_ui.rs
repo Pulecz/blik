@@ -14,7 +14,7 @@ use blik_core::palette::{self, Row};
 use blik_core::playlist::ItemId;
 use blik_core::{Command, Mode};
 
-use crate::{style, App, Host, SortBy};
+use crate::{style, App, Host};
 
 /// Rows shown at once; the list scrolls past them, and the box keeps this height whatever the
 /// query leaves (T-321: a box that resizes as it is used moves under the pointer).
@@ -240,6 +240,7 @@ impl App {
             tiles: self.tiles_on(),
             clip_screens,
             grid: self.mode == Mode::Grid,
+            details: self.details_shown(),
             page: current.is_some_and(|it| it.source.is_page()),
             book_return: self.book_return.is_some(),
             book: current.is_some_and(|it| it.source.is_book()),
@@ -793,32 +794,9 @@ impl App {
         self.go(n - 1);
     }
 
-    /// `order_*` (T-332, DESIGN 36.3 item 1): shift+o's order by name, where shift+o cycles.
-    pub(crate) fn order_to(&mut self, pick: OrderPick, ctx: &egui::Context) {
-        let now = match (self.sharp_base.is_some(), self.sort_by) {
-            (false, _) => OrderPick::List,
-            (true, SortBy::Sharp) => OrderPick::Sharpest,
-            (true, SortBy::Colour) => OrderPick::Colour,
-            (true, SortBy::Time) => OrderPick::Time,
-        };
-        if now == pick && pick != OrderPick::List {
-            let name = palette::order_pick_name(pick);
-            self.status = Some(format!("order: {name} already"));
-            if self.verbose {
-                println!("blik: order {name} already");
-            }
-            return;
-        }
-        match pick {
-            OrderPick::List => self.order_list_own(),
-            OrderPick::Time => self.sort_by_time(ctx, ""),
-            OrderPick::Sharpest | OrderPick::Colour => self.order_by_pass(pick, ctx),
-        }
-    }
-
     /// Sharpest first or by colour from any state: the folder pass starts once (it measures both),
     /// and a time order's base, the list's own order, is kept.
-    fn order_by_pass(&mut self, pick: OrderPick, ctx: &egui::Context) {
+    pub(crate) fn order_by_pass(&mut self, pick: OrderPick, ctx: &egui::Context) {
         // the refusal (no assess plugin) keeps a build without plugins from here
         #[cfg(not(feature = "wasm"))]
         {
@@ -838,21 +816,22 @@ impl App {
                 // with a filter on, the hidden pictures keep their places in the base (T-200)
                 self.sharp_base = Some(self.own_order_all());
             }
-            let (by, words, line) = if pick == OrderPick::Colour {
-                (SortBy::Colour, "order: by colour", "order by colour")
+            let (words, line) = if pick == OrderPick::Colour {
+                ("order: by colour", "order by colour")
             } else {
-                (SortBy::Sharp, "sharpest first", "order sharpest first")
+                ("sharpest first", "order sharpest first")
             };
-            self.sort_by = by;
-            self.apply_sharp_order();
+            self.sort_by = pick;
+            self.apply_order();
+            let turned = self.turned_words();
             self.status = Some(match self.sharp_state {
                 blik_core::sharpness::PassState::Running { done, total } => {
-                    format!("{words}, measuring {done} / {total} ...")
+                    format!("{words}{turned}, measuring {done} / {total} ...")
                 }
-                _ => words.to_string(),
+                _ => format!("{words}{turned}"),
             });
             if self.verbose {
-                println!("blik: {line}");
+                println!("blik: {line}{turned}");
             }
         }
     }

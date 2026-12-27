@@ -1,6 +1,7 @@
 //! How each command answers its key (T-601, D-499): no key is silent. A new command needs its line here, or nothing compiles.
 
 use super::Command;
+use crate::details::FolderView;
 
 /// What the user sees of a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,10 @@ impl Command {
             C::TreeCollapse => Shown("the top folder"),
             C::TreeHop => Shown("the folder tree is off"),
             C::TreeOpen | C::TreeOpenRecursive | C::SetTarget(_) => Shown("no folder chosen"),
+            C::ViewPicture => Shown("the picture already"),
+            C::ViewTo(FolderView::Grid) => Shown("the grid already"),
+            C::ViewTo(FolderView::Rows) => Shown("the rows already"),
+            C::ViewTo(FolderView::Details) => Shown("the details already"),
             C::SetChrome(_) => Shown("these bars are on screen already"),
 
             C::ToggleInfo
@@ -143,6 +148,7 @@ impl Command {
             | C::BurstSwapMarks
             | C::SortNext
             | C::OrderTo(_)
+            | C::OrderReverse
             | C::GroupNext
             | C::GroupPrev
             | C::FilterStars

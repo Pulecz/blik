@@ -1,7 +1,6 @@
 //! From the arguments to a running window: [`App`] built from the config, and which graphics path eframe gets.
 
 use super::frame::{Keys, RepaintTally};
-use super::order::SortBy;
 use super::picture_view::Filter;
 use super::strip_view::tile_rows_knob;
 use super::video_view::Host;
@@ -12,8 +11,10 @@ use crate::{
 #[cfg(feature = "video")]
 use crate::{collage_video, single_strip, video, video_tiles};
 use blik_core::colour::Space;
+use blik_core::details::FolderView;
 use blik_core::edit_undo::UndoPolicy;
 use blik_core::history::{Action, History};
+use blik_core::input::OrderPick;
 use blik_core::{edit_undo, Limits, Mode, Playlist, Prefetcher, Thumbnailer, ViewState};
 use eframe::egui;
 use std::collections::{BTreeMap, HashMap};
@@ -289,7 +290,17 @@ impl App {
             grid_press_mods: egui::Modifiers::NONE,
             context_menu: None,
             right_ctrl: false,
-            sort_by: SortBy::Sharp,
+            sort_by: OrderPick::Sharpest,
+            turned: false,
+            file_facts: Default::default(),
+            facts_run: None,
+            facts_asked: None,
+            details_said: Default::default(),
+            folder_view: loaded.grid_view.unwrap_or_default(),
+            folder_view_set: loaded.grid_view.is_some(),
+            list_known: Default::default(),
+            view_picked: false,
+            bar_groups: Default::default(),
             cap_times: HashMap::new(),
             cap_changes: 0,
             bursts: bursts::Bursts::new(loaded.grid_bursts, loaded.grid_burst_gap_s),
@@ -490,7 +501,7 @@ impl App {
             book_pages: HashMap::new(),
             grid_layout: blik_core::grid_layout::Layout::default(),
             grid_view_h: 0.0,
-            grid_shape: grid_shape::FolderShape::new(loaded.grid_rows),
+            grid_shape: grid_shape::FolderShape::new(loaded.grid_view == Some(FolderView::Rows)),
             grid_names: grid_names::Names::new(loaded.grid_names, loaded.grid_name_format),
             grid_line: loaded.grid_line,
             grid_line_on: false,
@@ -503,7 +514,10 @@ impl App {
             grid_kept: 0..0,
             // `--grid` on one picture of a long list: that picture is on screen
             grid_scroll_to_cursor: start_grid,
-            grid_zoom: grid::Zoom::new(loaded.grid_cell),
+            grid_zoom: grid::Zoom::new(
+                loaded.grid_cell,
+                loaded.grid_view == Some(FolderView::Details),
+            ),
             cur_dir,
             sort: loaded.sort,
             sort_reverse: loaded.sort_reverse,

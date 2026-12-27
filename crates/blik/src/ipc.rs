@@ -974,7 +974,7 @@ impl App {
                 self.tex_key = None;
                 self.history.detach_all();
                 self.grid_shape.new_list();
-                self.grid_names.forget();
+                self.file_facts.forget();
                 self.marked_size.forget();
                 self.grid_painted = false;
                 self.grid_scroll_y = 0.0;

@@ -15,16 +15,53 @@ use crate::xmp::Sidecar;
 pub enum ListFilter {
     #[default]
     All,
+    /// The three of the pictures and videos switch (T-612): one word of the line, the others stay.
+    AnyKind,
+    Pictures,
+    Videos,
     Rated,
     Labelled,
     NoScreenshots,
 }
 
 impl ListFilter {
-    /// The line it writes.
-    pub fn words(self) -> &'static str {
+    pub const ALL: [ListFilter; 7] = [
+        ListFilter::All,
+        ListFilter::AnyKind,
+        ListFilter::Pictures,
+        ListFilter::Videos,
+        ListFilter::Rated,
+        ListFilter::Labelled,
+        ListFilter::NoScreenshots,
+    ];
+
+    /// The line after it: the switch changes the kind in `line`, the others stand in its place.
+    pub fn applied(self, line: &str) -> String {
+        let kind = match self {
+            ListFilter::AnyKind => None,
+            ListFilter::Pictures => Some("picture"),
+            ListFilter::Videos => Some("video"),
+            _ => return self.words().to_string(),
+        };
+        crate::query::with_value(line, "kind", kind)
+    }
+
+    /// Which place the switch is at with this `line`; `None` for a kind that is none of its three.
+    pub fn kind_of(line: &str) -> Option<ListFilter> {
+        match crate::query::value(line, "kind").as_deref() {
+            None => Some(ListFilter::AnyKind),
+            Some("picture") => Some(ListFilter::Pictures),
+            Some("video") => Some(ListFilter::Videos),
+            Some(_) => None,
+        }
+    }
+
+    /// The words it is alone on the line.
+    fn words(self) -> &'static str {
         match self {
-            ListFilter::All => "",
+            ListFilter::All | ListFilter::AnyKind => "",
+            ListFilter::Pictures => "kind:picture",
+            ListFilter::Videos => "kind:video",
             ListFilter::Rated => "rating:>=1",
             ListFilter::Labelled => "has:label",
             ListFilter::NoScreenshots => "-kind:screenshot",
@@ -85,16 +122,30 @@ mod tests {
 
     #[test]
     fn every_fixed_filter_is_words_that_read() {
-        for f in [
-            ListFilter::All,
-            ListFilter::Rated,
-            ListFilter::Labelled,
-            ListFilter::NoScreenshots,
-        ] {
+        for f in ListFilter::ALL {
             let q = crate::query::Query::parse(f.words(), 0);
             assert!(q.problems.is_empty(), "{f:?}");
-            assert_eq!(q.is_empty(), f == ListFilter::All);
+            let none = matches!(f, ListFilter::All | ListFilter::AnyKind);
+            assert_eq!(q.is_empty(), none);
+            assert_eq!(f.applied(""), f.words());
         }
+    }
+
+    #[test]
+    fn the_switch_changes_the_kind_and_leaves_the_other_words() {
+        let line = "sunset rating:>=3";
+        let pictures = ListFilter::Pictures.applied(line);
+        assert_eq!(pictures, "sunset rating:>=3 kind:picture");
+        assert_eq!(ListFilter::kind_of(&pictures), Some(ListFilter::Pictures));
+        let videos = ListFilter::Videos.applied(&pictures);
+        assert_eq!(videos, "sunset rating:>=3 kind:video");
+        assert_eq!(ListFilter::kind_of(&videos), Some(ListFilter::Videos));
+        assert_eq!(ListFilter::AnyKind.applied(&videos), line);
+        assert_eq!(ListFilter::kind_of(line), Some(ListFilter::AnyKind));
+        assert_eq!(ListFilter::kind_of("kind:raw"), None);
+        // the ones with a line of their own put it in the place of all
+        assert_eq!(ListFilter::Rated.applied(&videos), "rating:>=1");
+        assert_eq!(ListFilter::All.applied(&videos), "");
     }
 
     #[test]

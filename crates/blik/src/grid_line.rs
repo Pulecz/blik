@@ -6,12 +6,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use blik_core::chrome::Chrome;
+use blik_core::input::OrderPick;
 use blik_core::pass::Pass;
 use blik_core::playlist::Playlist;
 use blik_core::{units, ItemId, SortKey};
 use eframe::egui;
 
-use crate::{color, style, App, Mode, SortBy};
+use crate::{color, style, App, Mode};
 
 const HEIGHT: f32 = 24.0;
 const GAP: f32 = 16.0;
@@ -98,9 +99,24 @@ impl App {
             };
         }
         match self.sort_by {
-            SortBy::Sharp => "sharpest first",
-            SortBy::Colour => "by colour",
-            SortBy::Time => "by time",
+            OrderPick::List => "as it was",
+            OrderPick::Name => "by name",
+            OrderPick::Type => "by type",
+            OrderPick::Pixels => "by pixels",
+            OrderPick::Size => "by size",
+            OrderPick::Time => "by time",
+            OrderPick::Rating => "by rating",
+            OrderPick::Sharpest => "sharpest first",
+            OrderPick::Colour => "by colour",
+        }
+    }
+
+    /// What the order's words end with.
+    pub(crate) fn turned_words(&self) -> &'static str {
+        if self.turned {
+            ", turned round"
+        } else {
+            ""
         }
     }
 
@@ -139,8 +155,8 @@ impl App {
             (m, None) => format!("{m} marked"),
             (m, Some(s)) => format!("{m} marked, {}", units::bytes(s)),
         };
-        let order = self.order_words();
-        let cells = format!("cells {}", self.grid_zoom.cell());
+        let order = format!("{}{}", self.order_words(), self.turned_words());
+        let cells = format!("{} {}", self.grid_zoom.what(), self.grid_zoom.cell());
         let name = self
             .playlist
             .current()
@@ -153,10 +169,7 @@ impl App {
             Some(line) => vec![(line.clone(), style::text(&p))],
             None => vec![(name, style::dim_text(&p)), (marks, color(p.mark))],
         };
-        let right = [
-            (cells, style::faint_text(&p)),
-            (order.to_string(), style::dim_text(&p)),
-        ];
+        let right = [(cells, style::faint_text(&p)), (order, style::dim_text(&p))];
         let progress = self.status.as_deref().and_then(|s| self.status_progress(s));
         if self.verbose {
             let words: Vec<&str> = std::iter::once(at.as_str())

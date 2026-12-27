@@ -176,6 +176,22 @@ impl Layout {
         }
     }
 
+    /// `n` lines `h` high across `avail_w`, a picture each: the details list (T-613).
+    pub fn lines(n: usize, avail_w: f32, h: f32) -> Layout {
+        let w = (avail_w - SCROLLBAR_W).max(1.0);
+        let columns = Columns {
+            n: 1,
+            pitch: w,
+            cell: w,
+            left: 0.0,
+        };
+        Layout {
+            n,
+            kind: Kind::Even { columns, h },
+            firsts: Vec::new(),
+        }
+    }
+
     /// The same cells, cell `c` for the pictures from `firsts[c]` up to the next cell's; the list's end stands
     /// last. Every place, row and step is told by pictures all the same.
     pub fn shared(mut self, firsts: Vec<usize>) -> Layout {

@@ -26,6 +26,7 @@ pub mod config;
 pub mod counts;
 pub mod cull;
 pub mod decode;
+pub mod details;
 pub mod dupes;
 pub mod edit;
 pub mod edit_undo;

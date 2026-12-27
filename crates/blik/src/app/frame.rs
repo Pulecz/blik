@@ -1128,7 +1128,7 @@ impl App {
         self.poll_video_tool();
         self.poll_bulk();
         self.poll_cull(ctx);
-        self.poll_sharpness();
+        self.poll_sharpness(ctx);
         self.poll_bursts(ctx);
         self.poll_filter(ctx);
         self.poll_folder_watch();

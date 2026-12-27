@@ -165,8 +165,22 @@ A video shows one of its frames; the one under the cursor flips through six (`[g
 video_slideshow`). A comic book shows its first page. A star and a number in the corner is the
 rating from an XMP file beside the picture.
 
-The cells have the shape of the folder's pictures. With `[grid] shape = "rows"` every picture has its
-own and the rows are filled to the edge.
+**The views.** The toolbar begins with four buttons, picture, grid, rows and details; the View menu has
+them too. In a narrow window they are one button with a list.
+
+- **Grid:** all cells have the shape of the folder's pictures.
+- **Rows:** every picture has its own shape and the rows are filled to the edge.
+- **Details:** a line for each file with a small picture, its name, type, size in pixels, size, date and
+  rating. A click on a heading sorts by it, a second click turns the order round. + and - change the
+  height of the lines. blik reads the files while this view is open, those on screen first; an order by
+  pixels or by size reads all of them once and counts at the bottom. The date is when the picture was
+  taken, without EXIF the file's. A narrow window shows fewer columns.
+
+blik starts with the view you picked last. A line `[grid] shape = "folder"`, `"rows"` or `"details"` in
+the config fixes the first one, and `[session] resume = false` remembers none.
+
+**Only pictures, only videos.** In a folder with both, the toolbar has all / pictures / videos. It writes
+the kind into the filter of ctrl+f; its other words stay.
 
 **Names.** shift+n writes the names under the pictures and takes them away again; `[grid] names =
 true` starts with them. `[grid] name_format` says what stands there, for example `"{name} {size}"` or
@@ -591,7 +605,7 @@ offered too, without those that paste the name into such a text.
 | key | default | what it does |
 |---|---|---|
 | `cell` | `160` | a cell's longer side at the start, 96 to 512; the cells have the folder's shape |
-| `shape` | `"folder"` | the cells' shape: `"folder"`, all alike by the folder's pictures, or `"rows"`, each its own and every row filled |
+| `shape` | `"folder"` | the view at every start; without this line it is the one picked last. `"folder"`: cells all alike by the folder's pictures, `"rows"`, each its own shape and every row filled, or `"details"`, a line for each file |
 | `names` | `false` | names under the pictures from the start; `shift+n` switches them |
 | `name_format` | `"{name}"` | what stands there: text with `{name}` `{ext}` `{size}` `{dims}` `{date}` `{time}` `{rating}` `{label}` |
 | `line` | `true` | the line below the grid; the minimal mode and full screen show it only while something is marked |
@@ -834,11 +848,24 @@ others say where they hold.
 | `fullscreen_off` | leave fullscreen | tiles: `esc` |
 | `reload` | read the picture again | `f5` |
 | `menu_bar` | menu bar on / off | `f10` |
+| `view_picture` | view: the picture |  |
+| `view_grid` | view: the folder as a grid |  |
+| `view_rows` | view: the folder in filled rows |  |
+| `view_details` | view: the folder as a list with details |  |
 | `order_list` | order: the list's own |  |
+| `order_name` | order: by name |  |
+| `order_type` | order: by type |  |
+| `order_pixels` | order: by pixels, the most first |  |
+| `order_size` | order: by size, the largest first |  |
+| `order_rating` | order: by rating, the best first |  |
+| `order_reverse` | order: turned round |  |
 | `order_sharpest` | order: sharpest first |  |
 | `order_colour` | order: by colour |  |
 | `order_time` | order: by time |  |
 | `filter_all` | filter: off, every picture |  |
+| `filter_pictures` | filter: only pictures |  |
+| `filter_videos` | filter: only videos |  |
+| `filter_any_kind` | filter: pictures and videos |  |
 | `filter_rated` | filter: the rated |  |
 | `filter_labelled` | filter: the labelled |  |
 | `filter_no_screenshots` | filter: no screenshots |  |

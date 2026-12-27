@@ -5757,15 +5757,27 @@ test walks the table of commands and fails for one that has neither a row nor a 
 menu open. A row shows the key that works now (`Keys::shown`), or, for a mode that is not open, the key it has there;
 over a video a key that goes to mpv is not shown. A window lower than a menu scrolls it.
 
-**59.2 The selector** (T-612). Four buttons that belong together: picture, grid, rows, details, at the same place over
-the picture and over the grid. The last view of a folder is in `session.toml`; `[grid] shape` in the config wins; a
-window with a controller keeps the shape of the config. Beside it a switch all / pictures / videos, only in a folder
-that has both, which writes `kind:` into the one filter of D-420's bar.
+**59.2 The selector** (D-509, T-612) - BUILT 2026-12-27. `crates/blik/src/views.rs`. Four buttons that belong
+together: picture, grid, rows, details, at the same place over the picture and over the grid. The words need a width
+that depends on the font and on what else is on the bar, so the bar is measured: what stood behind the selector in the
+last frame decides whether the four fit, else it is one button with a list. A bar that is still too wide breaks
+between two groups and takes a second row: until now its last buttons, undo, trash and help, were outside a narrow
+window. The view picked last is `view` in `session.toml`; `[grid] shape` in the config wins; a window with a
+controller keeps the shape of the config and writes nothing. Beside it all / pictures / videos, only in a folder that
+has both (the ones a filter hides count), which changes the `kind:` word of D-420's one filter and leaves its other
+words. So "all" is a command of its own, `filter_any_kind`, "Pictures and videos" in the menu; `filter_all` empties
+the line.
 
-**59.3 The details** (T-613). `Layout::even` with one column, so keys, clicks, marks and the drag onto the tree are
-the grid's own. The facts come as they do for the names under the pictures (`grid_names`): read on a thread, for the
-lines on screen, kept. Sorting by pixels, date or rating needs them for the whole folder: read then, with the count in
-the bottom line.
+**59.3 The details** (D-510, T-613) - BUILT 2026-12-27. `Layout::lines`, one column, so keys, clicks, marks, the menu
+and the drag onto the tree are the grid's own; `crates/blik/src/details.rs` draws the headings and the lines, both
+from `blik_core::details::places`, so a heading stands over its column. A narrow window loses columns, the type first.
+Lines have five heights, 28 to 100 points, + and - as for the cells. The names under the pictures and the bursts have
+no place here: their buttons are grey and say so. What a line tells comes from `file_facts.rs`, which the names
+(`grid_names.rs`) use too: read on four threads, for the lines on screen, kept while the list is. A video's pixels are
+ffprobe's, one start a video. An order by pixels or by size reads the files nobody read yet, with the count in the
+bottom line, and sorts what is there twice a second meanwhile; by date and by rating it uses what the order by time
+and the filter read. All orders are one list now (`input::OrderPick`), each from its usual end or turned round
+(`order_reverse`); a file that does not tell what is sorted by stands at the end both ways.
 
 **59.4 The bars of the modes** (T-614). `TOOLBAR_COMPARE` and `TOOLBAR_COLLAGE` beside `TOOLBAR_GRID` (D-422), with
 words, since these are not known by heart; the words go when the window is too narrow.

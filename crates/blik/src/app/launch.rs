@@ -573,6 +573,7 @@ impl App {
         // D-244: a controller's socket (the flag, never `[ipc] server = "auto"`) keeps the last video's
         // last frame
         self.controlled = flags.mpv.ipc.is_some();
+        self.take_last_view();
     }
 
     /// mpv's own folder, profile and log, and the tiles; their cores start in the first frame (T-161).

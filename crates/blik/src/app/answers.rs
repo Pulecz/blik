@@ -158,6 +158,8 @@ impl App {
             self.mode,
             self.grid_names.on,
             self.grid_zoom.cell(),
+            self.folder_view,
+            (self.order_now(), self.turned),
         );
         let bars = (
             &self.list_filter.line,

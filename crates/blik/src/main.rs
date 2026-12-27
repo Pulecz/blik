@@ -20,8 +20,10 @@ mod compare;
 mod config_stop;
 mod context_menu;
 mod crop;
+mod details;
 mod dialog;
 mod dialog_preview;
+mod file_facts;
 mod filter_bar;
 mod fit;
 mod folder_watch;
@@ -62,6 +64,7 @@ mod usage;
 mod video;
 #[cfg(feature = "video")]
 mod video_tiles;
+mod views;
 mod waits;
 #[cfg_attr(windows, path = "wide_colour_none.rs")]
 mod wide_colour;
@@ -87,7 +90,7 @@ use app::frame::RepaintTally;
 use app::launch;
 #[cfg(feature = "wasm")]
 use app::order::SharpRun;
-pub(crate) use app::order::{SortBy, TimeRun};
+pub(crate) use app::order::TimeRun;
 use app::picture_view::Filter;
 #[cfg(feature = "video")]
 use app::picture_view::ViewHeld;
@@ -107,6 +110,7 @@ pub(crate) use app::video_view::{video_path, Host};
 use blik_core::colour::Space;
 use blik_core::edit_undo::UndoPolicy;
 use blik_core::history::History;
+use blik_core::input::OrderPick;
 use blik_core::tone::Tone;
 use blik_core::{
     batch, cull, prefetch_radius, Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode,
@@ -319,9 +323,24 @@ struct App {
     /// The open right-click menu (T-507), and whether ctrl was held at the last right press.
     context_menu: Option<context_menu::ContextMenu>,
     right_ctrl: bool,
-    /// shift+o's order while `sharp_base` is set: sharpest first, by colour (T-232, D-280) or by
-    /// capture time (T-327).
-    sort_by: SortBy,
+    /// The order while `sharp_base` is set: sharpest first, by colour (T-232, D-280), by capture time (T-327), or by
+    /// what a heading of the details list names (T-613); and whether it is turned round.
+    sort_by: OrderPick,
+    turned: bool,
+    /// T-613: what the files of the list tell, the read of all of them for an order, and the list's change count it
+    /// was asked for.
+    file_facts: file_facts::FileFacts,
+    facts_run: Option<app::order::FactsRun>,
+    facts_asked: Option<u64>,
+    details_said: details::Said,
+    /// How a folder is shown (T-612, D-509), and whether the config says so.
+    folder_view: blik_core::details::FolderView,
+    folder_view_set: bool,
+    list_known: views::ListKnown,
+    /// The view was picked since the session was last written.
+    view_picked: bool,
+    /// How wide the toolbar's groups were in the last frame, over a picture and over the grid.
+    bar_groups: [Vec<f32>; 2],
     /// T-327: this list's capture times by path (`None`: neither EXIF nor a file time could be read).
     cap_times: HashMap<PathBuf, Option<blik_core::capture::Captured>>,
     /// One more whenever a time came in.

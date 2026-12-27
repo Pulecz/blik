@@ -8,7 +8,7 @@ with keys from the kit's virtual keyboard and clicks from wlrctl's virtual point
   python -I scripts/chrome-test.py            (or: just chrome-test)
 
 Checks (T-062's done-when, H-58): each of the four `[ui] chrome` modes shows its bars (menus / full:
-the six menus, toolbar / full: 17 buttons, minimal: neither); an unknown mode warns and runs minimal;
+the six menus, toolbar / full: 20 buttons, minimal: neither); an unknown mode warns and runs minimal;
 in `toolbar` F10 shows the menu bar on the very top with the toolbar below it (D-147), F10 and Esc
 hide it and the toolbar moves back (Esc does not quit); in `minimal` it floats at y=0; a click on the
 toolbar's Next runs the same command as the key; View > Bars' command switches for the session;
@@ -264,7 +264,7 @@ def run(rig, kb):
         env = rig.env_for("blik-chrome", fresh=True)
         rt = Path(env["XDG_RUNTIME_DIR"])
         want = {"minimal": ("hidden", "hidden"), "menus": (MENUS, "hidden"),
-                "toolbar": ("hidden", "17"), "full": (MENUS, "17")}
+                "toolbar": ("hidden", "20"), "full": (MENUS, "20")}
         for mode, (menu, tool) in want.items():
             sock = rt / f"chrome-{mode}.sock"
             b = start(env, f"--input-ipc-server={sock}", "--config",
@@ -310,7 +310,7 @@ def run(rig, kb):
         key("F10", guard)
         check("F10 twice: shown, then hidden", wait_for(lambda: b.out.count("blik: menu bar hidden") == 2))
         rects = wait_for(lambda: (lambda r: r if "next" in r else None)(buttons(b)))
-        if check("the toolbar logs its 17 buttons", rects and len(rects) == 17, str(rects)):
+        if check("the toolbar logs its 20 buttons", rects and len(rects) == 20, str(rects)):
             screen = Screen(drv)
             x, y, w, h = rects["next"]
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
@@ -327,7 +327,7 @@ def run(rig, kb):
         since = len(b.out)
         ipc_cmd(ipc, "blik", "chrome_full")
         check("chrome_full switches for the session: both bars",
-              wait_for(lambda: chrome_line(b, since) == ("full", MENUS, "17")), str(chrome_line(b, since)))
+              wait_for(lambda: chrome_line(b, since) == ("full", MENUS, "20")), str(chrome_line(b, since)))
         ipc_cmd(ipc, "blik", "chrome_minimal")
         check("chrome_minimal: no bars", wait_for(lambda: chrome_line(b, since) == ("minimal", "hidden", "hidden")))
         faded = len(b.out)
@@ -395,13 +395,13 @@ def run(rig, kb):
         got = re.search(r"^decode_max_mb = (\d+)  # a quarter of this machine's RAM", text, re.M)
         check(f"and [perf] decode_max_mb sized to this machine's RAM (T-141): {want}",
               got is not None and int(got.group(1)) == want, got.group(0) if got else "no line")
-        check("toolbar shows at once", wait_for(lambda: chrome_line(b) == ("toolbar", "hidden", "17")),
+        check("toolbar shows at once", wait_for(lambda: chrome_line(b) == ("toolbar", "hidden", "20")),
               str(chrome_line(b)))
         stop(b, started)
         mtime = cfg_file.stat().st_mtime_ns
         b = start(fresh, str(pics))
         check("the next start does not ask and keeps toolbar",
-              wait_for(lambda: chrome_line(b) == ("toolbar", "hidden", "17"))
+              wait_for(lambda: chrome_line(b) == ("toolbar", "hidden", "20"))
               and "blik: first-run: asking the chrome mode" not in b.out)
         check("and leaves the config untouched", cfg_file.stat().st_mtime_ns == mtime)
         stop(b, started)

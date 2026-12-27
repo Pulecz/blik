@@ -594,7 +594,7 @@ impl App {
         self.thumbs.forget(id);
         self.grid_tex.remove(&id);
         self.grid_shape.edited(id);
-        self.grid_names.edited(id);
+        self.file_facts.edited(id);
         self.marked_size.edited(id);
         self.filter_edited(id);
         self.loupe_full = None;

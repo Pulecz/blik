@@ -16,12 +16,40 @@ The key beside a row was looked up in two tables, the viewer's and the grid's. C
 and the tree have tables of their own, so their rows had no key. One struct holds all seven now, and the three maps it
 replaces are gone.
 
+**The selector** (T-612). Picture, grid, rows and details are four buttons at one place, over the picture and over the
+folder. Whether they fit depends on the font and on what else the bar holds, so the bar measures itself: the widths of
+its groups in the last frame decide this one. The same numbers showed an old fault: in a window under about 850 points
+(worked out from the widths) the last buttons of the grid's bar, undo, trash and help among them, were outside. A bar
+that is too wide takes a second row now. The switch all / pictures / videos changes the `kind:` word of the filter and
+leaves the rest; "all" needed a command of its own for that, `filter_any_kind`, which the drawing did not have.
+
+**The details** (T-613). A layout with one column, so the keys, clicks, marks and drags are the grid's. The two enums
+of orders, shift+o's and the palette's, became one, and every order can be turned round. Measured on testpc in the
+headless rig, release build, 10,000 pictures, the arrow held for 3 s, the window thread's own time:
+
+| | files opened until it stands still | ms a frame |
+|---|---|---|
+| grid, 0.8.1 | 114 | 0.76 |
+| grid, now | 114 | 0.74 |
+| rows, 0.8.1 | 10,001 | 0.82 |
+| rows, now | 10,001 | 0.79 |
+| details | 51 | 0.48 |
+
+A click on Size there reads the other 9,936 files in 0.15 s from a warm cache, 1.42 ms a frame meanwhile. A cold disk
+or a network folder takes longer; the count at the bottom says how far it is. A folder of videos sorted by pixels
+starts ffprobe once for each, four at a time: not measured on a large one.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap
   cannot come back unseen.
 - **An immediate-mode menu** (egui) is drawn anew each frame. What it "is" exists only while it is drawn, so for a test
   blik prints where each row stood, once per opening.
+- **Layout from the last frame.** An immediate-mode bar does not know its width before it is drawn. So it draws with the
+  last frame's numbers and asks for another frame when they changed. It settles only if the numbers do not depend on the
+  choice they make: the group that changes its form, the selector, is left out of the sum that decides about it.
+- **inotify** tells a program which files of a folder are opened, by anyone. The count in the table is from it, so it
+  is what blik did and not what its code says.
 - **A popup's close rule.** egui closes a menu at any click inside it. blik's rows close it themselves when they run, so
   the bar asks for "only a click outside" and a click on a grey row leaves it open.
 
@@ -31,7 +59,16 @@ replaces are gone.
 - `crates/blik/src/app/frame.rs` - `Keys`, each command's shortest key in every key table.
 - `scripts/look-test.py` - the part `menubar`.
 
+- `crates/blik/src/views.rs` - the selector, the switch, what the bar asks of the whole list.
+- `crates/blik-core/src/details.rs` - the columns, their places and words; `sorted` and `turned_round`.
+- `crates/blik/src/details.rs` - the headings and the lines; `crates/blik/src/file_facts.rs` - the reads.
+- `crates/blik/src/app/order.rs` - `order_facing`, `order_by_key`, `poll_facts`, `apply_order`.
+
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a file blik cannot read stays read: its line has empty columns until the list is loaded anew. **Would break
+  if:** a network folder comes back after an outage; opening the folder again reads it anew. **DESIGN bet:** D-510.
+- **Assumed:** the last view is welcome at the next start. **Would break if:** somebody opens one picture's folder from a
+  file manager and meets a list they had left on by chance; one click, or `[grid] shape`. **DESIGN bet:** D-509.
 - **Assumed:** a row that `execute` would refuse is the one `palette::refusal` names. **Would break if:** a command
   refuses in its own code only (undo with nothing to undo): its row is white and the plate says why after the click.
   **DESIGN bet:** D-333, D-511.
@@ -39,5 +76,5 @@ replaces are gone.
   submenus are one table to change.
 
 ## How to verify
-`cargo test -p blik-core chrome`, `LOOK=menubar python -I scripts/look-test.py`. By hand: F10, Tools, Compare, the pointer
+`cargo test -p blik-core chrome`, `LOOK=menubar,views python -I scripts/look-test.py`. By hand: F10, Tools, Compare, the pointer
 on a grey row.

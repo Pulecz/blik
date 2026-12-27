@@ -9,6 +9,7 @@
 
 use crate::collage::Layout;
 use crate::config::{TileSound, TilesBar};
+use crate::details::FolderView;
 use crate::filter::ListFilter;
 use crate::input::{Command, OrderPick, ThemePick};
 
@@ -179,7 +180,10 @@ const EDIT: &[Item] = &[
 ];
 
 const VIEW: &[Item] = &[
-    top(C::ToggleGrid),
+    top(C::ViewPicture),
+    top(C::ViewTo(FolderView::Grid)),
+    top(C::ViewTo(FolderView::Rows)),
+    top(C::ViewTo(FolderView::Details)),
     Separator,
     top(C::GridNames),
     top(C::GridLarger),
@@ -187,11 +191,20 @@ const VIEW: &[Item] = &[
     top(C::BurstFold),
     sub("Order", C::SortNext),
     sub("Order", C::OrderTo(OrderPick::List)),
+    sub("Order", C::OrderTo(OrderPick::Name)),
+    sub("Order", C::OrderTo(OrderPick::Type)),
+    sub("Order", C::OrderTo(OrderPick::Pixels)),
+    sub("Order", C::OrderTo(OrderPick::Size)),
     sub("Order", C::OrderTo(OrderPick::Time)),
+    sub("Order", C::OrderTo(OrderPick::Rating)),
     sub("Order", C::OrderTo(OrderPick::Sharpest)),
     sub("Order", C::OrderTo(OrderPick::Colour)),
+    sub("Order", C::OrderReverse),
     sub("Filter", C::FilterBar),
     sub("Filter", C::FilterTo(ListFilter::All)),
+    sub("Filter", C::FilterTo(ListFilter::Pictures)),
+    sub("Filter", C::FilterTo(ListFilter::Videos)),
+    sub("Filter", C::FilterTo(ListFilter::AnyKind)),
     sub("Filter", C::FilterTo(ListFilter::Rated)),
     sub("Filter", C::FilterTo(ListFilter::Labelled)),
     sub("Filter", C::FilterTo(ListFilter::NoScreenshots)),
@@ -374,13 +387,29 @@ pub fn context_items(grid: bool, video: bool) -> Vec<Item> {
     out
 }
 
+/// The view selector (T-612, D-509), at the same place on every toolbar that has it. The front-end draws it as one: a
+/// button each with its word, or one button with the list where the window is too narrow.
+pub const VIEWS: &[Command] = &[
+    C::ViewPicture,
+    C::ViewTo(FolderView::Grid),
+    C::ViewTo(FolderView::Rows),
+    C::ViewTo(FolderView::Details),
+];
+
+/// The pictures and videos switch, on the grid's toolbar in a folder that has both.
+pub const KINDS: &[Command] = &[
+    C::FilterTo(ListFilter::AnyKind),
+    C::FilterTo(ListFilter::Pictures),
+    C::FilterTo(ListFilter::Videos),
+];
+
 /// The toolbar, left to right, in groups (a gap between groups).
 pub const TOOLBAR: &[&[Command]] = &[
+    VIEWS,
     &[C::Prev, C::Next],
     &[C::ZoomOut, C::ZoomIn, C::Fit, C::ToggleFullscreen],
     &[C::RotateCCW, C::RotateCW],
     &[
-        C::ToggleGrid,
         C::ToggleTree,
         C::CompareToggle,
         C::CollageToggle,
@@ -393,8 +422,10 @@ pub const TOOLBAR: &[&[Command]] = &[
 /// The toolbar's groups while the grid is open (T-514, D-422): what acts on the cells and on the marked ones. Move
 /// to, with its list of folders, is the front-end's and stands behind the marks.
 pub const TOOLBAR_GRID: &[&[Command]] = &[
-    &[C::ToggleGrid, C::ToggleTree],
+    VIEWS,
+    &[C::ToggleTree],
     &[C::GridSmaller, C::GridLarger, C::GridNames],
+    KINDS,
     &[C::SortNext, C::FilterBar, C::BurstFold],
     &[C::MarkInvert],
     &[C::Undo, C::Trash],
@@ -435,17 +466,30 @@ impl Command {
             C::WriteFlipVertical => "Flip the file upside down",
             C::Crop => "Crop the file...",
             C::ToggleGrid => "Grid",
+            C::ViewPicture => "Picture",
+            C::ViewTo(FolderView::Grid) => "Grid",
+            C::ViewTo(FolderView::Rows) => "Rows",
+            C::ViewTo(FolderView::Details) => "Details",
             C::GridNames => "Names under the pictures",
             C::GridLarger => "Larger cells",
             C::GridSmaller => "Smaller cells",
             C::BurstFold => "Fold the bursts",
             C::SortNext => "Next order",
             C::OrderTo(OrderPick::List) => "As the folder is",
+            C::OrderTo(OrderPick::Name) => "Name",
+            C::OrderTo(OrderPick::Type) => "Type",
+            C::OrderTo(OrderPick::Pixels) => "Pixels",
+            C::OrderTo(OrderPick::Size) => "Size",
             C::OrderTo(OrderPick::Time) => "Date taken",
+            C::OrderTo(OrderPick::Rating) => "Rating",
+            C::OrderReverse => "Turned round",
             C::OrderTo(OrderPick::Sharpest) => "Sharpest first",
             C::OrderTo(OrderPick::Colour) => "Colour",
             C::FilterBar => "Filter bar",
             C::FilterTo(ListFilter::All) => "Everything",
+            C::FilterTo(ListFilter::AnyKind) => "Pictures and videos",
+            C::FilterTo(ListFilter::Pictures) => "Only pictures",
+            C::FilterTo(ListFilter::Videos) => "Only videos",
             C::FilterTo(ListFilter::Rated) => "Only the rated",
             C::FilterTo(ListFilter::Labelled) => "Only the labelled",
             C::FilterTo(ListFilter::NoScreenshots) => "No screenshots",
@@ -585,7 +629,10 @@ impl Command {
             C::ToggleFullscreen => "arrows-out",
             C::RotateCCW => "arrow-counter-clockwise",
             C::RotateCW => "arrow-clockwise",
-            C::ToggleGrid => "grid-four",
+            C::ViewPicture => "image",
+            C::ViewTo(FolderView::Grid) => "grid-four",
+            C::ViewTo(FolderView::Rows) => "rows",
+            C::ViewTo(FolderView::Details) => "list-bullets",
             C::ToggleTree => "tree-structure",
             C::CompareToggle => "columns",
             C::CollageToggle => "squares-four",
@@ -668,6 +715,7 @@ mod tests {
             TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen | TreeOpenRecursive
             | TreeNewFolder | SetTarget(_) => "the folder's right-click menu",
             OpenWith(_) => "File, Open with... lists them",
+            ToggleGrid => "View, Picture or the folder's view; a double click",
             CompareBlink => "held down: a button on compare's bar",
             FullscreenOff => "View, Full screen again",
             _ => return None,
@@ -722,9 +770,9 @@ mod tests {
     }
 
     #[test]
-    fn the_toolbar_has_seventeen_commands_each_with_an_icon_a_label_and_a_menu_row() {
+    fn the_toolbar_has_twenty_commands_each_with_an_icon_a_label_and_a_menu_row() {
         let all: Vec<Command> = TOOLBAR.iter().flat_map(|g| g.iter().copied()).collect();
-        assert_eq!(all.len(), 17);
+        assert_eq!(all.len(), 20);
         for c in &all {
             assert!(c.icon().is_some(), "{} has no icon", c.name());
             assert!(c.toolbar());
@@ -748,9 +796,11 @@ mod tests {
             ..Default::default()
         };
         for c in TOOLBAR_GRID.iter().flat_map(|g| g.iter()) {
-            assert!(c.icon().is_some(), "{} has no icon", c.name());
+            // the switch has words, and Enter goes between the picture and the folder's view
+            assert_eq!(c.icon().is_some(), !KINDS.contains(c), "{}", c.name());
             assert_ne!(c.label(), c.name());
-            assert!(keys.iter().any(|(_, k)| k == c), "{} has no key", c.name());
+            let no_key = KINDS.contains(c) || VIEWS.contains(c);
+            assert_eq!(keys.iter().any(|(_, k)| k == c), !no_key, "{}", c.name());
             assert_eq!(crate::palette::refusal(*c, &grid, ""), None);
             assert!(!crate::palette::turns_the_view(*c));
         }
@@ -764,12 +814,12 @@ mod tests {
             .iter()
             .map(|(_, c)| c.name())
             .collect();
-        for g in TOOLBAR {
-            for c in *g {
-                assert!(bound.contains(c.name()), "{} has no key", c.name());
-            }
+        for c in TOOLBAR.iter().flat_map(|g| g.iter()) {
+            let key = bound.contains(c.name());
+            assert_eq!(key, !VIEWS.contains(c), "{}", c.name());
         }
-        assert!(bound.contains("menu_bar"));
+        // the selector's: between the picture and the folder's view
+        assert!(bound.contains("toggle_grid") && bound.contains("menu_bar"));
     }
 
     #[test]

@@ -75,6 +75,10 @@ impl FilterRun {
         self.aside.iter().map(|(it, _)| (it.id, it)).collect()
     }
 
+    pub(crate) fn aside_items(&self) -> impl Iterator<Item = &Item> {
+        self.aside.iter().map(|(it, _)| it)
+    }
+
     /// The files of the hidden pictures (the sharpness and time passes read them too).
     pub(crate) fn aside_paths(&self) -> Vec<PathBuf> {
         self.aside
@@ -101,6 +105,10 @@ impl FilterRun {
     /// What a picture's sidecar tells, once they are read.
     pub(crate) fn sidecar(&self, path: &Path) -> Option<&Facts> {
         self.sidecars.as_ref()?.get(path)
+    }
+
+    pub(crate) fn sidecars_read(&self) -> bool {
+        self.sidecars.is_some()
     }
 
     /// The sidecars are read or being read for this list.
@@ -147,9 +155,9 @@ impl App {
         }
     }
 
-    /// One of the filters with a command of their own, in place of the line.
+    /// One of the filters with a command of their own: in place of the line, or its kind in it.
     pub(crate) fn filter_set(&mut self, next: ListFilter, ctx: &egui::Context) {
-        self.filter_key(next.words().to_string(), ctx);
+        self.filter_key(next.applied(&self.list_filter.line), ctx);
     }
 
     /// The filter is `line` now. While a word of it is `half` typed, the list stays as it is.
@@ -312,6 +320,7 @@ impl App {
                     self.list_filter.sidecars = Some(map);
                     self.list_filter.reading = None;
                     again = true;
+                    self.ratings_read();
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -423,7 +432,7 @@ impl App {
         self.playlist
             .put_back(std::mem::take(&mut self.list_filter.aside));
         if self.sharp_base.is_some() {
-            self.apply_sharp_order();
+            self.apply_order();
         } else {
             self.playlist.reorder(&order);
         }

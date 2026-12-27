@@ -1,6 +1,7 @@
 //! What can be set: [`LoadedConfig`] with every setting and its default, and the choices a setting can take.
 
 use super::theme::{Palette, DEFAULT_THEME};
+use crate::details::FolderView;
 use crate::input::Keymap;
 use crate::scan::SortKey;
 use std::path::PathBuf;
@@ -458,9 +459,9 @@ pub struct LoadedConfig {
     /// `[grid] stars` (default true; T-330, D-341 R2): a cell with a sidecar rating of 1 .. 5
     /// shows a star and the number.
     pub grid_stars: bool,
-    /// `[grid] shape` (default folder; T-512, T-513, D-421): `rows` fills each row to the edge with every
-    /// picture in its own shape; `folder` gives all cells the folder's.
-    pub grid_rows: bool,
+    /// `[grid] shape` (T-512, T-513, D-421; T-612, D-509): the view a folder starts in. Without the line it is the
+    /// one picked last.
+    pub grid_view: Option<FolderView>,
     /// `[grid] names` (default false; T-514, D-422): the names under the pictures from the start; shift+n
     /// switches them.
     pub grid_names: bool,
@@ -631,7 +632,7 @@ impl LoadedConfig {
             grid_video_slideshow: GridSlideshow::Selected,
             grid_cell: DEFAULT_GRID_CELL,
             grid_stars: true,
-            grid_rows: false,
+            grid_view: None,
             grid_names: false,
             grid_name_format: crate::cell_name::Format::default(),
             grid_line: true,

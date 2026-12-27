@@ -13,13 +13,14 @@ use std::time::Duration;
 use blik_core::burst::{self, At, Found, Run, Show};
 use blik_core::capture::{self, Captured, Source as TimeFrom};
 use blik_core::grid_layout::{Layout, INSET};
+use blik_core::input::OrderPick;
 use blik_core::pass::Pass;
 use blik_core::playlist::Item;
 use blik_core::scan::{is_video, SortKey};
 use blik_core::{units, ItemId};
 use eframe::egui;
 
-use crate::{color, grid, App, Mode, SortBy, TimeRun};
+use crate::{color, grid, App, Mode, TimeRun};
 
 /// Threads that read the times around the screen: more gained nothing over a network mount.
 const WORKERS: usize = 4;
@@ -50,7 +51,7 @@ pub(crate) struct Bursts {
     /// The first picture of each cell while bursts are folded (`Layout::shared`), what it was worked out
     /// from, and a number that differs whenever it does.
     firsts: Vec<usize>,
-    firsts_from: Option<(u64, u64, u64, bool)>,
+    firsts_from: Option<(u64, u64, u64, bool, bool)>,
     folds: u64,
     /// The times around the screen, being read.
     near: Option<Pass<Option<Captured>>>,
@@ -124,9 +125,11 @@ impl App {
     /// Whether the list has an order that bursts can be seen in.
     fn bursts_apply(&self) -> bool {
         self.bursts.show != Show::Off
-            && match self.sharp_base {
-                Some(_) => self.sort_by == SortBy::Time,
-                None => self.sort != SortKey::Size,
+            && !self.details_shown()
+            && match self.order_now() {
+                OrderPick::Time | OrderPick::Name => true,
+                OrderPick::List => self.sort != SortKey::Size,
+                _ => false,
             }
     }
 
@@ -190,7 +193,8 @@ impl App {
             self.playlist.changes(),
             self.bursts.turns,
             if whole { self.cap_changes } else { 0 },
-            whole && self.bursts_apply(),
+            whole,
+            self.bursts_apply(),
         );
         if self.bursts.firsts_from == Some(now) {
             return self.bursts.folds;

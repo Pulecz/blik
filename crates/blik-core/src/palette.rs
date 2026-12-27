@@ -183,6 +183,8 @@ pub struct State {
     /// The clip compare's screens are up (D-265).
     pub clip_screens: bool,
     pub grid: bool,
+    /// The folder is the details list (T-613).
+    pub details: bool,
     /// The current item is a page inside a comic archive (view-only, T-086).
     pub page: bool,
     /// A comic book opened from a folder's list, so alt+up has a list to go back to (T-189).
@@ -249,13 +251,24 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     if s.compare
         && matches!(
             cmd,
-            Crop | ToggleSlideshow | ToggleGrid | OpenFile | OpenFolder | CollageToggle
+            Crop | ToggleSlideshow
+                | ToggleGrid
+                | ViewPicture
+                | ViewTo(_)
+                | OpenFile
+                | OpenFolder
+                | CollageToggle
         )
     {
         return Some(format!("{id}: close compare first (d)"));
     }
     if s.collage
-        && (cull || edit || matches!(cmd, CompareToggle | ToggleGrid | OpenFile | OpenFolder))
+        && (cull
+            || edit
+            || matches!(
+                cmd,
+                CompareToggle | ToggleGrid | ViewPicture | ViewTo(_) | OpenFile | OpenFolder
+            ))
     {
         return Some(format!("{id}: not in the collage - close it first (w)"));
     }
@@ -283,6 +296,14 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         return Some(format!("{id}: this build plays no videos"));
     }
     match cmd {
+        GridNames if s.grid && s.details => {
+            return Some(format!("{id}: every line of the list has its name"));
+        }
+        BurstFold | BurstSwapMarks if s.grid && s.details => {
+            return Some(format!(
+                "{id}: the list has a line for every file, the grid and the rows show bursts"
+            ));
+        }
         OrderTo(OrderPick::Sharpest) if !s.sharp => {
             return Some(format!(
                 "{id}: needs the assess plugin ([plugins] wasm, assess)"
@@ -440,6 +461,8 @@ fn need(cmd: Command) -> Need {
         | CollageToggle
         | TilesToggle
         | ToggleGrid
+        | ViewPicture
+        | ViewTo(_)
         | PanLeft
         | PanRight
         | PanUp
@@ -484,6 +507,7 @@ fn need(cmd: Command) -> Need {
         | SaveCopy
         | Palette
         | OrderTo(_)
+        | OrderReverse
         | FilterTo(_)
         | Theme(_)
         | ColourManagementToggle
@@ -499,9 +523,14 @@ fn need(cmd: Command) -> Need {
 pub fn order_pick_name(o: OrderPick) -> &'static str {
     match o {
         OrderPick::List => "list",
+        OrderPick::Name => "name",
+        OrderPick::Type => "type",
+        OrderPick::Pixels => "pixels",
+        OrderPick::Size => "size",
+        OrderPick::Time => "time",
+        OrderPick::Rating => "rating",
         OrderPick::Sharpest => "sharpest",
         OrderPick::Colour => "colour",
-        OrderPick::Time => "time",
     }
 }
 

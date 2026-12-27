@@ -399,7 +399,10 @@ impl App {
             Command::TreeToggleCounts => self.tree_counts_toggle(),
             Command::Recent => self.show_recent_folders(),
             Command::Palette => self.open_palette(ctx),
-            Command::OrderTo(pick) => self.order_to(pick, ctx),
+            Command::OrderTo(pick) => self.order_facing(pick, false, ctx),
+            Command::OrderReverse => self.order_facing(self.order_now(), !self.turned, ctx),
+            Command::ViewPicture => self.view_to(None),
+            Command::ViewTo(view) => self.view_to(Some(view)),
             Command::FilterTo(f) => self.filter_set(f, ctx),
             Command::Theme(pick) => self.theme_to(pick.theme(), ctx),
             Command::ColourManagementToggle => self.colour_management_toggle(ctx),
@@ -631,11 +634,13 @@ impl App {
         let anchor = grid::anchor_at(&self.grid_layout, at, 0.0, self.grid_scroll_y);
         if self.grid_zoom.step(larger, anchor, "key") {
             self.grid_scroll_to_cursor = true;
-            self.status = Some(format!("cells {} px", self.grid_zoom.cell()));
+            let (what, size) = (self.grid_zoom.what(), self.grid_zoom.cell());
+            self.status = Some(format!("{what} {size} px"));
         } else {
             let end = if larger { "largest" } else { "smallest" };
             self.status = Some(format!(
-                "cells at their {end}, {} px",
+                "{} at their {end}, {} px",
+                self.grid_zoom.what(),
                 self.grid_zoom.cell()
             ));
         }

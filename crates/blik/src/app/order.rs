@@ -1,18 +1,20 @@
 //! The order of the list: sorting, groups, and the two passes that read every file first (sharpness and time).
 
 use crate::App;
+use blik_core::details::{sorted, turned_round, type_of};
+use blik_core::input::OrderPick;
 use blik_core::{units, ItemId};
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// shift+o's order (T-164, T-232, T-327): sharpest first, by the largest swatch's hue (D-280), or
-/// by capture time (D-341 R4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SortBy {
-    Sharp,
-    Colour,
-    Time,
+/// The read of every file for an order by pixels or by size (T-613).
+pub(crate) struct FactsRun {
+    done: usize,
+    total: usize,
+    started: Instant,
+    sorted_at: Instant,
+    dirty: bool,
 }
 
 /// T-327's capture-time pass and its counts for the plate and the `--verbose` line.
@@ -69,20 +71,21 @@ impl App {
     /// goes back (its numbers serve alt+m). A step whose plugin is off (or a build without plugins)
     /// is left out, and the line says so; the time step needs no plugin.
     pub(crate) fn sort_next(&mut self, ctx: &egui::Context) {
-        if self.sharp_base.is_some() && self.sort_by == SortBy::Colour {
+        self.turned = false;
+        if self.sharp_base.is_some() && self.sort_by == OrderPick::Colour {
             self.sort_by_time(ctx, "");
             return;
         }
-        if self.sharp_base.is_some() && self.sort_by == SortBy::Sharp && !self.show_colours {
+        if self.sharp_base.is_some() && self.sort_by == OrderPick::Sharpest && !self.show_colours {
             self.sort_by_time(
                 ctx,
                 " (by colour needs the colours plugin: [plugins] wasm, colours)",
             );
             return;
         }
-        if self.sharp_base.is_some() && self.sort_by == SortBy::Sharp && self.show_colours {
-            self.sort_by = SortBy::Colour;
-            self.apply_sharp_order();
+        if self.sharp_base.is_some() && self.sort_by == OrderPick::Sharpest && self.show_colours {
+            self.sort_by = OrderPick::Colour;
+            self.apply_order();
             self.status = Some(match self.sharp_state {
                 blik_core::sharpness::PassState::Running { done, total } => {
                     format!("order: by colour, measuring {done} / {total} ...")
@@ -121,7 +124,8 @@ impl App {
             }
             // with a filter on, the hidden pictures keep their places in the base (T-200)
             self.sharp_base = Some(self.own_order_all());
-            self.apply_sharp_order();
+            self.sort_by = OrderPick::Sharpest;
+            self.apply_order();
             self.status = Some(match self.sharp_state {
                 PassState::Running { done, total } => {
                     format!("sharpest first: measuring {done} / {total} ...")
@@ -134,10 +138,142 @@ impl App {
         }
     }
 
+    /// The order there is.
+    pub(crate) fn order_now(&self) -> OrderPick {
+        if self.sharp_base.is_some() {
+            self.sort_by
+        } else {
+            OrderPick::List
+        }
+    }
+
+    /// `order_*`, `order_reverse` and the headings of the details list (T-332, T-613): that order, from its usual end
+    /// or `turned` round.
+    pub(crate) fn order_facing(&mut self, pick: OrderPick, turned: bool, ctx: &egui::Context) {
+        let was = self.turned;
+        if self.order_now() == pick && was == turned && pick != OrderPick::List {
+            let name = blik_core::palette::order_pick_name(pick);
+            let turned = self.turned_words();
+            self.status = Some(format!("order: {name}{turned} already"));
+            if self.verbose {
+                println!("blik: order {name}{turned} already");
+            }
+            return;
+        }
+        self.turned = turned;
+        match pick {
+            OrderPick::List if !turned => self.order_list_own(),
+            OrderPick::Time => self.sort_by_time(ctx, ""),
+            OrderPick::Sharpest | OrderPick::Colour => self.order_by_pass(pick, ctx),
+            _ => self.order_by_key(pick, ctx),
+        }
+        // refused: the list has the order it had
+        if self.order_now() != pick {
+            self.turned = was;
+        }
+    }
+
+    /// An order by what the names, the files or their sidecars tell.
+    fn order_by_key(&mut self, pick: OrderPick, ctx: &egui::Context) {
+        if self.sharp_base.is_none() {
+            // with a filter on, the hidden pictures keep their places in the base (T-200)
+            self.sharp_base = Some(self.own_order_all());
+        }
+        self.sort_by = pick;
+        if pick == OrderPick::Rating && !self.list_filter.sidecars_asked() {
+            self.start_sidecar_read(ctx);
+        }
+        self.facts_asked = None;
+        self.ask_facts(ctx);
+        self.apply_order();
+        self.say_order();
+        if self.verbose {
+            println!("blik: order {}{}", self.order_words(), self.turned_words());
+        }
+    }
+
+    /// The order on the plate, with what is still to be read for it.
+    fn say_order(&mut self) {
+        let mut line = format!("order: {}{}", self.order_words(), self.turned_words());
+        if let Some(run) = &self.facts_run {
+            let done = units::count(run.done, run.total);
+            line += &format!(", reading {done} / {} ...", run.total);
+        } else if self.sort_by == OrderPick::Rating && !self.list_filter.sidecars_read() {
+            line += ", reading the ratings ...";
+        }
+        self.status = Some(line);
+    }
+
+    /// The sidecars came in: the order by rating has something to go by.
+    pub(crate) fn ratings_read(&mut self) {
+        if self.order_now() == OrderPick::Rating {
+            self.apply_order();
+            self.say_order();
+        }
+    }
+
+    /// An order by pixels or by size needs every file of the list: read the ones nobody read, once a change of it.
+    fn ask_facts(&mut self, ctx: &egui::Context) {
+        let now = Some(self.playlist.changes());
+        let needs = matches!(self.order_now(), OrderPick::Pixels | OrderPick::Size);
+        if !needs || self.facts_run.is_some() || self.facts_asked == now {
+            return;
+        }
+        self.facts_asked = now;
+        let all = self.playlist.items().iter();
+        let all = all.chain(self.list_filter.aside_items());
+        let total = self.file_facts.read_whole(all, ctx);
+        if total > 0 {
+            let now = Instant::now();
+            self.facts_run = Some(FactsRun {
+                done: 0,
+                total,
+                started: now,
+                sorted_at: now,
+                dirty: false,
+            });
+        }
+    }
+
+    /// Each frame: what the files told into the order, at most every `TIME_RESORT` and at the end.
+    fn poll_facts(&mut self, ctx: &egui::Context) {
+        if !matches!(self.order_now(), OrderPick::Pixels | OrderPick::Size) {
+            if self.facts_run.take().is_some() {
+                self.file_facts.stop_whole();
+            }
+            return;
+        }
+        self.ask_facts(ctx);
+        let Some(mut run) = self.facts_run.take() else {
+            return;
+        };
+        let (n, goes_on) = self.file_facts.take_whole();
+        run.done += n;
+        run.dirty |= n > 0;
+        if run.dirty && (!goes_on || run.sorted_at.elapsed() >= TIME_RESORT) {
+            self.apply_order();
+            run.sorted_at = Instant::now();
+            run.dirty = false;
+        }
+        if goes_on {
+            self.facts_run = Some(run);
+            if n > 0 {
+                self.say_order();
+            }
+            return;
+        }
+        if self.verbose {
+            let ms = run.started.elapsed().as_secs_f64() * 1000.0;
+            println!("blik: facts pass {} files, {ms:.0} ms", run.done);
+        }
+        self.say_order();
+    }
+
     /// shift+o back to the list's own order, from any of its other states (and `order_list`).
     pub(crate) fn order_list_own(&mut self) {
+        self.turned = false;
         if let Some(base) = self.sharp_base.take() {
-            self.sort_by = SortBy::Sharp;
+            self.sort_by = OrderPick::Sharpest;
             self.playlist.reorder(&base);
             self.after_reorder();
         }
@@ -160,21 +296,22 @@ impl App {
             // with a filter on, the hidden pictures keep their places in the base (T-200)
             self.sharp_base = Some(self.own_order_all());
         }
-        self.sort_by = SortBy::Time;
-        self.apply_sharp_order();
+        self.sort_by = OrderPick::Time;
+        self.apply_order();
+        let turned = self.turned_words();
         self.status = Some(match &self.cap_pass {
             Some(run) => {
                 let (done, total) = run.progress();
                 let done = units::count(done, total);
-                format!("order: by time, reading {done} / {total} ...{skipped}")
+                format!("order: by time{turned}, reading {done} / {total} ...{skipped}")
             }
             None => format!(
-                "order: by time{}{skipped}",
+                "order: by time{turned}{}{skipped}",
                 self.cap_note.as_deref().unwrap_or("")
             ),
         });
         if self.verbose {
-            println!("blik: order by time{skipped}");
+            println!("blik: order by time{turned}{skipped}");
         }
     }
 
@@ -182,7 +319,7 @@ impl App {
     /// oldest first, so a gap is a pause in shooting); none in any other order.
     fn refresh_groups(&mut self) {
         self.group_starts.clear();
-        if self.sharp_base.is_none() || self.sort_by != SortBy::Time {
+        if self.order_now() != OrderPick::Time {
             return;
         }
         let times: Vec<Option<blik_core::organize::CaptureDate>> = self
@@ -297,9 +434,10 @@ impl App {
         }
         self.cap_changes += u64::from(landed);
         let finished = run.pass.finished();
-        let by_time = self.sharp_base.is_some() && self.sort_by == SortBy::Time;
+        let by_time = self.order_now() == OrderPick::Time;
+        let turned = self.turned_words();
         if by_time && run.dirty && (finished || run.sorted_at.elapsed() >= TIME_RESORT) {
-            self.apply_sharp_order();
+            self.apply_order();
             run.sorted_at = Instant::now();
             run.dirty = false;
         }
@@ -327,7 +465,7 @@ impl App {
                 );
             }
             if by_time {
-                self.status = Some(format!("order: by time{note}"));
+                self.status = Some(format!("order: by time{turned}{note}"));
             }
             self.cap_note = Some(note);
             return;
@@ -335,7 +473,7 @@ impl App {
         if landed && by_time {
             let (done, total) = run.progress();
             self.status = Some(format!(
-                "order: by time, reading {} / {total} ...",
+                "order: by time{turned}, reading {} / {total} ...",
                 units::count(done, total)
             ));
         }
@@ -386,10 +524,9 @@ impl App {
         Ok(())
     }
 
-    /// Sort the list sharpest first over `sharp_base` (the list's own order): pictures without a
-    /// number follow in that order. Ids that left the list drop out of the base; ids that arrived
-    /// join its end.
-    pub(crate) fn apply_sharp_order(&mut self) {
+    /// Sort the list by `sort_by` over `sharp_base` (the list's own order): what nothing is known of
+    /// follows in that order. Ids that left the list drop out of the base; ids that arrived join its end.
+    pub(crate) fn apply_order(&mut self) {
         let Some(base) = self.sharp_base.as_mut() else {
             return;
         };
@@ -410,26 +547,67 @@ impl App {
         let mut by_id = self.list_filter.aside_by_id();
         by_id.extend(self.playlist.items().iter().map(|it| (it.id, it)));
         let path_of = |id: &ItemId| by_id.get(id).and_then(|it| it.source.path());
+        let label_of = |id: &ItemId| by_id.get(id).map(|it| it.source.label());
+        let turned = self.turned;
+        let ends = |order: Vec<usize>, known: &dyn Fn(usize) -> bool| match turned {
+            true => turned_round(order, known),
+            false => order,
+        };
         let order = match self.sort_by {
-            SortBy::Sharp => {
+            OrderPick::List => ends((0..base.len()).collect(), &|_| true),
+            OrderPick::Name => {
+                let name = |id| match path_of(id) {
+                    Some(p) => Some(p.to_path_buf()),
+                    None => label_of(id).map(PathBuf::from),
+                };
+                let names: Vec<Option<PathBuf>> = base.iter().map(name).collect();
+                let by = |a: &PathBuf, b: &PathBuf| blik_core::natural_path_cmp(a, b);
+                ends(sorted(&names, by), &|i| names[i].is_some())
+            }
+            OrderPick::Type => {
+                let kind = |id| label_of(id).map(|l| type_of(&l).to_ascii_lowercase());
+                let kinds: Vec<Option<String>> = base
+                    .iter()
+                    .map(|id| kind(id).filter(|k| !k.is_empty()))
+                    .collect();
+                ends(sorted(&kinds, |a, b| a.cmp(b)), &|i| kinds[i].is_some())
+            }
+            by @ (OrderPick::Pixels | OrderPick::Size | OrderPick::Rating) => {
+                let facts = |id: &ItemId| self.file_facts.get(*id);
+                let of = |id: &ItemId| match by {
+                    OrderPick::Size => facts(id)?.bytes,
+                    OrderPick::Pixels => facts(id)?.dims.map(|(w, h)| u64::from(w) * u64::from(h)),
+                    _ => self.list_filter.stars(path_of(id)?).map(|n| n as u64),
+                };
+                let numbers: Vec<Option<u64>> = base.iter().map(of).collect();
+                // the largest first
+                ends(sorted(&numbers, |a, b| b.cmp(a)), &|i| numbers[i].is_some())
+            }
+            OrderPick::Sharpest => {
                 let values: Vec<Option<f32>> = base
                     .iter()
                     .map(|id| path_of(id).and_then(|p| self.sharp_results.sharpness(p)))
                     .collect();
-                blik_core::sharpness::order(&values)
+                ends(blik_core::sharpness::order(&values), &|i| {
+                    values[i].is_some()
+                })
             }
-            SortBy::Colour => {
+            OrderPick::Colour => {
                 let swatches: Vec<Option<[u8; 3]>> = base
                     .iter()
                     .map(|id| path_of(id).and_then(|p| self.sharp_results.swatch(p)))
                     .collect();
-                blik_core::sharpness::colour_order(&swatches)
+                ends(blik_core::sharpness::colour_order(&swatches), &|i| {
+                    swatches[i].is_some()
+                })
             }
-            SortBy::Time => {
+            OrderPick::Time => {
                 let of = |id| self.cap_times.get(path_of(id)?).copied().flatten();
                 let times: Vec<Option<blik_core::organize::CaptureDate>> =
                     base.iter().map(|id| of(id).map(|c| c.date)).collect();
-                blik_core::capture::time_order(&times)
+                ends(blik_core::capture::time_order(&times), &|i| {
+                    times[i].is_some()
+                })
             }
         };
         let ids: Vec<ItemId> = order.into_iter().map(|i| base[i]).collect();
@@ -447,12 +625,13 @@ impl App {
     }
 
     /// Each frame: the pass's landings, and the order again after an undo or a new file.
-    pub(crate) fn poll_sharpness(&mut self) {
+    pub(crate) fn poll_sharpness(&mut self, ctx: &egui::Context) {
         #[cfg(feature = "wasm")]
         self.poll_pass();
         self.poll_time_pass();
+        self.poll_facts(ctx);
         if self.sharp_base.is_some() && self.playlist.len() != self.sharp_len {
-            self.apply_sharp_order();
+            self.apply_order();
         }
     }
 
@@ -498,16 +677,16 @@ impl App {
         } else {
             PassState::Running { done, total }
         };
-        let sorted = self.sharp_base.is_some();
+        let sorted = matches!(self.order_now(), OrderPick::Sharpest | OrderPick::Colour);
         if sorted && run.dirty && (finished || run.sorted_at.elapsed() >= SHARP_RESORT) {
-            self.apply_sharp_order();
+            self.apply_order();
             run.sorted_at = Instant::now();
             run.dirty = false;
         }
-        let what = match (sorted, self.sort_by) {
-            (true, SortBy::Sharp) => "sharpest first",
-            (true, SortBy::Colour) => "by colour",
-            (true, SortBy::Time) | (false, _) => "sharpness",
+        let what = match self.order_now() {
+            OrderPick::Sharpest => format!("sharpest first{}", self.turned_words()),
+            OrderPick::Colour => format!("by colour{}", self.turned_words()),
+            _ => "sharpness".to_string(),
         };
         if finished {
             if self.verbose {

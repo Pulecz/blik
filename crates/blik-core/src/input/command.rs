@@ -6,25 +6,46 @@ use std::str::FromStr;
 use crate::chrome::Chrome;
 use crate::collage::Layout;
 use crate::config::{TileSound, TilesBar};
+use crate::details::FolderView;
 use crate::filter::ListFilter;
 
 /// A direct pick of shift+o's order (T-332, DESIGN 36.3 item 1): the state by name, where shift+o
 /// cycles through them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OrderPick {
+    /// The list's own.
     List,
+    Name,
+    Type,
+    Pixels,
+    Size,
+    /// When it was taken.
+    Time,
+    Rating,
     Sharpest,
     Colour,
-    Time,
 }
 
 impl OrderPick {
-    pub const ALL: [OrderPick; 4] = [
+    pub const ALL: [OrderPick; 9] = [
         OrderPick::List,
+        OrderPick::Name,
+        OrderPick::Type,
+        OrderPick::Pixels,
+        OrderPick::Size,
+        OrderPick::Time,
+        OrderPick::Rating,
         OrderPick::Sharpest,
         OrderPick::Colour,
-        OrderPick::Time,
     ];
+
+    /// Whether it begins with the largest: what a sort by it is mostly asked for (T-613).
+    pub fn largest_first(self) -> bool {
+        matches!(
+            self,
+            OrderPick::Pixels | OrderPick::Size | OrderPick::Rating | OrderPick::Sharpest
+        )
+    }
 }
 
 /// A shipped theme by name for the session (T-332, D-324's three; `[colors]` stays over it).
@@ -377,6 +398,12 @@ pub enum Command {
     Palette,
     /// T-332 (DESIGN 36.3 item 1): shift+o's order by name.
     OrderTo(OrderPick),
+    /// The order there is, from its other end (T-613).
+    OrderReverse,
+    /// The one picture, from whatever view its folder has (T-612, D-509).
+    ViewPicture,
+    /// The folder in one of its three views; [`Command::ToggleGrid`] goes between it and the picture.
+    ViewTo(FolderView),
     /// T-332: ctrl+f's filter by name.
     FilterTo(ListFilter),
     /// T-332: the collage's layout by name (one of `collage::Layout::ALL`).
@@ -591,15 +618,28 @@ commands! {
     OpenWithMenu                        "open_with"                "open with"     "open with...";
     Help                                "help"                     "app"           "this help";
     MenuBar                             "menu_bar"                 "view"          "menu bar on / off";
+    ViewPicture                         "view_picture"             "view"          "view: the picture";
+    ViewTo(FolderView::Grid)            "view_grid"                "view"          "view: the folder as a grid";
+    ViewTo(FolderView::Rows)            "view_rows"                "view"          "view: the folder in filled rows";
+    ViewTo(FolderView::Details)         "view_details"             "view"          "view: the folder as a list with details";
     OpenFile                            "open_file"                "folders"       "open a file...";
     OpenFolder                          "open_folder"              "folders"       "open a folder...";
     SaveCopy                            "save_copy"                "export copies" "save a copy as...";
     Palette                             "palette"                  "app"           "command palette";
     OrderTo(OrderPick::List)            "order_list"               "view"          "order: the list's own";
+    OrderTo(OrderPick::Name)            "order_name"               "view"          "order: by name";
+    OrderTo(OrderPick::Type)            "order_type"               "view"          "order: by type";
+    OrderTo(OrderPick::Pixels)          "order_pixels"             "view"          "order: by pixels, the most first";
+    OrderTo(OrderPick::Size)            "order_size"               "view"          "order: by size, the largest first";
+    OrderTo(OrderPick::Rating)          "order_rating"             "view"          "order: by rating, the best first";
+    OrderReverse                        "order_reverse"            "view"          "order: turned round";
     OrderTo(OrderPick::Sharpest)        "order_sharpest"           "view"          "order: sharpest first";
     OrderTo(OrderPick::Colour)          "order_colour"             "view"          "order: by colour";
     OrderTo(OrderPick::Time)            "order_time"               "view"          "order: by time";
     FilterTo(ListFilter::All)           "filter_all"               "view"          "filter: off, every picture";
+    FilterTo(ListFilter::Pictures)      "filter_pictures"          "view"          "filter: only pictures";
+    FilterTo(ListFilter::Videos)        "filter_videos"            "view"          "filter: only videos";
+    FilterTo(ListFilter::AnyKind)       "filter_any_kind"          "view"          "filter: pictures and videos";
     FilterTo(ListFilter::Rated)         "filter_rated"             "view"          "filter: the rated";
     FilterTo(ListFilter::Labelled)      "filter_labelled"          "view"          "filter: the labelled";
     FilterTo(ListFilter::NoScreenshots) "filter_no_screenshots"    "view"          "filter: no screenshots";

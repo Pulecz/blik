@@ -1,9 +1,9 @@
 //! Which folder is open: loading a list, dropping one, following changes on the disk.
 
 use super::args::resolve_sources;
-use super::order::SortBy;
 use super::video_view::video_path;
 use crate::{filter_bar, list_filter, mtime_of, App};
+use blik_core::input::OrderPick;
 use blik_core::{scan_dir_with, sort_paths, ItemId, Source};
 use eframe::egui;
 use std::path::{Path, PathBuf};
@@ -168,7 +168,9 @@ impl App {
         self.title_text.clear();
         self.history.detach_all();
         self.grid_shape.new_list();
-        self.grid_names.forget();
+        self.file_facts.forget();
+        self.facts_run = None;
+        self.facts_asked = None;
         self.marked_size.forget();
         self.grid_painted = false;
         self.grid_scroll_y = 0.0;
@@ -187,7 +189,8 @@ impl App {
         }
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
-        self.sort_by = SortBy::Sharp;
+        self.sort_by = OrderPick::Sharpest;
+        self.turned = false;
         // T-327: the capture times belong to the list too, and T-328's groups with them
         self.cap_pass = None;
         self.cap_times.clear();
@@ -212,15 +215,18 @@ impl App {
         if !self.session_resume {
             return;
         }
-        let Some(path) = self.playlist.current().and_then(|it| it.source.path()) else {
-            return;
-        };
-        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-        let Some(spot) = blik_core::session::Spot::of(&self.cur_dir, &abs, self.cur_recursive)
-        else {
-            return;
-        };
-        self.session.remember(spot, self.session_remember);
+        let path = self.playlist.current().and_then(|it| it.source.path());
+        let spot = path.and_then(|path| {
+            let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            blik_core::session::Spot::of(&self.cur_dir, &abs, self.cur_recursive)
+        });
+        match spot {
+            Some(spot) => self.session.remember(spot, self.session_remember),
+            // nowhere to come back to (a book, a page of the web): the view alone
+            None if self.view_picked => {}
+            None => return,
+        }
+        self.view_picked = false;
         if let Err(e) = blik_core::session::save(&self.session) {
             eprintln!("blik: session not saved: {e}");
         }

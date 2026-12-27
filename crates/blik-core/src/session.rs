@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::state_dir;
+use crate::details::FolderView;
 
 /// `<state dir>/session.toml`.
 pub fn session_file() -> Option<PathBuf> {
@@ -51,6 +52,8 @@ impl Spot {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     pub last: Option<Spot>,
+    /// The view of a folder that was picked last (T-612, D-509).
+    pub view: Option<FolderView>,
     /// (folder, file relative to it), most recent first.
     folders: Vec<(PathBuf, PathBuf)>,
 }
@@ -119,7 +122,12 @@ fn load_from(file: &Path) -> Session {
                 .collect()
         })
         .unwrap_or_default();
-    Session { last, folders }
+    let view = table.get("view").and_then(|v| v.as_str());
+    Session {
+        last,
+        view: view.and_then(FolderView::from_name),
+        folders,
+    }
 }
 
 fn text(p: &Path) -> toml::Value {
@@ -128,6 +136,9 @@ fn text(p: &Path) -> toml::Value {
 
 fn save_to(file: &Path, session: &Session) -> Result<(), String> {
     let mut root = toml::Table::new();
+    if let Some(view) = session.view {
+        root.insert("view".into(), toml::Value::String(view.name().into()));
+    }
     if let Some(spot) = &session.last {
         let mut last = toml::Table::new();
         last.insert("dir".into(), text(&spot.dir));
@@ -185,6 +196,7 @@ mod tests {
             "capped: the oldest folder dropped"
         );
         assert_eq!(s.last, Some(spot("/c d", "sub/4.jpg")));
+        s.view = Some(FolderView::Details);
 
         save_to(&file, &s).unwrap();
         assert_eq!(load_from(&file), s);
@@ -196,6 +208,8 @@ mod tests {
             Session::default(),
             "a broken file reads as empty"
         );
+        std::fs::write(&file, "view = \"wall\"\n").unwrap();
+        assert_eq!(load_from(&file).view, None, "a word of a later blik");
         std::fs::write(&file, "[last]\ndir = \"/x\"\n").unwrap();
         assert_eq!(
             load_from(&file).last,

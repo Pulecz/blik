@@ -101,6 +101,11 @@ impl FolderShape {
         self.rows
     }
 
+    /// The view was changed: rows need every picture's own shape.
+    pub(crate) fn set_rows(&mut self, rows: bool) {
+        self.rows = rows;
+    }
+
     /// Differs whenever a picture's own shape came in (T-513).
     pub(crate) fn reads(&self) -> u64 {
         self.reads

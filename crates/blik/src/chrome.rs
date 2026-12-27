@@ -25,7 +25,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 56] = [
+const GLYPHS: [(&str, &str); 60] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -109,6 +109,11 @@ const GLYPHS: [(&str, &str); 56] = [
     ("folder", egui_phosphor::regular::FOLDER),
     // the folder tree (T-515)
     ("caret-down", egui_phosphor::regular::CARET_DOWN),
+    // the views, and the order from its other end (T-612, T-613)
+    ("caret-up", egui_phosphor::regular::CARET_UP),
+    ("rows", egui_phosphor::regular::ROWS),
+    ("list-bullets", egui_phosphor::regular::LIST_BULLETS),
+    ("sort-descending", egui_phosphor::regular::SORT_DESCENDING),
     ("house", egui_phosphor::regular::HOUSE),
     ("hard-drive", egui_phosphor::regular::HARD_DRIVE),
     ("arrow-left", egui_phosphor::regular::ARROW_LEFT),
@@ -158,6 +163,14 @@ pub(crate) fn paint_icon(
     let font = egui::FontId::new(size, family);
     painter.text(at, egui::Align2::CENTER_CENTER, text, font, ink);
     true
+}
+
+/// `n` stars at the left of `at`, as a rating of the details list. The icon font is live.
+pub(crate) fn paint_stars(painter: &egui::Painter, at: egui::Rect, n: i32, ink: egui::Color32) {
+    let font = egui::FontId::new(style::BODY, egui::FontFamily::Name(ICON_FAMILY.into()));
+    let stars = glyph("star").unwrap_or_default().repeat(n.max(0) as usize);
+    let left = egui::Align2::LEFT_CENTER;
+    painter.text(at.left_center(), left, stars, font, ink);
 }
 
 /// A comic book's mark (T-183, D-238): a dark plate (D-150's) in the bottom-right corner of `shown`, the
@@ -298,8 +311,41 @@ pub(crate) struct Shown {
     chrome: Chrome,
     menu_bar: bool,
     toolbar: bool,
-    /// The grid is open: the toolbar has its set.
-    grid: bool,
+    /// The grid is open: the toolbar has its set, and shows which view it is.
+    grid: Option<blik_core::details::FolderView>,
+    /// The view selector has a button for each view.
+    wide: bool,
+    /// The folder has pictures and videos: the switch is there.
+    kinds: bool,
+}
+
+/// What the toolbar drew, and where.
+#[derive(Default)]
+struct Bar {
+    buttons: Vec<(&'static str, egui::Rect)>,
+    wide: bool,
+    kinds: bool,
+    /// How wide each group is, the view selector first.
+    groups: Vec<f32>,
+}
+
+/// The groups of each row of a bar `room` wide: a group that does not fit begins the next row. `gap` is what stands
+/// between two of a row.
+fn bar_rows(groups: &[f32], gap: f32, room: f32) -> Vec<std::ops::Range<usize>> {
+    let mut rows = Vec::new();
+    let (mut from, mut end) = (0, 0.0);
+    for (i, w) in groups.iter().enumerate() {
+        end = match i == from {
+            true => *w,
+            false => end + gap + w,
+        };
+        if end > room && i > from {
+            rows.push(from..i);
+            (from, end) = (i, *w);
+        }
+    }
+    rows.push(from..groups.len());
+    rows
 }
 
 /// Where F10's floating menu bar is, for `--verbose` (T-306).
@@ -339,12 +385,11 @@ impl App {
                     menus_bar().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
                 });
         }
-        let mut buttons = Vec::new();
+        let mut bar = Bar::default();
+        let kinds = toolbar && self.mode == Mode::Grid && self.list_known().both_kinds;
         if toolbar {
             egui::Panel::top("toolbar").frame(bar_frame).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
-                });
+                bar = self.toolbar(ui, fullscreen, icons, kinds, &mut picked);
             });
         }
         let mut float = None;
@@ -380,8 +425,19 @@ impl App {
                 plate_end: plate.max.x,
             });
         }
-        if settled {
-            self.log_chrome(ctx, menu_bar || floating, toolbar, float, &buttons);
+        // the bar is laid out by its groups' widths in the last frame: again when they were others
+        let mut measured = true;
+        if toolbar {
+            let last = &mut self.bar_groups[usize::from(self.mode == Mode::Grid)];
+            let pairs = || last.iter().zip(&bar.groups);
+            measured = last.len() == bar.groups.len() && pairs().all(|(a, b)| (a - b).abs() < 0.5);
+            last.clone_from(&bar.groups);
+        }
+        if !measured {
+            ctx.request_repaint();
+        }
+        if settled && measured {
+            self.log_chrome(ctx, menu_bar || floating, toolbar, float, &bar);
         }
         if let Some(cmd) = picked {
             if self.verbose {
@@ -483,7 +539,7 @@ impl App {
         rows
     }
 
-    fn menu_row(
+    pub(crate) fn menu_row(
         &self,
         ui: &mut egui::Ui,
         cmd: Command,
@@ -516,69 +572,122 @@ impl App {
         }
     }
 
-    /// The toolbar's buttons, the grid's own set while it is open; returns each one's rectangle (for the
-    /// `--verbose` log).
+    /// The toolbar's buttons, the grid's own set while it is open, with the switch where the folder has both `kinds`. In
+    /// a window too narrow for one row they take two, or more.
     fn toolbar(
         &self,
         ui: &mut egui::Ui,
         fullscreen: bool,
         icons: bool,
+        kinds: bool,
         picked: &mut Option<Command>,
-    ) -> Vec<(&'static str, egui::Rect)> {
-        let mut rects = Vec::new();
+    ) -> Bar {
         let grid = self.mode == Mode::Grid;
-        let groups = if grid {
-            chrome::TOOLBAR_GRID
-        } else {
-            chrome::TOOLBAR
+        let groups = match grid {
+            true => chrome::TOOLBAR_GRID,
+            false => chrome::TOOLBAR,
         };
-        for (i, group) in groups.iter().enumerate() {
-            if i > 0 {
-                ui.separator();
-            }
-            for &cmd in *group {
-                let (icon, label) = match cmd {
-                    Command::ToggleGrid if grid => (Some("image"), "Back to the picture".into()),
-                    _ => (cmd.icon(), cmd.label()),
-                };
-                // the order and the filter say what they are at
-                let says = match cmd {
-                    Command::SortNext if grid => Some(self.order_words().to_string()),
-                    Command::FilterBar if grid => Some("filter".to_string()),
-                    _ => None,
-                };
-                let icon = icon.filter(|n| icons && glyph(n).is_some());
-                let words = says.clone().unwrap_or_else(|| label.clone());
-                let text = match icon {
-                    Some(name) if says.is_none() => {
-                        self.inked(cmd, face(name, "", true, style::LARGE))
+        let groups: Vec<&[Command]> = groups
+            .iter()
+            .copied()
+            .filter(|g| *g != chrome::KINDS || kinds)
+            .collect();
+        // a separator, with the gaps beside it
+        let gap = 6.0 + 2.0 * ui.spacing().item_spacing.x;
+        let room = ui.available_width();
+        let last = &self.bar_groups[usize::from(grid)];
+        let known = last.len() == groups.len();
+        let rest = match known {
+            true => last[1..].iter().map(|w| w + gap).sum(),
+            false => crate::views::REST,
+        };
+        let wide = self.views_width(ui) + rest <= room;
+        let rows = match known && !wide {
+            true => bar_rows(last, gap, room),
+            false => std::iter::once(0..groups.len()).collect(),
+        };
+        let mut bar = Bar {
+            wide,
+            kinds,
+            ..Bar::default()
+        };
+        for row in rows {
+            ui.horizontal(|ui| {
+                for i in row.clone() {
+                    if i > row.start {
+                        ui.separator();
                     }
-                    Some(_) => egui::RichText::new(words).size(style::BODY),
-                    None => self.inked(cmd, egui::RichText::new(words)),
-                };
-                let key = self.key_of(cmd);
-                let tip = if key.is_empty() {
-                    label
-                } else {
-                    format!("{label} ({key})")
-                };
-                let selected =
-                    !(grid && cmd == Command::ToggleGrid) && self.command_on(cmd, fullscreen);
-                let button = match icon.filter(|_| says.is_some()) {
-                    Some(name) => egui::Button::new((face(name, "", true, style::LARGE), text)),
-                    None => egui::Button::new(text),
-                };
-                let resp = ui.add(button.selected(selected)).on_hover_text(tip);
-                if resp.clicked() {
-                    *picked = Some(cmd);
+                    let drawn = ui.scope(|ui| {
+                        let rects = &mut bar.buttons;
+                        match groups[i] {
+                            chrome::VIEWS => self.view_buttons(ui, wide, icons, picked, rects),
+                            chrome::KINDS => self.kind_buttons(ui, picked, rects),
+                            group => self.tools(ui, group, fullscreen, icons, picked, rects),
+                        }
+                    });
+                    bar.groups.push(drawn.response.rect.width());
                 }
-                rects.push((cmd.name(), resp.rect));
-                if grid && cmd == Command::MarkInvert {
-                    rects.push(("move_to", self.move_to_button(ui, icons, picked)));
-                }
+            });
+        }
+        bar
+    }
+
+    /// The buttons of one group of the toolbar.
+    fn tools(
+        &self,
+        ui: &mut egui::Ui,
+        group: &[Command],
+        fullscreen: bool,
+        icons: bool,
+        picked: &mut Option<Command>,
+        rects: &mut Vec<(&'static str, egui::Rect)>,
+    ) {
+        let grid = self.mode == Mode::Grid;
+        for &cmd in group {
+            let (icon, label) = match cmd {
+                Command::SortNext if self.turned => (Some("sort-descending"), cmd.label()),
+                _ => (cmd.icon(), cmd.label()),
+            };
+            // the order and the filter say what they are at
+            let says = match cmd {
+                Command::SortNext if grid => Some(self.order_words().to_string()),
+                Command::FilterBar if grid => Some("filter".to_string()),
+                _ => None,
+            };
+            let icon = icon.filter(|n| icons && glyph(n).is_some());
+            let words = says.clone().unwrap_or_else(|| label.clone());
+            let text = match icon {
+                Some(name) if says.is_none() => self.inked(cmd, face(name, "", true, style::LARGE)),
+                Some(_) => egui::RichText::new(words).size(style::BODY),
+                None => self.inked(cmd, egui::RichText::new(words)),
+            };
+            let key = self.key_of(cmd);
+            let tip = if key.is_empty() {
+                label
+            } else {
+                format!("{label} ({key})")
+            };
+            let selected = self.command_on(cmd, fullscreen);
+            let button = match icon.filter(|_| says.is_some()) {
+                Some(name) => egui::Button::new((face(name, "", true, style::LARGE), text)),
+                None => egui::Button::new(text),
+            };
+            // the details list has no names to switch and no bursts to fold: grey, and why
+            let refused = self.details_shown().then(|| self.entry_refused(cmd));
+            let refused = refused.flatten();
+            let mut resp = ui.add_enabled(refused.is_none(), button.selected(selected));
+            resp = match refused {
+                Some(why) => resp.on_disabled_hover_text(why),
+                None => resp.on_hover_text(tip),
+            };
+            if resp.clicked() {
+                *picked = Some(cmd);
+            }
+            rects.push((cmd.name(), resp.rect));
+            if grid && cmd == Command::MarkInvert {
+                rects.push(("move_to", self.move_to_button(ui, icons, picked)));
             }
         }
-        rects
     }
 
     /// The grid toolbar's Move to: its list has the nine target folders, as the menu bar's.
@@ -646,8 +755,15 @@ impl App {
     }
 
     /// The command's shortest key (rebinds included): the one that works now, or for a row of a mode that is not
-    /// open the one it has there, or "".
+    /// open the one it has there, or "". Enter goes between the picture and the folder's view: it is the key of the one
+    /// that is not on screen.
     pub(crate) fn key_of(&self, cmd: Command) -> String {
+        let grid = self.mode == Mode::Grid;
+        let cmd = match cmd {
+            Command::ViewPicture if grid => Command::ToggleGrid,
+            Command::ViewTo(v) if !grid && v == self.folder_view => Command::ToggleGrid,
+            _ => cmd,
+        };
         let acts = self.refusal(cmd).is_none();
         self.keys.shown(self.content_mode(), cmd, acts).to_string()
     }
@@ -656,6 +772,13 @@ impl App {
     pub(crate) fn command_on(&self, cmd: Command, fullscreen: bool) -> bool {
         match cmd {
             Command::ToggleGrid => self.mode == Mode::Grid,
+            Command::ViewPicture => self.content_mode() == Mode::Viewer,
+            Command::ViewTo(v) => self.mode == Mode::Grid && self.folder_view == v,
+            Command::OrderTo(by) => self.order_now() == by,
+            Command::OrderReverse => self.turned,
+            Command::FilterTo(f) if chrome::KINDS.contains(&cmd) => {
+                blik_core::filter::ListFilter::kind_of(&self.list_filter.line) == Some(f)
+            }
             Command::ToggleTree => self.tree.open,
             Command::GridNames => self.grid_names.on,
             Command::BurstFold => self.bursts.folded,
@@ -682,13 +805,15 @@ impl App {
         menu_bar: bool,
         toolbar: bool,
         float: Option<Float>,
-        buttons: &[(&'static str, egui::Rect)],
+        bar: &Bar,
     ) {
         let now = Shown {
             chrome: self.chrome,
             menu_bar,
             toolbar,
-            grid: toolbar && self.mode == Mode::Grid,
+            grid: (toolbar && self.mode == Mode::Grid).then_some(self.folder_view),
+            wide: bar.wide,
+            kinds: bar.kinds,
         };
         if !self.verbose || self.chrome_logged == Some(now) {
             return;
@@ -713,12 +838,12 @@ impl App {
                 "hidden".to_string()
             },
             if toolbar {
-                buttons.len().to_string()
+                bar.buttons.len().to_string()
             } else {
                 "hidden".to_string()
             },
         );
-        for (name, r) in buttons {
+        for (name, r) in &bar.buttons {
             println!(
                 "blik: toolbar {} at {},{},{},{}",
                 name,
@@ -953,6 +1078,26 @@ fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
     painter.add(hill(34.0, 60.0, SKETCH.x, 13.0));
     let edge = egui::Stroke::new(1.0, style::SKETCH_FRAME);
     painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Outside);
+}
+
+#[cfg(test)]
+mod bar_tests {
+    use super::*;
+
+    #[test]
+    fn a_bar_breaks_between_groups_and_only_where_it_must() {
+        let ends = |room| -> Vec<usize> {
+            let rows = bar_rows(&[100.0, 50.0, 60.0, 200.0], 10.0, room);
+            assert!(rows.windows(2).all(|two| two[0].end == two[1].start));
+            rows.iter().map(|row| row.end).collect()
+        };
+        assert_eq!(ends(440.0), [4]);
+        assert_eq!(ends(439.0), [3, 4]);
+        assert_eq!(ends(200.0), [2, 3, 4]);
+        // a group wider than the window stands alone, none is lost
+        assert_eq!(ends(90.0), [1, 2, 3, 4]);
+        assert!(bar_rows(&[], 10.0, 100.0)[0].is_empty());
+    }
 }
 
 #[cfg(all(test, feature = "chrome-icons"))]

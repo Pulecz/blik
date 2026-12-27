@@ -23,6 +23,7 @@ use std::collections::HashSet;
 
 use eframe::egui;
 
+use blik_core::details::{FolderView, LINES, LINE_START};
 use blik_core::grid_layout::{Cell, Layout, INSET, SCROLLBAR_W};
 use blik_core::{Command, ItemId, Source};
 
@@ -61,6 +62,8 @@ const READAHEAD_ROWS: usize = 3;
 /// window from raw egui geometry let an occluded/maximized frame report a huge height and balloon the decode
 /// set (inflight 0 -> ~196 at "rest", ~10fps). Bounding by a fixed ROW count makes that impossible.
 const MAX_VIS_ROWS: usize = 40;
+/// The same for the details list, whose lines are lower: a 4K screen full of the lowest ones.
+const MAX_VIS_LINES: usize = 80;
 
 /// Where a grid frame puts its scroll offset after the cell changed: the cell `idx`, `frac` of a cell
 /// down from its top, stays `view_y` points below the grid's top (as far as the list's ends allow).
@@ -105,6 +108,9 @@ pub struct Zoom {
     /// `[grid] cell`, the size the steps count from.
     start: f32,
     k: i32,
+    /// The details list's own size: which of `LINES`, and whether it is the one in use.
+    line: usize,
+    lines: bool,
     /// Set by a step, taken by the next grid frame (the first step's, while several wait).
     pub(crate) anchor: Option<Anchor>,
     /// The step's source for the `--verbose` line ("key", "wheel"), taken by the frame that draws it.
@@ -119,10 +125,12 @@ pub struct Zoom {
 }
 
 impl Zoom {
-    pub fn new(start: usize) -> Zoom {
+    pub fn new(start: usize, lines: bool) -> Zoom {
         Zoom {
             start: start as f32,
             k: 0,
+            line: LINE_START,
+            lines,
             anchor: None,
             by: None,
             acc: 0.0,
@@ -132,19 +140,45 @@ impl Zoom {
         }
     }
 
-    /// The cell's longer side in points now.
+    /// The cell's longer side in points now, or a line's height in the details list.
     pub fn cell(&self) -> f32 {
-        cell_for(self.start, self.k)
+        match self.lines {
+            true => LINES[self.line],
+            false => cell_for(self.start, self.k),
+        }
+    }
+
+    /// What has that size.
+    pub fn what(&self) -> &'static str {
+        match self.lines {
+            true => "lines",
+            false => "cells",
+        }
+    }
+
+    pub fn set_lines(&mut self, lines: bool) {
+        self.lines = lines;
     }
 
     /// One step larger or smaller, anchored at `anchor` (kept when an earlier step's anchor still
     /// waits for its frame); false at the range's end, where nothing changes.
     pub fn step(&mut self, larger: bool, anchor: Anchor, by: &'static str) -> bool {
-        let k = self.k + if larger { 1 } else { -1 };
-        if cell_for(self.start, k) == self.cell() {
-            return false;
+        if self.lines {
+            let to = match larger {
+                true => (self.line + 1).min(LINES.len() - 1),
+                false => self.line.saturating_sub(1),
+            };
+            if to == self.line {
+                return false;
+            }
+            self.line = to;
+        } else {
+            let k = self.k + if larger { 1 } else { -1 };
+            if cell_for(self.start, k) == self.cell() {
+                return false;
+            }
+            self.k = k;
         }
-        self.k = k;
         self.anchor.get_or_insert(anchor);
         self.by = Some(by);
         true
@@ -194,13 +228,23 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         return;
     }
 
+    let details = app.folder_view == FolderView::Details;
+    let head = if details {
+        let icons = app.load_icons(ctx);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        app.details_headings(ui, icons);
+        crate::details::HEAD
+    } else {
+        0.0
+    };
+
     // ctrl+wheel or a pinch over the grid sizes the cells around the cell under the pointer (D-324);
     // the plain wheel scrolls the rows below. The anchor comes from the last frame's geometry.
     let (factor, pointer, t) = ctx.input(|i| (i.zoom_delta(), i.pointer.hover_pos(), i.time));
     if let Some(p) = pointer.filter(|p| full.contains(*p) && factor != 1.0) {
         let steps = app.grid_zoom.wheel(factor, t);
         if steps != 0 {
-            let y = p.y - full.min.y + app.grid_scroll_y;
+            let y = (p.y - full.min.y - head).max(0.0) + app.grid_scroll_y;
             let idx = app.grid_layout.near(p.x - full.min.x, y).min(n - 1);
             let at = app.grid_layout.place(idx);
             let frac = (y - at.y) / at.h.max(1.0);
@@ -243,7 +287,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let first_row = layout.row_at(app.grid_scroll_y);
     let last_row = layout
         .row_at(app.grid_scroll_y + view_h)
-        .min(first_row + MAX_VIS_ROWS);
+        .min(first_row + if details { MAX_VIS_LINES } else { MAX_VIS_ROWS });
     let tex_start = layout.row_items(first_row.saturating_sub(1)).start;
     let tex_end = layout.row_items(last_row + 1).end;
     let req_end = layout.row_items(last_row + READAHEAD_ROWS).end;
@@ -299,7 +343,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     // A comic book in view: the icon font joins egui's at the first one (T-183; live from the next pass).
     // T-330: the stars need the sidecars, read once per list off the window thread
-    if (app.grid_stars || app.grid_names.wants_sidecars()) && !app.list_filter.sidecars_asked() {
+    let sidecars = app.grid_stars || details || app.grid_names.wants_sidecars();
+    if sidecars && !app.list_filter.sidecars_asked() {
         app.start_sidecar_read(ctx);
     }
     app.burst_sync(on_now.clone(), ctx);
@@ -312,12 +357,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         .path()
                         .is_some_and(|p| app.list_filter.stars(p).is_some()))
         })
-    }) || app.bursts.any())
+    }) || details
+        || app.bursts.any())
         && app.load_icons(ctx);
 
-    let foot = app.grid_names.foot();
-    app.grid_names
-        .sync(on_faces.iter().map(|i| &app.playlist.items()[*i]), ctx);
+    let foot = if details { 0.0 } else { app.grid_names.foot() };
+    if details || app.grid_names.wants_facts() {
+        let on = on_faces.iter().map(|i| &app.playlist.items()[*i]);
+        app.file_facts.sync(on, ctx);
+    }
 
     // --- paint only the rows inside the live viewport rect ---
     let mut click: Option<(GridClick, usize)> = None;
@@ -330,6 +378,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let mut plates: Vec<(usize, egui::Rect)> = Vec::new();
     // the names drawn this frame, for the `--verbose` line
     let mut names: Vec<String> = Vec::new();
+    // what the lines of the details list say, for theirs
+    let mut lines: Vec<String> = Vec::new();
     // each cell's picture, and the width a plate takes in its top-left corner
     let mut pictures: Vec<(usize, egui::Rect, f32)> = Vec::new();
     // the time group bars drawn this frame (T-328)
@@ -435,9 +485,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             for first in layout.cells(on_screen.clone()) {
                 let at = cell_at(first);
                 let idx = crate::bursts::face(&layout, first, cursor);
+                if details {
+                    let on = hovered == Some(first);
+                    lines.push(app.details_line(painter, at, idx, on, icons));
+                }
                 // T-454: the cell under the pointer lifts off the grid and gets a thin line, inside
                 // the place of the cursor's ring and outside the mark's
-                if hovered == Some(first) {
+                if hovered == Some(first) && !details {
                     let on = at.shrink(RING_INSET);
                     painter.rect(
                         on,
@@ -447,8 +501,10 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         egui::StrokeKind::Inside,
                     );
                 }
-                if let Some((shown, stars)) = draw_cell(painter, at, foot, idx, cursor, icons, app)
-                {
+                let drawn = (!details)
+                    .then(|| draw_cell(painter, at, foot, idx, cursor, icons, app))
+                    .flatten();
+                if let Some((shown, stars)) = drawn {
                     plates.extend(stars.map(|r| (idx, r)));
                     let taken = stars.map_or(0.0, |r| r.max.x - shown.min.x);
                     pictures.push((first, shown, taken));
@@ -456,7 +512,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 // T-514: the name in the cell's foot
                 if let Some(it) = app.playlist.items().get(idx).filter(|_| foot > 0.0) {
                     let side = it.source.path().and_then(|p| app.list_filter.sidecar(p));
-                    let words = app.grid_names.words(it, side);
+                    let words = app.grid_names.words(it, app.file_facts.get(it.id), side);
                     let on = egui::Rect::from_min_max(
                         egui::pos2(at.min.x + INSET, at.max.y - INSET / 2.0 - foot),
                         egui::pos2(at.max.x - INSET, at.max.y - INSET / 2.0),
@@ -493,6 +549,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         say_settled(app, cell, tier, on_screen.clone(), corner);
         say_stars(app, &plates, icons);
         app.grid_names.say(on_screen.start, names);
+        app.say_details(on_screen.start, &lines);
         if breaks != app.grid_breaks_said {
             let each: Vec<String> = breaks.iter().map(|i| (i + 1).to_string()).collect();
             println!(
@@ -628,12 +685,17 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
     app.grid_shape.sync(&app.playlist, ctx, app.verbose);
     let folds = app.burst_folds();
     let (side, shape) = (app.grid_zoom.cell(), app.grid_shape.shape());
+    let view = app.folder_view;
+    let details = view == FolderView::Details;
     let cell = Cell {
         side,
         shape,
-        foot: app.grid_names.foot(),
+        foot: if details { 0.0 } else { app.grid_names.foot() },
     };
-    let (w, h) = blik_core::grid_layout::cell_size(side, shape);
+    let (w, h) = match details {
+        true => (2.0 * SCROLLBAR_W, side),
+        false => blik_core::grid_layout::cell_size(side, shape),
+    };
     if avail_w < w || avail_h < h {
         return false;
     }
@@ -647,6 +709,7 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
         },
         changes: app.playlist.changes(),
         folds,
+        view,
     };
     app.grid_view_h = avail_h;
     let was = app.grid_laid.replace(laid);
@@ -660,7 +723,8 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
     let old = std::mem::take(&mut app.grid_layout);
     // the same pictures in the same window: what is on screen stays there
     let same = was.is_some_and(|w| {
-        (w.avail_w, w.cell.side, w.cell.foot, w.changes) == (avail_w, side, cell.foot, laid.changes)
+        (w.avail_w, w.cell.side, w.cell.foot, w.changes, w.view)
+            == (avail_w, side, cell.foot, laid.changes, view)
     });
     // bursts folded or opened: the same pictures in other cells
     let refolded = was.is_some_and(|w| w.folds != folds);
@@ -684,6 +748,8 @@ pub fn lay(app: &mut App, avail_w: f32, avail_h: f32, ctx: &egui::Context) -> bo
             ratios = firsts[..n].iter().map(|i| ratios[*i]).collect();
         }
         Layout::rows(&ratios, avail_w, cell, Some((&old, keep)))
+    } else if details {
+        Layout::lines(n, avail_w, side)
     } else {
         Layout::even(n, avail_w, cell)
     };
@@ -714,6 +780,7 @@ pub struct Laid {
     reads: u64,
     changes: u64,
     folds: u64,
+    view: FolderView,
 }
 
 /// `--verbose`: the cell and tier on the first grid frame and after each change, with the step's source,
@@ -941,6 +1008,44 @@ fn draw_cell(
     let mut inner = cell.shrink(INSET);
     inner.max.y -= foot;
     let it = app.playlist.items().get(idx)?;
+    let shown = draw_picture(painter, inner, it, icons, app);
+    // a rated picture: a star and its rating in the top-left corner (T-330, D-341 R2)
+    let plate = app
+        .grid_stars
+        .then(|| it.source.path().and_then(|p| app.list_filter.stars(p)))
+        .flatten()
+        .map(|rating| {
+            let size = plate_size(inner.size());
+            crate::chrome::draw_rating_mark(painter, shown, rating, icons, &app.palette, size)
+        });
+    if app.playlist.is_marked(it.id) {
+        painter.rect_stroke(
+            inner,
+            2.0,
+            egui::Stroke::new(3.0, color(app.palette.mark)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if idx == cursor {
+        painter.rect_stroke(
+            cell.shrink(RING_INSET),
+            2.0,
+            egui::Stroke::new(3.0, color(app.palette.accent)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    Some((shown, plate))
+}
+
+/// `it`'s thumbnail fitted into `inner`, or what stands for it until it is there, with the mark of a video or a book on
+/// it. Where it is.
+pub(crate) fn draw_picture(
+    painter: &egui::Painter,
+    inner: egui::Rect,
+    it: &blik_core::playlist::Item,
+    icons: bool,
+    app: &App,
+) -> egui::Rect {
     // where the picture sits in the cell (the play mark goes on its corner)
     let mut shown = inner;
     // a video cell in its keyframe slideshow shows that keyframe instead of its grid frame (T-139)
@@ -989,7 +1094,8 @@ fn draw_cell(
     }
     // a video: a small play mark in the corner (D-186), on its frame or on the placeholder
     if it.source.path().is_some_and(blik_core::scan::is_video) {
-        let s = inner.width().min(inner.height()) * 0.12;
+        // on a line of the details list no smaller than one sees
+        let s = (inner.width().min(inner.height()) * 0.12).max(4.0);
         let c = shown.left_bottom() + egui::vec2(s * 1.4, -s * 1.4);
         painter.circle_filled(c, s * 1.15, style::PLAY_DISC);
         painter.add(egui::Shape::convex_polygon(
@@ -1014,32 +1120,7 @@ fn draw_cell(
             size,
         );
     }
-    // a rated picture: a star and its rating in the top-left corner (T-330, D-341 R2)
-    let plate = app
-        .grid_stars
-        .then(|| it.source.path().and_then(|p| app.list_filter.stars(p)))
-        .flatten()
-        .map(|rating| {
-            let size = plate_size(inner.size());
-            crate::chrome::draw_rating_mark(painter, shown, rating, icons, &app.palette, size)
-        });
-    if app.playlist.is_marked(it.id) {
-        painter.rect_stroke(
-            inner,
-            2.0,
-            egui::Stroke::new(3.0, color(app.palette.mark)),
-            egui::StrokeKind::Inside,
-        );
-    }
-    if idx == cursor {
-        painter.rect_stroke(
-            cell.shrink(RING_INSET),
-            2.0,
-            egui::Stroke::new(3.0, color(app.palette.accent)),
-            egui::StrokeKind::Inside,
-        );
-    }
-    Some((shown, plate))
+    shown
 }
 
 #[cfg(all(test, feature = "video"))]
@@ -1167,7 +1248,7 @@ mod zoom_tests {
         assert_eq!(up, [160.0, 200.0, 250.0, 313.0, 391.0, 488.0, 512.0]);
         assert_eq!(cell_for(160.0, -1), 128.0);
         assert_eq!(cell_for(160.0, -3), 96.0, "the range's bottom holds");
-        let mut z = Zoom::new(160);
+        let mut z = Zoom::new(160, false);
         let a = anchor_at(&square(200.0, 160.0), 0, 0.0, 0.0);
         for _ in 0..3 {
             assert!(z.step(true, a, "key"));
@@ -1181,10 +1262,10 @@ mod zoom_tests {
     #[test]
     fn a_step_at_either_end_changes_nothing() {
         let a = anchor_at(&square(600.0, 512.0), 0, 0.0, 0.0);
-        let mut z = Zoom::new(512);
+        let mut z = Zoom::new(512, false);
         assert!(!z.step(true, a, "key"), "512 is the top");
         assert!(z.step(false, a, "key"));
-        let mut z = Zoom::new(96);
+        let mut z = Zoom::new(96, false);
         assert!(!z.step(false, a, "key"), "96 is the bottom");
     }
 
@@ -1210,7 +1291,7 @@ mod zoom_tests {
 
     #[test]
     fn a_wheel_notch_is_one_step_and_a_pinch_adds_up() {
-        let mut z = Zoom::new(160);
+        let mut z = Zoom::new(160, false);
         // egui spreads one notch over frames: exp(0.2) in five parts
         let part = (NOTCH_LN / 5.0).exp();
         let steps: i32 = (0..5)
@@ -1228,7 +1309,7 @@ mod zoom_tests {
             .sum();
         assert_eq!(steps, 2);
         // a rest left over is dropped after a pause: a small later motion takes no step
-        let mut z = Zoom::new(160);
+        let mut z = Zoom::new(160, false);
         assert_eq!(z.wheel((NOTCH_LN * 0.45).exp(), 5.0), 0);
         assert_eq!(
             z.wheel((NOTCH_LN * 0.1).exp(), 6.0),

@@ -20,8 +20,11 @@ pub fn read(path: &Path) -> Facts {
     };
     Facts {
         bytes: Some(f.bytes),
-        // turned as it is shown; a RAW's comes from its container
-        dims: crate::sizes::shown_size(path).or(f.dims),
+        // turned as it is shown; a RAW's comes from its container, a video's from ffprobe
+        dims: match crate::scan::is_video(path) {
+            true => crate::videotools::shown_size(path),
+            false => crate::sizes::shown_size(path).or(f.dims),
+        },
         taken: f.date.or_else(|| crate::organize::mtime_date(path)),
     }
 }

@@ -32,7 +32,9 @@ picture, what goes on past it and what does not, under each `list_end`; the neig
 plate under the words, the histogram, the colours and the loupe); `menus` (T-507: ctrl + right click on a
 picture and on a grid cell, a plain right click with `click_navigates = false`, what the rows do, whose picture
 they act on, and the tree's menu with its nine targets); `menubar` (T-611: the six menus of the bar, each whole in the
-window, a mode's rows grey until it is open, a click on one); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
+window, a mode's rows grey until it is open, a click on one); `views` (T-612, T-613: the view selector by click, in a
+wide window and in a narrow one; the details list's headings over their columns, each sorting both ways; the switch
+between pictures and videos; the view picked last after a restart, and the config's line before it); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
 filter by typed words, icons and keys, over the grid and a picture); `burst` (T-463: a burst's
 line and plate, folded by click, Enter and alt+g, ctrl+g and a move); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
@@ -122,11 +124,12 @@ class Look:
         self.rig, self.kb, self.drv = rig, kb, rig.driver_env()
         self.started = []
 
-    def start(self, name, text, *args, before=None):
-        """`before(env)`: what is put into the fresh folders of its environment first."""
+    def start(self, name, text, *args, before=None, fresh=True):
+        """`before(env)`: what is put into the fresh folders of its environment first; `fresh=False` keeps what the
+        last blik of that name left there."""
         conf = SCRATCH / f"{name}.toml"
         conf.write_text(text)
-        env = self.rig.env_for(f"blik-look-{name}", fresh=True)
+        env = self.rig.env_for(f"blik-look-{name}", fresh=fresh)
         if before:
             before(env)
         b = Blik(env, "--config", str(conf), *map(str, args))
@@ -387,7 +390,7 @@ def names(k):
     drawing_stopped(b, 0.3, 5)
     s, bar = k.shot(), buttons()
     check(f"names: the grid's toolbar has its own set ({len(bar)} buttons, T-514)",
-          list(bar) == ["toggle_grid", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar", "burst_fold",
+          list(bar) == ["view_picture", "view_grid", "view_rows", "view_details", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar", "burst_fold",
                         "mark_invert", "move_to", "undo", "trash", "toggle_slideshow", "toggle_info", "help"], list(bar))
     check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "cells 160"], line())
     # the line: 24 px of the panel's colour at the bottom, the grid's above it
@@ -1792,6 +1795,205 @@ def menu_of(b, n0, title):
     return out
 
 
+HEADING = re.compile(r"(Name|Type|Pixels|Size|Date|Rating)(?: (up|down))? (-?\d+),(-?\d+),(\d+),(\d+)$")
+
+
+def headings(b, n0=0):
+    """{heading: (sorted, x, y, w, h)} as last said since line `n0`; `sorted` is "up", "down" or None."""
+    said = next((x for x in reversed(b.out[n0:]) if x.startswith("blik: details headings: ")), None)
+    each = [HEADING.match(x) for x in said.split(": ", 2)[2].split("; ")] if said else []
+    return {m[1]: (m[2], *map(int, m.groups()[2:])) for m in each}
+
+
+def details(b, n0=0):
+    """The details list's lines on screen as last said since line `n0`, each a list of its columns' words."""
+    said = next((x for x in reversed(b.out[n0:]) if x.startswith("blik: details from ")), None)
+    return [x.split(" | ") for x in said.split(": ", 2)[2].split(" / ")] if said else []
+
+
+def views(k):
+    import random  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    d = fresh(k.rig, "views")
+    # by name a-2, a-10, b, clip; by pixels a-10, a-2, clip, b; by size a-10, a-2 (noise of fewer pixels), then the rest
+    rng = random.Random(1)
+    for name, size in (("a-2.png", (300, 300)), ("a-10.png", (600, 400))):
+        Image.frombytes("RGB", size, rng.randbytes(size[0] * size[1] * 3)).save(d / name)
+    picture(d / "b.jpg", (120, 200), (60, 160, 90))
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=1:s=320x240:r=5", "-pix_fmt", "yuv420p",
+                    str(d / "clip.mp4")], check=True, timeout=60)
+    for f, stars in (("a-2.png", 2), ("b.jpg", 5)):
+        (d / f"{f}.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description '
+            f'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{stars}"/></rdf:RDF></x:xmpmeta>')
+    toolbar = '[ui]\nchrome = "toolbar"\n'
+    b = k.start("views", toolbar, "--grid", d)
+    pointer = k.pointer()
+
+    def bar(n0=0):
+        return {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out[n0:] if (m := TOOL.match(x))}
+
+    def said(words, n0=0, t=3):
+        return wait_for(lambda: any(x.startswith(words) for x in b.out[n0:]), t)
+
+    def click(place):
+        x, y, w, h = place
+        n0 = len(b.out)
+        k.move(b, pointer, x + w / 2, y + h / 2)
+        pointer.click()
+        return n0
+
+    def order(n0, *want):
+        """The list's names came to stand in this order after line `n0`."""
+        got = lambda: [x[0] for x in details(b, n0)]  # noqa: E731
+        return bool(wait_for(lambda: got() == list(want), 5)), got()
+    try:
+        tools = wait_for(lambda: (lambda t: t if "help" in t else None)(bar())) or {}
+        drawing_stopped(b, 0.3, 5)
+        k.keep("views-grid")
+        ways, kinds = ["view_picture", "view_grid", "view_rows", "view_details"], ["filter_any_kind", "filter_pictures", "filter_videos"]
+        check("views: the selector's four buttons begin the bar, the switch is there with pictures and a video in the folder",
+              list(tools)[:4] == ways and all(x in tools for x in kinds), list(tools))
+        n0 = click(tools["view_rows"])
+        check("views: a click on Rows shows rows", said("blik: view rows", n0), b.out[n0:][-3:])
+        drawing_stopped(b, 0.3, 5)
+        wide = {i: p[2] for i, p in grid_places(b.out[n0:]).items()}
+        check("views: and each picture has its own shape there", len(set(wide.values())) > 1, wide)
+        k.keep("views-rows")
+
+        n0 = click(tools["view_details"])
+        check("views: a click on Details shows the list", said("blik: view details", n0), b.out[n0:][-3:])
+        full = lambda: (lambda x: x if len(x) == 4 and all(y[2] and y[3] for y in x) else None)(details(b, n0))  # noqa: E731
+        lines = wait_for(full, 5) or details(b, n0)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("views-details")
+        want = [["a-2.png", "PNG", "300 x 300"], ["a-10.png", "PNG", "600 x 400"], ["b.jpg", "JPG", "120 x 200"], ["clip.mp4", "MP4", "320 x 240"]]
+        check("details: a line a file with its name, type and pixels", [x[:3] for x in lines] == want, lines)
+        stars = lambda: [x[5] for x in details(b, n0) if len(x) == 6]  # noqa: E731
+        check("details: and its rating", wait_for(lambda: stars() == ["2", "", "5", ""], 5), stars())
+        heads = headings(b, n0)
+        places = grid_places(b.out[n0:])
+        check("details: six headings, the list by name from its first", list(heads) == ["Name", "Type", "Pixels", "Size", "Date", "Rating"]
+              and [h for h, x in heads.items() if x[0]] == ["Name"] and heads["Name"][0] == "up", heads)
+        end = heads["Rating"][1] + heads["Rating"][3]
+        line = places.get(0, (0, 0, 0, 0))
+        check("details: the headings end where the lines do and stand right above the first",
+              abs(end - (line[0] + line[2])) <= 1 and abs(heads["Name"][2] + heads["Name"][4] - line[1]) <= 1, (heads, line))
+
+        def sort(name):
+            return click(headings(b)[name][1:])
+        n0 = sort("Pixels")
+        ok, got = order(n0, "a-10.png", "a-2.png", "clip.mp4", "b.jpg")
+        check("details: a click on Pixels: the most first", ok and wait_for(lambda: headings(b, n0).get("Pixels", (0,))[0] == "down"), (got, headings(b, n0)))
+        n0 = sort("Pixels")
+        ok, got = order(n0, "b.jpg", "clip.mp4", "a-2.png", "a-10.png")
+        check("details: a second click turns it round", ok and wait_for(lambda: headings(b, n0).get("Pixels", (0,))[0] == "up"), (got, headings(b, n0)))
+        n0 = sort("Size")
+        sizes = sorted(("a-2.png", "a-10.png", "b.jpg", "clip.mp4"), key=lambda f: -(d / f).stat().st_size)
+        ok, got = order(n0, *sizes)
+        check("details: Size: the largest first", ok, (got, sizes))
+        n0 = sort("Rating")
+        ok, got = order(n0, "b.jpg", "a-2.png", "a-10.png", "clip.mp4")
+        check("details: Rating: the best first, the unrated at the end", ok, got)
+        n0 = sort("Rating")
+        ok, got = order(n0, "a-2.png", "b.jpg", "a-10.png", "clip.mp4")
+        check("details: turned round the unrated stay at the end", ok, got)
+        n0 = sort("Type")
+        ok, got = order(n0, "b.jpg", "clip.mp4", "a-2.png", "a-10.png")
+        check("details: Type", ok, got)
+        n0 = sort("Name")
+        ok, got = order(n0, "a-2.png", "a-10.png", "b.jpg", "clip.mp4")
+        check("details: Name, 2 before 10", ok, got)
+        n0 = sort("Name")
+        ok, got = order(n0, "clip.mp4", "b.jpg", "a-10.png", "a-2.png")
+        check("details: and from the last", ok, got)
+        n0 = sort("Name")
+        order(n0, "a-2.png", "a-10.png", "b.jpg", "clip.mp4")
+
+        n0 = click(tools["filter_videos"])
+        ok, got = order(n0, "clip.mp4")
+        check("views: the switch on videos leaves the video", ok, got)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("views-videos")
+        n0 = click(bar()["filter_pictures"])
+        ok, got = order(n0, "a-2.png", "a-10.png", "b.jpg")
+        check("views: on pictures the pictures", ok, got)
+        n0 = click(bar()["filter_any_kind"])
+        ok, got = order(n0, "a-2.png", "a-10.png", "b.jpg", "clip.mp4")
+        check("views: on all everything", ok, got)
+
+        drawing_stopped(b, 0.3, 5)
+        x, y, w, h = grid_places(b.out)[1]
+        n0 = len(b.out)
+        k.move(b, pointer, x + 200, y + h / 2)
+        pointer.click()
+        check("details: a click on a line goes to its file", wait_for(lambda: "2 of 4" in (line_of(b, n0) or ())), line_of(b))
+        k.key("m")
+        wait_for(lambda: "1 marked" in " ".join(line_of(b, n0) or ()))
+        drawing_stopped(b, 0.3, 5)
+        s = k.shot()
+        check("details: the marked line has the mark's strip, its neighbour none",
+              near(pixel(s, x + 1, y + 6), MARK, 6) and not near(pixel(s, x + 1, y + h + 6), MARK, 40), (pixel(s, x + 1, y + 6), pixel(s, x + 1, y + h + 6)))
+        k.keep("views-marked")
+        n0 = len(b.out)
+        k.key("equal")
+        check("details: + makes the lines higher", said("blik: grid cell 76 px", n0), b.out[n0:][-3:])
+        n0 = len(b.out)
+        k.key("Return")
+        check("views: Enter goes to the picture", wait_for(lambda: halves(b, n0)), b.out[n0:][-3:])
+        drawing_stopped(b, 0.3, 5)
+        k.keep("views-picture")
+        n0 = len(b.out)
+        k.key("Return")
+        check("views: and back to the list", said("blik: grid on", n0) and not said("blik: view", n0, 0.2), b.out[n0:][-3:])
+
+        n0 = len(b.out)
+        k.mode(700, 500)
+        drawing_stopped(b, 0.3, 5)
+        pointer.close()
+        pointer = k.pointer()  # it is told the screen's size when it is made
+        low = bar(n0)
+        check("views: a narrow window has one button for the views", "views" in low and "view_grid" not in low, list(low))
+        out = {n: p for n, p in low.items() if p[0] < 0 or p[0] + p[2] > 700}
+        check("views: every button is in the narrow window, in two rows", {"undo", "trash", "help"} <= set(low) and not out
+              and len({p[1] // 20 for p in low.values()}) == 2, low)
+        check("details: and fewer columns, the name and the size among them", {"Name", "Size"} <= set(headings(b, n0)) and "Type" not in headings(b, n0), headings(b, n0))
+        k.keep("views-narrow")
+        n0 = click(low.get("views", (0, 0, 0, 0)))
+        rows = wait_for(lambda: menu_of(b, n0, "views"), 3) or {}
+        drawing_stopped(b, 0.3, 5)
+        k.keep("views-narrow-open")
+        check("views: a click on it opens the four views", list(rows) == ["Picture", "Grid", "Rows", "Details"], rows)
+        n0 = click(rows["Grid"])
+        check("views: a click on Grid shows the grid", said("blik: view folder", n0), b.out[n0:][-3:])
+        n0 = len(b.out)
+        k.mode(1280, 720)
+        drawing_stopped(b, 0.3, 5)
+        pointer.close()
+        pointer = k.pointer()
+        n0 = click(bar(n0).get("view_details", tools["view_details"]))
+        check("views: and wide again, Details", said("blik: view details", n0), b.out[n0:][-3:])
+        k.key("q")
+        check("views: blik ends", wait_for(lambda: b.proc.poll() is not None, 5))
+    finally:
+        pointer.close()
+    k.stop(b)
+
+    b = k.start("views", toolbar, "--grid", d, fresh=False)
+    check("views: a new start has the view picked last", wait_for(lambda: details(b)), b.out[-3:])
+    k.stop(b)
+    b = k.start("views", toolbar + '[grid]\nshape = "rows"\n', "--grid", d, fresh=False)
+    wait_for(lambda: grid_places(b.out))
+    drawing_stopped(b, 0.3, 5)
+    check("views: a line in the config goes before it", grid_places(b.out) and not details(b), b.out[-3:])
+    k.stop(b)
+
+
+def line_of(b, n0=0):
+    """The words of the line below the grid, as last said since line `n0`."""
+    return next((x[len("blik: grid line: "):].split(" | ") for x in reversed(b.out[n0:]) if x.startswith("blik: grid line: ")), None)
+
+
 def menubar(k):
     """The menu bar (T-611): every action in it by a click, grey where it cannot act."""
     d = fresh(k.rig, "menubar")
@@ -2167,7 +2369,7 @@ def burst(k):
 
     try:
         b = k.start("burst", conf, "--grid", pics)
-        wait_for(lambda: len(bursts(b)[0]) == 3)
+        wait_for(lambda: len(bursts(b)[0]) == 3 and grid_places(b.out))
         before = grid_places(b.out)
         drawing_stopped(b, 0.3, 5)
         s, (lines, plates) = k.shot(), bursts(b)
@@ -2443,10 +2645,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, views, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone", "views"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
 
 
 def lanes():
