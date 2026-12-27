@@ -32,17 +32,27 @@ was still running), which would have cost the booked time on the PC.
 
 **What the PC said** (Windows 11, build 26300, 2026-12-27). Of the four repairs the clipboard worked at once, with the
 pixels and with a path that holds a blank and a letter outside ASCII. "Another app, Windows asks" did not: the verb
-`openas`, which every description of Windows names, comes back with "no program belongs to this kind of file" there.
+`openas`, the one usually named for it, comes back with "no program belongs to this kind of file" there.
 `SHOpenWithDialog`, the documented call, shows the question but does not return until it is answered. `rundll32
 shell32.dll,OpenAs_RunDLL` asks at once. The default app opened the picture in Photos.
 
-Each part was then run with one step put wrong (`--break`), and each has to fail there.
+Each of the 17 parts was then run with one step put wrong (`--break`), and each failed there, at that step.
 
-**The other packages.** Their recipes were as old as 0.7.0: no `man blik`, and nothing about `desktop-file-utils`, which the
-pick of another icon needs. All five were built from a throwaway repo tagged v0.8.3 on testpc, two at a time, and each showed a
-picture and played a clip in a fresh container, on Wayland and on X11: Fedora 630 s, Debian 13 with Ubuntu 26.04 714 s,
-openSUSE 548 s, Debian testing 695 s, Nix 408 s, 27 minutes for all. That tree was the one before the repair of "Windows asks",
-which only Windows compiles.
+One of the first four whole runs failed at an older step: the undo of a turned picture was refused, "the destination is
+in use by another process". Read, not caught in the act: my own test read that file in a loop, with a reader that lets
+nobody move it, from the moment the key was pressed. It now waits for blik's word that the undo is done, and shares the
+file. Six runs of that part and one of everything passed since. What it showed about blik is good: the picture stayed as
+it was, blik said why, and the undo can be pressed again.
+
+The last run, on the zip `blik-0.8.3-windows-x86_64.zip`: 385 steps in 17 parts, 99 seconds with the unpacking, of 120
+allowed. Not tried there: the choice of a program in Windows' own question, and a crop or a cut of a video (no ffmpeg on
+that PC; its message is checked).
+
+**The other packages.** Their recipes were as old as 0.7.0: no `man blik`, and nothing about `desktop-file-utils`, which
+the pick of another icon needs. All five were built from a throwaway repo tagged v0.8.3 on testpc, two at a time, and
+each showed a picture and played a clip in a fresh container, on Wayland and on X11: Fedora 630 s, Debian 13 with Ubuntu
+26.04 714 s, openSUSE 548 s, Debian testing 695 s, Nix 408 s, 27 minutes for all. That tree was the one before the
+repair of "Windows asks", which only Windows compiles.
 
 ## Concepts explained
 - **`#[cfg(windows)]`** in front of a function: the compiler leaves it out on Linux. What stands behind it is therefore

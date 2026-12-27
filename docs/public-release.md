@@ -3,9 +3,9 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
 
-**Since 2026-12-27 the release is 0.8 (D-508).** What stands below as done for 0.7.0 stays done; step 3 comes once more for 0.8 (the
-version, the changelog, all packages and the Windows zip built and tried, T-616), then the copy grows by the new commits, and
-auditer reads what 0.8 changed together with its last look at 0.7.0's fixes.
+**Since 2026-12-27 the release is 0.8 (D-508).** What stands below as done for 0.7.0 stays done; step 3 came once more for 0.8
+and is done: 0.8.3, all packages and the Windows zip built and tried (T-616, journal 0577). Then the copy grows by the new commits,
+and auditer reads what 0.8 changed together with its last look at 0.7.0's fixes.
 
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,

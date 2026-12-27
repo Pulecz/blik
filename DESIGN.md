@@ -5290,8 +5290,8 @@ way an edit of a file keeps its original, as on Linux.
 hidden attribute counts as a dot in front of its name does.
 
 **The build** is `just windows-build`: a container on this PC, `x86_64-pc-windows-gnu`, the folder
-`target/windows/blik`. `just windows-test` uses it on the Windows PC, 121 steps in 44 seconds (T-547): files on its disk,
-the window's title, blik's own lines, the frames of two clips counted, the middle of a new window looked at 60 times a
+`target/windows/blik`. `just windows-test` uses it on the Windows PC (T-547; by mouse too since T-616, sec 60): files on its
+disk, the window's title, blik's own lines, the frames of two clips counted, the middle of a new window looked at 60 times a
 second.
 
 **How people get it** (T-548, D-452): `just windows-zip` makes
@@ -5816,3 +5816,6 @@ with" is the question that `OpenAs_RunDLL` asks. Searches: none new; the calls a
   so an edited copy of a picture stays the PNG it was made as.
 - **No black windows.** blik on Windows has no console, so each `ffprobe` it asks for a video's length would open one.
   `os::tool` starts them all without.
+- **The test** (T-616). `scripts/windows-test.py` has 17 parts, each with fresh copies of its pictures; `windows-drive.ps1`
+  plays them on the PC with keys and the mouse and looks at the disk, the screen, the clipboard and blik's own lines.
+  `--break` puts one step of a part wrong, and the part must fail.
