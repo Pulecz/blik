@@ -354,11 +354,8 @@ pub fn apply(
 mod tests {
     use super::*;
 
-    pub(super) fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("blik-watch-{name}-{}", std::process::id()));
-        crate::testutil::remove_tree(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    pub(super) fn scratch(name: &str) -> crate::testutil::Scratch {
+        crate::testutil::Scratch::new("watch", name)
     }
 
     pub(super) fn touch(p: &Path) {

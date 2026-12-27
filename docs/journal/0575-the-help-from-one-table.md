@@ -1,7 +1,7 @@
 # 0575 - The help from one table: one screen, everything, and a man page
 
 - **Date:** 2026-12-27
-- **Commits:** the commits of T-615 and T-590
+- **Commits:** f94c1d4f (T-615), and the commit of T-590
 - **Tier:** 2
 - **Decisions:** D-512
 - **Done when:** the short help has at most 40 lines of 100 columns, the three cannot differ, and a wrong flag prints

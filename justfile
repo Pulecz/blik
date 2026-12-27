@@ -28,7 +28,7 @@ check: _target-cap
 # the JPEG XL module first (T-347, D-338): blik-core's tests open target/debug/libblik_jxl.so
 test: _target-cap
     cargo build -p blik-jxl
-    BLIK_TEST_SETS=1 cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
+    BLIK_TEST_SETS=1 sh scripts/tidy-tests.sh cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
 
 # T-325 (D-327): the unit tests' local copy of the CC0 RAW set, bench/local/public-raw (from the NAS or raw.pixls.us,
 # each file checked against bench/sets/SOURCES-raw.toml's sha256); `just clean` keeps it
@@ -83,7 +83,7 @@ plugin-test:
 
 # run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze / jxl, D-087)
 test-minimal: _target-cap
-    BLIK_TEST_SETS=1 cargo test --workspace --no-default-features
+    BLIK_TEST_SETS=1 sh scripts/tidy-tests.sh cargo test --workspace --no-default-features
 
 # the unit tests as a slow, full build machine runs them: three copies on one core, about 2 min; before a tag whose packages GitHub builds (T-562)
 test-slow *COPIES: _target-cap
