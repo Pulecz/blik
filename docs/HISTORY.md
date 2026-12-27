@@ -674,3 +674,10 @@ auditer's whole read, 207 findings of 14 kinds about what a stranger's file may 
 D-472, journal 0562; built again the same day), and what it found in three reads of the fixes, 62 more (T-577 to T-591, journals
 0563 to 0565; five stay with a reason, D-476, D-485, D-487); blik has a logo (T-540, D-486). Built last on 2026-12-25, untagged
 until auditer has read the last fixes (T-107).
+The four wishes of the media library organizer and two faults the owner met, on the branch `next` (D-496): a double click fills
+from any tile (T-600, D-498), every key answers (T-601, D-499), the slideshow reads a tall page (T-602, D-500), the bar on tall
+pages and a comic's two lines (T-603, D-502), fewer tiles at a time and the layout `mosaic` (T-604, D-497), the tiles window's
+bar opens only at its edge and can stand on every side (T-606, T-608, D-503, D-505), videos have their thin line back (T-607,
+D-504) = 0.8.0 (built 2026-12-27 for the owner's PC, one Arch package; h195 all right the same night; testpc's suites on the
+package look 267, ipc 352, plugin 174, chrome 119, dialog 40, compare 80, collage 61, answer 12, strip 51, no fail; video 657 of
+659, both misses the tests' own, repaired, and the parts passed on the package, 80 of 80). No tag before auditer has read it.

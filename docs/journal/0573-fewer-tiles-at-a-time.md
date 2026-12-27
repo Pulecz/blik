@@ -19,6 +19,11 @@ The owner installed `0.8.0-1` and ran h195 the same night, one run: the bar came
 with six tiles, the bar at the top; and three answers, all yes: the bar stays away while the mouse moves over the videos, the
 videos have their line, a comic's slideshow has its two ("all good with the h195", H-207).
 
+The suites on the package missed twice, both in the tests: a refused layout name was `mosaic`, which is a layout now, and one
+part asked sway for a window size a single time. sway takes a late picture in the old size as the new size (journals 0497,
+0520), so one request can come to nothing when two rigs load the box. `resized` in video-test asks until the size holds, at all
+six places.
+
 ## Concepts explained
 - **One place that settles a state:** who is held depended on a fill, a focus that moved under it and a tile that closed, each
   with its own calls. The zoom would have doubled them. `settle` compares every tile with what it should be, in every frame,

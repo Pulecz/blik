@@ -144,6 +144,26 @@ def window_rect(drv, pid):
     raise RuntimeError(f"no window for pid {pid}")
 
 
+def resized(drv, b, w, h, more=""):
+    """The window of `b` floats at w x h: asked again until it has that size and still has it two frames later. sway takes a
+    late picture in the old size as the window's new size (journals 0497, 0520), so one request can come to nothing."""
+    cmd = ["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set {w} {h}{more}"]
+
+    def there():
+        return window_rect(drv, b.proc.pid)[2:] == (w, h)
+
+    def asked():
+        subprocess.run(cmd, env=drv, capture_output=True, check=True)
+        if not wait_for(there, 0.3):
+            return False
+        frames_after(b, len(b.out), 2, 0.4)
+        return there()
+    ok = wait_for(asked, 6)
+    if not ok:
+        print(f"NOTE  the window is {window_rect(drv, b.proc.pid)}, not {w} x {h}")
+    return bool(ok)
+
+
 def bar_current(drv, ptr, w):
     """T-391 (D-371): a tiles window's bottom bar as it is now, before a test reads a button's place from its
     `tiles bar NAME at` lines: the window at its workspace's size (sway sizes a new window after its first
@@ -2887,11 +2907,11 @@ def tilesock_part(rig, kb):
         check("the window's socket keeps the window's `focused`", wipc.get("focused") is True,
               wipc.get("focused"))
         # T-170, D-229: blik-tiles-layout set on one tile's socket lays out the whole window; another
-        # tile's observer sees it; a name outside the three is refused there too
+        # tile's observer sees it; a name outside the four is refused there too
         t2.cmd("observe_property", 9, "blik-tiles-layout")
         wait_for(lambda: last_focused(t2, "blik-tiles-layout") == "grid", 3)
         r_set = t1.cmd("set_property", "blik-tiles-layout", "best")
-        r_bad = t1.cmd("set_property", "blik-tiles-layout", "mosaic")
+        r_bad = t1.cmd("set_property", "blik-tiles-layout", "wall")
         check("set_property blik-tiles-layout on tile 1's socket lays the window out; tile 2 observes it",
               r_set.get("error") == "success" and wait_for(lambda: w.lines("blik: tiles layout best"), 3)
               and wait_for(lambda: last_focused(t2, "blik-tiles-layout") == "best", 3)
@@ -6212,10 +6232,7 @@ def redraw_part(rig, kb, ptr):
         shown = wait_for(lambda: (g := video_shown()) and min(g) >= 0.95 and g, 3.0) or video_shown()
         check("redraw: the paused clip in the viewer", min(shown) >= 0.95, shown)
         for size in ("1600 900", "1200 1000"):
-            was = window_rect(drv, v.proc.pid)[2:]
-            subprocess.run(["swaymsg", f"[pid={v.proc.pid}] floating enable, resize set {size}"], env=drv,
-                           capture_output=True, check=True)
-            wait_for(lambda: window_rect(drv, v.proc.pid)[2:] != was, 3)  # sway's new size
+            resized(drv, v, *map(int, size.split()))
             # the old fixed 1.5 s is the timeout: a paused clip gets no new frame to hide leftovers
             got = wait_for(lambda: (g := video_shown()) and min(g) >= 0.95 and g, 1.5) or video_shown()
             check(f"redraw: the paused clip, its window resized to {size.replace(' ', 'x')}: drawn at the new "
@@ -8323,12 +8340,9 @@ def tilebuttons_part(rig, kb, ptr):
         # T-390 (D-374): a row too wide for its tile, the rest in the more list
         added = [ipcs[0].cmd("blik", "button_add", f"c{k}", "tile", "U+E3D4", f"Ctl {k}", f"ctl c{k}").get("error")
                  for k in range(1, 13)]
-        was = window_rect(drv, w.proc.pid)[2:]
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 520 700"], env=drv,
-                       capture_output=True, check=True)
         # the two tiles stand one over the other then, each 516 wide: too narrow for sixteen icons (about 37 each)
         # or words (a build without chrome-icons), wide enough (480) for back and forward to stay on the strip
-        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
+        resized(drv, w, 520, 700)
         n0 = len(w.out)
         ok = press("more", 1)
         opened = wait_for(lambda: any(x.endswith(" more open") for x in w.out[n0:]), 2)
@@ -8385,14 +8399,11 @@ def tilebuttons_part(rig, kb, ptr):
         if not has_focus(drv, w):
             raise RuntimeError("tilebuttons: blik is not focused - Escape not sent")
         kb.tap("Escape")  # the more list closes
-        was = window_rect(drv, w.proc.pid)[2:]
         # blik prints a row line only when the row changes (row_logged): a row still shown through the resize
         # prints its new line before the hover, so the read starts before the resize (testpc, 0.6.131)
         n0 = len(w.out)
         # 220 px: a tile row of room for 6, under more + 2 kept + blik's 4 (words are wider: 5)
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] resize set 224 700"], env=drv,
-                       capture_output=True, check=True)
-        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
+        resized(drv, w, 224, 700)
         wait_for(lambda: len(tile_rects(w)[2]) >= 2 and max(r[2] for r in tile_rects(w)[2]) <= 224, 3)
         hover(tile_rects(w)[2][1])  # a frame after each move (hover)
         wait_for(lambda: any(row_pat.match(x) for x in w.out[n0:]), 2)
@@ -8656,10 +8667,7 @@ def t369_part(rig, kb, ptr):
               (dark, drew, slept, quiet, len(mouse_said()) - m0, w.out[n1:][-4:]))
         # R2-3: a tile under 480 px keeps previous, pause and next on its strip; back and forward wait in the
         # row's more list
-        was = window_rect(drv, w.proc.pid)[2:]
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 440 400"], env=drv,
-                       capture_output=True, check=True)
-        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)
+        resized(drv, w, 440, 400)
         wait_for(lambda: tile_rects(w)[2] and tile_rects(w)[2][0][2] < 480, 3)
         r = tile_rects(w)[2][0]
         n0 = len(w.out)
@@ -9579,10 +9587,7 @@ def tilebar_part(rig, kb, ptr):
         # T-390 (D-374): a bar too narrow for every button: blik's first, the controller's next, the rest listed
         added = [ipcs[0].cmd("blik", "button_add", f"b{k}", "bar", "U+E2F6", f"Bar {k}", f"ctl bar-{k}").get("error")
                  for k in range(1, 13)]
-        was = window_rect(drv, w.proc.pid)[2:]
-        subprocess.run(["swaymsg", f"[pid={w.proc.pid}] floating enable, resize set 700 600"], env=drv,
-                       capture_output=True, check=True)
-        wait_for(lambda: window_rect(drv, w.proc.pid)[2:] != was, 3)  # sway's new size
+        resized(drv, w, 700, 600)
         wait_for(lambda: "more" in buttons(w) and any(x.startswith("blik: tiles bar hidden ") for x in w.out), 3)
         wx, wy, ww, wh = window_rect(drv, w.proc.pid)
         hidden_line = next((x for x in reversed(w.out) if x.startswith("blik: tiles bar hidden ")), "")
@@ -9714,9 +9719,7 @@ def tilebar_part(rig, kb, ptr):
     b, _, _ = start("keep", "tiles_bar_hide_secs = 1\n", (str(clips[0]), str(clips[1])))
     try:
         wait_for(lambda: len(tile_rects(b)[2]) == 2, 20)
-        subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set 1400 800, move position 300 200"],
-                       env=drv, capture_output=True)
-        wait_for(lambda: window_rect(drv, b.proc.pid)[2:] == (1400, 800), 5)
+        resized(drv, b, 1400, 800, ", move position 300 200")
         beside = lambda rs: len(rs) == 2 and rs[1][0] >= rs[0][0] + rs[0][2]  # noqa: E731
         low = lambda rs: max((r[1] + r[3] for r in rs), default=0)  # noqa: E731
         x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)

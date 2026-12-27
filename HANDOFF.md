@@ -13,8 +13,8 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   carry was deleted then - every line of it is in a journal entry.
 - Two lines since 2026-12-26 (D-496): `main` is 0.7.0, waiting for its stamp, and takes only what that needs (its next ids:
   T-596, D-493, journal 0568); `next` is 0.8.0 (from T-600, D-496, journal 0570). `git switch main` before the standard's
-  letter is applied, then `git rebase main next`. Built on `next` by 2026-12-27: T-600, T-601, T-602. The
-  drawings of T-603 and T-604 (`bench/local/drawings-0.8/index.html`, gitignored) were approved that day.
+  letter is applied, then `git rebase main next`. `next` is complete since
+  2026-12-27 (T-600 to T-608, `0.8.0-1` on the owner's PC); it waits for 0.7.0 to go public, then for auditer.
 - LLM work queue: TASKS.md. Owner queue (package tests, real-folder runs, decisions):
   TODO_human.md. Rulings: DESIGN "Decisions ledger" (D-nnn).
 - Read order and commands: CLAUDE.md.
