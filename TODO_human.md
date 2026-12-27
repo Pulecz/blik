@@ -91,3 +91,14 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
 
 ## Decide
+
+- **H-209** (2026-12-27, T-620) Shall blik answer a link that shows a file in the file manager? The media library organizer
+  asks for it: its web page cannot open a folder on the computer you sit at, blik could. The link would be
+  `blik://show?path=...`; it opens the folder with the file marked, never the file. It does nothing until you name the
+  allowed folders in blik's settings.
+  - a) Yes, as the first thing after 0.8 is public (my pick). Against: the button in the organizer waits until then, and
+    auditer has to look at that one change by itself.
+  - b) Yes, now, into 0.8. For: auditer reads it together with the rest. Against: 0.8 gets later, and its first public
+    version has a door that every web page can knock on.
+  - c) No, the organizer makes a small program of its own. Against: one more program to install on every computer.
+  Report back: a, b or c. Done when: the row T-620 says which, and the organizer has its answer.
