@@ -6,6 +6,10 @@ Nothing here is done without the owner's yes to that step: the history rewrite, 
 **Since 2026-12-27 the release is 0.8 (D-508).** What stands below as done for 0.7.0 stays done; step 3 came once more for 0.8
 and is done: 0.8.3, all packages and the Windows zip built and tried (T-616, journal 0577). Then the copy grows by the new commits,
 and auditer reads what 0.8 changed together with its last look at 0.7.0's fixes.
+The copy was extended on 2026-12-27 by the 46 commits up to 0.8.3; the ids that auditer has read are the same (6b3614f6 is in it).
+`release-check` with the AUR's recipe named fails on two things: the read-through row, which is written once the owner has answered
+what the pass over the new lines found, and auditer's stamp. The letter to auditer waits for the standard's version after the
+owner's walk; what comes with that version goes into the copy first.
 
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
