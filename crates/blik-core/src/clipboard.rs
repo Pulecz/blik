@@ -1,5 +1,5 @@
 //! Clipboard copy (T-008, D-041, D-081): the bytes are piped into a configured command - by default
-//! `wl-copy` - run directly from its argv, never through a shell. ctrl+c copies the current file's own
+//! `wl-copy`, on macOS its own tools - run directly from its argv, never through a shell. ctrl+c copies the current file's own
 //! bytes with its MIME type (`wl-copy --type image/jpeg`), ctrl+shift+c its path as text.
 
 use std::io::Write;
@@ -7,9 +7,29 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 /// Built-in `[clipboard] image_command`; `{mime}` becomes the file's MIME type.
-pub const DEFAULT_IMAGE_COMMAND: [&str; 3] = ["wl-copy", "--type", "{mime}"];
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULT_IMAGE_COMMAND: &[&str] = &["wl-copy", "--type", "{mime}"];
 /// Built-in `[clipboard] text_command`.
-pub const DEFAULT_TEXT_COMMAND: [&str; 1] = ["wl-copy"];
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULT_TEXT_COMMAND: &[&str] = &["wl-copy"];
+
+/// Built-in `[clipboard] image_command`; `{mime}` becomes the file's MIME type. macOS' `pbcopy` takes text alone, so its own
+/// script runner puts the bytes on the pasteboard.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_IMAGE_COMMAND: &[&str] = &[
+    "/usr/bin/osascript",
+    "-l",
+    "JavaScript",
+    "-e",
+    "ObjC.import('AppKit'); \
+     const bytes = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile; \
+     const kind = $.NSClassFromString('UTType').typeWithMIMEType('{mime}').identifier; \
+     const board = $.NSPasteboard.generalPasteboard; board.clearContents; \
+     if (!board.setDataForType(bytes, kind)) throw new Error('the pasteboard refused it');",
+];
+/// Built-in `[clipboard] text_command`. Without a locale `pbcopy` takes UTF-8 for something else.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_TEXT_COMMAND: &[&str] = &["/usr/bin/env", "LC_CTYPE=UTF-8", "/usr/bin/pbcopy"];
 
 /// The argv for one copy: every `{mime}` in the template replaced.
 pub fn argv(template: &[String], mime: &str) -> Vec<String> {
@@ -74,6 +94,35 @@ pub fn copy(argv: &[String], bytes: Vec<u8>) -> Result<mpsc::Receiver<Result<(),
 mod tests {
     use super::*;
 
+    /// The script itself, on a pasteboard of its own: the user's stays as it is.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_script_puts_a_picture_on_a_pasteboard() {
+        use std::io::Write;
+        let mut argv = argv(
+            &DEFAULT_IMAGE_COMMAND
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>(),
+            "image/png",
+        );
+        let script = argv.pop().unwrap();
+        let own = script.replace("generalPasteboard", "pasteboardWithUniqueName");
+        assert_ne!(own, script);
+        argv.push(format!(
+            "{own} board.dataForType(kind).length + ' ' + ObjC.unwrap(kind)"
+        ));
+        let mut child = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"12345").unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "5 public.png");
+    }
+
     fn strings(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
     }
@@ -81,10 +130,15 @@ mod tests {
     #[test]
     fn argv_fills_the_mime_and_mime_follows_the_bytes() {
         assert_eq!(
-            argv(&strings(&DEFAULT_IMAGE_COMMAND), "image/png"),
+            argv(&strings(&["wl-copy", "--type", "{mime}"]), "image/png"),
             ["wl-copy", "--type", "image/png"]
         );
-        assert_eq!(argv(&strings(&DEFAULT_TEXT_COMMAND), "x"), ["wl-copy"]);
+        let ours = argv(&strings(DEFAULT_IMAGE_COMMAND), "image/png").concat();
+        assert!(ours.contains("image/png") && !ours.contains("{mime}"));
+        assert_eq!(
+            argv(&strings(DEFAULT_TEXT_COMMAND), "x"),
+            DEFAULT_TEXT_COMMAND
+        );
         assert_eq!(mime_of(&[0xFF, 0xD8, 0xFF, 0xE0]), "image/jpeg");
         assert_eq!(mime_of(b"\x89PNG\r\n\x1a\n...."), "image/png");
         assert_eq!(mime_of(b"\0\0\0\x1cftypavif...."), "image/avif");

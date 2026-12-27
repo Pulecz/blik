@@ -49,10 +49,15 @@ egui-phosphor = { version = "=0.15.0", default-features = false, features = ["re
 raw-window-handle = "=0.6.2"
 # Wide colours on screen (T-460, D-436): wp_color_manager_v1 spoken on winit's own connection. All three are in
 # the tree through winit; `client_system` is winit's choice too (libwayland-client, opened at run time).
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 wayland-client = "=0.31.15"
 wayland-backend = { version = "=0.3.17", features = ["client_system"] }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+# Cmd+Q, the Dock's Quit and the window's colour space (mac.rs): what the lock had already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSColorSpace", "NSResponder", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray"] }
 
 [features]
 default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video", "comics"]

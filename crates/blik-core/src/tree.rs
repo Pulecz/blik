@@ -599,6 +599,7 @@ fn short_io_error(e: &std::io::Error) -> String {
 
 /// Mount points from `/proc/self/mountinfo` (field 5, octal escapes such as `\040` decoded). Empty on
 /// any failure - the tree then simply shows no `[fs]` markers and descends on request like any folder.
+#[cfg(not(target_os = "macos"))]
 pub fn mount_points() -> HashSet<PathBuf> {
     let Ok(text) = std::fs::read_to_string("/proc/self/mountinfo") else {
         return HashSet::new();
@@ -606,6 +607,13 @@ pub fn mount_points() -> HashSet<PathBuf> {
     parse_mountinfo(&text)
 }
 
+/// Mount points as macOS lists them.
+#[cfg(target_os = "macos")]
+pub fn mount_points() -> HashSet<PathBuf> {
+    crate::os::mounts().into_iter().collect()
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
 fn parse_mountinfo(text: &str) -> HashSet<PathBuf> {
     text.lines()
         .filter_map(|line| line.split(' ').nth(4))
@@ -613,6 +621,7 @@ fn parse_mountinfo(text: &str) -> HashSet<PathBuf> {
         .collect()
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
 /// mountinfo escapes space, tab, newline and backslash as `\ooo` octal.
 fn unescape_mount(s: &str) -> String {
     let bytes = s.as_bytes();

@@ -37,6 +37,20 @@ pub fn open(file: &Path) -> Result<Module, String> {
     }
 }
 
+/// Opens a library that the system or its package manager brings, by its file's name. macOS looks for a bare name in none
+/// of the folders of Homebrew and MacPorts.
+#[cfg(unix)]
+pub fn system(name: &str) -> Result<Module, String> {
+    #[cfg(target_os = "macos")]
+    for dir in ["/opt/homebrew/lib", "/opt/local/lib", "/usr/local/lib"] {
+        let file = Path::new(dir).join(name);
+        if file.is_file() {
+            return open(&file);
+        }
+    }
+    open(Path::new(name))
+}
+
 /// Opens the library at a whole path; what it needs itself comes from its own folder and from Windows'.
 #[cfg(windows)]
 pub fn open(file: &Path) -> Result<Module, String> {
@@ -104,13 +118,18 @@ mod win {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
     #[test]
     fn a_library_opens_and_gives_its_function() {
-        let m = open(Path::new("libc.so.6")).unwrap();
+        let libc = if cfg!(target_os = "macos") {
+            "/usr/lib/libSystem.B.dylib"
+        } else {
+            "libc.so.6"
+        };
+        let m = system(libc).unwrap();
         // SAFETY: getpid takes nothing and returns the pid, an int
         let pid = unsafe { m.function::<unsafe extern "C" fn() -> i32>(c"getpid") }.unwrap();
         // SAFETY: getpid has no arguments and cannot fail

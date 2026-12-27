@@ -36,10 +36,20 @@ extern "C" fn on_signal(sig: libc::c_int) {
 pub fn install(wake: impl Fn() + Send + 'static) -> io::Result<()> {
     let mut fds = [0 as libc::c_int; 2];
     // SAFETY: pipe2 fills the two-element array it is given.
-    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+    #[cfg(not(target_os = "macos"))]
+    let made = unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) };
+    // macOS has no pipe2: a program started between these calls would keep the pipe, and nothing is started this early
+    // SAFETY: pipe fills the two-element array it is given; fcntl on the fds it just made.
+    #[cfg(target_os = "macos")]
+    let made = unsafe {
+        libc::pipe(fds.as_mut_ptr())
+            | libc::fcntl(fds[0], libc::F_SETFD, libc::FD_CLOEXEC)
+            | libc::fcntl(fds[1], libc::F_SETFD, libc::FD_CLOEXEC)
+    };
+    if made != 0 {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: fcntl on the fd pipe2 just made.
+    // SAFETY: fcntl on the fd just made.
     if unsafe { libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK) } != 0 {
         return Err(io::Error::last_os_error());
     }

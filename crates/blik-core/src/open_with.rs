@@ -7,7 +7,7 @@
 //!    PNG is deleted, T-362, D-356).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
-//! 3. `xdg-open`, the desktop's default for the file.
+//! 3. `xdg-open`, on macOS `open`, the desktop's default for the file.
 //!
 //! The program runs detached (stdio to /dev/null, reaped by a thread); the front-end watches the
 //! file's mtime and reloads it when the program saves.
@@ -277,9 +277,14 @@ pub fn pick_index(c: char) -> Option<usize> {
 
 /// The default app, last in the chooser.
 pub fn default_app() -> Entry {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     Entry {
-        name: "default app (xdg-open)".to_string(),
-        argv: vec!["xdg-open".to_string(), PATH.to_string()],
+        name: format!("default app ({opener})"),
+        argv: vec![opener.to_string(), PATH.to_string()],
         copy: EditCopy::Off,
     }
 }

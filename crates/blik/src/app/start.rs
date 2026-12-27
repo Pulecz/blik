@@ -32,16 +32,20 @@ pub(crate) struct ViewSeed {
 }
 
 /// What the mpv core needs from eframe at start: its OpenGL context, the GL loader and the window's
-/// Wayland display (T-116). X11 and Windows have none to give, and mpv decodes on the processor there (T-559).
+/// Wayland display (T-116). X11 and Windows have none to give, and mpv decodes on the processor there (T-559); macOS needs
+/// none.
 /// None on wgpu: videos then show why they cannot play.
 #[cfg(feature = "video")]
 pub(crate) fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlSetup> {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     let wl_display = match cc.display_handle().map(|d| d.as_raw()) {
         Ok(RawDisplayHandle::Wayland(h)) => Some(h.display.as_ptr() as usize),
-        Ok(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_) | RawDisplayHandle::Windows(_)) => {
-            None
-        }
+        Ok(
+            RawDisplayHandle::Xlib(_)
+            | RawDisplayHandle::Xcb(_)
+            | RawDisplayHandle::Windows(_)
+            | RawDisplayHandle::AppKit(_),
+        ) => None,
         _ => return None,
     };
     let gl = cc.gl.clone()?;
@@ -749,6 +753,8 @@ fn thumbnailer(
 /// The message when no CPU renderer is installed.
 const NO_CPU_RENDERER: &str = if cfg!(windows) {
     "no CPU renderer found - DirectX 12 names none on this PC"
+} else if cfg!(target_os = "macos") {
+    "no CPU renderer found - macOS has none"
 } else {
     "no CPU renderer found - install Mesa's lavapipe (pacman -S vulkan-swrast)"
 };
@@ -804,6 +810,8 @@ pub(crate) fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
     setup.instance_descriptor.backends = if cfg!(windows) {
         wgpu::Backends::DX12
+    } else if cfg!(target_os = "macos") {
+        wgpu::Backends::METAL
     } else {
         wgpu::Backends::VULKAN
     };
@@ -850,15 +858,17 @@ mod tests {
         assert_eq!(pick_cpu(&[T::DiscreteGpu, T::IntegratedGpu, T::Cpu]), Ok(2));
         assert_eq!(pick_cpu(&[T::Cpu, T::DiscreteGpu]), Ok(0));
         let e = pick_cpu(&[T::DiscreteGpu, T::IntegratedGpu, T::VirtualGpu]).unwrap_err();
-        assert!(e.contains("vulkan-swrast"), "{e}");
+        assert!(e.contains("no CPU renderer found"), "{e}");
         assert!(pick_cpu(&[]).is_err());
         let cfg = cpu_renderer();
         let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = cfg.wgpu_setup else {
             panic!("a new setup")
         };
-        assert_eq!(
-            setup.instance_descriptor.backends,
-            eframe::wgpu::Backends::VULKAN,
+        assert!(
+            !setup
+                .instance_descriptor
+                .backends
+                .contains(eframe::wgpu::Backends::GL),
             "no GL: it would pick the graphics card"
         );
         assert!(setup.native_adapter_selector.is_some());

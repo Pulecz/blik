@@ -719,6 +719,12 @@ mod tests {
         assert!(std::mem::take(&mut on.video_single_ui_named));
         // and the view: unset, it is the one picked last (D-509)
         assert_eq!(on.grid_view.take(), Some(Default::default()));
+        // the template names Linux's programs
+        if cfg!(target_os = "macos") {
+            let ours = LoadedConfig::builtin();
+            on.clipboard_image = ours.clipboard_image;
+            on.clipboard_text = ours.clipboard_text;
+        }
         // the keymap's maps print in no fixed order: compared as maps, the rest field by field
         let builtin = LoadedConfig::builtin();
         assert_eq!(on.keymap, builtin.keymap);

@@ -168,6 +168,8 @@ dependencies = [
  "memchr",
  "miniz_oxide",
  "moxcms",
+ "objc2",
+ "objc2-foundation",
  "pkg-config",
  "png 0.18.1",
  "resvg",

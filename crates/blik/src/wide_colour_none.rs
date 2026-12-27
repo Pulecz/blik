@@ -1,4 +1,4 @@
-//! Wide colours go over a Wayland protocol (`wide_colour.rs`); a window on Windows gets every picture in sRGB.
+//! Wide colours go over a Wayland protocol (`wide_colour.rs`); a window on Windows or macOS gets every picture in sRGB.
 
 use blik_core::colour::{Reach, Space};
 use blik_core::config::WideColour as Setting;

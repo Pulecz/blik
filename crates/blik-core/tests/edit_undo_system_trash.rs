@@ -2,6 +2,8 @@
 //! into cargo's per-target scratch dir, and the edited file lives beside it on the same filesystem,
 //! so the crate uses that home trash. One test in its own binary, so setting the variable races
 //! nothing.
+// macOS has one Trash for all, the user's own, and this test leaves two files in it
+#![cfg(not(target_os = "macos"))]
 
 mod common;
 

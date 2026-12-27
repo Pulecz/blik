@@ -98,11 +98,13 @@ impl Tiles {
                 delta,
                 modifiers,
                 ..
-            } if modifiers.alt && !modifiers.ctrl && delta.y != 0.0 => Some(match unit {
-                egui::MouseWheelUnit::Line => delta.y,
-                egui::MouseWheelUnit::Point => delta.y / PIXELS_PER_STEP,
-                egui::MouseWheelUnit::Page => delta.y.signum(),
-            }),
+            } if modifiers.alt && !modifiers.ctrl && !modifiers.mac_cmd && delta.y != 0.0 => {
+                Some(match unit {
+                    egui::MouseWheelUnit::Line => delta.y,
+                    egui::MouseWheelUnit::Point => delta.y / PIXELS_PER_STEP,
+                    egui::MouseWheelUnit::Page => delta.y.signum(),
+                })
+            }
             _ => None,
         };
         let sum: Option<f32> =
@@ -176,16 +178,14 @@ impl Tiles {
                     pressed,
                     ..
                 } => self.mouse_button((pos, button, pressed), rect, ppp, profile, verbose),
-                egui::Event::MouseWheel { delta, .. }
+                egui::Event::MouseWheel { unit, delta, .. }
                     if delta.y != 0.0 && !hover.is_some_and(|p| over.covers(p)) =>
                 {
                     let over = ctx.pointer_hover_pos().and_then(|p| self.hit(p, rect));
                     if let Some(v) = over.and_then(|i| self.tiles[i].video.as_ref()) {
-                        v.key(if delta.y > 0.0 {
-                            "WHEEL_UP"
-                        } else {
-                            "WHEEL_DOWN"
-                        });
+                        for up in crate::strip_parts::wheel_step(ctx, "tiles", unit, delta.y) {
+                            v.key(if up { "WHEEL_UP" } else { "WHEEL_DOWN" });
+                        }
                         ctx.request_repaint();
                     }
                 }

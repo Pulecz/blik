@@ -297,8 +297,8 @@ fn read_view(cfg: &mut LoadedConfig, file: &File) {
 fn read_programs(cfg: &mut LoadedConfig, file: &File) {
     let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
     let (image, text) = (
-        &crate::clipboard::DEFAULT_IMAGE_COMMAND,
-        &crate::clipboard::DEFAULT_TEXT_COMMAND,
+        crate::clipboard::DEFAULT_IMAGE_COMMAND,
+        crate::clipboard::DEFAULT_TEXT_COMMAND,
     );
     cfg.clipboard_image = argv_from_toml(table, "clipboard", "image_command", image, label, w);
     cfg.clipboard_text = argv_from_toml(table, "clipboard", "text_command", text, label, w);
@@ -1430,14 +1430,14 @@ mod tests {
     #[test]
     fn clipboard_commands_parse_and_fall_back() {
         let cfg = parse("", "t");
-        assert_eq!(cfg.clipboard_image, ["wl-copy", "--type", "{mime}"]);
-        assert_eq!(cfg.clipboard_text, ["wl-copy"]);
+        assert_eq!(cfg.clipboard_image, crate::clipboard::DEFAULT_IMAGE_COMMAND);
+        assert_eq!(cfg.clipboard_text, crate::clipboard::DEFAULT_TEXT_COMMAND);
         let cfg = parse(
             "[clipboard]\nimage_command = [\"xclip\", \"-selection\", \"clipboard\", \"-t\", \"{mime}\"]\ntext_command = []\n",
             "t",
         );
         assert_eq!(cfg.clipboard_image[0], "xclip");
-        assert_eq!(cfg.clipboard_text, ["wl-copy"]);
+        assert_eq!(cfg.clipboard_text, crate::clipboard::DEFAULT_TEXT_COMMAND);
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
@@ -2250,8 +2250,8 @@ mod tests {
         let get = |text: &str, w: &mut Vec<String>| perf_renderer_from_toml(&table(text), "t", w);
         assert_eq!(get("", &mut w), None);
         assert_eq!(
-            get("[perf]\nrenderer = \"gl\"\n", &mut w),
-            Some(Renderer::Gl)
+            get("[perf]\nrenderer = \"gl\"\n", &mut Vec::new()),
+            (!cfg!(target_os = "macos")).then_some(Renderer::Gl)
         );
         assert_eq!(
             get("[perf]\nrenderer = \"Vulkan-Performance\"\n", &mut w),
@@ -2270,7 +2270,7 @@ mod tests {
         assert_eq!(get("[perf]\nrenderer = 1\n", &mut w), None);
         assert_eq!(w.len(), 2, "{w:?}");
         assert!(
-            w[0].contains("vulkan | vulkan-performance | gl | glow"),
+            w[0].contains("vulkan | vulkan-performance | ") && w[0].contains("glow"),
             "{}",
             w[0]
         );

@@ -132,7 +132,9 @@ fn ask(
         };
         (got, to, from)
     });
-    if matches!(got, Answer::Drawn(_) | Answer::Refused(_)) {
+    // on macOS what a drawing gave back still counts as the helper's memory, so the next one gets a new helper
+    let again = cfg!(not(target_os = "macos"));
+    if again && matches!(got, Answer::Drawn(_) | Answer::Refused(_)) {
         (child.stdin, child.stdout) = (Some(to), Some(from));
         keep(child);
     } else {
@@ -294,8 +296,65 @@ pub fn serve() {
     }
 }
 
+/// What the helper may take. macOS has no limit for a process's memory (it refuses RLIMIT_AS), so the helper looks at its
+/// own while it draws, and ends itself.
+#[cfg(target_os = "macos")]
+mod limits {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    pub struct Limits {
+        /// The memory the program itself takes.
+        own: u64,
+        /// In bytes; 0 while nothing is drawn.
+        most: Arc<AtomicU64>,
+        watch: std::thread::Thread,
+    }
+
+    impl Limits {
+        pub fn new() -> Limits {
+            // shortcut: a drawing can go over for as long as a look is away, a limit of the system's when macOS has one
+            const LOOK: Duration = Duration::from_millis(5);
+            let most = Arc::new(AtomicU64::new(0));
+            let limit = Arc::clone(&most);
+            let watch = std::thread::spawn(move || loop {
+                match limit.load(Ordering::Acquire) {
+                    0 => std::thread::park(),
+                    most if crate::os::footprint().is_none_or(|now| now > most) => {
+                        // SAFETY: ends the process at once, whatever its other thread is doing
+                        unsafe { libc::_exit(1) }
+                    }
+                    _ => std::thread::sleep(LOOK),
+                }
+            });
+            Limits {
+                own: crate::os::footprint().unwrap_or(0),
+                most,
+                watch: watch.thread().clone(),
+            }
+        }
+
+        /// The next drawing gets `mb`, and somewhat more than `time` should nobody be left to end it.
+        pub fn set(&self, mb: u64, time: Duration) {
+            let most = self.own.saturating_add(mb.saturating_mul(1 << 20));
+            self.most.store(most, Ordering::Release);
+            self.watch.unpark();
+            // SAFETY: a plain call; an alarm without a handler ends the process
+            unsafe { libc::alarm(time.as_secs() as u32 + 10) };
+        }
+
+        /// The drawing is done: no end is set.
+        pub fn rest(&self) {
+            self.most.store(0, Ordering::Release);
+            // SAFETY: a plain call
+            unsafe { libc::alarm(0) };
+        }
+    }
+}
+
 /// What the helper may take, which the system holds it to.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod limits {
     use std::time::Duration;
 

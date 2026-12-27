@@ -143,7 +143,7 @@ impl Tiles {
                 delta,
                 modifiers,
                 ..
-            } if modifiers.ctrl && delta.y != 0.0 => {
+            } if (modifiers.ctrl || modifiers.mac_cmd) && delta.y != 0.0 => {
                 let Some(p) = hover else {
                     return true;
                 };
@@ -170,7 +170,7 @@ impl Tiles {
                 let Some(s) = self.screens.as_mut() else {
                     return false;
                 };
-                if *pressed && modifiers.ctrl && on_tile {
+                if *pressed && (modifiers.ctrl || modifiers.mac_cmd) && on_tile {
                     s.view.drag = Some((*pos, s.view.pan));
                     return true;
                 }

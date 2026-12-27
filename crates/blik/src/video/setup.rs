@@ -37,8 +37,11 @@ const AO_WITHOUT_PIPEWIRE: &str = "pulse,alsa,oss,jack,sndio";
 #[cfg(unix)]
 fn pipewire_down() -> bool {
     static DOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DOWN
-        .get_or_init(|| pipewire_sockets(|k| std::env::var_os(k)).is_some_and(|s| !any_answers(&s)))
+    *DOWN.get_or_init(|| {
+        // macOS has no PipeWire to be down, and its sound output is not in the list
+        !cfg!(target_os = "macos")
+            && pipewire_sockets(|k| std::env::var_os(k)).is_some_and(|s| !any_answers(&s))
+    })
 }
 
 /// Windows has no PipeWire.

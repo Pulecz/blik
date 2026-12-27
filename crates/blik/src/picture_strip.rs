@@ -283,7 +283,7 @@ impl App {
                 );
             if resp.hovered() {
                 painter.rect_filled(r, 0.0, style::BAND_PLAYED);
-                for up in wheel_steps(ctx) {
+                for up in wheel_steps(ctx, "picture strip") {
                     let cmd = if up {
                         Command::SlideshowSlower
                     } else {

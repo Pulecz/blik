@@ -1,5 +1,5 @@
-//! What Windows tells of a folder, made into batches for the list (T-544). No call to the system is made here but looking at a
-//! path, so this part is tested on Linux too.
+//! What Windows and macOS tell of a folder, made into batches for the list (T-544). No call to the system is made here but
+//! looking at a path, so this part is tested on Linux too.
 //!
 //! Windows says "added" when a copy begins and "modified" while it goes on, never that it ended. So a new file waits here until
 //! nobody writes it any more; it is looked at again at each event and each [`LOOK`].
@@ -31,6 +31,7 @@ pub enum What {
 
 /// The events of a buffer that Windows filled: each has how far the next one is (0: none), what happened, the length of the
 /// name in bytes, and the name below the folder in UTF-16.
+#[cfg(any(windows, test))]
 pub fn events(raw: &[u8]) -> Vec<(What, String)> {
     let word = |at: usize| {
         let b = raw.get(at..at + 4)?;
@@ -124,15 +125,12 @@ impl News {
         }
     }
 
-    /// One event: `name` is the path below the watched folder.
+    /// One event of Windows': `name` is the path below the watched folder.
+    #[cfg(any(windows, test))]
     pub fn take(&mut self, what: What, name: &str, now: Instant) {
         self.first.get_or_insert(now);
         self.latest = Some(now);
         let below: Vec<&str> = name.split(['\\', '/']).collect();
-        let folders = &below[..below.len() - 1];
-        if folders.iter().any(|f| f.starts_with('.')) {
-            return; // the scan leaves dot-folders out
-        }
         // the name may come from the server of a network folder: one that is no name below the folder is none
         if below
             .iter()
@@ -141,9 +139,20 @@ impl News {
         {
             return;
         }
-        let path = below.iter().fold(self.root.clone(), |p, part| p.join(part));
+        self.take_below(what, &below.iter().collect::<PathBuf>(), now);
+    }
+
+    /// One event about `below`, a path below the watched folder.
+    pub fn take_below(&mut self, what: What, below: &Path, now: Instant) {
+        self.first.get_or_insert(now);
+        self.latest = Some(now);
+        let hidden = |p: &Path| p.iter().any(|part| part.to_string_lossy().starts_with('.'));
+        if below.parent().is_some_and(hidden) {
+            return; // the scan leaves dot-folders out
+        }
+        let path = self.root.join(below);
         let listed = scan::is_listed(&path);
-        let is_dir = || self.recursive && !name.starts_with('.') && a_folder(&path);
+        let is_dir = || self.recursive && !hidden(below) && a_folder(&path);
         match what {
             What::Added if listed && !a_folder(&path) => self.note(path, true),
             What::Added if is_dir() => self.note_folder(&path),
@@ -153,9 +162,11 @@ impl News {
             What::Removed if listed || self.recursive => self.note(path, false),
             What::RenamedFrom => self.from = Some(path),
             What::RenamedTo => match self.from.take() {
-                Some(from) if is_dir() => {
+                Some(from) if self.recursive && a_folder(&path) => {
                     self.note(from, false);
-                    self.note_folder(&path);
+                    if !hidden(below) {
+                        self.note_folder(&path);
+                    }
                 }
                 Some(from) if listed || scan::is_listed(&from) => self.renamed.push((from, path)),
                 None if listed => self.note(path, true),
@@ -171,7 +182,16 @@ impl News {
         self.overflow = true;
     }
 
+    /// The watched folder itself is gone.
+    #[cfg(target_os = "macos")]
+    pub fn gone(&mut self, now: Instant) {
+        self.first.get_or_insert(now);
+        self.latest = Some(now);
+        self.root_gone = true;
+    }
+
     /// The watch ended: the folder is gone, or the system stopped telling, for the reason `why`.
+    #[cfg(any(windows, test))]
     pub fn lost(&mut self, why: std::io::Error) {
         self.root_gone = !self.root.is_dir();
         self.stopped = (!self.root_gone).then(|| Unwatched::Error(why.to_string()));

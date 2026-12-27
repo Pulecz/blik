@@ -325,7 +325,7 @@ fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let rights = || crate::os::give_rights(&std::fs::metadata(path)?, &f);
     if let Err(e) = rights()
         .and_then(|()| (&f).write_all(bytes))
-        .and_then(|()| f.sync_all())
+        .and_then(|()| crate::os::sync(&f))
     {
         drop(f);
         crate::besteffort::remove_file(&tmp);

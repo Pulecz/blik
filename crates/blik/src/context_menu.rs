@@ -55,7 +55,7 @@ pub(crate) fn right_press_ctrl(events: &[egui::Event]) -> Option<bool> {
             pressed: true,
             modifiers,
             ..
-        } => Some(modifiers.ctrl),
+        } => Some(modifiers.ctrl || modifiers.mac_cmd),
         _ => None,
     })
 }
@@ -103,7 +103,7 @@ impl App {
         if let Some(ctrl) = ctx.input(|i| right_press_ctrl(&i.events)) {
             self.right_ctrl = ctrl;
         }
-        free || self.right_ctrl || ctx.input(|i| i.modifiers.ctrl)
+        free || self.right_ctrl || ctx.input(|i| i.modifiers.ctrl || i.modifiers.mac_cmd)
     }
 
     /// Whether a right click on a picture has no work of its own.

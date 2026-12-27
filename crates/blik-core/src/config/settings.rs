@@ -818,12 +818,18 @@ impl FromStr for Renderer {
         match s.trim().to_ascii_lowercase().as_str() {
             "vulkan" => Ok(Renderer::Vulkan),
             "vulkan-performance" => Ok(Renderer::VulkanPerformance),
-            "gl" => Ok(Renderer::Gl),
+            // macOS' OpenGL is glow's alone, wgpu has no way to it
+            "gl" if !cfg!(target_os = "macos") => Ok(Renderer::Gl),
             "glow" => Ok(Renderer::Glow),
             "dx12" if cfg!(windows) => Ok(Renderer::Dx12),
             other => Err(format!(
-                "renderer '{other}' is not one of {}vulkan | vulkan-performance | gl | glow",
-                if cfg!(windows) { "dx12 | " } else { "" }
+                "renderer '{other}' is not one of {}vulkan | vulkan-performance | {}glow",
+                if cfg!(windows) { "dx12 | " } else { "" },
+                if cfg!(target_os = "macos") {
+                    ""
+                } else {
+                    "gl | "
+                }
             )),
         }
     }

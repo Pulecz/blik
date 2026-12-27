@@ -27,8 +27,6 @@ walkdir = "2"
 # is already in the lock through `image`.
 md-5 = "0.10"
 png = "0.18"
-# XDG trash for cull's recoverable delete (DESIGN R-8). Native ops only.
-trash = "5"
 # HEIF/AVIF via the system libheif, behind an OPTIONAL feature so the default build stays pure-Rust and
 # clone-buildable without a C library. Enable with `--features heif` (needs the `libheif` system package).
 libheif-rs = { version = "1.0", optional = true }
@@ -75,6 +73,15 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # T-090 (D-143, D-160, D-167, spike S19): the WASM plugin runtime, Cranelift-compiled, no WASI;
 # +11.3 MB stripped, so only the package carries it (`wasm` is not in the default set).
 wasmtime = { version = "=48.0.12", default-features = false, features = ["cranelift", "runtime", "std"], optional = true }
+# XDG trash for cull's recoverable delete (DESIGN R-8). Native ops only.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+trash = "5"
+# On macOS that crate does not say where a file went, which undo needs; the system's own call does. Both crates were in the
+# lock already.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+
 [dev-dependencies]
 # T-090: the plugin tests write their small test modules in WebAssembly's text format.
 wat = "=1.261.0"

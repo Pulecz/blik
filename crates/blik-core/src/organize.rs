@@ -1823,8 +1823,8 @@ mod tests {
     }
 
     /// auditer 55c289f9 (T-594): a folder whose real name the log cannot hold was taken for one of an older log, and undo
-    /// asked less.
-    #[cfg(unix)]
+    /// asked less. macOS' disks take no such name.
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn undo_refuses_a_folder_whose_place_the_log_could_not_say() {
         use std::os::unix::ffi::OsStrExt;

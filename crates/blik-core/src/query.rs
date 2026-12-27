@@ -322,7 +322,7 @@ impl Expr {
 
 impl Test {
     fn holds(&self, f: &Facts) -> Option<bool> {
-        let low = |s: &std::ffi::OsStr| s.to_string_lossy().to_lowercase();
+        let low = |s: &std::ffi::OsStr| folded(&s.to_string_lossy());
         // the picture has it (`Some`), and it passes
         let of_file = |pass: &dyn Fn(&cell_name::Facts) -> Option<bool>| {
             f.file.map(|facts| pass(&facts.cell).unwrap_or(false))
@@ -414,7 +414,7 @@ fn read_word(word: &str, today: i64) -> (Option<Expr>, Option<String>) {
             }
             (None, Some(key)) => (key.clone(), read_keyed(key, p, today)),
             (None, None) => {
-                any.push(Expr::Test(Test::Name(unquote(p).to_lowercase())));
+                any.push(Expr::Test(Test::Name(folded(&unquote(p)))));
                 continue;
             }
         };
@@ -438,7 +438,7 @@ fn read_keyed(key: &str, value: &str, today: i64) -> Result<Expr, String> {
     let known = WORDS.iter().find(|w| w.key == key).ok_or_else(|| {
         format!("no such word; in quotes, \"{key}:{value}\", it is looked for in the name")
     })?;
-    let v = unquote(value).to_lowercase();
+    let v = folded(&unquote(value));
     if v.is_empty() {
         return Err(format!("needs a value: {}", known.example));
     }
@@ -874,6 +874,16 @@ pub fn with_alternative(line: &str, key: &str, one: &str) -> String {
     }
     let v = alts.join("|");
     with_value(line, key, Some(v.as_str()).filter(|v| !v.is_empty()))
+}
+
+/// `s` in small letters, a letter and its accent as one sign: on macOS names have them apart, and the keyboard does not.
+fn folded(s: &str) -> String {
+    #[cfg(target_os = "macos")]
+    if !s.is_ascii() {
+        let s = objc2_foundation::NSString::from_str(s);
+        return (s.precomposedStringWithCanonicalMapping().to_string()).to_lowercase();
+    }
+    s.to_lowercase()
 }
 
 #[cfg(test)]

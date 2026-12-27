@@ -1,6 +1,7 @@
 //! Cull trash -> undo through the REAL XDG trash (the `trash` crate), never the owner's: XDG_DATA_HOME
 //! points into cargo's per-target scratch dir, the images live beside it on the same filesystem.
-//! One test in its own binary, so setting the variable races nothing.
+//! One test in its own binary, so setting the variable races nothing. macOS has only the user's own Trash: what goes in
+//! there comes out again.
 
 mod common;
 

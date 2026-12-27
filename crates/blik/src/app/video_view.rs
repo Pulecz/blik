@@ -848,6 +848,7 @@ impl App {
                     modifiers,
                 } if has_menu
                     && (modifiers.ctrl
+                        || modifiers.mac_cmd
                         || !blik_core::input::video_click_pauses(
                             pauses_profile,
                             blik_core::input::MouseButton::Right,
@@ -876,14 +877,12 @@ impl App {
                         v.button(video::button_name(button), pressed);
                     }
                 }
-                egui::Event::MouseWheel { delta, .. }
+                egui::Event::MouseWheel { unit, delta, .. }
                     if hovered && delta.y != 0.0 && !wheel_is_strips && !menu_up =>
                 {
-                    v.key(if delta.y > 0.0 {
-                        "WHEEL_UP"
-                    } else {
-                        "WHEEL_DOWN"
-                    });
+                    for up in crate::strip_parts::wheel_step(ctx, "video", unit, delta.y) {
+                        v.key(if up { "WHEEL_UP" } else { "WHEEL_DOWN" });
+                    }
                 }
                 _ => {}
             }

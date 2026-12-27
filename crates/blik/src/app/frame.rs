@@ -216,6 +216,15 @@ impl eframe::App for App {
             if let Some(sig) = signals::take() {
                 self.signal_quit(sig, ctx);
             }
+            // the Dock quits a window that is out of sight too, where `ui` does not run
+            if cfg!(target_os = "macos") {
+                if self.close_is_new(ctx) {
+                    self.close_asked(ctx);
+                }
+                if self.quit_after_work {
+                    self.polls(ctx);
+                }
+            }
         }
         #[cfg(feature = "ipc")]
         self.ipc_logic(ctx);
@@ -375,7 +384,8 @@ impl App {
             grid::lay(self, w, h - self.grid_bars_h, ctx);
         }
 
-        if window && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
+        // macOS: `logic` did
+        if window && !cfg!(target_os = "macos") && self.close_is_new(ctx) {
             self.close_asked(ctx);
         }
 
@@ -1121,6 +1131,11 @@ impl App {
         self.show_dialog(ctx);
     }
 
+    /// The window is asked to close, and not by blik itself.
+    fn close_is_new(&self, ctx: &egui::Context) -> bool {
+        ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed
+    }
+
     /// What ran beside the window since the last frame: its results.
     fn polls(&mut self, ctx: &egui::Context) {
         self.poll_save();
@@ -1363,7 +1378,8 @@ pub(crate) fn to_core_key(k: egui::Key) -> Option<Key> {
 /// Map egui modifiers to blik-core's. egui does not report the Linux Super/Logo key, so `super_` stays false.
 fn to_core_mods(m: egui::Modifiers) -> Mods {
     Mods {
-        ctrl: m.ctrl,
+        // a Mac's Cmd, which no other system sets, does what ctrl does
+        ctrl: m.ctrl || m.mac_cmd,
         alt: m.alt,
         shift: m.shift,
         super_: false,
@@ -1373,6 +1389,12 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_macs_cmd_is_ctrl() {
+        let cmd = egui::Modifiers::MAC_CMD;
+        assert!(to_core_mods(cmd).ctrl && !to_core_mods(egui::Modifiers::ALT).ctrl);
+    }
 
     #[test]
     fn curly_brackets_reach_mpv_as_its_speed_keys() {

@@ -26,6 +26,7 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 18. [Driving blik from a script](#18-driving-blik-from-a-script)
 19. [Files blik writes](#19-files-blik-writes)
 20. [The Windows version](#20-the-windows-version)
+21. [The macOS version](#21-the-macos-version)
 
 ## 1. Start
 
@@ -1207,3 +1208,19 @@ If pictures look wrong, try `renderer = "dx12"` under `[perf]`; videos do not pl
 The tree starts with the drives. Folders that Windows hides are hidden there too, until `.` shows them. In `config.toml`
 write a folder with `/` or in single quotes, since `\` means something else between double ones: `1 = "D:/photos/keep"`.
 blik.exe started from a terminal writes there, but the terminal does not wait for it.
+
+## 21. The macOS version
+A version to try, which you build yourself (README.md). Linux is the system blik is made for and tested on.
+
+It does what this manual says, with these differences:
+- Cmd works as ctrl does, and Cmd+Q, Cmd+H and the Dock are macOS' own;
+- colours are shown as sRGB, and an HDR video in the range of a normal screen;
+- the trash is macOS' own; `u` takes a picture out of it again;
+- ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
+- `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;
+- `[ipc] server = "auto"` puts its socket into `$TMPDIR/blik-UID/`, UID being your user's number;
+- blik does not notice that a disk is taken out while its folder is open;
+- files whose names begin with `._` are left out: macOS puts them beside pictures on memory cards;
+- a comic book in a RAR5 archive that is encrypted or in several parts opens, and its pages say that they cannot be read.
+
+The files are where chapter 19 lists them, but for the icon you picked: that is a file in `~/.local/state/blik`.

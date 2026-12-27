@@ -411,7 +411,61 @@ fn watch_until_gone(_pid: u32) -> bool {
 
 /// Blocks until process `pid`, this window's parent, ends: true then; false (with its line) when it
 /// cannot be watched, and the window waits for tiles as one started by hand does.
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
+fn watch_until_gone(pid: u32) -> bool {
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    let Ok(raw) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    let said = |e: std::io::Error| {
+        eprintln!("blik: cannot watch the helper that started this window (pid {pid}): {e}");
+        false
+    };
+    // SAFETY: kqueue has no arguments and returns a new fd or -1
+    let fd = unsafe { libc::kqueue() };
+    if fd < 0 {
+        return said(std::io::Error::last_os_error());
+    }
+    // SAFETY: the fd is new and nobody else's
+    let queue = unsafe { OwnedFd::from_raw_fd(fd) };
+    let ask = libc::kevent {
+        ident: pid as usize,
+        filter: libc::EVFILT_PROC,
+        flags: libc::EV_ADD | libc::EV_ONESHOT,
+        fflags: libc::NOTE_EXIT,
+        data: 0,
+        udata: std::ptr::null_mut(),
+    };
+    let mut told = ask;
+    let none = std::ptr::null();
+    // SAFETY: one live event to add, none to take, no timeout given
+    let added = unsafe { libc::kevent(queue.as_raw_fd(), &ask, 1, std::ptr::null_mut(), 0, none) };
+    if added < 0 {
+        let e = std::io::Error::last_os_error();
+        return e.raw_os_error() == Some(libc::ESRCH) || said(e);
+    }
+    // the helper is this window's parent while it runs: another parent means it ended already
+    // SAFETY: getppid has no arguments and cannot fail
+    if unsafe { libc::getppid() } != raw {
+        return true;
+    }
+    loop {
+        // SAFETY: none to add, room for one event, no timeout: the helper's end is the event
+        let n = unsafe { libc::kevent(queue.as_raw_fd(), std::ptr::null(), 0, &mut told, 1, none) };
+        if n > 0 {
+            return true;
+        }
+        let e = std::io::Error::last_os_error();
+        // a signal (SIGTERM's handler, T-204) interrupts the wait, not the watch
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return said(e);
+        }
+    }
+}
+
+/// Blocks until process `pid`, this window's parent, ends: true then; false (with its line) when it
+/// cannot be watched, and the window waits for tiles as one started by hand does.
+#[cfg(all(unix, not(target_os = "macos")))]
 fn watch_until_gone(pid: u32) -> bool {
     let Ok(raw) = libc::pid_t::try_from(pid) else {
         return false;

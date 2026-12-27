@@ -457,7 +457,7 @@ pub(crate) fn short() -> String {
         row(&mut out, &names.join(" "), says, 46);
     }
     out.push_str("\nIn the window ? lists the keys and : finds a command. More: blik --help all, ");
-    out.push_str(if cfg!(windows) {
+    out.push_str(if cfg!(any(windows, target_os = "macos")) {
         "MANUAL.md\n"
     } else {
         "man blik\n"

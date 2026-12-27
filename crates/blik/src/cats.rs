@@ -58,7 +58,9 @@ impl App {
         }
         let says = icon.says();
         Ok(match file? {
-            Some(f) if cfg!(windows) => format!("icon: {says} - written to {}", f.display()),
+            Some(f) if cfg!(any(windows, target_os = "macos")) => {
+                format!("icon: {says} - written to {}", f.display())
+            }
             Some(f) => format!(
                 "icon: {says} - written to {}; some desktops show it after the next login",
                 f.display()

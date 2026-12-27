@@ -28,7 +28,14 @@ pub fn occupied(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
+/// Send `path` to the Trash of macOS (recoverable).
+#[cfg(target_os = "macos")]
+pub fn trash(path: &Path) -> Result<(), String> {
+    trash_with_id(path).map(|_| ())
+}
+
 /// Send `path` to the XDG trash (recoverable).
+#[cfg(not(target_os = "macos"))]
 pub fn trash(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
     crate::thumb_cache::forget(path);
@@ -39,7 +46,7 @@ pub fn trash(path: &Path) -> Result<(), String> {
 /// an item [`trash_with_id`] could not tell apart. It reads only the `.trashinfo` files named like the
 /// file in the two places its trash can be ([`trash_places`]), never the whole trash: the crate's
 /// `list()` stats every mount and waits for good on a dead one (T-162).
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn untrash(original: &Path) -> Result<(), String> {
     let name = original
         .file_name()
@@ -76,7 +83,7 @@ pub fn untrash(original: &Path) -> Result<(), String> {
 
 /// The original path a `.trashinfo` names (`Path=`, percent-encoded; a relative one is relative to
 /// the trash's mount, `top`).
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
     let encoded = text.lines().find_map(|l| l.strip_prefix("Path="))?.trim();
     let mut bytes = Vec::with_capacity(encoded.len());
@@ -104,7 +111,7 @@ fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
 /// away) made it wait for good, so a Delete or an undo never ended (scripts/dead-mount-test.py). A
 /// place that does not exist yet stays in the list; its readers skip it, and the first delete on a new
 /// drive creates `.Trash-$uid`, which the read after that delete then finds.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn trash_places(path: &Path) -> Vec<PathBuf> {
     let home = std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
@@ -126,7 +133,7 @@ fn trash_places(path: &Path) -> Vec<PathBuf> {
 /// The trash folders of the drive at `top` that can be the user's (T-575): a drive from elsewhere can bring one that
 /// says what it likes. The spec wants `.Trash` to be a folder with the sticky bit and no link; a link in the place of the
 /// user's own, or one that is another's, is none either. One that is not there yet stays in.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn drive_trash(top: &Path, uid: u32) -> Vec<PathBuf> {
     use std::os::unix::fs::MetadataExt;
     let shared = top.join(".Trash");
@@ -144,7 +151,7 @@ fn drive_trash(top: &Path, uid: u32) -> Vec<PathBuf> {
 
 /// The mount point that holds `path`: the longest one in /proc/self/mounts, read as text, that its
 /// canonical path starts with. No mount point is stat-ed (a dead one would hang the call).
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn mount_of(path: &Path) -> Option<PathBuf> {
     let canonical = canonical_or_parents(path)?;
     let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
@@ -158,7 +165,7 @@ fn mount_of(path: &Path) -> Option<PathBuf> {
 
 /// A mount table field with its octal escapes (`\040` a space, `\011` a tab, `\012` a newline,
 /// `\134` a backslash) turned back into bytes.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn unescape_mount_field(field: &str) -> PathBuf {
     let raw = field.as_bytes();
     let mut out = Vec::with_capacity(raw.len());
@@ -185,7 +192,7 @@ fn unescape_mount_field(field: &str) -> PathBuf {
 
 /// `path` canonicalized, or, while it does not exist (a trashed file), its nearest existing parent
 /// canonicalized with the missing names put back.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
     let mut missing = Vec::new();
     let mut at = path;
@@ -199,6 +206,15 @@ fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
             Err(_) => return None,
         }
     }
+}
+
+/// macOS lets no program list its Trash, so what [`trash_with_id`] did not hear cannot be found.
+#[cfg(target_os = "macos")]
+pub fn untrash(original: &Path) -> Result<(), String> {
+    Err(format!(
+        "{}: macOS did not say where it went - the Finder's Trash has it",
+        original.display()
+    ))
 }
 
 /// The same out of the Recycle Bin, for a file [`trash_with_id`] could not tell apart: Windows lists the whole bin.
@@ -217,7 +233,7 @@ pub fn untrash(original: &Path) -> Result<(), String> {
 /// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
 /// through the crate (what [`untrash`] did until T-162) cost 0.7-2 s on a desktop (1,700 items across
 /// the mounts' trashes, measured 2026-10-06); this costs milliseconds.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn info_files_named(
     folders: &[PathBuf],
     name: &std::ffi::OsStr,
@@ -244,7 +260,7 @@ fn info_files_named(
 /// return it, and older items may share the name, so the id is the info file that was not there
 /// before. `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
 /// [`untrash`]). `Err`: nothing was trashed.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     let name = path
         .file_name()
@@ -272,9 +288,56 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     Ok(crate::recycled::new_item(&before, &after, &whole))
 }
 
+/// The number that tells a file in macOS' Trash apart; 0 for an empty one, which gets a new number at each rename on a card.
+#[cfg(target_os = "macos")]
+fn number(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    let m = path.symlink_metadata().ok()?;
+    Some(if m.len() == 0 { 0 } else { m.ino() })
+}
+
+/// The same on macOS, whose own call says where the file went: the id is the file's number, a colon and that path. By the
+/// number undo knows the very file: once the Trash was emptied, another one can lie there under the same name.
+#[cfg(target_os = "macos")]
+pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let fail = |e: &dyn std::fmt::Display| format!("trash {}: {e}", path.display());
+    let whole = std::path::absolute(path).map_err(|e| fail(&e))?;
+    let name = whole
+        .to_str()
+        .ok_or_else(|| fail(&"its name is no UTF-8"))?;
+    let ino = number(path).ok_or_else(|| fail(&"it is not there"))?;
+    let went = objc2::rc::autoreleasepool(|_| {
+        let mut to = None;
+        let from = NSURL::fileURLWithPath(&NSString::from_str(name));
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&from, Some(&mut to))
+            .map_err(|e| fail(&e.localizedDescription()))?;
+        Ok::<_, String>(to.and_then(|to| to.path()).map(|p| p.to_string()))
+    })?;
+    crate::thumb_cache::forget(path);
+    // from another disk it may be a copy with a number of its own
+    let same = |to: &String| number(Path::new(to)) == Some(ino);
+    Ok(went.filter(same).map(|to| format!("{ino}:{to}")))
+}
+
+/// Restore what [`trash_with_id`] calls `id` to `original`. Refuses an occupied original, and another file than that one.
+#[cfg(target_os = "macos")]
+pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
+    let item = id.split_once(':').and_then(|(ino, at)| {
+        let is = number(Path::new(at))?;
+        (ino.parse() == Ok(is)).then_some(Path::new(at))
+    });
+    match item {
+        Some(at) => rename_noclobber(at, original).map_err(|e| format!("restore: {e}")),
+        None => Err(format!("not in the trash any more: {}", original.display())),
+    }
+}
+
 /// Restore the trash item `id` (a `.trashinfo` path from [`trash_with_id`]; on Windows the file in the
 /// Recycle Bin) to `original`, without listing the trash. Refuses an occupied original (the crate's
 /// RestoreCollision).
+#[cfg(not(target_os = "macos"))]
 pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
     if !Path::new(id).exists() {
         return Err(format!("not in the trash any more: {}", original.display()));
@@ -353,7 +416,7 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
             Ok(m) => crate::os::give_rights(&m, &dst),
             Err(e) => Err(e),
         })
-        .and_then(|_| dst.sync_all());
+        .and_then(|_| crate::os::sync(&dst));
     if let Err(e) = copied {
         drop(dst);
         crate::besteffort::remove_file(dest);
@@ -449,7 +512,7 @@ pub fn write_new_retrying(
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("{}: {e}", dest.display())),
         };
-        if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+        if let Err(e) = f.write_all(bytes).and_then(|()| crate::os::sync(&f)) {
             drop(f);
             crate::besteffort::remove_file(&dest);
             return Err(format!("{}: {e}", dest.display()));
@@ -545,8 +608,21 @@ fn rename_if_free(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+/// The same on macOS.
+#[cfg(target_os = "macos")]
+fn rename_if_free(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: both paths are NUL-terminated and live through the call, which keeps neither
+    match unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
 fn move_noclobber_inner(from: &Path, to: &Path) -> Result<(), NoClobber> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     match rename_if_free(from, to) {
         Ok(()) => return Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(NoClobber::Taken),
@@ -1091,6 +1167,7 @@ mod tests {
     }
 
     /// T-162: the trash places come from the mount table as text and the file's own path.
+    #[cfg(target_os = "linux")]
     #[test]
     fn trash_places_read_the_mount_table_and_the_trashinfo_without_a_stat() {
         assert_eq!(
@@ -1130,7 +1207,7 @@ mod tests {
     }
 
     /// T-575: the kernel's rename never replaces, not even a link that leads nowhere.
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[test]
     fn rename_if_free_takes_only_a_free_name() {
         let d = crate::testutil::Scratch::new("fileops", "free");
@@ -1151,7 +1228,7 @@ mod tests {
     }
 
     /// T-575: a drive from elsewhere can bring a trash that is none.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_drive_s_trash_is_the_user_s_own() {
         use std::os::unix::fs::{symlink, DirBuilderExt};

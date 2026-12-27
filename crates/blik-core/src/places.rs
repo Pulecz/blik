@@ -36,7 +36,7 @@ pub fn pictures(home: &Path, mounts: &HashSet<PathBuf>) -> Option<PathBuf> {
     (mounts.contains(&dir) || dir.is_dir()).then_some(dir)
 }
 
-/// The folders mounted where a user mounts them (T-312): under /mnt, /media, /run/media, or in
+/// The folders mounted where a user mounts them (T-312): under /mnt, /media, /run/media, on macOS /Volumes, or in
 /// `home` outside a hidden folder (an sshfs at ~/nas); never the system's own mounts.
 pub fn disks(mounts: &HashSet<PathBuf>, home: &Path) -> Vec<PathBuf> {
     let under = |p: &Path, root: &str| p.starts_with(root) && p != Path::new(root);
@@ -50,7 +50,10 @@ pub fn disks(mounts: &HashSet<PathBuf>, home: &Path) -> Vec<PathBuf> {
     };
     let mut out: Vec<PathBuf> = mounts
         .iter()
-        .filter(|p| under(p, "/mnt") || under(p, "/media") || under(p, "/run/media") || in_home(p))
+        .filter(|p| {
+            let of_users = ["/mnt", "/media", "/run/media", "/Volumes"];
+            of_users.iter().any(|root| under(p, root)) || in_home(p)
+        })
         .cloned()
         .collect();
     out.sort();

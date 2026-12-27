@@ -235,8 +235,12 @@ mod imp {
     }
 
     fn open_lib() -> Result<Lib, String> {
-        #[cfg(unix)]
-        let h = crate::module::open("libarchive.so.13".as_ref())
+        // macOS brings one itself
+        #[cfg(target_os = "macos")]
+        let h = crate::module::system("/usr/lib/libarchive.2.dylib")
+            .map_err(|e| format!("cannot load macOS' libarchive: {e}"))?;
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let h = crate::module::system("libarchive.so.13")
             .map_err(|e| format!("cannot load libarchive.so.13 (the libarchive package): {e}"))?;
         #[cfg(windows)]
         let h = crate::module::beside("libarchive-13.dll")
@@ -1207,7 +1211,14 @@ mod tests {
             let name = "strana-\u{10d}.png";
             pictures(&d, &[name]);
             let book = bsdtar(&d, "utf8.cb7", &["--format", "7zip"], &[name]);
-            assert_eq!(names(&pages(&book).unwrap()), [name]);
+            // macOS' own libarchive takes the letter and its mark apart
+            let apart = "strana-c\u{30c}.png";
+            let want = if cfg!(target_os = "macos") {
+                apart
+            } else {
+                name
+            };
+            assert_eq!(names(&pages(&book).unwrap()), [want]);
             std::fs::remove_dir_all(&d).unwrap();
         }
 
@@ -1240,6 +1251,8 @@ mod tests {
                 "test_read_format_rar_encryption_data.rar",
                 "test_read_format_rar_encryption_partially.rar",
                 "test_read_format_rar_encryption_header.rar",
+                // macOS' own libarchive, 3.7.4, says it of no rar5 page: there each fails when it is read
+                #[cfg(not(target_os = "macos"))]
                 "test_read_format_rar5_encrypted.rar",
                 "test_read_format_rar5_encrypted_filenames.rar",
                 "test_read_format_7zip_encryption.7z",
@@ -1262,7 +1275,12 @@ mod tests {
             std::fs::write(&junk, b"not an archive at all, only words").unwrap();
             let one_part = fixture("test_read_format_rar5_multiarchive.part01.rar");
             let any = |_: &str| true;
-            for book in [junk.as_path(), one_part.as_path()] {
+            // macOS' own libarchive, 3.7.4, lists the first part of several: its page fails when it is read
+            let refused = if cfg!(target_os = "macos") { 1 } else { 2 };
+            for book in [junk.as_path(), one_part.as_path()]
+                .into_iter()
+                .take(refused)
+            {
                 let e = entries_where(book, &any).unwrap_err();
                 assert!(e.contains("blik cannot read this comic archive"), "{e}");
                 assert!(e.contains("libarchive: "), "{e}");
