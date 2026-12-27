@@ -4569,7 +4569,8 @@ screen reader reads (house-style.md section 3, AccessKit through egui).
 - **Buttons, in order** (Phosphor icons, D-322; each with a tooltip of its words and its key):
   | button | does | key |
   | --- | --- | --- |
-  | grid / centre / best | three buttons, the current layout lit; a click sets that layout | alt+l cycles |
+  | grid / centre / best / mosaic | four buttons, the current layout lit; a click sets that layout | alt+l cycles |
+  | fewer / more | two magnifiers, one step of the zoom each (56.1); fewer is lit while tiles are out of sight | alt+PageUp, alt+PageDown |
   | reorder | the reorder mode (40.3) | alt+o (NEW `tiles_reorder`) |
   | pause all / play all | one button: any tile playing -> pauses every tile; all paused -> plays every tile | alt+p (NEW `tiles_pause_all`) |
   | sound all / focused | toggles `tile_sound` for the session | alt+a (NEW `tiles_sound`) |

@@ -1131,7 +1131,7 @@ impl App {
     }
 
     /// A set of `blik-tiles-layout` from the window's or a tile's socket: the whole window's layout,
-    /// from the next frame. A name outside grid / centre / best is "invalid parameter"; without tiles
+    /// from the next frame. A name outside grid / centre / best / mosaic is "invalid parameter"; without tiles
     /// the property is unavailable.
     pub(crate) fn tiles_layout_set(
         &mut self,
