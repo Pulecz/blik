@@ -62,6 +62,10 @@ pictures and had 1.8; compare is shown with its bar now. The film is as it was: 
 script's order and in another. The replay found a fault of the script: sorted by size, the first line is another file and
 the one after it can be a video, so its step 5 sorts by name first.
 
+**The owner's word** (2026-12-27): h196 all good, the list reads well, compare's words are clear. The question that came
+with it, what the difference between rows and grid is, was the test's fault: its ten photos have one shape, and in such a
+folder the two views are the same. A test that shows two looks needs pictures on which they differ.
+
 **The suites on the package** (testpc, headless): video's tile, grid and menu parts 287, ipc 352, look 341, chrome 119,
 compare 80, collage 61, dialog 40, answer 12, no check failed. Look was over its time, 77 s of 70: its three new parts
 stood in one of the two halves that run side by side. With even halves it takes 70 s, for 341 checks where the budget was
