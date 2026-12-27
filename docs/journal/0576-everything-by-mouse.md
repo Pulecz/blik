@@ -58,6 +58,10 @@ that step.
 **The README's pictures.** The one of the command field went for one of the details list, since the page may hold 2 MiB of
 pictures and had 1.8; compare is shown with its bar now. The film is as it was: it has no bars in it.
 
+**The owner's test** is `h196-views-and-details.sh` (H-208), eight steps, played by `route-replay.py` on the package in the
+script's order and in another. The replay found a fault of the script: sorted by size, the first line is another file and
+the one after it can be a video, so its step 5 sorts by name first.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap

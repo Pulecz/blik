@@ -25,6 +25,25 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+
+- **H-208** (2026-12-27, D-509, D-510; T-612 to T-614, T-589 done) Install blik 0.8.2 and look at the new views, the
+  details list, compare's buttons and the cat. The headless tests have clicked all of it; only you can say whether the
+  list reads well and the words on compare's buttons are clear. About 3 minutes; nothing of yours is changed.
+  1. Install the package:
+
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.2-1-x86_64.pkg.tar.zst
+     ```
+
+     you should see: `upgrading blik` and no error.
+  2. After step 1, run the test and do the eight things it prints:
+
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h196-views-and-details.sh
+     ```
+
+     you should see: eight lines `CHECK ok`, then two questions with y or n.
+  Report back: "done", and one line for each n.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

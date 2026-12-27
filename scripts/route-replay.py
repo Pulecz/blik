@@ -2778,6 +2778,122 @@ def route_h190(rig, kb, ptr, env, order, tag):
             b.stop()
 
 
+def route_h196(rig, kb, ptr, order, tag):
+    """h196-views-and-details.sh: ten photos and two clips under the toolbar; `order` names the first start's steps:
+    "details", "size" (its heading twice), "kinds" (videos, all), "views" (rows, grid, details), "compare" (a double
+    click, d, the held button), "quit" (done, q). Then a start with no config: the cat, 3, Enter, Enter, q."""
+    run = SCRATCH / "rig" / "h196" / tag
+    if run.exists():
+        rig.scratch_rmtree(run)
+    pics = run / "pictures"
+    pics.mkdir(parents=True)
+    for i in range(1, 11):
+        shutil.copy(CAM / f"cc0-camera-{i:02d}.jpg", pics / f"photo-{i:02d}.jpg")
+    for i in (1, 2):
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=20", "-c:v", "libx264",
+                        "-preset", "ultrafast", str(pics / f"video-{i}.mkv")], check=True, timeout=60)
+    (run / "look.toml").write_text('[ui]\nchrome = "toolbar"\n')
+    env = rig.env_for(f"blik-h196-{tag}", fresh=True)
+    shared = run / "usr-share"  # the package's menu entry, for the question about the icon
+    (shared / "applications").mkdir(parents=True)
+    (shared / "applications" / "blik.desktop").write_text("[Desktop Entry]\nType=Application\nName=blik\nExec=blik %F\nIcon=blik\n")
+    env["XDG_DATA_DIRS"] = f"{shared}:/usr/local/share:/usr/share"
+    drv, outs = rig.driver_env(), {}
+
+    def play(b, steps, part):
+        def said(n0, pattern, timeout=5):
+            return wait_for(lambda: next((m for x in b.out[n0:] if (m := re.search(pattern, x))), None), timeout)
+
+        def key(k):
+            if not cht.blik_focused(drv):
+                raise RuntimeError(f"H196: blik is not focused - {k} not sent")
+            kb.tap(k)
+
+        def over(at):
+            x, y, w, h = map(int, at)
+            s, f0 = Screen(drv), len(b.out)
+            ptr.move_to(int(s.x + x + w / 2), int(s.y + y + h / 2))
+            suite_waits.frames_after(b, f0, 1, 1.0)
+
+        def button(name):
+            suite_waits.drawing_stopped(b, 0.35, 5)
+            return [m.groups() for x in b.out if (m := re.match(rf"blik: toolbar {name} at (-?\d+),(-?\d+),(\d+),(\d+)$", x))][-1]
+
+        def click(name):
+            n0 = len(b.out)
+            over(button(name))
+            ptr.click("left")
+            return said(n0, rf"^blik: chrome picked {name}$")
+
+        def heading(name):
+            line = [x for x in b.out if x.startswith("blik: details headings: ")][-1]
+            return re.search(rf"{name}(?: up| down)? (-?\d+),(-?\d+),(\d+),(\d+)", line).groups()
+        for step in steps:
+            suite_waits.drawing_stopped(b, 0.35, 5)
+            n0 = len(b.out)
+            if step == "details":
+                ok = click("view_details") and said(n0, r"^blik: details headings: ") and said(n0, r"^blik: details from 0: ")
+            elif step == "size":
+                ok = True
+                for way in ("down", "up"):
+                    suite_waits.drawing_stopped(b, 0.35, 5)
+                    n1 = len(b.out)
+                    over(heading("Size"))
+                    ptr.click("left")
+                    ok = ok and said(n1, rf"^blik: details headings: .*Size {way}")
+            elif step == "kinds":
+                ok = click("filter_videos") and said(n0, r", 2 of 12$") and click("filter_any_kind") and said(n0, r"^blik: filter: all, 12$")
+            elif step == "views":
+                ok = all(click(f"view_{v}") and said(n0, rf"^blik: view {v if v != 'grid' else 'folder'}$") for v in ("rows", "grid", "details"))
+            elif step == "compare":
+                over(heading("Name"))
+                ptr.click("left")
+                got = [said(n0, r"^blik: details headings: .*Name up")]
+                suite_waits.drawing_stopped(b, 0.35, 5)
+                x, y, _, h = map(int, heading("Name"))
+                over((x + 100, y + h + 28, 2, 2))  # the first line, 56 high
+                ptr.click("left")
+                ptr.click("left")
+                got.append(said(n0, r"^blik: grid off$"))  # the picture is the one from the start: no new `showing`
+                suite_waits.drawing_stopped(b, 0.35, 5)
+                key("d")
+                got.append(said(n0, r"^blik: compare on"))
+                over(button("compare_blink"))
+                with ptr.held():
+                    got.append(said(n0, r"^blik: compare: the other one held$"))
+                got.append(said(n0, r"^blik: compare: the other one let go$"))
+                ok = all(got)
+            elif step == "quit":
+                ok = click("compare") and said(n0, r"^blik: compare off$")
+                key("q")
+                ok = ok and wait_for(lambda: b.proc.poll() is not None, 5)
+            elif step == "cat":
+                over(said(0, r"^blik: first-run: icon blik at (-?\d+),(-?\d+),(\d+),(\d+)$").groups())
+                ptr.click("left")
+                ok = said(n0, r"^blik: first-run: the cat winks$")
+                key("3")
+                key("Return")
+                ok = ok and said(n0, r"^blik: first-run: chrome toolbar written$")
+            else:
+                key("Return")
+                ok = said(n0, r"^blik: details headings: ")
+                key("q")
+                ok = ok and wait_for(lambda: b.proc.poll() is not None, 5)
+            check(f"H196 {tag} {part} {step}", bool(ok), [x[:140] for x in b.out[n0:] if not re.match(r"blik: (frame|toolbar) ", x)][:12])
+    for part, args, steps in (("first", ["--config", "look.toml"], order), ("second", [], ["cat", "list"])):
+        b = Blik(env, *args, "pictures/photo-01.jpg", cwd=run)
+        outs[part] = b.out
+        try:
+            up = wait_for(lambda: any(suite_waits.FRAME_MS.match(x) for x in b.out) and cht.blik_focused(drv), 20)
+            check(f"H196 {tag}: blik is up, the {part} time", bool(up), b.out[-3:])
+            if not up:
+                return
+            play(b, steps, part)
+        finally:
+            b.stop()
+    script_counts(f"H196 {tag}", "h196-views-and-details.sh", outs)
+
+
 def route_h191(rig, kb, ptr, env, order, tag):
     """h191-filter-bursts.sh: 15 pictures, six of them one burst. `order` names the script's steps: "stars" (ctrl+f,
     the fourth star), "word" (walk, Enter), "all" (ctrl+f twice), "plate" (a click on it), "keys" (alt+g twice),
@@ -2871,7 +2987,7 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: give BLIK=", file=sys.stderr)
         return 2
-    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191|h192|h195) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
+    print(f"replaying h164's routes and h165's / h167's / h168's / h169's / h170's / h171's / h172's scripts (ROUTES=all|h164|h165|h167|h168|h169|h170|h171|h172|h173|h174|h176|h177|h181|h182|h184|h185|h186|h187|h188|h189|h190|h191|h192|h195|h196) on {subprocess.run([str(BLIK), '--version'], capture_output=True, text=True).stdout.split(' (')[0]}")
     sys.path.insert(0, str(KIT))
     import bench_kit  # noqa: PLC0415
     bench_kit.require("0.4")  # vkbd.VirtualPointer
@@ -3005,6 +3121,10 @@ def main():
         if os.environ.get("ROUTES", "all") in ("all", "h195"):
             route_h195(rig, kb, ptr, env, ["over", "edge", "zoom", "mosaic", "top"], "script")
             route_h195(rig, kb, ptr, env, ["top", "mosaic", "zoom"], "other")
+        # h196's script (0.8.2): the views, the details list, the kinds, compare's bar, the cat; then another order
+        if os.environ.get("ROUTES", "all") in ("all", "h196"):
+            route_h196(rig, kb, ptr, ["details", "size", "kinds", "views", "compare", "quit"], "script")
+            route_h196(rig, kb, ptr, ["details", "views", "kinds", "size", "compare", "quit"], "other")
         # h188's script (0.6.147): a single video in both designs (T-495 to T-498), then another order
         if os.environ.get("ROUTES", "all") in ("all", "h189"):
             route_h189(rig, kb, ptr, env, ["info", "menu", "crop", "formats", "names", "open", "compare", "quit"], "script")
