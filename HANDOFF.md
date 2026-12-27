@@ -11,10 +11,9 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
 - Current status: CLAUDE.md "Status" paragraph. Release history: ROADMAP.md milestones and
   the journal (docs/journal/, JOURNAL.md index). The long status log this section used to
   carry was deleted then - every line of it is in a journal entry.
-- Two lines since 2026-12-26 (D-496): `main` is 0.7.0, waiting for its stamp, and takes only what that needs (its next ids:
-  T-596, D-493, journal 0568); `next` is 0.8.1 (from T-600, D-496, journal 0570). `git switch main` before the standard's
-  letter is applied, then `git rebase main next`. `next` is complete since
-  2026-12-27 (T-600 to T-610, 0.8.1, package `0.8.1-1`); it waits for 0.7.0 to go public, then for auditer.
+- One line again since 2026-12-27 (D-508): the branch `next` went into `main`, and 0.7.0 does not go out by itself. The
+  public one is 0.8: after 0.8.2 (T-611 to T-615) all packages are built and tried (D-458, T-616), then the copy, auditer
+  and the owner's push (docs/public-release.md). The ids T-596 to T-599, D-493 to D-495 and journals 0568, 0569 are 0.7.0's.
 - LLM work queue: TASKS.md. Owner queue (package tests, real-folder runs, decisions):
   TODO_human.md. Rulings: DESIGN "Decisions ledger" (D-nnn).
 - Read order and commands: CLAUDE.md.

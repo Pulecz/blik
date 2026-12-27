@@ -45,7 +45,7 @@ the comics line (T-084 strip file, T-085 strip view, T-086 cbz / cbr, T-087 / T-
 explored); T-089 redoes every viewer's research (D-159; done 0343).
 
 ## v1.0 definition
-AMENDED 2026-12-23 (D-449): the first public release is 0.7.0, an alpha, not 1.0: Linux by packages for
+AMENDED 2026-12-23 (D-449, D-508): the first public release is 0.8, an alpha, not 1.0: Linux by packages for
 Arch, Nix, Debian and rpm systems, and a Windows version to try. What 1.0 means did not change.
 AMENDED 2026-10-11 (D-127): v1.0 is an end, not a set of gates. 1.0.0 is tagged only when
 the owner runs out of ideas, and ships with plugins that turn on / off plus a PKGBUILD that

@@ -103,7 +103,9 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
 - Warm = file read once before spawn; file-cold = `dd iflag=nocache` on the two images + `fincore` check;
   full-cold = owner-assisted (`--full-cold` prints the drop_caches sudo line and waits; with
   `--full-cold-sudo`, the owner's own run only, bench.py runs that sudo line itself before each run,
-  sudo asking in the owner's terminal). Since T-145 every full-cold run starts with an empty
+  sudo asking in the owner's terminal). On testpc sudo asks for the password since the end of 2026-12 (exarch:D-266), and
+  again when it has forgotten it (5 minutes by default): such a run cannot be left alone there overnight; exarch can allow
+  that one command if it has to. Since T-145 every full-cold run starts with an empty
   XDG_CACHE_HOME, so the GPU's shader cache (mesa's, under it) is cold too.
 - `--probe-trace` (T-152): every probe sample of every run, as (ms after the spawn, capture ms,
   region mean), and the next key's time, one JSON line per run in `<csv>.probe.jsonl`: whether a

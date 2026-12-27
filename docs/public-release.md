@@ -3,6 +3,10 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
 
+**Since 2026-12-27 the release is 0.8 (D-508).** What stands below as done for 0.7.0 stays done; step 3 comes once more for 0.8 (the
+version, the changelog, all packages and the Windows zip built and tried, T-616), then the copy grows by the new commits, and
+auditer reads what 0.8 changed together with its last look at 0.7.0's fixes.
+
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
 `SECURITY.md`, the issue and pull request forms, no home folder and no mail address in any file.
@@ -41,7 +45,7 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
    the read-through (H-205). After the review the code does not change; if it has to, `just test-slow` runs again, since
    GitHub's machines are small and run the tests for every package.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks it,
-   and the history is never rewritten again. The signed tag of 0.7.0 goes on the stamped commit or the one that adds the stamp,
+   and the history is never rewritten again. The signed tag of 0.8 goes on the stamped commit or the one that adds the stamp,
    signed with the SSH key that signs for all public projects and does nothing else (llm_vibecoding_standard:D-065). The owner
    pushes: zabagit first, then the mirror, after llm_slop_rules, auditer, bench_kit and llm_lessons_learned are out
    (llm_vibecoding_standard:D-061). The commands with the addresses are in the standard's private notes for the day of the push,

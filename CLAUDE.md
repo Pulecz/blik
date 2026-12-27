@@ -18,11 +18,11 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2026-12-26):** 0.6.156 TAGGED: Windows with videos and every format, as a zip (D-452, D-456), turned lists (T-553), a menu
+**Status (2026-12-27):** 0.6.156 TAGGED: Windows with videos and every format, as a zip (D-452, D-456), turned lists (T-553), a menu
 on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, `just code-map`.
-Next: 0.7.0, the first public release, an alpha (D-449): on `main`, UNTAGGED until auditer stamps `../blik_public`,
-after the standard's next version (T-107, T-069; docs/public-release.md). The standard's letter is applied on `main`.
-This branch, `next`, is 0.8.1 (D-496, T-600 to T-610): no tag, not public yet.
+Since then 0.7.0 to 0.8.1, UNTAGGED. The first public release, an alpha, is 0.8 (D-508, D-449), tagged once auditer has
+stamped `../blik_public`, after the standard's next version (T-107, T-069; docs/public-release.md).
+In work: 0.8.2, everything by mouse (T-611 to T-615, DESIGN 59).
 The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)
