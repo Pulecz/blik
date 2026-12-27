@@ -173,7 +173,7 @@ them too. In a narrow window they are one button with a list.
 - **Details:** a line for each file with a small picture, its name, type, size in pixels, size, date and
   rating. A click on a heading sorts by it, a second click turns the order round. + and - change the
   height of the lines. blik reads the files while this view is open, those on screen first; an order by
-  pixels or by size reads all of them once and counts at the bottom. The date is when the picture was
+  pixels, size or date reads all of them once and counts at the bottom. The date is when the picture was
   taken, without EXIF the file's. A narrow window shows fewer columns.
 
 blik starts with the view you picked last. A line `[grid] shape = "folder"`, `"rows"` or `"details"` in

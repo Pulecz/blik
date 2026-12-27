@@ -62,6 +62,11 @@ pictures and had 1.8; compare is shown with its bar now. The film is as it was: 
 script's order and in another. The replay found a fault of the script: sorted by size, the first line is another file and
 the one after it can be a video, so its step 5 sorts by name first.
 
+**The suites on the package** (testpc, headless): video's tile, grid and menu parts 287, ipc 352, look 341, chrome 119,
+compare 80, collage 61, dialog 40, answer 12, no check failed. Look was over its time, 77 s of 70: its three new parts
+stood in one of the two halves that run side by side. With even halves it takes 70 s, for 341 checks where the budget was
+made for 224, so the budget is 85 now. The rest of the video suite was not run: 0.8.2 touches no playback.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap
@@ -98,8 +103,10 @@ the one after it can be a video, so its step 5 sorts by name first.
   **DESIGN bet:** D-333, D-511.
 - **Assumed:** 23 rows in View are read, not hunted. **Would break if:** people say they cannot find a thing there; the
   submenus are one table to change.
+- **Assumed:** GNOME and KDE take the icon from the user's own menu entry, as the standard says and GLib does. **Would break
+  if:** one of them keeps the old one in a cache past the next login; neither desktop itself was looked at. **DESIGN bet:**
+  D-513.
 
 ## How to verify
 `cargo test -p blik-core chrome`, `LOOK=menubar,views,modebars,cats python -I scripts/look-test.py`.
-By hand: F10, Tools, Compare, the pointer
-on a grey row.
+By hand: F10, Tools, Compare, the pointer on a grey row.
