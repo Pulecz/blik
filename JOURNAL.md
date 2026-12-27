@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0574 | 2026-12-27 | A tile says it is out of sight, and a video's own repeat | the commit of T-609 and T-610 | D-506, D-507, DESIGN 58 |
 | 0573 | 2026-12-27 | Fewer tiles at a time, and a layout without black between them | the commit of T-604 | D-497, DESIGN 56.1 |
 | 0572 | 2026-12-27 | The bar on pages that are read down and on double pages, and a comic's two lines | the commit of T-603 | D-502, DESIGN 56.5 |
 | 0571 | 2026-12-27 | The tiles' bar opens at its edge only and at any edge, videos have their thin line back | the commits of T-606 to T-608 | D-502 to D-505, DESIGN 57 |

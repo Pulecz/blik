@@ -895,6 +895,10 @@ struct App {
     fed_chords: Vec<(KeyChord, bool)>,
     /// A view tile: the window has the keyboard and this tile the focus (`focused` on its socket).
     tile_focused: bool,
+    /// A view tile: the zoom or another tile's fill keeps it out of sight (`blik-tile-held` on its socket,
+    /// D-506).
+    #[cfg(any(feature = "video", feature = "ipc"))]
+    tile_hidden: bool,
     /// A view tile asked to close (its quit key, `quit` on its socket): the window closes it.
     tile_quit: bool,
     /// The window's: what a view tile is built from (eframe's context and GL, the config).

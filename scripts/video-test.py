@@ -2820,6 +2820,12 @@ def exit_code(proc, secs):
         return None
 
 
+def values(ipc, name):
+    """Every value an observer got for `name` on this socket, in order."""
+    with ipc.lock:
+        return [e.get("data") for e in ipc.events if e.get("name") == name]
+
+
 def last_focused(ipc, name="focused"):
     """The last `focused` (or `name`) value an observer got on this socket (None before the first)."""
     with ipc.lock:
@@ -7538,6 +7544,7 @@ def baredge_part(rig, kb, ptr):
             q.stop()
 
 
+HELD = "blik-tile-held"
 ZOOMED = re.compile(r"blik: tiles (\d+)(?: of (\d+))? (\w+) focus (\d+)( filled)?: (.*)$")
 
 
@@ -7548,7 +7555,9 @@ def tilezoom_part(rig, kb, ptr):
     `mosaic` every tile has its own shape and they cover what the window has. The hidden ones are paused and
     muted, and come back as they were: tile 5 paused by hand, tile 6 muted by hand. alt+wheel changes no volume and
     no picture. The focus goes to the last tile shown. A tile opened at two shown is held, one that closes lets
-    the next one in, and a fill is one step further in."""
+    the next one in, and a fill is one step further in. `blik-tile-held` on a tile's own socket (T-609, D-506) says
+    which of them are out of sight, asked for and as an event, on both kinds of tile; in a window of pictures only
+    the event comes with nothing sent to the window after the step."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilezoom"
     shutil.rmtree(folder, ignore_errors=True)
@@ -7632,6 +7641,16 @@ def tilezoom_part(rig, kb, ptr):
         wait_for(lambda: hand() == as_set, 3)
         volumes = [own[i].get("volume") for i in videos]
         drawn = len(w.lines("blik: picture drawn"))
+        # a bare tile, a view tile on a picture, one paused by hand, a view tile on a video
+        told = {k: own[k - 1] for k in (3, 4, 5, 8)}
+        for ip in told.values():
+            ip.cmd("observe_property", 61, HELD)
+        at_first = {k: wait_for(lambda ip=ip: last_focused(ip, HELD) is False, 3) for k, ip in told.items()}
+        refused = [own[k].cmd("set_property", HELD, True).get("error") for k in (2, 3)]
+        check("tilezoom: every tile says it is in sight, at once on observe; it cannot be set; the window's own socket "
+              "says false (T-609)", all(at_first.values()) and [ip.get(HELD) for ip in own] == [False] * 12
+              and refused == ["property unavailable"] * 2 and ipcs[0].get(HELD) is False,
+              (at_first, [ip.get(HELD) for ip in own], refused, ipcs[0].cmd("get_property", HELD)))
         down, back = [8, 6, 4, 3, 2], [3, 4, 6, 8, 12]
         for layout, how, turn in (("grid", "alt+PageUp and alt+PageDown", by_key), ("centre", "alt+wheel", by_wheel),
                                   ("best", "the bar's buttons", by_button), ("mosaic", "the keys", by_key)):
@@ -7648,11 +7667,19 @@ def tilezoom_part(rig, kb, ptr):
                 if want == 2:
                     held = wait_for(lambda: hand() == [(i == 4 or i > 1, i == 5 or i > 1) for i in videos], 3)
                     at_two = hand()
+                    unseen = [ip.get(HELD) for ip in own]
             given = wait_for(lambda: hand() == as_set, 3)
+            seen = [ip.get(HELD) for ip in own]
+            check(f"tilezoom: {layout}: at two the other ten say they are out of sight, and none does at twelve (T-609)",
+                  unseen == [i > 1 for i in range(12)] and seen == [False] * 12, (unseen, seen))
             check(f"tilezoom: {layout}, by {how}: 8, 6, 4, 3, 2 and back to 12, the shown ones inside and apart",
                   went == down + back and not bad, (went, bad[:2]))
             check(f"tilezoom: {layout}: at two the other ten are paused and muted, and come back as they were",
                   held and given, (at_two, hand()))
+        want = [False] + [True, False] * 4
+        wait_for(lambda: all(values(ip, HELD) == want for ip in told.values()), 3)
+        check("tilezoom: an observer hears each change once: out of sight and back, four times (T-609)",
+              all(values(ip, HELD) == want for ip in told.values()), {k: values(ip, HELD) for k, ip in told.items()})
         rects = now()[5]
         true = [abs(r[2] / r[3] / s - 1) < 0.03 for r, s in zip(rects, shapes)]
         area = sum(r[2] * r[3] for r in rects) / (ww * (wh - 36))
@@ -7683,9 +7710,47 @@ def tilezoom_part(rig, kb, ptr):
         guard()
         kb.tap("alt+Return")
         full = wait_for(lambda: now()[4], 3)
+        # tile 1 closed: place p is own[p]; the line names the focused tile by its number, one more than its place
+        places = own[1:] + [new]
+        alone = now()[3] - 1
+        filled = wait_for(lambda: [ip.get(HELD) for ip in places] == [p != alone for p in range(1, 13)], 3)
+        in_fill = [ip.get(HELD) for ip in places]
         by_key(False)
         check("tilezoom: out of a fill the first step is the two again", full
               and wait_for(lambda: now()[0] == 2 and not now()[4], 3), now())
+        check("tilezoom: in a fill every tile but the one says it is out of sight, then every one but the two (T-609)",
+              filled and [ip.get(HELD) for ip in places] == [p > 2 for p in range(1, 13)],
+              (alone, in_fill, [ip.get(HELD) for ip in places]))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+
+    # --- pictures only: no video's frame wakes the window; the step comes over a socket and nothing is sent after it ---
+    still = folder / "s.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={still}"],
+             rig.env_for("blik-video-tilezoom-still", fresh=True))
+    ipcs = []
+    try:
+        ipcs.append(Ipc(still, timeout=10))
+        for k in range(1, 4):
+            ipcs[0].cmd("blik-tile-open", str(folder / f"s{k}.sock"), "--view", "--", str(pic))
+            wait_for(lambda k=k: now()[1] == k, 15)
+            ipcs.append(Ipc(folder / f"s{k}.sock", timeout=10))
+        third = ipcs[3]
+        third.cmd("observe_property", 61, HELD)
+        first = wait_for(lambda: values(third, HELD) == [False], 3)
+        heard = []
+        for word, want in (("tiles_fewer", True), ("tiles_more", False)):
+            frames_after(w, len(w.out), 3, 1.0)  # until it stands still
+            t0 = time.monotonic()
+            ipcs[0].cmd("blik", word)
+            came = wait_for(lambda want=want: last_focused(third, HELD) is want, 3)
+            heard.append((came, round(time.monotonic() - t0, 2)))
+        check("tilezoom: three pictures: the third says it went out of sight and came back, with nothing sent after the "
+              "step (T-609)", first and all(c and s < 1 for c, s in heard), (values(third, HELD), heard, now()))
+        version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True).stdout
+        check("tilezoom: --version names tile-held", " tile-held" in version, version.strip()[-120:])
     finally:
         for ip in ipcs:
             ip.close()
@@ -8725,6 +8790,9 @@ def single_part(rig, kb, ptr):
                     "-c", "copy", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=cze",
                     "-disposition:s:0", "0", str(clips[0])], check=True, stdin=subprocess.DEVNULL)
     os.link(plain, clips[1])
+    from PIL import Image  # noqa: PLC0415
+    photo = folder / "z.png"
+    Image.new("RGB", (640, 400), (60, 120, 180)).save(photo)
     relay = folder / "single.lua"
     relay.write_text('mp.register_script_message("send", function() end)\n')
     mpv = folder / "mpv"
@@ -8920,17 +8988,18 @@ def single_part(rig, kb, ptr):
         click(w)
         check("single: a wheel notch up on 1x plays at 1.1x, a click goes back to 1x",
               faster and wait_for(lambda: own.get("speed") == 1, 2), own.get("speed"))
-        # mpv's own: `loop-file` over the socket is blik's, for its slideshow
         ls = open_list(w, "more", "more")
         pick(w, ls, 4)
         on = wait_for(lambda: own.get("options/loop-file") not in (False, "no", None), 2)
         seen = own.get("options/loop-file")
+        said = own.get("loop-file")
         again = open_list(w, "more", "more")
         pick(w, again, 4)
         off = wait_for(lambda: own.get("options/loop-file") in (False, "no"), 2)
         check("single: more ends with the chapters, video tracks, editions, devices, two loops and the shuffle; loop this "
-              "file turns on, shows it, and off", ls[4] == 7 and ls[5] == "-" and on and again[5] == "4" and off,
-              (on, seen, off, own.get("options/loop-file"), ls, again))
+              "file turns on, shows it, says it on the socket (T-610), and off", ls[4] == 7 and ls[5] == "-" and on
+              and again[5] == "4" and off and said == "inf" and own.get("loop-file") is False,
+              (on, seen, said, off, own.get("options/loop-file"), ls, again))
         ls = open_list(w, "more", "more")
         pick(w, ls, 3)
         devices = wait_for(lambda: (listed(w) or ("", 0, 0, 0, 0, "-"))[0] == "devices"
@@ -9160,6 +9229,31 @@ def single_part(rig, kb, ptr):
         tap(w, "Return")
         check("single: a view tile's list stays inside the tile and takes its letters", inside
               and wait_for(lambda: str(own.get("path") or "").endswith("v2.mkv"), 3), (ls, r, own.get("path")))
+        # T-610 (D-507): the video's own repeat on the tile's socket, whoever sets it
+        own.cmd("observe_property", 62, "loop-file")
+        first = wait_for(lambda: values(own, "loop-file") == [False], 3)
+        told, asked = [], []
+        for _ in range(2):
+            ls = open_list(w, "more", "more")
+            n0 = len(values(own, "loop-file"))
+            pick(w, ls, 4)
+            told.append(wait_for(lambda n0=n0: len(values(own, "loop-file")) > n0, 3))
+            asked.append(own.get("loop-file"))
+        check("single: a view tile's socket says the repeat chosen in its menu, on and off, asked for and as an event "
+              "(T-610)", first and ls[4] == 7 and all(told) and asked == ["inf", False]
+              and values(own, "loop-file") == [False, "inf", False], (ls, asked, values(own, "loop-file")))
+        # the hold is for a picture: over a video it is kept and not said, and the video goes on as it was
+        own.cmd("set_property", "loop-file", "inf")
+        on_video = own.get("loop-file"), own.get("options/loop-file")
+        own.cmd("loadfile", str(photo), "append")
+        own.cmd("playlist-next")
+        shows = wait_for(lambda: str(own.get("path") or "").endswith("z.png"), 5)
+        held = wait_for(lambda: values(own, "loop-file")[-1] == "inf", 3) and own.get("loop-file") == "inf"
+        own.cmd("set_property", "loop-file", "no")
+        free = wait_for(lambda: values(own, "loop-file")[-1] is False, 3) and own.get("loop-file") is False
+        check("single: blik's hold is said on the picture after the video, on and off, and not over the video (T-610)",
+              on_video[0] is False and on_video[1] in (False, "no") and shows and held and free,
+              (on_video, own.get("path"), values(own, "loop-file")))
     finally:
         own.close()
         w.stop()

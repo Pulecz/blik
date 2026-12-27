@@ -81,6 +81,9 @@ pub enum Prop {
     ClipPick,
     /// The last pick of each clip screen, in screen order, null where none was made (T-219). Read-only.
     ClipPicks,
+    /// On a tile's own socket: the tile is out of sight, by the zoom or behind another tile's fill (T-609,
+    /// D-506); false everywhere else. Read-only.
+    TileHeld,
     Other(String),
 }
 
@@ -101,6 +104,7 @@ impl Prop {
             "blik-clip-screen" => Prop::ClipScreen,
             "blik-clip-pick" => Prop::ClipPick,
             "blik-clip-picks" => Prop::ClipPicks,
+            "blik-tile-held" => Prop::TileHeld,
             other => Prop::Other(other.to_string()),
         }
     }
@@ -121,6 +125,7 @@ impl Prop {
             Prop::ClipScreen => "blik-clip-screen",
             Prop::ClipPick => "blik-clip-pick",
             Prop::ClipPicks => "blik-clip-picks",
+            Prop::TileHeld => "blik-tile-held",
             Prop::Other(n) => n,
         }
     }
@@ -139,6 +144,7 @@ impl Prop {
                 | Prop::ClipScreen
                 | Prop::ClipPick
                 | Prop::ClipPicks
+                | Prop::TileHeld
         )
     }
 }
@@ -228,7 +234,8 @@ impl SetProp {
             | Prop::Focused
             | Prop::Collage
             | Prop::ClipPick
-            | Prop::ClipPicks => return Err(ERR_UNAVAILABLE),
+            | Prop::ClipPicks
+            | Prop::TileHeld => return Err(ERR_UNAVAILABLE),
             Prop::Other(_) => return Err(ERR_NOT_FOUND),
         })
     }
@@ -1215,6 +1222,15 @@ mod tests {
         assert_eq!(
             cmd(r#"{"command":["set_property","blik-tiles-layout","centre"]}"#),
             Ok(IpcCommand::Set(SetProp::TilesLayout("centre".to_string())))
+        );
+        // a tile out of sight (D-506): read, never set
+        assert_eq!(
+            cmd(r#"{"command":["get_property","blik-tile-held"]}"#),
+            Ok(IpcCommand::Get(Prop::TileHeld))
+        );
+        assert_eq!(
+            SetProp::parse("blik-tile-held", &json!(true)),
+            Err(ERR_UNAVAILABLE)
         );
         assert_eq!(
             cmd(r#"{"command":["show-text","playing 3",4000]}"#),

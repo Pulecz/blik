@@ -22,7 +22,7 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, `just code-map`.
 Next: 0.7.0, the first public release, an alpha (D-449): on `main`, UNTAGGED until auditer stamps `../blik_public`,
 after the standard's next version (T-107, T-069; docs/public-release.md). The standard's letter is applied on `main`.
-This branch, `next`, is 0.8.0 (D-496, T-600 to T-608): no tag, not public yet.
+This branch, `next`, is 0.8.1 (D-496, T-600 to T-610): no tag, not public yet.
 The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)

@@ -711,8 +711,8 @@ impl App {
     }
 
     /// A `get_property` on the window's socket without tiles that `ipc_run` would read from the
-    /// video's core (T-264): a name blik does not know (`video_prop`) and `pause` (`prop_read`), as
-    /// they read it. With tiles, and on a tile's own socket, `video_ipc` hands every such read to the
+    /// video's core (T-264): a name blik does not know (`video_prop`), `pause` and `loop-file`
+    /// (`prop_read`), as they read it. With tiles, and on a tile's own socket, `video_ipc` hands every such read to the
     /// core already (`mpv_line`).
     #[cfg(feature = "video")]
     fn prop_ask(&self, target: Target, prop: &Prop) -> Option<Later> {
@@ -723,11 +723,11 @@ impl App {
         let v = self.video.as_ref()?;
         match prop {
             Prop::Other(name) => Later::new(v, video::Ask::Get(name.clone()), answer_value),
-            Prop::Pause => {
-                let own = self.paused;
-                Later::new(v, video::Ask::Get("pause".into()), move |a| match a {
+            Prop::Pause | Prop::LoopFile => {
+                let own = self.own_value(prop);
+                Later::new(v, video::Ask::Get(prop.name().into()), move |a| match a {
                     video::Answer::Value(Some(p)) if !p.is_null() => Ok(p),
-                    _ => Ok(json!(own)),
+                    _ => Ok(own),
                 })
             }
             _ => None,
@@ -1198,6 +1198,7 @@ impl App {
                 Prop::ClipScreen => Some(self.clip_screen_value()),
                 Prop::ClipPick => Some(self.clip_pick_value()),
                 Prop::ClipPicks => Some(self.clip_picks_value()),
+                Prop::TileHeld => Some(json!(self.tile_held(n))),
                 other => self
                     .tile_video(n)
                     .map_or(Some(Value::Null), |v| video_read(v, other.name(), how)),
@@ -1226,10 +1227,11 @@ impl App {
                 .playlist
                 .current()
                 .map_or(Value::Null, |it| json!(it.source.address())),
-            Prop::Pause => match self.video_value("pause", how) {
+            // a video's own repeat, whoever set it; blik's hold is a picture's (T-610, D-507)
+            Prop::Pause | Prop::LoopFile => match self.video_value(prop.name(), how) {
                 VideoValue::Pending => return None,
                 VideoValue::Is(v) if !v.is_null() => v,
-                VideoValue::Is(_) | VideoValue::NoVideo => json!(self.paused),
+                VideoValue::Is(_) | VideoValue::NoVideo => self.own_value(prop),
             },
             // a view tile (T-208): only while it also has the tiles window's focus
             Prop::Focused => json!(
@@ -1238,8 +1240,6 @@ impl App {
             Prop::ImageDisplayDuration if self.slideshow => json!(self.slideshow_secs),
             Prop::ImageDisplayDuration => json!("inf"),
             Prop::ForceMediaTitle => json!(self.forced_title.clone().unwrap_or_default()),
-            Prop::LoopFile if self.loop_hold => json!("inf"),
-            Prop::LoopFile => json!(false),
             Prop::Collage => json!(self.collage_indexes()),
             Prop::TilesLayout => self.tiles_layout_value(),
             #[cfg(feature = "video")]
@@ -1249,12 +1249,23 @@ impl App {
             Prop::ClipScreen => self.clip_screen_value(),
             Prop::ClipPick => self.clip_pick_value(),
             Prop::ClipPicks => self.clip_picks_value(),
+            // a view tile's own; a window is never out of its own sight (D-506)
+            Prop::TileHeld => json!(self.tile_hidden),
             Prop::Other(name) => match self.video_value(name, how) {
                 VideoValue::Pending => return None,
                 VideoValue::Is(v) => v,
                 VideoValue::NoVideo => Value::Null,
             },
         })
+    }
+
+    /// What blik itself holds for `pause` and `loop-file`: a picture's, and a video's until its core has one.
+    fn own_value(&self, prop: &Prop) -> Value {
+        match prop {
+            Prop::LoopFile if self.loop_hold => json!("inf"),
+            Prop::LoopFile => json!(false),
+            _ => json!(self.paused),
+        }
     }
 
     /// A property of the video on screen (or the focused tile's), read `how` (T-192).
@@ -1314,8 +1325,11 @@ impl App {
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
         let own = matches!(parsed, Ok(IpcCommand::Get(p)) if p.is_window_own());
         // T-481 (D-404): a refusal that carries blik's reason after mpv's word is blik's own
-        // answer; a core would say only its bare word
-        if matches!(parsed, Err(e) if e.starts_with(&format!("{}: ", proto::ERR_PARAM))) {
+        // answer; a core would say only its bare word. So is a property blik knows and nobody sets: a
+        // core has never heard of `blik-tile-held` (T-609)
+        if matches!(parsed, Err(e) if e == proto::ERR_UNAVAILABLE
+            || e.starts_with(&format!("{}: ", proto::ERR_PARAM)))
+        {
             return None;
         }
         if let Target::Tile(n) = target {

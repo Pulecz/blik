@@ -1109,6 +1109,12 @@ blik quits. `[ipc] server = "auto"` opens one at every start.
 
 A tile has a socket of its own, and mpv's other commands work there too, `run` among them: whoever may write to it can
 start programs as you. The command of a `keybind` there names no file to load, no address, and no letter as a number (`\x6c`).
+Its `blik-tile-held` is `true` while the tile is out of sight, because the window shows fewer tiles or another one fills it;
+it can be read and observed. The commands for the tiles themselves, such as `["blik", "tiles_fewer"]`, go to the window's
+socket.
+
+`loop-file` says whether the video on screen repeats, also when you chose that in the menu. On a picture it is what the
+program set: `inf` keeps the slideshow on it.
 
 A list for `loadlist` or `--playlist=FILE` has one path or address a line; a path without a `/` in front is
 beside the list. A line that begins with `#` is a comment, but for this one, which says how the next picture is shown:

@@ -342,6 +342,8 @@ pub(crate) fn features_line() -> String {
         // T-486 (D-405): a helper's tile sends `blik-shown` at each item's first frame, the helper
         // prints `blik: shown ...` under `--verbose`; a window's own tile `blik: tile N shown ...`
         ("tile-shown", cfg!(all(feature = "video", feature = "ipc"))),
+        // T-609 (D-506): `blik-tile-held` on a tile's own socket: it is out of sight
+        ("tile-held", cfg!(all(feature = "video", feature = "ipc"))),
         // T-530 (D-442): `--clips-by-time[=SECONDS]`, `loadlist FILE clip-screens-by-time [SECONDS]`, the
         // list's third field
         ("clips-by-time", cfg!(feature = "video")),

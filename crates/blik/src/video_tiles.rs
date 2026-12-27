@@ -579,13 +579,16 @@ impl Tiles {
 
     /// Where tile `i` shows now: the whole area when it fills the window, else its layout cell.
     fn shown(&self, i: usize, area: egui::Rect) -> Option<egui::Rect> {
+        let tile = self.tiles.get(i).filter(|_| !self.out_of_sight(i))?;
+        Some(if self.filled { area } else { tile.rect })
+    }
+
+    /// Whether the fill of another tile or the zoom keeps tile `i` out of sight (D-506), paused or not.
+    pub(crate) fn out_of_sight(&self, i: usize) -> bool {
         if self.filled {
-            (i == self.focus).then_some(area)
+            i != self.focus
         } else {
-            self.tiles
-                .get(i)
-                .filter(|_| i < self.on_screen())
-                .map(|t| t.rect)
+            i >= self.on_screen()
         }
     }
 
@@ -1200,6 +1203,15 @@ impl App {
     pub(crate) fn tile_video(&self, n: usize) -> Option<&video::Video> {
         let t = self.video_tiles.as_ref()?;
         t.tiles.iter().find(|x| x.n == n)?.video.as_ref()
+    }
+
+    /// Whether tile `n` is out of sight now (`blik-tile-held` on its socket, D-506).
+    #[cfg(feature = "ipc")]
+    pub(crate) fn tile_held(&self, n: usize) -> bool {
+        self.video_tiles.as_ref().is_some_and(|t| {
+            let at = t.tiles.iter().position(|x| x.n == n);
+            at.is_some_and(|i| t.out_of_sight(i))
+        })
     }
 
     /// shift+w (`tiles`): the marked videos, else the list's videos from the cursor on, as tiles;
@@ -1985,7 +1997,9 @@ mod tests {
             x.rect = r(10.0 * i as f32, 0.0, 10.0, 10.0);
         }
         t.focus = 6;
+        let hidden = |t: &Tiles| (0..7).filter(|i| t.out_of_sight(*i)).collect::<Vec<_>>();
         assert_eq!(t.zoom_step(true, false), "all 7 tiles");
+        assert!(hidden(&t).is_empty());
         assert_eq!(t.zoom_step(false, false), "6 of 7 tiles");
         assert_eq!((t.focus, t.zoomed()), (5, true));
         // the hidden one is under no pointer and beside nobody
@@ -2002,8 +2016,14 @@ mod tests {
         ] {
             assert_eq!(t.zoom_step(false, false), words);
         }
-        // a fill is one step further in: out of it the zoom is as before
+        assert_eq!(hidden(&t), [2, 3, 4, 5, 6]);
+        // a fill is one step further in: out of it the zoom is as before. The others are out of sight whether
+        // it holds them or not (`tile_fill`)
         t.set_fill(true, false);
+        for holds in [true, false] {
+            t.fill_pauses = holds;
+            assert_eq!(hidden(&t), [0, 2, 3, 4, 5, 6]);
+        }
         assert_eq!(
             t.zoom_step(false, false),
             "tiles: one tile fills the window"
@@ -2015,6 +2035,7 @@ mod tests {
         // the reorder mode shows them all
         t.reorder_toggle(false);
         assert_eq!((t.on_screen(), t.zoom_shows()), (7, 2));
+        assert!(hidden(&t).is_empty());
         t.reorder_toggle(false);
         // the stop stays while tiles close, until there are no more than it shows
         while t.tiles.len() > 3 {

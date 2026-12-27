@@ -187,9 +187,17 @@ impl Tiles {
         let focus = self.focus;
         // a menu's search line has the keyboard while it is open (T-552)
         let menu = self.menu.is_some();
-        for (i, tile) in self.tiles.iter_mut().enumerate() {
+        let hidden: Vec<bool> = (0..self.tiles.len())
+            .map(|i| self.out_of_sight(i))
+            .collect();
+        for (i, (tile, hidden)) in self.tiles.iter_mut().zip(hidden).enumerate() {
             if let Some(v) = tile.view.as_mut() {
                 v.tile_focused = window_focused && i == focus && !menu;
+                if v.tile_hidden != hidden {
+                    v.tile_hidden = hidden;
+                    // its socket is served in a frame's `logic`, and this one's is over
+                    ctx.request_repaint();
+                }
                 if sound == TileSound::Focused {
                     v.tile_mute(i != focus);
                 }

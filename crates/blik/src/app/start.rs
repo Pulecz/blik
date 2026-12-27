@@ -603,6 +603,8 @@ impl App {
             host,
             fed_chords: Vec::new(),
             tile_focused: false,
+            #[cfg(any(feature = "video", feature = "ipc"))]
+            tile_hidden: false,
             tile_quit: false,
             #[cfg(feature = "video")]
             view_seed: None,
