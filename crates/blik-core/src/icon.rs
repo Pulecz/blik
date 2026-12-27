@@ -101,7 +101,7 @@ impl Places {
 
 fn index(dir: &Path) -> Result<(), String> {
     const TOOL: &str = "update-desktop-database";
-    let mut tool = std::process::Command::new(TOOL);
+    let mut tool = crate::os::tool(TOOL);
     let out = tool.arg(dir).stdin(std::process::Stdio::null()).output();
     let out = out.map_err(|e| format!("{TOOL} (package desktop-file-utils): {e}"))?;
     if out.status.success() {

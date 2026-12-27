@@ -32,11 +32,12 @@ pub fn ready(restore: bool) -> Result<(), String> {
 
 /// Whether `cjxl` runs; `Err` = why not.
 pub fn tool_available() -> Result<(), String> {
-    match Command::new(CJXL).arg("--version").output() {
+    match crate::os::tool(CJXL).arg("--version").output() {
         Ok(o) if o.status.success() => Ok(()),
         Ok(o) => Err(format!("'{CJXL} --version' failed ({})", o.status)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
-            "'{CJXL}' not found - install libjxl (pacman -S libjxl) to recompress"
+            "'{CJXL}' not found - {} to recompress",
+            crate::os::install("libjxl's programs")
         )),
         Err(e) => Err(format!("cannot run '{CJXL}': {e}")),
     }
@@ -64,7 +65,7 @@ impl Drop for TempFile {
 
 /// `cjxl` for one file, by its whole path: `-x.jpg` alone would be an option, and `-` its standard input (T-584).
 fn command(src: &Path, to: &Path) -> std::io::Result<Command> {
-    let mut cjxl = Command::new(CJXL);
+    let mut cjxl = crate::os::tool(CJXL);
     cjxl.args(["--lossless_jpeg=1", "--quiet"])
         .arg(std::path::absolute(src)?)
         .arg(to);

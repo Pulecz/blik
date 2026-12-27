@@ -21,6 +21,33 @@ pub(crate) enum Copied {
     Words { text: String, done: String },
 }
 
+/// Onto the clipboard of Windows, which needs no program for it (D-514). A picture goes there as its pixels: that is what
+/// other programs take from it.
+#[cfg(windows)]
+fn to_windows(what: Copied) -> Result<String, String> {
+    let failed = |e: arboard::Error| format!("the clipboard of Windows: {e}");
+    let board = || arboard::Clipboard::new().map_err(failed);
+    match what {
+        Copied::Words { text, done } => board()?.set_text(text).map_err(failed).map(|()| done),
+        Copied::File(path) => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let bytes = blik_core::os::read_file(&path).map_err(|e| format!("read {name}: {e}"))?;
+            let p = blik_core::clipboard::pixels(&path, &bytes)
+                .map_err(|e| format!("copy {name}: {e}"))?;
+            let done = format!(
+                "copied {name} ({} x {}) to the clipboard",
+                p.width, p.height
+            );
+            let picture = arboard::ImageData {
+                width: p.width as usize,
+                height: p.height as usize,
+                bytes: p.rgba.into(),
+            };
+            board()?.set_image(picture).map_err(failed).map(|()| done)
+        }
+    }
+}
+
 /// The shift+alt+s size prompt's state (T-042).
 pub(crate) struct ShrinkPrompt {
     pub(crate) text: String,
@@ -128,6 +155,10 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let copy = || -> Result<String, String> {
+                #[cfg(windows)]
+                if template.is_empty() {
+                    return to_windows(what);
+                }
                 let (argv, bytes, done) = match what {
                     Copied::File(path) => {
                         let bytes = blik_core::os::read_file(&path)

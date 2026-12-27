@@ -163,7 +163,10 @@ impl App {
                 None => egui::Button::new(words),
             };
             let label = match cmd {
-                Command::ViewTo(FolderView::Rows) => "Rows, every picture in its own shape".into(),
+                Command::ViewTo(FolderView::Grid) => "Grid, all cells in one shape".into(),
+                Command::ViewTo(FolderView::Rows) => {
+                    "Rows, every picture in its own shape, no empty sides".into()
+                }
                 Command::ViewTo(FolderView::Details) => {
                     "Details, a line for each file and headings that sort".into()
                 }

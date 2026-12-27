@@ -9,6 +9,9 @@
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
 //! 3. `xdg-open`, the desktop's default for the file.
 //!
+//! On Windows 2 and 3 are the program that belongs to the kind of file, and Windows' own question which one it shall
+//! be (D-514).
+//!
 //! The program runs detached (stdio to /dev/null, reaped by a thread); the front-end watches the
 //! file's mtime and reloads it when the program saves.
 
@@ -275,12 +278,23 @@ pub fn pick_index(c: char) -> Option<usize> {
     }
 }
 
-/// The default app, last in the chooser.
-pub fn default_app() -> Entry {
-    Entry {
-        name: "default app (xdg-open)".to_string(),
-        argv: vec!["xdg-open".to_string(), PATH.to_string()],
+/// Not programs: what Windows itself does with a file ([`crate::os::explorer`]). No file there can have such a name.
+#[cfg(windows)]
+const ASKS_WINDOWS: [(&str, &str); 2] = [("<open>", "open"), ("<openas>", "openas")];
+
+/// What the desktop has for the file, last in the chooser: its default app, on Windows also its list of programs.
+pub fn default_apps() -> Vec<Entry> {
+    let entry = |name: &str, program: &str| Entry {
+        name: name.to_string(),
+        argv: vec![program.to_string(), PATH.to_string()],
         copy: EditCopy::Off,
+    };
+    match cfg!(windows) {
+        true => vec![
+            entry("default app", "<open>"),
+            entry("another app, Windows asks", "<openas>"),
+        ],
+        false => vec![entry("default app (xdg-open)", "xdg-open")],
     }
 }
 
@@ -359,8 +373,10 @@ pub fn desktop_apps() -> Vec<Entry> {
 /// The chooser's list: the config entries, the desktop's image apps, the default app.
 pub fn menu(config: &[Entry]) -> Vec<Entry> {
     let mut all = config.to_vec();
-    all.extend(desktop_apps());
-    all.push(default_app());
+    if cfg!(not(windows)) {
+        all.extend(desktop_apps());
+    }
+    all.extend(default_apps());
     all
 }
 
@@ -515,6 +531,19 @@ fn runnable(program: &str) -> bool {
 /// a caller that does not wait for the exit drops it.
 pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
     let (program, args) = argv.split_first().ok_or("empty command")?;
+    #[cfg(windows)]
+    if let Some((_, verb)) = ASKS_WINDOWS.iter().find(|(name, _)| program == name) {
+        let path = Path::new(args.first().ok_or("no file")?);
+        if !(crate::scan::is_image(path)
+            || crate::scan::is_video(path)
+            || crate::raw::is_raw_path(path))
+        {
+            // the name alone decides what Windows does with a file: a picture named x.bat would be run
+            return Err("its name is not that of a picture or a video".into());
+        }
+        // Windows does not say when that program ends
+        return crate::os::explorer(verb, path).map(|()| std::sync::mpsc::channel().1);
+    }
     let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())

@@ -418,7 +418,7 @@ pub struct CutStart {
 /// hold no keyframe.
 pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
     let packets = |from: f64| -> Result<String, String> {
-        let mut probe = Command::new(FFPROBE);
+        let mut probe = crate::os::tool(FFPROBE);
         probe
             .args(["-v", "error", "-select_streams", "v:0", "-read_intervals"])
             .arg(format!("{}%{}", secs(from), secs(a + 0.05)))
@@ -452,7 +452,7 @@ pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
 
 /// Width and height of the video at `path` as it is shown, turned as its file says; `None` where ffprobe does not tell.
 pub fn shown_size(path: &Path) -> Option<(u32, u32)> {
-    let mut probe = Command::new(FFPROBE);
+    let mut probe = crate::os::tool(FFPROBE);
     probe
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
         .args(["stream=width,height:stream_side_data=rotation", "-of"])
@@ -532,11 +532,12 @@ fn keyframe_at_or_before(csv: &str, a: f64) -> Option<(f64, f64)> {
 
 /// Whether `ffmpeg` runs; `Err` = why not.
 pub fn tool_available() -> Result<(), String> {
-    match Command::new(FFMPEG).arg("-version").output() {
+    match crate::os::tool(FFMPEG).arg("-version").output() {
         Ok(o) if o.status.success() => Ok(()),
         Ok(o) => Err(format!("'{FFMPEG} -version' failed ({})", o.status)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
-            "'{FFMPEG}' not found - install ffmpeg (pacman -S ffmpeg)"
+            "'{FFMPEG}' not found - {}",
+            crate::os::install("ffmpeg")
         )),
         Err(e) => Err(format!("cannot run '{FFMPEG}': {e}")),
     }
@@ -673,7 +674,7 @@ fn write_in(
         crate::playable::ffmpeg_file(names.1),
     );
     let args = args.iter().map(|a| if *a == dest { &made } else { a });
-    let mut ffmpeg = Command::new(FFMPEG);
+    let mut ffmpeg = crate::os::tool(FFMPEG);
     crate::os::writes_like(&mut ffmpeg, src, dir);
     let mut child = ffmpeg
         .args(args)

@@ -9,7 +9,7 @@
 use crate::decode::DecodeError;
 use crate::DecodedImage;
 use std::io::{Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -184,7 +184,7 @@ fn keep(child: Child) {
 }
 
 fn start(program: &std::path::Path) -> std::io::Result<Child> {
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::os::tool(program);
     cmd.env(ASKED, "1")
         // one thread: each other one would take address space from the drawing
         .env("RAYON_NUM_THREADS", "1")
@@ -196,12 +196,6 @@ fn start(program: &std::path::Path) -> std::io::Result<Child> {
         use std::os::unix::process::CommandExt;
         // ctrl+c in the terminal is for blik; the helper ends with its input
         cmd.process_group(0).current_dir("/");
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let child = cmd.spawn()?;
     #[cfg(target_os = "linux")]

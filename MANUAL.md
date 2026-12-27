@@ -169,7 +169,8 @@ rating from an XMP file beside the picture.
 them too. In a narrow window they are one button with a list.
 
 - **Grid:** all cells have the shape of the folder's pictures.
-- **Rows:** every picture has its own shape and the rows are filled to the edge.
+- **Rows:** every picture has its own shape and the rows are filled to the edge. A folder whose pictures all have one
+  shape looks the same in both; with upright and wide ones mixed, the grid leaves empty sides and rows do not.
 - **Details:** a line for each file with a small picture, its name, type, size in pixels, size, date and
   rating. A click on a heading sorts by it, a second click turns the order round. + and - change the
   height of the lines. blik reads the files while this view is open, those on screen first; an order by
@@ -722,6 +723,8 @@ offered too, without those that paste the name into such a text.
 | `image_command` | `["wl-copy", "--type", "{mime}"]` | the program ctrl+c gives the picture to; on X11 `["xclip", "-selection", "clipboard", "-t", "{mime}"]` |
 | `text_command` | `["wl-copy"]` | the program ctrl+shift+c gives the path to; on X11 `["xclip", "-selection", "clipboard"]` |
 
+On Windows both are empty and blik needs no program (chapter 20).
+
 ### [plugins]
 Each is a part of blik that can be switched off.
 
@@ -1191,7 +1194,15 @@ It does what this manual says, with these differences:
 - a script cannot drive it (chapter 18);
 - colours are shown as sRGB, and an HDR video in the range of a normal screen;
 - the trash is the Recycle Bin; `u` takes a picture out of it again;
+- ctrl+c copies the picture itself, upright, not its file: that is what Paint, a letter or a chat takes;
+- `o`, open with, has your programs from `[open_with]`, then the default app, then the list that Windows keeps;
 - if another program renames the folder you are in, blik does not notice.
+
+Three things need programs that Windows does not have. blik says so when one is missing; it is found once its folder is on
+the PATH:
+- `ffmpeg` with `ffprobe`: cut a video, make a GIF or WebP of a part, turn it, change it between mkv and mp4, take its
+  sound out; the pixels of videos in the details list; `subs:` and `audio:` in the filter;
+- `cjxl` from libjxl: `blik recompress`.
 
 Keep the `lib` folder beside `blik.exe`: videos, comic books and JPEG XL need it. Without it the other pictures still
 show. Videos also need OpenGL 3 or newer, which the maker's graphics driver brings; where it is missing, blik says so.

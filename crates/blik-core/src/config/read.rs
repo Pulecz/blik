@@ -297,8 +297,8 @@ fn read_view(cfg: &mut LoadedConfig, file: &File) {
 fn read_programs(cfg: &mut LoadedConfig, file: &File) {
     let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
     let (image, text) = (
-        &crate::clipboard::DEFAULT_IMAGE_COMMAND,
-        &crate::clipboard::DEFAULT_TEXT_COMMAND,
+        crate::clipboard::DEFAULT_IMAGE_COMMAND,
+        crate::clipboard::DEFAULT_TEXT_COMMAND,
     );
     cfg.clipboard_image = argv_from_toml(table, "clipboard", "image_command", image, label, w);
     cfg.clipboard_text = argv_from_toml(table, "clipboard", "text_command", text, label, w);

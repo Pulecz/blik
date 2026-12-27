@@ -133,6 +133,31 @@ fn rights_in(of: &Metadata, group: Option<u32>) -> u32 {
     mode & 0o700 | both << 3 | both
 }
 
+/// A program blik asks something or lets write a file, by its name. blik on Windows has no terminal, so Windows would
+/// open one, a black window, for every such program (D-514).
+pub fn tool(program: impl AsRef<OsStr>) -> std::process::Command {
+    #[cfg_attr(
+        not(windows),
+        expect(unused_mut, reason = "only Windows needs more said")
+    )]
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// The end of a line that says `program` is missing: what to do about it.
+pub fn install(package: &str) -> String {
+    match cfg!(windows) {
+        true => format!("install {package} and put its folder on the PATH"),
+        false => format!("install {package}"),
+    }
+}
+
 /// What the program `cmd` writes into `dir` gets the rights [`create_like`] gives.
 pub fn writes_like(cmd: &mut std::process::Command, from: &Path, dir: &Path) {
     #[cfg(unix)]
@@ -435,7 +460,7 @@ pub fn run_dir_below(run: Option<std::ffi::OsString>) -> std::io::Result<PathBuf
     }
     #[cfg(windows)]
     {
-        let _ = run;
+        drop(run);
         let dir = std::env::temp_dir().join("blik");
         private_dir(&dir)?;
         Ok(dir)
@@ -556,6 +581,47 @@ pub fn say_in_window(text: &str) {
             ERROR_ICON,
         )
     };
+}
+
+/// What the Explorer does with a file: `open` starts the program that belongs to its kind, `openas` asks which one.
+#[cfg(windows)]
+pub fn explorer(verb: &str, path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    type H = *mut core::ffi::c_void;
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            owner: H,
+            verb: *const u16,
+            file: *const u16,
+            args: *const u16,
+            folder: *const u16,
+            show: i32,
+        ) -> H;
+    }
+    const SHOW_NORMAL: i32 = 1;
+    let wide = |s: &OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
+    let (verb, file) = (wide(OsStr::new(verb)), wide(path.as_os_str()));
+    let none = std::ptr::null();
+    // SAFETY: both texts end in a zero and live through the call; no owner, no arguments and no folder are allowed
+    let said = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            none,
+            none,
+            SHOW_NORMAL,
+        )
+    } as usize;
+    // over 32 is a success; the rest are the few errors shellapi.h names
+    match said {
+        33.. => Ok(()),
+        2 | 3 => Err("Windows does not find the file".into()),
+        5 => Err("Windows denies it".into()),
+        31 => Err("no program belongs to this kind of file".into()),
+        n => Err(format!("Windows says error {n}")),
+    }
 }
 
 /// What OpenGL this PC has, as its driver says it (`4.6.0 - Build 31.0.101.2115`), asked in a window nobody sees. Videos

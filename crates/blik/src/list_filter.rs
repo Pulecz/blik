@@ -348,7 +348,10 @@ impl App {
         }
         // once a reading: the rest of it finds nothing either
         if no_tool && !std::mem::replace(&mut run.no_tool_said, true) {
-            self.alert("subs: and audio: read a video with ffprobe, which is not installed (pacman -S ffmpeg)");
+            self.alert(format!(
+                "subs: and audio: read a video with ffprobe, which is not there: {}",
+                blik_core::os::install("ffmpeg")
+            ));
         }
         let run = &self.list_filter;
         again |= needs.screenshots && self.sharp_results.len() != run.seen;

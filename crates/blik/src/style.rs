@@ -685,6 +685,31 @@ mod tests {
         );
     }
 
+    /// D-514: on Windows a program started without `os::tool` opens a black window. Here for this module's helpers.
+    #[test]
+    fn every_program_blik_asks_is_started_by_os_tool() {
+        let blik = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        rust_files(&blik.join("src"), &mut files);
+        rust_files(&blik.join("../blik-core/src"), &mut files);
+        // `tool` itself, the user's own programs (one may want its terminal), and what only Linux has
+        let may = ["os.rs", "open_with.rs", "tile_into.rs"];
+        let mut found = Vec::new();
+        for f in files {
+            let name = f.file_name().unwrap_or_default().to_string_lossy();
+            let text = std::fs::read_to_string(&f).expect("read");
+            let starts = without_tests(&text).matches("Command::new(").count();
+            assert!(
+                starts > 0 || !may.contains(&&*name),
+                "{name} starts nothing any more"
+            );
+            if starts > 0 && !may.contains(&&*name) {
+                found.push(format!("{}: {starts}", f.display()));
+            }
+        }
+        assert!(found.is_empty(), "not by os::tool:\n{}", found.join("\n"));
+    }
+
     #[test]
     fn no_typed_style_outside_this_module() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

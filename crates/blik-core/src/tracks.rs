@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::videotools::FFPROBE;
@@ -233,7 +232,7 @@ pub fn read(video: &Path, beside: &Beside) -> Tracks {
         files: beside.of(video),
         ..Tracks::default()
     };
-    let mut probe = Command::new(FFPROBE);
+    let mut probe = crate::os::tool(FFPROBE);
     probe
         .args(["-v", "error"])
         .args(["-show_entries", "stream=codec_type:stream_tags=language"])
@@ -397,7 +396,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (clip, srt) = (dir.join("a |b.mkv"), dir.join("a |b.fr.srt"));
         std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:01,000\nwords\n").unwrap();
-        let made = Command::new("ffmpeg")
+        let made = std::process::Command::new("ffmpeg")
             .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
             .args([
                 "testsrc=d=1:s=64x48:r=5",

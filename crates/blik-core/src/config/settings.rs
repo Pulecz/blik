@@ -269,7 +269,7 @@ pub struct LoadedConfig {
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
     /// `[clipboard] image_command` / `text_command` (D-081): the argv ctrl+c / ctrl+shift+c pipe
-    /// into; `{mime}` becomes the file's MIME type.
+    /// into; `{mime}` becomes the file's MIME type. Empty (Windows' default): blik does it itself.
     pub clipboard_image: Vec<String>,
     pub clipboard_text: Vec<String>,
     /// `[open_with]` (T-021, D-089): the user's programs, in file order; `e` runs the first.

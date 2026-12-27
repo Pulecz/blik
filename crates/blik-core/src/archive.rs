@@ -831,7 +831,7 @@ mod imp {
             let d = crate::testutil::Scratch::new("archive", "nosize");
             std::fs::write(d.join("p1.png"), "a page").unwrap();
             std::fs::write(d.join("fill.bin"), vec![0u8; 3 << 20]).unwrap();
-            let zip = std::process::Command::new("bsdtar")
+            let zip = crate::os::tool("bsdtar")
                 .current_dir(&*d)
                 .args(["--format", "zip", "-c", "-f", "-", "fill.bin", "p1.png"])
                 .output()
@@ -876,7 +876,7 @@ mod imp {
             std::fs::write(d.join("fill.bin"), vec![0u8; 3 << 20]).unwrap();
             std::fs::write(d.join("p1.png"), "a page").unwrap();
             for (name, format) in [("a.cb7", "7zip"), ("a.cbz", "zip"), ("a.cbt", "ustar")] {
-                let made = std::process::Command::new("bsdtar")
+                let made = crate::os::tool("bsdtar")
                     .current_dir(&*d)
                     .args(["--format", format, "-c", "-f", name, "fill.bin", "p1.png"])
                     .status();

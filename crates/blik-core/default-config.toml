@@ -911,6 +911,7 @@
 ## Clipboard (ctrl+c = the shown image's file, with its type; ctrl+shift+c = its path as text): the
 ##   bytes are piped into this command, run directly (no shell). `{mime}` becomes the file's type
 ##   (image/jpeg, image/png, ...). X11: ["xclip", "-selection", "clipboard", "-t", "{mime}"].
+##   Windows needs no command: without one blik copies the picture's pixels or the path itself.
 # [clipboard]
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
@@ -1107,7 +1108,8 @@
 # max_mb = 200
 
 ## Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
-##   them, then every desktop app that opens images, then the desktop's default (xdg-open). Each is
+##   them, then every desktop app that opens images, then the desktop's default (xdg-open; on Windows
+##   the default app, then the list Windows has). Each is
 ##   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
 ##   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
 ##   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the

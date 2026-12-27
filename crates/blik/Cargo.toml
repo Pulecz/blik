@@ -54,6 +54,10 @@ wayland-client = "=0.31.15"
 wayland-backend = { version = "=0.3.17", features = ["client_system"] }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 
+# The clipboard of Windows (T-619, D-514): in the tree through egui-winit, which keeps to itself whether a copy worked.
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "3.6.1", default-features = false, features = ["image-data"] }
+
 [features]
 default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video", "comics"]
 # Pass-throughs to blik-core (D-087): lossless JPEG edits via the system libjpeg-turbo, and AVIF
