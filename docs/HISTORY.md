@@ -680,4 +680,7 @@ pages and a comic's two lines (T-603, D-502), fewer tiles at a time and the layo
 bar opens only at its edge and can stand on every side (T-606, T-608, D-503, D-505), videos have their thin line back (T-607,
 D-504) = 0.8.0 (built 2026-12-27 for the owner's PC, one Arch package; h195 all right the same night; testpc's suites on the
 package look 267, ipc 352, plugin 174, chrome 119, dialog 40, compare 80, collage 61, answer 12, strip 51, no fail; video 657 of
-659, both misses the tests' own, repaired, and the parts passed on the package, 80 of 80). No tag before auditer has read it.
+659, both misses the tests' own, repaired, and the parts passed on the package, 80 of 80). A tile says on its socket that it is
+out of sight, and a view tile says its video's repeat (T-609, T-610, D-506, D-507) = 0.8.1 (built the same night, one Arch
+package; testpc's suites on it video 676, ipc 352, look 267, chrome 119, dialog 40, answer 12, no fail). No tag for either before
+auditer has read them.
