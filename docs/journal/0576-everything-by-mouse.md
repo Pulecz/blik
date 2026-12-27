@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Commits:** the commits of T-611, T-612, T-613, T-614 and T-589, each adds its part here
 - **Tier:** 2
+- **Package:** 0.8.2-1
 - **Decisions:** D-509, D-510, D-511, D-513
 - **Done when:** no command is without a menu row or a named reason (T-611); the views are picked by mouse, menu and name
   and the last one comes back (T-612); the details list reads files only while it is open (T-613)
