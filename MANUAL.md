@@ -1219,7 +1219,6 @@ It does what this manual says, with these differences:
 - ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
 - `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;
 - `[ipc] server = "auto"` puts its socket into `$TMPDIR/blik-UID/`, UID being your user's number;
-- blik does not notice that a disk is taken out while its folder is open;
 - files whose names begin with `._` are left out: macOS puts them beside pictures on memory cards;
 - a comic book in a RAR5 archive that is encrypted or in several parts opens, and its pages say that they cannot be read.
 

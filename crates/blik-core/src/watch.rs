@@ -114,7 +114,7 @@ pub struct Change {
     pub renamed: Vec<(PathBuf, PathBuf)>,
     /// The kernel's queue overflowed: events were lost, the list needs a rescan.
     pub overflow: bool,
-    /// The watched folder itself was deleted or moved away.
+    /// The watched folder itself was deleted or moved away, or its disk was taken out.
     pub root_gone: bool,
     /// The watch stopped (a subfolder's watch hit the limit): the list no longer follows.
     pub stopped: Option<Unwatched>,

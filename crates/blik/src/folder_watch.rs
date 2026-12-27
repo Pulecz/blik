@@ -136,7 +136,7 @@ impl App {
         if root_gone {
             self.folder_watch = None;
             self.alert(format!(
-                "{} is gone (deleted or moved): the list no longer follows it",
+                "{} is gone (deleted, moved, or its disk taken out): the list no longer follows it",
                 self.cur_dir.display()
             ));
         }

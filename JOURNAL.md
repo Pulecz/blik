@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0578 | 2026-12-27 | macOS: blik says that the open folder's disk was taken out | this commit | goes with 0577 |
 | 0577 | 2026-12-27 | blik runs on macOS: a version to try, built by hand | this commit | against D-458, for the owner to rule |
 | 0576 | 2026-12-27 | Everything by mouse: the menus, the selector, the details | the commits of T-611 to T-614 and T-589 | D-509, D-510, D-511, D-513, DESIGN 59 |
 | 0575 | 2026-12-27 | The help from one table: one screen, everything, and a man page | the commits of T-615 and T-590 | D-512, DESIGN 59.6 |

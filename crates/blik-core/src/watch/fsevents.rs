@@ -68,6 +68,7 @@ extern "C" {
 
 const MUST_SCAN: u32 = 0x1 | 0x2 | 0x4;
 const ROOT_CHANGED: u32 = 0x20;
+const UNMOUNT: u32 = 0x80;
 const CREATED: u32 = 0x100;
 const REMOVED: u32 = 0x200;
 const RENAMED: u32 = 0x800;
@@ -152,6 +153,19 @@ impl Stream {
         let error = |what: &str| Unwatched::Error(what.to_string());
         let path =
             CString::new(root.as_os_str().as_bytes()).map_err(|_| error("a NUL in the path"))?;
+        // only who watches a disk's top folder is told that it is out; the system's own disk stays in
+        // SAFETY: a struct of plain numbers and letters, for which zeros are a value
+        let mut on: libc::statfs = unsafe { std::mem::zeroed() };
+        // SAFETY: a live C string and a live struct, which the call fills
+        unsafe { libc::statfs(path.as_ptr(), &mut on) };
+        // SAFETY: statfs ends the name with a NUL, and zeros are one
+        let top = unsafe { std::ffi::CStr::from_ptr(on.f_mntonname.as_ptr()) };
+        let at = Path::new(std::ffi::OsStr::from_bytes(top.to_bytes()));
+        let top = if at != Path::new("/") && root.starts_with(at) {
+            top
+        } else {
+            path.as_c_str()
+        };
         let none = std::ptr::null();
         // SAFETY: each object is looked at before it is used and released once; the stream keeps the paths and the queue
         // it needs; the sender stays until `drop`, or goes here when no stream was made
@@ -160,8 +174,13 @@ impl Stream {
             if name.is_null() {
                 return Err(error("macOS cannot read the folder's name"));
             }
-            let paths = CFArrayCreate(none, &name, 1, &raw const kCFTypeArrayCallBacks);
-            CFRelease(name);
+            let top = CFStringCreateWithFileSystemRepresentation(none, top.as_ptr());
+            let names = [name, top];
+            let n = if top.is_null() { 1 } else { 2 };
+            let paths = CFArrayCreate(none, names.as_ptr(), n, &raw const kCFTypeArrayCallBacks);
+            for name in &names[..n as usize] {
+                CFRelease(*name);
+            }
             let tx = Box::into_raw(Box::new(tx));
             let context = Context {
                 version: 0,
@@ -306,7 +325,14 @@ impl Watching {
         let mut paired = std::collections::HashSet::new();
         for e in events {
             if e.flags & MUST_SCAN != 0 {
-                self.news.overflow(now);
+                // the stream hears the whole disk, and what was lost elsewhere on it is no news
+                if self.real.starts_with(&e.path) || e.path.starts_with(&self.real) {
+                    self.news.overflow(now);
+                }
+                continue;
+            }
+            if e.flags & UNMOUNT != 0 && self.real.starts_with(&e.path) {
+                self.news.gone(now); // the empty folder a disk lay on may still be there
                 continue;
             }
             if e.flags & ROOT_CHANGED != 0 {
@@ -536,6 +562,33 @@ mod tests {
             ["last.jpg", "a.jpg"],
             "the folder's pictures left"
         );
+    }
+
+    /// The events a disk sends when it is taken out, without a disk.
+    #[test]
+    fn a_disk_taken_out_ends_the_watch_and_another_one_does_not() {
+        let told = |path: &str, flags| {
+            let real = PathBuf::from("/Volumes/CARD/DCIM");
+            let mut w = Watching {
+                news: News::new(real.clone(), true),
+                real,
+                recursive: true,
+            };
+            w.take(&[Event {
+                path: path.into(),
+                flags,
+                ino: 0,
+            }]);
+            let c = w.news.batch(Instant::now(), |_| true);
+            (c.root_gone, c.overflow)
+        };
+        assert_eq!(told("/Volumes/CARD", UNMOUNT), (true, false));
+        assert_eq!(told("/Volumes/CARD/DCIM", UNMOUNT), (true, false));
+        assert_eq!(told("/Volumes/CARD/DCIM/other", UNMOUNT), (false, false));
+        assert_eq!(told("/Volumes/CARD 2", UNMOUNT), (false, false));
+        assert_eq!(told("/Volumes/CARD", MUST_SCAN), (false, true));
+        assert_eq!(told("/Volumes/CARD/DCIM/100", MUST_SCAN), (false, true));
+        assert_eq!(told("/Volumes/CARD/music", MUST_SCAN), (false, false));
     }
 
     #[test]
