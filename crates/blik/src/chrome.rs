@@ -25,7 +25,7 @@ static PHOSPHOR_TTF: &[u8] = egui_phosphor::Variant::Regular.font_bytes();
 /// The registry's icon names and their code points, egui-phosphor's constants. A new toolbar icon is
 /// one row here; the test below checks each is in the font.
 #[cfg(feature = "chrome-icons")]
-const GLYPHS: [(&str, &str); 60] = [
+const GLYPHS: [(&str, &str); 66] = [
     ("caret-left", egui_phosphor::regular::CARET_LEFT),
     ("caret-right", egui_phosphor::regular::CARET_RIGHT),
     (
@@ -114,6 +114,16 @@ const GLYPHS: [(&str, &str); 60] = [
     ("rows", egui_phosphor::regular::ROWS),
     ("list-bullets", egui_phosphor::regular::LIST_BULLETS),
     ("sort-descending", egui_phosphor::regular::SORT_DESCENDING),
+    // the bars of compare and of the collage (T-614)
+    ("swap", egui_phosphor::regular::SWAP),
+    ("eye", egui_phosphor::regular::EYE),
+    (
+        "square-split-vertical",
+        egui_phosphor::regular::SQUARE_SPLIT_VERTICAL,
+    ),
+    ("link", egui_phosphor::regular::LINK),
+    ("push-pin", egui_phosphor::regular::PUSH_PIN),
+    ("repeat", egui_phosphor::regular::REPEAT),
     ("house", egui_phosphor::regular::HOUSE),
     ("hard-drive", egui_phosphor::regular::HARD_DRIVE),
     ("arrow-left", egui_phosphor::regular::ARROW_LEFT),
@@ -311,22 +321,52 @@ pub(crate) struct Shown {
     chrome: Chrome,
     menu_bar: bool,
     toolbar: bool,
-    /// The grid is open: the toolbar has its set, and shows which view it is.
-    grid: Option<blik_core::details::FolderView>,
-    /// The view selector has a button for each view.
+    /// Whose set of buttons the toolbar has, and in the grid which view it shows.
+    mode: Mode,
+    view: Option<blik_core::details::FolderView>,
+    /// There is room for the words.
     wide: bool,
+    /// How wide the bar of the collage is: its words count the pages.
+    points: i32,
     /// The folder has pictures and videos: the switch is there.
     kinds: bool,
 }
 
-/// What the toolbar drew, and where.
-#[derive(Default)]
-struct Bar {
-    buttons: Vec<(&'static str, egui::Rect)>,
-    wide: bool,
-    kinds: bool,
-    /// How wide each group is, the view selector first.
+/// The toolbar as it is drawn.
+#[derive(Clone, Copy)]
+pub(crate) struct Look {
+    mode: Mode,
+    fullscreen: bool,
+    pub(crate) icons: bool,
+    pub(crate) wide: bool,
+}
+
+/// What a toolbar came to: how wide each of its groups is, and whether it had its words. The next frame goes by it.
+#[derive(Clone, Default)]
+pub(crate) struct Measures {
     groups: Vec<f32>,
+    wide: bool,
+}
+
+/// What the toolbar drew, and where, and what was clicked on it.
+#[derive(Default)]
+pub(crate) struct Bar {
+    pub(crate) buttons: Vec<(&'static str, egui::Rect)>,
+    pub(crate) picked: Option<Command>,
+    /// The blink's button is held down.
+    held: bool,
+    kinds: bool,
+    measures: Measures,
+}
+
+/// Where `App::bar_last` keeps a mode's measures.
+fn slot(mode: Mode) -> usize {
+    match mode {
+        Mode::Grid => 1,
+        Mode::Compare => 2,
+        Mode::Collage => 3,
+        _ => 0,
+    }
 }
 
 /// The groups of each row of a bar `room` wide: a group that does not fit begins the next row. `gap` is what stands
@@ -389,8 +429,9 @@ impl App {
         let kinds = toolbar && self.mode == Mode::Grid && self.list_known().both_kinds;
         if toolbar {
             egui::Panel::top("toolbar").frame(bar_frame).show(ui, |ui| {
-                bar = self.toolbar(ui, fullscreen, icons, kinds, &mut picked);
+                bar = self.toolbar(ui, fullscreen, icons, kinds);
             });
+            picked = picked.or(bar.picked);
         }
         let mut float = None;
         if floating {
@@ -425,13 +466,21 @@ impl App {
                 plate_end: plate.max.x,
             });
         }
+        if self.verbose && self.compare_held != bar.held {
+            let how = if bar.held { "held" } else { "let go" };
+            println!("blik: compare: the other one {how}");
+        }
+        self.compare_held = bar.held;
         // the bar is laid out by its groups' widths in the last frame: again when they were others
         let mut measured = true;
         if toolbar {
-            let last = &mut self.bar_groups[usize::from(self.mode == Mode::Grid)];
-            let pairs = || last.iter().zip(&bar.groups);
-            measured = last.len() == bar.groups.len() && pairs().all(|(a, b)| (a - b).abs() < 0.5);
-            last.clone_from(&bar.groups);
+            let mode = self.toolbar_mode();
+            let last = &mut self.bar_last[slot(mode)];
+            let (was, is) = (&last.groups, &bar.measures.groups);
+            measured = last.wide == bar.measures.wide
+                && was.len() == is.len()
+                && was.iter().zip(is).all(|(a, b)| (a - b).abs() < 0.5);
+            last.clone_from(&bar.measures);
         }
         if !measured {
             ctx.request_repaint();
@@ -572,20 +621,37 @@ impl App {
         }
     }
 
-    /// The toolbar's buttons, the grid's own set while it is open, with the switch where the folder has both `kinds`. In
-    /// a window too narrow for one row they take two, or more.
-    fn toolbar(
-        &self,
-        ui: &mut egui::Ui,
-        fullscreen: bool,
-        icons: bool,
-        kinds: bool,
-        picked: &mut Option<Command>,
-    ) -> Bar {
-        let grid = self.mode == Mode::Grid;
-        let groups = match grid {
-            true => chrome::TOOLBAR_GRID,
-            false => chrome::TOOLBAR,
+    /// Whose buttons the toolbar has.
+    fn toolbar_mode(&self) -> Mode {
+        match self.mode {
+            Mode::Viewer if self.tiles_on() => Mode::Viewer,
+            Mode::Viewer if self.compare.is_some() => Mode::Compare,
+            Mode::Viewer if self.collage.is_some() => Mode::Collage,
+            mode => mode,
+        }
+    }
+
+    /// How wide the words beside the icons of `groups` are, with the gaps before them.
+    fn words_width(&self, ui: &egui::Ui, groups: &[&[Command]]) -> f32 {
+        let words = groups.iter().flat_map(|g| g.iter());
+        let width = |w: &str| {
+            let (font, ink) = (style::prop(style::BODY), style::text(&self.palette));
+            let galley = ui.painter().layout_no_wrap(w.into(), font, ink);
+            galley.size().x + ui.spacing().icon_spacing
+        };
+        words.filter_map(|c| c.bar_word()).map(width).sum()
+    }
+
+    /// The toolbar's buttons: the picture's, or the own set of the grid, of compare or of the collage while that is
+    /// open; the switch where the folder has both `kinds`. Where the window is too narrow for the words they go, and
+    /// where it is too narrow for one row the groups take two, or more.
+    fn toolbar(&self, ui: &mut egui::Ui, fullscreen: bool, icons: bool, kinds: bool) -> Bar {
+        let mode = self.toolbar_mode();
+        let groups = match mode {
+            Mode::Grid => chrome::TOOLBAR_GRID,
+            Mode::Compare => chrome::TOOLBAR_COMPARE,
+            Mode::Collage => chrome::TOOLBAR_COLLAGE,
+            _ => chrome::TOOLBAR,
         };
         let groups: Vec<&[Command]> = groups
             .iter()
@@ -594,38 +660,54 @@ impl App {
             .collect();
         // a separator, with the gaps beside it
         let gap = 6.0 + 2.0 * ui.spacing().item_spacing.x;
+        let gaps = gap * (groups.len() - 1) as f32;
         let room = ui.available_width();
-        let last = &self.bar_groups[usize::from(grid)];
-        let known = last.len() == groups.len();
-        let rest = match known {
-            true => last[1..].iter().map(|w| w + gap).sum(),
-            false => crate::views::REST,
+        let last = &self.bar_last[slot(mode)];
+        let known = last.groups.len() == groups.len();
+        let was: f32 = last.groups.iter().sum::<f32>() + gaps;
+        // what the bar needs with its words
+        let needs = match mode {
+            Mode::Compare | Mode::Collage if known && last.wide => was,
+            Mode::Compare | Mode::Collage => {
+                let buttons = groups.iter().map(|g| g.len()).sum::<usize>() as f32;
+                let s = ui.spacing();
+                let each = 2.0 * s.button_padding.x + style::LARGE + s.item_spacing.x;
+                let bare = if known { was } else { buttons * each + gaps };
+                bare + self.words_width(ui, &groups)
+            }
+            _ if known => was - last.groups[0] + self.views_width(ui),
+            _ => crate::views::REST + self.views_width(ui),
         };
-        let wide = self.views_width(ui) + rest <= room;
-        let rows = match known && !wide {
-            true => bar_rows(last, gap, room),
+        let wide = needs <= room;
+        let rows = match known && !wide && !last.wide {
+            true => bar_rows(&last.groups, gap, room),
             false => std::iter::once(0..groups.len()).collect(),
         };
-        let mut bar = Bar {
+        let look = Look {
+            mode,
+            fullscreen,
+            icons,
             wide,
+        };
+        let mut bar = Bar {
             kinds,
             ..Bar::default()
         };
+        bar.measures.wide = wide;
         for row in rows {
             ui.horizontal(|ui| {
                 for i in row.clone() {
                     if i > row.start {
                         ui.separator();
                     }
-                    let drawn = ui.scope(|ui| {
-                        let rects = &mut bar.buttons;
-                        match groups[i] {
-                            chrome::VIEWS => self.view_buttons(ui, wide, icons, picked, rects),
-                            chrome::KINDS => self.kind_buttons(ui, picked, rects),
-                            group => self.tools(ui, group, fullscreen, icons, picked, rects),
+                    let drawn = ui.scope(|ui| match groups[i] {
+                        chrome::VIEWS => self.view_buttons(ui, look, &mut bar),
+                        group @ (chrome::KINDS | chrome::LAYOUTS) => {
+                            self.joined(ui, group, look, &mut bar);
                         }
+                        group => self.tools(ui, group, look, &mut bar),
                     });
-                    bar.groups.push(drawn.response.rect.width());
+                    bar.measures.groups.push(drawn.response.rect.width());
                 }
             });
         }
@@ -633,28 +715,24 @@ impl App {
     }
 
     /// The buttons of one group of the toolbar.
-    fn tools(
-        &self,
-        ui: &mut egui::Ui,
-        group: &[Command],
-        fullscreen: bool,
-        icons: bool,
-        picked: &mut Option<Command>,
-        rects: &mut Vec<(&'static str, egui::Rect)>,
-    ) {
-        let grid = self.mode == Mode::Grid;
+    fn tools(&self, ui: &mut egui::Ui, group: &[Command], look: Look, bar: &mut Bar) {
+        let grid = look.mode == Mode::Grid;
+        let own = matches!(look.mode, Mode::Compare | Mode::Collage);
         for &cmd in group {
             let (icon, label) = match cmd {
                 Command::SortNext if self.turned => (Some("sort-descending"), cmd.label()),
+                Command::CompareToggle if own => (Some("x"), "Leave compare".to_string()),
+                Command::CollageToggle if own => (Some("x"), "Leave the collage".to_string()),
                 _ => (cmd.icon(), cmd.label()),
             };
             // the order and the filter say what they are at
             let says = match cmd {
                 Command::SortNext if grid => Some(self.order_words().to_string()),
                 Command::FilterBar if grid => Some("filter".to_string()),
+                _ if own && look.wide => cmd.bar_word().map(String::from),
                 _ => None,
             };
-            let icon = icon.filter(|n| icons && glyph(n).is_some());
+            let icon = icon.filter(|n| look.icons && glyph(n).is_some());
             let words = says.clone().unwrap_or_else(|| label.clone());
             let text = match icon {
                 Some(name) if says.is_none() => self.inked(cmd, face(name, "", true, style::LARGE)),
@@ -667,26 +745,37 @@ impl App {
             } else {
                 format!("{label} ({key})")
             };
-            let selected = self.command_on(cmd, fullscreen);
+            let selected = !matches!(cmd, Command::CompareToggle | Command::CollageToggle if own)
+                && self.command_on(cmd, look.fullscreen);
             let button = match icon.filter(|_| says.is_some()) {
                 Some(name) => egui::Button::new((face(name, "", true, style::LARGE), text)),
                 None => egui::Button::new(text),
             };
-            // the details list has no names to switch and no bursts to fold: grey, and why
-            let refused = self.details_shown().then(|| self.entry_refused(cmd));
+            // what cannot act here is grey and says why: the details list has no names to switch
+            let refused = (own || self.details_shown()).then(|| self.entry_refused(cmd));
             let refused = refused.flatten();
             let mut resp = ui.add_enabled(refused.is_none(), button.selected(selected));
             resp = match refused {
                 Some(why) => resp.on_disabled_hover_text(why),
                 None => resp.on_hover_text(tip),
             };
-            if resp.clicked() {
-                *picked = Some(cmd);
+            if cmd == Command::CompareBlink {
+                bar.held |= resp.is_pointer_button_down_on();
+            } else if resp.clicked() {
+                bar.picked = Some(cmd);
             }
-            rects.push((cmd.name(), resp.rect));
-            if grid && cmd == Command::MarkInvert {
-                rects.push(("move_to", self.move_to_button(ui, icons, picked)));
-            }
+            bar.buttons.push((cmd.name(), resp.rect));
+            let between = match cmd {
+                Command::MarkInvert if grid => {
+                    let r = self.move_to_button(ui, look.icons, &mut bar.picked);
+                    bar.buttons.push(("move_to", r));
+                    continue;
+                }
+                Command::CollageFewer => self.collage_count_words(),
+                Command::CollagePagePrev => self.collage_page_words(),
+                _ => continue,
+            };
+            ui.label(egui::RichText::new(between).size(style::BODY));
         }
     }
 
@@ -785,6 +874,12 @@ impl App {
             Command::FilterBar => self.filter_bar.typing || self.list_filter.is_on(),
             Command::CompareToggle => self.compare.is_some(),
             Command::CollageToggle => self.collage.is_some(),
+            Command::CompareFlip => {
+                self.compare.is_some() && self.compare_split == blik_core::compare::Split::Stacked
+            }
+            Command::CompareLink => self.compare.as_ref().is_some_and(|c| c.linked),
+            Command::CollageLayoutTo(l) => self.collage.is_some() && self.layout_kind() == l,
+            Command::CollageSlideshowMode => self.collage.is_some() && !self.collage_cfg.rolling,
             Command::ToggleSlideshow => self.slideshow,
             Command::ToggleInfo => self.show_info,
             Command::Loupe => self.loupe.is_some(),
@@ -807,12 +902,21 @@ impl App {
         float: Option<Float>,
         bar: &Bar,
     ) {
+        let mode = match toolbar {
+            true => self.toolbar_mode(),
+            false => Mode::Viewer,
+        };
         let now = Shown {
             chrome: self.chrome,
             menu_bar,
             toolbar,
-            grid: (toolbar && self.mode == Mode::Grid).then_some(self.folder_view),
-            wide: bar.wide,
+            mode,
+            view: (toolbar && self.mode == Mode::Grid).then_some(self.folder_view),
+            wide: bar.measures.wide,
+            points: match mode {
+                Mode::Collage => bar.measures.groups.iter().sum::<f32>().round() as i32,
+                _ => 0,
+            },
             kinds: bar.kinds,
         };
         if !self.verbose || self.chrome_logged == Some(now) {
@@ -1125,7 +1229,14 @@ mod tests {
             cmap.map('\u{F8FF}').is_none(),
             "a code point Phosphor lacks (the private area's last) maps to nothing"
         );
-        for cmd in chrome::TOOLBAR.iter().flat_map(|group| group.iter()) {
+        let bars = [
+            chrome::TOOLBAR,
+            chrome::TOOLBAR_GRID,
+            chrome::TOOLBAR_COMPARE,
+            chrome::TOOLBAR_COLLAGE,
+        ];
+        let all = bars.into_iter().flatten().filter(|g| **g != chrome::KINDS);
+        for cmd in all.flat_map(|group| group.iter()) {
             let icon = cmd.icon().expect("every toolbar command names an icon");
             assert!(
                 glyph(icon).is_some(),

@@ -39,6 +39,11 @@ A click on Size there reads the other 9,936 files in 0.15 s from a warm cache, 1
 or a network folder takes longer; the count at the bottom says how far it is. A folder of videos sorted by pixels
 starts ffprobe once for each, four at a time: not measured on a large one.
 
+**The bars of compare and of the collage** (T-614). They stand where the picture's buttons were, with words. The drawing
+says the words go in a narrow window; whether they fit is worked out from the last frame's widths and the words' own, so
+the bar does not have to be drawn wide to find out. "Hold: the other one" is the first button of blik that acts while it
+is pressed and not at the click.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - **A test over a table.** `Command::all()` lists every command. The test asks of each: has it a menu row, or is it in the
   list of those the mouse reaches in another way? A command added later that is in neither fails the test, so the gap
@@ -59,6 +64,7 @@ starts ffprobe once for each, four at a time: not measured on a large one.
 - `crates/blik/src/app/frame.rs` - `Keys`, each command's shortest key in every key table.
 - `scripts/look-test.py` - the part `menubar`.
 
+- `crates/blik/src/chrome.rs` - `toolbar`, `tools`, `bar_rows`: the four sets, the words, the rows.
 - `crates/blik/src/views.rs` - the selector, the switch, what the bar asks of the whole list.
 - `crates/blik-core/src/details.rs` - the columns, their places and words; `sorted` and `turned_round`.
 - `crates/blik/src/details.rs` - the headings and the lines; `crates/blik/src/file_facts.rs` - the reads.
@@ -76,5 +82,6 @@ starts ffprobe once for each, four at a time: not measured on a large one.
   submenus are one table to change.
 
 ## How to verify
-`cargo test -p blik-core chrome`, `LOOK=menubar,views python -I scripts/look-test.py`. By hand: F10, Tools, Compare, the pointer
+`cargo test -p blik-core chrome`, `LOOK=menubar,views,modebars python -I scripts/look-test.py`.
+By hand: F10, Tools, Compare, the pointer
 on a grey row.

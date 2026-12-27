@@ -5779,8 +5779,12 @@ bottom line, and sorts what is there twice a second meanwhile; by date and by ra
 and the filter read. All orders are one list now (`input::OrderPick`), each from its usual end or turned round
 (`order_reverse`); a file that does not tell what is sorted by stands at the end both ways.
 
-**59.4 The bars of the modes** (T-614). `TOOLBAR_COMPARE` and `TOOLBAR_COLLAGE` beside `TOOLBAR_GRID` (D-422), with
-words, since these are not known by heart; the words go when the window is too narrow.
+**59.4 The bars of the modes** (T-614) - BUILT 2026-12-27. `TOOLBAR_COMPARE` and `TOOLBAR_COLLAGE` beside
+`TOOLBAR_GRID` (D-422), in the place of the picture's buttons, with words (`Command::bar_word`), since these are not
+known by heart. The words go when the window is too narrow, then the bar takes a second row as in 59.2. The blink is
+no click: its button is asked each frame whether the pointer holds it down, beside the key that does the same. "8 a
+page" and "page 1 of 3" stand between the buttons that change them. What marks, moves and deletes is not on the
+collage's bar, since the collage refuses it.
 
 **59.5 The icon** (T-589). The first start asks a second question on the same card. The answer writes a menu entry of
 the user's own on Linux and nothing for the icon that is there anyway.

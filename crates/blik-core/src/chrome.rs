@@ -403,6 +403,39 @@ pub const KINDS: &[Command] = &[
     C::FilterTo(ListFilter::Videos),
 ];
 
+/// The collage's layouts: one of them is on.
+pub const LAYOUTS: &[Command] = &[
+    C::CollageLayoutTo(Layout::Justified),
+    C::CollageLayoutTo(Layout::Grid),
+    C::CollageLayoutTo(Layout::Masonry),
+    C::CollageLayoutTo(Layout::Featured),
+];
+
+/// The toolbar while pictures are compared (T-614). The blink is held down, not clicked.
+pub const TOOLBAR_COMPARE: &[&[Command]] = &[
+    &[C::CompareToggle],
+    &[
+        C::CompareSwap,
+        C::CompareBlink,
+        C::CompareFlip,
+        C::CompareLink,
+    ],
+    &[C::ComparePin, C::CompareUnpin],
+    &[C::Prev, C::Next],
+    &[C::Undo, C::Trash],
+    &[C::ToggleInfo, C::Help],
+];
+
+/// The toolbar over the collage. How many a page and which page stand between the buttons that change them.
+pub const TOOLBAR_COLLAGE: &[&[Command]] = &[
+    &[C::CollageToggle],
+    LAYOUTS,
+    &[C::CollageFewer, C::CollageMore],
+    &[C::CollagePagePrev, C::CollagePageNext],
+    &[C::ToggleSlideshow, C::CollageSlideshowMode],
+    &[C::ToggleInfo, C::Help],
+];
+
 /// The toolbar, left to right, in groups (a gap between groups).
 pub const TOOLBAR: &[&[Command]] = &[
     VIEWS,
@@ -557,6 +590,7 @@ impl Command {
             C::CompareLinkMode => "Together: same part / same pixel size",
             C::ComparePin => "Keep as another pane",
             C::CompareUnpin => "Drop this pane",
+            C::CompareBlink => "Hold the button: the other picture in the same place",
             C::CompareNextPane => "Next pane",
             C::CollageToggle => "Collage on / off",
             C::CollageLayout => "Next layout",
@@ -648,6 +682,42 @@ impl Command {
             C::FilterBar => "funnel",
             C::BurstFold => "stack",
             C::MarkInvert => "selection-inverse",
+            C::CompareSwap => "swap",
+            C::CompareBlink => "eye",
+            C::CompareFlip => "square-split-vertical",
+            C::CompareLink => "link",
+            C::ComparePin => "push-pin",
+            C::CompareUnpin => "minus",
+            C::CollageLayoutTo(Layout::Justified) => "wall",
+            C::CollageLayoutTo(Layout::Grid) => "grid-four",
+            C::CollageLayoutTo(Layout::Masonry) => "columns",
+            C::CollageLayoutTo(Layout::Featured) => "layout",
+            C::CollageFewer => "minus",
+            C::CollageMore => "plus",
+            C::CollagePagePrev => "caret-left",
+            C::CollagePageNext => "caret-right",
+            C::CollageSlideshowMode => "repeat",
+            _ => return None,
+        })
+    }
+
+    /// The word beside the icon on the bar of compare and of the collage, whose buttons few know by heart; it goes
+    /// where the window is too narrow.
+    pub fn bar_word(self) -> Option<&'static str> {
+        Some(match self {
+            C::CompareToggle | C::CollageToggle => "done",
+            C::CompareSwap => "swap",
+            C::CompareBlink => "hold: the other one",
+            C::CompareFlip => "stacked",
+            C::CompareLink => "zoom together",
+            C::ComparePin => "keep as a pane",
+            C::CompareUnpin => "drop",
+            C::CollageLayoutTo(Layout::Justified) => "rows",
+            C::CollageLayoutTo(Layout::Grid) => "grid",
+            C::CollageLayoutTo(Layout::Masonry) => "columns",
+            C::CollageLayoutTo(Layout::Featured) => "one large",
+            C::ToggleSlideshow => "slideshow",
+            C::CollageSlideshowMode => "whole pages",
             _ => return None,
         })
     }
@@ -803,6 +873,36 @@ mod tests {
             assert_eq!(keys.iter().any(|(_, k)| k == c), !no_key, "{}", c.name());
             assert_eq!(crate::palette::refusal(*c, &grid, ""), None);
             assert!(!crate::palette::turns_the_view(*c));
+        }
+    }
+
+    #[test]
+    fn the_bars_of_compare_and_the_collage_act_there_and_each_button_has_an_icon_and_a_key() {
+        use crate::input::{Keymap, Mode};
+        let km = Keymap::defaults();
+        let compare = crate::palette::State {
+            compare: true,
+            ..Default::default()
+        };
+        let collage = crate::palette::State {
+            collage: true,
+            ..Default::default()
+        };
+        for (bar, mode, state) in [
+            (TOOLBAR_COMPARE, Mode::Compare, compare),
+            (TOOLBAR_COLLAGE, Mode::Collage, collage),
+        ] {
+            let mut keys = km.bindings(Mode::Viewer);
+            keys.extend(km.bindings(mode));
+            for c in bar.iter().flat_map(|g| g.iter()) {
+                assert!(c.icon().is_some(), "{} has no icon", c.name());
+                assert_ne!(c.label(), c.name());
+                let key = keys.iter().any(|(_, k)| k == c);
+                assert_eq!(key, !LAYOUTS.contains(c), "{}", c.name());
+                assert_eq!(crate::palette::refusal(*c, &state, ""), None);
+            }
+            // the way out is the first button
+            assert!(bar[0][0].bar_word() == Some("done"));
         }
     }
 

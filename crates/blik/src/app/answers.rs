@@ -61,7 +61,7 @@ impl App {
     fn box_open(&self, cmd: Command) -> bool {
         // mpv draws its own page, the compositor says later that the window is fullscreen
         matches!(cmd, Command::VideoStats | Command::ToggleFullscreen)
-            || self.compare_blink.is_some()
+            || self.compare_blinks()
             || self.dialog.is_some()
             || self.palette_box.is_some()
             || self.open_menu.is_some()

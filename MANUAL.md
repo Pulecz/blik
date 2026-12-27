@@ -488,7 +488,11 @@ The redirects of videos are libmpv's; it follows them.
 ## 13. How it looks: bars, themes, colours
 
 `[ui] chrome` is `"minimal"` (nothing around the picture), `"menus"`, `"toolbar"` or `"full"` (both).
-In the grid the toolbar has buttons of its own: the cells' size, names, order, filter, marks, Move to.
+The grid, compare and the collage have buttons of their own on it. In the grid: the cells' size,
+names, order, filter, marks, Move to. While you compare: swap, stacked, zoom together, more or fewer
+panes, and "hold: the other one", which shows the other picture in the same place as long as you keep
+the button pressed. In the collage: the layout, how many pictures, the pages, the slideshow. A narrow
+window drops the words first and then takes a second row.
 View > Bars switches for now. In fullscreen the bars hide.
 
 Four themes come with blik: dark, black (for OLED screens), grey (a neutral #606060 around the

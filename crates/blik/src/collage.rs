@@ -111,7 +111,23 @@ impl App {
         }
     }
 
-    fn layout_kind(&self) -> Layout {
+    /// "8 a page", on its bar.
+    pub(crate) fn collage_count_words(&self) -> String {
+        format!("{} a page", self.collage_cfg.count)
+    }
+
+    /// "page 1 of 3", the page of the cursor's picture, on its bar.
+    pub(crate) fn collage_page_words(&self) -> String {
+        let (len, count) = (self.playlist.len(), self.collage_cfg.count.max(1));
+        let page = collage::page_of(self.playlist.cursor(), count, len);
+        format!(
+            "page {} of {}",
+            page.start / count + 1,
+            len.div_ceil(count).max(1)
+        )
+    }
+
+    pub(crate) fn layout_kind(&self) -> Layout {
         let i = self.collage.as_ref().map_or(0, |c| c.layout);
         self.collage_cfg
             .layouts

@@ -339,8 +339,10 @@ struct App {
     list_known: views::ListKnown,
     /// The view was picked since the session was last written.
     view_picked: bool,
-    /// How wide the toolbar's groups were in the last frame, over a picture and over the grid.
-    bar_groups: [Vec<f32>; 2],
+    /// The toolbar's measures in the last frame, one for each set of buttons it has.
+    bar_last: [chrome::Measures; 4],
+    /// The pointer holds compare's "the other one" button down (T-614).
+    compare_held: bool,
     /// T-327: this list's capture times by path (`None`: neither EXIF nor a file time could be read).
     cap_times: HashMap<PathBuf, Option<blik_core::capture::Captured>>,
     /// One more whenever a time came in.

@@ -34,7 +34,9 @@ picture and on a grid cell, a plain right click with `click_navigates = false`, 
 they act on, and the tree's menu with its nine targets); `menubar` (T-611: the six menus of the bar, each whole in the
 window, a mode's rows grey until it is open, a click on one); `views` (T-612, T-613: the view selector by click, in a
 wide window and in a narrow one; the details list's headings over their columns, each sorting both ways; the switch
-between pictures and videos; the view picked last after a restart, and the config's line before it); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
+between pictures and videos; the view picked last after a restart, and the config's line before it); `modebars` (T-614: the toolbar's own buttons in
+compare and in the collage, each clicked, the other picture while its button is held, the words gone in a narrow window,
+none in minimal, the picture's own after); `tree` (T-515: its three starts, arrows, numbers, targets); `bar` (T-462: the
 filter by typed words, icons and keys, over the grid and a picture); `burst` (T-463: a burst's
 line and plate, folded by click, Enter and alt+g, ctrl+g and a move); `crop` (T-508: alt+c before the picture is decoded waits
 and starts by itself, Esc ends the wait; the line's size, shape and place are the written file's; the thirds);
@@ -1989,6 +1991,126 @@ def views(k):
     k.stop(b)
 
 
+def modebars(k):
+    d = fresh(k.rig, "modebars")
+    inks = [(200, 40, 40), (40, 160, 60), (50, 80, 200), (200, 180, 40), (150, 60, 170), (40, 170, 170)]
+    for i, rgb in enumerate(inks):
+        picture(d / f"{i + 1}.png", (600, 400), rgb)
+    b = k.start("modebars", '[ui]\nchrome = "toolbar"\n[collage]\ncount = 4\n', d)
+    pointer = k.pointer()
+
+    def bar(n0=0):
+        """The buttons of the toolbar said last since line `n0`."""
+        at = next((i for i in reversed(range(n0, len(b.out))) if b.out[i].startswith("blik: chrome toolbar: ")), None)
+        return {} if at is None else {m[1]: tuple(map(int, m.groups()[1:])) for x in b.out[at:] if (m := TOOL.match(x))}
+
+    def button(name):
+        return bar().get(name, (0, 0, 0, 0))
+
+    def over(name):
+        x, y, w, h = button(name)
+        k.move(b, pointer, x + w / 2, y + h / 2)
+
+    def click(name):
+        n0 = len(b.out)
+        over(name)
+        pointer.click()
+        ok = wait_for(lambda: f"blik: chrome picked {name}" in b.out[n0:], 3)
+        drawing_stopped(b, 0.3, 5)
+        return ok
+
+    def inside(tools, w):
+        return all(x >= 0 and x + bw <= w for x, _, bw, _ in tools.values())
+    compare = ["compare", "compare_swap", "compare_blink", "compare_flip", "compare_link", "compare_pin", "compare_unpin",
+               "prev", "next", "undo", "trash", "toggle_info", "help"]
+    collage = ["collage", "collage_layout_justified", "collage_layout_grid", "collage_layout_masonry", "collage_layout_featured",
+               "collage_fewer", "collage_more", "collage_page_prev", "collage_page_next", "toggle_slideshow", "collage_slideshow_mode",
+               "toggle_info", "help"]
+    try:
+        wait_for(lambda: "help" in bar())
+        drawing_stopped(b, 0.3, 5)
+        own = list(bar())
+        k.key("d")
+        wait_for(lambda: list(bar()) == compare, 3)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("bar-compare")
+        check("modebars: compare has its own thirteen buttons, all in the window", list(bar()) == compare and inside(bar(), 1280), bar())
+        middle = lambda i: near(pixel(k.shot(), 320 if i == 0 else 960, 360), inks[0], 6)  # noqa: E731
+        sides = (middle(0), middle(1))
+        check("modebars: the reference is on one side", sides in ((True, False), (False, True)), sides)
+        other = 1 if sides[0] else 0
+        n0 = len(b.out)
+        over("compare_blink")
+        with pointer.held():
+            wait_for(lambda: "blik: compare: the other one held" in b.out[n0:], 3)
+            drawing_stopped(b, 0.3, 5)
+            k.keep("bar-compare-held")
+            check("modebars: while the button is held the reference is in the other place too", middle(other))
+            n0 = len(b.out)
+        wait_for(lambda: "blik: compare: the other one let go" in b.out[n0:], 3)
+        drawing_stopped(b, 0.3, 5)
+        check("modebars: let go, and the picture is back", not middle(other))
+        ok = click("compare_swap")
+        check("modebars: swap swaps the pictures", ok and middle(other), b.out[-3:])
+        click("compare_swap")
+        ok = click("compare_flip")
+        s = k.shot()
+        rows = [near(pixel(s, 640, y), inks[0], 6) for y in (180, 520)]
+        check("modebars: stacked puts them over each other", ok and rows[0] != rows[1], rows)
+        k.keep("bar-compare-stacked")
+        click("compare_flip")
+        n0 = len(b.out)
+        ok = click("compare_pin")
+        s = k.shot()
+        seen = {i for i, rgb in enumerate(inks) for x in range(40, 1280, 40) if near(pixel(s, x, 300), rgb, 6)}
+        check("modebars: keep as a pane makes a third", ok and len(seen) == 3, seen)
+        k.mode(700, 500)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("bar-compare-narrow")
+        check("modebars: in a narrow window the words go and every button is in it", list(bar()) == compare and inside(bar(), 700)
+              and bar()["compare_blink"][2] < 40 and len({y // 20 for _, y, _, _ in bar().values()}) == 1, bar())
+        k.mode(1280, 720)
+        drawing_stopped(b, 0.3, 5)
+        pointer.close()
+        pointer = k.pointer()  # it is told the screen's size when it is made
+        ok = click("compare")
+        check("modebars: done closes compare and the picture's buttons are back", ok and list(bar()) == own, list(bar()))
+
+        k.key("w")
+        wait_for(lambda: list(bar()) == collage, 3)
+        drawing_stopped(b, 0.3, 5)
+        k.keep("bar-collage")
+        check("modebars: the collage has its own thirteen, all in the window", list(bar()) == collage and inside(bar(), 1280), bar())
+        ok = click("collage_layout_featured")
+        check("modebars: one large", ok and "blik: collage layout featured" in b.out, b.out[-3:])
+        k.keep("bar-collage-large")
+
+        def shown():
+            s = k.shot()
+            return {i for i, rgb in enumerate(inks) for x in range(20, 1280, 30) for y in range(60, 700, 40) if near(pixel(s, x, y), rgb, 6)}
+        click("collage_layout_grid")
+        check("modebars: four pictures", shown() == {0, 1, 2, 3}, shown())
+        ok = click("collage_page_next")
+        check("modebars: the next page has the last two", ok and shown() == {4, 5}, shown())
+        k.keep("bar-collage-page2")
+        ok = click("collage_page_prev") and click("collage_fewer")
+        check("modebars: one picture fewer", ok and shown() == {0, 1, 2}, shown())
+        ok = click("collage_more")
+        check("modebars: and one more", ok and shown() == {0, 1, 2, 3}, shown())
+        ok = click("collage")
+        check("modebars: done closes the collage and the picture's buttons are back", ok and list(bar()) == own, list(bar()))
+    finally:
+        pointer.close()
+    k.stop(b)
+    b = k.start("modebars-minimal", MINIMAL, d)
+    drawing_stopped(b, 0.3, 5)
+    for key in ("d", "d", "w"):
+        k.key(key)
+        drawing_stopped(b, 0.3, 5)
+    check("modebars: minimal has no bar in compare or the collage", not any(TOOL.match(x) for x in b.out), [x for x in b.out if TOOL.match(x)][:2])
+    k.stop(b)
+
+
 def line_of(b, n0=0):
     """The words of the line below the grid, as last said since line `n0`."""
     return next((x[len("blik: grid line: "):].split(" | ") for x in reversed(b.out[n0:]) if x.startswith("blik: grid line: ")), None)
@@ -2645,10 +2767,10 @@ def tree(k):
         pointer.close()
 
 
-PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, views, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
+PARTS = {f.__name__: f for f in (tree, margins, cells, rows, names, views, modebars, hover, trash, waiting, failed, zoom, keys, themes, strip, bookbar, loupe, tone, end, info, menus, menubar, crop, lists, bar, languages, burst)}
 
 # the whole suite's two halves, as near in time as the parts allow (their seconds alone, 2026-12-22, desktop)
-HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone", "views"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
+HALVES = (("end", "strip", "keys", "margins", "hover", "info", "crop", "themes", "trash", "cells", "zoom", "tone", "views", "modebars"), ("waiting", "tree", "loupe", "failed", "menus", "menubar", "lists", "rows", "names", "bar", "languages", "burst", "bookbar"))
 
 
 def lanes():

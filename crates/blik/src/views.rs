@@ -1,14 +1,14 @@
 //! The view selector and the pictures and videos switch (T-612, D-509): which view a folder has, and what the toolbar
-//! shows for it.
+//! shows for it. And how the toolbar draws any choice of which one is on.
 
-use blik_core::chrome::{KINDS, VIEWS};
+use blik_core::chrome::VIEWS;
 use blik_core::details::FolderView;
 use blik_core::filter::ListFilter;
 use blik_core::input::{Command, Mode};
 use blik_core::natural_path_cmp;
 use eframe::egui;
 
-use crate::chrome::face;
+use crate::chrome::{face, Bar, Look};
 use crate::{style, App};
 
 /// The gap between the buttons of one choice: they read as one.
@@ -125,21 +125,14 @@ impl App {
     }
 
     /// The selector: a button for each view, or one that opens the list of them.
-    pub(crate) fn view_buttons(
-        &self,
-        ui: &mut egui::Ui,
-        wide: bool,
-        icons: bool,
-        picked: &mut Option<Command>,
-        rects: &mut Vec<(&'static str, egui::Rect)>,
-    ) {
-        if wide {
-            self.joined(ui, VIEWS, icons, picked, rects);
+    pub(crate) fn view_buttons(&self, ui: &mut egui::Ui, look: Look, bar: &mut Bar) {
+        if look.wide {
+            self.joined(ui, VIEWS, look, bar);
             return;
         }
         let now = self.view_now();
         let words = egui::RichText::new(word(now)).size(style::BODY);
-        let button = match now.icon().filter(|_| icons) {
+        let button = match now.icon().filter(|_| look.icons) {
             Some(icon) => egui::Button::new((
                 face(icon, "", true, style::LARGE),
                 words,
@@ -148,39 +141,25 @@ impl App {
             None => egui::Button::new(words),
         };
         let rows = |ui: &mut egui::Ui| {
-            let mut row = |c: &Command| self.menu_row(ui, *c, false, picked);
+            let mut row = |c: &Command| self.menu_row(ui, *c, false, &mut bar.picked);
             let rows = VIEWS.iter().map(&mut row).collect();
             self.say_rows(ui, "menu views", &rows);
         };
         let (resp, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, rows);
         let r = resp.on_hover_text("How the folder is shown").rect;
-        rects.push(("views", r));
+        bar.buttons.push(("views", r));
     }
 
-    /// The pictures and videos switch.
-    pub(crate) fn kind_buttons(
-        &self,
-        ui: &mut egui::Ui,
-        picked: &mut Option<Command>,
-        rects: &mut Vec<(&'static str, egui::Rect)>,
-    ) {
-        self.joined(ui, KINDS, false, picked, rects);
-    }
-
-    /// Buttons with words of which one is on.
-    fn joined(
-        &self,
-        ui: &mut egui::Ui,
-        all: &[Command],
-        icons: bool,
-        picked: &mut Option<Command>,
-        rects: &mut Vec<(&'static str, egui::Rect)>,
-    ) {
+    /// Buttons of which one is on, close beside each other. In a narrow window one with an icon loses its word.
+    pub(crate) fn joined(&self, ui: &mut egui::Ui, all: &[Command], look: Look, bar: &mut Bar) {
         let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, JOINED);
         for &cmd in all {
             let words = egui::RichText::new(word(cmd)).size(style::BODY);
-            let button = match cmd.icon().filter(|_| icons) {
-                Some(icon) => egui::Button::new((face(icon, "", true, style::LARGE), words)),
+            let button = match cmd.icon().filter(|_| look.icons) {
+                Some(icon) if look.wide => {
+                    egui::Button::new((face(icon, "", true, style::LARGE), words))
+                }
+                Some(icon) => egui::Button::new(face(icon, "", true, style::LARGE)),
                 None => egui::Button::new(words),
             };
             let label = match cmd {
@@ -200,9 +179,9 @@ impl App {
             let button = button.min_size(egui::vec2(0.0, style::LARGE + style::STEP));
             let resp = ui.add(button.selected(on)).on_hover_text(tip);
             if resp.clicked() {
-                *picked = Some(cmd);
+                bar.picked = Some(cmd);
             }
-            rects.push((cmd.name(), resp.rect));
+            bar.buttons.push((cmd.name(), resp.rect));
         }
         ui.spacing_mut().item_spacing.x = gap;
     }
@@ -221,6 +200,7 @@ fn word(cmd: Command) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use blik_core::chrome::KINDS;
     use std::path::Path;
 
     #[test]

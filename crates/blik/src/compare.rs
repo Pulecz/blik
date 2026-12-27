@@ -160,6 +160,11 @@ impl App {
         }
     }
 
+    /// The other picture shows in the active pane: its key or its button is held down.
+    pub(crate) fn compare_blinks(&self) -> bool {
+        self.compare_blink.is_some() || self.compare_held
+    }
+
     /// The compare view's own commands (the `[keys.compare]` table). Without compare they only say so.
     pub(crate) fn compare_command(&mut self, cmd: Command) {
         if cmd == Command::CompareToggle {
@@ -465,7 +470,7 @@ impl App {
         if let (Some(tex), Some(rd)) = (self.ref_tex.clone(), ref_dims) {
             self.draw_ref(painter, &tex, rd, &ref_view, ref_cell.0, reference);
             // Blink: the reference in the active pane's place, at the view it would have there.
-            if self.compare_blink.is_some() {
+            if self.compare_blinks() {
                 let view = match (self.compare.as_ref(), act) {
                     (Some(c), Some(a)) if c.linked => compare::linked_view(
                         &self.view,
@@ -501,7 +506,7 @@ impl App {
         }
         // --- the strips ---
         let act_id = self.playlist.current_id();
-        let blink = self.compare_blink.is_some();
+        let blink = self.compare_blinks();
         let a = act_id.map(|id| self.facts(id));
         let r = self.facts(reference);
         let px = |d: Option<(u32, u32)>| d.map(|(w, h)| w as u64 * h as u64);
