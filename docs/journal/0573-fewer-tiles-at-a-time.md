@@ -15,6 +15,10 @@ them; the other way leads back to all. The rest are paused and muted meanwhile, 
 The same day the version went to 0.8.0 on `next`, for one Arch package on the owner's PC: no tag, nothing public (D-496). The
 packages for other systems keep 0.7.0's recipes until a public release raises them (D-458).
 
+The owner installed `0.8.0-1` and ran h195 the same night, one run: the bar came at its edge and went again, the zoom, `mosaic`
+with six tiles, the bar at the top; and three answers, all yes: the bar stays away while the mouse moves over the videos, the
+videos have their line, a comic's slideshow has its two ("all good with the h195", H-207).
+
 ## Concepts explained
 - **One place that settles a state:** who is held depended on a fill, a focus that moved under it and a tile that closed, each
   with its own calls. The zoom would have doubled them. `settle` compares every tile with what it should be, in every frame,
