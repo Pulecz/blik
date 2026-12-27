@@ -36,4 +36,5 @@ until the context gets `update`.
 
 ## How to verify
 `cargo test -p blik-core wide`. By eye: a picture tagged Display P3 with (255, 0, 0) beside (234, 51, 35): two reds on a P3
-screen, one red with `wide_colour = "off"`.
+screen, one red with `wide_colour = "off"`. Seen so in blik's window on a MacBook's own screen,
+2026-12-27: two reds, two greens, and an sRGB picture beside them looked as usual. No external screen was tried.
