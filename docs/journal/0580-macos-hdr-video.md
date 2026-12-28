@@ -24,6 +24,10 @@ for one refresh, the next for three. Now the screen's refresh signal (`CADisplay
 (`video-sync=display-resample`), and the window draws ten times a second for its progress line. The signal stops after 30
 refreshes with nothing new, so a paused video costs nothing.
 
+**The window must not wait.** Its own frames waited for the screen, on the thread that draws the video too: with the pointer
+moving over the video, the video fell to half its rate. While the signal draws, the window does not wait. The price: it then
+draws up to 360 times a second as long as the pointer moves.
+
 **The hole** is egui's own `Shape::Clear`. It needs a window that can be see-through, so eframe's background is made opaque.
 
 ## Compared with mpv's own macOS code (0.42, `video/out/mac`, `cocoa_cb_common.swift`)
@@ -57,3 +61,6 @@ refreshes with nothing new, so a paused video costs nothing.
 ## How to verify
 `cargo test -p blik layer_mac`. By eye: an HDR video on a MacBook's own screen is brighter than the white of blik's strip, `i`
 does not say `-> SDR`, and full screen runs without stutter. `--verbose` says `video drawn as HDR` and the layer's rate.
+Seen so in blik on a MacBook's own 120 Hz screen, 2026-12-28, with a made test clip: brighter than white, smooth in full
+screen, no desktop at the edges. Refreshes missed: 92 of 2748 while the window still waited, 7 of 3985 since. After a restore
+from the Dock a few pictures come late for 1.5 s; libmpv alone does not do that, so it is the window or macOS' animation.

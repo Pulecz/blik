@@ -11,9 +11,9 @@ use eframe::glow::{self, HasContext};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
-#[expect(deprecated, reason = "eframe's glow renderer draws with macOS' OpenGL")]
-use objc2_app_kit::NSOpenGLContext;
 use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
+#[expect(deprecated, reason = "eframe's glow renderer draws with macOS' OpenGL")]
+use objc2_app_kit::{NSOpenGLContext, NSOpenGLContextParameter};
 use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString};
 use objc2_core_graphics::{kCGColorSpaceITUR_2100_PQ, CGColor, CGColorSpace};
 use objc2_foundation::{NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize};
@@ -110,6 +110,26 @@ impl Film {
         }
     }
 
+    /// Who draws the video from here on: the refresh signal (true) or, as without a layer, the window. While the signal does,
+    /// the window's own frames do not wait for the screen: that wait is on this thread too, and with the pointer moving over
+    /// the video every second refresh was lost to it. macOS puts the window together with the layer, so nothing tears.
+    /// shortcut: nothing paces the window then, 360 frames a second under a moving pointer; a pace of its own if that costs
+    /// too much
+    #[expect(deprecated, reason = "eframe's glow renderer draws with macOS' OpenGL")]
+    fn by_signal(&self, on: bool) {
+        self.wake.layer.store(on, Ordering::SeqCst);
+        let wait = i32::from(!on);
+        // SAFETY: the context is retained; the parameter takes one number, read during the call. By hand, since the bindings
+        // want one more package for it
+        unsafe {
+            let _: () = msg_send![
+                &*self.context,
+                setValues: std::ptr::from_ref(&wait),
+                forParameter: NSOpenGLContextParameter::SwapInterval,
+            ];
+        }
+    }
+
     /// One refresh of the screen. True: nothing to draw for a while, the signals can rest.
     fn beat(&mut self) -> bool {
         if self.due() {
@@ -122,10 +142,12 @@ impl Film {
             return false;
         }
         self.idle = 0;
-        self.wake.layer.store(false, Ordering::SeqCst);
+        self.by_signal(false);
         // an update between the look and the line above asked nobody
         let late = self.due();
-        self.wake.layer.store(late, Ordering::SeqCst);
+        if late {
+            self.by_signal(true);
+        }
         !late
     }
 
@@ -451,7 +473,7 @@ impl Layer {
             film.draw();
         }
         if film.due() {
-            film.wake.layer.store(true, Ordering::SeqCst);
+            film.by_signal(true);
             self.link.setPaused(false);
         }
         Ok(std::mem::take(&mut film.news))
@@ -466,7 +488,7 @@ impl Layer {
     pub(super) fn rest(&self) {
         self.link.setPaused(true);
         let film = self.beat.ivars().borrow();
-        film.wake.layer.store(false, Ordering::SeqCst);
+        film.by_signal(false);
         if film.due() {
             film.wake
                 .ctx
@@ -502,7 +524,7 @@ impl Drop for Layer {
     fn drop(&mut self) {
         self.link.invalidate();
         let mut film = self.beat.ivars().borrow_mut();
-        film.wake.layer.store(false, Ordering::SeqCst);
+        film.by_signal(false);
         film.in_context(Film::drop_ring);
         at_once(|| film.host.removeFromSuperview());
         if film.wake.verbose {
