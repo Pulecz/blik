@@ -1,5 +1,6 @@
 //! Wide colours on macOS: while a picture with colours past sRGB is the one shown, blik's window is tagged Display P3, else
-//! sRGB (`mac.rs`). The rest is as on Wayland (`wide_colour.rs`), without HDR.
+//! sRGB (`mac.rs`). The rest is as on Wayland (`wide_colour.rs`). HDR is for videos only, on a layer of their own
+//! (`video/layer_mac.rs`).
 
 use std::sync::atomic::Ordering;
 
@@ -7,6 +8,8 @@ use blik_core::colour::{Reach, Space};
 use blik_core::config::WideColour as Setting;
 use eframe::egui;
 use objc2::rc::Retained;
+#[cfg(feature = "video")]
+use objc2::{runtime::NSObjectProtocol, sel};
 use objc2_app_kit::{NSColorSpace, NSDisplayGamut, NSView};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -15,6 +18,9 @@ use crate::own_colours::{OwnColours, TAGGED};
 
 pub(crate) struct WideColour {
     setting: Setting,
+    /// `[view] hdr`.
+    #[cfg_attr(not(feature = "video"), expect(dead_code))]
+    hdr: bool,
     /// winit's view in the window, or why there is no wide colour.
     view: Result<Retained<NSView>, &'static str>,
     /// The window's screen shows Display P3.
@@ -31,6 +37,7 @@ impl WideColour {
     pub(crate) fn off() -> WideColour {
         WideColour {
             setting: Setting::Off,
+            hdr: false,
             view: Err("a view tile"),
             screen: false,
             met: false,
@@ -43,11 +50,11 @@ impl WideColour {
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         setting: Setting,
-        _hdr: bool,
+        hdr: bool,
         verbose: bool,
     ) -> WideColour {
-        let view = if setting == Setting::Off {
-            Err("wide_colour is \"off\"")
+        let view = if setting == Setting::Off && !hdr {
+            Err("wide_colour and hdr are \"off\"")
         } else if cc.gl.is_none() {
             Err("the renderer is not glow")
         } else {
@@ -65,6 +72,7 @@ impl WideColour {
         }
         WideColour {
             setting,
+            hdr,
             view,
             met: false,
             verbose,
@@ -98,9 +106,25 @@ impl WideColour {
     /// What the window should show past sRGB now, as far as the settings and the screen go.
     pub(crate) fn reach(&self) -> Reach {
         Reach {
-            wide: self.view.is_ok() && (self.setting == Setting::On || self.screen),
+            wide: self.view.is_ok()
+                && (self.setting == Setting::On || (self.setting == Setting::Auto && self.screen)),
+            // a photo's: the window itself cannot be in HDR
             hdr: false,
         }
+    }
+
+    /// Whether a video can have its real brightness: the setting, a screen that goes past white, and macOS 14's refresh
+    /// signal.
+    #[cfg(feature = "video")]
+    pub(crate) fn video_hdr(&self) -> bool {
+        let Some(view) = self.view.as_ref().ok().filter(|_| self.hdr) else {
+            return false;
+        };
+        view.respondsToSelector(sel!(displayLinkWithTarget:selector:))
+            && view
+                .window()
+                .and_then(|w| w.screen())
+                .is_some_and(|s| s.maximumPotentialExtendedDynamicRangeColorComponentValue() > 1.0)
     }
 
     /// The frame draws a picture in `space`: the whole window is in it.

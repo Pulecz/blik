@@ -400,7 +400,9 @@ pub(crate) fn native_options(loaded: &LoadedConfig) -> eframe::NativeOptions {
             .with_inner_size([1280.0, 800.0])
             .with_app_id("blik")
             .with_title("blik")
-            .with_icon(crate::cats::picture(blik_core::icon::picked())),
+            .with_icon(crate::cats::picture(blik_core::icon::picked()))
+            // an HDR video lies beneath the window there
+            .with_transparent(cfg!(target_os = "macos") && on_glow(loaded) && loaded.view_hdr),
         renderer: if on_glow(loaded) {
             eframe::Renderer::Glow
         } else {

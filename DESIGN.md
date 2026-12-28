@@ -3859,7 +3859,8 @@ on a screen that can show them, it is shown whole.
   enters the screen, and a link made later is told sRGB for good. It costs no measurable start time. HDR switched
   while blik is idle: it follows at its next frame.
 - **On macOS** (`wide_colour_mac.rs`, journal 0579) the wide window is Display P3 with sRGB's curve, and `"auto"` means that
-  the window's screen shows Display P3, which macOS tells for each.
+  the window's screen shows Display P3, which macOS tells for each. An HDR video (30.2) is not in the window there but in a
+  layer beneath it, drawn by the screen's refresh signal (`video/layer_mac.rs`, journal 0580); an HDR photo is squeezed.
 - **`i`** says `colour: Display P3, wide`; `--verbose` says what the screen is and each change of the tag.
 - **Proof.** `just wide-test`: 8 P3 colours read from an HDR screen within 2 of the calculated value. The screen is a
   headless one that a preload lets claim HDR; the owner's monitor is H-200.

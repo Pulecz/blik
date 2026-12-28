@@ -505,6 +505,8 @@ impl Video {
 
     /// Stop playing (leaving a video for a picture); the core stays for the next video.
     pub fn stop(&mut self) {
+        #[cfg(target_os = "macos")]
+        drop(self.layer.take());
         if self.current.take().is_some() {
             self.command(&["stop"]);
         }

@@ -56,8 +56,13 @@ wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # Cmd+Q, the Dock's Quit and the window's colour space (mac.rs): what the lock had already.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSColorSpace", "NSGraphics", "NSOpenGL", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSColor", "NSColorSpace", "NSGraphics", "NSOpenGL", "NSResponder", "NSScreen", "NSView", "NSWindow", "objc2-quartz-core"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSRunLoop"] }
+# HDR videos (video/layer_mac.rs)
+objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFPropertyList", "CFString"] }
+objc2-core-graphics = { version = "0.3", optional = true, default-features = false, features = ["std", "CGColor", "CGColorSpace"] }
+objc2-io-surface = { version = "0.3", optional = true, default-features = false, features = ["std", "IOSurfaceRef", "objc2", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", optional = true, default-features = false, features = ["std", "CADisplayLink", "CAFrameRateRange", "CALayer", "CATransaction", "objc2-core-graphics"] }
 
 [features]
 default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video", "comics"]
@@ -86,7 +91,7 @@ wasm = ["blik-core/wasm"]
 # Videos in blik's window through libmpv, the core of mpv (T-116, D-180, D-182): the system `mpv`
 # package (libmpv.so.2). `--no-default-features` drops it: the minimal build lists no videos.
 # serde_json (already the `ipc` feature's) reads mpv's key bindings (T-197).
-video = ["dep:serde_json"]
+video = ["dep:serde_json", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-io-surface", "dep:objc2-quartz-core"]
 # Pass-through: comic archives through the system libarchive, opened at the first book (T-086,
 # DESIGN 26). `--no-default-features` drops it: a book refuses with a line.
 comics = ["blik-core/comics"]

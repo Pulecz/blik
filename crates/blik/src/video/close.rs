@@ -18,6 +18,9 @@ impl Video {
     /// of its `CLOSE_WAIT`. A window closing several cores begins them all first, so their waits
     /// overlap: stuck cores cost the exit one `CLOSE_WAIT` in all, not one each. Once per core.
     pub fn begin_close(&mut self) {
+        // it draws with the render context by itself
+        #[cfg(target_os = "macos")]
+        drop(self.layer.take());
         if self.close_began.is_some() || self.rc.is_null() {
             return;
         }

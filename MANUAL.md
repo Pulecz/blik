@@ -116,6 +116,7 @@ video is squeezed for a screen without HDR. blik never switches the screen; in s
 `swaymsg output DP-1 hdr on`. `[view] hdr = "off"` squeezes always. It needs what wide colours need.
 Highlights brighter than your screen are cut by the screen. To squeeze them instead, tell mpv what it can
 do, in `~/.config/blik/mpv/mpv.conf`: `target-peak=455`, with your screen's number of nits.
+On macOS (14 or newer) this is for videos only, on any screen that can go past white; nothing has to be switched on.
 
 A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
 the file (i). c copies the error.
@@ -1214,8 +1215,8 @@ A version to try, which you build yourself (README.md). Linux is the system blik
 
 It does what this manual says, with these differences:
 - Cmd works as ctrl does, and Cmd+Q, Cmd+H and the Dock are macOS' own;
-- a photo's colours past sRGB show on every screen with Display P3, with no HDR and no setting; an HDR video or photo shows
-  in the range of a normal screen;
+- a photo's colours past sRGB show on every screen with Display P3, with no HDR and no setting; an HDR video alone in the window
+  has its real brightness on a screen that goes past white (macOS 14 or newer), an HDR photo shows in the range of a normal one;
 - the trash is macOS' own; `u` takes a picture out of it again;
 - ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
 - `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;

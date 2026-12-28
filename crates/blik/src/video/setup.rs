@@ -140,7 +140,20 @@ pub enum Role {
 pub(crate) const START_LINES: u32 = 40;
 
 /// T-526 (S37): what makes mpv draw PQ. `target-peak` stays the user's own; at mpv's own no light is squeezed.
+#[cfg(not(target_os = "macos"))]
 pub(crate) const HDR_OPTS: [(&str, &str); 3] = [
+    ("tone-mapping", "bt.2390"),
+    ("target-prim", "bt.2020"),
+    ("target-trc", "pq"),
+];
+/// On macOS also what ties mpv to the screen's refresh signal, which draws the video there (`layer_mac`); the layer names
+/// the screen's own rate.
+/// shortcut: what is brighter than the screen can show is cut, `target-peak` from the screen's headroom if that is missed
+#[cfg(target_os = "macos")]
+pub(crate) const HDR_OPTS: [(&str, &str); 6] = [
+    ("video-sync", "display-resample"), // the first: `Video::tie_to_screen`
+    ("video-timing-offset", "0"),
+    ("override-display-fps", "60"),
     ("tone-mapping", "bt.2390"),
     ("target-prim", "bt.2020"),
     ("target-trc", "pq"),
@@ -213,6 +226,8 @@ impl Video {
         }
         let wake: &'static Wake = Box::leak(Box::new(Wake {
             pending: AtomicBool::new(false),
+            #[cfg(target_os = "macos")]
+            layer: AtomicBool::new(false),
             ctx: ctx.clone(),
             mirror: Arc::clone(&mirror),
             verbose,
@@ -309,6 +324,14 @@ impl Video {
             close_answered: false,
             hdr: hdr::Switch::default(),
             sdr_opts,
+            #[cfg(target_os = "macos")]
+            layer: None,
+            #[cfg(target_os = "macos")]
+            layer_failed: false,
+            #[cfg(target_os = "macos")]
+            hidden: false,
+            #[cfg(target_os = "macos")]
+            area: egui::Rect::ZERO,
         })
     }
 }

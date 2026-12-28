@@ -17,13 +17,18 @@ use std::time::Instant;
 pub(crate) unsafe extern "C" fn on_update(data: *mut c_void) {
     // SAFETY: `data` is the leaked `Wake` (this fn's contract above), never freed, only read
     let w = unsafe { &*(data as *const Wake) };
-    w.pending.store(true, Ordering::Release);
+    // SeqCst: `layer_mac` looks at `pending` after it lets go of `layer`, this the other way round
+    w.pending.store(true, Ordering::SeqCst);
     w.mirror.nudge();
     if w.verbose {
         let n = w.updates.fetch_add(1, Ordering::Relaxed);
         if n < START_LINES {
             println!("blik: vupdate unix_ms={} n={n}", crate::unix_ms_now());
         }
+    }
+    #[cfg(target_os = "macos")]
+    if w.layer.load(Ordering::SeqCst) {
+        return;
     }
     // One frame per mpv update (T-126): egui's `request_repaint()` asks for a second, "settle" frame
     // after each request (egui 0.36.2 context.rs, `outstanding = 1` for a zero delay), which drew
@@ -104,6 +109,56 @@ pub(crate) fn standard_state(gl: &glow::Context) {
         gl.disable(glow::BLEND);
         gl.disable(glow::SCISSOR_TEST);
     }
+}
+
+/// mpv's current frame into `fbo`: a plain texture's, or with `ten_bits` a 10-bit buffer's.
+pub(super) fn draw_into(
+    rc: *mut ffi::mpv_render_context,
+    gl: &glow::Context,
+    fbo: glow::Framebuffer,
+    size: (i32, i32),
+    ten_bits: bool,
+) -> c_int {
+    let mut f = ffi::mpv_opengl_fbo {
+        fbo: fbo.0.get() as c_int,
+        w: size.0,
+        h: size.1,
+        internal_format: if ten_bits { glow::RGB10_A2 as c_int } else { 0 },
+    };
+    let mut flip: c_int = 0;
+    let mut depth: c_int = 10;
+    // never wait for the frame's display time on the window thread (S22)
+    let mut block: c_int = 0;
+    let mut rp = [
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
+            data: (&mut block as *mut c_int).cast(),
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_OPENGL_FBO,
+            data: (&mut f as *mut ffi::mpv_opengl_fbo).cast(),
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_FLIP_Y,
+            data: (&mut flip as *mut c_int).cast(),
+        },
+        ffi::mpv_render_param {
+            // the list ends at the first invalid one
+            type_: if ten_bits {
+                ffi::PARAM_DEPTH
+            } else {
+                ffi::PARAM_INVALID
+            },
+            data: (&mut depth as *mut c_int).cast(),
+        },
+        ffi::mpv_render_param {
+            type_: ffi::PARAM_INVALID,
+            data: std::ptr::null_mut(),
+        },
+    ];
+    standard_state(gl);
+    // SAFETY: the caller's valid render context, params alive through the call
+    unsafe { ffi::mpv_render_context_render(rc, rp.as_mut_ptr()) }
 }
 
 fn clear_black(gl: &glow::Context, fbo: glow::Framebuffer) {
@@ -390,6 +445,104 @@ impl Video {
     /// T-526: whether the window can be in HDR for this core's video. The next `frame` acts on it.
     pub fn allow_hdr(&mut self, may: bool) {
         self.hdr.may = may;
+        #[cfg(target_os = "macos")]
+        {
+            self.hdr.may &= !self.layer_failed;
+        }
+    }
+
+    /// The video is drawn beneath the window (`layer_mac`), which leaves a hole for it.
+    pub fn beneath(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.layer.is_some();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Where in the window the next `frame` is, in pixels.
+    #[cfg(target_os = "macos")]
+    pub fn place(&mut self, area: egui::Rect) {
+        self.area = area;
+    }
+
+    /// The window is out of sight: no refresh signal comes, and tied to it mpv would wait 200 ms for each refresh. The
+    /// next `frame` ties it again.
+    #[cfg(target_os = "macos")]
+    pub fn hide(&mut self) {
+        if let Some(l) = self.layer.as_ref().filter(|_| !self.hidden) {
+            l.rest();
+            self.hidden = true;
+            self.tie_to_screen(false);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn tie_to_screen(&self, tied: bool) {
+        let (name, pq) = HDR_OPTS[0];
+        let value = hdr_value(name, pq, &self.sdr_opts[0], tied);
+        command_async_id(self.h.0, 0, &["set", name, value]);
+        if self.verbose {
+            println!(
+                "blik: video layer {}",
+                if tied { "back" } else { "out of sight" }
+            );
+        }
+    }
+
+    /// An HDR video goes to its layer. False: it is not one, `frame` draws it.
+    #[cfg(target_os = "macos")]
+    fn frame_beneath(&mut self, size: (i32, i32)) -> bool {
+        let hidden = std::mem::take(&mut self.hidden);
+        if !self.hdr.on {
+            self.layer = None;
+            return false;
+        }
+        if self.close_began.is_some() {
+            return true;
+        }
+        if hidden {
+            self.tie_to_screen(true);
+        }
+        let took = std::mem::take(&mut self.hdr.took);
+        let again = std::mem::take(&mut self.redraw) || took;
+        let size = (size.0.max(1), size.1.max(1));
+        let news = match self.layer.take() {
+            Some(l) => Ok(l),
+            None => super::layer_mac::Layer::new(self.rc, &self.gl, self.wake),
+        }
+        .and_then(|l| Ok((l.show(self.area, size, again)?, l)));
+        let (news, mut layer) = match news {
+            Ok(shown) => shown,
+            Err(why) => {
+                eprintln!("blik: video: no HDR: {why}");
+                self.layer_failed = true;
+                self.redraw = true;
+                self.wake.ctx.request_repaint();
+                return true;
+            }
+        };
+        if let Some(rate) = layer.new_rate() {
+            let rate = format!("{rate:.3}");
+            command_async_id(self.h.0, 0, &["set", "override-display-fps", &rate]);
+            if self.verbose {
+                println!("blik: video layer at {rate} Hz");
+            }
+        }
+        if layer.runs() {
+            self.wake
+                .ctx
+                .request_repaint_after(super::layer_mac::WINDOW_EVERY);
+        }
+        self.layer = Some(layer);
+        if let Some(fbo) = news.drawn {
+            let video = news.video || took;
+            self.note_file(fbo, size, video);
+            self.drawn = true;
+            self.had_frame = true;
+            self.new_frame_drawn |= video;
+            self.video_drawn |= video;
+        }
+        true
     }
 
     /// The texture is PQ in BT.2020: the window that draws it needs the tag.
@@ -415,6 +568,10 @@ impl Video {
                 }
             }
         }
+        #[cfg(target_os = "macos")]
+        if let Some(l) = self.layer.as_mut().filter(|_| step.ask.is_some()) {
+            l.forget_rate();
+        }
         if step.hold {
             // taken, not drawn: mpv's core answers nothing while its frame waits (`take_hidden_frame`)
             if self.wake.pending.swap(false, Ordering::AcqRel) && self.take_undrawn() {
@@ -431,8 +588,11 @@ impl Video {
 
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
         self.note_pass();
-        // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
-        unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+        // the layer tells of its own frames
+        if !self.beneath() {
+            // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
+            unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+        }
         let was = self.target.as_ref().map(|t| t.size);
         let (fbo, id, fresh) = {
             let (t, fresh) = self.target(frame, size);
@@ -444,6 +604,14 @@ impl Video {
         if self.hdr_hold() {
             // a new target is black until the draw after the wait
             self.redraw |= fresh;
+            #[cfg(target_os = "macos")]
+            if let Some(l) = &self.layer {
+                l.rest();
+            }
+            return id;
+        }
+        #[cfg(target_os = "macos")]
+        if self.frame_beneath(size) {
             return id;
         }
         // a new or resized texture holds only black (cleared in `target`): draw mpv's current frame
@@ -504,37 +672,8 @@ impl Video {
         }
         self.passes = self.passes.saturating_add(1);
         if draw {
-            let mut f = ffi::mpv_opengl_fbo {
-                fbo: fbo.0.get() as c_int,
-                w: size.0,
-                h: size.1,
-                internal_format: 0,
-            };
-            let mut flip: c_int = 0;
-            // never wait for the frame's display time on the window thread (S22)
-            let mut block: c_int = 0;
-            let mut rp = [
-                ffi::mpv_render_param {
-                    type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
-                    data: (&mut block as *mut c_int).cast(),
-                },
-                ffi::mpv_render_param {
-                    type_: ffi::PARAM_OPENGL_FBO,
-                    data: (&mut f as *mut ffi::mpv_opengl_fbo).cast(),
-                },
-                ffi::mpv_render_param {
-                    type_: ffi::PARAM_FLIP_Y,
-                    data: (&mut flip as *mut c_int).cast(),
-                },
-                ffi::mpv_render_param {
-                    type_: ffi::PARAM_INVALID,
-                    data: std::ptr::null_mut(),
-                },
-            ];
             let t_render = std::time::Instant::now();
-            standard_state(&self.gl);
-            // SAFETY: valid render context, params alive through the call
-            let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
+            let r = draw_into(self.rc, &self.gl, fbo, size, false);
             if r >= 0 {
                 self.note_lit(fbo, size);
                 self.note_file(fbo, size, video_frame);

@@ -155,6 +155,12 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// eframe's own colour, not see-through: the window is one where an HDR video lies beneath it.
+    #[cfg(target_os = "macos")]
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [12.0 / 255.0, 12.0 / 255.0, 12.0 / 255.0, 1.0]
+    }
+
     /// Before egui reads the frame's events: a key keeps the name it went down with (T-492).
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.held_keys.rename(&mut raw_input.events);
@@ -226,6 +232,12 @@ impl eframe::App for App {
                 }
             }
         }
+        #[cfg(all(target_os = "macos", feature = "video"))]
+        if ctx.input(|i| i.viewport().visible()) == Some(false) {
+            if let Some(v) = self.video.as_mut() {
+                v.hide();
+            }
+        }
         #[cfg(feature = "ipc")]
         self.ipc_logic(ctx);
         // each view tile's own socket (T-208)
@@ -275,12 +287,22 @@ impl App {
         let r = self.wide.reach();
         Reach {
             // brightness and contrast are counted in numbers that HDR has another scale for (T-554)
-            hdr: r.hdr
-                && self.compare.is_none()
-                && self.mode == Mode::Viewer
-                && self.tone.is_plain(),
+            hdr: r.hdr && self.may_be_hdr(),
             ..r
         }
+    }
+
+    fn may_be_hdr(&self) -> bool {
+        self.compare.is_none() && self.mode == Mode::Viewer && self.tone.is_plain()
+    }
+
+    /// Whether a video may be in HDR: on macOS it can be where a photo cannot.
+    #[cfg(feature = "video")]
+    pub(crate) fn video_hdr(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.may_be_wide() && self.may_be_hdr() && self.wide.video_hdr();
+        #[cfg(not(target_os = "macos"))]
+        self.reach().hdr
     }
 
     /// The space of this frame's window: of the pictures it shows, the one decoded past sRGB.
