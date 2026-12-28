@@ -42,7 +42,7 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
 ## Audit of 2026-12-27: 33 entries, none fixed
-A read of the whole repo at `fce6fb73` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
+A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
 reproduced, 2 in part (22, 29), 1 is for Windows only (14). No fix below has been built. Paths are below `crates/`;
 `core` is `blik-core/src`, `gui` is `blik/src`. The entries are not TASKS rows yet; that, and the order, is the owner's
