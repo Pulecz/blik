@@ -5,12 +5,48 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 
-/// The user's home folder: `HOME`, on Windows `USERPROFILE`.
+/// The user's home folder: `HOME`, on Windows `USERPROFILE`; when that is not set, what the system knows of the user.
 pub fn home() -> Option<PathBuf> {
-    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
+    #[allow(deprecated, reason = "it was, until Rust 1.87")]
+    std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
+}
+
+/// `~` and `~/...` as the config writes the home folder, on Windows `~\\...` too. None for any other path, and where nobody
+/// knows a home folder.
+pub fn below_home(path: &str, home: Option<PathBuf>) -> Option<PathBuf> {
+    let rest = path.strip_prefix('~')?;
+    if rest.is_empty() {
+        return home;
+    }
+    let slash = |c| c == '/' || (cfg!(windows) && c == '\\');
+    Some(home?.join(rest.strip_prefix(slash)?))
+}
+
+/// A field of a mount table with its octal escapes (`\\040` a space, `\\011` a tab, `\\012` a newline, `\\134` a backslash)
+/// turned back into bytes: a disk's name need not be UTF-8.
+#[cfg(any(not(target_os = "macos"), test))]
+pub fn mount_field(raw: &[u8]) -> PathBuf {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let octal = raw
+            .get(i + 1..i + 4)
+            .filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
+        match (raw[i], octal) {
+            (b'\\', Some(d)) => {
+                let value = d
+                    .iter()
+                    .fold(0u8, |v, c| v.wrapping_mul(8).wrapping_add(c - b'0'));
+                out.push(value);
+                i += 4;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    name_of(out).map(PathBuf::from).unwrap_or_default()
 }
 
 /// A name's bytes. On Linux a name is any bytes; on Windows this is its UTF-8, half a surrogate pair included.

@@ -194,7 +194,7 @@ unsafe extern "C" fn alloc_rgba(ctx: *mut c_void, width: u32, height: u32, size:
 /// The picture: RGBA8 at 8 bits per channel, upright, the last frame, in the file's own colour space
 /// (the viewer brings it to sRGB from `profile`, T-052).
 pub(crate) fn decode(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
-    let vt = module().map_err(DecodeError::Format)?;
+    let vt = module().map_err(DecodeError::Unable)?;
     let mut out = Out {
         max_mb,
         rgba: Vec::new(),

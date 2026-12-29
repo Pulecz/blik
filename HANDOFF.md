@@ -45,12 +45,12 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, 8 repaired
+## Audit of 2026-12-27: 33 entries, 15 repaired
 A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
 reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
 `gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
-journal 0582). The others are T-622 to T-626.
+journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583). The others are T-623 to T-626.
 
 Must fix: a file is lost, a wrong one is changed, or the result is plainly wrong.
 4. **An Ultra HDR photo has a grey thumbnail** (`core/jpeg_thumb.rs:239-286`, `core/check.rs:297-356`). Its gain map is
@@ -60,11 +60,6 @@ Must fix: a file is lost, a wrong one is changed, or the result is plainly wrong
    cleared.
 
 Should fix.
-8. **A quit cuts off exports** (`gui/app/quit.rs:35-40`). `writing()` lacks `export`, `save_rx` and the `png_backs`
-   jobs. Fast disk: 2 to 6 of 8 files, no word about it. Slow disk: up to one cut file per job, under its final name.
-   Fix: add the three, and let a second quit end a long export, as for videos.
-9. **A failed "Save a copy" leaves a cut file** (`core/save.rs:55-75`), and the next try says that the name is taken.
-   Fix: remove the file on a write error, never on AlreadyExists, and sync, as `fileops::write_new_retrying` does.
 10. **The old picture stays after an edit** (`core/prefetch.rs:355-368`). u right after turning a large PNG: the screen
     stays turned, the file is not; F5 helps. Fix: the `in_flight` and `stale` of `core/thumbs.rs`, for both of a
     decode's results.
@@ -72,12 +67,6 @@ Should fix.
     nobody reads it: the slideshow and the collage wait for ever, black and without a word. On clip screens one broken
     reference keeps all tiles black, at 44 frames a second, even paused. Fix: read it (the reason error only), alert, go
     on; all three places.
-12. **`blik check` calls whole files damaged** (`core/check.rs:106-129`): every .jxl while the JPEG XL module is
-    missing, and pictures over `decode_max_mb`. Exit 1. Fix: a verdict "not checked", also on the libjpeg-turbo path.
-13. **Flags before a subcommand are dropped** (`gui/app/flags.rs:178-192`). `blik -r check p` missed a damaged file
-    below p and ended with 0. Fix: refuse any flag but `--config` there, once the word is known to be a command.
-14. **`~/keep` on Windows becomes a folder named `~`** (`core/config/read.rs:1246-1260`, `core/batch.rs:906` and
-    `:993`). Not run on Windows; Linux without HOME does just that. Fix: `os::home()` in all three.
 15. **Many files freeze the window** (each file against every other). Delete with 10,000 marked: 17 s
     (`core/cull.rs:138-162`; 20,000: the planning alone 33 s). 5,000 files gone under a filter: 6 s
     (`gui/list_filter.rs:122-143`, the same in `core/watch.rs:311-323`). F2 on 20,000: 5.4 s (`gui/rename.rs:538-550`).
@@ -86,8 +75,6 @@ Should fix.
 16. **Stars are lost after F2** (`gui/list_filter.rs:370-381`, `gui/rename.rs:538`), and files that join count as
     unrated, until the folder is opened again; alt+d finds no near duplicates. Fix: read what the map lacks and merge
     it.
-17. **One folder that cannot be made ends datefolders** (`core/organize.rs:918-927`). A file named `2026` is in the way:
-    the run stops half-way, and u takes back the action before it. Fix: count it as that file's failure and go on.
 18. **The list is emptied when the folder goes during an overflow** (`gui/folder_watch.rs:122`), with its marks and no
     alert, in any order of the two. Fix: no rescan when `root_gone` or the folder is not there; and a rescan that finds
     nothing where files were counts as "gone", because the mount folder stays after an unmount.
@@ -97,10 +84,6 @@ Should fix.
 20. **Code that nothing needs**, about 38 lines: `BUILT_IN` (`core/plugin.rs:15-28`), `compare::auto_split`,
     `Playlist::invert_marks`, and `next_is_redraw` (`gui/video/stills.rs:372-386`, a copy of `calls::next_frame_flags`).
     Mind the doc links in `core/compare.rs` and the row in `docs/unsafe-inventory.md`.
-21. **One mount with a name that is not UTF-8 breaks Delete everywhere.** The `trash` crate 5.4.0 panics while it reads
-    the mounts: Delete and alt+r fail in every folder, alt+r leaves a `.blik-tmp` file. blik's own two reads fail as
-    well (`core/tree.rs:624-643`, `mount_of` in `core/fileops.rs`). Rare. Fix: catch the panic around the crate's call
-    and report it; read the table as bytes, with one decoder in place of two.
 
 Small.
 22. GIFs with delay 0 play at 50 frames a second (`core/decode.rs:987-994`); ffmpeg takes 10. Unchecked: what browsers

@@ -1189,7 +1189,7 @@ pub fn run_inspect(sub: &str, args: &mut Words, config_path: Option<&Path>) -> i
         match verdict {
             Verdict::Damaged(why) => eprintln!("damaged: {}: {why}", path.display()),
             Verdict::Warn(why) => eprintln!("warning: {}: {why}", path.display()),
-            Verdict::Unsupported => eprintln!("unsupported: {}", path.display()),
+            Verdict::Unsupported(why) => eprintln!("not checked: {}: {why}", path.display()),
             Verdict::Ok => {}
         }
     });

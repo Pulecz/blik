@@ -55,7 +55,9 @@ which cat is blik's icon (5 to 7); Enter keeps both. F10 shows the menu bar at a
 action has a row in it, with its key beside it; where it cannot act now the row is grey, and the
 pointer on it shows why.
 
-q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves that mode.
+q quits, Esc too. Inside a mode (compare, the collage, crop) Esc only leaves that mode. While files are
+being written blik closes when that is done. An export or a new video can take long: a second q ends the
+export after the pictures it has begun, and stops the video; nothing half done is left.
 
 **Formats:** JPEG, PNG, GIF, WebP, SVG, BMP, TIFF, JPEG XL, HEIC, AVIF, the previews inside camera
 RAWs, comic archives, and videos through libmpv. `blik --version` names the parts a build has.
@@ -1135,7 +1137,7 @@ These work without a window, on files and whole folders. `blik NAME --help` has 
 | `blik fixext` | the right extension for what is in the file |
 | `blik rawsplit` | the RAWs of pairs into `RAW/` |
 | `blik undo` | takes the last of these four back |
-| `blik check` | finds damaged files |
+| `blik check` | finds damaged files; `not checked` is one it could not look at, with the reason |
 | `blik stats` | what is in a folder: formats, dates, cameras |
 | `blik dupes` | lists the same and nearly the same pictures; deletes nothing |
 | `blik pack --cbz` or `--pdf` | a folder as one comic archive or PDF; `-r` leaves out folders whose name begins with a dot |
@@ -1143,6 +1145,7 @@ These work without a window, on files and whole folders. `blik NAME --help` has 
 | `blik theme NAME` | prints a theme's file |
 | `blik init` | writes the config file |
 
+A command's flags stand behind its name; only `--config FILE` may stand before it.
 `rename`, `datefolders`, `fixext` and `rawsplit` only show what they would do until you add `--apply`.
 Nothing writes over an existing file. `blik undo` puts a file back only if its old folder is still the
 same one: when a link stands in its place now, the file stays and the folder is named.

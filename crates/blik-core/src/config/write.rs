@@ -172,15 +172,22 @@ fn init_at(file: &Path, text: &str) -> InitResult {
             return InitResult::Failed(format!("{}: {e}", parent.display()));
         }
     }
-    // one step: a file that comes meanwhile, or a link, is not written over
-    let made = std::fs::File::create_new(file);
-    match made.and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())) {
+    match write_new(file, text) {
         Ok(()) => InitResult::Written(file.to_path_buf()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             InitResult::Exists(file.to_path_buf())
         }
         Err(e) => InitResult::Failed(format!("{}: {e}", file.display())),
     }
+}
+
+/// `text` as the new file `file`, in one step: one that comes meanwhile, or a link, is not written over. Half a config
+/// does not stay (T-622): the next start took it for the user's own.
+fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
+    let mut f = std::fs::File::create_new(file)?;
+    std::io::Write::write_all(&mut f, text.as_bytes()).inspect_err(|_| {
+        crate::besteffort::remove_file(file);
+    })
 }
 
 /// Seed the user's config with the complete defaults, if absent (`decode_max_mb` sized to this machine,
@@ -216,17 +223,11 @@ fn write_first_run_at(
     answer: crate::chrome::Chrome,
     ram_mib: Option<u64>,
 ) -> Result<PathBuf, String> {
-    use std::io::Write;
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(file)
-        .map_err(|e| format!("{}: {e}", file.display()))?;
     let template = machine_config(DEFAULT_CONFIG, ram_mib);
-    f.write_all(crate::chrome::first_run_config(&template, answer).as_bytes())
+    write_new(file, &crate::chrome::first_run_config(&template, answer))
         .map_err(|e| format!("{}: {e}", file.display()))?;
     if let Some(m) = marker {
         write_marker(m, &template_id());

@@ -101,6 +101,7 @@ impl App {
         self.cull.is_some()
             || self.edit_run.is_some()
             || self.export.is_some()
+            || self.save_rx.is_some()
             || self.png_copy.is_some()
             || self.png_backs.iter().any(|b| b.job.is_some())
             || self.bulk.is_some()

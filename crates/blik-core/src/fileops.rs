@@ -107,9 +107,33 @@ pub fn trash(path: &Path) -> Result<(), String> {
 /// Send `path` to the XDG trash (recoverable).
 #[cfg(not(target_os = "macos"))]
 pub fn trash(path: &Path) -> Result<(), String> {
-    trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
+    // the crate reads the table of the mounted disks and stops at a name that is not UTF-8 (T-622)
+    let deleted = std::panic::catch_unwind(|| trash::delete(path).map_err(|e| e.to_string()));
+    deleted
+        .unwrap_or_else(|_| Err(no_trash()))
+        .map_err(|e| format!("trash {}: {e}", path.display()))?;
     crate::thumb_cache::forget(path);
     Ok(())
+}
+
+/// Why the trash cannot be used at all: the disk whose name stops it, so that somebody can do something about it.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn no_trash() -> String {
+    let table = std::fs::read("/proc/self/mounts").unwrap_or_default();
+    let odd = mounted(&table).find(|m| m.to_str().is_none());
+    match odd {
+        Some(odd) => format!(
+            "no trash as long as a disk is mounted at {}: its name is not UTF-8",
+            odd.display()
+        ),
+        // the crate does not get over it
+        None => "no trash until blik starts again".into(),
+    }
+}
+
+#[cfg(windows)]
+fn no_trash() -> String {
+    "the Recycle Bin cannot be used".into()
 }
 
 /// Restore the most-recently-trashed item whose original path is `original` (undo of [`trash`]), for
@@ -224,40 +248,18 @@ fn drive_trash(top: &Path, uid: u32) -> Vec<PathBuf> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn mount_of(path: &Path) -> Option<PathBuf> {
     let canonical = canonical_or_parents(path)?;
-    let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
-    table
-        .lines()
-        .filter_map(|line| line.split(' ').nth(1))
-        .map(unescape_mount_field)
+    mounted(&std::fs::read("/proc/self/mounts").ok()?)
         .filter(|m| canonical.starts_with(m))
         .max_by_key(|m| m.as_os_str().len())
 }
 
-/// A mount table field with its octal escapes (`\040` a space, `\011` a tab, `\012` a newline,
-/// `\134` a backslash) turned back into bytes.
+/// The mount points of the `table` /proc/self/mounts.
 #[cfg(all(unix, not(target_os = "macos")))]
-fn unescape_mount_field(field: &str) -> PathBuf {
-    let raw = field.as_bytes();
-    let mut out = Vec::with_capacity(raw.len());
-    let mut i = 0;
-    while i < raw.len() {
-        let octal = raw
-            .get(i + 1..i + 4)
-            .filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
-        match (raw[i], octal) {
-            (b'\\', Some(d)) => {
-                out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
-                i += 4;
-            }
-            (b, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    crate::os::name_of(out)
-        .map(PathBuf::from)
-        .unwrap_or_default()
+fn mounted(table: &[u8]) -> impl Iterator<Item = PathBuf> + '_ {
+    table
+        .split(|b| *b == b'\n')
+        .filter_map(|line| line.split(|b| *b == b' ').nth(1))
+        .map(crate::os::mount_field)
 }
 
 /// `path` canonicalized, or, while it does not exist (a trashed file), its nearest existing parent
@@ -1289,10 +1291,10 @@ mod tests {
     #[test]
     fn trash_places_read_the_mount_table_and_the_trashinfo_without_a_stat() {
         assert_eq!(
-            unescape_mount_field(r"/mnt/my\040disk\134x\011y"),
+            crate::os::mount_field(br"/mnt/my\040disk\134x\011y"),
             PathBuf::from("/mnt/my disk\\x\ty")
         );
-        assert_eq!(unescape_mount_field(r"/a\04"), PathBuf::from(r"/a\04"));
+        assert_eq!(crate::os::mount_field(br"/a\04"), PathBuf::from(r"/a\04"));
         let info =
             "[Trash Info]\nPath=/home/user/My%20Photos/a%25b.jpg\nDeletionDate=2026-11-03T05:00:00\n";
         assert_eq!(

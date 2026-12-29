@@ -392,9 +392,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
     let Some(picker) = app.tree.recent.as_ref() else {
         return;
     };
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = blik_core::os::home().unwrap_or_default();
     let lines: Vec<Line> = picker
         .dirs
         .iter()

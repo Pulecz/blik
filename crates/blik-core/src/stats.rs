@@ -33,9 +33,7 @@ pub struct Facts {
 /// on the file is this file's error (T-583).
 pub fn facts(path: &Path) -> Result<Facts, String> {
     let read = || read_facts(path).map_err(DecodeError::Io);
-    crate::decode::guarded(read).map_err(|e| match e {
-        DecodeError::Io(why) | DecodeError::Format(why) => why,
-    })
+    crate::decode::guarded(read).map_err(DecodeError::why)
 }
 
 fn read_facts(path: &Path) -> Result<Facts, String> {

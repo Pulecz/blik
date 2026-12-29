@@ -26,8 +26,9 @@ back (T-189, D-239), from the command line and by Enter; a held Right over pictu
 than the key repeat shows each one in turn, none skipped (T-185, D-240); nothing is written under
 the scratch HOME; a list with `#BLIK-VIEW` lines shows its pictures turned alone, in the grid, a collage, a
 compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this); a list, a crop and
-a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside). Prints PASS / FAIL
-per check and exits non-zero on any FAIL.
+a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside); a quit waits for the
+copies that are being written, a second one for those that are begun (T-622; IPC=quitting). Prints PASS / FAIL per check and
+exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -1730,6 +1731,58 @@ def outside(rig, kb):
             w.stop()
 
 
+def quitting(rig, kb):
+    """A quit waits for the copies that are being written, a second one for those that are begun (T-622, the audit's
+    entry 8): no cut file is left either way."""
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-quitting", fresh=True), rig.driver_env()
+    d = SCRATCH / "rig" / "quitting"
+    if d.exists():
+        rig.scratch_rmtree(d)
+    d.mkdir(parents=True)
+    # noise, so that each takes a while to read and to write
+    count = 3 * (os.cpu_count() or 8)
+    picture = Image.effect_noise((5000, 3600), 60).convert("RGB")
+    picture.save(d / "01.jpg", quality=92)
+    for i in range(2, count + 1):
+        shutil.copy(d / "01.jpg", d / f"{i:02}.jpg")
+
+    def whole(p):
+        try:
+            with Image.open(p) as im:
+                im.load()
+            return True
+        except OSError:
+            return False
+
+    for name, quits in (("once", 1), ("twice", 2)):
+        b = Blik(env, Path(env["XDG_RUNTIME_DIR"]) / f"blik-quit-{name}.sock", str(d / "01.jpg"))
+        try:
+            c = Client(b.sock)
+            wait_for(lambda: b.showing(d / "01.jpg") and any(f for _, f in sway_title(drv)))
+            n0 = len(b.out)
+            c.ok(f"quit {name}: all are marked", "blik", "mark_invert")
+            c.ok(f"quit {name}: smaller copies of all", "blik", "shrink")
+            begun = wait_for(lambda: (d / "export").is_dir() and any((d / "export").iterdir()), 20)
+            for _ in range(quits):
+                c.raw('{"command": ["quit"]}')
+            t0 = time.monotonic()
+            ended = wait_for(lambda: b.proc.poll() is not None, 60)
+            took = time.monotonic() - t0
+            made = sorted((d / "export").iterdir()) if begun else []
+            cut = [p.name for p in made if p.name.startswith(".") or not whole(p)]
+            said = [x for x in b.out[n0:] if "export" in x]
+            check(f"quit {name}: blik ends by itself and leaves no cut copy", begun and ended and b.proc.returncode == 0 and not cut,
+                  str((bool(begun), b.proc.poll(), len(made), cut[:4])))
+            right = len(made) == count if quits == 1 else 0 < len(made) < count
+            check(f"quit {name}: {'every copy is there' if quits == 1 else 'only the begun ones are there'}", right, f"{len(made)} of {count}; {said}")
+            print(f"NOTE  quit {name}: {len(made)} of {count} copies, {took:.1f} s after the quit")
+        finally:
+            b.stop()
+        if (d / "export").is_dir():
+            rig.scratch_rmtree(d / "export")
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1747,9 +1800,9 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu or IPC=outside runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside or IPC=quitting runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
-                 "outside": lambda: outside(rig, kb)}
+                 "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

@@ -120,3 +120,47 @@ fn a_wrong_flag_says_where_the_help_is_and_no_more() {
     assert!(full.1.contains("--grid") && full.1.contains("--tile-into"));
     common::remove_tree(&r);
 }
+
+/// `blik -r check DIR` looked at DIR alone and ended with 0, whatever lay below it (T-622): what stands before a command is
+/// the window's, and a command takes none of it but `--config`.
+#[test]
+fn a_flag_before_a_command_is_refused_with_where_it_goes() {
+    let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-before-command");
+    common::remove_tree(&r);
+    std::fs::create_dir_all(r.join("in/sub")).unwrap();
+    std::fs::write(r.join("in/a.png"), common::png(16, 12)).unwrap();
+    std::fs::write(r.join("in/sub/cut.png"), &common::png(16, 12)[..40]).unwrap();
+    std::fs::write(r.join("c.toml"), "").unwrap();
+    let blik = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_blik"))
+            .args(args)
+            .current_dir(&r)
+            .env("BLIK_CONFIG_HOME", r.join("h/config"))
+            .env("BLIK_STATE_HOME", r.join("h/state"))
+            .output()
+            .expect("blik runs");
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        (o.status.code(), said)
+    };
+    for (before, named) in [
+        (&["-r"][..], "-r"),
+        (&["--recursive"], "--recursive"),
+        (&["--config", "c.toml", "-v"], "-v"),
+        (&["--keys=mpv"], "--keys"),
+        (&["--no-gpu"], "--no-gpu"),
+    ] {
+        for command in [
+            "check", "stats", "shrink", "rename", "pack", "undo", "theme", "init",
+        ] {
+            let args = [before, &[command, "in"]].concat();
+            let (code, said) = blik(&args);
+            assert_eq!(code, Some(2), "{args:?}: {said}");
+            let want = format!("{named} stands before {command}");
+            assert!(said.contains(&want), "{args:?}: {said}");
+        }
+    }
+    assert!(!r.join("h").exists(), "nothing was written");
+    assert_eq!(blik(&["--config", "c.toml", "check", "in"]).0, Some(0));
+    assert_eq!(blik(&["--config=c.toml", "check", "-r", "in"]).0, Some(1));
+    common::remove_tree(&r);
+}

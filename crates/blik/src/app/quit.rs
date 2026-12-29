@@ -5,6 +5,9 @@ use crate::{rename, signals, style, App};
 use eframe::egui;
 use std::time::Instant;
 
+/// Said while a quit waits for an export.
+const QUIT_WAITS_FOR_EXPORT: &str = "blik closes when the export is done; quit again to end it";
+
 /// Said while a quit waits for a new video.
 pub(super) const QUIT_WAITS_FOR_VIDEO: &str =
     "blik closes when the video is done; quit again to stop it";
@@ -31,11 +34,15 @@ impl App {
     }
 
     /// A worker writes files that quitting now would cut in half: a cull op, a write-back, one over the marked
-    /// pictures (T-575), a rename.
+    /// pictures (T-575), a rename; a copy saved, a PNG for another program or its way back (T-622). An export is asked
+    /// for on its own ([`Self::wait_before_quit`]).
     fn writing(&self) -> bool {
         self.cull.is_some()
             || self.edit_run.is_some()
             || self.bulk.is_some()
+            || self.save_rx.is_some()
+            || self.png_copy.is_some()
+            || self.png_backs.iter().any(|b| b.job.is_some())
             || matches!(self.rename, Some(rename::RenameRun::Working(_)))
     }
 
@@ -47,18 +54,27 @@ impl App {
         false
     }
 
-    /// Whether the quit waits: blik closes when what a worker writes has landed ([`Self::quit_if_asked`]). A new video
-    /// is waited for too, until the quit is asked for again: that stops it, and nothing of it stays.
+    /// Whether the quit waits: blik closes when what a worker writes has landed ([`Self::quit_if_asked`]). An export and
+    /// a new video are waited for too, until the quit is asked for again: the export then ends with the pictures it has
+    /// begun, and the video stops, and nothing of it stays.
     pub(crate) fn wait_before_quit(&mut self) -> bool {
+        let again = self.quit_after_work;
+        if let Some(run) = self.export.as_ref().filter(|_| again) {
+            run.end();
+        }
+        #[cfg(feature = "video")]
+        if again && self.making_video() {
+            blik_core::videotools::stop();
+        }
         let said = if self.writing() {
             "blik closes when the running file operation ends"
-        } else if self.making_video() && !self.quit_after_work {
+        } else if self.export.is_some() && again {
+            "blik closes when the pictures it has begun are done"
+        } else if self.export.is_some() {
+            QUIT_WAITS_FOR_EXPORT
+        } else if self.making_video() && !again {
             QUIT_WAITS_FOR_VIDEO
         } else {
-            #[cfg(feature = "video")]
-            if self.making_video() {
-                blik_core::videotools::stop();
-            }
             return false;
         };
         self.quit_after_work = true;
@@ -79,7 +95,8 @@ impl App {
 
     /// Each frame, and at the landing of a cull op or a write-back: quit if q came meanwhile.
     pub(crate) fn quit_if_asked(&mut self, ctx: &egui::Context) {
-        if self.quit_after_work && !self.writing() && !self.making_video() {
+        let busy = self.writing() || self.export.is_some() || self.making_video();
+        if self.quit_after_work && !busy {
             self.quit_after_work = false;
             self.request_quit(ctx);
         }

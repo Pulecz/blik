@@ -56,23 +56,25 @@ pub(crate) struct Flags {
     /// `--playlist=FILE` (T-553): the list's files, as `loadlist` takes them.
     pub(crate) playlist: Option<PathBuf>,
     pub(crate) mpv: MpvFlags,
+    /// The first flag on the line that is not `--config`.
+    first: Option<String>,
 }
 
-/// A subcommand (`blik shrink ...`, v0.7): headless, everything after the word is its own. None when the
-/// word is no command, so it is a file.
-fn subcommand(word: &str, config: Option<&Path>, rest: &mut Words) -> Option<i32> {
+/// What a command runs: its name, the words after it, the file of `--config`; back comes the exit code.
+type Command = fn(&str, &mut Words, Option<&Path>) -> i32;
+
+/// A subcommand (`blik shrink ...`, v0.7), `init` apart: that one needs no more than its name.
+fn command(word: &str) -> Option<Command> {
     Some(match word {
-        "shrink" | "convert" | "strip" | "orient" | "optimize" | "recompress" => {
-            cli::run(word, rest, config)
-        }
+        "shrink" | "convert" | "strip" | "orient" | "optimize" | "recompress" => cli::run,
         // organize in place (D-074)
-        "rename" | "datefolders" | "fixext" | "rawsplit" => cli::run_organize(word, rest, config),
+        "rename" | "datefolders" | "fixext" | "rawsplit" => cli::run_organize,
         // read-only folder inspection (D-076)
-        "check" | "stats" | "dupes" => cli::run_inspect(word, rest, config),
-        "pack" => cli::run_pack(rest, config),
-        "sheet" => cli::run_sheet(rest, config),
-        "theme" => cli::run_theme(&rest.rest_as_text()),
-        "undo" => cli::run_undo(&rest.rest_as_text()),
+        "check" | "stats" | "dupes" => cli::run_inspect,
+        "pack" => |_, rest, config| cli::run_pack(rest, config),
+        "sheet" => |_, rest, config| cli::run_sheet(rest, config),
+        "theme" => |_, rest, _| cli::run_theme(&rest.rest_as_text()),
+        "undo" => |_, rest, _| cli::run_undo(&rest.rest_as_text()),
         _ => return None,
     })
 }
@@ -84,6 +86,11 @@ impl Flags {
         let mut f = Flags::default();
         let mut args = Words::new(std::env::args_os().skip(1).collect());
         while let Some(word) = args.next().unwrap_or_else(|e| usage_error(&e)) {
+            if let Word::Flag(a, _) = &word {
+                if a != "--config" && f.first.is_none() {
+                    f.first = Some(a.clone());
+                }
+            }
             let a = match word {
                 Word::Flag(a, None) => a,
                 Word::Flag(a, Some(value)) => {
@@ -163,20 +170,32 @@ impl Flags {
                 flag => usage_error(&words::unknown(flag, None)),
             }
         }
+        if f.init && (f.first.is_some() || f.config.is_some() || !f.paths.is_empty()) {
+            usage_error("init takes no flag and no name: it writes the settings file blik reads at every start");
+        }
         Some(f)
     }
 
-    /// A word that is no flag. A command is the first of them (flags may precede it); a file literally named init opens
-    /// as `./init`, or after `--`.
+    /// A word that is no flag. A command is the first of them; `--config` may precede it, and any other flag there is the
+    /// window's and refused (T-622: `blik -r check DIR` looked at DIR alone). A file literally named init opens as
+    /// `./init`, or after `--`.
     fn name(&mut self, name: OsString, rest: &mut Words) {
         let first = self.paths.is_empty() && !self.init && !rest.names_only();
         if let Some(word) = name.to_str().filter(|_| first) {
+            let run = command(word);
+            let known = run.is_some() || word == "init";
+            if let Some(flag) = self.first.as_ref().filter(|_| known) {
+                usage_error(&format!(
+                    "{flag} stands before {word}, where only --config may: a command's own flags come after it. A \
+                     picture named {word} opens as ./{word}"
+                ));
+            }
             if word == "init" {
                 self.init = true;
                 return;
             }
-            if let Some(code) = subcommand(word, self.config.as_deref(), rest) {
-                std::process::exit(code);
+            if let Some(run) = run {
+                std::process::exit(run(word, rest, self.config.as_deref()));
             }
         }
         self.paths.push(PathBuf::from(name));
@@ -192,6 +211,7 @@ impl Flags {
             "--tile-into" => self.tile_into = Some(PathBuf::from(value)),
             "--clip-screens" => self.clip_screens = Some(PathBuf::from(value)),
             "--playlist" => self.playlist = Some(PathBuf::from(value)),
+            "--config" => self.config = Some(PathBuf::from(value)),
             "--clips-by-time" => match text(value).parse() {
                 Ok(s) if f64::is_finite(s) && s >= 0.0 => self.clips_by_time = Some(s),
                 _ => usage_error("--clips-by-time=SECONDS: a number of seconds, 0 or more"),

@@ -63,14 +63,15 @@ pub(crate) fn draw(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeEr
     let Some(program) = PROGRAM.get() else {
         return crate::decode::draw_svg(bytes, max_mb);
     };
-    let bad = |what: &str| DecodeError::Format(format!("svg: {what}"));
+    // blik gave up on it, which is no fault of the file's
+    let bad = |what: &str| DecodeError::Unable(format!("svg: {what}"));
     let mut most = FIRST_MB.min(max_mb);
     loop {
         let whole = max_mb as u64 * 1024 * 1024;
         crate::share::hold(most as u64 * 1024 * 1024, whole);
         match ask(program, bytes, (max_mb, most), TIME_MOST) {
             Answer::Drawn(img) => return Ok(img),
-            Answer::Refused(why) => return Err(DecodeError::Format(why)),
+            Answer::Refused(why) => return Err(why),
             Answer::Late => {
                 let s = TIME_MOST.as_secs();
                 return Err(bad(&format!("drawing it takes more than {s} s")));
@@ -91,7 +92,7 @@ pub(crate) fn draw(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeEr
 enum Answer {
     Drawn(DecodedImage),
     /// The helper's own words.
-    Refused(String),
+    Refused(DecodeError),
     Late,
     Died,
     NoHelper(String),
@@ -254,8 +255,8 @@ fn send(to: &mut impl Write, bytes: &[u8], max_mb: usize, most: usize) -> std::i
 /// The longest reason a helper gives, in bytes.
 const REASON_MOST: usize = 1 << 16;
 
-/// The helper's answer: the picture, or its reason.
-fn receive(from: &mut impl Read) -> std::io::Result<Result<DecodedImage, String>> {
+/// The helper's answer: the picture, or its reason (no width; a height when it did not try).
+fn receive(from: &mut impl Read) -> std::io::Result<Result<DecodedImage, DecodeError>> {
     let [width, height, len] = numbers(from)?;
     let bad = || std::io::Error::other("not an answer");
     let len = usize::try_from(len).map_err(|_| bad())?;
@@ -266,7 +267,12 @@ fn receive(from: &mut impl Read) -> std::io::Result<Result<DecodedImage, String>
         }
         let mut why = vec![0u8; len];
         from.read_exact(&mut why)?;
-        return Ok(Err(String::from_utf8_lossy(&why).into_owned()));
+        let why = String::from_utf8_lossy(&why).into_owned();
+        let kind = match height {
+            0 => DecodeError::Format,
+            _ => DecodeError::Unable,
+        };
+        return Ok(Err(kind(why)));
     }
     // the helper draws at most 4096 a side; more is no picture of its
     if width > 1 << 14 || height > 1 << 14 || width * height * 4 != len as u64 {
@@ -304,10 +310,11 @@ pub fn serve() {
         let drawn = crate::decode::guarded(|| crate::decode::draw_svg(&bytes, max_mb as usize));
         let (head, body) = match drawn {
             Ok(img) => ([img.width, img.height], img.rgba),
-            Err(DecodeError::Format(why) | DecodeError::Io(why)) => {
-                let mut why = why.into_bytes();
+            Err(e) => {
+                let untried = matches!(e, DecodeError::Unable(_));
+                let mut why = e.why().into_bytes();
                 why.truncate(REASON_MOST);
-                ([0, 0], why)
+                ([0, untried.into()], why)
             }
         };
         let head = [head[0].into(), head[1].into(), body.len() as u64];
@@ -565,7 +572,10 @@ mod tests {
             (receive(&mut from), from.len())
         };
         let (got, left) = answer(REASON_MOST, REASON_MOST);
-        assert!(matches!(got, Ok(Err(why)) if why.len() == REASON_MOST) && left == 0);
+        let Ok(Err(why)) = got.map(|g| g.map_err(DecodeError::why)) else {
+            panic!("no reason came");
+        };
+        assert!(why.len() == REASON_MOST && left == 0);
         assert!(answer(REASON_MOST + 1, REASON_MOST + 1).0.is_err());
         assert!(answer(9, 5).0.is_err(), "it died in the middle");
     }

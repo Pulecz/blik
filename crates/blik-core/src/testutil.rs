@@ -2,6 +2,7 @@
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -56,9 +57,13 @@ pub fn remove_tree(dir: &Path) {
 pub struct Scratch(PathBuf);
 
 impl Scratch {
-    /// `<temp>/blik-<area>-<pid>-<name>`, emptied first: a killed run may have left one.
+    /// `<temp>/blik-<area>-<pid>-<n>-<name>`, emptied first: a killed run may have left one. The number keeps two tests of
+    /// one name apart: one emptied the other's folder in every fourth run.
     pub fn new(area: &str, name: &str) -> Scratch {
-        let d = std::env::temp_dir().join(format!("blik-{area}-{}-{name}", std::process::id()));
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let n = MADE.fetch_add(1, Ordering::Relaxed);
+        let own = format!("blik-{area}-{}-{n}-{name}", std::process::id());
+        let d = std::env::temp_dir().join(own);
         remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         Scratch(d)
@@ -163,12 +168,14 @@ mod tests {
         };
         assert!(!kept.exists(), "{} is still there", kept.display());
 
-        let failed = std::thread::spawn(|| {
-            let _d = Scratch::new("testutil", "stays");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let failed = std::thread::spawn(move || {
+            let d = Scratch::new("testutil", "stays");
+            tx.send(d.to_path_buf()).unwrap();
             panic!("a failing test, on purpose");
         });
         assert!(failed.join().is_err());
-        let kept = std::env::temp_dir().join(format!("blik-testutil-{}-stays", std::process::id()));
+        let kept = rx.recv().unwrap();
         assert!(kept.is_dir());
         remove_tree(&kept);
     }

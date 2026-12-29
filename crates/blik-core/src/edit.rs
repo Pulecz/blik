@@ -813,9 +813,7 @@ mod jpeg {
         let (pixels, w, h) = crate::turbo::Jpeg::open(bytes)
             .map_err(|e| format!("read JPEG header: {e}"))?
             .decode((1, 1), crate::turbo::Pixels::Rgb, max_mb)
-            .map_err(|e| match e {
-                crate::decode::DecodeError::Format(m) | crate::decode::DecodeError::Io(m) => m,
-            })?;
+            .map_err(crate::decode::DecodeError::why)?;
         let img = image::RgbImage::from_raw(w, h, pixels)
             .ok_or_else(|| "decoded pixel buffer has the wrong size".to_string())?;
         let rotated =

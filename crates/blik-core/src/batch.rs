@@ -6,7 +6,7 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::encode::{self, Format, Meta, Settings};
@@ -278,6 +278,16 @@ impl Summary {
 /// Run `items` on `job.jobs` workers. `report` is called once per item as it finishes (from a worker
 /// thread) - the CLI prints failures and lost metadata through it.
 pub fn run(job: &Job, items: &[Item], report: &(dyn Fn(&Item, &Outcome) + Sync)) -> Summary {
+    run_until(&AtomicBool::new(false), job, items, report)
+}
+
+/// [`run`], until `stop`: no image is begun after that, and those under way are finished, so no cut file stays.
+pub fn run_until(
+    stop: &AtomicBool,
+    job: &Job,
+    items: &[Item],
+    report: &(dyn Fn(&Item, &Outcome) + Sync),
+) -> Summary {
     let workers = match job.jobs {
         0 => std::thread::available_parallelism()
             .map(|n| n.get())
@@ -292,7 +302,7 @@ pub fn run(job: &Job, items: &[Item], report: &(dyn Fn(&Item, &Outcome) + Sync))
         for _ in 0..workers {
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(item) = items.get(i) else {
+                let Some(item) = items.get(i).filter(|_| !stop.load(Ordering::Relaxed)) else {
                     break;
                 };
                 let outcome = process(job, item);
@@ -900,24 +910,20 @@ pub fn write_new(
 // ---- GUI exports (v0.7 slice 2, D-070): alt+s / alt+x write copies into an export folder ----
 
 /// The folder a GUI export of an image in `image_dir` goes to. `setting` is `[batch] export_dir`:
-/// empty = `<image_dir>/export`; a relative path = under `image_dir`; `~/...` = under $HOME; an absolute
-/// path = as given.
+/// empty = `<image_dir>/export`; a relative path = under `image_dir`; `~/...` = under the home folder; an
+/// absolute path = as given.
 pub fn export_dir(image_dir: &Path, setting: &str) -> PathBuf {
-    export_place(image_dir, setting, std::env::var_os("HOME")).0
+    export_place(image_dir, setting, crate::os::home()).0
 }
 
 /// [`export_dir`], and whether it is one beside the picture ([`Item::below`]).
-fn export_place(
-    image_dir: &Path,
-    setting: &str,
-    home: Option<std::ffi::OsString>,
-) -> (PathBuf, bool) {
+fn export_place(image_dir: &Path, setting: &str, home: Option<PathBuf>) -> (PathBuf, bool) {
     let setting = setting.trim();
     if setting.is_empty() {
         return (image_dir.join("export"), true);
     }
-    if let (Some(rest), Some(home)) = (setting.strip_prefix("~/"), home) {
-        return (PathBuf::from(home).join(rest), false);
+    if let Some(dir) = crate::os::below_home(setting, home) {
+        return (dir, false);
     }
     let p = Path::new(setting);
     (image_dir.join(p), !p.is_absolute())
@@ -990,7 +996,7 @@ pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
         .iter()
         .map(|p| {
             let dir = p.parent().unwrap_or(Path::new("."));
-            let (dest_dir, beside) = export_place(dir, export_setting, std::env::var_os("HOME"));
+            let (dest_dir, beside) = export_place(dir, export_setting, crate::os::home());
             Item {
                 src: p.clone(),
                 below: if beside { dir.into() } else { dest_dir.clone() },
@@ -2010,6 +2016,29 @@ mod tests {
             panic!()
         };
         assert!(Meta::read(&std::fs::read(dest).unwrap()).icc.is_some());
+        crate::testutil::remove_tree(&d);
+    }
+
+    /// T-622: a quit asked for twice ends an export. What is begun is finished, and nothing else is begun.
+    #[test]
+    fn a_stopped_run_finishes_what_it_has_begun() {
+        let d = scratch("stopped");
+        let all = (0..40).map(|n| jpeg_file(&d, &format!("{n:02}.jpg"), 64, 48, 1));
+        let mut j = job(Op::Convert, all.collect(), &d.join("out"));
+        j.to = Some(Format::Png);
+        j.jobs = 2;
+        let items = plan(&j).unwrap();
+        let stop = AtomicBool::new(false);
+        let s = run_until(&stop, &j, &items, &|_, _| {
+            stop.store(true, Ordering::Relaxed)
+        });
+        assert!((1..=3).contains(&s.written) && s.failed == 0, "{s:?}");
+        let made: Vec<_> = std::fs::read_dir(d.join("out")).unwrap().collect();
+        assert_eq!(made.len(), s.written);
+        for f in made {
+            image::open(f.unwrap().path()).unwrap();
+        }
+        assert_eq!(run_until(&stop, &j, &items, &|_, _| {}).written, 0);
         crate::testutil::remove_tree(&d);
     }
 

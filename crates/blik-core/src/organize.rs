@@ -842,10 +842,16 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
     let mut file = crate::os::private(open.write(true).create_new(true))
         .open(log)
         .map_err(|e| format!("create {}: {e}", log.display()))?;
+    let mut whole = 0;
     let mut write = |text: String| -> Result<(), String> {
-        file.write_all(text.as_bytes())
-            .and_then(|_| file.flush())
-            .map_err(|e| format!("write {}: {e}", log.display()))
+        let written = file.write_all(text.as_bytes()).and_then(|_| file.flush());
+        if written.is_ok() {
+            whole += text.len() as u64;
+        } else if let Err(e) = file.set_len(whole) {
+            // half an entry makes the whole log unreadable, and with it the undo of what has moved (T-622)
+            return Err(format!("shorten {}: {e}", log.display()));
+        }
+        written.map_err(|e| format!("write {}: {e}", log.display()))
     };
     write(format!(
         "# blik organize log - `blik undo` reverses it (newest first)\ncommand = {}\n\n",
@@ -853,7 +859,7 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
     ))?;
     let mut out = Applied::default();
     let mut image_failed = false;
-    for m in &plan.moves {
+    'moves: for m in &plan.moves {
         if m.companion && image_failed {
             continue;
         }
@@ -883,15 +889,33 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                     None => break,
                 }
             }
+            let mut refused = None;
             for dir in missing.iter().rev() {
-                if let Err(e) = std::fs::create_dir(dir) {
-                    if e.kind() != std::io::ErrorKind::AlreadyExists {
-                        return Err(format!("mkdir {}: {e}", dir.display()));
+                match std::fs::create_dir(dir) {
+                    Ok(()) => {
+                        if let Some(s) = dir.to_str() {
+                            let real = real_line(crate::os::real_place(dir));
+                            let entry = format!("[[dir]]\npath = {}\n{real}\n", toml_str(s));
+                            if let Err(why) = write(entry) {
+                                // empty, so nothing is lost with it
+                                std::fs::remove_dir(dir).ok();
+                                out.failed.push((m.from.clone(), why));
+                                break 'moves;
+                            }
+                        }
                     }
-                } else if let Some(s) = dir.to_str() {
-                    let real = real_line(crate::os::real_place(dir));
-                    write(format!("[[dir]]\npath = {}\n{real}\n", toml_str(s)))?;
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(e) => {
+                        refused = Some(format!("mkdir {}: {e}", dir.display()));
+                        break;
+                    }
                 }
+            }
+            // T-622: this picture's failure; the run ended here, and nobody was told what it had moved
+            if let Some(why) = refused {
+                out.failed.push((m.from.clone(), why));
+                image_failed = !m.companion;
+                continue;
             }
         }
         let go = || {
@@ -901,13 +925,12 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
         let (real, gone) = crate::os::noting(m.from.parent(), go);
         match gone {
             Ok(()) => {
-                out.moved += 1;
                 let st = Stamp::of(&m.to).unwrap_or(Stamp {
                     len: 0,
                     mtime_s: 0,
                     mtime_ns: 0,
                 });
-                write(format!(
+                let noted = write(format!(
                     "[[move]]\nfrom = {}\nto = {}\nlen = {}\nmtime_s = {}\nmtime_ns = {}\n{}\n",
                     toml_str(from),
                     toml_str(to),
@@ -915,7 +938,20 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
                     st.mtime_s,
                     st.mtime_ns,
                     real_line(real)
-                ))?;
+                ));
+                // what the log does not hold cannot be undone: that file goes back, and the run ends (T-622)
+                if let Err(why) = noted {
+                    let why = match fileops::rename_noclobber(&m.to, &m.from) {
+                        Ok(()) => why,
+                        Err(e) => {
+                            out.moved += 1;
+                            format!("{why}; it is at {} now: {e}", m.to.display())
+                        }
+                    };
+                    out.failed.push((m.from.clone(), why));
+                    break;
+                }
+                out.moved += 1;
             }
             Err(e) => {
                 out.failed.push((m.from.clone(), e));
@@ -923,8 +959,9 @@ pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> 
             }
         }
     }
-    file.sync_data()
-        .map_err(|e| format!("sync {}: {e}", log.display()))?;
+    if let Err(e) = file.sync_data() {
+        out.failed.push((log.to_path_buf(), format!("sync: {e}")));
+    }
     Ok(out)
 }
 
@@ -1282,6 +1319,33 @@ mod tests {
             &CompanionRule::builtin(),
         );
         assert_eq!((p.images, p.undated), (1, 0), "mtime fallback opts in");
+    }
+
+    /// T-622: a file has the name of a folder the plan needs. The run ended there with an error, so nothing said what it had
+    /// moved, and u took back the action before it. It is that picture's failure, and the others go on.
+    #[test]
+    fn a_folder_that_cannot_be_made_fails_its_picture_alone() {
+        let d = scratch("in-the-way");
+        let three = [("a.jpg", "2024"), ("b.jpg", "2025"), ("c.jpg", "2026")]
+            .map(|(n, year)| dated(&d, n, &format!("{year}:10:07 14:32:05")));
+        std::fs::write(d.join("b.cr2"), b"r").unwrap();
+        std::fs::write(d.join("2025"), b"no folder").unwrap();
+        let kind = Kind::DateFolders {
+            pattern: "%Y/%m".into(),
+            root: None,
+        };
+        let p = plan(&inputs(&three, &d), &kind, false, &CompanionRule::builtin());
+        let log = d.join("log.toml");
+        let done = apply(&p, &log, "datefolders").unwrap();
+        assert_eq!(done.moved, 2);
+        let failed: Vec<_> = done.failed.iter().map(|(f, _)| f.clone()).collect();
+        assert_eq!(failed, [d.join("b.jpg")]);
+        assert!(d.join("2024/10/a.jpg").exists() && d.join("2026/10/c.jpg").exists());
+        assert!(d.join("b.jpg").exists() && d.join("b.cr2").exists());
+        let back = undo(&log).unwrap();
+        assert!(back.complete && back.restored == 2, "{back:?}");
+        assert!(three.iter().all(|f| f.exists()));
+        crate::testutil::remove_tree(&d);
     }
 
     /// T-621: two pictures and one RAW of one name. The plan moved the RAW twice, and the run failed at the second time.

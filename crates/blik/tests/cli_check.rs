@@ -150,3 +150,60 @@ fn names_and_cameras_reach_the_terminal_written_out() {
     let said = text(&blik(&r, &["stats", &dir]).stdout);
     assert!(said.contains("X\\u{1b}]0;mine\\u{7}\\nlenses: 9"), "{said}");
 }
+
+/// A whole picture over `decode_max_mb` was called damaged, exit code 1 (T-622). blik did not look at it: that is what it
+/// says, with the reason.
+#[test]
+fn a_picture_over_the_limit_is_not_called_damaged() {
+    let r = root("limit");
+    // black and white, one bit a pixel: 8.6 MB here, 263 MB decoded, over the lowest limit there is
+    let (side, row) = (8300u32, 8300u32.div_ceil(32) * 4);
+    let mut bmp = b"BM".to_vec();
+    for n in [
+        62 + row * side,
+        0,
+        62,
+        40,
+        side,
+        side,
+        1 | 1 << 16,
+        0,
+        row * side,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0xFF_FFFF,
+    ] {
+        bmp.extend(n.to_le_bytes());
+    }
+    bmp.resize((62 + row * side) as usize, 0);
+    std::fs::write(r.join("in/big.bmp"), &bmp).unwrap();
+    let config = r.join("c.toml");
+    let dir = r.join("in");
+    for (limit, words, whole) in [
+        (256, "0 ok, 0 warning, 0 damaged, 1 unsupported", false),
+        (300, "1 ok, 0 warning, 0 damaged, 0 unsupported", true),
+    ] {
+        std::fs::write(&config, format!("[perf]\ndecode_max_mb = {limit}\n")).unwrap();
+        let o = blik(
+            &r,
+            &[
+                "--config",
+                config.to_str().unwrap(),
+                "check",
+                dir.to_str().unwrap(),
+            ],
+        );
+        let (out, err) = (
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr),
+        );
+        assert!(out.contains(words), "{limit}: {out}{err}");
+        assert_eq!(o.status.code(), Some(0), "{limit}: {out}{err}");
+        let said = err.contains("not checked: ") && err.contains("decode_max_mb");
+        assert_eq!(said, !whole, "{limit}: {err}");
+    }
+    common::remove_tree(&r);
+}

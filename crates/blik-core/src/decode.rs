@@ -84,7 +84,7 @@ pub(crate) fn check_and_hold(
 ) -> Result<(), DecodeError> {
     let most = most_bytes(max_mb);
     if need > most {
-        return Err(DecodeError::Format(format!(
+        return Err(DecodeError::Unable(format!(
             "{width} x {height} needs {} MB decoded, over the {max_mb} MB limit ([perf] decode_max_mb)",
             need.div_ceil(1024 * 1024)
         )));
@@ -101,13 +101,24 @@ pub enum DecodeError {
     Io(String),
     /// The bytes were read but did not decode as a supported image.
     Format(String),
+    /// blik did not try: the picture is over the limit, or what decodes it is not there. Nothing is said about the file.
+    Unable(String),
+}
+
+impl DecodeError {
+    /// The reason alone.
+    pub fn why(self) -> String {
+        match self {
+            DecodeError::Io(why) | DecodeError::Format(why) | DecodeError::Unable(why) => why,
+        }
+    }
 }
 
 impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             DecodeError::Io(m) => write!(f, "read error: {m}"),
-            DecodeError::Format(m) => write!(f, "decode error: {m}"),
+            DecodeError::Format(m) | DecodeError::Unable(m) => write!(f, "decode error: {m}"),
         }
     }
 }
@@ -354,7 +365,7 @@ pub(crate) fn decode_up_to(
 ) -> Result<Frames, DecodeError> {
     guarded(|| decode_dispatch(ext, bytes, max_mb(), frames)).map_err(|e| match (e, ext) {
         (DecodeError::Format(_), Some(ext)) if crate::scan::VIDEO_EXTS.contains(&ext) => {
-            DecodeError::Format(NOTE_VIDEO.into())
+            DecodeError::Unable(NOTE_VIDEO.into())
         }
         (e, _) => e,
     })
@@ -840,7 +851,7 @@ mod heif {
     use super::{DecodeError, DecodedImage};
 
     pub fn decode_heif(_bytes: &[u8], _max_mb: usize) -> Result<DecodedImage, DecodeError> {
-        Err(DecodeError::Format(
+        Err(DecodeError::Unable(
             "HEIF/AVIF support not compiled in (rebuild with --features heif)".into(),
         ))
     }
@@ -877,7 +888,7 @@ mod jxl {
     use super::{DecodeError, DecodedImage};
 
     pub fn decode_jxl(_bytes: &[u8], _max_mb: usize) -> Result<DecodedImage, DecodeError> {
-        Err(DecodeError::Format(
+        Err(DecodeError::Unable(
             "JPEG XL support not compiled in (rebuild with --features jxl)".into(),
         ))
     }
@@ -910,7 +921,7 @@ mod anim {
         // the whole ceiling is free
         crate::share::hold(ceiling, ceiling);
         let again = frames_beside_others(bytes, is_gif, max_mb, most)?;
-        again.ok_or_else(|| DecodeError::Format("no memory left beside the others".into()))
+        again.ok_or_else(|| DecodeError::Unable("no memory left beside the others".into()))
     }
 
     /// The frames, or `None` once they do not fit beside the other decodes under way.

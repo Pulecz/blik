@@ -64,6 +64,14 @@ pub(crate) struct ExportRun {
     done: usize,
     /// A redo run: its history entry must keep the rest of the redo chain.
     redo: bool,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl ExportRun {
+    /// It begins no other picture.
+    pub(crate) fn end(&self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// A video tool on its worker thread (alt+x on a video, D-197): ffmpeg, or the contact sheet.
@@ -304,9 +312,11 @@ impl App {
         let op = job.op.name();
         let total = items.len();
         let ctx = ctx.clone();
+        let stop = std::sync::Arc::default();
+        let stopped = std::sync::Arc::clone(&stop);
         std::thread::spawn(move || {
             let made = std::sync::Mutex::new(Vec::new());
-            let summary = batch::run(&job, &items, &|_, outcome| {
+            let summary = batch::run_until(&stopped, &job, &items, &|_, outcome| {
                 let dest = match outcome {
                     batch::Outcome::Written { dest, .. } | batch::Outcome::Copied { dest, .. } => {
                         Some(dest)
@@ -345,6 +355,7 @@ impl App {
             total,
             done: 0,
             redo,
+            stop,
         });
     }
 
@@ -358,7 +369,13 @@ impl App {
             match run.rx.try_recv() {
                 Ok(ExportMsg::Progress) => {
                     run.done += 1;
-                    self.status = Some(format!("{} {}/{} ...", run.op, run.done, run.total));
+                    let then = if self.quit_after_work {
+                        "  then blik closes"
+                    } else {
+                        ""
+                    };
+                    let status = format!("{} {}/{} ...{then}", run.op, run.done, run.total);
+                    self.status = Some(status);
                 }
                 Ok(ExportMsg::Finished(done)) => {
                     let (summary, export) = *done;

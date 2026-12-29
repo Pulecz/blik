@@ -1244,18 +1244,9 @@ pub(crate) fn targets_from_toml(
     targets
 }
 
-/// Expand a leading `~/` or a bare `~` to `$HOME`; otherwise the path verbatim.
+/// A leading `~/` or a bare `~` is the home folder; otherwise the path verbatim.
 fn expand_tilde(s: &str) -> PathBuf {
-    if let Some(rest) = s.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(rest);
-        }
-    } else if s == "~" {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home);
-        }
-    }
-    PathBuf::from(s)
+    crate::os::below_home(s, crate::os::home()).unwrap_or_else(|| PathBuf::from(s))
 }
 
 /// Overlay the `[keys.<mode>]` tables onto `keymap`. Entries apply in FILE order (the `toml` crate's

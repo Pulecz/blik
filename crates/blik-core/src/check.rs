@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use crate::decode::DecodeError;
+
 /// What a check found in one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -23,8 +25,8 @@ pub enum Verdict {
     /// Readable, but something is off (bytes after the image).
     Warn(String),
     Damaged(String),
-    /// Not an image format blik reads.
-    Unsupported,
+    /// Not looked at, and why: no image format blik reads, over the limit, or its decoder is not there.
+    Unsupported(String),
 }
 
 /// The formats a check tells apart (by magic bytes, not extension).
@@ -95,7 +97,7 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// Check one file's bytes. A panic inside a decoder counts as damage, never escapes.
 pub fn check_bytes(ext: Option<&str>, bytes: &[u8]) -> (Option<Kind>, Verdict) {
     let Some(kind) = sniff(ext, bytes) else {
-        return (None, Verdict::Unsupported);
+        return (None, Verdict::Unsupported("no picture blik reads".into()));
     };
     let verdict = std::panic::catch_unwind(|| check_kind(kind, ext, bytes))
         .unwrap_or_else(|_| Verdict::Damaged("the decoder crashed on it (caught)".into()));
@@ -115,51 +117,47 @@ fn check_kind(kind: Kind, ext: Option<&str>, bytes: &[u8]) -> Verdict {
         Err(e) => return Verdict::Damaged(e),
         Ok(w) => w,
     };
+    // an MP4 is built like a HEIC
+    let video = kind == Kind::Heif && ext.is_some_and(|e| crate::scan::VIDEO_EXTS.contains(&e));
     let decoded = match kind {
         Kind::Jpeg => jpeg_decode(bytes),
         // without libheif the size walk is all there is
-        Kind::Heif if !cfg!(feature = "heif") => Ok(()),
-        // without the decoder nothing about a JPEG XL can be checked
-        Kind::Jxl if !cfg!(feature = "jxl") => return Verdict::Unsupported,
-        _ => crate::decode::decode_bytes(ext, bytes)
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
+        Kind::Heif if !cfg!(feature = "heif") && !video => Ok(()),
+        _ => crate::decode::decode_bytes(ext, bytes).map(|_| ()),
     };
     match (decoded, warning) {
-        (Err(e), _) => Verdict::Damaged(e),
+        (Err(_), _) if video => Verdict::Unsupported("a video, no picture".into()),
+        // T-622: such a picture was called damaged, and it was whole
+        (Err(DecodeError::Unable(why)), _) => Verdict::Unsupported(why),
+        (Err(e), _) => Verdict::Damaged(e.to_string()),
         (Ok(()), Some(w)) => Verdict::Warn(w),
         (Ok(()), None) => Verdict::Ok,
     }
 }
 
 #[cfg(feature = "turbo")]
-fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
+fn jpeg_decode(bytes: &[u8]) -> Result<(), DecodeError> {
     jpeg_decode_within(bytes, crate::decode::max_mb())
 }
 
 /// [`jpeg_decode`] under `max_mb`: the size libjpeg-turbo reads from the header is held to blik's
 /// decode ceiling (D-202) before the buffer exists (T-301, the class of T-299).
 #[cfg(feature = "turbo")]
-fn jpeg_decode_within(bytes: &[u8], max_mb: usize) -> Result<(), String> {
+fn jpeg_decode_within(bytes: &[u8], max_mb: usize) -> Result<(), DecodeError> {
     // A libjpeg warning (premature end, corrupt data) is an error at this API (S12 finding 1).
     crate::decode::guarded(|| {
         crate::turbo::Jpeg::open(bytes)
-            .map_err(crate::decode::DecodeError::Format)?
+            .map_err(DecodeError::Format)?
             .decode((1, 1), crate::turbo::Pixels::Rgb, max_mb)
             .map(|_| ())
-    })
-    .map_err(|e| match e {
-        crate::decode::DecodeError::Format(m) | crate::decode::DecodeError::Io(m) => m,
     })
 }
 
 /// Without libjpeg-turbo the pure-Rust decoder runs; it pads damage silently, so only the marker walk
 /// really checks (the summary says so).
 #[cfg(not(feature = "turbo"))]
-fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
-    crate::decode::decode_bytes(Some("jpg"), bytes)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+fn jpeg_decode(bytes: &[u8]) -> Result<(), DecodeError> {
+    crate::decode::decode_bytes(Some("jpg"), bytes).map(|_| ())
 }
 
 /// `Ok(Some(warning))` = intact with something odd; `Err` = damaged.
@@ -689,9 +687,10 @@ pub fn run(files: &[PathBuf], jobs: usize, report: &(dyn Fn(&Path, &Verdict) + S
                                 Verdict::Ok => s.ok += 1,
                                 Verdict::Warn(_) => s.warned += 1,
                                 Verdict::Damaged(_) => s.damaged += 1,
-                                Verdict::Unsupported => s.unsupported += 1,
+                                Verdict::Unsupported(_) => s.unsupported += 1,
                             }
-                            if let Some(k) = kind.filter(|k| k.partial()) {
+                            let looked = !matches!(verdict, Verdict::Unsupported(_));
+                            if let Some(k) = kind.filter(|k| looked && k.partial()) {
                                 *s.partial.entry(k).or_default() += 1;
                             }
                             drop(s);
@@ -748,6 +747,18 @@ mod tests {
         b[..b.len() * pct / 100].to_vec()
     }
 
+    /// T-622: `blik check a.mp4` said that the video is damaged.
+    #[test]
+    fn a_video_is_not_checked() {
+        let mp4 = b"\0\0\0\x10ftypisom\0\0\0\0\0\0\0\x0cmdat1234";
+        let got = check_bytes(Some("mp4"), mp4).1;
+        assert_eq!(got, Verdict::Unsupported("a video, no picture".into()));
+        assert!(matches!(
+            check_bytes(Some("mp4"), &mp4[..20]).1,
+            Verdict::Damaged(_)
+        ));
+    }
+
     #[cfg(feature = "turbo")]
     #[test]
     fn the_jpeg_check_is_held_to_the_ceiling() {
@@ -761,8 +772,9 @@ mod tests {
             .unwrap()
             .bytes;
         let e = jpeg_decode_within(&b, 1).unwrap_err();
-        assert!(e.contains("over the 1 MB limit"), "{e}");
-        assert_eq!(jpeg_decode_within(&b, 2), Ok(()));
+        assert!(matches!(e, DecodeError::Unable(_)), "{e}");
+        assert!(e.to_string().contains("over the 1 MB limit"), "{e}");
+        assert!(jpeg_decode_within(&b, 2).is_ok());
     }
 
     #[test]
@@ -956,7 +968,8 @@ mod tests {
 
     #[test]
     fn unknown_bytes_are_unsupported_and_heif_sizes_are_walked() {
-        assert_eq!(check_bytes(None, b"plain text").1, Verdict::Unsupported);
+        let none = check_bytes(None, b"plain text").1;
+        assert!(matches!(none, Verdict::Unsupported(_)));
         // ftyp + a cut-off mdat box
         let mut heif = Vec::new();
         heif.extend_from_slice(&16u32.to_be_bytes());

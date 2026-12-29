@@ -61,10 +61,13 @@ pub fn write_new(dest: &Path, bytes: &[u8], from: Option<&Path>) -> Result<Saved
             format!("{}: {e}", dest.display())
         }
     })?;
-    f.write_all(bytes)
-        .and_then(|()| f.flush())
-        .map_err(|e| format!("{}: {e}", dest.display()))?;
+    let written = f.write_all(bytes).and_then(|()| crate::os::sync(&f));
     drop(f);
+    if let Err(e) = written {
+        // the cut file is this call's own; left there, it had the name of a whole one (T-622)
+        crate::besteffort::remove_file(dest);
+        return Err(format!("{}: {e}", dest.display()));
+    }
     Ok(Saved {
         path: dest.to_path_buf(),
         stamp: Stamp::of(dest)?,

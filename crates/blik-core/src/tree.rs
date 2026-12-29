@@ -601,10 +601,10 @@ fn short_io_error(e: &std::io::Error) -> String {
 /// any failure - the tree then simply shows no `[fs]` markers and descends on request like any folder.
 #[cfg(not(target_os = "macos"))]
 pub fn mount_points() -> HashSet<PathBuf> {
-    let Ok(text) = std::fs::read_to_string("/proc/self/mountinfo") else {
+    let Ok(table) = std::fs::read("/proc/self/mountinfo") else {
         return HashSet::new();
     };
-    parse_mountinfo(&text)
+    parse_mountinfo(&table)
 }
 
 /// Mount points as macOS lists them.
@@ -614,32 +614,12 @@ pub fn mount_points() -> HashSet<PathBuf> {
 }
 
 #[cfg(any(not(target_os = "macos"), test))]
-fn parse_mountinfo(text: &str) -> HashSet<PathBuf> {
-    text.lines()
-        .filter_map(|line| line.split(' ').nth(4))
-        .map(|field| PathBuf::from(unescape_mount(field)))
+fn parse_mountinfo(table: &[u8]) -> HashSet<PathBuf> {
+    table
+        .split(|b| *b == b'\n')
+        .filter_map(|line| line.split(|b| *b == b' ').nth(4))
+        .map(crate::os::mount_field)
         .collect()
-}
-
-#[cfg(any(not(target_os = "macos"), test))]
-/// mountinfo escapes space, tab, newline and backslash as `\ooo` octal.
-fn unescape_mount(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 3 < bytes.len() {
-            let octal = std::str::from_utf8(&bytes[i + 1..i + 4]).unwrap_or("x");
-            if let Ok(value) = u8::from_str_radix(octal, 8) {
-                out.push(value);
-                i += 4;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -1053,20 +1033,22 @@ mod tests {
 
     #[test]
     fn mountinfo_parses_and_unescapes() {
-        assert_eq!(unescape_mount("/mnt/my\\040nas"), "/mnt/my nas");
-        assert_eq!(unescape_mount("/plain"), "/plain");
-        assert_eq!(
-            unescape_mount("/end\\"),
-            "/end\\",
-            "a trailing backslash is kept"
-        );
-        let text = "22 1 0:21 / / rw shared:1 - ext4 /dev/root rw\n\
+        let mut table = b"22 1 0:21 / / rw shared:1 - ext4 /dev/root rw\n\
                     40 22 0:35 / /mnt/my\\040nas rw - fuse.sshfs x rw\n\
-                    short line\n";
-        let mounts = parse_mountinfo(text);
+                    short line\n"
+            .to_vec();
+        let mounts = parse_mountinfo(&table);
         assert!(mounts.contains(Path::new("/")));
         assert!(mounts.contains(Path::new("/mnt/my nas")));
         assert_eq!(mounts.len(), 2);
+        // T-622: one disk whose name is not UTF-8 hid all the others
+        #[cfg(unix)]
+        {
+            table.extend(b"41 22 0:36 / /mnt/\xff rw - vfat x rw\n");
+            let odd = PathBuf::from(crate::os::name_of(b"/mnt/\xff".to_vec()).unwrap());
+            let mounts = parse_mountinfo(&table);
+            assert!(mounts.contains(&odd) && mounts.contains(Path::new("/mnt/my nas")));
+        }
         assert!(
             mount_points().contains(Path::new("/")),
             "the live table always has the root"
