@@ -5889,6 +5889,14 @@ the owner's yes (H-211). Closest tool: the window of ds, whose writer was the mo
   when the last one goes the head is a comment again, so the file is what it was, byte for byte.
 - **What it does not touch:** a table written in one line, a key with its table before a point (`view.sort = ...`), a file
   closed against writing. It says so, and the file stays.
+- **The table** (`config/pages.rs`): page, group, name, sentence, control, one row a setting. The window draws it and knows no
+  setting of its own. A test compares it with what the reader takes: every word of a list, both ends of every number and one
+  step beyond.
+- **The draft** (`config/draft.rs`): the changes, each a row and a value or "no line". A change is refused when the reader says
+  something it did not say before; what was wrong in the file already refuses nothing. Counts of what is behind a door come
+  from the same text.
+- **Lists** are typed as they are read: names with a comma between them, a program and its words with a blank; one in double
+  quotes may hold either.
 - **Defaults** are read from the template's comments (`default_of`); a test sets each one by hand and compares what the
   reader makes of it with an empty file. `[grid] shape` has an example there, no default: without a line blik starts with
   the view used last. `clipboard` has each system's own command.

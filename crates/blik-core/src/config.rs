@@ -18,7 +18,9 @@
 //! This file finds the folders. `settings` holds what can be set, `read` reads it from the text, `strict` refuses what no
 //! key knows, `theme` the colours, `write` what blik writes there itself.
 
+pub mod draft;
 pub mod edit;
+pub mod pages;
 mod read;
 mod settings;
 mod strict;

@@ -1,7 +1,7 @@
 # 0590 - The settings window
 
 - **Date:** 2026-12-29
-- **Commits:** the writer first, the window to come
+- **Commits:** the writer first, then the table and the draft, the window to come
 - **Tier:** 2
 - **Decisions:** D-518 (the window), D-521 (how the file is written)
 - **Done when:** T-627's row: a test finds every setting on a page, and in the real window each one is turned by keys, saved,
@@ -23,6 +23,16 @@ sort = "size"
 
 Taking it out again gives the file as it was, byte for byte. A test does that with each of the 132 settings.
 
+The second part is the table and the draft. The table says for each setting which page it is on, what it is called, one
+sentence, and its control; it is the drawing's, 130 rows, and a test finds a setting without a page. The draft is what you
+changed and have not saved. It holds nothing but the text of the file: each change makes a new text, and the reader of every
+start reads that. If the reader has something new to say about it, the change is refused with the reader's own words, less
+the parts only a terminal needs. So the window cannot let through what the next start would not take.
+
+Two things came out of the tests. A default was looked up in the template's 1,200 lines each time, 260 times for one step: one
+test took 9.7 s, and in the window every click would have waited. They are looked up once now, 0.7 s for all 111 tests of the
+config. And one guard ("defaults only for what is your own") did nothing the next line did not do already; it is gone.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **Span.** The parser can say for each key and value from which byte to which byte it stands in the text. That is a
 `Range<usize>`. `toml` 1 hands these out (`DeTable`); version 0.8 kept them to itself.
@@ -39,6 +49,10 @@ more: if an editor saved it meanwhile, the change is made again on what is there
 ## Key files walked
 - `crates/blik-core/src/config/edit.rs` - `change` (one setting in a text), `added` and `taken` (where a line goes and what
   stays when it leaves), `says_only` (the read back), `write` (the file), `default_of`, `every_setting`.
+- `crates/blik-core/src/config/pages.rs` - `PAGES` (the table), `Control` (a value as words, and what was typed as a value),
+  `Slider`, `Row::is_here` (what this build or system has not is not shown), `find`.
+- `crates/blik-core/src/config/draft.rs` - `Draft`: `set`, `type_in`, `defaults`, `take_back`, `save`; each gives a `Step`,
+  the settings that are other than before it.
 - `crates/blik-core/src/os.rs` - `replace_own`.
 - `crates/blik-core/src/config/write.rs` - `template_here`, `told_template`: without a file the template comes first.
 
@@ -51,8 +65,9 @@ more: if an editor saved it meanwhile, the change is made again on what is there
   the parser gives; a test that was there already found it.
 
 ## How to verify
-`just test`. Each of the 14 guards of the writer was taken out once and a test failed each time; four had none at first and
-have one now, a fifteenth turned out to do nothing and is gone.
+`just test`. 13 guards of the draft and the table, the same way: two had no test at first. Each of the 14 guards of the writer
+was taken out once and a test failed each time; four had none at first and have one now, a fifteenth turned out to do nothing
+and is gone.
 
 ## Rust KB feedback
 `toml` 1 drops the key's name from "duplicate key"; a program that shows the message to people adds it from `Error::span()`.
