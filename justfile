@@ -226,6 +226,8 @@ dist: _check-pkgver
 _check-pkgver:
     @grep -qx 'pkgver={{PKGVER}}' {{DIST}}/PKGBUILD || { \
         echo "ERROR: Cargo.toml version ({{PKGVER}}) != dist/PKGBUILD pkgver - bump both."; exit 1; }
+    @grep -qx 'Version: *{{PKGVER}}' pkg/rpm/blik.spec && grep -q '^\* .* - {{PKGVER}}-1$' pkg/rpm/blik.spec || { \
+        echo "ERROR: pkg/rpm/blik.spec is not at {{PKGVER}} (Version, and an entry under %changelog): GitHub builds the rpms from the tag (T-628)."; exit 1; }
 
 # Fedora's and openSUSE's package of a release tag, built and tried in containers; about 15 minutes each (T-551)
 rpm TAG DISTRO="all": _target-cap

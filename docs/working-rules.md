@@ -304,7 +304,8 @@ file in the KB's root: the KB pulls it with `make intake`.
 - `git add` explicit paths, never `-A`. Push only when asked.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
-  pkgver, pkgrel=1; packaging-only change = pkgrel + 1; `just deny`, `just unsafe-check` and
+  pkgver, pkgrel=1, and pkg/rpm/blik.spec with a changelog entry, also when only the Arch package is
+  built: GitHub builds the rpms from any tag, and an old number there stops them, T-628; packaging-only change = pkgrel + 1; `just deny`, `just unsafe-check` and
   `just clippy-features` pass first, since 0.6.40 .. 0.6.100 shipped known rustls / wasmtime
   advisories, journal 0344, 0345's inventory is read at each new site, and a `video` build
   without `ipc` did not compile from T-332 to T-383, D-366) -> the agent runs `namcap
