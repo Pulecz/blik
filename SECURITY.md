@@ -56,6 +56,9 @@ the code without being told what its author claims. Nobody outside has reviewed 
   link there (0.7.0, journals 0564, 0567).
 - A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an HLS list or an EDL named
   as a video is not followed, and the files an `.edl` names are looked at before libmpv gets it.
+- A link in a web page (`blik://show?path=...`, 0.8.4, journal 0589) shows a file in the file manager and does nothing else.
+  blik follows none until you name folders, looks at nothing outside of them, and answers the page nothing. auditer has not
+  read this yet.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
   its lines, before the reply; a line that is not understood refuses the whole menu.
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder

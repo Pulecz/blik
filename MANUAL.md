@@ -743,6 +743,12 @@ offered too, without those that paste the name into such a text.
 
 On Windows both are empty and blik needs no program (chapter 20).
 
+### [links]
+| key | default | what it does |
+|---|---|---|
+| `folders` | `[]` | where a web page's link may lead (chapter 18), subfolders too: `["~/Pictures", "/srv/media"]`; empty = blik follows no link |
+| `program` | `[]` | what shows the file, as in `["nautilus", "--select", "{path}"]`; `{folder}` is the folder it lies in; empty = your desktop's file manager |
+
 ### [plugins]
 Each is a part of blik that can be switched off.
 
@@ -1190,6 +1196,28 @@ A program that fills a tiles window can open a menu on one of its tiles, on that
 PageUp and PageDown move, Enter or a click picks, Esc closes it. What you picked comes back as mpv's `client-message`
 event with the words NAME, `menu`, ID and KEY: NAME is the ID up to its first dash, KEY is empty when you picked nothing.
 
+**A link in a web page** can show a file of this computer in your file manager:
+
+```
+blik://show?path=/pictures/2026/a%20b.jpg
+```
+
+The folder opens with the file marked. blik opens no file for it, shows no window of its own and tells the page nothing.
+PATH is the whole path; every sign in it but letters without accents, digits and `- . _ ~ /` is written as `%XX`, its bytes in
+UTF-8. The browser asks you first, as for every link to another program.
+
+Any page can hold such a link, so blik does nothing until you name the folders it may lead into, and nothing outside of them is
+ever looked at:
+
+```
+[links]
+folders = ["~/Pictures", "/srv/media"]
+```
+
+A link that blik refuses shows a short notice with the setting's name, at most one in ten seconds. If your file manager cannot
+mark a file, the folder alone opens; `program` names another one. The package's menu entry `blik-link.desktop` is what the
+browser starts. On Windows `blik link on` does it (chapter 20), on macOS nothing does yet.
+
 ## 19. Files blik writes
 
 | where | what |
@@ -1215,6 +1243,8 @@ It does what this manual says, with these differences:
 - the trash is the Recycle Bin; `u` takes a picture out of it again;
 - ctrl+c copies the picture itself, upright, not its file: that is what Paint, a letter or a chat takes;
 - `o`, open with, has your programs from `[open_with]`, then the default app, then the list that Windows keeps;
+- links in web pages (chapter 18) work after `blik link on` in a terminal, once more when you move blik's folder;
+  `blik link off` ends it. A folder on another computer has to be named with its share: `'\\nas\photos'`, in single quotes;
 - if another program renames the folder you are in, blik does not notice.
 
 Some things need programs that Windows does not have. blik says so when one is missing; it is found once its folder is on
@@ -1248,6 +1278,7 @@ It does what this manual says, with these differences:
 - the trash is macOS' own; `u` takes a picture out of it again;
 - ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
 - `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;
+- links in web pages (chapter 18) do nothing;
 - `[ipc] server = "auto"` puts its socket into `$TMPDIR/blik-UID/`, UID being your user's number;
 - files whose names begin with `._` are left out: macOS puts them beside pictures on memory cards;
 - a comic book in a RAR5 archive that is encrypted or in several parts opens, and its pages say that they cannot be read.

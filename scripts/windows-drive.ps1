@@ -16,7 +16,7 @@ $lines = New-Object Collections.Generic.List[string]
 Add-Type @"
 using System; using System.Diagnostics; using System.Threading; using System.Runtime.InteropServices;
 public static class Desk {
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
@@ -75,7 +75,7 @@ public static class Desk {
 "@
 $named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC; ":"=0; esc=0x1B; f2=0x71 }
 $mods = @{ shift=0x10; ctrl=0x11; alt=0x12 }
-$blik = $null; $rc = 0; $since = 0; $failed = $false; $part = ""; $clock = $null
+$blik = $null; $web = $null; $rc = 0; $since = 0; $failed = $false; $part = ""; $clock = $null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 [Desk]::SetProcessDPIAware() | Out-Null
 
@@ -186,6 +186,49 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 Until "a window" { $blik.Refresh(); $blik.MainWindowTitle.StartsWith("blik") }
             }
             "box" { Until "a small window with $rest" { [Desk]::Text($blik.MainWindowHandle).Contains($rest) } }
+            "browse" {
+                # a browser as the PC has it, with a new profile that goes away with the folder
+                $web = Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" "--user-data-dir=$Folder\edge --no-first-run --no-default-browser-check --disable-sync --disable-background-networking `"file:///$($rest.Replace('\', '/'))`"" -PassThru
+                Until "the page in the browser" { $web.Refresh(); $web.MainWindowTitle.StartsWith("links") -and [Desk]::Seen($web.MainWindowHandle) } 40
+            }
+            "visit" {
+                # a click on the page, then yes to the browser's own question, which is a window beside the browser's
+                $page = $web.MainWindowHandle
+                $asks = { [Desk]::GetForegroundWindow() -ne $page -and [Desk]::Front() -eq $web.Id }
+                [Desk]::SetForegroundWindow($page) | Out-Null
+                Until "the browser in front" { [Desk]::GetForegroundWindow() -eq $page }
+                $w, $h = [Desk]::Size($page)
+                [Desk]::Move($page, $w / 2, $h * [double]$rest)
+                [Desk]::Press($true, $false); [Desk]::Press($false, $false)
+                Until "the browser's question" $asks
+                Shot "asks"
+                [Desk]::Key(0x09, $false, @())
+                # it takes no answer in the first moment, so that nobody says yes by accident
+                Until "the browser to take the yes" { if (& $asks) { [Desk]::Key(0x0D, $false, @()); Start-Sleep -Milliseconds 300 }; -not (& $asks) }
+            }
+            "marked" {
+                $found = $null; $shell = New-Object -ComObject Shell.Application
+                Until "$rest marked in the Explorer" {
+                    foreach ($e in @($shell.Windows())) { foreach ($i in @($e.Document.SelectedItems())) { if ($i.Path -eq $rest) { $script:found = $e } } }
+                    $null -ne $found
+                }
+                Shot "marked"
+                $found.Quit()
+            }
+            "told" {
+                $told = $null
+                Until "a notice with $rest" {
+                    $script:told = Get-Process blik -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$Folder\blik\blik.exe" -and [Desk]::Text($_.MainWindowHandle).Contains($rest) }
+                    $null -ne $told
+                }
+                $told.CloseMainWindow() | Out-Null
+                if (-not $told.WaitForExit(10000)) { throw "the notice did not close" }
+            }
+            "leave" {
+                $web.CloseMainWindow() | Out-Null
+                if (-not $web.WaitForExit(15000)) { throw "the browser did not close" }
+                $web = $null
+            }
             "copy" { $a, $b = $rest -split " ", 2; Copy-Item $a $b }
             "rename" { $a, $b = $rest -split " ", 2; Move-Item $a $b }
             "remove" { Remove-Item $rest }
@@ -306,6 +349,12 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             Stop-Process -Id $blik.Id; $blik.WaitForExit(10000) | Out-Null
         }
         $blik = $null
+        if ($web) {
+            if (-not $web.HasExited) { Stop-Process -Id $web.Id; $web.WaitForExit(10000) | Out-Null }
+            $web = $null
+        }
+        # what `link on` wrote is the account's, not the folder's
+        if ($part -eq "links") { Start-Process "$Folder\blik\blik.exe" "link off" -Wait }
     }
 }
 if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }

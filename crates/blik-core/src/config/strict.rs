@@ -244,6 +244,10 @@ pub(crate) const KNOWN_TABLES: &[(&str, &[(&str, Kind)])] = &[
     ("ipc", &[("server", Kind::Str)]),
     ("http", &[("max_mb", Kind::Int)]),
     (
+        "links",
+        &[("folders", Kind::StrList), ("program", Kind::StrList)],
+    ),
+    (
         "clipboard",
         &[
             ("image_command", Kind::StrList),
@@ -801,7 +805,7 @@ mod tests {
          video.clip_framedrop \
          video.clip_back_frames_mib grid.video_slideshow grid.cell grid.shape grid.names grid.name_format grid.line grid.bursts grid.burst_gap_s \
          grid.stars ipc.server \
-         http.max_mb clipboard.image_command clipboard.text_command organize.rename_pattern \
+         http.max_mb links.folders links.program clipboard.image_command clipboard.text_command organize.rename_pattern \
          organize.folder_pattern batch.shrink_size batch.jpeg_quality batch.avif_quality \
          batch.webp_quality batch.avif_speed batch.jobs batch.metadata batch.export_dir \
          sheet.theme sheet.background sheet.ink collage.count collage.layouts \

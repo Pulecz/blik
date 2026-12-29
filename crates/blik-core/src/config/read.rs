@@ -293,7 +293,35 @@ fn read_view(cfg: &mut LoadedConfig, file: &File) {
     cfg.slideshow_loop = view.on("slideshow_loop", true);
 }
 
-/// `[clipboard]`, `[open_with]`, `[ipc]` and `[http]`: other programs and addresses.
+/// `[links]`. What blik cannot use warns and is left out: a folder that is no whole path would never hold a file.
+fn read_links(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> crate::link::Links {
+    let list = |key: &str| -> Vec<String> {
+        let words = table.get("links").and_then(|t| t.get(key)?.as_array());
+        let words = words.into_iter().flatten().filter_map(|v| v.as_str());
+        words.map(str::to_string).collect()
+    };
+    let mut links = crate::link::Links::default();
+    for text in list("folders") {
+        let folder = expand_tilde(&text);
+        if crate::link::can_be_named(&folder) {
+            links.folders.push(folder);
+        } else {
+            warnings.push(format!(
+                "config: {label} [links] folders: '{text}' is not a whole path, left out"
+            ));
+        }
+    }
+    let program = list("program");
+    match crate::link::program_fault(&program) {
+        None => links.program = program,
+        Some(fault) => warnings.push(format!(
+            "config: {label} [links] program {fault}, like [\"ds\", \"--reveal\", \"{{path}}\"] - using the desktop's own"
+        )),
+    }
+    links
+}
+
+/// `[clipboard]`, `[links]`, `[open_with]`, `[ipc]` and `[http]`: other programs and addresses.
 fn read_programs(cfg: &mut LoadedConfig, file: &File) {
     let (table, label, w) = (file.table, file.label, &mut cfg.warnings);
     let (image, text) = (
@@ -302,6 +330,7 @@ fn read_programs(cfg: &mut LoadedConfig, file: &File) {
     );
     cfg.clipboard_image = argv_from_toml(table, "clipboard", "image_command", image, label, w);
     cfg.clipboard_text = argv_from_toml(table, "clipboard", "text_command", text, label, w);
+    cfg.links = read_links(table, label, w);
     if let Some(v) = table.get("open_with") {
         cfg.open_with = crate::open_with::parse_config(v, label, w);
     }
@@ -1528,6 +1557,32 @@ mod tests {
         assert_eq!(cfg.organize_rename_pattern, "%Y%m%d_%H%M%S_{name}");
         assert_eq!(cfg.organize_folder_pattern, "%Y/%Y-%m-%d");
         assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn links_lead_only_into_whole_paths_that_are_named() {
+        let cfg = parse(
+            "[links]\nfolders = [\"/srv/pics\", \"pics\", \"~/a\", \"/srv/../etc\"]\nprogram = [\"ds\", \"{path}\"]\n",
+            "t",
+        );
+        let home = crate::os::home().expect("a home folder");
+        let want = [PathBuf::from("/srv/pics"), home.join("a")];
+        assert_eq!(cfg.links.folders, want);
+        assert_eq!(cfg.links.program, ["ds", "{path}"]);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert!(cfg.errors.is_empty());
+
+        let shell = parse(
+            "[links]\nprogram = [\"sh\", \"-c\", \"ls '{path}'\"]\n",
+            "t",
+        );
+        assert!(shell.links.program.is_empty());
+        assert_eq!(shell.warnings.len(), 1, "{:?}", shell.warnings);
+        assert!(!parse("[links]\nfolders = \"/srv\"\n", "t")
+            .errors
+            .is_empty());
+        assert_eq!(parse("", "t").links, crate::link::Links::default());
     }
 
     #[test]

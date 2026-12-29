@@ -272,6 +272,8 @@ pub struct LoadedConfig {
     /// into; `{mime}` becomes the file's MIME type. Empty (Windows' default): blik does it itself.
     pub clipboard_image: Vec<String>,
     pub clipboard_text: Vec<String>,
+    /// `[links]` (T-620, D-520): where a `blik://show` link may lead, and what shows the file.
+    pub links: crate::link::Links,
     /// `[open_with]` (T-021, D-089): the user's programs, in file order; `e` runs the first.
     pub open_with: Vec<crate::open_with::Entry>,
     /// `[view] fullscreen_fit` (D-082): the scale mode F11 switches to (fit | actual | width |
@@ -559,6 +561,7 @@ impl LoadedConfig {
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            links: crate::link::Links::default(),
             open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             view_strip_detect: true,

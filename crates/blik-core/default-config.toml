@@ -918,6 +918,18 @@
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
 
+## Links (T-620): a web page that lists files on this computer can ask blik to show one of them:
+##   blik://show?path=/whole/path opens its folder in the file manager, the file marked. blik opens no
+##   file for it, shows no window of its own, and tells the page nothing.
+##   Any page can ask, so blik does nothing until you name the folders a link may lead into, their
+##   subfolders too: folders = ["~/Pictures", "/srv/media"].
+## program: what shows the file; {path} is the file, {folder} the folder it lies in, each a word of its
+##   own: ["nautilus", "--select", "{path}"]. Empty = the file manager your desktop names for it, else
+##   the folder alone.
+# [links]
+# folders = []
+# program = []
+
 ## Chrome (T-062, D-124): what surrounds the picture.
 ##   "minimal": nothing - the keys, `?` for the key list, a menu on ctrl + right click.
 ##   "menus":   a menu bar on top; every entry shows its key.

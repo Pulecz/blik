@@ -1,0 +1,13 @@
+[Desktop Entry]
+# not in the menu: what a browser starts for blik://show?path=... (MANUAL.md, chapter 18). An entry of its own, since
+# blik.desktop's %F gets no addresses, and with %U there desktops would hand its files over as addresses too
+Type=Application
+Name=blik
+Comment=Show the file a link names in the file manager
+Exec=blik link %u
+TryExec=blik
+Icon=blik
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+MimeType=x-scheme-handler/blik;

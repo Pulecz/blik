@@ -184,6 +184,9 @@ print a shipped theme's file, to start your own from
 .TP
 .B blik init
 write the config file with every setting in it; one that is there stays
+.TP
+.B blik link URL
+show the file a blik://show link names, in the file manager
 .SS shrink, convert
 .nf
 blik shrink  \-o DIR [OPTIONS] INPUT...
@@ -356,6 +359,17 @@ blik theme NAME
     blik theme grey > ~/.config/blik/themes/mine.toml
   Edit its colours, then pick "theme: mine" in blik's command list (:), each time you change it.
   [ui] theme = "mine" in config.toml starts with it.
+.fi
+.SS link
+.nf
+blik link URL
+blik link on | off
+  What the desktop starts for a link in a web page: blik://show?path=PATH opens the folder of the
+  file PATH in the file manager, the file marked. PATH is whole, and every sign in it but letters,
+  digits and \- . _ ~ / is written as %XX.
+  Nothing happens until [links] folders in config.toml names the folders a link may lead into.
+  on, off: Windows only, where a zip installs nothing: blik.exe, from the folder it is in now,
+  answers these links from then on, or no longer. Elsewhere the package's menu entry does it.
 .fi
 .SH KEYS
 Each line is a command by the name that \fB[keys.*]\fR in the config takes and \fB:\fR finds, what it does, and its keys as they are shipped. A key without a word in front is the viewer's.

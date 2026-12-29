@@ -50,6 +50,7 @@ pub mod jpeg_thumb;
 pub mod jpeg_turn;
 #[cfg(feature = "jxl")]
 pub mod jxl;
+pub mod link;
 pub mod lut;
 #[cfg(test)]
 mod manual;

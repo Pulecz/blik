@@ -2,7 +2,7 @@
 """blik on Windows, tested from here in one command (T-547, T-616): the zip of `just windows-zip`, unpacked, goes to the fleet's
 Windows PC and is used there with keys and the mouse, part by part (PARTS): files moved, deleted and brought back; the views;
 menus; compare; the collage; crop, export, rename, the clipboard, other programs; the filter; the slideshow; names with a
-blank and other letters; the icon; the commands without a window; clips, tiles, every format; DirectX 12, OpenGL and the
+blank and other letters; the icon; the commands without a window; a link in a web page, clicked in Edge; clips, tiles, every format; DirectX 12, OpenGL and the
 processor; and blik without its lib folder. What is checked is on the PC's disk, on its screen, in the window's title and in
 blik's own --verbose lines. The PC is booked for the run and released after it; blik's folder there goes away again.
 
@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import urllib.parse
 import zipfile
 import zlib
 from pathlib import Path
@@ -370,6 +371,24 @@ file {THERE}\out\sheet\h264-sheet.jpg
 run 1 recompress -o {THERE}\out\jxl {THERE}\cli\c1.jpg
 ran 'cjxl' not found - install
 """
+PARTS["links"] = rf"""
+run 0 init
+append {THERE}\roaming\blik\config.toml [links]
+append {THERE}\roaming\blik\config.toml folders = ['{THERE}\linked']
+run 0 link off
+ran nothing answers
+run 0 link on
+ran answers blik:// links now
+run 2 link blik://open?path=C:/windows
+browse {THERE}\links.html
+visit 0.3
+marked {THERE}\linked\@CAT@, 1 & 2.png
+visit 0.8
+told outside the folders
+leave
+run 0 link off
+ran no blik:// links any more
+"""
 PARTS["clips"] = rf"""
 start -v --config {THERE}\plain.toml {THERE}\clips
 title h264.mp4 (1/2)
@@ -469,6 +488,7 @@ BREAKS = {
     "words": ("key 1", "key 2"),
     "icon": ("click first-run: icon blik-one-eye", "over first-run: icon blik-one-eye"),
     "commands": ("run 0 undo", "run 0 --version"),
+    "links": ("folders = ['{THERE}\\linked']", "folders = ['{THERE}\\pics']"),
     "clips": ("frames 175", "frames 17500"),
     "tiles": ("said tiles open 2 for 2 files", "said tiles open 3 for 3 files"),
     "formats": ("key alt+r", "key shift+m"),
@@ -566,7 +586,7 @@ def session(folder, steps, fill, shots=None):
                     f"while (-not (Test-Path {THERE}\\log.txt) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; "
                     f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
                     f"{{ \"blik said:\"; Get-Content {THERE}\\out.txt, {THERE}\\err.txt | Select-Object -Last 15 }}")
-        pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M)
+        pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + (["asks", "marked"] if "\nvisit " in steps else []) + re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M)
         for name in [*(f"{n}.jpg" for n in pictures_of), *(f"fail-{n}.jpg" for n in pictures_of), "out.txt", "mpv.log"] if shots else ():
             got = there(f"[Convert]::ToBase64String([IO.File]::ReadAllBytes('{THERE}\\{name}'))")
             if got.returncode == 0:
@@ -617,6 +637,12 @@ def pictures(d):
     (d / "cli/cut.jpg").write_bytes(plain[:len(plain) // 2])
     for n in ("jpg", "dng"):
         (d / f"cli/pair.{n}").write_bytes(plain)
+    # the upper half of the page leads to a file in the folder that is named, the lower one out of it
+    (d / "linked").mkdir()
+    (d / f"linked/{CAT}, 1 & 2.png").write_bytes((d / "pics/p1.png").read_bytes())
+    ends = [urllib.parse.quote(f"{THERE}\\{f}", safe="/-._~") for f in (f"linked\\{CAT}, 1 & 2.png", "pics\\p1.png")]
+    (d / "links.html").write_text("<!doctype html><title>links</title><style>*{margin:0}a{display:block;height:50vh;background:#246}a+a{background:#642}"
+                                  "</style>" + "".join(f'<a href="blik://show?path={e}">.</a>' for e in ends))
     for n in (1, 2):
         (d / SUMMER / f"{CAT} {n}.png").write_bytes((d / f"pics/p{n}.png").read_bytes())
 

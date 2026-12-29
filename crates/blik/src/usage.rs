@@ -256,7 +256,7 @@ const fn task(
 }
 
 /// The commands: a line of the short help each family.
-const TASKS: [(&str, &[Task]); 6] = [
+const TASKS: [(&str, &[Task]); 7] = [
     (
         "copies: smaller, or in another format",
         &[
@@ -394,6 +394,15 @@ const TASKS: [(&str, &[Task]); 6] = [
                 "",
             ),
         ],
+    ),
+    (
+        "for the desktop: a web page's link shows a file",
+        &[task(
+            "link",
+            "URL",
+            "show the file a blik://show link names, in the file manager",
+            cli::LINK_USAGE,
+        )],
     ),
 ];
 

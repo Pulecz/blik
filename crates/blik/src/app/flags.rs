@@ -75,6 +75,8 @@ fn command(word: &str) -> Option<Command> {
         "sheet" => |_, rest, config| cli::run_sheet(rest, config),
         "theme" => |_, rest, _| cli::run_theme(&rest.rest_as_text()),
         "undo" => |_, rest, _| cli::run_undo(&rest.rest_as_text()),
+        // a web page's link, from the desktop (T-620)
+        "link" => |_, rest, config| cli::run_link(&rest.rest_as_text(), config),
         _ => return None,
     })
 }

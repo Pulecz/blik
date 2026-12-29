@@ -32,8 +32,8 @@ rm -rf "$dest"
 # one --fetch, a comma list: fleet.py keeps the last --fetch given, so a second one drops the first
 args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest"
       --fetch "$R/bench/scratch/installed-test-*.out,$R/bench/scratch/video/*.ppm,$R/bench/scratch/video-clips/*" \
-      --ship "$blik=$R/bench/bin/blik")
-shipped=1
+      --ship "$blik=$R/bench/bin/blik" --ship "pkg/blik-link.desktop=$R/pkg/blik-link.desktop")
+shipped=2
 # JPEG XL's module goes beside the binary, where a binary that is not /usr/bin/blik looks first (T-347):
 # beside a dev binary, or the package's /usr/lib/blik one for /usr/bin/blik
 module="$(dirname "$blik")/libblik_jxl.so"

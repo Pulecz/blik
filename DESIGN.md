@@ -1933,6 +1933,7 @@ missing here.
 | D-517 | 2026-12-28 | An edit of a picture that is a link changes the file behind it, the link stays a link, and blik says that it is one and where the file lies; an edit of many says how many are links. Before, the edited picture took the link's place and the file stayed as it was. Against: the picture changes everywhere it is used. Not taken: as it was; a refusal | T-621 | the owner 2026-12-28: "Change the original but warn that it is a link and not a regular file" |
 | D-518 | 2026-12-28 | blik gets a settings window inside 0.8, after the repairs: every setting of config.toml in plain words. What such a window has to have and do stands in `../standard_desktop`, rules in text, with the window of ds as its example; each program builds its own. Drawn first (D-401). Against: about 2,900 lines in ds, so as many here, and auditer reads them. Not taken: one library for both, which would tie two programs to one egui and give each public package a third repo | T-627 | the owner 2026-12-28: "yes build that window and start standard_desktop", "Rules in text", "We can do it after the fixes" |
 | D-519 | 2026-12-29 | While an HDR video plays, blik sets mpv's `scale-antiring` to 1, and back to 0 for others. mpv enlarges an HDR video in its own values, where dark tones lie close to zero, so the small swing of `lanczos` beside a bright edge came out black, on Linux as on macOS. A value of the user's own stays, unless it is 0, which cannot be told from unset. `dscale-antiring` stays off: mpv's manual says it makes a shrunk picture worse. Against: one more option of mpv's that blik decides; the finest bright lines come out a little softer. Not taken: for every video, since the line in a normal one is faint and mpv leaves it so | T-625, D-439, D-384 | the lead in the read of 2026-12-27; measured on testpc, journal 0587 |
+| D-520 | 2026-12-29 | How blik answers a link (D-516). A command, `blik link URL`, that takes exactly one word; a menu entry of its own, `blik-link.desktop`, hidden from the menu. First the link's text, then its path against `[links] folders` by text alone, then the disk, for ten seconds at most, and what the folders really are. The file manager is asked through `dbus-send` or `gdbus`; where none answers, `xdg-open` gets the folder; on Windows the system's own call marks the file, and `blik link on` and `off` write and remove the user's registry key. A refusal is a notice, one in ten seconds, that names the setting and never what the link said. Against: one more file in each package. Not taken: `%U` in `blik.desktop`, since files would then come as addresses too; a D-Bus library for two calls; `explorer /select,`, whose command line has rules of its own | 62, T-620 | the agent, within D-516 |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -4096,6 +4097,9 @@ README's first block), so this is the shape of the defence, not a proof.
   from disk. Each runs in wasmtime with a 256 MiB memory cap and a 2 s epoch deadline, and
   four host functions (data_get, params_get, log, progress) that hand over only the pixels
   and parameters blik gives it: no files, no network.
+- **A link in a web page** (`blik://show?path=...`, D-516, section 62). Any page can hold one, and the browser asks the user
+  before it starts blik. Off until `[links] folders` names folders; nothing outside of them is looked at, no file is opened,
+  and the page learns nothing. What it can do at most is open a file manager's window on a file inside.
 - **A comic archive** (.cbz / .cbr / .cbt / .cb7, D-157). The system libarchive through
   dlopen at the first book. A page is at most 256 MiB (`PAGE_MAX_BYTES`), ComicInfo.xml at
   most 64 KiB (`COMICINFO_MAX_BYTES`); pages are view-only and never written out. A bomb is
@@ -5827,7 +5831,7 @@ with" is the question that `OpenAs_RunDLL` asks. Searches: none new; the calls a
   so an edited copy of a picture stays the PNG it was made as.
 - **No black windows.** blik on Windows has no console, so each `ffprobe` it asks for a video's length would open one.
   `os::tool` starts them all without.
-- **The test** (T-616). `scripts/windows-test.py` has 17 parts, each with fresh copies of its pictures; `windows-drive.ps1`
+- **The test** (T-616). `scripts/windows-test.py` has 18 parts, each with fresh copies of its pictures; `windows-drive.ps1`
   plays them on the PC with keys and the mouse and looks at the disk, the screen, the clipboard and blik's own lines.
   `--break` puts one step of a part wrong, and the part must fail.
 
@@ -5850,3 +5854,25 @@ Searches: his, in the journals.
 - **The SVG helper** is held to its memory by `taskpolicy -m` (macOS 26), before that by looking at itself every 5 ms.
 - **Left out:** no package and no download, for macOS stops what has no paid signature. The wasm plugins, an Intel Mac and
   other screens were not tried.
+
+## 62. A link in a web page shows a file (T-620; D-516, D-520) - BUILT 2026-12-29
+Asked for by the media library organizer, whose page lists files of this computer and can start no program. Closest tools:
+Zotero answers `zotero://select/...`, the same idea: show this thing in the program I know. For the second half there are the
+Rust crate `showfile` and the Python package `show-in-file-manager`, which knows the flags of single file managers; neither
+answers a link. Searches (2026-12-29): "custom URI scheme link in web page reveal in file manager", "zotero://select link URI
+scheme". The call is in freedesktop.org's "File Manager DBus Interface".
+
+- **The link:** `blik://show?path=PATH`. PATH is whole and UTF-8; all but `A-Z a-z 0-9 - . _ ~ /` is written as `%XX`. A letter
+  beyond ASCII may also stand as it is, since some desktops hand a link on that way. One parameter. Anything else is no link.
+- **The order** (`link::follow`): the text; the folders, by text; the disk, in a thread, ten seconds at most; what the folder
+  of the file and the named one really are; that the file is there; once a second at most, the file manager. On Windows the
+  second step is what keeps blik from logging in at a stranger's `\\server`.
+- **Inside** means below a named folder, name by name; on Windows without regard to case, with both slashes, and never by a
+  name that ends in a dot or a blank, names a device or a stream of a file. A folder that is a link counts as what it leads
+  to; a file that is a link is shown as it is.
+- **The notice** goes to the desktop's notification service, on Windows into a small window. No link, an unknown command: only
+  a line on stderr.
+- **The setting `program`** has `{path}` or `{folder}` as a word of its own; inside another word, as in a text for a shell, it
+  is refused with a warning.
+- **macOS:** not asked for. `blik link` says so.
+- **The test:** `IPC=links` clicks the link in Chromium and in Firefox; the part `links` of the Windows test in Edge.

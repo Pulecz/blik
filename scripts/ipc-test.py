@@ -30,7 +30,8 @@ a mark keep to their pictures when another program renames or takes the files (T
 copies that are being written, a second one for those that are begun (T-622; IPC=quitting); the
 window answers while thousands of files are moved, named and turned back (T-623; IPC=many); the screen shows the file as it is
 now, and stars, times and sharpness stay with their file (T-624; IPC=fresh); a video that cannot play or is very short
-holds up nothing, and one with any name plays (T-625; IPC=videos). Prints PASS / FAIL per check and exits non-zero on any
+holds up nothing, and one with any name plays (T-625; IPC=videos); a link in a web page, clicked in Chromium and in Firefox,
+shows its file in the file manager, and one that leads elsewhere a notice (T-620; IPC=links). Prints PASS / FAIL per check and exits non-zero on any
 FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -48,6 +49,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -2459,6 +2461,220 @@ def hands(rig, kb):
             b.stop()
 
 
+class Desk:
+    """The desktop's two services that blik asks, on the rig's own bus: what they were asked, in order."""
+
+    FILES = ("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+             "<node><interface name='org.freedesktop.FileManager1'><method name='ShowItems'><arg type='as' direction='in'/>"
+             "<arg type='s' direction='in'/></method></interface></node>")
+    NOTES = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+             "<node><interface name='org.freedesktop.Notifications'><method name='Notify'><arg type='s' direction='in'/>"
+             "<arg type='u' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='s' direction='in'/>"
+             "<arg type='as' direction='in'/><arg type='a{sv}' direction='in'/><arg type='i' direction='in'/>"
+             "<arg type='u' direction='out'/></method><method name='GetServerInformation'><arg type='s' direction='out'/>"
+             "<arg type='s' direction='out'/><arg type='s' direction='out'/><arg type='s' direction='out'/></method>"
+             "<method name='GetCapabilities'><arg type='as' direction='out'/></method></interface></node>")
+
+    def __init__(self, address):
+        from gi.repository import Gio, GLib  # noqa: PLC0415
+        self.shown, self.notes = [], []
+        self.flags, self.lib, self.gio = {}, GLib, Gio
+        context = GLib.MainContext.new()
+        self.loop = GLib.MainLoop.new(context, False)
+        ready = threading.Event()
+
+        def serve():
+            context.push_thread_default()
+            how = Gio.DBusConnectionFlags
+            self.bus = Gio.DBusConnection.new_for_address_sync(
+                address, how.AUTHENTICATION_CLIENT | how.MESSAGE_BUS_CONNECTION, None, None)
+            for name, path, xml in (self.FILES, self.NOTES):
+                about = Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0]
+                self.bus.register_object(path, about, self.asked, None, None)
+                self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+                                   GLib.Variant("(su)", (name, 4)), None, Gio.DBusCallFlags.NONE, 5000, None)
+            ready.set()
+            self.loop.run()
+
+        threading.Thread(target=serve, daemon=True).start()
+        if not ready.wait(10):
+            raise RuntimeError("the desktop's services did not come up")
+
+    def asked(self, _bus, _sender, _path, _interface, method, args, call):
+        reply = None
+        if method == "ShowItems":
+            self.shown.append(args.unpack()[0])
+        elif method == "Notify":
+            self.notes.append(args.unpack()[4])
+            reply = self.lib.Variant("(u)", (len(self.notes),))
+        elif method == "GetServerInformation":
+            reply = self.lib.Variant("(ssss)", ("blik's test", "blik", "1", "1.2"))
+        else:
+            reply = self.lib.Variant("(as)", (["body"],))
+        call.return_value(reply)
+
+    def close(self):
+        self.loop.quit()
+        self.bus.close_sync(None)
+
+
+def links(rig, kb):
+    """A link in a web page shows a file in the file manager (T-620): the entry that the package installs, clicked in Chromium and
+    in Firefox with a new profile each, as a person does it, the browser's own question included."""
+    from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+    env, drv = rig.env_for("blik-links", fresh=True), rig.driver_env()
+    root = SCRATCH / "rig" / "links"
+    if root.exists():
+        rig.scratch_rmtree(root)
+    pics, out, bin_ = root / "my pics", root / "out", root / "bin"
+    for d in (pics, out, bin_):
+        d.mkdir(parents=True)
+    name = "Pr\u00e1zdniny, 'l\u00e9to' & 100%.jpg"
+    for f in (pics / name, out / "secret.jpg"):
+        f.write_bytes(b"")
+    (bin_ / "blik").symlink_to(BLIK)
+    env["PATH"] = f"{bin_}:{env['PATH']}"
+    apps = Path(env["XDG_DATA_HOME"]) / "applications"
+    apps.mkdir(parents=True, exist_ok=True)
+    package = BLIK.resolve().parent.parent / "share/applications/blik-link.desktop"
+    shutil.copy(package if package.is_file() else ROOT / "pkg/blik-link.desktop", apps)
+    subprocess.run(["update-desktop-database", str(apps)], check=True, timeout=20)
+    conf = Path(env["XDG_CONFIG_HOME"]) / "blik" / "config.toml"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+
+    def link(path):
+        return "blik://show?path=" + urllib.parse.quote(str(path), safe="/-._~")
+
+    def direct(url, **other):
+        r = subprocess.run([str(BLIK), "link", url], env={**env, **other}, capture_output=True, text=True, timeout=30)
+        return r.returncode, r.stderr
+
+    # the page's upper half is the good link, the lower one leads out
+    page = ("<!doctype html><title>links</title><style>*{margin:0}a{display:block;height:50vh;background:#246;color:#fff}"
+            f"a+a{{background:#642}}</style><a href=\"{link(pics / name)}\">in</a><a href=\"{link(out / 'secret.jpg')}\">out</a>")
+    asked = []
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the module's name for it
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page.encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_port}/"
+    desk, ptr = Desk(env["DBUS_SESSION_BUS_ADDRESS"]), VirtualPointer(drv)
+    want = [["file://" + urllib.parse.quote(str(pics / name), safe="/-._~")]]
+    try:
+        conf.write_text("")
+        code, said = direct(link(pics / name))
+        check("links: without named folders nothing is shown, and the notice names the setting",
+              code == 1 and not desk.shown and len(desk.notes) == 1 and "[links] folders" in desk.notes[0], f"{code} {said} {desk.notes}")
+        code, said = direct(link(pics / name))
+        check("links: a second refusal within ten seconds shows no second notice", code == 1 and len(desk.notes) == 1, f"{desk.notes}")
+        check("links: neither line says what the link said", name not in said and str(pics) not in desk.notes[0], said)
+        conf.write_text(f'[links]\nfolders = ["{pics}"]\n')
+        code, said = direct("blik://open?path=/etc/passwd")
+        check("links: another command does nothing", code == 2 and not desk.shown and len(desk.notes) == 1, f"{code} {said}")
+        stamp = Path(env["XDG_RUNTIME_DIR"]) / "blik" / "link-notice.last"
+        # a desktop with gdbus alone, then one where no file manager answers
+        (bare := root / "bare").mkdir()
+        (bare / "gdbus").symlink_to(shutil.which("gdbus"))
+        stamp.unlink()
+        for path in (pics / name, pics / "gone.jpg"):
+            direct(link(path), PATH=str(bare))
+        check("links: without dbus-send and notify-send gdbus asks both services", desk.shown == want and len(desk.notes) == 2 and
+              desk.notes[1].endswith("is not there"), f"{desk.shown} {desk.notes}")
+        opened = root / "opened"
+        with open(os.open(bare / "xdg-open", os.O_CREAT | os.O_WRONLY, 0o755), "w") as f:
+            f.write(f"#!/bin/sh\nprintf %s \"$*\" > '{opened}.part'\n/usr/bin/mv '{opened}.part' '{opened}'\n")
+        wait_for(lambda: float((stamp.parent / "link.last").read_text()) / 1000 + 1 < time.time(), 3)
+        code, said = direct(link(pics / name), PATH=str(bare), DBUS_SESSION_BUS_ADDRESS="unix:path=/nowhere")
+        check("links: where no file manager answers, the folder alone opens", code == 0 and wait_for(opened.exists, 5) and
+              opened.read_text() == str(pics), f"{code} {said}")
+        chromium = ["chromium", f"--user-data-dir={root / 'chromium'}", "--no-first-run", "--no-default-browser-check", "--ozone-platform=wayland",
+                    "--password-store=basic", "--disable-background-networking", "--disable-component-update", "--disable-sync", address]
+        profile = root / "firefox"
+        profile.mkdir()
+        (profile / "user.js").write_text("".join(f'user_pref("{k}", {v});\n' for k, v in {
+            "browser.aboutwelcome.enabled": "false", "browser.shell.checkDefaultBrowser": "false", "datareporting.policy.dataSubmissionEnabled": "false",
+            "app.normandy.enabled": "false", "toolkit.telemetry.reportingpolicy.firstRun": "false", "browser.startup.homepage_override.mstone": '"ignore"',
+            "termsofuse.bypassNotification": "true", "security.dialog_enable_delay": "0", "browser.sessionstore.resume_from_crash": "false"}.items()))
+        firefox = ["firefox", "--no-remote", "--profile", str(profile), address]
+        for browser, argv in (("Chromium", chromium), ("Firefox", firefox)):
+            follow_links(browser, argv, {**env, "MOZ_ENABLE_WAYLAND": "1"}, drv, kb, ptr, desk, want, asked, stamp, root)
+    finally:
+        ptr.close()
+        desk.close()
+        server.shutdown()
+
+
+def follow_links(browser, argv, env, drv, kb, ptr, desk, want, asked, stamp, root):
+    """The two links of the page clicked in one browser: the first shows its file, the second is refused with a notice."""
+    desk.shown.clear()
+    desk.notes.clear()
+    asked.clear()
+    stamp.unlink(missing_ok=True)
+    proc = subprocess.Popen(argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    launch_ledger.started(proc.pid, "browser")
+    shots = []
+
+    def rect():
+        node = sway_node(drv, proc.pid)
+        return node and "links" in (node.get("name") or "") and node["rect"]
+
+    def page_is(dark):
+        """Whether the page is drawn, in its own colour or darkened under the question of the browser."""
+        shots.append(grab(drv, rect()))
+        w, h, px = shots[-1]
+        r, g, b = px[(at := (h // 3 * w + w // 20) * 3) : at + 3]
+        return abs(r * 2 - g) < 12 and abs(r * 3 - b) < 18 and (8 < g < 50 if dark else abs(g - 0x44) < 6)
+
+    def click(share):
+        r = rect()
+        wait_for(lambda: page_is(dark=False), 15, 0.1)
+        ptr.move_to(round(r["x"] + r["width"] / 2), round(r["y"] + r["height"] * share))
+        ptr.click()
+        if not wait_for(lambda: page_is(dark=True), 15, 0.1):
+            return
+        # a browser takes no answer in the first moment, so that nobody says yes by accident
+        *first, yes = ACCEPTS[browser]
+        for key in first:
+            kb.tap(key)
+        wait_for(lambda: kb.tap(yes) or wait_for(lambda: not page_is(dark=True), 0.5, 0.1), 10)
+
+    try:
+        if not check(f"links: {browser}: the page is there", wait_for(lambda: rect() and asked, 40)):
+            return
+        click(0.4)
+        check(f"links: {browser}: the click shows the file, its folder's blank, the comma, the quotes and the accents whole",
+              wait_for(lambda: desk.shown, 15) and desk.shown == want, f"{desk.shown} {desk.notes}")
+        click(0.9)
+        check(f"links: {browser}: a link that leads out shows a notice and no file",
+              wait_for(lambda: desk.notes, 15) and desk.shown == want and "outside" in desk.notes[0], f"{desk.shown} {desk.notes}")
+        check(f"links: {browser}: the page hears nothing", [a for a in asked if a not in ("/", "/favicon.ico")] == [], f"{asked}")
+    finally:
+        if os.environ.get("SHOTS"):
+            from PIL import Image  # noqa: PLC0415
+            for i, (w, h, px) in enumerate(shots[-12:]):
+                Image.frombytes("RGB", (w, h), px).save(root / f"{browser}-{i}.png")
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(5)
+
+
+# the keys that say yes to the browser's own question
+ACCEPTS = {"Chromium": ["Tab", "Return"], "Firefox": ["Tab", "Tab", "Tab", "Return"]}
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2476,11 +2692,11 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh, IPC=videos or IPC=hands runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh, IPC=videos, IPC=hands or IPC=links runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
                  "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
                  "many": lambda: many(rig), "fresh": lambda: fresh(rig),
-                 "videos": lambda: videos(rig, kb), "hands": lambda: hands(rig, kb)}
+                 "videos": lambda: videos(rig, kb), "hands": lambda: hands(rig, kb), "links": lambda: links(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

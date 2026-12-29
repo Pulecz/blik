@@ -92,6 +92,7 @@ def seed(name, corpus):
             f"{r} {g} {b}\n" for b in (0, 1) for g in (0, 1) for r in (0, 1)))
     if name == "url":
         (corpus / "url").write_text("https://example.org/a.jpg\n")
+        (corpus / "link").write_text("blik://show?path=/a%20b/%C5%BE.jpg")
 
 
 def start(name, run, seconds, plant):

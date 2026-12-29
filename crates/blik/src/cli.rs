@@ -263,6 +263,98 @@ pub fn run_theme(args: &[String]) -> i32 {
     }
 }
 
+pub const LINK_USAGE: &str = "usage: blik link URL
+       blik link on | off
+  What the desktop starts for a link in a web page: blik://show?path=PATH opens the folder of the
+  file PATH in the file manager, the file marked. PATH is whole, and every sign in it but letters,
+  digits and - . _ ~ / is written as %XX.
+  Nothing happens until [links] folders in config.toml names the folders a link may lead into.
+  on, off: Windows only, where a zip installs nothing: blik.exe, from the folder it is in now,
+  answers these links from then on, or no longer. Elsewhere the package's menu entry does it.";
+
+/// `blik link` (T-620, D-520): exactly one word, for a desktop puts a page's text there; returns the process exit code.
+pub fn run_link(args: &[String], config_path: Option<&Path>) -> i32 {
+    use blik_core::link::{self, No};
+    let word = match args {
+        [a] if a == "-h" || a == "--help" => {
+            print_text!("{LINK_USAGE}");
+            return 0;
+        }
+        [word] => word,
+        _ => {
+            refuse("link", "it takes one URL");
+            return 2;
+        }
+    };
+    if word == "on" || word == "off" {
+        return answer_links(word == "on");
+    }
+    if cfg!(target_os = "macos") {
+        eprintln!("blik link: not on macOS yet");
+        return 1;
+    }
+    let loaded = blik_core::config::load(config_path);
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+    let no = match crate::config_stop::refused(&loaded) {
+        Some(_) => Err(No::Config),
+        None => link::follow(word, &loaded.links),
+    };
+    let Err(no) = no else {
+        return 0;
+    };
+    let Some(words) = no.words() else {
+        refuse("link", "this is no link that blik knows");
+        return 2;
+    };
+    match &no {
+        No::Failed(why) => eprint_text!("blik link: {words} ({})", say::line(why)),
+        _ => eprintln!("blik link: {words}"),
+    }
+    link::tell(words);
+    1
+}
+
+/// `blik link on` and `off`.
+#[cfg(windows)]
+fn answer_links(on: bool) -> i32 {
+    use blik_core::link::registry;
+    let done = if on {
+        registry::this_program().and_then(|blik| {
+            registry::on(&blik)?;
+            Ok(format!(
+                "{} answers blik:// links now. Name the folders they may lead into: [links] folders in config.toml",
+                blik.display()
+            ))
+        })
+    } else {
+        registry::off().map(|was| match was {
+            true => "blik answers no blik:// links any more".to_string(),
+            false => "nothing answers blik:// links here".to_string(),
+        })
+    };
+    match done {
+        Ok(said) => {
+            println!("blik link: {said}");
+            0
+        }
+        Err(e) => {
+            eprint_text!("blik link: {}", say::line(&e));
+            1
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn answer_links(_on: bool) -> i32 {
+    refuse(
+        "link",
+        "on and off are for Windows: here the package's menu entry blik-link.desktop answers the links",
+    );
+    2
+}
+
 /// `blik sheet`; returns the process exit code.
 pub fn run_sheet(args: &mut Words, config_path: Option<&Path>) -> i32 {
     use blik_core::sheet::{self, Layout};

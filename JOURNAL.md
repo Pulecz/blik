@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0589 | 2026-12-29 | A link in a web page shows a file | this commit | D-520; T-620 |
 | 0588 | 2026-12-29 | Keys that never fired, a right drag that moved files, and the parts nobody had read | this commit | T-626 |
 | 0587 | 2026-12-29 | Videos that cannot play, very short ones, odd names, and tiles | this commit | D-519; T-625 |
 | 0586 | 2026-12-29 | GitHub builds and tests the Mac version | this commit | D-515; T-628 |

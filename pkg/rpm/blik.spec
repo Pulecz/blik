@@ -153,12 +153,12 @@ install -s -Dm0755 target/release/libblik_jxl.so %{buildroot}%{_prefix}/lib/blik
 %endif
 install -Dm0644 crates/blik-core/default-config.toml config.toml.example
 install -m0644 crates/blik/assets/LICENSE-* .
-install -Dm0644 pkg/blik.desktop %{buildroot}%{_datadir}/applications/blik.desktop
+install -Dm0644 -t %{buildroot}%{_datadir}/applications pkg/blik.desktop pkg/blik-link.desktop
 install -Dm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps pkg/icons/*.svg
 install -Dm0644 -t %{buildroot}%{_mandir}/man1 pkg/blik.1
 
 %check
-desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop %{buildroot}%{_datadir}/applications/blik-link.desktop
 %if 0%{?fedora}
 # not cargo_test, which compiles the tests with the release's flags, link-time optimisation for each of 19 programs among them
 CARGO_HOME=.cargo RUSTFLAGS= cargo test -j${RPM_BUILD_NCPUS} --no-fail-fast --config 'profile.dev.package."*".opt-level=0' --package blik --package blik-core --no-default-features --features %{features} -- %{skips}
@@ -178,6 +178,7 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %endif
 %doc README.md MANUAL.md config.toml.example
 %{_datadir}/applications/blik.desktop
+%{_datadir}/applications/blik-link.desktop
 %{_datadir}/icons/hicolor/scalable/apps/blik*.svg
 %{_mandir}/man1/blik.1*
 %{_bindir}/blik
