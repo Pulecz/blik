@@ -30,6 +30,7 @@
 //! to the GPU's maximum texture dimension (`Limits::max_dim`), so the UI thread never has to scale.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
@@ -234,7 +235,7 @@ struct Shared {
     cache: Mutex<Cache>,
     cv: Condvar,
     /// Cap on retained decoded pixels (`[perf] cache_mb`); the centre entry is kept even above it.
-    cache_bytes: usize,
+    cache_bytes: AtomicUsize,
     /// Runs on the worker after each decode lands (`set_on_landed`).
     on_landed: Mutex<Option<OnLanded>>,
 }
@@ -265,7 +266,7 @@ impl Prefetcher {
     /// first [`set_want`](Self::set_want).
     pub fn new(wake: impl Fn() + Send + 'static, cache_bytes: usize) -> Self {
         let shared = Arc::new(Shared {
-            cache_bytes,
+            cache_bytes: AtomicUsize::new(cache_bytes),
             want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
@@ -280,6 +281,16 @@ impl Prefetcher {
             shared,
             _worker: worker,
         }
+    }
+
+    /// Another cap from the next decode on (`[perf] cache_mb` changed while blik runs).
+    pub fn set_cache_bytes(&self, cache_bytes: usize) {
+        let cap = &self.shared.cache_bytes;
+        cap.store(cache_bytes, Ordering::Relaxed);
+    }
+
+    pub fn cache_bytes(&self) -> usize {
+        self.shared.cache_bytes.load(Ordering::Relaxed)
     }
 
     /// `f` runs on the worker thread after each decode lands, before the wake (T-156: `--verbose` stamps
@@ -804,7 +815,8 @@ fn publish(
                 c.failed.insert(id, e);
             }
         }
-        evict_to_budget(&mut c, want_ids, center, shared.cache_bytes);
+        let most = shared.cache_bytes.load(Ordering::Relaxed);
+        evict_to_budget(&mut c, want_ids, center, most);
     }
     let hook = shared.on_landed.lock().unwrap().clone();
     if let Some(f) = hook {

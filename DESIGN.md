@@ -5905,3 +5905,6 @@ the owner's yes (H-211). Closest tool: the window of ds, whose writer was the mo
 - **Defaults** are read from the template's comments (`default_of`); a test sets each one by hand and compares what the
   reader makes of it with an empty file. `[grid] shape` has an example there, no default: without a line blik starts with
   the view used last. `clipboard` has each system's own command.
+- **The running program** (`app/settings_live.rs`): one arm a setting puts its value where it is used. A test compares the
+  result with a program built anew from the same config. `Cancel` goes back to what ran when the window opened, not to the
+  file. What only a start reads says "next start": `[view] hdr` is one of them, `[plugins] wasm` is not.

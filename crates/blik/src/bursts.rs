@@ -95,6 +95,28 @@ impl Bursts {
         self.plates.clear();
     }
 
+    /// `[grid] bursts` and `burst_gap_s` changed: looked for again, folded as a start has them.
+    pub(crate) fn show_to(&mut self, show: Show) {
+        (self.show, self.folded) = (show, show == Show::Folded);
+        self.look_again();
+    }
+
+    pub(crate) fn gap_to(&mut self, gap_s: u32) {
+        self.gap_s = gap_s;
+        self.look_again();
+    }
+
+    fn look_again(&mut self) {
+        self.turned.clear();
+        self.turns += 1;
+        self.found_in = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_and_gap(&self) -> (Show, u32) {
+        (self.show, self.gap_s)
+    }
+
     /// Whether some may have a plate to draw.
     pub(crate) fn any(&self) -> bool {
         !self.found.runs.is_empty() || !self.firsts.is_empty()

@@ -12,7 +12,7 @@ pub(crate) const FOOT: f32 = 18.0;
 
 pub(crate) struct Names {
     pub(crate) on: bool,
-    format: Format,
+    pub(crate) format: Format,
     /// The words last said in the `--verbose` line.
     said: Vec<String>,
 }

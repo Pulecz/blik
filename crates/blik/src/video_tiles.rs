@@ -899,13 +899,24 @@ impl Tiles {
         n
     }
 
+    /// The tiles that are a blik view.
+    pub(crate) fn views_mut(&mut self) -> impl Iterator<Item = &mut App> {
+        self.tiles.iter_mut().filter_map(|t| t.view.as_deref_mut())
+    }
+
     /// The view tiles drop their decoded pictures (a colour switch, T-340).
     pub(crate) fn views_forget_decoded(&mut self) {
-        for tile in &mut self.tiles {
-            if let Some(view) = tile.view.as_mut() {
-                view.forget_decoded();
-            }
-        }
+        self.views_mut().for_each(App::forget_decoded);
+    }
+
+    /// `[video] tile_fill` changed: the next frame holds or frees the others of a fill.
+    pub(crate) fn fill_pauses_to(&mut self, on: bool) {
+        self.fill_pauses = on;
+    }
+
+    /// `[video] tile_outline_secs` changed: the outline shows from now.
+    pub(crate) fn outline_hides_after(&mut self, hides: Option<std::time::Duration>) {
+        self.outline = OutlineTimer::new(hides, std::time::Instant::now());
     }
 
     /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill or while the zoom keeps

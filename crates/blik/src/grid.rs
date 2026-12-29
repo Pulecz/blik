@@ -148,6 +148,16 @@ impl Zoom {
         }
     }
 
+    /// The same of a picture's cell, in the details list too.
+    pub fn picture_cell(&self) -> f32 {
+        cell_for(self.start, self.k)
+    }
+
+    /// `[grid] cell` changed: that size, and the steps count from it.
+    pub fn start_at(&mut self, cell: usize) {
+        (self.start, self.k) = (cell as f32, 0);
+    }
+
     /// What has that size.
     pub fn what(&self) -> &'static str {
         match self.lines {

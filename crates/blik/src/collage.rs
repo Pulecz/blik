@@ -343,8 +343,16 @@ impl App {
         self.refocus();
     }
 
+    /// `[collage] layouts` changed: an open collage takes the first of them.
+    pub(crate) fn collage_layouts_to(&mut self, layouts: &[Layout]) {
+        self.collage_cfg.layouts = layouts.to_vec();
+        if let Some(c) = self.collage.as_mut() {
+            c.layout = 0;
+        }
+    }
+
     /// The cells become the contiguous page holding the cursor (a manual page turn, a new count).
-    fn collage_set_page(&mut self) {
+    pub(crate) fn collage_set_page(&mut self) {
         let page = self.page_ids();
         if let Some(c) = self.collage.as_mut() {
             c.newest = page.last().copied();

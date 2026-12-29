@@ -28,6 +28,8 @@ pub(crate) struct FolderWatchRun {
     /// Which file each picture has, and its coming from the folders' listing: no batch is taken before.
     files: watch::Files,
     reading: Option<Receiver<HashMap<PathBuf, watch::FileId>>>,
+    /// Files may have come and gone before it began.
+    behind: bool,
 }
 
 impl App {
@@ -54,6 +56,7 @@ impl App {
                     held: Vec::new(),
                     files: watch::Files::default(),
                     reading: Some(self.read_files()),
+                    behind: false,
                 });
                 None
             }
@@ -63,6 +66,20 @@ impl App {
                 }
                 Some(why.plate())
             }
+        }
+    }
+
+    /// `[files] watch` for the open folder: what changed while it was off comes in when it is on again.
+    pub(crate) fn watch_to(&mut self, on: bool) {
+        self.files_watch = on;
+        if self.folder_list != Some(self.playlist.generation()) {
+            return;
+        }
+        if let Some(why) = self.start_watch() {
+            self.alert(why);
+        }
+        if let Some(run) = &mut self.folder_watch {
+            run.behind = true;
         }
     }
 
@@ -144,6 +161,7 @@ impl App {
         if !filtered {
             change.appeared = std::mem::take(&mut run.held);
         }
+        change.overflow = std::mem::take(&mut run.behind);
         while let Some(c) = run.watch.try_next() {
             change.appeared.extend(c.appeared);
             change.vanished.extend(c.vanished);

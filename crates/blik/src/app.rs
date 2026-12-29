@@ -20,6 +20,7 @@ pub(crate) mod picture_view;
 pub(crate) mod previews;
 pub(crate) mod quit;
 pub(crate) mod selftests;
+mod settings_live;
 pub(crate) mod shown;
 pub(crate) mod start;
 pub(crate) mod strip_view;

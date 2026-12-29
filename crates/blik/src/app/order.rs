@@ -5,6 +5,7 @@ use blik_core::details::{sorted, turned_round, type_of};
 use blik_core::input::OrderPick;
 use blik_core::{units, ItemId};
 use eframe::egui;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -323,7 +324,7 @@ impl App {
 
     /// T-328 (D-341 R5): the shown list's time groups, only in shift+o's time order (the list is then
     /// oldest first, so a gap is a pause in shooting); none in any other order.
-    fn refresh_groups(&mut self) {
+    pub(crate) fn refresh_groups(&mut self) {
         self.group_starts.clear();
         if self.order_now() != OrderPick::Time {
             return;
@@ -683,11 +684,55 @@ impl App {
         self.refocus();
     }
 
+    /// `[view] sort` is another one: the folder's list in that order. On a thread, since two of the orders ask the disk
+    /// about every file. An order picked for the session stays, laid over the new one.
+    pub(crate) fn sort_again(&mut self) {
+        let generation = self.playlist.generation();
+        if self.folder_list != Some(generation) {
+            return; // a list somebody gave has its own order
+        }
+        let mut of = self.list_filter.aside_by_id();
+        of.extend(self.playlist.items().iter().map(|it| (it.id, it)));
+        let path = |it: &blik_core::playlist::Item| it.source.path().map(PathBuf::from);
+        let of = of.into_iter().filter_map(|(id, it)| Some((path(it)?, id)));
+        let of: HashMap<PathBuf, ItemId> = of.collect();
+        let (key, reverse, wake) = (self.sort, self.sort_reverse, self.wake_ctx.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut files: Vec<PathBuf> = of.keys().cloned().collect();
+            files.sort(); // as a folder is read: what the key calls equal stays by its path
+            blik_core::sort_paths(&mut files, key, reverse);
+            let ids = files.iter().filter_map(|f| of.get(f).copied()).collect();
+            blik_core::besteffort::send(&tx, ids);
+            wake.request_repaint();
+        });
+        self.sorting = Some((generation, rx));
+    }
+
+    fn poll_sort_again(&mut self) {
+        let Some((generation, rx)) = &self.sorting else {
+            return;
+        };
+        let here = *generation == self.playlist.generation();
+        let got = rx.try_recv();
+        if here && matches!(got, Err(std::sync::mpsc::TryRecvError::Empty)) {
+            return;
+        }
+        self.sorting = None;
+        if let (Ok(ids), true) = (got, here) {
+            if self.verbose {
+                println!("blik: the folder's order again, {} files", ids.len());
+            }
+            self.own_order_to(ids);
+        }
+    }
+
     /// Each frame: the pass's landings, and the order again after an undo or a new file.
     pub(crate) fn poll_sharpness(&mut self, ctx: &egui::Context) {
         #[cfg(feature = "wasm")]
         self.poll_pass();
         self.poll_time_pass();
+        self.poll_sort_again();
         self.poll_facts(ctx);
         self.passes_follow(ctx);
         if self.sharp_base.is_some() && self.playlist.len() != self.sharp_len {

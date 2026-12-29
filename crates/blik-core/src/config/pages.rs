@@ -5,7 +5,7 @@
 use super::edit::default_of;
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use toml::Value;
+pub use toml::Value;
 use Control::{Beside, Command, Door as Behind, Names, Number, One, Switch, Text, Theme};
 
 /// A word as the file has it, and what a person reads for it.
@@ -502,7 +502,7 @@ Page { id: "pictures", name: "Pictures", groups: &[
         row("view.wide_colour", "Colours past sRGB", "On a screen that can show them",
             Beside(&[("auto", "Automatic"), ("on", "Always"), ("off", "Never")])).next_start(),
         row("view.hdr", "Real brightness of HDR", "While the screen is in HDR",
-            Beside(&[("auto", "Automatic"), ("off", "Never")])),
+            Beside(&[("auto", "Automatic"), ("off", "Never")])).next_start(),
     ] },
 ] },
 Page { id: "slideshow", name: "Slideshow", groups: &[
@@ -741,7 +741,7 @@ Page { id: "others", name: "Other programs", groups: &[
         row("http.max_mb", "Largest one", "", Number(slider(1.0, 4096.0, 1.0, " MB"))),
     ] },
     Group { name: "Small programs inside blik", rows: &[
-        row("plugins.wasm", "Run plugins", "Those of the page Information, in a cage of their own", SWITCH).next_start(),
+        row("plugins.wasm", "Run plugins", "Those of the page Information, in a cage of their own", SWITCH),
     ] },
 ] },
 Page { id: "speed", name: "Speed and memory", groups: &[

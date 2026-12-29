@@ -70,6 +70,16 @@ impl History {
         }
     }
 
+    /// Other limits. What is there already stays until the next action: a smaller number that is only tried and
+    /// taken back loses nothing.
+    pub fn set_limits(&mut self, depth: usize, memory_budget: u64) {
+        (self.depth, self.memory_budget) = (depth.max(1), memory_budget);
+    }
+
+    pub fn limits(&self) -> (usize, u64) {
+        (self.depth, self.memory_budget)
+    }
+
     /// A new action: on top of the history; it clears redo (a new branch). Returns a note when the
     /// memory budget dropped older memory records.
     pub fn push(&mut self, action: Action) -> Option<String> {

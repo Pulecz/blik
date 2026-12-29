@@ -611,10 +611,7 @@ impl App {
     /// The names under the grid's pictures on or off.
     fn grid_names_toggle(&mut self) {
         // the selected cell keeps its top where it is, as at a change of the size
-        let at = self.playlist.cursor();
-        let anchor = grid::anchor_at(&self.grid_layout, at, 0.0, self.grid_scroll_y);
-        self.grid_zoom.anchor = Some(anchor);
-        self.grid_scroll_to_cursor = true;
+        self.grid_keep_place();
         self.grid_names.on = !self.grid_names.on;
         let how = if self.grid_names.on { "on" } else { "off" };
         self.status = Some(format!("names {how}"));

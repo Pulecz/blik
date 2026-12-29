@@ -23,7 +23,7 @@
 //!   decode on the UI thread. A landed decode calls `wake` (a repaint).
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -105,7 +105,7 @@ struct Shared {
     /// Where the workers' time went (`--selftest-thumbs`' pool line, T-050).
     stats: Stats,
     /// Read and write the freedesktop disk cache (`[perf] thumb_cache`, T-015).
-    disk_cache: bool,
+    disk_cache: AtomicBool,
     /// Who makes a video's frame (set once by [`Thumbnailer::set_video`]); without one a video fails
     /// at once.
     video: std::sync::OnceLock<VideoFrameFn>,
@@ -172,7 +172,7 @@ impl Thumbnailer {
             cv: Condvar::new(),
             decoded: AtomicUsize::new(0),
             stats: Stats::default(),
-            disk_cache,
+            disk_cache: AtomicBool::new(disk_cache),
             video: std::sync::OnceLock::new(),
         });
         let n = workers.max(1);
@@ -187,6 +187,15 @@ impl Thumbnailer {
             workers.push(handle);
         }
         Thumbnailer { shared, workers }
+    }
+
+    /// The cache on the disk from the next thumbnail on (`[perf] thumb_cache` changed while blik runs).
+    pub fn set_disk_cache(&self, on: bool) {
+        self.shared.disk_cache.store(on, Ordering::Relaxed);
+    }
+
+    pub fn disk_cache(&self) -> bool {
+        self.shared.disk_cache.load(Ordering::Relaxed)
     }
 
     /// Videos get their grid frame from `f` (T-124, D-186). Set once, before the first video is
@@ -399,7 +408,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             &source,
             tier,
             &shared.stats,
-            shared.disk_cache,
+            shared.disk_cache.load(Ordering::Relaxed),
             shared.video.get(),
         )
         .map(|img| match source.turn() {

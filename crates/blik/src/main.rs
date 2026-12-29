@@ -738,6 +738,8 @@ struct App {
     /// first one).
     sort: SortKey,
     sort_reverse: bool,
+    /// The folder's order worked out again, for the list of this generation.
+    sorting: Option<(u64, std::sync::mpsc::Receiver<Vec<ItemId>>)>,
     /// `[cull] companions` + `companion_exts`: the sidecars that travel with an image on move / copy /
     /// trash / undo (D-056).
     companions: blik_core::fileops::CompanionRule,

@@ -1114,7 +1114,9 @@ impl App {
         // the tiles take the whole window (T-161): the tree stays hidden under them
         let tree_shown = self.tree.open && !self.tiles_on() && window;
         if tree_shown {
-            let inner = egui::Panel::left("tree_panel")
+            // egui keeps the width an edge was dragged to by the name: another `[tree] width` is another panel
+            let name = egui::Id::unique(("tree_panel", self.tree.width as u32));
+            let inner = egui::Panel::left(name)
                 .resizable(true)
                 .default_size(self.tree.width)
                 .min_size(160.0)

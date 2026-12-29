@@ -31,6 +31,19 @@ pub(crate) struct ViewSeed {
     video_setup: Option<video::GlSetup>,
 }
 
+#[cfg(test)]
+impl ViewSeed {
+    /// No window behind it.
+    pub(crate) fn for_tests() -> ViewSeed {
+        ViewSeed {
+            ctx: egui::Context::default(),
+            max_tex: 8192,
+            #[cfg(feature = "video")]
+            video_setup: None,
+        }
+    }
+}
+
 /// What the mpv core needs from eframe at start: its OpenGL context, the GL loader and the window's
 /// Wayland display (T-116). X11 and Windows have none to give, and mpv decodes on the processor there (T-559); macOS needs
 /// none.
@@ -201,6 +214,7 @@ impl App {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(1, |d| d.as_nanos() as u64),
         );
+        let crop_aspects = crop_aspects(&loaded);
         let targets = loaded.targets;
         // One line a field, long as it is: a literal is a list, and the compiler refuses one that forgets a
         // field. The first refocus is the first frame's, once the window's size is known (`want_pending`).
@@ -530,15 +544,12 @@ impl App {
             cur_dir,
             sort: loaded.sort,
             sort_reverse: loaded.sort_reverse,
+            sorting: None,
             companions: loaded.cull_companions,
             rotate_keeps_mtime: loaded.edit_rotate_keeps_mtime,
             jpeg_lossy_fallback: loaded.edit_jpeg_lossy_fallback,
             jpeg_fallback_quality: loaded.edit_jpeg_fallback_quality,
-            crop_aspects: loaded
-                .edit_crop_aspects
-                .iter()
-                .map(|&(a, b)| (a as f32, b as f32))
-                .collect(),
+            crop_aspects,
             crop_thirds: loaded.edit_crop_thirds,
             crop_waits: None,
             undo_policy,
@@ -644,7 +655,7 @@ impl App {
 
 /// `[video] tiles` and its neighbours, for the tiles window.
 #[cfg(feature = "video")]
-fn tiles_cfg(loaded: &blik_core::LoadedConfig) -> video_tiles::TilesCfg {
+pub(super) fn tiles_cfg(loaded: &blik_core::LoadedConfig) -> video_tiles::TilesCfg {
     video_tiles::TilesCfg {
         count: loaded.video_tiles,
         layout: loaded.video_tiles_layout,
@@ -661,6 +672,12 @@ fn tiles_cfg(loaded: &blik_core::LoadedConfig) -> video_tiles::TilesCfg {
             .then(|| blik_core::units::wait(loaded.video_tiles_bar_hide_secs.into())),
         bar_start_hidden: false,
     }
+}
+
+/// `[edit] crop_aspect_ratios` as the crop counts with them.
+pub(super) fn crop_aspects(loaded: &blik_core::LoadedConfig) -> Vec<(f32, f32)> {
+    let all = loaded.edit_crop_aspects.iter();
+    all.map(|&(a, b)| (a as f32, b as f32)).collect()
 }
 
 /// The folder tree, on the start folder: shown when the config says so. A view tile has none and is no

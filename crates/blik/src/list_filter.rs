@@ -523,6 +523,20 @@ impl App {
         filter::put_back(&self.list_filter.own, &current, &back)
     }
 
+    /// The list's own order is this one now, the hidden ones' too.
+    pub(crate) fn own_order_to(&mut self, ids: Vec<ItemId>) {
+        if !self.list_filter.aside.is_empty() {
+            self.list_filter.own.clone_from(&ids);
+        }
+        if self.sharp_base.is_some() {
+            self.sharp_base = Some(ids);
+            self.apply_order();
+        } else {
+            self.playlist.reorder(&ids);
+            self.after_reorder();
+        }
+    }
+
     /// How many the list shows, of how many.
     pub(crate) fn filter_count(&self) -> (usize, usize) {
         let shown = self.playlist.len();

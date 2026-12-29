@@ -347,6 +347,23 @@ impl Panel {
         self.last_range.len().max(1)
     }
 
+    /// `[tree] start` is another one: the tree from its first row, on `dir`.
+    pub(crate) fn begin_with(&mut self, start: Start, dir: &Path) {
+        if start == self.model.start() {
+            return;
+        }
+        let hidden = self.model.show_hidden;
+        self.model = Tree::new(start, Vec::new(), HashSet::new());
+        self.model.show_hidden = hidden;
+        self.rows_dirty = true;
+        self.revealed = None;
+        if self.open {
+            let focus = self.focus;
+            self.show(dir);
+            self.focus = focus;
+        }
+    }
+
     pub fn toggle_hidden(&mut self) {
         self.model.show_hidden = !self.model.show_hidden;
         self.rows_dirty = true;
