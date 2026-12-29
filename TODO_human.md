@@ -92,6 +92,18 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
+- **H-211** (2026-12-29, T-627) Is this the settings window you want? I build it only after your yes. The drawing works by
+  mouse and by keys: a private page
+  The first board is the window itself, the others show one state each.
+  - The window. a) Yes, build it so. b) Yes, with changes: say which, or leave a comment on the board. c) No.
+    What to look at: the 13 pages and their names; the words of the settings; the first `Esc` with changes that are not saved
+    says how many there are, the second one takes them back (in ds the first `Esc` closes at once).
+    Against it: keys, single colours, the folders of the keys 1 to 9 and your programs are only counted there. A click opens
+    the file at that place in your editor, since blik has no box for them. A box for the keys would be a task after 0.8.
+  - The button "Only what I changed" beside the search (the board "Option"). a) In (my pick): with 130 settings on 13 pages
+    it is the only way to see at a glance what you changed. Against: one more button at the head. b) Out: the yellow arrow
+    marks each changed setting already. Against: you go through 13 pages to find them.
+  Report back: a letter for each. Done when: both answers stand in the row T-627.
 - **H-210** (2026-12-29, T-629) Shall blik get keys that rate a picture? You ruled in Luminary that both programs write
   ratings into the sidecar file (XMP) by the same rules. blik reads stars today and writes none. The digits 1 to 9 move a
   picture into a folder in blik, so ratings need other keys.
