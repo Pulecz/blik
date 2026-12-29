@@ -15,6 +15,16 @@ owner's walk; what comes with that version goes into the copy first.
 owner (T-621 to T-626), the link that shows a file (D-516) and a settings window (D-518). So step 3 comes once more, with a
 rehearsal on GitHub (T-628).
 
+**The copy was tried on 2026-12-29** in a scratch folder, at 9c83d3d9, with the first merge in the history:
+- It has to be made with `--anew` once more. The row that the owner took out on 2026-12-28 had been in the copy for a day, so
+  23 commits get other ids. All of them are newer than 6b3614f6, and that one keeps its id: what auditer has read stays.
+- `release-check` has three new failures, all about the friend, and all wait for his answer about his name:
+  - He agrees: a row `contributor<TAB>COMMIT<TAB>why` in `.release-check`, his name in the README's first block. The ids do not
+    depend on it, so the copy can be made before.
+  - He wants the name alone or none: `scrub-history` changes the owner's name and nobody else's, so its kit needs a new kind of
+    row first. That is a letter to llm_vibecoding_standard, and it changes the ids of his ten commits and of all after them.
+- One file of code differed from here, a test in `link.rs` with a made-up home folder. It has another folder now.
+
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
 `SECURITY.md`, the issue and pull request forms, no home folder and no mail address in any file.

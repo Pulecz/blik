@@ -619,11 +619,11 @@ mod tests {
 
     #[test]
     fn a_path_is_held_against_the_named_folders_by_its_text() {
-        let of = folders(&["/srv/pics", "/home/user b/x/"]);
+        let of = folders(&["/srv/pics", "/srv/a b/x/"]);
         let hit = |p: &str| named(p, &of, false).and_then(Path::to_str);
         assert_eq!(hit("/srv/pics/a.jpg"), Some("/srv/pics"));
         assert_eq!(hit("/srv/pics//2026/a.jpg"), Some("/srv/pics"));
-        assert_eq!(hit("/home/user b/x/y"), Some("/home/user b/x/"));
+        assert_eq!(hit("/srv/a b/x/y"), Some("/srv/a b/x/"));
         for out in [
             "/srv/pics",
             "/srv/pics/",
