@@ -22,7 +22,7 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, `just code-map`.
 Since then 0.7.0 to 0.8.5 (the settings window), UNTAGGED. The first public release, an alpha, is 0.8 (D-508, D-449), tagged once auditer has
 stamped `../blik_public`, after the standard's next version (T-107, T-069; docs/public-release.md).
-Next: the release round.
+Next: 0.8.6 (T-632), then the release round: HANDOFF.md.
 The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)

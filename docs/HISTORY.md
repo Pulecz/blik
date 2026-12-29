@@ -695,4 +695,6 @@ tools, rotated, containers and gridshow 79, collage 61, dialog 40, answer 12, no
 blik on a Mac, built by oneself (T-618, D-515); the 33 faults a friend's read of the whole code found, and what else was there
 (T-621 to T-626, D-517, D-519); a link in a web page shows a file (T-620, D-520) = 0.8.4 (2026-12-29, one Arch package; testpc's
 suites on it video 676, ipc with window 479, look 341, plugin 174, chrome 119, compare 80, collage 61, dialog 40, answer 12, no
-fail; GitHub's Mac built and tested the code of T-624). No tag for any of the five before auditer has read them.
+fail; GitHub's Mac built and tested the code of T-624).
+A window with all 130 settings (T-627, D-518) = 0.8.5 (2026-12-29, one Arch package, its own 1,295 tests; tried on the owner's
+screen; no suite ran on it, they run on 0.8.6). No tag for any of the six before auditer has read them.

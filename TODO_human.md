@@ -92,15 +92,15 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-215** (2026-12-29, T-632) Are these the four editors you want? I build them only after your yes. The twelve new boards
-  are at the right of the drawing you know: a private page
-  - **Colours:** a click on a colour opens three sliders under it, colour, strength and light. Against: most programs have a
-    square there; sliders go by keys too, and need less code.
-  - **Folders 1 to 9:** a field and `Choose` for each. Against: nothing I know of.
-  - **Keys:** a click on `+` waits for the new key; a key that is in use is named and taken only after `Take it`; a click on a
-    key offers another one or takes it away. Against: `Esc` itself can be given only in the file, as it ends the waiting.
-  - **Programs:** `One more program` lists what your system has for pictures, or you write one. Against: the list is as good
-    as what the programs say of themselves.
-  - a) Yes, all four so. b) Yes, with changes: say which, or leave a comment on the board. c) No.
-  Done when: you answer a, b or c.
+- **H-215** (2026-12-29, T-632) Is this how you want the four new parts of the settings window, for colours, folders, keys and
+  programs? They are drawn, not built. Look at these four pictures, the others beside them show details:
+  - Colours: a click on a colour opens three sliders. a private page#artboard-Colours
+  - Folders of the keys 1 to 9: a field and `Choose` for each.
+    a private page#artboard-Folders9
+  - Keys: `+` waits for the new key; a key in use is named first.
+    a private page#artboard-Keys
+  - Programs: picked from what your system has, or written.
+    a private page#artboard-Programs
+  - a) Yes, build all four so. b) Yes, with changes: say which. c) No. Against a: most programs pick a colour in a square, not
+    with sliders; `Esc` can be given to something else only in the file. Done when: you answer a, b or c.
 
