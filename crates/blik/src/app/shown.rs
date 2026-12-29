@@ -12,7 +12,9 @@ impl App {
     /// its error line is up.
     pub(crate) fn picture_pending(&self) -> bool {
         self.playlist.current_id().is_some_and(|id| {
-            self.tex_key.map(|(k, _, _)| k) != Some(id) && self.prefetch.error(id).is_none()
+            self.tex_key.map(|(k, _, _)| k) != Some(id)
+                && self.prefetch.error(id).is_none()
+                && !self.video_fails()
         })
     }
 

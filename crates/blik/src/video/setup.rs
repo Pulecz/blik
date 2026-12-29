@@ -254,6 +254,7 @@ impl Video {
             started: Arc::clone(&started),
             aspect: Arc::clone(&aspect),
             seeks: Arc::clone(&seeks),
+            antiring: std::cell::Cell::new(super::threads::rings(&handle)),
         }
         .listen()?;
         let (calls, caller) = call_later(
@@ -286,6 +287,7 @@ impl Video {
             mouse_at: AtomicU64::new(0),
             events: Some(events),
             current: None,
+            entry: None,
             started,
             end_taken: false,
             replays: false,
@@ -929,7 +931,7 @@ mod tests {
     fn a_lists_files_append_in_order_only_while_it_is_the_current_list() {
         // T-270: the calls thread appends list 3's files while list 3 is the current one
         let current = Mutex::new(3);
-        let files: Vec<String> = ["b", "c", "d"].map(String::from).to_vec();
+        let files = ["b", "c", "d"].map(std::ffi::OsString::from).to_vec();
         let mut seen = Vec::new();
         let got = append_files(&current, 3, &files, |f| {
             seen.push(f.to_owned());

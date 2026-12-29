@@ -45,19 +45,16 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, 25 repaired
+## Audit of 2026-12-27: 33 entries, 31 repaired
 A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
 reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
 `gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
 journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583), 15, 29, 30 and 33 (T-623, journal
-0584), 4, 10, 16, 18, 19 and 22 (T-624, journal 0585). The others are T-625 and T-626.
+0584), 4, 10, 16, 18, 19 and 22 (T-624, journal 0585), 11, 24, 25, 26, 27 and 32 (T-625, journal 0587). The others
+are T-626.
 
 Should fix.
-11. **A broken video stops the show** (`gui/video/threads.rs:77-140`). libmpv sends END_FILE with the reason error,
-    nobody reads it: the slideshow and the collage wait for ever, black and without a word. On clip screens one broken
-    reference keeps all tiles black, at 44 frames a second, even paused. Fix: read it (the reason error only), alert, go
-    on; all three places.
 20. **Code that nothing needs**, about 38 lines: `BUILT_IN` (`core/plugin.rs:15-28`), `compare::auto_split`,
     `Playlist::invert_marks`, and `next_is_redraw` (`gui/video/stills.rs:372-386`, a copy of `calls::next_frame_flags`).
     Mind the doc links in `core/compare.rs` and the row in `docs/unsafe-inventory.md`.
@@ -65,20 +62,9 @@ Should fix.
 Small.
 23. `"-"` and `"="` as keys are taken without a warning and never fire, nor do `'`, `\`, the backtick and F13
     (`core/input/key.rs:62-98`); `minus` and `equals` work.
-24. A video of half a second or less holds the collage slideshow for ever (`gui/collage_video.rs:300-308`).
-    `seeks_ended() > 1` is right for two frames and more; a video of one frame needs its own rule, it never loops.
-25. A video whose name is not UTF-8 does not play: viewer, collage and tiles (`gui/video/player.rs:384-404`).
-26. Reorder mode: a tile that closes or moves shifts the picks to other tiles (`gui/video_tiles.rs:750-1066`).
-27. After `loadlist` on a tile's socket, its `i` panel and `shown` event tell of the old list
-    (`gui/video_tiles/socket.rs:491-503`).
-32. A quit does not wait for a controller that reads slowly, once any client has left (`gui/ipc.rs:287-312`).
 
 Not read: most of `chrome.rs`, `dialog.rs`, `style.rs` and the tiles' drawing, `video/ffi.rs` against libmpv's headers,
 the fuzz targets, `scripts/`, `spikes/`; MANUAL.md was not held against every setting.
-A lead, not looked at in blik: when mpv's default scaler enlarges an HDR video, the pixels beside a bright edge come out
-nearly black, and how dark changes from frame to frame. Measured in libmpv 0.42's output on macOS, outside blik;
-`scale-antiring=1` ends it there. It is not the black line that a tester saw run with a moving bar: that one was also
-there on a bar drawn without mpv or HDR, and gone when the film stood still.
 
 ## Self-test (answer before working)
 1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-003, structural only;

@@ -102,7 +102,7 @@ impl App {
             .iter()
             .enumerate()
             .map(|(i, clip)| {
-                let mut tile = Tile::new(i + 1, vec![clip.path.clone()]);
+                let mut tile = Tile::new(i + 1, vec![clip.path.clone().into()]);
                 tile.flags = self.tiles_flags.clone();
                 tile.label = Some(clip_screens::plate_label(i, clip));
                 tile.clip = Some(i);
@@ -183,12 +183,12 @@ impl App {
         let mut errors = Vec::new();
         for (i, clip) in screen.iter().enumerate() {
             let label = Some(clip_screens::plate_label(i, clip));
-            let files = vec![clip.path.clone()];
+            let files = vec![std::ffi::OsString::from(&clip.path)];
             if let Some(tile) = t.tiles.get_mut(i) {
                 tile.label = label;
                 tile.clip = Some(i);
                 tile.sync.by_time = by_time.map(|_| clip.offset);
-                tile.files.clone_from(&files);
+                tile.new_list(files.clone());
                 tile.held = None;
                 if let Some(v) = tile.video.as_mut() {
                     // the new file loads paused at the screen's speed; its old values stop counting,

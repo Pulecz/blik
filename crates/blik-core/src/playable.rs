@@ -87,21 +87,19 @@ pub fn ffmpeg_file(path: &Path) -> OsString {
 }
 
 /// The names that went out differently: libmpv says the sent one when asked for its `path`.
-static GIVEN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static GIVEN: Mutex<Option<HashMap<OsString, OsString>>> = Mutex::new(None);
 
 fn note(sent: &OsStr, given: &OsStr) {
     if sent == given {
         return;
     }
     let mut held = GIVEN.lock().unwrap_or_else(PoisonError::into_inner);
-    held.get_or_insert_default().insert(
-        sent.to_string_lossy().into_owned(),
-        given.to_string_lossy().into_owned(),
-    );
+    held.get_or_insert_default()
+        .insert(sent.to_owned(), given.to_owned());
 }
 
 /// libmpv's answer with every name as blik was given it.
-pub fn as_given(answer: String) -> String {
+pub fn as_given(answer: OsString) -> OsString {
     let held = GIVEN.lock().unwrap_or_else(PoisonError::into_inner);
     match held.as_ref().and_then(|h| h.get(&answer)) {
         Some(given) => given.clone(),
@@ -128,7 +126,7 @@ mod tests {
             let p = playable(name.as_ref()).unwrap();
             assert!(Path::new(&p.sent).starts_with(&here), "{name}");
             assert_eq!(p.options, None, "{name}");
-            assert!(as_given(p.sent.into_string().unwrap()).ends_with("4") || name == "-");
+            assert!(as_given(p.sent).to_str().unwrap().ends_with('4') || name == "-");
         }
         let p = playable("/v/x:/y.mp4".as_ref()).unwrap();
         assert_eq!((p.sent.to_str(), p.options), (Some("/v/x:/y.mp4"), None));
@@ -136,6 +134,18 @@ mod tests {
         assert_eq!(p.sent, "https://h/a.mp4");
         assert_eq!(p.options.as_deref(), Some(FOLLOW));
         assert_eq!(ffmpeg_file("/v/a:b.mp4".as_ref()), "file:/v/a:b.mp4");
+    }
+
+    /// Audit entry 25: two names that read alike once their odd bytes are replaced are two files.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_keeps_its_bytes() {
+        let name = |b: &[u8]| crate::os::name_of(b.to_vec()).unwrap();
+        for given in [name(b"caf\xe9.mp4"), name(b"caf\xe8.mp4")] {
+            let p = playable(&given).unwrap();
+            assert!(crate::os::bytes(&p.sent).ends_with(crate::os::bytes(&given)));
+            assert_eq!(as_given(p.sent), given);
+        }
     }
 
     #[test]
@@ -148,10 +158,7 @@ mod tests {
         assert_ne!(p.sent, list);
         let sent = Path::new(&p.sent);
         assert_eq!(sent.file_name(), list.file_name());
-        assert_eq!(
-            as_given(p.sent.to_str().unwrap().to_string()),
-            list.to_str().unwrap()
-        );
+        assert_eq!(as_given(p.sent.clone()), list.as_os_str());
         assert!(p.options.unwrap().starts_with(FOLLOW));
         let held = std::fs::read_to_string(sent).unwrap();
         let file = d.join("none.mkv").display().to_string();

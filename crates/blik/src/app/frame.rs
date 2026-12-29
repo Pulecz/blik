@@ -1058,8 +1058,9 @@ impl App {
         }
         // mpv's image-display-duration counts on pictures only: a video plays to its end, where D-184's
         // end rule moves on, and the next picture gets its full interval (the media library organizer's
-        // handoff 2026-10-17).
-        if self.slideshow && !self.loop_hold && self.video_shown().is_none() {
+        // handoff 2026-10-17). One that cannot play has no end: it gets a picture's time (audit entry 11).
+        let plays = self.video_shown().is_some() && !self.video_fails();
+        if self.slideshow && !self.loop_hold && !plays {
             let interval = self.slide_interval();
             if self.slide_timer.due(now, interval) {
                 if self.current_decoding() {

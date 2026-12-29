@@ -60,6 +60,7 @@ impl App {
             .is_some()
             .then(|| ui.interact(rect, reorder_id, egui::Sense::click_and_drag()));
         t.draw_labels(&painter, rect, plate);
+        t.draw_broken(&painter, rect, plate);
         t.draw_outline(&painter, ctx, accent, verbose);
         t.draw_reorder(&painter, rect, accent);
         // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
@@ -406,6 +407,22 @@ impl Tiles {
         }
     }
 
+    /// A tile whose core could not play its file says so, in its middle (audit entry 11).
+    fn draw_broken(&self, painter: &egui::Painter, rect: egui::Rect, plate_fill: egui::Color32) {
+        for i in 0..self.tiles.len() {
+            let (Some(r), Some(why)) = (self.shown(i, rect), self.tiles[i].broken()) else {
+                continue;
+            };
+            let room = (r.width() - 2.0 * (PLATE_INSET + PLATE_PAD.x)).max(1.0);
+            let font = style::prop(style::BODY);
+            let galley = painter.layout(why.to_string(), font, style::TILE_INK, room);
+            let plate = egui::Rect::from_center_size(r.center(), galley.size() + 2.0 * PLATE_PAD);
+            let painter = painter.with_clip_rect(r);
+            painter.rect_filled(plate, 3.0, plate_fill);
+            painter.galley(plate.min + PLATE_PAD, galley, style::TILE_INK);
+        }
+    }
+
     /// The focused tile's outline. T-344 (D-336): a key or the pointer this frame keeps it; it hides after
     /// its seconds. T-448: a motion that moved no pixel is no pointer at work.
     fn draw_outline(
@@ -448,14 +465,14 @@ impl Tiles {
     /// T-365 (D-359): the reorder mode dims every tile and shows its place large in its middle,
     /// a picked tile its new place in the accent colour.
     fn draw_reorder(&self, painter: &egui::Painter, rect: egui::Rect, accent: egui::Color32) {
-        if let Some(picks) = self.reorder.as_ref() {
+        if self.reorder.is_some() {
             for i in 0..self.tiles.len() {
                 let Some(r) = self.shown(i, rect) else {
                     continue;
                 };
                 painter.rect_filled(r, 0.0, style::REORDER_DIM);
-                let (text, ink) = match picks.iter().position(|&p| p == i) {
-                    Some(k) => ((k + 1).to_string(), accent),
+                let (text, ink) = match self.picked_as(i) {
+                    Some(k) => (k.to_string(), accent),
                     None => ((i + 1).to_string(), style::TILE_INK),
                 };
                 painter.text(

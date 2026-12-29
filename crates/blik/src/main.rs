@@ -523,10 +523,13 @@ struct App {
     /// Why videos cannot play (no glow, libmpv refused): shown on the video's plate.
     #[cfg(feature = "video")]
     video_err: Option<String>,
-    /// An EDL `edl::check` refused, and why: never handed to libmpv, its reason on the plate
-    /// (T-157, D-211). Checked once per file shown.
+    /// The video shown when it cannot play, its reason on the plate: an EDL `edl::check` refused, never handed to libmpv
+    /// (T-157, D-211), or a file libmpv gave up on. Asked once per file shown.
     #[cfg(feature = "video")]
-    edl_refused: Option<(PathBuf, String)>,
+    cannot_play: Option<app::video_view::CannotPlay>,
+    /// The item the list reached by itself, at a video's end.
+    #[cfg(feature = "video")]
+    video_from_end: Option<blik_core::ItemId>,
     /// The video texture this frame, and the area it was drawn for (logical points).
     #[cfg(feature = "video")]
     video_tex: Option<egui::TextureId>,

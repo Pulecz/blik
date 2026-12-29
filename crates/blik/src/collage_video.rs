@@ -5,6 +5,7 @@
 //! playing cell goes to its core, where mpv's own binding sets that cell's volume.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -24,15 +25,53 @@ struct Cell {
     tex: Option<egui::TextureId>,
     /// The mute last set on its core (None: not yet).
     muted: Option<bool>,
-    /// The furthest time seen and whether the video came round to its start (D-262: the slideshow
-    /// replaces a video cell only after one full play).
-    furthest: f64,
-    looped: bool,
+    /// Whether it played once (D-262: the slideshow replaces a video cell only after one full play).
+    round: Round,
     /// T-277: the cell shows its core's texture (it holds a video frame); its still until then.
     shown: bool,
     /// The volume last heard (the verbose line names a change).
     #[cfg(feature = "ipc")]
     volume: Option<f64>,
+}
+
+/// How long a video of one picture stands before it has been seen.
+const STANDS: Duration = Duration::from_secs(1);
+
+/// One full play of a looping video, as its core's time tells it (audit entry 24).
+#[derive(Default)]
+struct Round {
+    furthest: f64,
+    /// The time last seen and since when.
+    at: Option<(f64, Instant)>,
+    done: bool,
+}
+
+/// What a cell's core says of its video at one moment.
+struct Now {
+    time: Option<f64>,
+    length: Option<f64>,
+    /// How many starts and seeks have ended (`Video::seeks_ended`).
+    starts: u64,
+    /// Its picture is there and it is not paused.
+    plays: bool,
+}
+
+impl Round {
+    /// True once, when the video has been seen whole: its time fell back, or its core began again from the start (a
+    /// video under half a second falls back by less than the time's own steps), or it stands on its only picture.
+    fn seen(&mut self, now: &Now, when: Instant) -> bool {
+        let t = now.time.unwrap_or(0.0);
+        let back = t + 0.5 < self.furthest || now.starts > 1;
+        self.furthest = self.furthest.max(t);
+        if !now.plays || self.at.is_none_or(|(was, _)| was != t) {
+            self.at = Some((t, when));
+        }
+        let stands = now.length.is_none_or(|l| l < STANDS.as_secs_f64())
+            && self.at.is_some_and(|(_, since)| when - since >= STANDS);
+        let first = !self.done && (back || stands);
+        self.done |= first;
+        first
+    }
 }
 
 /// The playing cells of this view's collage; empty without a collage page.
@@ -209,7 +248,7 @@ impl App {
                     if !sound_all {
                         v.set("mute", if mute { "yes" } else { "no" });
                     }
-                    if !v.load_list(&[file.to_string_lossy().into_owned()]) {
+                    if !v.load_list(&[file.as_os_str().to_owned()]) {
                         let why = v.refusal();
                         v.close(&format!("collage cell {id}"));
                         let why = why.unwrap_or_else(|| file.display().to_string());
@@ -228,8 +267,7 @@ impl App {
                         video: v,
                         tex: None,
                         muted: (!sound_all).then_some(mute),
-                        furthest: 0.0,
-                        looped: false,
+                        round: Round::default(),
                         shown: false,
                         #[cfg(feature = "ipc")]
                         volume: None,
@@ -243,6 +281,7 @@ impl App {
                 }
             }
         }
+        self.broken_cells();
         // the sound follows the cursor (`focused`); `all` leaves each core's own mute (D-230)
         if !sound_all {
             for c in &mut self.cell_cores.cells {
@@ -297,14 +336,14 @@ impl App {
                     println!("blik: collage cell first frame {}", c.id);
                 }
             }
-            if let Some(t) = c.video.time_pos() {
-                if !c.looped && t + 0.5 < c.furthest {
-                    c.looped = true;
-                    if verbose {
-                        println!("blik: collage cell looped {}", c.id);
-                    }
-                }
-                c.furthest = c.furthest.max(t);
+            let now = Now {
+                time: c.video.time_pos(),
+                length: c.video.duration(),
+                starts: c.video.seeks_ended(),
+                plays: c.shown && c.video.paused() != Some(true),
+            };
+            if c.round.seen(&now, Instant::now()) && verbose {
+                println!("blik: collage cell looped {}", c.id);
             }
             #[cfg(feature = "ipc")]
             if let Some(vol) = c.video.observed("volume").and_then(|v| v.as_f64()) {
@@ -342,7 +381,28 @@ impl App {
         }
     }
 
-    /// What a video cell shows now; None for a picture's cell.
+    /// The cells whose file libmpv gave up on (audit entry 11): their cores end, and nothing waits for them.
+    fn broken_cells(&mut self) {
+        let mut said = Vec::new();
+        self.cell_cores.cells.retain_mut(|c| {
+            let Some(why) = c.video.take_broken() else {
+                return true;
+            };
+            c.video.close(&format!("collage cell {}", c.id));
+            said.push((c.id, why));
+            false
+        });
+        for (id, why) in said {
+            let name = self.cell_video(id).map(|p| crate::file_name_of(&p));
+            let line = format!("cannot play {}: {why}", name.unwrap_or_default());
+            if self.verbose {
+                println!("blik: collage cell {id}: {line}");
+            }
+            self.alert(line);
+            self.cell_cores.refused.push(id);
+        }
+    }
+
     /// `[video] tile_sound` changed for the session (T-340): under "all" no cell is muted by blik, under
     /// "focused" the next frame mutes all but the cursor's cell (a cell's `muted` None is set again).
     pub(crate) fn cells_sound_to(&mut self, sound: TileSound) {
@@ -355,6 +415,7 @@ impl App {
         }
     }
 
+    /// What a video cell shows now; None for a picture's cell.
     pub(crate) fn collage_video_cell(
         &mut self,
         id: ItemId,
@@ -412,7 +473,53 @@ impl App {
             self.cell_cores
                 .cells
                 .iter()
-                .any(|c| c.id == *id && !c.looped)
+                .any(|c| c.id == *id && !c.round.done)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Audit entry 24: a video under half a second, one of a single picture, and a long one.
+    #[test]
+    fn a_cell_has_been_seen_after_one_play_however_short() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let say = |time: f64, length: f64, starts: u64| Now {
+            time: Some(time),
+            length: Some(length),
+            starts,
+            plays: true,
+        };
+        // 0.4 s: its time never falls back by half a second, its core begins again
+        let mut r = Round::default();
+        assert!(!r.seen(&say(0.0, 0.4, 1), at(0)));
+        assert!(!r.seen(&say(0.36, 0.4, 1), at(360)));
+        assert!(r.seen(&say(0.0, 0.4, 2), at(400)));
+        assert!(!r.seen(&say(0.36, 0.4, 2), at(760)), "once");
+        assert!(r.done);
+        // one picture: nothing begins again, nothing moves
+        let mut r = Round::default();
+        assert!(!r.seen(&say(0.0, 0.04, 1), at(0)));
+        assert!(!r.seen(&say(0.0, 0.04, 1), at(990)));
+        assert!(r.seen(&say(0.0, 0.04, 1), at(1000)));
+        // while it is paused, or its picture is not there yet, it has not been seen
+        let mut r = Round::default();
+        for ms in [0, 2000, 4000] {
+            let held = Now {
+                plays: false,
+                ..say(0.0, 0.04, 1)
+            };
+            assert!(!r.seen(&held, at(ms)));
+        }
+        assert!(!r.seen(&say(0.0, 0.04, 1), at(4500)));
+        assert!(r.seen(&say(0.0, 0.04, 1), at(5000)));
+        // a long one that stutters for a second is not over; one that falls back is
+        let mut r = Round::default();
+        assert!(!r.seen(&say(3.0, 60.0, 1), at(0)));
+        assert!(!r.seen(&say(3.0, 60.0, 1), at(3000)));
+        assert!(r.seen(&say(0.1, 60.0, 1), at(3100)));
     }
 }

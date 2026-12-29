@@ -414,7 +414,9 @@ impl App {
             #[cfg(feature = "video")]
             video_err: None,
             #[cfg(feature = "video")]
-            edl_refused: None,
+            cannot_play: None,
+            #[cfg(feature = "video")]
+            video_from_end: None,
             #[cfg(feature = "video")]
             video_tex: None,
             #[cfg(feature = "video")]

@@ -212,7 +212,7 @@ impl App {
     pub(crate) fn content_mode(&self) -> Mode {
         if self.tiles_on() {
             Mode::Tiles
-        } else if self.video_shown().is_some() {
+        } else if self.video_shown().is_some() && !self.video_fails() {
             Mode::Video
         } else if self.compare.is_some() && self.mode == Mode::Viewer {
             Mode::Compare

@@ -2,8 +2,8 @@
 //! may have to wait, so the window thread never does (T-192, D-243).
 
 use super::calls::{
-    add_track, append_files, before_opening, bound_keys, command, get, get_json, loadfile,
-    node_json, run_all, Call, INVALID_PARAMETER,
+    add_track, append_files, before_opening, bound_keys, command, get, get_json, get_name,
+    loadfile, node_json, run_all, set, Call, INVALID_PARAMETER,
 };
 use super::mirror::{
     is_screenshot, Mirror, Wake2, ASPECT_ID, CLOSE_ACK_ID, DROPS_ID, DURATION_ID, EOF_ID,
@@ -14,7 +14,8 @@ use super::render::held_aspect;
 use super::{err, ffi, hdr, Handle};
 use blik_core::source::ServerFields;
 use eframe::egui;
-use std::ffi::{c_int, CStr, CString};
+use std::cell::Cell;
+use std::ffi::{c_int, CStr, CString, OsString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
@@ -34,7 +35,18 @@ pub(crate) struct Heard {
     pub(crate) aspect: Arc<AtomicU32>,
     /// How many seeks began.
     pub(crate) seeks: Arc<AtomicU64>,
+    /// Whether mpv's scaler is kept from ringing now, as an HDR video needs it (`rings`); None: the user's own setting.
+    pub(crate) antiring: Cell<Option<bool>>,
 }
+
+/// mpv's option against the ringing of its scaler, `core`'s value of it: off as long as nobody set it. mpv enlarges an
+/// HDR video in its own values, where one step less than grey is black: a bright edge got a black line on both sides (D-519).
+pub(crate) fn rings(core: &Handle) -> Option<bool> {
+    let value = get(core.0, ANTIRING)?.parse::<f64>().ok()?;
+    (value == 0.0).then_some(false)
+}
+
+const ANTIRING: &str = "scale-antiring";
 
 impl Heard {
     /// The thread: it ends with the core.
@@ -88,9 +100,21 @@ impl Heard {
                 let now = crate::unix_ms_now();
                 heard.started_unix.store(now as u64, Ordering::Release);
                 // T-353: which file started; this thread may call into the core
-                heard.note_start(get(h.0, "path"));
+                let path = get_name(h.0, "path");
+                // SAFETY: a START_FILE event's data is an mpv_event_start_file
+                let entry =
+                    unsafe { (*ev.data.cast::<ffi::mpv_event_start_file>()).playlist_entry_id };
+                heard.note_entry(entry, path.clone());
+                heard.note_start(path);
                 if let Ok(mut at) = heard.started.lock() {
                     *at = Some(Instant::now());
+                }
+            }
+            ffi::EVENT_END_FILE => {
+                // SAFETY: an END_FILE event's data is an mpv_event_end_file
+                let end = unsafe { &*ev.data.cast::<ffi::mpv_event_end_file>() };
+                if end.reason == ffi::END_FILE_ERROR {
+                    heard.note_broken(end.playlist_entry_id, err(end.error));
                 }
             }
             ffi::EVENT_FILE_LOADED => {
@@ -121,6 +145,11 @@ impl Heard {
             ffi::EVENT_VIDEO_RECONFIG => {
                 let kind = hdr::Kind::of(get(h.0, "video-params/gamma").as_deref());
                 heard.kind.store(kind.code(), Ordering::Release);
+                let hdr = kind == hdr::Kind::Hdr;
+                if kind != hdr::Kind::Unknown && self.antiring.get() == Some(!hdr) {
+                    set(h.0, ANTIRING, if hdr { "1" } else { "0" });
+                    self.antiring.set(Some(hdr));
+                }
             }
             ffi::EVENT_COMMAND_REPLY if ev.reply_userdata == HDR_ID => {
                 heard.hdr_done.fetch_add(1, Ordering::AcqRel);
@@ -253,12 +282,11 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
     for call in inbox {
         match call {
             Call::Command(args) => {
-                let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                let r = command(h.0, &a);
+                let r = command(h.0, &args);
                 if verbose && r < 0 {
                     println!(
                         "blik: video call {}: {}",
-                        a.first().copied().unwrap_or(""),
+                        args.first().map_or("".into(), |a| a.to_string_lossy()),
                         err(r)
                     );
                 }
@@ -267,7 +295,7 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
                 let added = add_track(h.0, m, cmd, &path, &[]).unwrap_or(INVALID_PARAMETER);
                 if added < 0 {
                     if let Ok(mut r) = m.refused.lock() {
-                        *r = Some(path);
+                        *r = Some(path.to_string_lossy().into_owned());
                     }
                 }
                 // the window reads the refusal, or the new track, in a frame of its own
@@ -301,7 +329,7 @@ fn make_calls(h: &Handle, m: &Mirror, ask: &egui::Context, inbox: Receiver<Call>
 fn append(
     h: *mut ffi::mpv_handle,
     m: &Mirror,
-    files: &[String],
+    files: &[OsString],
     (mode, fields): (&str, &ServerFields),
     epoch: u64,
     verbose: bool,

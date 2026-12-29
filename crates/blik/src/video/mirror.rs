@@ -3,7 +3,7 @@
 
 use super::{ffi, hdr};
 use blik_core::source::{Logins, ServerFields};
-use std::ffi::c_int;
+use std::ffi::{c_int, OsStr, OsString};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -143,7 +143,11 @@ pub(crate) struct Mirror {
     nudged: std::sync::Condvar,
     /// The paths of the core's `START_FILE`s since blik's own last load, at most `STARTS_KEPT`
     /// (T-353): a start after blik's own file's start is the core's own load (`stray_of`).
-    pub(crate) starts: Mutex<Vec<String>>,
+    pub(crate) starts: Mutex<Vec<OsString>>,
+    /// The entry of libmpv's playlist that began last, and its file.
+    entry: Mutex<Option<(i64, OsString)>>,
+    /// The files the core could not play since the window last asked, at most `STARTS_KEPT`.
+    broken: Mutex<Vec<Broken>>,
     /// T-399: when the core's last `START_FILE` came, for the event log's `video` line (the ms to
     /// that file's first drawn frame); taken by that line.
     pub(crate) started: Mutex<Option<Instant>>,
@@ -154,6 +158,16 @@ pub(crate) struct Mirror {
     pub(crate) kind: AtomicU8,
     /// T-526: the HDR switches the core has carried out.
     pub(crate) hdr_done: AtomicU64,
+}
+
+/// A file the core gave up on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Broken {
+    /// Its number in libmpv's playlist (`run_load`).
+    pub entry: i64,
+    /// Its name, when its start was heard.
+    pub file: Option<OsString>,
+    pub why: String,
 }
 
 /// The keys blik knows the meaning of from mpv's own bindings (`bound_keys`).
@@ -175,13 +189,13 @@ const STARTS_KEPT: usize = 8;
 /// one-file playlist go through the folder (`loadfile PATH`, replace) when they come before blik's
 /// neighbours are in. The last start after the last start of `current` that names another file;
 /// starts before it (a riffle's older loads, heard late) are blik's own, never a stray.
-pub(crate) fn stray_of<'a>(starts: &'a [String], current: &str) -> Option<&'a str> {
+pub(crate) fn stray_of<'a>(starts: &'a [OsString], current: &OsStr) -> Option<&'a OsStr> {
     let own = starts.iter().rposition(|s| s == current)?;
     starts[own + 1..]
         .iter()
         .rev()
         .find(|s| *s != current)
-        .map(String::as_str)
+        .map(OsString::as_os_str)
 }
 
 /// T-409: mpv's line for a screenshot it wrote: "Screenshot: 'PATH'" under the prefix `cplayer` at
@@ -196,10 +210,10 @@ pub(crate) fn is_screenshot(prefix: &str, text: &str) -> bool {
 /// core's position; a start of any other file is the core's own `loadfile`, which replaced the
 /// playlist blik built.
 pub(crate) fn late_stray<'a>(
-    starts: &'a [String],
-    current: &str,
-    near: &(Option<String>, Option<String>),
-) -> Option<&'a str> {
+    starts: &'a [OsString],
+    current: &OsStr,
+    near: &(Option<OsString>, Option<OsString>),
+) -> Option<&'a OsStr> {
     stray_of(starts, current)
         .filter(|s| near.0.as_deref() != Some(*s) && near.1.as_deref() != Some(*s))
 }
@@ -233,6 +247,8 @@ impl Mirror {
             nudges: Mutex::new(0),
             nudged: std::sync::Condvar::new(),
             starts: Mutex::new(Vec::new()),
+            entry: Mutex::new(None),
+            broken: Mutex::new(Vec::new()),
             started: Mutex::new(None),
             started_unix: AtomicU64::new(0),
             kind: AtomicU8::new(hdr::Kind::Unknown.code()),
@@ -241,7 +257,7 @@ impl Mirror {
     }
 
     /// A `START_FILE`'s path, on the event thread (T-353).
-    pub(crate) fn note_start(&self, path: Option<String>) {
+    pub(crate) fn note_start(&self, path: Option<OsString>) {
         let (Some(path), Ok(mut starts)) = (path, self.starts.lock()) else {
             return;
         };
@@ -249,6 +265,35 @@ impl Mirror {
             starts.remove(0);
         }
         starts.push(path);
+    }
+
+    /// Entry `entry` of the playlist begins with the file `path`, on the event thread.
+    pub(crate) fn note_entry(&self, entry: i64, path: Option<OsString>) {
+        if let Ok(mut now) = self.entry.lock() {
+            *now = path.map(|p| (entry, p));
+        }
+    }
+
+    /// The core gave up on the file of `entry`, on the event thread.
+    pub(crate) fn note_broken(&self, entry: i64, why: String) {
+        let (Ok(now), Ok(mut broken)) = (self.entry.lock(), self.broken.lock()) else {
+            return;
+        };
+        if broken.len() == STARTS_KEPT {
+            broken.remove(0);
+        }
+        let file = now.as_ref().filter(|(e, _)| *e == entry);
+        broken.push(Broken {
+            entry,
+            file: file.map(|(_, f)| f.clone()),
+            why,
+        });
+    }
+
+    /// The files the core gave up on, once each.
+    pub(crate) fn take_broken(&self) -> Vec<Broken> {
+        let broken = self.broken.lock();
+        broken.map_or_else(|_| Vec::new(), |mut b| std::mem::take(&mut *b))
     }
 
     /// The `i` overlay's property `i` (an `INFO_PROPS` index) as mpv's OSD prints it (T-211).
@@ -513,58 +558,92 @@ mod tests {
         ));
     }
 
+    fn stray<'a>(starts: &'a [OsString], current: &str) -> Option<&'a str> {
+        stray_of(starts, current.as_ref()).and_then(OsStr::to_str)
+    }
+
+    fn late<'a>(
+        starts: &'a [OsString],
+        current: &str,
+        near: &(Option<OsString>, Option<OsString>),
+    ) -> Option<&'a str> {
+        late_stray(starts, current.as_ref(), near).and_then(OsStr::to_str)
+    }
+
+    /// Audit entry 11: a file libmpv gave up on is told once, by its number, with its name when that was heard.
+    #[test]
+    fn a_file_the_core_gave_up_on_is_told_once() {
+        let m = Mirror::new();
+        let broken = |entry, file: Option<&str>| Broken {
+            entry,
+            file: file.map(OsString::from),
+            why: "loading failed".into(),
+        };
+        m.note_entry(3, Some("/v/a.mkv".into()));
+        m.note_broken(3, "loading failed".into());
+        // the core was at the next one already when it was asked for the name
+        m.note_entry(5, Some("/v/c.mkv".into()));
+        m.note_broken(4, "loading failed".into());
+        assert_eq!(
+            m.take_broken(),
+            [broken(3, Some("/v/a.mkv")), broken(4, None)]
+        );
+        assert!(m.take_broken().is_empty());
+        for n in 0..100 {
+            m.note_broken(n, String::new());
+        }
+        assert_eq!(m.take_broken().len(), STARTS_KEPT);
+    }
+
     /// T-192: the core's `playlist-pos` is a move only once it has reported blik's own position.
     #[test]
     fn a_start_after_blik_s_own_is_the_core_s_own_load() {
-        let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        let s = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
         // uosc's next before blik's neighbours: blik's b, then the folder's bb
         assert_eq!(
-            stray_of(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv"),
+            stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv"),
             Some("/v/bb.mkv")
         );
         // a riffle's older load heard late comes before blik's own start: never a stray
-        assert_eq!(stray_of(&s(&["/v/a.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
+        assert_eq!(stray(&s(&["/v/a.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
         // nothing of blik's own started yet, or only it (a loop restarts it)
-        assert_eq!(stray_of(&s(&["/v/a.mkv"]), "/v/b.mkv"), None);
-        assert_eq!(stray_of(&s(&["/v/b.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
+        assert_eq!(stray(&s(&["/v/a.mkv"]), "/v/b.mkv"), None);
+        assert_eq!(stray(&s(&["/v/b.mkv", "/v/b.mkv"]), "/v/b.mkv"), None);
         // two of the core's own after blik's: the last one plays
         assert_eq!(
-            stray_of(&s(&["/v/b.mkv", "/v/c.mkv", "/v/d.mkv"]), "/v/b.mkv"),
+            stray(&s(&["/v/b.mkv", "/v/c.mkv", "/v/d.mkv"]), "/v/b.mkv"),
             Some("/v/d.mkv")
         );
     }
 
     #[test]
     fn a_start_after_the_inserts_is_a_stray_unless_it_is_a_neighbour() {
-        let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
-        let near = (Some("/v/a.jpg".to_string()), Some("/v/bb.mkv".to_string()));
+        let s = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        let near = (Some("/v/a.jpg".into()), Some("/v/bb.mkv".into()));
         // T-465: the core's own load of a file outside the three, heard after the inserts
         assert_eq!(
-            late_stray(&s(&["/v/b.mkv", "/v/x.mkv"]), "/v/b.mkv", &near),
+            late(&s(&["/v/b.mkv", "/v/x.mkv"]), "/v/b.mkv", &near),
             Some("/v/x.mkv")
         );
         // uosc's next and prev on the playlist blik built: `moved` follows them, never a stray
         assert_eq!(
-            late_stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &near),
+            late(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &near),
             None
         );
-        assert_eq!(
-            late_stray(&s(&["/v/b.mkv", "/v/a.jpg"]), "/v/b.mkv", &near),
-            None
-        );
+        assert_eq!(late(&s(&["/v/b.mkv", "/v/a.jpg"]), "/v/b.mkv", &near), None);
         // back on blik's own file, or only it started (a loop restarts it)
         assert_eq!(
-            late_stray(
+            late(
                 &s(&["/v/b.mkv", "/v/bb.mkv", "/v/b.mkv"]),
                 "/v/b.mkv",
                 &near
             ),
             None
         );
-        assert_eq!(late_stray(&s(&["/v/b.mkv"]), "/v/b.mkv", &near), None);
+        assert_eq!(late(&s(&["/v/b.mkv"]), "/v/b.mkv", &near), None);
         // with no neighbours (the list's only item) every other file is a stray
         assert_eq!(
-            late_stray(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &(None, None)),
+            late(&s(&["/v/b.mkv", "/v/bb.mkv"]), "/v/b.mkv", &(None, None)),
             Some("/v/bb.mkv")
         );
     }

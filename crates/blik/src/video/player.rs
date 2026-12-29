@@ -1,14 +1,16 @@
 //! A player in use: loading files, seeking, the keys and the mouse it is handed, what it answers about itself.
 
-use super::calls::{command, get, loadfile, run_all, set, Call};
+use super::calls::{command, get, loadfile, run_load, set, Call};
 #[cfg(feature = "ipc")]
 use super::calls::{get_json, Asker};
 use super::mirror::{
-    late_stray, move_waits, moved_dir, stray_of, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN, POS_UNKNOWN,
+    late_stray, move_waits, moved_dir, stray_of, Broken, INFO_PROPS, KEYS_SEEK, PAUSE_UNKNOWN,
+    POS_UNKNOWN,
 };
 use super::{hdr, Video};
 use blik_core::source::ServerFields;
 use eframe::egui;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 #[cfg(feature = "ipc")]
@@ -18,7 +20,7 @@ use std::time::Instant;
 
 impl Video {
     /// Hand a command to the calls thread (T-192): the window thread never waits on libmpv's core.
-    pub(crate) fn call<S: AsRef<str>>(&self, args: &[S]) {
+    pub(crate) fn call<S: AsRef<OsStr>>(&self, args: &[S]) {
         if let Some(c) = &self.calls {
             blik_core::besteffort::send(
                 c,
@@ -28,7 +30,13 @@ impl Video {
     }
 
     /// A list's files to the calls thread, appended there in order (T-270), behind every call before.
-    fn append_soon(&self, files: &[String], mode: &'static str, epoch: u64, fields: &ServerFields) {
+    fn append_soon(
+        &self,
+        files: &[OsString],
+        mode: &'static str,
+        epoch: u64,
+        fields: &ServerFields,
+    ) {
         if let (Some(c), false) = (&self.calls, files.is_empty()) {
             blik_core::besteffort::send(
                 c,
@@ -48,9 +56,9 @@ impl Video {
     }
 
     /// Add the audio or subtitle file `path` by mpv's `cmd` and select it (T-496), without waiting.
-    pub fn add_track(&self, cmd: &'static str, path: &str) {
+    pub fn add_track(&self, cmd: &'static str, path: &Path) {
         if let Some(c) = &self.calls {
-            blik_core::besteffort::send(c, Call::AddTrack(cmd, path.to_owned()));
+            blik_core::besteffort::send(c, Call::AddTrack(cmd, path.as_os_str().to_owned()));
         }
     }
 
@@ -275,7 +283,7 @@ impl Video {
 
     /// A tile's list (T-161, D-226): the first file replaces what plays, the rest follow in mpv's own
     /// playlist, which plays them through as mpv does. False when mpv refused the first.
-    pub fn load_list(&mut self, files: &[String]) -> bool {
+    pub fn load_list(&mut self, files: &[OsString]) -> bool {
         self.load_with(files, &self.login())
     }
 
@@ -299,7 +307,7 @@ impl Video {
     }
 
     /// `load_list` with these header fields.
-    pub fn load_with(&mut self, files: &[String], fields: &ServerFields) -> bool {
+    pub fn load_with(&mut self, files: &[OsString], fields: &ServerFields) -> bool {
         let Some(first) = files.first() else {
             return false;
         };
@@ -329,18 +337,21 @@ impl Video {
     }
 
     /// `file` in place of what plays; libmpv's code. What blik does not hand over is kept in `refusal`.
-    fn load_file(&mut self, file: &str, fields: &ServerFields) -> i32 {
-        match loadfile(file, "replace", "-1", fields, &self.mirror.logins) {
-            Ok(all) => self.timed("command", "loadfile", || run_all(self.h.0, &all)),
+    fn load_file(&mut self, file: &OsStr, fields: &ServerFields) -> i32 {
+        let all = match loadfile(file, "replace", "-1", fields, &self.mirror.logins) {
+            Ok(all) => all,
             Err(why) => {
                 self.refusal = Some(why);
-                -1
+                return -1;
             }
-        }
+        };
+        let entry = self.timed("command", "loadfile", || run_load(self.h.0, &all));
+        self.entry = entry.ok().filter(|e| *e >= 0);
+        entry.err().unwrap_or(0)
     }
 
     /// A neighbour into libmpv's playlist, without waiting; one blik does not hand over stays out.
-    fn join(&self, file: &str, how: &str, index: &str) {
+    fn join(&self, file: &OsStr, how: &str, index: &str) {
         match loadfile(file, how, index, &self.login(), &self.mirror.logins) {
             Ok(all) => all.iter().for_each(|args| self.call(args)),
             Err(why) if self.verbose => println!("blik: not in the playlist: {why}"),
@@ -356,7 +367,7 @@ impl Video {
     /// More files at the end of a tile's list (`loadlist` / `loadfile` append on its socket, T-169);
     /// `play` starts the first when nothing plays (mpv's `append-play`).
     #[cfg(feature = "ipc")]
-    pub fn append_list(&mut self, files: &[String], play: bool, fields: &ServerFields) {
+    pub fn append_list(&mut self, files: &[OsString], play: bool, fields: &ServerFields) {
         let mode = if play { "append-play" } else { "append" };
         let epoch = *self
             .mirror
@@ -377,20 +388,21 @@ impl Video {
     /// Play `path` (replacing what plays); a no-op when it is already loaded. True = a new load.
     /// blik's previous and next items stand around it in libmpv's playlist (T-129): uosc's prev /
     /// next / items act on a playlist, and blik follows the core's move (`moved`).
-    pub fn load(&mut self, path: &Path, prev: Option<&str>, next: Option<&str>) -> bool {
+    pub fn load(&mut self, path: &Path, prev: Option<&OsStr>, next: Option<&OsStr>) -> bool {
         if self.current.as_deref() == Some(path) {
             return false;
         }
-        let s = path.to_string_lossy();
+        let s = path.display();
         if self.adopt.take().as_deref() == Some(path) {
             // T-353: the core plays it already (its own load); blik's list followed it, so only
             // the neighbours are blik's to add, once it plays
-            self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+            self.near = Some((prev.map(OsStr::to_owned), next.map(OsStr::to_owned)));
             self.inserted = None;
             self.pos = 0;
             self.pos_synced = false;
             self.passes = 0;
             self.end_taken = false;
+            self.entry = None;
             self.current = Some(path.to_path_buf());
             if self.verbose {
                 println!("blik: video adopted {s} unix_ms={}", crate::unix_ms_now());
@@ -400,10 +412,10 @@ impl Video {
         if let Ok(mut starts) = self.mirror.starts.lock() {
             starts.clear();
         }
-        let r = self.load_file(&s, &self.login());
+        let r = self.load_file(path.as_os_str(), &self.login());
         // the neighbours join once the file plays (`moved`): inserted before the core picked its
         // entry, the one at index 0 played instead (seen in video-test's uosc part)
-        self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+        self.near = Some((prev.map(OsStr::to_owned), next.map(OsStr::to_owned)));
         self.inserted = None;
         self.pos = 0;
         if self.verbose {
@@ -430,6 +442,27 @@ impl Video {
         true
     }
 
+    /// Why the file loaded now cannot play, once: the core gave up on it (audit entry 11). Without this a slideshow
+    /// waits for the end of a video that never begins.
+    pub fn take_broken(&mut self) -> Option<String> {
+        let all = self.mirror.take_broken();
+        let current = self.current.as_deref()?;
+        let this = |b: &Broken| match self.entry {
+            Some(e) => b.entry == e,
+            // a file the core went to by itself: blik has only its name
+            None => b.file.as_deref() == Some(current.as_os_str()),
+        };
+        all.into_iter().rev().find(this).map(|b| b.why)
+    }
+
+    /// Every file of a tile's list that the core gave up on, once each; it goes on to the next one by itself. `only`
+    /// the first of the list given last: a clip screen's core hears of the screen before's file after it got its new one.
+    pub fn take_all_broken(&self, only: bool) -> Vec<Broken> {
+        let mut all = self.mirror.take_broken();
+        all.retain(|b| !only || Some(b.entry) == self.entry);
+        all
+    }
+
     /// T-353: the file the core started by itself before blik's neighbours were in (uosc's prev /
     /// next on a one-file playlist go through the folder), once. blik's list goes to it and the next
     /// `load` of it adopts what plays; a file the list does not hold is `reload`ed over.
@@ -441,12 +474,12 @@ impl Video {
         if !before && self.inserted.is_none() {
             return None;
         }
-        let current = self.current.as_ref()?.to_string_lossy().into_owned();
+        let current = self.current.as_ref()?.as_os_str();
         let to = {
             let starts = self.mirror.starts.lock().ok()?;
             let to = match self.inserted.as_ref().filter(|_| !before) {
-                Some(near) => late_stray(&starts, &current, near),
-                None => stray_of(&starts, &current),
+                Some(near) => late_stray(&starts, current, near),
+                None => stray_of(&starts, current),
             };
             PathBuf::from(to?)
         };
@@ -489,13 +522,13 @@ impl Video {
         }
         let seen = self.mirror.playlist_pos.load(Ordering::Acquire);
         if self.inserted.is_some() {
-            let current = self.current.as_ref()?.to_string_lossy();
+            let current = self.current.as_ref()?.as_os_str();
             let own_last = self
                 .mirror
                 .starts
                 .lock()
                 .ok()
-                .is_some_and(|s| s.last().is_some_and(|l| l.as_str() == current.as_ref()));
+                .is_some_and(|s| s.last().is_some_and(|l| l == current));
             if move_waits(seen, self.pos, self.pos_synced, own_last) {
                 return None;
             }

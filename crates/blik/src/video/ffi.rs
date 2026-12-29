@@ -115,6 +115,20 @@ pub struct mpv_event_hook {
     pub name: *const c_char,
     pub id: u64,
 }
+/// Which entry of the playlist begins.
+#[repr(C)]
+pub struct mpv_event_start_file {
+    pub playlist_entry_id: i64,
+}
+/// The first fields of libmpv's struct, all that blik reads.
+#[repr(C)]
+pub struct mpv_event_end_file {
+    pub reason: c_int,
+    /// Why, when `reason` is `END_FILE_ERROR`.
+    pub error: c_int,
+    pub playlist_entry_id: i64,
+}
+pub const END_FILE_ERROR: c_int = 4;
 #[repr(C)]
 pub struct mpv_event_log_message {
     pub prefix: *const c_char,
@@ -138,6 +152,7 @@ struct Lib {
     mpv_set_property_string:
         unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
     mpv_command: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int,
+    mpv_command_ret: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char, *mut Node) -> c_int,
     mpv_command_async: unsafe extern "C" fn(*mut mpv_handle, u64, *mut *const c_char) -> c_int,
     mpv_get_property_string: unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> *mut c_char,
     mpv_get_property_osd_string:
@@ -206,6 +221,7 @@ fn open() -> Result<Lib, String> {
         mpv_free_node_contents: sym(h, c"mpv_free_node_contents")?,
         mpv_set_property_string: sym(h, c"mpv_set_property_string")?,
         mpv_command: sym(h, c"mpv_command")?,
+        mpv_command_ret: sym(h, c"mpv_command_ret")?,
         mpv_command_async: sym(h, c"mpv_command_async")?,
         mpv_get_property_string: sym(h, c"mpv_get_property_string")?,
         mpv_get_property_osd_string: sym(h, c"mpv_get_property_osd_string")?,
@@ -291,6 +307,16 @@ pub unsafe fn mpv_set_property_string(
 pub unsafe fn mpv_command(ctx: *mut mpv_handle, args: *mut *const c_char) -> c_int {
     // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
     unsafe { (lib().mpv_command)(ctx, args) }
+}
+
+/// # Safety: the caller keeps libmpv's contract for `mpv_command_ret` (client.h, render.h).
+pub unsafe fn mpv_command_ret(
+    ctx: *mut mpv_handle,
+    args: *mut *const c_char,
+    result: *mut Node,
+) -> c_int {
+    // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+    unsafe { (lib().mpv_command_ret)(ctx, args, result) }
 }
 
 /// # Safety: the caller keeps libmpv's contract for `mpv_command_async` (client.h, render.h).

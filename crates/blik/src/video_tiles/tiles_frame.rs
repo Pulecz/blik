@@ -8,6 +8,7 @@ use crate::{video, App};
 use blik_core::collage::Layout;
 use blik_core::config::TileSound;
 use eframe::egui;
+use std::path::Path;
 
 impl Tile {
     /// This tile's core started, its files loaded. The answer is what went wrong, for the plate.
@@ -70,7 +71,7 @@ impl Tile {
             if !v.load_list(&self.files) {
                 let why = v
                     .refusal()
-                    .unwrap_or_else(|| blik_core::source::shown(first));
+                    .unwrap_or_else(|| blik_core::source::shown(&first.to_string_lossy()));
                 wrong = Some(format!("cannot open: {why}"));
             }
         }
@@ -110,6 +111,7 @@ impl App {
         if t.tiles.is_empty() {
             return self.no_tiles_left(ctx, &errors);
         }
+        errors.extend(t.broken_files(verbose));
         t.settle();
         t.views_frame(ctx, frame, sound);
         t.sound_to_focus(sound, verbose);
@@ -181,6 +183,30 @@ impl App {
 }
 
 impl Tiles {
+    /// What libmpv could not play in a tile (audit entry 11), each said once. libmpv goes on to the next file of the
+    /// tile's list by itself; a clip screen goes on without that clip.
+    fn broken_files(&mut self, verbose: bool) -> Vec<String> {
+        let mut said = Vec::new();
+        for tile in &mut self.tiles {
+            let Some(v) = tile.video.as_mut() else {
+                continue;
+            };
+            let clip = tile.clip.is_some();
+            for b in v.take_all_broken(clip) {
+                let name = b.file.as_ref().or(tile.files.first());
+                let name = name.map_or_else(String::new, |f| crate::file_name_of(Path::new(f)));
+                let line = format!("tile {}: cannot play {name}: {}", tile.n, b.why);
+                if verbose {
+                    println!("blik: {line}");
+                }
+                tile.broken = Some((v.loads(), format!("cannot play {name}: {}", b.why)));
+                said.push(line);
+            }
+        }
+        self.clip_reference_plays();
+        said
+    }
+
     /// The view tiles (T-208): which one has the keyboard, its video's sound, its video's frame.
     fn views_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame, sound: TileSound) {
         let window_focused = ctx.input(|i| i.focused);

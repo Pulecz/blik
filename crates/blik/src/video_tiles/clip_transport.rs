@@ -59,7 +59,7 @@ pub(crate) struct CoreSync {
     drops_at_op: i64,
     /// The file whose decoder was decided (D-292: HDR in software), and whether it is ready: the
     /// transfer known and, for HDR, `hwdec-current` no. A barrier waits for it.
-    decided_for: Option<String>,
+    decided_for: Option<std::ffi::OsString>,
     ready: bool,
     /// The core's load count when its screen's file was given: it counts only once past this.
     pub(crate) loads_before: Option<u64>,
@@ -227,11 +227,44 @@ pub(crate) struct Leave {
     pub(crate) ab: AbLoop,
 }
 
+/// The place of the clip the others are measured against: the screen's first that plays (audit entry 11).
+fn reference_of(tiles: &[crate::video_tiles::Tile]) -> Option<usize> {
+    let playing = tiles.iter().enumerate();
+    playing
+        .filter_map(|(i, x)| Some((x.plays_clip()?, i)))
+        .min()
+        .map(|(_, i)| i)
+}
+
+impl super::Tiles {
+    /// [`reference_of`] the screen shown.
+    pub(super) fn clip_reference(&self) -> Option<usize> {
+        reference_of(&self.tiles)
+    }
+
+    /// By time the clips stand so many seconds from their reference. When that one cannot play, the next takes its
+    /// place, and the others are counted from it.
+    pub(super) fn clip_reference_plays(&mut self) {
+        let of = self.clip_reference().and_then(|i| self.tiles.get(i));
+        let Some(off) = of.and_then(|x| x.sync.by_time).filter(|o| *o != 0.0) else {
+            return;
+        };
+        for x in &mut self.tiles {
+            if let Some(o) = x.sync.by_time.as_mut() {
+                *o -= off;
+            }
+        }
+        if let Some(begin) = self.screens.as_mut().and_then(|s| s.tr.begin.as_mut()) {
+            *begin += off;
+        }
+    }
+}
+
 impl App {
-    /// The reference tile's frame rate and position (clip 0 of the screen shown).
+    /// The reference tile's frame rate and position.
     fn clip_ref(&self) -> Option<(f64, Option<i64>, Option<i64>)> {
         let t = self.video_tiles.as_ref()?;
-        let tile = t.tiles.iter().find(|x| x.clip == Some(0))?;
+        let tile = t.tiles.get(t.clip_reference()?)?;
         let v = tile.video.as_ref()?;
         if tile.sync.loads_before.is_some_and(|n| v.loads() <= n) {
             return None;
@@ -247,7 +280,7 @@ impl App {
     pub(crate) fn clip_time_pos(&self) -> Option<f64> {
         let t = self.video_tiles.as_ref()?;
         let s = t.screens.as_ref()?;
-        let tile = t.tiles.iter().find(|x| x.clip == Some(0))?;
+        let tile = t.tiles.get(t.clip_reference()?)?;
         let v = tile.video.as_ref()?;
         // a frame shown from the rings is where the screen is (T-266)
         if let Some(k) = s.tr.kept_at {
@@ -378,12 +411,12 @@ impl App {
                 own.is_some_and(|k| x.sync.drawn == Some(k) || v.kept(k))
             })
         };
-        let clips = t.tiles.iter().filter(|x| x.clip.is_some());
+        let clips = t.tiles.iter().filter(|x| x.plays_clip().is_some());
         if clips.clone().next().is_none() || !clips.clone().all(has) {
             return false;
         }
         let (mut from_ring, mut kept, mut bytes) = (0, 0, 0);
-        for tile in t.tiles.iter_mut().filter(|x| x.clip.is_some()) {
+        for tile in t.tiles.iter_mut().filter(|x| x.plays_clip().is_some()) {
             let Some(v) = tile.video.as_mut() else {
                 continue;
             };
@@ -498,6 +531,15 @@ impl App {
         }
         let verbose = self.verbose;
         let budget = self.tiles_cfg.clip_back_frames_mib;
+        if let Some(t) = self.video_tiles.as_mut() {
+            // none of the screen's files plays: nothing to wait for
+            if t.tiles.iter().any(|x| x.clip.is_some()) && t.clip_reference().is_none() {
+                if let Some(s) = t.screens.as_mut() {
+                    s.tr.op = None;
+                }
+                return;
+            }
+        }
         let Some((fps, ref_pos, last)) = self.clip_ref() else {
             ctx.request_repaint_after(Duration::from_millis(20));
             return;
@@ -505,10 +547,10 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
-        let clips = t.tiles.iter().filter(|x| x.clip.is_some()).count();
+        let clips = t.tiles.iter().filter(|x| x.plays_clip().is_some()).count();
         // what each core drew this frame, and an HDR file's decoder (D-292)
         for tile in &mut t.tiles {
-            if tile.clip.is_none() {
+            if tile.plays_clip().is_none() {
                 continue;
             }
             let Some(v) = tile.video.as_mut() else {
@@ -606,12 +648,16 @@ impl App {
         let Some(b) = s.tr.op.as_mut() else {
             // T-266: a tile that lost the frame shown from the rings (a zoom, a new size) walks there
             if let Some(k) = s.tr.kept_at {
-                let lost = t.tiles.iter().filter(|x| x.clip.is_some()).find(|x| {
-                    x.video.as_ref().is_some_and(|v| {
-                        let own = x.sync.own(v, fps, k);
-                        own.is_some() && v.showing_kept() != own && x.sync.drawn != own
-                    })
-                });
+                let lost = t
+                    .tiles
+                    .iter()
+                    .filter(|x| x.plays_clip().is_some())
+                    .find(|x| {
+                        x.video.as_ref().is_some_and(|v| {
+                            let own = x.sync.own(v, fps, k);
+                            own.is_some() && v.showing_kept() != own && x.sync.drawn != own
+                        })
+                    });
                 if let Some(x) = lost {
                     if verbose {
                         println!(
@@ -633,10 +679,8 @@ impl App {
                     let (a, end) = s.tr.ab.range(last);
                     // by time: a file can be longer than its last picture (its sound goes on)
                     let over = by_time
-                        && t.tiles
-                            .iter()
-                            .find(|x| x.clip == Some(0))
-                            .and_then(|x| x.video.as_ref())
+                        && reference_of(&t.tiles)
+                            .and_then(|i| t.tiles[i].video.as_ref())
                             .is_some_and(crate::video::Video::at_end);
                     if at >= end || over {
                         self.clip_op_start("loop", Some(a), 0, true);
@@ -650,6 +694,7 @@ impl App {
         if let Some(at) = s.tr.begin.take() {
             b.want = Some(cs::frame_of(at, fps).clamp(0, last.unwrap_or(i64::MAX)));
         }
+        let reference = reference_of(&t.tiles);
         if b.want.is_none() {
             if b.snap_at.is_some_and(|at| Instant::now() < at) {
                 return;
@@ -657,15 +702,16 @@ impl App {
             let furthest = t
                 .tiles
                 .iter()
-                .filter(|x| x.clip.is_some())
-                .filter_map(|x| {
+                .enumerate()
+                .filter(|(_, x)| x.plays_clip().is_some())
+                .filter_map(|(i, x)| {
                     let v = x.video.as_ref()?;
                     let pace = x.sync.pace(v, fps)?;
                     let pos = pos_of(v, &x.sync, pace.own)?;
                     // by time: one that has not begun or has ended does not say where the screen is
                     let holds = v.at_end() || pos == 0 && pace.offset < 0.0;
                     match by_time {
-                        true if x.clip != Some(0) && holds => None,
+                        true if Some(i) != reference && holds => None,
                         true => v.time_pos().map(|s| pace.reference_at(s)),
                         false => Some(pos),
                     }
@@ -688,7 +734,7 @@ impl App {
         let mut all = true;
         let mut at = Vec::new();
         for tile in &mut t.tiles {
-            if tile.clip.is_none() {
+            if tile.plays_clip().is_none() {
                 continue;
             }
             let Some(v) = tile.video.as_mut() else {
@@ -816,7 +862,7 @@ impl App {
         // the drops since the op began, per core, read now
         let mut drops = Vec::new();
         for tile in &mut t.tiles {
-            if tile.clip.is_none() {
+            if tile.plays_clip().is_none() {
                 continue;
             }
             if let Some(d) = tile.video.as_ref().and_then(crate::video::Video::drops) {
@@ -839,7 +885,7 @@ impl App {
             let (kept, bytes) = t
                 .tiles
                 .iter()
-                .filter(|x| x.clip.is_some())
+                .filter(|x| x.plays_clip().is_some())
                 .filter_map(|x| x.video.as_ref().map(crate::video::Video::ring_use))
                 .fold((0, 0), |(k, b), (k2, b2)| (k + k2, b + b2));
             ring_line(kept, bytes, budget);
@@ -852,7 +898,7 @@ impl App {
 fn start_together(tiles: &mut [crate::video_tiles::Tile], fps: f64, k: i64, speed: f64) {
     let mut starting = Vec::new();
     let mut ahead = Vec::new();
-    for tile in tiles.iter_mut().filter(|x| x.clip.is_some()) {
+    for tile in tiles.iter_mut().filter(|x| x.plays_clip().is_some()) {
         let Some(v) = tile.video.as_ref() else {
             continue;
         };
@@ -903,7 +949,8 @@ fn keep_together(tiles: &mut [crate::video_tiles::Tile], tr: &mut Transport, ver
         let secs = plays.then(|| v.time_now(speed)).flatten()?;
         Some(secs - x.sync.by_time?)
     };
-    let Some(reference) = tiles.iter().find(|x| x.clip == Some(0)).and_then(now) else {
+    let first = reference_of(tiles);
+    let Some(reference) = first.and_then(|i| now(&tiles[i])) else {
         return;
     };
     let since = *tr.watched.get_or_insert_with(|| {
@@ -913,7 +960,11 @@ fn keep_together(tiles: &mut [crate::video_tiles::Tile], tr: &mut Transport, ver
         Instant::now()
     });
     let over = since.elapsed() >= WATCH;
-    for x in tiles.iter_mut().filter(|x| x.clip.is_some_and(|i| i > 0)) {
+    let others = tiles
+        .iter_mut()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != first);
+    for (_, x) in others.filter(|(_, x)| x.plays_clip().is_some()) {
         if let Some(at) = now(x) {
             x.sync.ahead.push(at - reference);
         }

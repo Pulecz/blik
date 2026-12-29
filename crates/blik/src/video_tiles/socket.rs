@@ -21,6 +21,11 @@ fn entry(line: &str, base: Option<&Path>) -> String {
     )
 }
 
+/// A list's lines as the names of files.
+fn names(lines: Vec<String>) -> Vec<std::ffi::OsString> {
+    lines.into_iter().map(Into::into).collect()
+}
+
 /// A blik property write as mpv's name and string value (a tile's binding, T-169). None for the login, which is no
 /// property of a core's (`Video::set_login`).
 fn mpv_set(set: &SetProp) -> Option<(&'static str, String)> {
@@ -109,7 +114,7 @@ impl App {
         }
         let n = t.next_n;
         let total = files.len();
-        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
+        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f.as_ref())).collect();
         if files.len() < total {
             return Err(format!(
                 "blik-tile-open: {} EDL file(s) refused",
@@ -155,7 +160,7 @@ impl App {
                 if view.is_some() { ", view" } else { "" }
             );
         }
-        let mut tile = Tile::new(n, files);
+        let mut tile = Tile::new(n, names(files));
         if view.is_some() {
             // a view draws itself from the next frame; it has no core of its own to start
             tile.pending = false;
@@ -471,7 +476,7 @@ impl App {
             return Err("clip screens: send them to the window's socket, not a tile's".to_string());
         }
         let total = files.len();
-        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
+        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f.as_ref())).collect();
         let refused = total - files.len();
         if refused > 0 {
             let why = format!("tile {n}: {refused} EDL file(s) refused");
@@ -490,16 +495,25 @@ impl App {
         }
         let tile = self.tile_mut(n).ok_or(proto::ERR_UNAVAILABLE)?;
         let replace = mode == LoadMode::Replace;
+        let files = names(files);
         match tile.video.as_mut() {
             Some(_) if files.is_empty() => {}
             Some(v) if replace => {
                 if !v.load_with(&files, &fields) {
                     return Err(proto::ERR_COMMAND.to_string());
                 }
+                tile.new_list(files);
             }
-            Some(v) => v.append_list(&files, mode == LoadMode::AppendPlay, &fields),
+            Some(v) => {
+                v.append_list(&files, mode == LoadMode::AppendPlay, &fields);
+                tile.files.extend(files);
+            }
             None if replace => tile.files = files,
             None => tile.files.extend(files),
+        }
+        // what `i` shows is the old list's
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.info = None;
         }
         if refused > 0 && total == refused {
             return Err(format!("{refused} EDL file(s) refused"));

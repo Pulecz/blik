@@ -53,7 +53,7 @@ fn fits(t: &Tiles, i: usize) -> Option<(f32, f32)> {
         let a = tile.video.as_ref()?.aspect()?;
         Some(cs::fit_size(tile.rect.width(), tile.rect.height(), a))
     };
-    let r = t.tiles.iter().position(|x| x.clip == Some(0))?;
+    let r = t.clip_reference()?;
     Some((fit(r)?.0, fit(i)?.0))
 }
 
@@ -115,11 +115,7 @@ impl Tiles {
     /// The tile whose texture the focused tile shows while `b` is held: the reference's.
     pub(crate) fn clip_flash_source(&self, i: usize) -> usize {
         match self.screens.as_ref() {
-            Some(s) if s.view.flashing() && i == self.focus => self
-                .tiles
-                .iter()
-                .position(|x| x.clip == Some(0))
-                .unwrap_or(i),
+            Some(s) if s.view.flashing() && i == self.focus => self.clip_reference().unwrap_or(i),
             _ => i,
         }
     }
@@ -201,7 +197,7 @@ impl Tiles {
 
     /// The reference's fitted picture size in points (the pan's and the zoom's unit).
     fn focused_fit(&self) -> Option<((f32, f32), usize)> {
-        let r = self.tiles.iter().position(|x| x.clip == Some(0))?;
+        let r = self.clip_reference()?;
         let tile = &self.tiles[r];
         let a = tile.video.as_ref()?.aspect()?;
         Some((cs::fit_size(tile.rect.width(), tile.rect.height(), a), r))
@@ -247,12 +243,12 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return false;
         };
+        let on_ref = t.clip_reference() == Some(t.focus);
         let Some(s) = t.screens.as_mut() else {
             return false;
         };
         if *chord == blik_core::input::KeyChord::plain(Key::Char('b')) {
             // the reference focused: nothing to flash, and `b` stays blik's (never mpv's deband)
-            let on_ref = t.tiles.get(t.focus).is_some_and(|x| x.clip == Some(0));
             if !on_ref && s.view.flash.is_none() {
                 s.view.flash = Some(Key::Char('b'));
                 if verbose {

@@ -309,6 +309,16 @@ impl App {
         #[cfg(feature = "video")]
         if collage.is_none() && self.video_shown().is_some() {
             self.video_page(ui, ctx, rect);
+            if self.video_fails() {
+                let area = Area {
+                    rect,
+                    view: rect,
+                    collage: None,
+                    cells: None,
+                };
+                self.wheel(ui, ctx, &resp, &area, false);
+                self.clicks(ctx, &resp, &area, false);
+            }
             return;
         }
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.

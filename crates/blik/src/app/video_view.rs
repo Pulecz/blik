@@ -27,6 +27,15 @@ pub(crate) fn video_path(src: &Source) -> Option<&Path> {
         .filter(|p| cfg!(feature = "video") && blik_core::scan::is_video(p))
 }
 
+/// The video shown, when it cannot play.
+#[cfg(feature = "video")]
+pub(crate) struct CannotPlay {
+    path: PathBuf,
+    /// What its plate says.
+    why: String,
+    since: Instant,
+}
+
 /// Where a blik view draws (T-208, D-260): the whole window, or one tile of the tiles window (its
 /// number in the open order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,7 +305,7 @@ impl App {
             self.vid_strip.frames = None;
             return;
         };
-        if self.edl_is_refused(&path) {
+        if self.plays_not(&path, ctx) {
             if let Some(v) = self.video.as_mut() {
                 v.stop();
             }
@@ -322,6 +331,10 @@ impl App {
             return;
         }
         self.load_shown_video(&path);
+        if self.cannot_play.is_some() {
+            ctx.request_repaint();
+            return;
+        }
         self.follow_core_fullscreen(ctx);
         self.say_core_screenshot();
         if !self.draw_video(ctx, frame) {
@@ -341,11 +354,40 @@ impl App {
         self.say_video_hints();
     }
 
-    /// Whether `path` is the EDL blik refused (T-157, D-211). Another file forgets it, so it is read again next time.
+    /// Whether `path` is known not to play: an EDL blik refused (T-157, D-211), or a file libmpv gave up on. Another
+    /// file forgets it, so it is read again next time.
     #[cfg(feature = "video")]
-    fn edl_is_refused(&mut self, path: &Path) -> bool {
-        self.edl_refused.take_if(|(p, _)| p.as_path() != path);
-        self.edl_refused.is_some()
+    fn plays_not(&mut self, path: &Path, ctx: &egui::Context) -> bool {
+        self.cannot_play.take_if(|c| c.path != path);
+        let id = self.playlist.current().map(|it| it.id);
+        self.video_from_end.take_if(|from| Some(*from) != id);
+        let Some(c) = self.cannot_play.as_ref() else {
+            return false;
+        };
+        // the end of the video before it led here, so nobody is there to press a key: the list goes on after a
+        // slide's time, as past a picture that cannot be shown. A slideshow has its own clock (`slideshow_tick`)
+        if self.video_from_end.is_some() && !self.slideshow {
+            match self.slide_interval().checked_sub(c.since.elapsed()) {
+                Some(left) if !left.is_zero() => ctx.request_repaint_after(left),
+                _ => {
+                    self.video_from_end = None;
+                    self.after_video();
+                    ctx.request_repaint();
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether a video is shown that cannot play: the file cannot, or there is no player. It counts as a picture that
+    /// cannot be shown: a slideshow goes on after its time, and the keys are the viewer's, not mpv's.
+    pub(crate) fn video_fails(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.video_shown().is_some_and(|p| {
+            self.video_err.is_some() || self.cannot_play.as_ref().is_some_and(|c| c.path == p)
+        });
+        #[cfg(not(feature = "video"))]
+        false
     }
 
     /// The viewer's own core, or why there is none.
@@ -458,7 +500,7 @@ impl App {
         // files only: libmpv would fetch an address by itself, past `[plugins] http` and its limits (T-565)
         let near = |i: Option<usize>| {
             let p = self.playlist.items().get(i?)?.source.path()?;
-            Some(p.display().to_string())
+            Some(p.as_os_str().to_owned())
         };
         // only for a new load (`load` ignores them otherwise)
         let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(path));
@@ -481,13 +523,33 @@ impl App {
             }
         }
         let loaded = v.load(path, prev.as_deref(), next.as_deref());
-        if let Some(why) = v.refusal() {
+        let refused = v.refusal();
+        let broken = v.take_broken();
+        let why = match (&refused, broken) {
+            (Some(why), _) => Some(format!("cannot open: {why}")),
+            (None, Some(why)) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                Some(format!("cannot play {}: {why}", name.to_string_lossy()))
+            }
+            (None, None) => None,
+        };
+        if let Some(why) = why {
             v.stop();
             if self.verbose {
-                println!("blik: edl refused: {why}");
+                if let Some(why) = refused {
+                    println!("blik: edl refused: {why}");
+                }
+                println!("blik: video {why}");
             }
-            self.alert(format!("cannot open: {why}"));
-            self.edl_refused = Some((path.to_path_buf(), why));
+            self.alert(why.clone());
+            self.cannot_play = Some(CannotPlay {
+                path: path.to_path_buf(),
+                why,
+                since: Instant::now(),
+            });
+            // the frame of the file before leaves the window
+            self.video_tex = None;
+            self.slide_timer.restart(Instant::now());
         } else if loaded {
             if self.slideshow {
                 v.set_soon("pause", if self.paused { "yes" } else { "no" });
@@ -631,6 +693,17 @@ impl App {
     /// targets ask, as q does).
     #[cfg(feature = "video")]
     fn video_end(&mut self, ctx: &egui::Context) {
+        if !self.after_video() && !self.slideshow && !self.controlled {
+            if self.verbose {
+                println!("blik: video end, last file, quit");
+            }
+            self.request_quit(ctx);
+        }
+    }
+
+    /// The list goes on by itself past the video shown, or the video starts again; false on the list's last.
+    #[cfg(feature = "video")]
+    fn after_video(&mut self) -> bool {
         let at = self.playlist.cursor();
         // T-497: more's "loop the list" and "shuffle"
         let s = &mut self.vid_strip;
@@ -640,19 +713,18 @@ impl App {
                 if let Some(v) = self.video.as_mut() {
                     v.again();
                 }
-                return;
+                return true;
             }
             self.go(to.unwrap_or(at));
         } else {
             // no press: it never goes on past the list's end (T-458)
             self.go(self.step_target(1));
         }
-        if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
-            if self.verbose {
-                println!("blik: video end, last file, quit");
-            }
-            self.request_quit(ctx);
+        let went = self.playlist.cursor() != at;
+        if went {
+            self.video_from_end = self.playlist.current().map(|it| it.id);
         }
+        went
     }
 
     /// A key on a video (D-180): blik's `[keys.video]` keys run as usual (false); the digits only
@@ -773,10 +845,10 @@ impl App {
             }
             None => {
                 let refused = self
-                    .edl_refused
+                    .cannot_play
                     .as_ref()
-                    .filter(|(p, _)| self.video_shown().as_ref() == Some(p))
-                    .map(|(_, why)| format!("cannot open: {why}"));
+                    .filter(|c| self.video_shown().as_ref() == Some(&c.path))
+                    .map(|c| c.why.clone());
                 // A move onto the video after this frame's `video_frame` (the slideshow's tick, a
                 // command) loads it in the next frame: ask for it now, never wait for input
                 // (the media library organizer's handoff 2026-10-17: the text stayed until a mouse
@@ -808,6 +880,10 @@ impl App {
                     &self.palette,
                 );
             }
+        }
+        // no player to hand the pointer to: it is the picture page's (`picture_page`)
+        if self.video_fails() {
+            return;
         }
         let strip = self.video_strip_layout(ctx, rect);
         if strip.is_none() {

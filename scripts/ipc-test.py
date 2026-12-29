@@ -29,8 +29,9 @@ compare and a view tile, and a write takes the turn over once (T-553; IPC=turned
 a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside); a quit waits for the
 copies that are being written, a second one for those that are begun (T-622; IPC=quitting); the
 window answers while thousands of files are moved, named and turned back (T-623; IPC=many); the screen shows the file as it is
-now, and stars, times and sharpness stay with their file (T-624; IPC=fresh). Prints PASS / FAIL per check and exits non-zero
-on any FAIL.
+now, and stars, times and sharpness stay with their file (T-624; IPC=fresh); a video that cannot play or is very short
+holds up nothing, and one with any name plays (T-625; IPC=videos). Prints PASS / FAIL per check and exits non-zero on any
+FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -2137,6 +2138,164 @@ def fresh(rig):
             b.stop()
 
 
+def videos(rig, kb):
+    """A video that cannot play, one that is over at once and one with an odd name hold up nothing (T-625, the audit's
+    entries 11, 24, 25 and 27)."""
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-videos", fresh=True), rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    root = SCRATCH / "rig" / "videos"
+    if root.exists():
+        rig.scratch_rmtree(root)
+    root.mkdir(parents=True)
+    running = []
+
+    def clip(path, frames, rate=25):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size=320x240:rate={rate}", "-frames:v", str(frames),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", os.fsencode(path)], check=True)
+        return path
+
+    def picture(path, i):
+        Image.new("RGB", (320, 240), (60 * i % 256, 90, 200)).save(path)
+        return path
+
+    def folder(name):
+        d = root / name
+        d.mkdir()
+        return d
+
+    def start(name, *args):
+        b = Blik(env, rt / f"blik-videos-{name}.sock", *map(str, args))
+        running.append(b)
+        return b, Client(b.sock)
+
+    def said(b, text, since=0):
+        return any(text in x for x in b.out[since:] + b.err)
+
+    long, short, one = clip(root / "long.mp4", 250), clip(root / "short.mp4", 8), clip(root / "one.mp4", 1)
+    broken = root / "broken.mp4"
+    broken.write_bytes(b"no video at all\n" * 4000)
+    try:
+        # --- 11: the slideshow goes on past a broken video and a list that is refused
+        d = folder("slides")
+        first, last = picture(d / "1.png", 1), picture(d / "5.png", 5)
+        shutil.copyfile(broken, d / "2.mp4")
+        middle = picture(d / "3.png", 3)
+        (d / "4.edl").write_text("# mpv EDL v0\nhttp://h/a\n")
+        b, c = start("slides", "--image-display-duration=1", first)
+        check("videos: the slideshow goes on past a broken video", wait_for(lambda: b.showing(middle), 12))
+        c.cmd("set_property", "playlist-pos", 3)
+        check("videos: and past a list that is refused", wait_for(lambda: b.showing(last), 12))
+        b.stop()
+
+        # --- 11: a broken video is left by the viewer's keys, and says why it does not play
+        b, c = start("keys", d / "2.mp4")
+        why = wait_for(lambda: said(b, "cannot play 2.mp4: "), 5)
+        check("videos: a broken video says so", why, str([x for x in b.out if "video" in x][-3:]))
+        wait_for(lambda: any(f for _, f in sway_title(drv)))
+        drawing_stopped(b, 0.3, 5)
+        kb.tap("Right")
+        check("videos: Right goes on from it", wait_for(lambda: b.showing(middle), 5))
+        b.stop()
+
+        # --- 11: at a video's end the list goes on, past a broken one too, and stays on the last
+        d = folder("end")
+        shutil.copyfile(short, d / "1.mp4")
+        shutil.copyfile(broken, d / "2.mp4")
+        after = picture(d / "3.png", 3)
+        b, c = start("end", d / "1.mp4")
+        check("videos: the list goes on by itself past a broken video", wait_for(lambda: b.showing(after), 15))
+        b.stop()
+        d = folder("last")
+        shutil.copyfile(short, d / "1.mp4")
+        shutil.copyfile(broken, d / "2.mp4")
+        b, c = start("last", "--image-display-duration=1", d / "1.mp4")
+        there = wait_for(lambda: said(b, "cannot play 2.mp4: "), 8)
+        stays = there and suite_waits.never(lambda: b.proc.poll() is not None, 3, "measured: three times a slide's second, blik stays open")
+        check("videos: a broken last file does not close blik", stays, str((bool(there), b.proc.poll())))
+        b.stop()
+
+        # --- 25: a name that is not UTF-8
+        d = folder("names")
+        odd = os.path.join(os.fsencode(d), b"caf\xe9.mp4")
+        shutil.copyfile(long, odd)
+        b, c = start("names", d)
+        c.cmd("blik", "viewer")
+        got = wait_for(lambda: c.cmd("get_property", "duration").get("data"), 6)
+        check("videos: a name that is not UTF-8 plays", got and abs(got - 10) < 0.5, str(got))
+        b.stop()
+
+        # --- 24 and 11: a collage's slideshow waits for one play of a video, however short, and for no broken one
+        for name, video in (("short", short), ("one", one), ("broken", broken)):
+            d = folder(f"cells-{name}")
+            for i in range(9):
+                if i == 1:
+                    shutil.copyfile(video, d / f"{i}.mp4")
+                else:
+                    picture(d / f"{i}.png", i)
+            b, c = start(f"cells-{name}", "--image-display-duration=1", d / "0.png")
+            n0 = len(b.out)
+            c.ok(f"videos: a collage with the {name} video", "blik", "collage")
+            wait_for(lambda: said(b, "collage cell plays", n0) or said(b, "cannot play", n0), 5)
+            pages = {x.split(": ", 2)[-1].split(" cells")[0] for x in b.out[n0:] if x.startswith("blik: collage ")}
+            at = c.cmd("get_property", "playlist-pos").get("data")
+            moved = wait_for(lambda: c.cmd("get_property", "playlist-pos").get("data") != at, 12)
+            check(f"videos: the collage goes on past the {name} video", moved, str((at, sorted(pages)[:2])))
+            b.stop()
+
+        # --- 27: a tile's list from its socket is the list its events tell of
+        d = folder("list")
+        pic = picture(d / "p.png", 2)
+        b, c = start("tiles", "--tiles")
+        since = c.mark()
+        c.ok("videos: a tile", "blik-tile-open", str(rt / "blik-videos-tile.sock"), str(long))
+        shown = c.event(lambda e: e.get("event") == "blik-shown", since)
+        check("videos: its video is shown", shown and shown.get("kind") == "video", str(shown))
+        t = Client(rt / "blik-videos-tile.sock")
+        since = c.mark()
+        t.ok("videos: a picture for it", "loadfile", str(pic))
+        shown = c.event(lambda e: e.get("event") == "blik-shown", since)
+        check("videos: its event tells of the picture", shown and shown.get("kind") == "picture", str(shown))
+        n0 = len(b.out)
+        t.ok("videos: a broken file for it", "loadfile", str(broken))
+        check("videos: the tile says it cannot play it", wait_for(lambda: said(b, "tile 1: cannot play broken.mp4: ", n0), 6))
+        b.stop()
+
+        # --- 11: a clip screen goes on without a clip that is broken, the reference too
+        for name, order in (("clip", (long, broken, long)), ("reference", (broken, long, long))):
+            listing = root / f"{name}.txt"
+            listing.write_text("".join(f"{p}\t{i}\n" for i, p in enumerate(order)))
+            b, c = start(f"screens-{name}", f"--clip-screens={listing}")
+            line = wait_for(lambda: next((x for x in b.out if x.startswith("blik: clip transport show: ")), None), 14)
+            check(f"videos: a clip screen begins without its broken {name}", line and "not met" not in line, str(line))
+            t0 = wait_for(lambda: c.cmd("get_property", "time-pos").get("data"), 4)
+            later = t0 and wait_for(lambda: (c.cmd("get_property", "time-pos").get("data") or 0) > t0 + 0.2, 4)
+            check(f"videos: and plays without its {name}", later, str(t0))
+            c.cmd("set_property", "pause", True)
+            check(f"videos: and rests when paused without its {name}", drawing_stopped(b, 1, 5))
+            b.stop()
+        # --- D-519: an enlarged HDR video has no black line beside a bright edge
+        grey = root / "grey.mkv"
+        tags = ("bt2020", "smpte2084", "bt2020nc")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=gray:size=640x360:rate=25", "-frames:v", "50", "-vf",
+                        "format=yuv420p10le,geq=lum='if(between(X\\,200\\,440)*between(Y\\,100\\,260)\\,850\\,327)':cb=512:cr=512,"
+                        f"setparams=color_primaries={tags[0]}:color_trc={tags[1]}:colorspace={tags[2]}:range=tv", "-c:v", "ffv1",
+                        "-color_primaries", tags[0], "-color_trc", tags[1], "-colorspace", tags[2], "-y", str(grey)], check=True)
+        b, c = start("grey", grey)
+        wait_for(lambda: c.cmd("get_property", "time-pos").get("data"))
+        wait_for(lambda: any(f for _, f in sway_title(drv)))
+        c.cmd("set_property", "pause", True)
+        drawing_stopped(b, 0.5, 5)
+        w, h, px = grab(drv, sway_node(drv, b.proc.pid)["rect"])
+        row = [px[(h // 2 * w + x) * 3 + 1] for x in range(w)]
+        edge = next(x for x in range(1, w) if row[x] > max(row) / 2)
+        plain, darkest = row[edge - w // 20], min(row[edge - 12:edge])
+        check("videos: no black line beside a bright edge in HDR", plain > 20 and darkest > plain - 8, f"grey {plain}, darkest {darkest}")
+    finally:
+        for b in running:
+            b.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2154,10 +2313,11 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many or IPC=fresh runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh or IPC=videos runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
                  "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
-                 "many": lambda: many(rig), "fresh": lambda: fresh(rig)}
+                 "many": lambda: many(rig), "fresh": lambda: fresh(rig),
+                 "videos": lambda: videos(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

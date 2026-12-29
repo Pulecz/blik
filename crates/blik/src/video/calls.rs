@@ -3,7 +3,7 @@
 use super::ffi;
 use super::mirror::{BoundKeys, Mirror};
 use blik_core::source::{Logins, ServerFields};
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CStr, CString, OsStr, OsString};
 #[cfg(feature = "ipc")]
 use std::sync::atomic::Ordering;
 #[cfg(feature = "ipc")]
@@ -19,30 +19,26 @@ const ONLY_THIS: &str =
 /// An address that gets `fields` is that one file, without what a list or a redirect in it leads to (T-571, D-469). The
 /// fields themselves are no option here: libmpv writes the options of a file into its log (`before_opening`).
 pub(crate) fn loadfile(
-    file: &str,
+    file: &OsStr,
     how: &str,
     index: &str,
     fields: &ServerFields,
     logins: &Mutex<Logins>,
-) -> Result<Vec<Vec<String>>, String> {
-    let mut p = blik_core::playable::playable(file.as_ref())?;
+) -> Result<Vec<Vec<OsString>>, String> {
+    let mut p = blik_core::playable::playable(file)?;
     let mut all = Vec::new();
     {
         let mut logins = logins.lock().unwrap_or_else(PoisonError::into_inner);
-        if logins.queue(file, fields, how == "replace") {
+        if logins.queue(&file.to_string_lossy(), fields, how == "replace") {
             p.options = Some(ONLY_THIS.to_string());
         }
         // what libmpv opens ahead, it opens with the options of the file before (T-578)
         if logins.mixed() {
-            all.push(["set", AHEAD, "no"].map(String::from).to_vec());
+            all.push(["set", AHEAD, "no"].map(OsString::from).to_vec());
         }
     }
-    let mut args = vec![
-        "loadfile".to_string(),
-        p.sent.to_string_lossy().into_owned(),
-    ];
-    args.extend([how.to_string(), index.to_string()]);
-    args.extend(p.options);
+    let mut args = vec!["loadfile".into(), p.sent, how.into(), index.into()];
+    args.extend(p.options.map(OsString::from));
     all.push(args);
     Ok(all)
 }
@@ -119,22 +115,22 @@ pub(crate) fn add_track(
     h: *mut ffi::mpv_handle,
     m: &Mirror,
     cmd: &str,
-    file: &str,
+    file: &OsStr,
     more: &[String],
 ) -> Result<c_int, String> {
-    let words = [&[file.to_string()], more].concat();
+    let words = [&[file.to_string_lossy().into_owned()], more].concat();
     with_login(m, &words, || add_file(h, cmd, file, more))
 }
 
-fn add_file(h: *mut ffi::mpv_handle, cmd: &str, file: &str, more: &[String]) -> c_int {
+fn add_file(h: *mut ffi::mpv_handle, cmd: &str, file: &OsStr, more: &[String]) -> c_int {
     const FOLLOWS: &str = "access-references";
-    let Ok(track) = blik_core::playable::playable(file.as_ref()) else {
+    let Ok(track) = blik_core::playable::playable(file) else {
         return INVALID_PARAMETER;
     };
     let before = get(h, FOLLOWS);
     set(h, FOLLOWS, "no");
-    let mut words = vec![cmd.to_string(), track.sent.to_string_lossy().into_owned()];
-    words.extend_from_slice(more);
+    let mut words = vec![OsString::from(cmd), track.sent];
+    words.extend(more.iter().map(OsString::from));
     let code = command(h, &words);
     if let Some(before) = before {
         set(h, FOLLOWS, &before);
@@ -145,11 +141,11 @@ fn add_file(h: *mut ffi::mpv_handle, cmd: &str, file: &str, more: &[String]) -> 
 /// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
 /// may wait on the core, so the window thread never does.
 pub(crate) enum Call {
-    Command(Vec<String>),
+    Command(Vec<OsString>),
     /// A tile's files after its first, `loadfile FILE MODE` each, in order, while list `epoch` is the
     /// current one (T-270): 50000 of them held the window thread 0.5 s.
     Append {
-        files: Vec<String>,
+        files: Vec<OsString>,
         mode: &'static str,
         epoch: u64,
         /// The header fields of this list, whatever is set after it.
@@ -159,7 +155,7 @@ pub(crate) enum Call {
     /// Play from this moment on (T-530): the thread waits for it.
     PlayAt(std::time::Instant),
     /// An audio or a subtitle file, by mpv's command for it (T-496): a refusal is kept for the window.
-    AddTrack(&'static str, String),
+    AddTrack(&'static str, OsString),
     /// A socket request libmpv answers (T-264), answered from the calls thread.
     #[cfg(feature = "ipc")]
     Ask(Ask, Answering),
@@ -200,7 +196,7 @@ impl Ask {
                 with_login(m, &words, || set(h, name, value))
             }
             Ask::Track(cmd, words) => match words.split_first() {
-                Some((file, more)) => add_track(h, m, cmd, file, more),
+                Some((file, more)) => add_track(h, m, cmd, file.as_ref(), more),
                 None => Ok(INVALID_PARAMETER),
             },
             Ask::Command(args) => with_login(m, args, || command(h, args)),
@@ -353,8 +349,8 @@ pub(crate) fn command_async_id(h: *mut ffi::mpv_handle, id: u64, args: &[&str]) 
 pub(crate) fn append_files(
     current: &Mutex<u64>,
     epoch: u64,
-    files: &[String],
-    mut add: impl FnMut(&str) -> i32,
+    files: &[OsString],
+    mut add: impl FnMut(&OsStr) -> i32,
 ) -> (usize, usize) {
     let (mut added, mut refused) = (0, 0);
     for f in files {
@@ -375,23 +371,59 @@ pub(crate) fn append_files(
 }
 
 /// Commands in their order, up to the first that libmpv refuses; its code.
-pub(crate) fn run_all(h: *mut ffi::mpv_handle, all: &[Vec<String>]) -> i32 {
+pub(crate) fn run_all(h: *mut ffi::mpv_handle, all: &[Vec<OsString>]) -> i32 {
     let mut codes = all.iter().map(|args| command(h, args));
     codes.find(|r| *r < 0).unwrap_or(0)
 }
 
-pub(crate) fn command<S: AsRef<str>>(h: *mut ffi::mpv_handle, args: &[S]) -> i32 {
-    let Ok(owned) = args
-        .iter()
-        .map(|a| CString::new(a.as_ref()))
-        .collect::<Result<Vec<CString>, _>>()
-    else {
-        return INVALID_PARAMETER;
+/// [`run_all`] for a [`loadfile`]: the number libmpv gave the file in its playlist, or its code. The events of that file
+/// carry the number, so a file that was asked for before never counts as this one.
+pub(crate) fn run_load(h: *mut ffi::mpv_handle, all: &[Vec<OsString>]) -> Result<i64, i32> {
+    let Some((load, before)) = all.split_last() else {
+        return Err(INVALID_PARAMETER);
     };
+    let r = run_all(h, before);
+    if r < 0 {
+        return Err(r);
+    }
+    with_words(load, |words| {
+        let mut node = std::mem::MaybeUninit::<ffi::Node>::zeroed();
+        // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call; libmpv
+        // fills the node on success
+        let r = unsafe { ffi::mpv_command_ret(h, words, node.as_mut_ptr()) };
+        if r < 0 {
+            return Err(r);
+        }
+        // SAFETY: filled by libmpv above (r >= 0), read before it is freed, freed once
+        let answer = unsafe {
+            let mut node = node.assume_init();
+            let answer = node_json(&node);
+            ffi::mpv_free_node_contents(&mut node);
+            answer
+        };
+        Ok(answer["playlist_entry_id"].as_i64().unwrap_or(-1))
+    })
+    .unwrap_or(Err(INVALID_PARAMETER))
+}
+
+pub(crate) fn command<S: AsRef<OsStr>>(h: *mut ffi::mpv_handle, args: &[S]) -> i32 {
+    // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call
+    with_words(args, |words| unsafe { ffi::mpv_command(h, words) }).unwrap_or(INVALID_PARAMETER)
+}
+
+/// `run` with `args` as libmpv takes a command, a name's bytes as they are; None when one holds a NUL.
+fn with_words<S: AsRef<OsStr>, T>(
+    args: &[S],
+    run: impl FnOnce(*mut *const c_char) -> T,
+) -> Option<T> {
+    let owned = args
+        .iter()
+        .map(|a| CString::new(blik_core::os::bytes(a.as_ref())))
+        .collect::<Result<Vec<CString>, _>>()
+        .ok()?;
     let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
     ptrs.push(std::ptr::null());
-    // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call
-    unsafe { ffi::mpv_command(h, ptrs.as_mut_ptr()) }
+    Some(run(ptrs.as_mut_ptr()))
 }
 
 /// libmpv's flags for the frame the renderer has next (`mpv_render_frame_info`), 0 on a failure.
@@ -422,6 +454,11 @@ pub(crate) fn set(h: *mut ffi::mpv_handle, name: &str, value: &str) -> i32 {
 }
 
 pub(crate) fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
+    get_name(h, name).map(|s| s.to_string_lossy().into_owned())
+}
+
+/// [`get`] for a file's name: its bytes as they are.
+pub(crate) fn get_name(h: *mut ffi::mpv_handle, name: &str) -> Option<OsString> {
     let n = CString::new(name).ok()?;
     // SAFETY: valid handle; the returned string is ours to free
     let p = unsafe { ffi::mpv_get_property_string(h, n.as_ptr()) };
@@ -429,10 +466,18 @@ pub(crate) fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
         return None;
     }
     // SAFETY: a non-null answer is a NUL-terminated string that lives until mpv_free
-    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    let s = given(unsafe { CStr::from_ptr(p) });
     // SAFETY: libmpv's own allocation, freed once, not read after (copied into `s` above)
     unsafe { ffi::mpv_free(p.cast()) };
-    Some(blik_core::playable::as_given(s))
+    Some(s)
+}
+
+/// libmpv's text, a file in it by the name blik was given for it.
+fn given(text: &CStr) -> OsString {
+    let name = blik_core::os::name_of(text.to_bytes().to_vec());
+    blik_core::playable::as_given(
+        name.unwrap_or_else(|| text.to_string_lossy().into_owned().into()),
+    )
 }
 
 /// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable now).
@@ -537,13 +582,15 @@ pub(crate) unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
             String::new()
         } else {
             // SAFETY: a NUL-terminated string inside the node
-            unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+            given(unsafe { CStr::from_ptr(p) })
+                .to_string_lossy()
+                .into_owned()
         }
     };
     // SAFETY: each union field is read only under its format
     unsafe {
         match node.format {
-            ffi::FORMAT_STRING => Value::String(blik_core::playable::as_given(text(node.u.string))),
+            ffi::FORMAT_STRING => Value::String(text(node.u.string)),
             ffi::FORMAT_FLAG => Value::Bool(node.u.flag != 0),
             ffi::FORMAT_INT64 => Value::from(node.u.int64),
             ffi::FORMAT_DOUBLE => {
@@ -597,9 +644,10 @@ mod tests {
         let key = ServerFields::new(vec![("X-Key".into(), "s3cret".into())]);
         let logins = Mutex::new(Logins::default());
         let words = |file: &str, how: &str, fields: &ServerFields| {
-            let all = loadfile(file, how, "-1", fields, &logins).unwrap();
+            let all = loadfile(file.as_ref(), how, "-1", fields, &logins).unwrap();
             assert!(!format!("{all:?}").contains("s3cret"), "libmpv logs these");
-            (all.len(), all.last().unwrap().get(4).cloned())
+            let options = all.last().unwrap().get(4);
+            (all.len(), options.map(|o| o.to_str().unwrap().to_string()))
         };
         let follow = Some("access-references=yes".to_string());
         assert_eq!(

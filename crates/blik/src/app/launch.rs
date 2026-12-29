@@ -424,7 +424,7 @@ pub(crate) fn native_options(loaded: &LoadedConfig) -> eframe::NativeOptions {
 #[cfg(feature = "video")]
 pub(crate) struct TilesStart {
     /// The videos among the files (`--tiles`).
-    files: Vec<String>,
+    files: Vec<std::ffi::OsString>,
     screens: Option<Vec<blik_core::clip_screens::Screen>>,
     how: blik_core::clip_screens::Match,
     picks_out: Option<(PathBuf, std::fs::File)>,
@@ -434,11 +434,11 @@ pub(crate) struct TilesStart {
 impl TilesStart {
     pub(crate) fn of(flags: &Flags, loaded: &LoadedConfig, playlist: &Playlist) -> TilesStart {
         use blik_core::clip_screens::Match;
-        let files: Vec<String> = playlist
+        let files: Vec<_> = playlist
             .items()
             .iter()
             .filter_map(|it| video_path(&it.source))
-            .map(|p| p.to_string_lossy().into_owned())
+            .map(|p| p.as_os_str().to_owned())
             .collect();
         // `--tiles` (T-161, D-226)
         if flags.tiles.is_some() {

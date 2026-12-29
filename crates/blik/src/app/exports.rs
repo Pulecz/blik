@@ -1100,7 +1100,11 @@ impl App {
 /// The path as it goes to the clipboard, for a terminal as a rule: a line break in a file's name would end the line there
 /// and run it (T-583).
 fn path_words(path: &Path) -> Result<String, String> {
-    let text = path.display().to_string();
+    let Some(text) = path.to_str().map(str::to_string) else {
+        return Err(
+            "the path is not copied: it is not UTF-8, so the text would name no file".into(),
+        );
+    };
     match text.chars().find(|c| blik_core::say::acts(*c)) {
         None => Ok(text),
         Some(c) => Err(format!(
@@ -1127,5 +1131,14 @@ mod tests {
             let why = path_words(Path::new(name)).unwrap_err();
             assert!(why.contains(said) && !why.contains(name), "{why}");
         }
+    }
+
+    /// With its odd bytes replaced the text would name another file, or none.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_that_is_no_text_is_not_copied() {
+        let path = blik_core::os::name_of(b"/p/caf\xe9.jpg".to_vec()).unwrap();
+        let why = path_words(Path::new(&path)).unwrap_err();
+        assert!(why.contains("not UTF-8"), "{why}");
     }
 }

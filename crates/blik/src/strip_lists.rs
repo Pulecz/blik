@@ -699,10 +699,7 @@ impl App {
             self.alert("no video is shown any more".to_string());
             return;
         };
-        match path.to_str() {
-            Some(p) => v.add_track(kind.command(), p),
-            None => self.alert(format!("{}: the name is not UTF-8", path.display())),
-        }
+        v.add_track(kind.command(), path);
     }
 }
 

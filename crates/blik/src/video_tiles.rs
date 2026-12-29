@@ -32,6 +32,7 @@ use pointer::OutlineTimer;
 use screens::ClipScreens;
 #[cfg(feature = "ipc")]
 pub(crate) use screens::NoScreen;
+use std::ffi::{OsStr, OsString};
 
 /// A tile's shape until mpv reports its video's (most videos are 16:9).
 const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
@@ -139,7 +140,7 @@ struct Tile {
     /// Its number in the open order (1, 2, ...), kept when others close: the verbose lines' name.
     n: usize,
     video: Option<video::Video>,
-    files: Vec<String>,
+    files: Vec<OsString>,
     tex: Option<egui::TextureId>,
     rect: egui::Rect,
     /// Its core starts in the next frame (`--tiles`, shift+w, `blik-tile-open`).
@@ -191,6 +192,8 @@ struct Tile {
     /// Its core's `fullscreen` as last heard (T-341, D-334): a tile is windowed for its core, its f
     /// toggles the tiles window.
     fs_heard: Option<bool>,
+    /// The file its core gave up on last: how many it had loaded by then, and what is said of it.
+    broken: Option<(u64, String)>,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -202,7 +205,7 @@ struct Held {
 }
 
 impl Tile {
-    fn new(n: usize, files: Vec<String>) -> Tile {
+    fn new(n: usize, files: Vec<OsString>) -> Tile {
         Tile {
             n,
             video: None,
@@ -231,7 +234,26 @@ impl Tile {
             view_applied: None,
             drawn_said: false,
             fs_heard: None,
+            broken: None,
         }
+    }
+
+    /// Another list on its core.
+    fn new_list(&mut self, files: Vec<OsString>) {
+        self.files = files;
+        self.broken = None;
+    }
+
+    /// Why it shows nothing: its core could not play its file, and has loaded none since.
+    fn broken(&self) -> Option<&str> {
+        let (loads, why) = self.broken.as_ref()?;
+        let since = self.video.as_ref().is_some_and(|v| v.loads() > *loads);
+        (!since).then_some(why)
+    }
+
+    /// Its clip on a clip screen, while it plays there: 0 the reference.
+    fn plays_clip(&self) -> Option<usize> {
+        self.clip.filter(|_| self.broken().is_none())
     }
 
     /// When a key or a wheel turn last asked its core for something its strip shows (T-524).
@@ -251,7 +273,7 @@ impl Tile {
 }
 
 /// A file blik lets into a tile: anything but an EDL its check refuses (D-211).
-fn edl_ok(f: &str) -> bool {
+fn edl_ok(f: &OsStr) -> bool {
     let p = std::path::Path::new(f);
     !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
 }
@@ -329,7 +351,8 @@ pub(crate) struct Tiles {
     bar_held_at: Option<std::time::Instant>,
     /// For how many frames the pointer has been in the strip of a hidden bar (D-505).
     bar_near: u8,
-    /// The reorder mode (T-365, D-359): the places picked so far, in the order clicked; None = off.
+    /// The reorder mode (T-365, D-359): the numbers of the tiles picked so far, in the order clicked; None = off.
+    /// Their numbers, not their places: a tile that closes moves the ones after it (audit entry 26).
     pub(crate) reorder: Option<Vec<usize>>,
     /// The tile the pointer last moved over and when (T-366): its button row shows for 2 s after.
     hover_moved: Option<(usize, std::time::Instant)>,
@@ -775,6 +798,11 @@ impl Tiles {
         self.pressed = None;
         if self.tiles.len() < 2 {
             self.set_fill(false, verbose);
+            self.reorder = None;
+        }
+        if let Some(picks) = self.reorder.as_mut() {
+            picks.retain(|n| *n != t.n);
+            self.reorder_done(verbose);
         }
         // the filled tile closed: the tile that now has the focus fills, and plays
         self.settle();
@@ -993,39 +1021,55 @@ impl Tiles {
     /// unpicked the order applies, that tile last. A place picked already does nothing. True when
     /// the order applied.
     fn reorder_pick(&mut self, i: usize, verbose: bool) -> bool {
-        let len = self.tiles.len();
-        let Some(picks) = self.reorder.as_mut() else {
+        let (Some(picks), Some(tile)) = (self.reorder.as_mut(), self.tiles.get(i)) else {
             return false;
         };
-        if i >= len || picks.contains(&i) {
+        if picks.contains(&tile.n) {
             return false;
         }
-        picks.push(i);
+        picks.push(tile.n);
         if verbose {
             println!("blik: tiles reorder pick {} as {}", i + 1, picks.len());
         }
-        if picks.len() + 1 < len {
+        self.reorder_done(verbose)
+    }
+
+    /// The order applies once at most one tile is left unpicked: after a pick, or when an unpicked one closed.
+    fn reorder_done(&mut self, verbose: bool) -> bool {
+        let Some(picks) = self
+            .reorder
+            .take_if(|p| !p.is_empty() && p.len() + 1 >= self.tiles.len())
+        else {
             return false;
-        }
-        let picks = self.reorder.take().unwrap_or_default();
-        self.apply_order(&picks, verbose);
+        };
+        let place = |n: &usize| self.tiles.iter().position(|x| x.n == *n);
+        let places: Vec<usize> = picks.iter().filter_map(place).collect();
+        self.apply_order(&places, verbose);
         true
+    }
+
+    /// The tile at place `i` was picked as this place, counted from 1.
+    fn picked_as(&self, i: usize) -> Option<usize> {
+        let n = self.tiles.get(i)?.n;
+        Some(self.reorder.as_ref()?.iter().position(|p| *p == n)? + 1)
     }
 
     /// T-365: the last pick undone (a right click); nothing to undo leaves the mode as it is. The
     /// place it held, counted from 1 (T-384), or None.
     fn reorder_undo(&mut self, verbose: bool) -> Option<usize> {
         let picks = self.reorder.as_mut()?;
-        let Some(p) = picks.pop() else {
+        let Some(n) = picks.pop() else {
             if verbose {
                 println!("blik: tiles reorder undo none");
             }
             return None;
         };
+        let left = picks.len();
         if verbose {
-            println!("blik: tiles reorder undo {}", p + 1);
+            let place = self.tiles.iter().position(|x| x.n == n).unwrap_or(0);
+            println!("blik: tiles reorder undo {}", place + 1);
         }
-        Some(picks.len() + 1)
+        Some(left + 1)
     }
 
     /// The tiles in the order picked (T-365, D-359; `tiles::reordered`): each tile keeps its core,
@@ -1202,7 +1246,7 @@ impl App {
             let item = pos.and_then(|i| f.files.get(i));
             // a URL tile (T-178) has no file to read a size or a date from
             let meta = item
-                .filter(|s| !s.contains("://"))
+                .filter(|s| !s.to_string_lossy().contains("://"))
                 .and_then(|s| std::fs::metadata(s).ok());
             let position = format!(
                 "{}/{}",
@@ -1213,9 +1257,8 @@ impl App {
                 use blik_core::VideoInfoField as F;
                 match field {
                     F::Name => item.map(|s| {
-                        std::path::Path::new(s)
-                            .file_name()
-                            .map_or_else(|| s.clone(), |x| x.to_string_lossy().into_owned())
+                        let name = std::path::Path::new(s).file_name().unwrap_or(s);
+                        name.to_string_lossy().into_owned()
                     }),
                     F::Index => Some(position.clone()),
                     F::Size => meta.as_ref().map(|m| blik_core::units::bytes(m.len())),
@@ -1286,12 +1329,12 @@ impl App {
         let marked = self.playlist.marked_count() > 0;
         let items = self.playlist.items();
         let from = if marked { 0 } else { self.playlist.cursor() };
-        let files: Vec<String> = items
+        let files: Vec<OsString> = items
             .iter()
             .skip(from)
             .filter(|it| !marked || self.playlist.is_marked(it.id))
             .filter_map(|it| video_path(&it.source))
-            .map(|p| p.to_string_lossy().into_owned())
+            .map(|p| p.as_os_str().to_owned())
             .collect();
         if files.is_empty() {
             return self.alert(if marked {
@@ -1306,9 +1349,9 @@ impl App {
     /// Open `files` (videos) as tiles: N = least of the files, `[video] tiles` and 9, the files dealt
     /// over them as the controller deals (tile k plays k, k + N, ...). The cores start in the next
     /// frame. An EDL blik's check refuses never reaches libmpv (D-211).
-    pub(crate) fn tiles_open(&mut self, files: Vec<String>, from_viewer: bool) {
+    pub(crate) fn tiles_open(&mut self, files: Vec<OsString>, from_viewer: bool) {
         let total = files.len();
-        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
+        let files: Vec<OsString> = files.into_iter().filter(|f| edl_ok(f)).collect();
         let refused = total - files.len();
         let n = tiles::count(files.len(), self.tiles_cfg.count);
         // none named (`--tiles --input-ipc-server=SOCK`): the window waits for `blik-tile-open`
@@ -1897,7 +1940,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .map(|(i, r)| {
-                    let mut t = Tile::new(i + 1, vec![format!("{i}.mkv")]);
+                    let mut t = Tile::new(i + 1, vec![format!("{i}.mkv").into()]);
                     t.rect = *r;
                     t
                 })
@@ -2095,6 +2138,47 @@ mod tests {
         t.close(0, false);
         assert_eq!((t.on_screen(), t.zoomed()), (2, false));
         assert_eq!(t.zoom_step(false, false), "2 tiles, no fewer");
+    }
+
+    /// Audit entry 26: a tile that closes in the reorder mode moves the ones after it, their picks stay theirs.
+    #[test]
+    fn a_pick_stays_with_its_tile_when_another_closes() {
+        let cells: Vec<_> = (0..5u8)
+            .map(|i| r(f32::from(i) * 10.0, 0.0, 10.0, 10.0))
+            .collect();
+        let numbers = |t: &Tiles| t.tiles.iter().map(|x| x.n).collect::<Vec<_>>();
+        let mut t = tiles_of(&cells);
+        t.layout = Layout::Grid;
+        assert!(t.reorder_toggle(false));
+        // the tiles 4 and 3 are picked, then 1 closes, and 2 is picked at its new place: 5 is the last
+        assert!(!t.reorder_pick(3, false) && !t.reorder_pick(2, false));
+        t.close(0, false);
+        assert_eq!(numbers(&t), [2, 3, 4, 5]);
+        let shown: Vec<_> = (0..4).map(|i| t.picked_as(i)).collect();
+        assert_eq!(shown, [None, Some(2), Some(1), None]);
+        assert!(t.reorder_pick(0, false));
+        assert_eq!(numbers(&t), [4, 3, 2, 5]);
+        // the picked one closes: its place is free again
+        let mut t = tiles_of(&cells);
+        t.layout = Layout::Grid;
+        t.reorder_toggle(false);
+        t.reorder_pick(4, false);
+        t.close(4, false);
+        assert_eq!(
+            (t.picked_as(0), t.reorder.as_deref()),
+            (None, Some(&[][..]))
+        );
+        // the last unpicked but one closes: the order is complete
+        t.reorder_pick(3, false);
+        t.reorder_pick(2, false);
+        t.close(1, false);
+        assert_eq!((numbers(&t), t.reorder.is_none()), (vec![4, 3, 1], true));
+        // one tile left has no order
+        t.reorder_toggle(false);
+        t.close(0, false);
+        t.reorder = Some(Vec::new());
+        t.close(0, false);
+        assert!(t.reorder.is_none());
     }
 
     #[test]

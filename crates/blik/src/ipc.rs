@@ -161,7 +161,7 @@ pub struct Server {
     rx: Receiver<Incoming>,
     clients: Arc<Mutex<HashMap<u64, Sender<String>>>>,
     /// Each writer thread says here when it has written everything and ended (shutdown waits on it).
-    done_rx: Receiver<()>,
+    done_rx: Receiver<u64>,
 }
 
 /// A line longer than this ends the connection (mpv has no limit; a sane controller sends < 1 KB).
@@ -224,7 +224,7 @@ impl Server {
             .map(|m| (m.dev(), m.ino()))
             .unwrap_or((0, 0));
         let (tx, rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel::<u64>();
         let clients: Arc<Mutex<HashMap<u64, Sender<String>>>> = Arc::default();
         let wake = Arc::new(wake);
         let reg = Arc::clone(&clients);
@@ -240,7 +240,7 @@ impl Server {
                     reg.lock()
                         .unwrap_or_else(|p| p.into_inner())
                         .insert(id, line_tx);
-                    spawn_writer(write_half, line_rx, done_tx.clone());
+                    spawn_writer(write_half, line_rx, id, done_tx.clone());
                     spawn_reader(conn, id, tx.clone(), Arc::clone(&wake));
                 }
             })
@@ -287,22 +287,23 @@ impl Server {
     /// Send `shutdown` to every client, let the writers drain (at most `wait`), and remove the socket
     /// file if it is still the one this blik bound.
     pub fn shutdown(&self, wait: Duration) {
-        let n = {
+        let mut told: std::collections::HashSet<u64> = {
             let mut clients = self.lock();
             let line = blik_core::ipc::event_shutdown();
             for tx in clients.values() {
                 blik_core::besteffort::send(tx, line.clone());
             }
-            let n = clients.len();
-            clients.clear(); // drops the senders: each writer ends after its queue
-            n
+            // drops the senders: each writer ends after its queue
+            clients.drain().map(|(id, _)| id).collect()
         };
         let deadline = Instant::now() + wait;
-        for _ in 0..n {
+        // by their ids: the writers of clients that left before have said they are done too
+        while !told.is_empty() {
             let left = deadline.saturating_duration_since(Instant::now());
-            if self.done_rx.recv_timeout(left).is_err() {
-                break;
-            }
+            match self.done_rx.recv_timeout(left) {
+                Ok(id) => told.remove(&id),
+                Err(_) => break,
+            };
         }
         let ours =
             std::fs::symlink_metadata(&self.path).is_ok_and(|m| (m.dev(), m.ino()) == self.ident);
@@ -334,7 +335,8 @@ impl Server {
     }
 }
 
-fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, done: Sender<()>) {
+/// `id` goes to `done` when the client's last line is written, or cannot be.
+fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, id: u64, done: Sender<u64>) {
     // A controller that stops reading must not hold the writer forever (its own lines only).
     if let Err(e) = conn.set_write_timeout(Some(Duration::from_secs(2))) {
         eprintln!("blik: ipc: no write timeout for a client: {e}");
@@ -353,7 +355,7 @@ fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, done: Sender<()>) {
                 reason = "a client that is gone cannot take the rest; its reader ends it"
             )]
             let _ = conn.flush();
-            let _ = done.send(());
+            blik_core::besteffort::send(&done, id);
         });
     if let Err(e) = started {
         eprintln!("blik: ipc: cannot start a client's writer thread: {e}");
@@ -1360,7 +1362,8 @@ impl App {
         let v = if tiles {
             self.tiles_focused_video()?
         } else {
-            self.video_shown()?;
+            // one that cannot play leaves `pause` and the rest to blik, as a picture does
+            self.video_shown().filter(|_| !self.video_fails())?;
             self.video.as_ref()?
         };
         match parsed {
@@ -1660,6 +1663,33 @@ mod tests {
 
     /// T-408: `echo LINE | socat - SOCK` writes its line and closes its sending side at once; its
     /// reply comes after blik's reader has already seen the end.
+    /// Audit entry 32: a client that left before the quit has said it is done; that counted for one that is slow.
+    #[test]
+    fn a_quit_waits_for_a_slow_client_after_another_left() {
+        let d = scratch("slow");
+        let p = d.join("s");
+        let server = Server::start(bind(&p).unwrap(), p.clone(), || ());
+        let gone = UnixStream::connect(&p).unwrap();
+        drop(gone);
+        let left = loop {
+            if let Incoming::Closed { client } = server.rx.recv().unwrap() {
+                break client;
+            }
+        };
+        server.forget(left);
+        // it reads nothing: more is written to it than its socket holds
+        let mut slow = UnixStream::connect(&p).unwrap();
+        slow.write_all(b"{\"command\":[\"get_property\",\"pid\"]}\n")
+            .unwrap();
+        server.rx.recv().unwrap();
+        server.broadcast(&"x".repeat(8 << 20));
+        let (t0, wait) = (Instant::now(), Duration::from_millis(200));
+        server.shutdown(wait);
+        assert!(t0.elapsed() >= wait, "{:?}", t0.elapsed());
+        drop(slow);
+        remove_tree(&d);
+    }
+
     #[test]
     fn a_client_that_closed_its_sending_side_still_gets_its_reply() {
         let d = scratch("halfclose");

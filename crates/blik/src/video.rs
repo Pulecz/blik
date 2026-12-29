@@ -36,7 +36,7 @@ use eframe::{egui, glow};
 use mirror::Mirror;
 use render::{RenderNote, Target};
 use setup::HDR_OPTS;
-use std::ffi::{c_int, c_void, CStr};
+use std::ffi::{c_int, c_void, CStr, OsString};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::sync::Arc;
@@ -144,6 +144,8 @@ pub struct Video {
     events: Option<std::thread::JoinHandle<()>>,
     /// The file loaded now, if any.
     current: Option<PathBuf>,
+    /// Its number in libmpv's playlist; None for a file the core went to by itself.
+    entry: Option<i64>,
     /// The loaded file has started playing (its first playback-restart): only then is its
     /// `eof-reached` its own, not the file before's (T-124).
     started: Arc<AtomicBool>,
@@ -156,10 +158,10 @@ pub struct Video {
     /// The current file's index in libmpv's playlist (1 with a previous item before it, T-129).
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
-    near: Option<(Option<String>, Option<String>)>,
+    near: Option<(Option<OsString>, Option<OsString>)>,
     /// T-465: the neighbours `moved` put into libmpv's playlist around `current`, until the next
     /// load: a start after them that names another file is still the core's own load (`strayed`).
-    inserted: Option<(Option<String>, Option<String>)>,
+    inserted: Option<(Option<OsString>, Option<OsString>)>,
     /// The file the core loaded by itself (T-353, `strayed`): blik's next `load` of it takes what
     /// plays instead of loading it again.
     adopt: Option<PathBuf>,

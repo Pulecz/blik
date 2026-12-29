@@ -532,7 +532,7 @@ impl App {
             Mode::Tiles
         } else if self.tree.focused() {
             Mode::Tree
-        } else if self.video_shown().is_some() {
+        } else if self.video_shown().is_some() && !self.video_fails() {
             Mode::Video
         } else if self.compare.is_some() {
             Mode::Compare

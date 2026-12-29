@@ -117,7 +117,8 @@ brightness; blik's own buttons and texts stay as bright as they are. i says `HDR
 video is squeezed for a screen without HDR. blik never switches the screen; in sway that is
 `swaymsg output DP-1 hdr on`. `[view] hdr = "off"` squeezes always. It needs what wide colours need.
 Highlights brighter than your screen are cut by the screen. To squeeze them instead, tell mpv what it can
-do, in `~/.config/blik/mpv/mpv.conf`: `target-peak=455`, with your screen's number of nits.
+do, in `~/.config/blik/mpv/mpv.conf`: `target-peak=455`, with your screen's number of nits. For an HDR video
+blik turns on mpv's `scale-antiring`, or bright edges would have black lines; a value of your own stays.
 On macOS (14 or newer) this is for videos only, on any screen that can go past white; nothing has to be switched on.
 
 A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
@@ -399,6 +400,10 @@ keys: arrows seek, space pauses, m mutes, 9 and 0 or the wheel set the volume, `
 blik keeps `<` and `>` (the previous and next file), Delete, the digits, ctrl+m to mark, i, w, Enter
 and `:`. At its end comes the next file; after the last one blik quits, as mpv does (`[video]
 at_end = "stay"` keeps the last frame).
+
+A video that cannot play says why, by its name. The keys are the viewer's there, so the arrows go on; a
+slideshow, a collage and a list that runs by itself go on alone. A tile writes the reason in its middle
+and plays its next file, and a clip screen runs without that clip.
 
 A video has the strip a picture has. It shows while the pointer moves near the window's bottom: previous,
 back, pause, forward, next, the time (press or drag to seek; the plate over it shows the frame there and

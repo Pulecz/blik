@@ -105,6 +105,14 @@ pub fn run(
     args: &[OsString],
     verbose: bool,
 ) -> i32 {
+    // the socket's lines are text: such a name would arrive as another file's
+    if let Some(odd) = files.iter().find(|f| f.to_str().is_none()) {
+        eprintln!(
+            "blik: --tile-into: {}: the name is not UTF-8, the window's socket cannot carry it",
+            odd.display()
+        );
+        return 1;
+    }
     let window = absolute(window);
     let conn = match UnixStream::connect(&window) {
         Ok(c) => c,
