@@ -38,12 +38,13 @@ jobs:
       matrix:
         kind: [debian-13, debian-testing, fedora, opensuse, windows]
     env:
-      SOURCE: ${{ github.server_url }}/${{ github.repository }}
       KIND: ${{ matrix.kind }}
     steps:
       - name: the source of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git clone --quiet --depth 1 --branch "$TAG" "$SOURCE" blik
+          gh repo clone "$GH_REPO" blik -- --quiet --depth 1 --branch "$TAG"
           test "$(git -C blik rev-parse HEAD)" = "$GITHUB_SHA"
           test "v$(sed -n 's/^version = "\(.*\)"/\1/p' blik/Cargo.toml | head -1)" = "$TAG"
       - name: build it and try it

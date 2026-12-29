@@ -1,0 +1,43 @@
+# blik on macOS, built and tried on GitHub's Mac (T-628, D-515). It uploads nothing: there is no package for macOS, README.md says how
+# to build it. It runs on a release's tag and by hand (gh workflow run macos.yml). No action of anybody else is used.
+name: macos
+
+on:
+  push:
+    tags: ["v*", "!v0.6.*"]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Words for the test programs: a name, or --skip NAME (empty: every test)"
+        default: ""
+
+permissions: {}
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false # a failed test keeps nobody from seeing whether it builds
+      matrix:
+        part: [build, test]
+    steps:
+      - name: the source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" blik -- --quiet --depth 1 --branch "$REF"
+          test "$(git -C blik rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: the libraries
+        run: bash blik/scripts/macos-test.sh deps
+      - name: ${{ matrix.part }}
+        env:
+          PART: ${{ matrix.part }}
+          TESTS: ${{ inputs.tests }}
+        run: |
+          [ "$PART" = test ] || TESTS=
+          # shellcheck disable=SC2086 # several words
+          bash blik/scripts/macos-test.sh "$PART" $TESTS

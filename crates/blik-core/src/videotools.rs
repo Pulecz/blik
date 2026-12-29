@@ -715,13 +715,19 @@ fn write_in(
     if status.success() {
         return Ok(());
     }
-    let last = stderr
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim();
-    Err(format!("{FFMPEG} failed ({status}): {last}"))
+    Err(format!(
+        "{FFMPEG} failed ({status}): {}",
+        reason_in(&stderr)
+    ))
+}
+
+/// Why ffmpeg failed, of all it said: its last line, but an encoder it was built without is named further up. Homebrew's
+/// has none for WebP (T-628).
+fn reason_in(stderr: &str) -> &str {
+    let mut lines = stderr.lines().rev().map(str::trim);
+    let last = lines.clone().find(|l| !l.is_empty());
+    let encoder = lines.find(|l| l.contains("Unknown encoder"));
+    encoder.or(last).unwrap_or("")
 }
 
 /// The last `most` bytes at least of what `from` says, twice that at most, read to its end: a broken video can make
@@ -1357,6 +1363,25 @@ mod tests {
     }
 
     #[test]
+    fn the_reason_names_the_encoder_that_is_missing() {
+        let said = "[vost#0:0 @ 0x1] Unknown encoder 'libwebp_anim'\n[vost#0:0 @ 0x1] Error selecting an encoder\n\
+                    Error opening output file a.webp.\nError opening output files: Encoder not found\n\n";
+        assert!(reason_in(said).ends_with("Unknown encoder 'libwebp_anim'"));
+        assert_eq!(reason_in("one\n two \n\n"), "two");
+        assert_eq!(reason_in(""), "");
+    }
+
+    /// Whether this ffmpeg was built with `encoder`.
+    fn encodes(encoder: &str) -> bool {
+        let mut ask = Command::new(FFMPEG);
+        ask.args(["-v", "error", "-hide_banner", "-encoders"]);
+        let all = ask.output().unwrap().stdout;
+        String::from_utf8_lossy(&all)
+            .lines()
+            .any(|l| l.split_whitespace().nth(1) == Some(encoder))
+    }
+
+    #[test]
     fn every_tool_runs_when_ffmpeg_is_installed() {
         if tool_available().is_err() || Command::new("ffprobe").arg("-version").output().is_err() {
             eprintln!("SKIP every_tool_runs_when_ffmpeg_is_installed: no ffmpeg / ffprobe");
@@ -1477,6 +1502,10 @@ mod tests {
         // 3 s at 15 fps; testsrc2 at 320x240 keeps its size (under 640); the progress rises to
         // 90 % or more (the last frame starts 1/15 s before the end)
         for tool in [Tool::Webp, Tool::Gif] {
+            if tool == Tool::Webp && !encodes("libwebp_anim") {
+                eprintln!("SKIP the WebP of every_tool_runs: this ffmpeg has no encoder for it");
+                continue;
+            }
             let p = output(&src, tool, r).unwrap();
             let mut seen = Vec::new();
             let mut progress = Progress::new(tool, expected_secs(tool, r, None, None));

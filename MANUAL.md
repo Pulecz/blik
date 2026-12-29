@@ -1244,5 +1244,7 @@ It does what this manual says, with these differences:
 - `[ipc] server = "auto"` puts its socket into `$TMPDIR/blik-UID/`, UID being your user's number;
 - files whose names begin with `._` are left out: macOS puts them beside pictures on memory cards;
 - a comic book in a RAR5 archive that is encrypted or in several parts opens, and its pages say that they cannot be read.
+- Homebrew's `ffmpeg` cannot write WebP, so the video tool "WebP" says that an encoder is missing; its `ffmpeg-full` can, once
+  it is in your `PATH`, and so can the one of MacPorts.
 
 The files are where chapter 19 lists them, but for the icon you picked: that is a file in `~/.local/state/blik`.

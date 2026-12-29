@@ -145,8 +145,9 @@ A version to try, not a supported one, and there is no package. MANUAL.md chapte
     cargo build --release -p blik --features heif,libwebp
     cargo build --release -p blik-jxl
 
-`target/release/blik` then runs from there; elsewhere it needs `libblik_jxl.dylib` beside it, for JPEG XL. mpv is for
-videos and can be left out. Homebrew has the same libraries; blik looks for them there too, but nobody has tried it.
+With [Homebrew](https://brew.sh) the first line is `brew install rust pkgconf jpeg-turbo libdeflate jpeg-xl libheif webp mpv`;
+GitHub builds and tests each release that way. `target/release/blik` then runs from there; elsewhere it needs
+`libblik_jxl.dylib` beside it, for JPEG XL. mpv is for videos and can be left out.
 
 ## Known limits
 - A picture on a network mount (sshfs, NFS, SMB) opens after its whole file is read (a 7.5 MB photo
