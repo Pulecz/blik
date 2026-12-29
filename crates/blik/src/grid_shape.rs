@@ -3,7 +3,7 @@
 //! Until it is known the cells keep the shape of the list before. With `[grid] shape = "rows"` (T-513) the
 //! size of every other picture is read after it, the ones next to the cursor first.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -50,7 +50,7 @@ pub(crate) struct FolderShape {
     /// The pictures of the pass that runs, by their file.
     ids: HashMap<PathBuf, (ItemId, bool)>,
     /// Pictures blik turned or cropped: to be read again.
-    again: Vec<ItemId>,
+    again: HashSet<ItemId>,
     /// The size of one of them came in, so its row changes though it is on screen.
     edited: bool,
     /// One more each time a ratio came in.
@@ -65,7 +65,7 @@ impl FolderShape {
             rows,
             ratios: HashMap::new(),
             ids: HashMap::new(),
-            again: Vec::new(),
+            again: HashSet::new(),
             edited: false,
             reads: 0,
             rest: None,
@@ -186,10 +186,7 @@ impl FolderShape {
             let ratio = got.map(|(w, h)| w as f32 / h.max(1) as f32);
             if let Some((id, _)) = asked {
                 self.ratios.insert(*id, ratio);
-                if let Some(i) = self.again.iter().position(|a| a == id) {
-                    self.again.swap_remove(i);
-                    self.edited = true;
-                }
+                self.edited |= self.again.remove(id);
             }
             self.reads += u64::from(ratio.is_some());
             if !self.known {
@@ -218,8 +215,8 @@ impl FolderShape {
 
     /// blik changed the file of `id`: its size is read again, the old one stands until then.
     pub(crate) fn edited(&mut self, id: ItemId) {
-        if self.rows && !self.again.contains(&id) {
-            self.again.push(id);
+        if self.rows {
+            self.again.insert(id);
         }
     }
 

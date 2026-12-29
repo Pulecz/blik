@@ -304,7 +304,7 @@ impl<'a> Sink<'a> {
 
 /// The file an edit of `path` changes: the one it leads to when `path` is a link (D-517). The edited picture took the link's
 /// place before, and the file stayed as it was (T-621).
-pub(crate) fn real_file(path: &Path) -> PathBuf {
+fn real_file(path: &Path) -> PathBuf {
     let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
     let real = link.then(|| path.canonicalize().ok()).flatten();
     real.unwrap_or_else(|| path.to_path_buf())
@@ -484,6 +484,7 @@ pub fn undo_all(
     recs: &[EditUndo],
     bin: &dyn TrashBin,
     redo: bool,
+    progress: &dyn Fn(),
 ) -> (String, Vec<EditUndo>, Vec<EditUndo>) {
     let (mut reverses, mut retry, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for rec in recs.iter().rev() {
@@ -496,6 +497,7 @@ pub fn undo_all(
                 errors.push(e);
             }
         }
+        progress();
     }
     // Keep the original order, so a redo walks the files as the first run did.
     reverses.reverse();

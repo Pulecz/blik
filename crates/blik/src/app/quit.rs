@@ -34,12 +34,13 @@ impl App {
     }
 
     /// A worker writes files that quitting now would cut in half: a cull op, a write-back, one over the marked
-    /// pictures (T-575), a rename; a copy saved, a PNG for another program or its way back (T-622). An export is asked
+    /// pictures (T-575), an undo of them (T-623), a rename; a copy saved, a PNG for another program or its way back (T-622). An export is asked
     /// for on its own ([`Self::wait_before_quit`]).
     fn writing(&self) -> bool {
         self.cull.is_some()
             || self.edit_run.is_some()
             || self.bulk.is_some()
+            || self.undo_run.is_some()
             || self.save_rx.is_some()
             || self.png_copy.is_some()
             || self.png_backs.iter().any(|b| b.job.is_some())
@@ -102,7 +103,7 @@ impl App {
         }
     }
 
-    /// T-049, D-107: a cull op or a write-back on its worker owns the files it touches and the list
+    /// T-049, D-107: a cull op, a write-back or an undo on its worker owns the files it touches and the list
     /// it was planned on until it lands, so anything else that writes files or replaces the list is
     /// refused meanwhile (said in the status line). Viewing, riffling, zoom and the grid stay live.
     pub(crate) fn disk_busy(&mut self) -> bool {
@@ -110,15 +111,16 @@ impl App {
             self.alert("still renaming ... - wait for it to finish".to_string());
             return true;
         }
-        let text = match (&self.cull, &self.edit_run) {
-            (Some(r), _) => format!(
-                "still {} {}/{} ... - wait for it to finish",
-                r.verb, r.done, r.total
-            ),
-            (None, Some(_)) => "still writing the edit ... - wait for it to finish".to_string(),
-            (None, None) => return false,
+        let doing = if let Some(r) = &self.cull {
+            format!("{} {}/{}", r.verb, r.done, r.total)
+        } else if self.edit_run.is_some() {
+            "writing the edit".to_string()
+        } else if let Some(r) = &self.undo_run {
+            r.words()
+        } else {
+            return false;
         };
-        self.alert(text);
+        self.alert(format!("still {doing} ... - wait for it to finish"));
         true
     }
 

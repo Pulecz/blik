@@ -217,9 +217,8 @@ impl App {
                 status = format!("{status}  ({note})");
             }
         }
-        for id in &o.invalidated_ids {
-            self.prefetch.forget(*id);
-            self.thumbs.forget(*id);
+        if !o.invalidated_ids.is_empty() {
+            self.drop_decoded(&o.invalidated_ids.iter().copied().collect());
             self.loupe_full = None;
         }
         self.status = Some(status);

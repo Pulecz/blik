@@ -61,12 +61,12 @@ impl FileFacts {
         *self = FileFacts::default();
     }
 
-    /// blik changed the file of `id`. What a pass reads of it just now may be from before.
-    pub(crate) fn edited(&mut self, id: ItemId) {
-        self.changed.insert(id);
+    /// blik changed the files of `ids`. What a pass reads of them just now may be from before.
+    pub(crate) fn edited(&mut self, ids: &HashSet<ItemId>) {
+        self.changed.extend(ids);
         self.near = None;
         if let Some(whole) = &mut self.whole {
-            whole.ids.retain(|_, of| *of != id);
+            whole.ids.retain(|_, of| !ids.contains(of));
         }
     }
 
@@ -188,7 +188,7 @@ mod tests {
         assert_eq!(bytes(&facts, 5), Some(6));
         assert_eq!(facts.read_whole(list.items().iter(), &ctx), 0);
         std::fs::write(dir.join("1.txt"), b"longer now").unwrap();
-        facts.edited(ids[1]);
+        facts.edited(&HashSet::from([ids[1]]));
         assert_eq!(bytes(&facts, 1), Some(2), "what was known stays shown");
         until(|| {
             facts.sync(list.items()[..3].iter(), &ctx);

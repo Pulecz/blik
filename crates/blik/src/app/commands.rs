@@ -28,10 +28,8 @@ impl App {
         }
         // The collage's page (T-065): the cursor, the other cells, the next page.
         if let Some(ids) = self.collage_want() {
-            let items = ids
-                .into_iter()
-                .filter_map(|id| self.playlist.get(id).map(|it| (id, it.source.clone())))
-                .collect();
+            let those = self.playlist.those(&ids).into_iter();
+            let items = those.map(|(_, it)| (it.id, it.source.clone())).collect();
             self.prefetch.set_want(items);
             return;
         }
@@ -290,7 +288,7 @@ impl App {
             Command::SlideshowShuffle => self.slideshow_shuffle(),
             Command::Shrink => self.shrink_marked(ctx),
             Command::CopyImage | Command::CopyPath => {
-                self.copy_to_clipboard(cmd == Command::CopyImage)
+                self.copy_to_clipboard(cmd == Command::CopyImage, ctx)
             }
             Command::Reload => self.reload_shown(),
             Command::OpenWithMenu => self.show_open_with(),

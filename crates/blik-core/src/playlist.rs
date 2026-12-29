@@ -10,6 +10,7 @@
 //! promoted.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use crate::source::Source;
 
@@ -143,6 +144,45 @@ impl Playlist {
         self.items.iter().position(|it| it.id == id)
     }
 
+    /// The items `ids` name with their places, in the order of `ids`; one that is not in the list is left out. One walk
+    /// over the list, however many are asked for: never [`get`](Self::get) for each of many (T-623).
+    pub fn those(&self, ids: &[ItemId]) -> Vec<(usize, &Item)> {
+        if let [id] = ids {
+            let i = self.index_of(*id);
+            return i.map(|i| (i, &self.items[i])).into_iter().collect();
+        }
+        let wanted: HashSet<ItemId> = ids.iter().copied().collect();
+        let items = self.items.iter().enumerate();
+        let found: HashMap<ItemId, usize> = items
+            .filter(|(_, it)| wanted.contains(&it.id))
+            .map(|(i, it)| (it.id, i))
+            .collect();
+        ids.iter()
+            .filter_map(|id| found.get(id).map(|&i| (i, &self.items[i])))
+            .collect()
+    }
+
+    /// The files of `ids`, in their order, without what is no file on a disk.
+    pub fn files_of(&self, ids: &[ItemId]) -> Vec<PathBuf> {
+        let those = self.those(ids).into_iter();
+        those
+            .filter_map(|(_, it)| it.source.path().map(Path::to_path_buf))
+            .collect()
+    }
+
+    /// The items whose files `paths` name, each with its path; a file the list holds twice is there twice. One walk over
+    /// the list.
+    pub fn with_files<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a Path>,
+    ) -> Vec<(&'a Path, ItemId)> {
+        let paths: HashSet<&Path> = paths.into_iter().collect();
+        let items = self.items.iter();
+        items
+            .filter_map(|it| Some((*paths.get(it.source.path()?)?, it.id)))
+            .collect()
+    }
+
     // ---- navigation (cursor is clamped, never wraps - matches the v0.1 viewer) ----
     pub fn go(&mut self, i: usize) {
         if !self.items.is_empty() {
@@ -247,6 +287,52 @@ impl Playlist {
         id
     }
 
+    /// Many items at once, each before the item that has its place now, or at the end; `new` holds them in the order of
+    /// those places. The shown image stays. Returns the first of their new places.
+    fn weave(&mut self, new: Vec<(usize, Item)>) -> Option<usize> {
+        self.changes += 1;
+        let (shown, had_items) = (self.cursor, !self.items.is_empty());
+        let mut woven = Vec::with_capacity(self.items.len() + new.len());
+        let mut old = std::mem::take(&mut self.items).into_iter();
+        let (mut first, mut taken) = (None, 0);
+        for (at, item) in new {
+            if at > taken {
+                woven.extend(old.by_ref().take(at - taken));
+                taken = at;
+            }
+            if had_items && at <= shown {
+                self.cursor += 1;
+            }
+            first = first.or(Some(woven.len()));
+            woven.push(item);
+        }
+        woven.extend(old);
+        self.items = woven;
+        first
+    }
+
+    /// Put many items back, each at the place it had while the ones before it in `back` were in the list too (undo of
+    /// a removal): what [`insert`](Self::insert) does one after the other, in one walk. `back` is ordered by place. The
+    /// shown image stays; the place of the first that came back is returned.
+    pub fn insert_all(&mut self, back: Vec<(usize, Item)>) -> Option<usize> {
+        let places = back.into_iter().enumerate();
+        // the ones put back before it took a place each
+        self.weave(places.map(|(n, (at, it))| (at - n.min(at), it)).collect())
+    }
+
+    /// Insert NEW images (fresh ids) without showing them, each before the item that has its place now; `new` is ordered
+    /// by place. The shown image stays. Returns their ids. Used by the folder watch (T-326).
+    pub fn insert_fresh_all(&mut self, new: Vec<(usize, Source)>) -> Vec<ItemId> {
+        let ids: Vec<ItemId> = (self.next_id..).take(new.len()).collect();
+        self.next_id += ids.len() as ItemId;
+        let new = ids.iter().zip(new);
+        self.weave(
+            new.map(|(&id, (at, source))| (at, Item { id, source }))
+                .collect(),
+        );
+        ids
+    }
+
     /// Append NEW images at the end (fresh ids). The shown image stays; on an empty list the cursor
     /// (0) lands on the first of them. Used by IPC `loadlist ... append` / `loadfile ... append` (T-063).
     pub fn append(&mut self, sources: impl IntoIterator<Item = Source>) {
@@ -268,10 +354,24 @@ impl Playlist {
         }
     }
 
-    /// `id`'s file is at `to` now, shown as before. The caller's part is the one of [`Self::set_source`].
-    pub fn set_file(&mut self, id: ItemId, to: std::path::PathBuf) {
-        if let Some(source) = self.get(id).map(|it| it.source.moved(to)) {
-            self.set_source(id, source);
+    /// [`set_source`](Self::set_source) for many, in one walk over the list.
+    pub fn set_sources(&mut self, mut sources: HashMap<ItemId, Source>) {
+        self.changes += 1;
+        for it in &mut self.items {
+            if let Some(source) = sources.remove(&it.id) {
+                it.source = source;
+            }
+        }
+    }
+
+    /// The files of these ids are there now, shown as before, all at once: of two names that were swapped, each is the
+    /// other's new one. The caller's part is the one of [`Self::set_source`].
+    pub fn set_files(&mut self, mut to: HashMap<ItemId, PathBuf>) {
+        self.changes += 1;
+        for it in &mut self.items {
+            if let Some(to) = to.remove(&it.id) {
+                it.source = it.source.moved(to);
+            }
         }
     }
 
@@ -436,7 +536,6 @@ impl Playlist {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn pl(n: usize, start: usize) -> Playlist {
         Playlist::new(
@@ -545,6 +644,69 @@ mod tests {
             p.items().iter().map(|it| it.id).collect::<Vec<_>>(),
             vec![0, 1, 2]
         );
+    }
+
+    /// One walk does what one call after the other did (T-623), from every cursor.
+    #[test]
+    fn many_at_once_are_as_one_after_the_other() {
+        let shown = |p: &Playlist| {
+            let ids: Vec<_> = p.items().iter().map(|it| it.id).collect();
+            (ids, p.cursor())
+        };
+        for start in 0..6 {
+            // 0 and 1 leave at the head, 3, and 5 at the end
+            for gone in [vec![0, 1, 3, 5], vec![2], vec![0, 1, 2, 3, 4, 5]] {
+                let mut one = pl(6, start);
+                let back: Vec<(usize, Item)> = gone
+                    .iter()
+                    .map(|id| (*id as usize, one.items()[*id as usize].clone()))
+                    .collect();
+                for id in &gone {
+                    let i = one.index_of(*id).unwrap();
+                    one.remove(i);
+                }
+                let mut all = pl(6, start);
+                all.set_aside(&gone.iter().copied().collect());
+                assert_eq!(shown(&all), shown(&one), "{gone:?} from {start}");
+                let first = back[0].0;
+                for (i, it) in back.clone() {
+                    one.insert(i, it);
+                }
+                assert_eq!(all.insert_all(back), Some(first));
+                assert_eq!(shown(&all), shown(&one), "{gone:?} back from {start}");
+            }
+            let mut p = pl(3, start);
+            let new = [(0, "a"), (1, "b"), (1, "c"), (3, "d")];
+            let new = new.map(|(i, n)| (i, Source::File(PathBuf::from(n))));
+            let was = p.current_id();
+            assert_eq!(p.insert_fresh_all(new.to_vec()), [3, 4, 5, 6]);
+            assert_eq!(shown(&p).0, [3, 0, 4, 5, 1, 2, 6]);
+            assert_eq!(p.current_id(), was, "the shown one stays");
+        }
+        let mut none = Playlist::new(Vec::<Source>::new(), 0);
+        let new = ["a", "b"].map(|n| (0, Source::File(PathBuf::from(n))));
+        none.insert_fresh_all(new.to_vec());
+        assert_eq!(shown(&none), (vec![0, 1], 0));
+        assert_eq!(none.insert_all(Vec::new()), None);
+    }
+
+    #[test]
+    fn many_are_found_and_changed_in_one_walk() {
+        let mut p = pl(4, 0);
+        let found = |p: &Playlist, ids: &[ItemId]| -> Vec<(usize, ItemId)> {
+            let those = p.those(ids).into_iter();
+            those.map(|(i, it)| (i, it.id)).collect()
+        };
+        assert_eq!(found(&p, &[3, 9, 1]), [(3, 3), (1, 1)], "as they are asked");
+        assert_eq!(found(&p, &[2]), [(2, 2)]);
+        assert_eq!(found(&p, &[9]), []);
+        let (a, b) = (Path::new("img_1.png"), Path::new("img_2.png"));
+        assert_eq!(p.with_files([b, a, Path::new("no.png")]), [(a, 1), (b, 2)]);
+        // the two names swapped
+        p.set_files(HashMap::from([(1, b.into()), (2, a.into()), (9, a.into())]));
+        assert_eq!(p.with_files([a, b]), [(b, 1), (a, 2)]);
+        p.set_sources(HashMap::from([(0, Source::File("z.png".into()))]));
+        assert_eq!(p.items()[0].source.path(), Some(Path::new("z.png")));
     }
 
     #[test]

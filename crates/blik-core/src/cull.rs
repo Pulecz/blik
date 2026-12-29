@@ -123,7 +123,7 @@ fn target_dir(targets: &[Option<PathBuf>; 9], slot: u8) -> Option<PathBuf> {
 }
 
 /// One planned item: its original list index, the `Item`, its path, and the companion files that travel
-/// with it (empty when `[cull] companions` is off).
+/// with it (found by [`with_theirs`], none when `[cull] companions` is off).
 struct Planned {
     idx: usize,
     item: Item,
@@ -132,36 +132,39 @@ struct Planned {
 }
 
 /// Snapshot each target id that is a file source, BEFORE any mutation - so undo can restore exact
-/// positions. Skips non-file sources (future URL/bytes variants). With `companions`, lists each source
-/// folder ONCE (a batch of N images from one folder = one readdir) and attaches every companion
-/// (`fileops::companions`), to the first of the images that share it (`a.jpg`, `a.png`, `a.cr2`).
-fn plan(pl: &Playlist, ids: &[ItemId], companions: &CompanionRule) -> Vec<Planned> {
-    let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
-    let mut taken: HashSet<PathBuf> = HashSet::new();
-    ids.iter()
-        .filter_map(|&id| {
-            let idx = pl.index_of(id)?;
-            let item = pl.get(id)?.clone();
-            let path = item.source.path()?.to_path_buf();
-            let companions = if !companions.is_off() {
-                let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-                let listing = listings
-                    .entry(dir.clone())
-                    .or_insert_with(|| DirListing::read(&dir));
-                let mut all = fileops::companions(&path, listing, companions);
-                all.retain(|c| taken.insert(c.clone()));
-                all
-            } else {
-                Vec::new()
-            };
+/// positions. Skips non-file sources (future URL/bytes variants). Asks no disk: this runs on the window's thread.
+fn plan(pl: &Playlist, ids: &[ItemId]) -> Vec<Planned> {
+    pl.those(ids)
+        .into_iter()
+        .filter_map(|(idx, item)| {
             Some(Planned {
                 idx,
-                item,
-                path,
-                companions,
+                path: item.source.path()?.to_path_buf(),
+                item: item.clone(),
+                companions: Vec::new(),
             })
         })
         .collect()
+}
+
+/// The planned items with their companions, asked for before the first file moves. Lists each source folder ONCE (a batch
+/// of N images from one folder = one readdir) and attaches every companion (`fileops::companions`), to the first of the
+/// images that share it (`a.jpg`, `a.png`, `a.cr2`).
+fn with_theirs(mut planned: Vec<Planned>, rule: &CompanionRule) -> Vec<Planned> {
+    if rule.is_off() {
+        return planned;
+    }
+    let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
+    let mut taken: HashSet<PathBuf> = HashSet::new();
+    for p in &mut planned {
+        let dir = p.path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let listing = listings
+            .entry(dir)
+            .or_insert_with_key(|dir| DirListing::read(dir));
+        p.companions = fileops::companions(&p.path, listing, rule);
+        p.companions.retain(|c| taken.insert(c.clone()));
+    }
+    planned
 }
 
 /// Apply `op` to each companion of one image (after the image's own op succeeded), returning what
@@ -228,10 +231,12 @@ pub struct CullJob(Work);
 enum Work {
     Trash {
         planned: Vec<Planned>,
+        rule: CompanionRule,
         permanent: bool,
     },
     Send {
         planned: Vec<Planned>,
+        rule: CompanionRule,
         dir: PathBuf,
         copy: bool,
         hint: String,
@@ -258,9 +263,10 @@ pub struct CullDone(Done);
 impl CullDone {
     /// The folders whose files it changed, each once.
     pub fn folders(&self) -> Vec<PathBuf> {
-        let mut out: Vec<PathBuf> = Vec::new();
+        let (mut out, mut seen): (Vec<PathBuf>, HashSet<PathBuf>) = Default::default();
         let mut add = |dir: Option<&Path>| {
-            if let Some(d) = dir.filter(|d| !out.iter().any(|o| o == d)) {
+            if let Some(d) = dir.filter(|d| !seen.contains(*d)) {
+                seen.insert(d.to_path_buf());
                 out.push(d.to_path_buf());
             }
         };
@@ -381,16 +387,24 @@ impl CullJob {
     /// The file work, with no list in reach. `tick` runs after each image.
     pub fn run(self, tick: &dyn Fn()) -> CullDone {
         CullDone(match self.0 {
-            Work::Trash { planned, permanent } => run_trash(planned, permanent, tick),
+            Work::Trash {
+                planned,
+                rule,
+                permanent,
+            } => run_trash(with_theirs(planned, &rule), permanent, tick),
             Work::Send {
                 planned,
+                rule,
                 dir,
-                copy: true,
+                copy,
                 hint,
-            } => run_copy(planned, dir, hint, tick),
-            Work::Send {
-                planned, dir, hint, ..
-            } => run_move(planned, dir, hint, tick),
+            } => {
+                let planned = with_theirs(planned, &rule);
+                match copy {
+                    true => run_copy(planned, dir, hint, tick),
+                    false => run_move(planned, dir, hint, tick),
+                }
+            }
             Work::UndoTrash { entries, reinsert } => run_untrash(entries, reinsert, tick),
             Work::UndoMove { entries, reinsert } => run_move_back(entries, reinsert, tick),
             Work::UndoCopy {
@@ -441,11 +455,15 @@ pub fn plan_trash(
     if ids.is_empty() {
         return Err(Outcome::stay("no image"));
     }
-    let planned = plan(pl, ids, companions);
+    let planned = plan(pl, ids);
     if planned.is_empty() {
         return Err(Outcome::stay("cannot delete: not a file source"));
     }
-    Ok(CullJob(Work::Trash { planned, permanent }))
+    Ok(CullJob(Work::Trash {
+        planned,
+        rule: companions.clone(),
+        permanent,
+    }))
 }
 
 fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
@@ -564,12 +582,13 @@ pub fn plan_send(
     if ids.is_empty() {
         return Err(Outcome::stay("no image"));
     }
-    let planned = plan(pl, ids, companions);
+    let planned = plan(pl, ids);
     if planned.is_empty() {
         return Err(Outcome::stay("cannot move: not a file source"));
     }
     Ok(CullJob(Work::Send {
         planned,
+        rule: companions.clone(),
         dir: dir.to_path_buf(),
         copy,
         hint: hint.to_string(),
@@ -688,12 +707,11 @@ impl From<String> for Miss {
     }
 }
 
-/// What a batch restore did: the ids put back (the front-end forgets their cached decodes), the lowest
-/// landing index (the cursor goes there, so an undo shows the restored image), the entries that FAILED
-/// (kept for a retry), how many are lost, and the first error.
+/// What a batch restore did: the ids put back (the front-end forgets their cached decodes), the entries that FAILED
+/// (kept for a retry), how many are lost, and the first error. The cursor went to the lowest landing index, so an undo
+/// shows the restored image.
 struct Restored<E> {
     ids: Vec<ItemId>,
-    lowest_landing: Option<usize>,
     failed: Vec<E>,
     lost: usize,
     first_error: Option<String>,
@@ -729,11 +747,11 @@ fn reinsert_batch<E: Restorable>(
 ) -> Restored<E> {
     let mut out = Restored {
         ids: Vec::new(),
-        lowest_landing: None,
         failed: Vec::new(),
         lost: 0,
         first_error: None,
     };
+    let mut back = Vec::new();
     for (entry, result) in results {
         match result {
             Ok(()) if !reinsert => {
@@ -745,8 +763,7 @@ fn reinsert_batch<E: Restorable>(
                 let idx = entry.idx().saturating_sub(out.failed.len() + out.lost);
                 let item = entry.into_item();
                 out.ids.push(item.id);
-                let landing = pl.insert(idx, item);
-                out.lowest_landing = Some(out.lowest_landing.map_or(landing, |l| l.min(landing)));
+                back.push((idx, item));
             }
             Err(miss) => {
                 out.first_error.get_or_insert(miss.why);
@@ -758,8 +775,8 @@ fn reinsert_batch<E: Restorable>(
             }
         }
     }
-    if let Some(index) = out.lowest_landing {
-        pl.go(index);
+    if let Some(lowest_landing) = pl.insert_all(back) {
+        pl.go(lowest_landing);
     }
     out
 }
@@ -970,9 +987,10 @@ pub fn apply(
     done: CullDone,
 ) -> (Outcome, Option<CullRedo>) {
     let before = pl.current_id();
-    let remove = |pl: &mut Playlist, id: ItemId| {
-        if let Some(cur) = pl.index_of(id) {
-            pl.remove(cur); // also auto-unmarks
+    // they leave with their marks
+    let remove = |pl: &mut Playlist, gone: HashSet<ItemId>| {
+        if !gone.is_empty() {
+            pl.set_aside(&gone);
         }
     };
     match done.0 {
@@ -981,9 +999,7 @@ pub fn apply(
             permanent,
             tally,
         } => {
-            for e in &entries {
-                remove(pl, e.item.id);
-            }
+            remove(pl, entries.iter().map(|e| e.item.id).collect());
             let (verb, hint) = if permanent {
                 ("deleted", "permanent, no undo")
             } else {
@@ -1012,9 +1028,7 @@ pub fn apply(
             hint,
             tally,
         } => {
-            for e in &entries {
-                remove(pl, e.item.id);
-            }
+            remove(pl, entries.iter().map(|e| e.item.id).collect());
             let text = status(
                 "moved",
                 tally.first_label.as_deref(),

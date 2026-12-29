@@ -212,26 +212,24 @@ impl App {
                     self.fail.about = None;
                     self.execute(Command::Reload, ctx);
                 }
-                _ if chord.key == Key::Char('c') => self.copy_failure(),
+                _ if chord.key == Key::Char('c') => self.copy_failure(ctx),
                 _ => {}
             }
         }
     }
 
     /// The box's text to the clipboard: where the picture is, and the decoder's words as they came.
-    fn copy_failure(&mut self) {
+    fn copy_failure(&mut self, ctx: &egui::Context) {
         let Some(place) = self.playlist.current().map(|it| place(&it.source)) else {
             return;
         };
         if let Some((_, error)) = self.failed_shown() {
-            self.copy_out(Copied::Words {
-                text: format!(
-                    "{}\n{}\n",
-                    blik_core::say::line(&place),
-                    blik_core::say::text(&error)
-                ),
+            let (place, error) = (blik_core::say::line(&place), blik_core::say::text(&error));
+            let words = Copied::Words {
+                text: format!("{place}\n{error}\n"),
                 done: "copied the error".to_string(),
-            });
+            };
+            self.copy_out(words, ctx);
         }
     }
 
@@ -274,7 +272,7 @@ impl App {
         let at = pixels(modal.response.rect, ctx.pixels_per_point());
         self.say_once(format!("failure box at {at}: {}", one_line(&error)));
         if copy {
-            self.copy_failure();
+            self.copy_failure(ctx);
         }
         if again || close || modal.should_close() {
             self.fail.about = None;

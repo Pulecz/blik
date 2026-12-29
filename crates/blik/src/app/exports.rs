@@ -12,6 +12,7 @@ use blik_core::{batch, units, Command, ItemId, Mode, Source};
 #[cfg(feature = "video")]
 use blik_core::{Key, KeyChord};
 use eframe::egui;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -106,8 +107,8 @@ pub(crate) struct PngCopyRun {
     rx: std::sync::mpsc::Receiver<Result<PathBuf, String>>,
     entry: blik_core::open_with::Entry,
     original: ItemId,
-    /// The original's path, for the way back at the program's exit (T-362).
-    original_path: PathBuf,
+    /// The original of a PNG, for the way back at the program's exit (T-362); a copy as it is stays.
+    back: Option<PathBuf>,
 }
 
 /// A `copy = "png"` edit handed to its program (T-362, D-356): at the program's exit a saved PNG goes
@@ -130,7 +131,7 @@ pub(crate) struct PngBack {
 impl App {
     /// ctrl+c / ctrl+shift+c (T-008, D-081): pipe the shown file (or its path) into the clipboard
     /// command; how it ended lands in the status line once the helper thread reports.
-    pub(crate) fn copy_to_clipboard(&mut self, image: bool) {
+    pub(crate) fn copy_to_clipboard(&mut self, image: bool, ctx: &egui::Context) {
         let Some(path) = self
             .playlist
             .current()
@@ -141,12 +142,12 @@ impl App {
             return;
         };
         if image {
-            self.copy_out(Copied::File(path));
+            self.copy_out(Copied::File(path), ctx);
         } else {
             match path_words(&path) {
                 Ok(text) => {
                     let done = format!("copied the path {text}");
-                    self.copy_out(Copied::Words { text, done });
+                    self.copy_out(Copied::Words { text, done }, ctx);
                 }
                 Err(why) => self.alert(why),
             }
@@ -155,12 +156,13 @@ impl App {
 
     /// Pipe a file or words into the clipboard command, on its helper thread. The read runs there too
     /// (T-049): a big file on a slow card must not stall the window.
-    pub(crate) fn copy_out(&mut self, what: Copied) {
+    pub(crate) fn copy_out(&mut self, what: Copied, ctx: &egui::Context) {
         let template = match &what {
             Copied::File(_) => self.clipboard_image.clone(),
             Copied::Words { .. } => self.clipboard_text.clone(),
         };
         let (tx, rx) = std::sync::mpsc::channel();
+        let wake = ctx.clone();
         std::thread::spawn(move || {
             let copy = || -> Result<String, String> {
                 #[cfg(windows)]
@@ -187,6 +189,7 @@ impl App {
                 }
             };
             blik_core::besteffort::send(&tx, copy());
+            wake.request_repaint();
         });
         self.clipboard_rx = Some(rx);
         self.status = Some("copying to the clipboard ...".to_string());
@@ -255,13 +258,7 @@ impl App {
                 return;
             }
         }
-        let paths: Vec<PathBuf> = self
-            .playlist
-            .action_targets()
-            .into_iter()
-            .filter_map(|id| self.playlist.get(id))
-            .filter_map(|it| it.source.path().map(Path::to_path_buf))
-            .collect();
+        let paths = self.playlist.files_of(&self.playlist.action_targets());
         if paths.is_empty() {
             self.alert(format!(
                 "{}: nothing to do (it reads files on disk)",
@@ -753,7 +750,7 @@ impl App {
             return;
         }
         if self.png_copy.is_some() {
-            self.alert("still making the PNG copy ... - wait for it".to_string());
+            self.alert("still making the copy ... - wait for it".to_string());
             return;
         }
         let Some(item) = self.playlist.current() else {
@@ -764,46 +761,39 @@ impl App {
             self.alert("open with needs a file on disk".to_string());
             return;
         };
-        let (id, target): (ItemId, PathBuf) = match entry.copy {
-            EditCopy::Same => match blik_core::fileops::copy_for_edit(&path) {
-                Ok(copy) => {
-                    let at = self.playlist.cursor() + 1;
-                    let id = self.playlist.insert_new(at, Source::File(copy.clone()));
-                    self.on_current_changed();
-                    (id, copy)
-                }
-                Err(e) => {
-                    self.alert(format!("{}: no edit copy: {e}", entry.name));
-                    return;
-                }
-            },
-            EditCopy::Png => {
-                let (tx, rx) = std::sync::mpsc::channel();
-                let ctx = ctx.clone();
-                let original_path = path.clone();
-                std::thread::spawn(move || {
-                    let made = blik_core::open_with::png_copy_for_edit(&path);
-                    blik_core::besteffort::send(&tx, made);
-                    ctx.request_repaint();
-                });
-                self.status = Some(format!("{}: making a PNG copy ...", entry.name));
-                if self.verbose {
-                    println!("blik: open_with png copy started for {}", entry.name);
-                }
-                self.png_copy = Some(PngCopyRun {
-                    rx,
-                    entry: entry.clone(),
-                    original: cur_id,
-                    original_path,
-                });
+        type Make = fn(&Path) -> Result<PathBuf, String>;
+        let (make, what): (Make, _) = match entry.copy {
+            EditCopy::Same => (blik_core::fileops::copy_for_edit, "copy"),
+            EditCopy::Png => (blik_core::open_with::png_copy_for_edit, "PNG copy"),
+            EditCopy::Off => {
+                self.hand_to(entry, cur_id, path, None);
                 return;
             }
-            EditCopy::Off => (cur_id, path),
         };
-        self.hand_to(entry, id, target, None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let back = (entry.copy == EditCopy::Png).then(|| path.clone());
+        std::thread::spawn(move || {
+            blik_core::besteffort::send(&tx, make(&path));
+            ctx.request_repaint();
+        });
+        self.status = Some(format!("{}: making a {what} ...", entry.name));
+        if self.verbose {
+            println!(
+                "blik: open_with {} started for {}",
+                what.to_lowercase(),
+                entry.name
+            );
+        }
+        self.png_copy = Some(PngCopyRun {
+            rx,
+            entry: entry.clone(),
+            original: cur_id,
+            back,
+        });
     }
 
-    /// The PNG copy's worker is done (T-356): the copy joins the list right after its original and
+    /// The copy's worker is done (T-356): the copy joins the list right after its original and
     /// is shown, then the program starts on it.
     pub(crate) fn poll_png_copy(&mut self) {
         let Some(run) = &self.png_copy else {
@@ -819,6 +809,11 @@ impl App {
         let Some(run) = self.png_copy.take() else {
             return;
         };
+        let what = if run.back.is_some() {
+            "PNG copy"
+        } else {
+            "copy"
+        };
         match made {
             Ok(copy) => {
                 let at = self
@@ -829,11 +824,11 @@ impl App {
                 self.on_current_changed();
                 if self.verbose {
                     let name = copy.file_name().unwrap_or_default().to_string_lossy();
-                    println!("blik: open_with png copy {name}");
+                    println!("blik: open_with {} {name}", what.to_lowercase());
                 }
-                self.hand_to(&run.entry, id, copy, Some(run.original_path));
+                self.hand_to(&run.entry, id, copy, run.back);
             }
-            Err(e) => self.alert(format!("{}: no PNG copy: {e}", run.entry.name)),
+            Err(e) => self.alert(format!("{}: no {what}: {e}", run.entry.name)),
         }
     }
 
@@ -981,9 +976,7 @@ impl App {
         };
         let shown = self.playlist.current_id() == Some(id);
         self.playlist.remove(at);
-        self.prefetch.forget(id);
-        self.thumbs.forget(id);
-        self.grid_tex.remove(&id);
+        self.drop_decoded(&HashSet::from([id]));
         if let Some(new) = new {
             if shown {
                 self.playlist.insert_new(at, Source::File(new));

@@ -45,12 +45,13 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, 15 repaired
+## Audit of 2026-12-27: 33 entries, 19 repaired
 A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
 reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
 `gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
-journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583). The others are T-623 to T-626.
+journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583), 15, 29, 30 and 33 (T-623, journal
+0584). The others are T-624 to T-626.
 
 Must fix: a file is lost, a wrong one is changed, or the result is plainly wrong.
 4. **An Ultra HDR photo has a grey thumbnail** (`core/jpeg_thumb.rs:239-286`, `core/check.rs:297-356`). Its gain map is
@@ -67,11 +68,6 @@ Should fix.
     nobody reads it: the slideshow and the collage wait for ever, black and without a word. On clip screens one broken
     reference keeps all tiles black, at 44 frames a second, even paused. Fix: read it (the reason error only), alert, go
     on; all three places.
-15. **Many files freeze the window** (each file against every other). Delete with 10,000 marked: 17 s
-    (`core/cull.rs:138-162`; 20,000: the planning alone 33 s). 5,000 files gone under a filter: 6 s
-    (`gui/list_filter.rs:122-143`, the same in `core/watch.rs:311-323`). F2 on 20,000: 5.4 s (`gui/rename.rs:538-550`).
-    Fix: one map or set before each loop; tried for the last two: 5 ms and 0.2 s. `--verbose` does not show the first
-    one, it starts to count after it.
 16. **Stars are lost after F2** (`gui/list_filter.rs:370-381`, `gui/rename.rs:538`), and files that join count as
     unrated, until the folder is opened again; alt+d finds no near duplicates. Fix: read what the map lacks and merge
     it.
@@ -96,12 +92,7 @@ Small.
 26. Reorder mode: a tile that closes or moves shifts the picks to other tiles (`gui/video_tiles.rs:750-1066`).
 27. After `loadlist` on a tile's socket, its `i` panel and `shown` event tell of the old list
     (`gui/video_tiles/socket.rs:491-503`).
-29. The undo of a bulk turn runs on the window's thread (`gui/app/edits.rs:431-515`): 0.4 s for 1,000 files on a RAM
-    disk; not measured on a real one.
-30. The window draws without end while a `[clipboard]` program stays in the foreground (`gui/app/frame.rs:457-472`).
 32. A quit does not wait for a controller that reads slowly, once any client has left (`gui/ipc.rs:287-312`).
-33. `blik NAME` from inside the folder, or a RAW beside its JPEG, asks the disk for every file before the window opens
-    (`gui/app/args.rs:64-73`): 10,002 calls, 8 s at 0.8 ms each.
 
 Not read: most of `chrome.rs`, `dialog.rs`, `style.rs` and the tiles' drawing, `video/ffi.rs` against libmpv's headers,
 the fuzz targets, `scripts/`, `spikes/`; MANUAL.md was not held against every setting.

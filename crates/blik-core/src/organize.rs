@@ -351,6 +351,7 @@ pub fn plan_with(
     let mut out = Plan::default();
     let mut linked: HashMap<PathBuf, bool> = HashMap::new();
     let mut going: HashSet<PathBuf> = HashSet::new();
+    let mut ended = fileops::Ended::new();
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     let mut taken: HashSet<PathBuf> = HashSet::new();
     let width = inputs.len().max(1).to_string().len();
@@ -436,8 +437,14 @@ pub fn plan_with(
         // a.jpg, a.png and one a.cr2: it goes with the first
         companions.retain(|c| going.insert(c.clone()));
         let free = |t: &Path| !taken.contains(t) && !fileops::occupied(t);
-        let targets =
-            fileops::group_dests(path, &companions, &target_dir, target_stem.as_ref(), free);
+        let targets = fileops::group_dests(
+            path,
+            &companions,
+            &target_dir,
+            target_stem.as_ref(),
+            &mut ended,
+            free,
+        );
         out.images += 1;
         let sources = std::iter::once(path.clone()).chain(companions);
         for (i, (from, to)) in sources.zip(targets).enumerate() {
@@ -1261,6 +1268,39 @@ mod tests {
                 base: base.to_path_buf(),
             })
             .collect()
+    }
+
+    /// T-623, the audit's entry 15: each of many pictures of one second began its search for a free name at ` (1)`.
+    #[test]
+    fn thousands_of_one_second_are_named_at_once() {
+        let d = scratch("one-second");
+        let first = dated(&d, "a0000.jpg", "2024:05:01 10:00:00");
+        let bytes = std::fs::read(&first).unwrap();
+        let mut paths = vec![first];
+        for i in 1..3_000 {
+            paths.push(d.join(format!("a{i:04}.jpg")));
+            std::fs::write(&paths[i], &bytes).unwrap();
+        }
+        // a RAW beside the last: it needs a number of its own only where both names are taken
+        std::fs::write(d.join("a2999.cr2"), b"raw").unwrap();
+        let kind = Kind::Rename {
+            pattern: "%Y-%m-%d".into(),
+        };
+        let t = std::time::Instant::now();
+        let plan = plan(&inputs(&paths, &d), &kind, false, &CompanionRule::builtin());
+        let took = t.elapsed();
+        println!("{:.0} ms", took.as_secs_f64() * 1000.0);
+        let to = |i: usize| plan.moves[i].to.file_name().unwrap().to_str().unwrap();
+        assert_eq!(
+            [to(0), to(1), to(2_999), to(3_000)],
+            [
+                "2024-05-01.jpg",
+                "2024-05-01 (1).jpg",
+                "2024-05-01 (2999).jpg",
+                "2024-05-01 (2999).cr2"
+            ]
+        );
+        assert!(took < std::time::Duration::from_secs(1), "{took:?}");
     }
 
     fn rename_kind() -> Kind {

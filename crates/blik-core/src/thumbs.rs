@@ -222,15 +222,19 @@ impl Thumbnailer {
     /// changed). Marks the window dirty if the id is in it, so the grid's next per-frame `set_want` refills
     /// the queue and a worker re-decodes it - no extra wakeup of its own.
     pub fn forget(&self, id: ItemId) {
+        self.forget_all(&HashSet::from([id]));
+    }
+
+    /// [`forget`](Self::forget) for many, in one walk over what is held.
+    pub fn forget_all(&self, ids: &HashSet<ItemId>) {
         let mut w = self.shared.want.lock().unwrap();
-        let busy: Vec<Key> = w.in_flight.iter().filter(|k| k.0 == id).copied().collect();
+        let busy = w.in_flight.iter().filter(|k| ids.contains(&k.0));
+        let busy: Vec<Key> = busy.copied().collect();
         w.stale.extend(busy);
-        if w.wanted.contains(&id) {
-            w.dirty = true;
-        }
+        w.dirty |= w.wanted.iter().any(|id| ids.contains(id));
         let mut c = self.shared.cache.lock().unwrap();
-        c.ready.retain(|k, _| k.0 != id);
-        c.failed.remove(&id);
+        c.ready.retain(|k, _| !ids.contains(&k.0));
+        c.failed.retain(|id, _| !ids.contains(id));
     }
 
     /// Drop EVERY cached thumbnail and the pending window (a folder change replaced the whole list,

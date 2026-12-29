@@ -353,17 +353,22 @@ impl Prefetcher {
     /// is marked dirty, so the app's next `set_want` (issued after every list mutation anyway) wakes the
     /// worker to re-decode it: no extra wakeup of its own.
     pub fn forget(&self, id: ItemId) {
+        self.forget_all(&HashSet::from([id]));
+    }
+
+    /// [`forget`](Self::forget) for many.
+    pub fn forget_all(&self, ids: &HashSet<ItemId>) {
         {
             let mut c = self.shared.cache.lock().unwrap();
-            c.ready.remove(&id);
-            c.failed.remove(&id);
-            c.no_full.remove(&id);
-            c.fetched.remove(&id);
+            for id in ids {
+                c.ready.remove(id);
+                c.failed.remove(id);
+                c.no_full.remove(id);
+                c.fetched.remove(id);
+            }
         }
         let mut w = self.shared.want.lock().unwrap();
-        if w.items.iter().any(|(i, _)| *i == id) {
-            w.dirty = true;
-        }
+        w.dirty |= w.items.iter().any(|(id, _)| ids.contains(id));
     }
 
     /// Drop EVERY cached entry and the pending window (a folder change replaced the whole list, v0.5):

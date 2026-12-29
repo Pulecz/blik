@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::edit_undo::{
-    link_words, memory_bytes, real_file, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy,
+    link_words, memory_bytes, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy,
 };
 
 /// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
@@ -362,7 +362,8 @@ pub fn write_bulk(
     // two names of one file: it is turned once
     let mut turned = std::collections::HashSet::new();
     for (path, turn) in paths {
-        let real = real_file(path);
+        // by any name, one of a linked folder too
+        let real = path.canonicalize().unwrap_or_else(|_| path.clone());
         let class = bulk_class(path, *turn, op);
         let skip = match &class {
             BulkClass::Unsupported(_) => true,
@@ -392,7 +393,7 @@ pub fn write_bulk(
                     held += rec.as_ref().map_or(0, memory_bytes);
                     r.records.extend(rec);
                     r.written.push(path.clone());
-                    r.links += usize::from(real != *path);
+                    r.links += usize::from(path.is_symlink());
                     turned.insert(real);
                 }
                 // The header said lossless but libjpeg-turbo refused: left as is, like a skip.
@@ -1140,7 +1141,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn many_marked_turn_the_file_behind_a_link_once() {
-        let d = scratch_dir("links");
+        // reached through a linked folder, as everything below macOS' temporary folder is
+        let (real, by) = (scratch_dir("links"), scratch_dir("links-by"));
+        let d = by.join("folder");
+        std::os::unix::fs::symlink(&*real, &d).unwrap();
         for n in ["a.png", "b.png"] {
             probe().save(d.join(n)).unwrap();
         }
@@ -1528,7 +1532,7 @@ mod tests {
             original,
             "refused = untouched"
         );
-        let (msg, reverses, _) = undo_all(&r.records, &NoTrash, false);
+        let (msg, reverses, _) = undo_all(&r.records, &NoTrash, false, &|| {});
         assert_eq!(reverses.len(), 2, "{msg}");
         for p in &paths {
             assert_eq!(std::fs::read(p).unwrap(), original);
@@ -1930,7 +1934,7 @@ mod tests {
 
             let mut recs = r.records;
             recs.extend(lossy.records);
-            let (msg, reverses, retry) = crate::edit_undo::undo_all(&recs, &NoTrash, false);
+            let (msg, reverses, retry) = crate::edit_undo::undo_all(&recs, &NoTrash, false, &|| {});
             assert_eq!((reverses.len(), retry.len()), (3, 0), "{msg}");
             assert_eq!(decode(&std::fs::read(&paths[0]).unwrap()), decode(&aligned));
             assert_eq!(
@@ -1939,7 +1943,7 @@ mod tests {
                 "memory undo is byte-exact"
             );
             assert_eq!(image::open(&paths[2]).unwrap().width(), 3);
-            let (_, again, _) = crate::edit_undo::undo_all(&reverses, &NoTrash, true);
+            let (_, again, _) = crate::edit_undo::undo_all(&reverses, &NoTrash, true, &|| {});
             assert_eq!(again.len(), 3, "redo turns all three again");
             assert_eq!(
                 decode(&std::fs::read(&paths[0]).unwrap()).dimensions(),

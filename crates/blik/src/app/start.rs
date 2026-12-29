@@ -559,6 +559,7 @@ impl App {
             fix_confirm: None,
             cull: None,
             edit_run: None,
+            undo_run: None,
             quit_after_work: false,
             signalled: false,
             frame_start: Instant::now(),

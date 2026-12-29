@@ -5,6 +5,7 @@
 //! `datefolders_marked` (T-338) is the same run with `blik datefolders`' kind: the files move into
 //! `[organize] folder_pattern` folders under their own, its count line waits for Enter.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
@@ -63,6 +64,8 @@ pub(crate) enum Done {
         log: PathBuf,
         moves: Vec<Move>,
         result: Result<organize::Undone, String>,
+        /// Which of `moves` are back.
+        back: Vec<bool>,
         attached: bool,
         kind: &'static str,
     },
@@ -89,11 +92,7 @@ impl App {
             return;
         }
         let targets = self.playlist.action_targets();
-        let paths: Vec<PathBuf> = targets
-            .iter()
-            .filter_map(|id| self.playlist.get(*id))
-            .filter_map(|it| it.source.path().map(Path::to_path_buf))
-            .collect();
+        let paths = self.playlist.files_of(&targets);
         if paths.is_empty() {
             self.alert(if kind_name == DATEFOLDERS {
                 "datefolders: nothing to move (it moves files on disk)"
@@ -223,7 +222,9 @@ impl App {
             .name("blik-rename".into())
             .spawn(move || {
                 let result = organize::undo(&log);
+                let back = |m: &Move| m.from.exists() && !m.to.exists();
                 let done = Done::Undone {
+                    back: moves.iter().map(back).collect(),
                     log,
                     moves,
                     result,
@@ -428,9 +429,8 @@ impl App {
                         .into_iter()
                         .filter(|m| !failed.contains(m.from.as_path()))
                         .collect();
-                    for m in moved.iter().filter(|m| !m.companion) {
-                        self.follow_rename(&m.from, &m.to);
-                    }
+                    let pictures = moved.iter().filter(|m| !m.companion);
+                    self.follow_renames(pictures.map(|m| (m.from.as_path(), m.to.as_path())));
                     self.tree_follows(&moved);
                     if self.verbose {
                         println!(
@@ -475,15 +475,16 @@ impl App {
                 log,
                 moves,
                 result,
+                back,
                 attached,
                 kind,
             } => match result {
                 Ok(undone) => {
-                    for m in moves.iter().filter(|m| !m.companion) {
-                        if m.from.exists() && !m.to.exists() {
-                            self.follow_rename(&m.to, &m.from);
-                        }
-                    }
+                    let back = moves
+                        .iter()
+                        .zip(back)
+                        .filter(|(m, back)| *back && !m.companion);
+                    self.follow_renames(back.map(|(m, _)| (m.to.as_path(), m.from.as_path())));
                     self.tree_follows(&moves);
                     if self.verbose {
                         println!(
@@ -534,18 +535,13 @@ impl App {
         }
     }
 
-    /// The list's picture at `from` is at `to` now: its source follows, its caches forget it.
-    fn follow_rename(&mut self, from: &Path, to: &Path) {
-        let id = self
-            .playlist
-            .items()
-            .iter()
-            .find(|it| it.source.path() == Some(from))
-            .map(|it| it.id);
-        if let Some(id) = id {
-            self.playlist.set_file(id, to.to_path_buf());
-            self.after_disk_edit(id);
-        }
+    /// The list's pictures at each `from` are at its `to` now: their sources follow, their caches forget them.
+    fn follow_renames<'a>(&mut self, moves: impl Iterator<Item = (&'a Path, &'a Path)>) {
+        let to: HashMap<&Path, &Path> = moves.collect();
+        let found = self.playlist.with_files(to.keys().copied());
+        let files = found.iter().map(|(from, id)| (*id, to[from].to_path_buf()));
+        self.playlist.set_files(files.collect());
+        self.after_disk_edits(&found.into_iter().map(|(_, id)| id).collect());
     }
 }
 

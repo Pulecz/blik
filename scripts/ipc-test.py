@@ -27,7 +27,8 @@ than the key repeat shows each one in turn, none skipped (T-185, D-240); nothing
 the scratch HOME; a list with `#BLIK-VIEW` lines shows its pictures turned alone, in the grid, a collage, a
 compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this); a list, a crop and
 a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside); a quit waits for the
-copies that are being written, a second one for those that are begun (T-622; IPC=quitting). Prints PASS / FAIL per check and
+copies that are being written, a second one for those that are begun (T-622; IPC=quitting); the
+window answers while thousands of files are moved, named and turned back (T-623; IPC=many). Prints PASS / FAIL per check and
 exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -1742,7 +1743,7 @@ def quitting(rig, kb):
     d.mkdir(parents=True)
     # noise, so that each takes a while to read and to write
     count = 3 * (os.cpu_count() or 8)
-    picture = Image.effect_noise((5000, 3600), 60).convert("RGB")
+    picture = Image.effect_noise((3000, 2200), 60).convert("RGB")
     picture.save(d / "01.jpg", quality=92)
     for i in range(2, count + 1):
         shutil.copy(d / "01.jpg", d / f"{i:02}.jpg")
@@ -1783,6 +1784,132 @@ def quitting(rig, kb):
             rig.scratch_rmtree(d / "export")
 
 
+class Pulse:
+    """Asks blik for its pid without a break on a connection of its own: how long the longest answer took."""
+
+    def __init__(self, sock):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(str(sock))
+        self.longest, self.ended = 0.0, threading.Event()
+        self.thread = threading.Thread(target=self._ask, daemon=True)
+        self.thread.start()
+
+    def _ask(self):
+        while not self.ended.wait(0.002):
+            t0 = time.monotonic()
+            self.s.sendall(b'{"command": ["get_property", "pid"], "request_id": 1}\n')
+            got = b""
+            while b'"request_id"' not in got:
+                more = self.s.recv(65536)
+                if not more:
+                    return
+                got += more
+            self.longest = max(self.longest, time.monotonic() - t0)
+
+    def end(self):
+        """The longest answer in s, the one that is still out included."""
+        self.ended.set()
+        self.thread.join(60)
+        self.s.close()
+        return self.longest
+
+
+def many(rig):
+    """The window answers while thousands of marked files are trashed, named and brought back (the audit's entry 15), while an
+    undo of many turned pictures writes (29), and it draws nothing while a clipboard program stays (30); T-623."""
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-many", fresh=True), rig.driver_env()
+    conf = Path(env["XDG_CONFIG_HOME"]) / "blik"
+    conf.mkdir(parents=True, exist_ok=True)
+    # as wl-copy --foreground: it stays as long as the clipboard is its own
+    stays = "cat > /dev/null; touch copied; until [ -e go ]; do sleep 0.02; done"
+    root = SCRATCH / "rig" / "many"
+    if root.exists():
+        rig.scratch_rmtree(root)
+    root.mkdir(parents=True)
+    stays = stays.replace("copied", str(root / "copied")).replace("[ -e go ]", f"[ -e {root / 'go'} ]")
+    (conf / "config.toml").write_text(f"[clipboard]\ntext_command = {json.dumps(['sh', '-c', stays])}\n"
+                                      '[organize]\nrename_pattern = "%Y-%m-%d"\n')
+    dated = Image.Exif()
+    dated.get_ifd(0x8769)[0x9003] = "2026:10:07 14:32:05"
+
+    def folder(name, count, size, noise):
+        d = root / name
+        d.mkdir()
+        im = Image.effect_noise(size, noise).convert("RGB")
+        im.save(d / "00000.jpg", quality=90, exif=dated)
+        data = (d / "00000.jpg").read_bytes()
+        for i in range(1, count):
+            (d / f"{i:05}.jpg").write_bytes(data)
+        return d
+
+    def start(name, d):
+        b = Blik(env, Path(env["XDG_RUNTIME_DIR"]) / f"blik-many-{name}.sock", str(d / "00000.jpg"))
+        c = Client(b.sock)
+        wait_for(lambda: b.showing(d / "00000.jpg") and any(f for _, f in sway_title(drv)))
+        drawing_stopped(b, 0.3, 5)
+        return b, c
+
+    def timed(b, c, what, command, landed, limit=0.25):
+        """The longest answer from `command` until `landed()`: a frame of a few files' work, not a frozen window."""
+        n0 = len(b.out)
+        pulse = Pulse(b.sock)
+        t0 = time.monotonic()
+        c.raw(json.dumps({"command": ["blik", command]}))
+        done = wait_for(lambda: landed(b.out[n0:]), 60)
+        took = time.monotonic() - t0
+        longest = pulse.end()
+        check(f"many: {what}: the window answers all the time", done and longest < limit, f"done {bool(done)}, longest {longest:.2f} s")
+        print(f"NOTE  many: {what}: {took:.2f} s, the longest answer {longest * 1000:.0f} ms")
+        drawing_stopped(b, 0.3, 5)
+
+    def said(text):
+        return lambda lines: any(text in x for x in lines)
+
+    b = None
+    try:
+        count = 10_000
+        d = folder("small", count, (32, 24), 10)
+        b, c = start("small", d)
+        c.ok("many: one is marked", "blik", "mark_toggle")
+        c.ok("many: and then all others", "blik", "mark_invert")
+        timed(b, c, f"{count - 1} trashed", "trash", said(f"blik: cull trashing {count - 1}: "))
+        check("many: one is left", len(list(d.iterdir())) == 1, str(len(list(d.iterdir()))))
+        timed(b, c, f"{count - 1} back", "undo", said(f"blik: cull undoing {count - 1}: "))
+        check("many: all are back", len(list(d.iterdir())) == count, str(len(list(d.iterdir()))))
+        c.ok("many: none is marked", "blik", "mark_clear")
+        c.ok("many: all are marked", "blik", "mark_invert")
+        timed(b, c, f"{count} get one name", "rename_marked", said("blik: rename line "))
+        n0 = len(b.out)
+        c.cmd("blik", "mark_clear")
+        c.ok("many: a path is copied", "blik", "copy_path")
+        there = wait_for(lambda: (root / "copied").exists(), 5)
+        n0 = len(b.out)
+        # what the window drew in the second in which nothing happens
+        t0 = time.time() * 1000
+        wait_for(lambda: time.time() * 1000 > t0 + 1200, 2)
+        drawn = sum(1 for x in b.out[n0:] if (m := re.match(r"blik: frame unix_ms=(\d+) ", x)) and int(m.group(1)) > t0 + 200)
+        n0 = len(b.out)
+        (root / "go").touch()
+        told = wait_for(lambda: any(x.startswith("blik: frame unix_ms=") for x in b.out[n0:]), 5)
+        check("many: no frame is drawn while the clipboard's program stays, one is when it ends", there and drawn < 5 and told,
+              str((bool(there), drawn, bool(told))))
+        print(f"NOTE  many: {drawn} frames in a second beside the clipboard's program")
+        b.stop()
+
+        turned = 120
+        d = folder("turned", turned, (3200, 2400), 40)
+        b, c = start("turned", d)
+        c.ok("many: all pictures are marked", "blik", "mark_invert")
+        timed(b, c, f"{turned} turned", "write_rotate_cw", lambda _: Image.open(d / f"{turned - 1:05}.jpg").size == (2400, 3200), 1.0)
+        wait_for(lambda: any("u to undo all" in x for x in b.out), 10)
+        timed(b, c, f"{turned} turned back", "undo", said(f"blik: undo edits: {turned}/{turned} back"))
+    finally:
+        if b:
+            b.stop()
+        (root / "go").touch()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1800,9 +1927,10 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside or IPC=quitting runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting or IPC=many runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
-                 "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb)}
+                 "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
+                 "many": lambda: many(rig)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

@@ -12,6 +12,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use blik_core::watch::{self, Change, FolderWatch};
+use blik_core::ItemId;
 
 use crate::App;
 
@@ -105,6 +106,7 @@ impl App {
             || self.png_copy.is_some()
             || self.png_backs.iter().any(|b| b.job.is_some())
             || self.bulk.is_some()
+            || self.undo_run.is_some()
             || matches!(self.rename, Some(crate::rename::RenameRun::Working(_)))
     }
 
@@ -251,14 +253,11 @@ impl App {
             let all = self.playlist.items().iter().chain(hidden);
             run.files.touched(all, change);
         }
-        for id in done.left.iter().chain(&done.renamed) {
-            if Some(*id) == self.playlist.current_id() {
-                continue; // a renamed shown picture keeps its pixels: the same bytes
-            }
-            self.prefetch.forget(*id);
-            self.thumbs.forget(*id);
-            self.grid_tex.remove(id);
+        let mut other: HashSet<ItemId> = done.left.iter().chain(&done.renamed).copied().collect();
+        if let Some(shown) = self.playlist.current_id() {
+            other.remove(&shown); // a renamed shown picture keeps its pixels: the same bytes
         }
+        self.drop_decoded(&other);
         let held = done.held.len();
         if let Some(run) = &mut self.folder_watch {
             run.held.extend(done.held);

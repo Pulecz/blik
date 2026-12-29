@@ -60,16 +60,7 @@ pub(crate) fn resolve_sources(
             .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let mut files = scan_dir_with(parent, false);
-        let found = files
-            .iter()
-            .position(|f| f.as_path() == p.as_path())
-            .or_else(|| {
-                let cp = p.canonicalize().ok()?;
-                files
-                    .iter()
-                    .position(|f| f.canonicalize().ok().as_deref() == Some(cp.as_path()))
-            });
-        let start = match found {
+        let start = match place_of(&files, p, parent, |p| p.canonicalize().ok()) {
             Some(i) => i,
             None => {
                 // The named file is ALWAYS in the list: the folder scan admits only known extensions (the
@@ -87,6 +78,23 @@ pub(crate) fn resolve_sources(
     } else {
         Err(format!("not found: {}", p.display()))
     }
+}
+
+/// Where the file `p` is among `files`, those of its folder: by its name, however the folder is spelled. A link, or a
+/// name in another spelling the disk knows, is looked up by what it leads to, when that is in this folder too. The disk
+/// is asked twice at most, never for each file (T-623).
+fn place_of(
+    files: &[PathBuf],
+    p: &Path,
+    folder: &Path,
+    mut real: impl FnMut(&Path) -> Option<PathBuf>,
+) -> Option<usize> {
+    let named = |name: &std::ffi::OsStr| files.iter().position(|f| f.file_name() == Some(name));
+    p.file_name().and_then(named).or_else(|| {
+        let leads_to = real(p)?;
+        let here = leads_to.parent() == Some(real(folder)?.as_path());
+        here.then(|| named(leads_to.file_name()?)).flatten()
+    })
 }
 
 pub(crate) fn absolute_dir(dir: &Path) -> PathBuf {
@@ -461,6 +469,46 @@ pub(crate) fn open_files() -> Option<(u64, u64)> {
 mod tests {
     use super::*;
     use crate::tests::{scratch, touch};
+
+    /// T-623, the audit's entry 33: `blik NAME` in the folder, or a RAW beside its JPEG, asked the disk for each file.
+    #[test]
+    fn the_named_file_is_found_without_asking_for_every_file() {
+        let d = scratch();
+        let dir = d.join("p");
+        std::fs::create_dir(&dir).unwrap();
+        for n in ["a.jpg", "b.jpg", "b.cr2"] {
+            touch(&dir.join(n));
+        }
+        let files = |by: &str| ["a.jpg", "b.jpg"].map(|n| Path::new(by).join(n));
+        let asked = std::cell::Cell::new(0);
+        let real = |p: &Path| {
+            asked.set(asked.get() + 1);
+            p.canonicalize().ok()
+        };
+        // from inside the folder: `b.jpg`, listed as `./b.jpg`
+        let here = files(".");
+        assert_eq!(
+            place_of(&here, Path::new("b.jpg"), Path::new("."), real),
+            Some(1)
+        );
+        assert_eq!(asked.get(), 0);
+        let listed = files(dir.to_str().unwrap());
+        assert_eq!(place_of(&listed, &dir.join("b.cr2"), &dir, real), None);
+        assert_eq!(asked.get(), 2, "the RAW and the folder");
+        #[cfg(unix)]
+        {
+            let link = |to: &Path, name: &str| {
+                std::os::unix::fs::symlink(to, dir.join(name)).unwrap();
+                dir.join(name)
+            };
+            let own = link(Path::new("b.jpg"), "own.jpg");
+            assert_eq!(place_of(&listed, &own, &dir, real), Some(1));
+            touch(&d.join("a.jpg"));
+            let other = link(&d.join("a.jpg"), "other.jpg");
+            assert_eq!(place_of(&listed, &other, &dir, real), None, "another a.jpg");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     /// auditer 57016cae (T-591): a `blik` that was there already was taken, whosever it was.
     #[cfg(feature = "ipc")]

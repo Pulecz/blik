@@ -9,6 +9,7 @@ use blik_core::{
     WriteOutcome,
 };
 use eframe::egui;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -16,13 +17,43 @@ use std::time::Instant;
 pub(crate) struct BulkRun {
     rx: std::sync::mpsc::Receiver<BulkMsg>,
     op: EditOp,
+    /// `reading` while the headers tell what each file needs (T-623), then `writing`.
+    verb: &'static str,
     total: usize,
     done: usize,
 }
 
 enum BulkMsg {
     Progress,
+    Sorted(Box<BulkPrompt>),
     Finished(Box<blik_core::BulkResult>),
+}
+
+/// An undo or a redo that reads and writes files, on its worker thread (T-623): of many turned pictures it takes as long
+/// as the turning did.
+pub(crate) struct UndoRun {
+    rx: std::sync::mpsc::Receiver<UndoMsg>,
+    verb: &'static str,
+    total: usize,
+    done: usize,
+}
+
+enum UndoMsg {
+    Progress,
+    /// The files are done; this puts it into the list and the history.
+    Finished(Landing),
+}
+
+type Landing = Box<dyn FnOnce(&mut App) + Send>;
+
+impl UndoRun {
+    /// "undoing 3/300".
+    pub(crate) fn words(&self) -> String {
+        match self.total {
+            0 | 1 => self.verb.to_string(),
+            n => format!("{} {}/{n}", self.verb, self.done),
+        }
+    }
 }
 
 /// The count prompt before a bulk write, shown only when some JPEG cannot turn losslessly.
@@ -180,7 +211,7 @@ impl App {
             if app.playlist.current_id() == Some(id) {
                 app.view.rotation_quarters = (app.view.rotation_quarters + 4 - quarters) % 4;
             }
-            app.turn_written(id);
+            app.turns_written(&[id]);
             app.after_disk_edit(id);
             app.status = Some(app.record_edit_undo(rec, msg));
         };
@@ -204,33 +235,44 @@ impl App {
         self.quit_if_asked(ctx);
     }
 
-    /// Classify the marked files by header (T-046): all lossless = write at once; otherwise the
+    /// Classify the marked files by header (T-046) on a worker: all lossless = write at once; otherwise the
     /// count prompt decides (Enter all / s lossless only / Esc).
     fn start_bulk(&mut self, op: EditOp, ids: &[ItemId], ctx: &egui::Context) {
-        let paths: Vec<(PathBuf, Orient)> = ids
-            .iter()
-            .filter_map(|id| self.playlist.get(*id))
-            .filter_map(|it| Some((it.source.path()?.to_path_buf(), it.source.turn())))
-            .collect();
-        let (mut lossless, mut reencode, mut unsupported) = (0, 0, 0);
-        for (p, turn) in &paths {
-            match blik_core::bulk_class(p, *turn, op) {
-                blik_core::BulkClass::Lossless | blik_core::BulkClass::Png => lossless += 1,
-                blik_core::BulkClass::Reencode => reencode += 1,
-                blik_core::BulkClass::Unsupported(_) => unsupported += 1,
+        let those = self.playlist.those(ids).into_iter();
+        let mut sorted = BulkPrompt {
+            op,
+            paths: those
+                .filter_map(|(_, it)| Some((it.source.path()?.to_path_buf(), it.source.turn())))
+                .collect(),
+            lossless: 0,
+            reencode: 0,
+            unsupported: 0,
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let total = sorted.paths.len();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            for (p, turn) in &sorted.paths {
+                match blik_core::bulk_class(p, *turn, op) {
+                    blik_core::BulkClass::Lossless | blik_core::BulkClass::Png => {
+                        sorted.lossless += 1
+                    }
+                    blik_core::BulkClass::Reencode => sorted.reencode += 1,
+                    blik_core::BulkClass::Unsupported(_) => sorted.unsupported += 1,
+                }
+                blik_core::besteffort::send(&tx, BulkMsg::Progress);
+                ctx.request_repaint();
             }
-        }
-        if reencode == 0 {
-            self.run_bulk(op, paths, false, ctx);
-        } else {
-            self.bulk_prompt = Some(BulkPrompt {
-                op,
-                paths,
-                lossless,
-                reencode,
-                unsupported,
-            });
-        }
+            blik_core::besteffort::send(&tx, BulkMsg::Sorted(Box::new(sorted)));
+            ctx.request_repaint();
+        });
+        self.bulk = Some(BulkRun {
+            rx,
+            op,
+            verb: "reading",
+            total,
+            done: 0,
+        });
     }
 
     /// Write `op` into `paths` on a worker; `lossy` = re-encode the unaligned JPEGs too.
@@ -276,6 +318,7 @@ impl App {
         self.bulk = Some(BulkRun {
             rx,
             op,
+            verb: "writing",
             total,
             done: 0,
         });
@@ -283,7 +326,7 @@ impl App {
 
     /// Drain the bulk worker: progress into the status line; at the end, the caches of the written
     /// files dropped and ONE history step for all of them.
-    pub(crate) fn poll_bulk(&mut self) {
+    pub(crate) fn poll_bulk(&mut self, ctx: &egui::Context) {
         let Some(mut run) = self.bulk.take() else {
             return;
         };
@@ -291,15 +334,21 @@ impl App {
             match run.rx.try_recv() {
                 Ok(BulkMsg::Progress) => {
                     run.done += 1;
-                    self.status = Some(format!("writing {}/{} ...", run.done, run.total));
+                    self.status = Some(format!("{} {}/{} ...", run.verb, run.done, run.total));
+                }
+                Ok(BulkMsg::Sorted(sorted)) if sorted.reencode == 0 => {
+                    self.run_bulk(sorted.op, sorted.paths, false, ctx);
+                    return;
+                }
+                Ok(BulkMsg::Sorted(sorted)) => {
+                    self.bulk_prompt = Some(*sorted);
+                    self.status = None;
+                    return;
                 }
                 Ok(BulkMsg::Finished(r)) => {
-                    for p in r.written.iter().chain(&r.again) {
-                        if let Some(id) = self.listed(p) {
-                            self.turn_written(id);
-                            self.after_disk_edit(id);
-                        }
-                    }
+                    let ids = self.listed(r.written.iter().chain(&r.again));
+                    self.turns_written(&ids);
+                    self.after_disk_edits(&ids.into_iter().collect());
                     let mut status = r.line(run.op);
                     if !r.records.is_empty() {
                         // The persisted single-edit record is no longer the newest action.
@@ -401,66 +450,70 @@ impl App {
             Action::Renamed { log, moves, kind } => {
                 self.rename_undo(log, moves, kind, attached, ctx)
             }
-            Action::Saved(saved) => match blik_core::save::undo(&saved) {
-                Ok((msg, trashed)) => {
-                    if self.verbose {
-                        println!("blik: {msg}");
+            Action::Saved(saved) => self.undo_on_worker("undoing", 1, ctx, move |_| {
+                let undone = blik_core::save::undo(&saved);
+                Box::new(move |app| match undone {
+                    Ok((msg, trashed)) => {
+                        app.stamp_saved(&msg);
+                        app.history.push_redo(Redo::Saved(trashed));
+                        app.status = Some(msg);
                     }
-                    self.history.push_redo(Redo::Saved(trashed));
-                    self.status = Some(msg);
-                }
-                Err(e) => {
-                    if self.verbose {
-                        println!("blik: undo save failed: {e}");
+                    Err(e) => {
+                        app.stamp_saved(&format!("undo save failed: {e}"));
+                        app.alert(e);
                     }
-                    self.alert(e);
-                }
-            },
-            Action::Export(ex) => {
+                })
+            }),
+            Action::Export(ex) => self.undo_on_worker("undoing", 1, ctx, move |_| {
                 let (msg, _kept) = batch::undo_export(&ex.made);
-                if self.verbose {
-                    println!("blik: export undone {msg}");
-                }
-                // Kept files changed since the export: they are the user's now, never retried.
-                self.history.push_redo(Redo::Export(batch::Export {
-                    made: Vec::new(),
-                    ..ex
-                }));
-                self.status = Some(msg);
-            }
-            Action::Edits(recs) => {
-                let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, false);
-                self.stamp_undo("undo edits", reverses.len(), recs.len());
-                for r in &reverses {
-                    self.edit_reversed(r.path(), false);
-                }
-                if !retry.is_empty() {
-                    self.history
-                        .push_back_failed(Action::Edits(retry), attached);
-                }
-                if !reverses.is_empty() {
-                    self.history.push_redo(Redo::Edits(reverses));
-                }
-                self.status = Some(msg);
-            }
-            Action::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, false) {
-                Ok((msg, reverse)) => {
-                    self.stamp_undo("undo edit", 1, 1);
-                    edit_undo::clear();
-                    self.edit_reversed(rec.path(), false);
-                    self.history.push_redo(Redo::Edit(reverse));
-                    self.status = Some(msg);
-                }
-                Err(e) => {
-                    self.stamp_undo("undo edit", 0, 1);
-                    if rec.still_matches() {
-                        self.history.push_back_failed(Action::Edit(rec), attached);
-                    } else {
-                        edit_undo::clear();
+                Box::new(move |app| {
+                    app.stamp_saved(&format!("export undone {msg}"));
+                    // Kept files changed since the export: they are the user's now, never retried.
+                    app.history.push_redo(Redo::Export(batch::Export {
+                        made: Vec::new(),
+                        ..ex
+                    }));
+                    app.status = Some(msg);
+                })
+            }),
+            Action::Edits(recs) => self.undo_on_worker("undoing", recs.len(), ctx, move |tick| {
+                let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, false, tick);
+                let of = recs.len();
+                Box::new(move |app| {
+                    app.stamp_undo("undo edits", reverses.len(), of);
+                    app.edits_reversed(&reverses, false);
+                    if !retry.is_empty() {
+                        app.history.push_back_failed(Action::Edits(retry), attached);
                     }
-                    self.alert(e);
+                    if !reverses.is_empty() {
+                        app.history.push_redo(Redo::Edits(reverses));
+                    }
+                    app.status = Some(msg);
+                })
+            }),
+            Action::Edit(rec) => self.undo_on_worker("undoing", 1, ctx, move |_| {
+                let undone = edit_undo::undo(&rec, &SystemTrash, false);
+                let again = undone.is_err() && rec.still_matches();
+                if !again {
+                    edit_undo::clear();
                 }
-            },
+                Box::new(move |app| {
+                    app.stamp_undo("undo edit", undone.is_ok().into(), 1);
+                    match undone {
+                        Ok((msg, reverse)) => {
+                            app.edits_reversed(&[rec], false);
+                            app.history.push_redo(Redo::Edit(reverse));
+                            app.status = Some(msg);
+                        }
+                        Err(e) => {
+                            if again {
+                                app.history.push_back_failed(Action::Edit(rec), attached);
+                            }
+                            app.alert(e);
+                        }
+                    }
+                })
+            }),
         }
     }
 
@@ -476,19 +529,16 @@ impl App {
                 self.run_cull(job, CullAfter::Redo, ctx);
             }
             Redo::Renamed(moves, kind) => self.rename_redo(moves, kind, ctx),
-            Redo::Saved(saved) => match blik_core::save::redo(&saved) {
-                Ok((msg, back)) => {
-                    if self.verbose {
-                        println!("blik: {msg}");
+            Redo::Saved(saved) => self.undo_on_worker("redoing", 1, ctx, move |_| {
+                let redone = blik_core::save::redo(&saved);
+                Box::new(move |app| match redone {
+                    Ok((msg, back)) => {
+                        app.stamp_saved(&msg);
+                        app.redone(Action::Saved(back), msg);
                     }
-                    let note = self.history.push_keep_redo(Action::Saved(back));
-                    self.status = Some(match note {
-                        Some(n) => format!("{msg}  ({n})"),
-                        None => msg,
-                    });
-                }
-                Err(e) => self.alert(e),
-            },
+                    Err(e) => app.alert(e),
+                })
+            }),
             Redo::Export(ex) => {
                 if self.export.is_some() {
                     self.history.push_redo(Redo::Export(ex));
@@ -497,44 +547,120 @@ impl App {
                     self.run_export(ex.job, ex.items, true, ctx);
                 }
             }
-            Redo::Edits(recs) => {
-                let (mut msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, true);
-                self.stamp_undo("redo edits", reverses.len(), recs.len());
-                for r in &reverses {
-                    self.edit_reversed(r.path(), true);
-                }
-                if !retry.is_empty() {
-                    self.history.push_redo(Redo::Edits(retry));
-                }
-                if !reverses.is_empty() {
-                    if let Some(n) = self.history.push_keep_redo(Action::Edits(reverses)) {
-                        msg = format!("{msg}  ({n})");
+            Redo::Edits(recs) => self.undo_on_worker("redoing", recs.len(), ctx, move |tick| {
+                let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, true, tick);
+                let of = recs.len();
+                Box::new(move |app| {
+                    app.stamp_undo("redo edits", reverses.len(), of);
+                    app.edits_reversed(&reverses, true);
+                    if !retry.is_empty() {
+                        app.history.push_redo(Redo::Edits(retry));
                     }
-                }
-                self.status = Some(msg);
-            }
-            Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
-                Ok((msg, reverse)) => {
-                    self.stamp_undo("redo edit", 1, 1);
+                    if reverses.is_empty() {
+                        app.status = Some(msg);
+                    } else {
+                        app.redone(Action::Edits(reverses), msg);
+                    }
+                })
+            }),
+            Redo::Edit(rec) => self.undo_on_worker("redoing", 1, ctx, move |_| {
+                let redone = edit_undo::undo(&rec, &SystemTrash, true).map(|(msg, reverse)| {
                     let msg = match edit_undo::save(&reverse) {
                         Ok(()) => msg,
                         Err(e) => format!("{msg}  (u to undo until quit: {e})"),
                     };
-                    self.edit_reversed(rec.path(), true);
-                    let note = self.history.push_keep_redo(Action::Edit(reverse));
-                    self.status = Some(match note {
-                        Some(n) => format!("{msg}  ({n})"),
-                        None => msg,
-                    });
-                }
-                Err(e) => {
-                    self.stamp_undo("redo edit", 0, 1);
-                    if rec.still_matches() {
-                        self.history.push_redo(Redo::Edit(rec));
+                    (msg, reverse)
+                });
+                let again = redone.is_err() && rec.still_matches();
+                Box::new(move |app| {
+                    app.stamp_undo("redo edit", redone.is_ok().into(), 1);
+                    match redone {
+                        Ok((msg, reverse)) => {
+                            app.edits_reversed(&[rec], true);
+                            app.redone(Action::Edit(reverse), msg);
+                        }
+                        Err(e) => {
+                            if again {
+                                app.history.push_redo(Redo::Edit(rec));
+                            }
+                            app.alert(e);
+                        }
                     }
-                    self.alert(e);
+                })
+            }),
+        }
+    }
+
+    /// Redone: it can be undone again, and what else can be redone stays.
+    fn redone(&mut self, action: Action, msg: String) {
+        self.status = Some(match self.history.push_keep_redo(action) {
+            Some(note) => format!("{msg}  ({note})"),
+            None => msg,
+        });
+    }
+
+    /// `work` does what an undo or a redo does to `total` files, on a worker thread, and tells after each (T-623); what it
+    /// returns then puts it into the list and the history, in [`Self::poll_undo`].
+    fn undo_on_worker(
+        &mut self,
+        verb: &'static str,
+        total: usize,
+        ctx: &egui::Context,
+        work: impl FnOnce(&dyn Fn()) -> Landing + Send + 'static,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let tick = || {
+                blik_core::besteffort::send(&tx, UndoMsg::Progress);
+                ctx.request_repaint();
+            };
+            let landing = work(&tick);
+            blik_core::besteffort::send(&tx, UndoMsg::Finished(landing));
+            ctx.request_repaint();
+        });
+        let run = UndoRun {
+            rx,
+            verb,
+            total,
+            done: 0,
+        };
+        self.status = Some(format!("{} ...", run.words()));
+        self.undo_run = Some(run);
+    }
+
+    /// Drain the undo's worker: progress into the status line; at the end the result lands.
+    pub(crate) fn poll_undo(&mut self, ctx: &egui::Context) {
+        let Some(mut run) = self.undo_run.take() else {
+            return;
+        };
+        loop {
+            match run.rx.try_recv() {
+                Ok(UndoMsg::Progress) => {
+                    run.done += 1;
+                    self.status = Some(format!("{} ...", run.words()));
                 }
-            },
+                Ok(UndoMsg::Finished(landing)) => {
+                    landing(self);
+                    break;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.undo_run = Some(run);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.alert(format!("{}: its worker stopped", run.verb));
+                    break;
+                }
+            }
+        }
+        self.quit_if_asked(ctx);
+    }
+
+    /// `--verbose`: what became of a save or an export.
+    fn stamp_saved(&self, what: &str) {
+        if self.verbose {
+            println!("blik: {what}");
         }
     }
 
@@ -545,64 +671,78 @@ impl App {
         }
     }
 
-    fn listed(&self, path: &Path) -> Option<ItemId> {
-        let mut items = self.playlist.items().iter();
-        let it = items.find(|it| it.source.path() == Some(path))?;
-        Some(it.id)
+    /// The items that show one of these files.
+    fn listed<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) -> Vec<ItemId> {
+        let found = self.playlist.with_files(paths.map(PathBuf::as_path));
+        found.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// A write to `path` was undone, or done `again`: its turn by the list follows (T-553), its old pixels go.
-    fn edit_reversed(&mut self, path: &Path, again: bool) {
-        let Some(id) = self.listed(path) else {
-            return;
-        };
-        let now = self.list_turn(id);
-        let then = if again {
-            self.turns.redone(id, now)
-        } else {
-            self.turns.undone(id, now)
-        };
-        if let Some(turn) = then {
-            self.set_list_turn(id, turn);
+    /// Writes were undone, or done `again`: each picture's turn by the list follows (T-553), its old pixels go.
+    fn edits_reversed(&mut self, recs: &[EditUndo], again: bool) {
+        let paths: Vec<PathBuf> = recs.iter().map(|r| r.path().to_path_buf()).collect();
+        let ids = self.listed(paths.iter());
+        let mut turned = HashMap::new();
+        for (_, it) in self.playlist.those(&ids) {
+            let now = it.source.turn();
+            let then = if again {
+                self.turns.redone(it.id, now)
+            } else {
+                self.turns.undone(it.id, now)
+            };
+            if let Some(turn) = then.filter(|turn| *turn != now) {
+                turned.insert(it.id, it.source.clone().turned(turn));
+            }
         }
-        self.after_disk_edit(id);
+        self.playlist.set_sources(turned);
+        self.after_disk_edits(&ids.into_iter().collect());
     }
 
-    /// What was seen of `id` is in its file now, its list's turn too (T-553).
-    fn turn_written(&mut self, id: ItemId) {
-        self.turns.written(id, self.list_turn(id));
-        self.set_list_turn(id, Orient::IDENTITY);
-    }
-
-    fn list_turn(&self, id: ItemId) -> Orient {
-        self.playlist
-            .get(id)
-            .map_or(Orient::IDENTITY, |it| it.source.turn())
-    }
-
-    fn set_list_turn(&mut self, id: ItemId, turn: Orient) {
-        if let Some(it) = self.playlist.get(id).filter(|it| it.source.turn() != turn) {
-            let source = it.source.clone().turned(turn);
-            self.playlist.set_source(id, source);
+    /// What was seen of these is in their files now, their list's turns too (T-553).
+    fn turns_written(&mut self, ids: &[ItemId]) {
+        let mut plain = HashMap::new();
+        for (_, it) in self.playlist.those(ids) {
+            let turn = it.source.turn();
+            self.turns.written(it.id, turn);
+            if turn != Orient::IDENTITY {
+                plain.insert(it.id, it.source.clone().turned(Orient::IDENTITY));
+            }
         }
+        self.playlist.set_sources(plain);
     }
 
     /// After a successful on-disk edit of image `id`: drop every cache holding the old pixels and
     /// re-center prefetch, so the next frame re-decodes the written file.
     pub(crate) fn after_disk_edit(&mut self, id: ItemId) {
-        self.prefetch.forget(id);
-        self.thumbs.forget(id);
-        self.grid_tex.remove(&id);
-        self.grid_shape.edited(id);
-        self.file_facts.edited(id);
-        self.marked_size.edited(id);
-        self.filter_edited(id);
+        self.after_disk_edits(&HashSet::from([id]));
+    }
+
+    /// The same for many, and the prefetch re-centered once.
+    pub(crate) fn after_disk_edits(&mut self, ids: &HashSet<ItemId>) {
+        if ids.is_empty() {
+            return;
+        }
+        self.drop_decoded(ids);
+        for id in ids {
+            self.grid_shape.edited(*id);
+            self.marked_size.edited(*id);
+        }
+        self.file_facts.edited(ids);
+        self.filter_edited(ids);
         self.loupe_full = None;
-        if self.tex_key.map(|(k, _, _)| k) == Some(id) {
+        if self.tex_key.is_some_and(|(k, _, _)| ids.contains(&k)) {
             self.tex = None;
             self.tiles = None;
             self.tex_key = None;
         }
         self.refocus();
+    }
+
+    /// Nothing decoded of these is kept.
+    pub(crate) fn drop_decoded(&mut self, ids: &HashSet<ItemId>) {
+        self.prefetch.forget_all(ids);
+        self.thumbs.forget_all(ids);
+        for id in ids {
+            self.grid_tex.remove(id);
+        }
     }
 }

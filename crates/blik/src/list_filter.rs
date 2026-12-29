@@ -126,11 +126,11 @@ impl FilterRun {
         list: &blik_core::Playlist,
     ) -> usize {
         let before = self.aside.len();
-        self.aside.retain(|(it, _)| {
-            it.source
-                .path()
-                .is_none_or(|path| !change.vanished.iter().any(|v| path.starts_with(v)))
-        });
+        let gone: HashSet<&Path> = change.vanished.iter().map(PathBuf::as_path).collect();
+        // itself, or a folder it was in
+        let went = |path: &Path| path.ancestors().any(|p| gone.contains(p));
+        self.aside
+            .retain(|(it, _)| !it.source.path().is_some_and(went));
         if change.renamed.is_empty() || self.aside.is_empty() {
             return before - self.aside.len();
         }
@@ -268,12 +268,18 @@ impl App {
         }
     }
 
-    /// blik changed the file of `id`: it is read again.
-    pub(crate) fn filter_edited(&mut self, id: ItemId) {
-        let path = self.playlist.get(id).and_then(|it| it.source.path());
-        if let Some(path) = path {
-            self.list_filter.files.remove(path);
-            self.list_filter.asked = None;
+    /// blik changed the files of `ids`: they are read again.
+    pub(crate) fn filter_edited(&mut self, ids: &HashSet<ItemId>) {
+        let run = &mut self.list_filter;
+        if run.files.is_empty() && run.asked.is_none() {
+            return;
+        }
+        let edited = self.playlist.items().iter();
+        for it in edited.filter(|it| ids.contains(&it.id)) {
+            if let Some(path) = it.source.path() {
+                run.files.remove(path);
+                run.asked = None;
+            }
         }
     }
 
@@ -532,5 +538,42 @@ impl App {
             self.status = Some(now.clone());
         }
         self.list_filter.said = now;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use blik_core::watch::Change;
+    use blik_core::{Playlist, Source};
+
+    /// T-623, the audit's entry 15: each hidden picture was held against each file that went away.
+    #[test]
+    fn thousands_of_hidden_pictures_follow_their_folder() {
+        let dir = Path::new("/no/such/folder");
+        let file = |i: usize| dir.join(format!("{}/{i:05}.jpg", i % 10));
+        let mut list = Playlist::new((0..20_000).map(|i| Source::File(file(i))), 0);
+        let all: HashSet<ItemId> = list.items().iter().map(|it| it.id).collect();
+        let mut run = FilterRun {
+            aside: list.set_aside(&all),
+            ..FilterRun::default()
+        };
+        let change = Change {
+            // every other one of the folders 1 to 9, and the folder 0 with all in it
+            vanished: (0..20_000)
+                .filter(|i| i % 2 == 1)
+                .map(file)
+                .chain([dir.join("0")])
+                .collect(),
+            renamed: vec![(file(2), dir.join("2/new.jpg"))],
+            ..Change::default()
+        };
+        let t = std::time::Instant::now();
+        assert_eq!(run.follow(&change, &list), 12_000);
+        println!("{:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+        assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+        let paths = run.aside_paths();
+        assert_eq!(paths.len(), 8_000);
+        assert_eq!(paths[0], dir.join("2/new.jpg"));
     }
 }

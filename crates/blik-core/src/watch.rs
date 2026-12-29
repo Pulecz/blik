@@ -361,19 +361,33 @@ pub struct Applied {
     pub held: Vec<PathBuf>,
 }
 
+/// What a sort by time or size asks the disk about a file: nothing for a sort by name.
+#[derive(Clone, Copy, Default)]
+struct Facts {
+    time: Option<std::time::SystemTime>,
+    size: Option<u64>,
+}
+
+impl Facts {
+    fn of(p: &Path, key: SortKey) -> Facts {
+        let asked = match key {
+            SortKey::Natural | SortKey::Name => None,
+            SortKey::MTime | SortKey::Size => std::fs::metadata(p).ok(),
+        };
+        Facts {
+            time: asked.as_ref().and_then(|m| m.modified().ok()),
+            size: asked.map(|m| m.len()),
+        }
+    }
+}
+
 /// The list's order for a path that joins: `key` as the scan sorts, `reverse` flipping it.
-pub fn sort_cmp(a: &Path, b: &Path, key: SortKey, reverse: bool) -> Ordering {
+fn sort_cmp(a: (&Path, &Facts), b: (&Path, &Facts), key: SortKey, reverse: bool) -> Ordering {
     let o = match key {
-        SortKey::Natural => scan::natural_path_cmp(a, b),
-        SortKey::Name => a.cmp(b),
-        SortKey::MTime => {
-            let t = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-            t(a).cmp(&t(b))
-        }
-        SortKey::Size => {
-            let s = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
-            s(a).cmp(&s(b))
-        }
+        SortKey::Natural => scan::natural_path_cmp(a.0, b.0),
+        SortKey::Name => a.0.cmp(b.0),
+        SortKey::MTime => a.1.time.cmp(&b.1.time),
+        SortKey::Size => a.1.size.cmp(&b.1.size),
     };
     if reverse {
         o.reverse()
@@ -403,17 +417,17 @@ pub fn apply(
     };
     let mut at = by_path(list);
     let mut leave: HashSet<ItemId> = HashSet::new();
+    let mut folders: HashSet<&Path> = HashSet::new();
     for v in &change.vanished {
         if let Some(id) = at.get(v) {
             leave.insert(*id);
         } else if !scan::is_listed(v) {
-            // a folder: every picture under it
-            leave.extend(
-                at.iter()
-                    .filter(|(p, _)| p.starts_with(v))
-                    .map(|(_, id)| *id),
-            );
+            folders.insert(v);
         }
+    }
+    if !folders.is_empty() {
+        let under = |p: &Path| p.ancestors().any(|a| folders.contains(a));
+        leave.extend(at.iter().filter(|(p, _)| under(p)).map(|(_, id)| *id));
     }
     let mut appeared: Vec<PathBuf> = change.appeared.clone();
     // all at once: of two names that were swapped, each is the other's new one
@@ -426,6 +440,7 @@ pub fn apply(
         }
     }
     let mut placed: HashSet<&Path> = HashSet::new();
+    let mut files: HashMap<ItemId, PathBuf> = HashMap::new();
     for (id, to) in moves {
         if !scan::is_listed(to) || !placed.insert(to) {
             leave.insert(id); // a kind the list does not hold, or a name another one has now
@@ -434,8 +449,11 @@ pub fn apply(
         if let Some(other) = at.insert(to.clone(), id) {
             leave.insert(other); // the rename replaced another listed file
         }
-        list.set_file(id, to.clone());
+        files.insert(id, to.clone());
         done.renamed.push(id);
+    }
+    if !files.is_empty() {
+        list.set_files(files);
     }
     let stem_key = |p: &Path| {
         (
@@ -488,16 +506,54 @@ pub fn apply(
         done.held = fresh;
         return done;
     }
-    for p in fresh {
-        let idx = list
-            .items()
-            .partition_point(|it: &Item| match it.source.path() {
-                Some(q) => sort_cmp(q, &p, key, reverse) != Ordering::Greater,
-                None => true,
-            });
-        done.joined.push(list.insert_fresh(idx, Source::File(p)));
+    if !fresh.is_empty() {
+        done.joined = list.insert_fresh_all(places(list, fresh, key, reverse));
     }
     done
+}
+
+/// Where each of `fresh` joins `list`: before the first item that comes after it by `key`; ordered by that place, and
+/// by `key` where several share one. A file's time and size are asked for once.
+fn places(
+    list: &Playlist,
+    fresh: Vec<PathBuf>,
+    key: SortKey,
+    reverse: bool,
+) -> Vec<(usize, Source)> {
+    let items = list.items();
+    let mut asked: HashMap<usize, Option<Facts>> = HashMap::new();
+    let mut all: Vec<(usize, Facts, PathBuf)> = Vec::with_capacity(fresh.len());
+    for p in fresh {
+        let own = Facts::of(&p, key);
+        // by hand: `partition_point` keeps no answer of the files it asked about
+        let (mut lo, mut hi) = (0, items.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let path = items[mid].source.path();
+            let theirs = asked
+                .entry(mid)
+                .or_insert_with(|| path.map(|q| Facts::of(q, key)));
+            let before = match (path, theirs) {
+                (Some(q), Some(theirs)) => {
+                    sort_cmp((q, theirs), (&p, &own), key, reverse) != Ordering::Greater
+                }
+                _ => true,
+            };
+            if before {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        all.push((lo, own, p));
+    }
+    all.sort_by(|(i, a, p), (j, b, q)| {
+        i.cmp(j)
+            .then_with(|| sort_cmp((p, a), (q, b), key, reverse))
+    });
+    all.into_iter()
+        .map(|(i, _, p)| (i, Source::File(p)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -722,7 +778,7 @@ mod tests {
                         let at =
                             |p: &Path| list.items().iter().find(|i| i.source.path() == Some(p));
                         if let Some(id) = at(&d.join(from)).map(|i| i.id) {
-                            list.set_file(id, d.join(to));
+                            list.set_files(HashMap::from([(id, d.join(to))]));
                         }
                     }
                 }

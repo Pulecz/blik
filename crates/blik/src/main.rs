@@ -82,7 +82,7 @@ use app::args::{name_x_authority, pin_malloc_mmap_threshold, pwd_follows_cwd, ra
 use app::books::BookReturn;
 use app::culling::CullRun;
 pub(crate) use app::edits::EditDone;
-use app::edits::{BulkPrompt, BulkRun, EditRun};
+use app::edits::{BulkPrompt, BulkRun, EditRun, UndoRun};
 pub(crate) use app::exports::Copied;
 #[cfg(feature = "video")]
 use app::exports::VideoToolRun;
@@ -782,6 +782,8 @@ struct App {
     /// never both (`disk_busy`).
     cull: Option<CullRun>,
     edit_run: Option<EditRun>,
+    /// An undo or a redo on its worker (T-623).
+    undo_run: Option<UndoRun>,
     /// q or the close button while one of those runs: blik closes when it lands.
     quit_after_work: bool,
     /// SIGTERM, SIGINT or SIGHUP came (T-204): the quit skips the targets prompt.

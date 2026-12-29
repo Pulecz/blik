@@ -381,7 +381,7 @@ impl App {
         if self.verbose && window {
             self.tally_repaints(ctx);
         }
-        self.poll_clipboard(ctx);
+        self.poll_clipboard();
         if window {
             self.take_dropped(ctx);
         }
@@ -475,8 +475,9 @@ impl App {
         }
     }
 
-    /// A clipboard copy finished: say how it went (T-008).
-    fn poll_clipboard(&mut self, ctx: &egui::Context) {
+    /// A clipboard copy finished: say how it went (T-008). Its thread wakes the window: some programs stay as long as
+    /// the clipboard is theirs (T-623).
+    fn poll_clipboard(&mut self) {
         if let Some(rx) = &self.clipboard_rx {
             match rx.try_recv() {
                 Ok(Ok(done)) => {
@@ -487,7 +488,7 @@ impl App {
                     self.alert(format!("copy: {e}"));
                     self.clipboard_rx = None;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint(),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.clipboard_rx = None,
             }
         }
@@ -1168,7 +1169,7 @@ impl App {
         self.poll_png_backs(ctx);
         #[cfg(feature = "video")]
         self.poll_video_tool();
-        self.poll_bulk();
+        self.poll_bulk(ctx);
         self.poll_cull(ctx);
         self.poll_sharpness(ctx);
         self.poll_bursts(ctx);
@@ -1183,6 +1184,7 @@ impl App {
         self.poll_info_facts();
         self.poll_book();
         self.poll_edit(ctx);
+        self.poll_undo(ctx);
     }
 }
 

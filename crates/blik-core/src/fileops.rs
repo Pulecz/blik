@@ -19,6 +19,7 @@
 //!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
 //!   copy of the image into a bin is what was asked for).
 
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -145,17 +146,10 @@ pub fn untrash(original: &Path) -> Result<(), String> {
     let name = original
         .file_name()
         .ok_or_else(|| format!("untrash {}: no file name", original.display()))?;
-    let canonical = canonical_or_parents(original);
-    let top = mount_of(original);
+    let names_it = notes_of(original);
     let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
     for info in info_files_named(&trash_places(original), name) {
-        let Ok(text) = crate::os::read_text(&info) else {
-            continue;
-        };
-        let Some(was) = trashinfo_path(&text, top.as_deref()) else {
-            continue;
-        };
-        if was != original && Some(&was) != canonical.as_ref() {
+        if !names_it(&info) {
             continue;
         }
         // the note itself, not what a link leads to; one from the future was not written by this delete
@@ -172,6 +166,38 @@ pub fn untrash(original: &Path) -> Result<(), String> {
     match newest.and_then(|(_, info)| TrashId::of(info)) {
         Some(id) => restore_trashed(&id, original),
         None => Err(format!("not found in trash: {}", original.display())),
+    }
+}
+
+/// Tells the notes of the file that was at `original` from those of others.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn notes_of(original: &Path) -> impl Fn(&Path) -> bool + '_ {
+    let canonical = canonical_or_parents(original);
+    let top = mount_of(original);
+    move |info| {
+        let text = crate::os::read_text(info).ok();
+        let was = text.and_then(|t| trashinfo_path(&t, top.as_deref()));
+        was.is_some_and(|was| was == original || Some(&was) == canonical.as_ref())
+    }
+}
+
+/// The note that the next file called `name` gets in `trash`. The crate counts, `a.jpg`, `a.jpg.2` and so on, and takes
+/// the first number that no note and no file has.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn next_note(trash: &Path, name: &std::ffi::OsStr) -> PathBuf {
+    let mut number = 1;
+    loop {
+        let mut called = name.to_os_string();
+        if number > 1 {
+            called.push(format!(".{number}"));
+        }
+        let file = trash.join("files").join(&called);
+        called.push(".trashinfo");
+        let note = trash.join("info").join(called);
+        if !occupied(&note) && !occupied(&file) {
+            return note;
+        }
+        number += 1;
     }
 }
 
@@ -329,8 +355,9 @@ fn info_files_named(
 
 /// [`trash`] that also says WHICH trash item `path` became, the id
 /// [`restore_trashed`] takes - so undo never has to list the trash. The crate's delete does not
-/// return it, and older items may share the name, so the id is the info file that was not there
-/// before. `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
+/// return it, and older items may share the name, so the id is the note it had to get ([`next_note`]) if
+/// that names this file: never a look through the whole trash, which 10,000 deletes would do 20,000
+/// times (T-623). `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
 /// [`untrash`]). `Err`: nothing was trashed.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
@@ -338,12 +365,12 @@ pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
         .file_name()
         .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
     let places = trash_places(path);
-    let before = info_files_named(&places, name);
+    let next: Vec<PathBuf> = places.iter().map(|t| next_note(t, name)).collect();
     trash(path)?;
-    let after = info_files_named(&places, name);
-    let mut new = after.difference(&before);
+    let names_it = notes_of(path);
+    let mut new = next.into_iter().filter(|note| names_it(note));
     Ok(match (new.next(), new.next()) {
-        (Some(info), None) => TrashId::of(info.clone()),
+        (Some(note), None) => TrashId::of(note),
         _ => None,
     })
 }
@@ -436,9 +463,13 @@ pub fn permanent_delete(path: &Path) -> Result<(), String> {
 pub fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
     let name = Path::new(name);
     let stem = name.file_stem().unwrap_or(name.as_os_str());
-    let mut one = group_dests(name, &[], dir, stem, |p| !occupied(p));
+    let mut one = group_dests(name, &[], dir, stem, &mut Ended::new(), |p| !occupied(p));
     one.pop().unwrap_or_default()
 }
+
+/// The numbers at which the searches of one run ended, by the names they began with: the next search for the same names
+/// begins behind it. From 1 each time, 10,000 pictures that get one name would take 50 million looks (T-623).
+pub type Ended = HashMap<Vec<PathBuf>, usize>;
 
 /// Where `image` and its `companions` go in `dir`, the image first, when its stem there is `stem`: all of them under the
 /// first ` (n)` that leaves every name `free`. With a number of its own, or none, a RAW or a sidecar would belong to
@@ -448,6 +479,7 @@ pub fn group_dests(
     companions: &[PathBuf],
     dir: &Path,
     stem: &OsStr,
+    ended: &mut Ended,
     free: impl Fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
     let with = |stem: &OsStr, of: &Path| {
@@ -458,7 +490,7 @@ pub fn group_dests(
         }
         name
     };
-    for n in 0.. {
+    let numbered = |n: usize| {
         let mut stem = stem.to_os_string();
         if n > 0 {
             stem.push(format!(" ({n})"));
@@ -470,11 +502,16 @@ pub fn group_dests(
             let whole = c.file_stem() == image.file_name();
             dir.join(with(if whole { &name } else { &stem }, c))
         }));
+        dests
+    };
+    let next = ended.entry(numbered(0)).or_default();
+    loop {
+        let dests = numbered(*next);
+        *next += 1;
         if dests.iter().all(|d| free(d)) {
             return dests;
         }
     }
-    unreachable!("the collision counter is unbounded")
 }
 
 /// Why a no-clobber step did not happen: the name is taken (a caller may pick the next one), or
@@ -559,7 +596,9 @@ fn into_dir(
         return Err(format!("no file name: {}", from.display()));
     };
     loop {
-        let mut rest = group_dests(from, companions, dir, stem, |p| !occupied(p));
+        let mut rest = group_dests(from, companions, dir, stem, &mut Ended::new(), |p| {
+            !occupied(p)
+        });
         let dest = rest.remove(0);
         match step(from, &dest) {
             Ok(()) => return Ok((dest, rest)),
@@ -834,6 +873,8 @@ impl CompanionRule {
 pub struct DirListing {
     pub dir: PathBuf,
     names: Vec<OsString>,
+    /// Where in `names` the files of a stem are: a picture looks at its own only, never at the whole folder (T-623).
+    by_stem: HashMap<OsString, Vec<usize>>,
 }
 
 impl DirListing {
@@ -844,13 +885,25 @@ impl DirListing {
 
     /// List `dir` once (file names only, no stat). An unreadable folder lists as empty: no companions.
     pub fn read(dir: &Path) -> Self {
-        let names = std::fs::read_dir(dir)
+        let names: Vec<OsString> = std::fs::read_dir(dir)
             .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
             .unwrap_or_default();
+        let mut by_stem: HashMap<OsString, Vec<usize>> = HashMap::with_capacity(names.len());
+        for (i, name) in names.iter().enumerate() {
+            let stem = Path::new(name).file_stem().unwrap_or(name);
+            by_stem.entry(stem.to_os_string()).or_default().push(i);
+        }
         DirListing {
             dir: dir.to_path_buf(),
             names,
+            by_stem,
         }
+    }
+
+    /// The files whose name without the extension is `stem`.
+    fn of_stem(&self, stem: &OsStr) -> impl Iterator<Item = &OsString> {
+        let places = self.by_stem.get(stem).into_iter().flatten();
+        places.map(|&i| &self.names[i])
     }
 }
 
@@ -863,29 +916,17 @@ pub fn companions(image: &Path, listing: &DirListing, rule: &CompanionRule) -> V
         return Vec::new();
     };
     let stem = image.file_stem().unwrap_or(image_name);
-    let full_name_sidecars: Vec<std::ffi::OsString> = FULL_NAME_EXTS
-        .iter()
-        .filter(|e| rule.has(e))
-        .map(|e| {
-            let mut n = image_name.to_os_string();
-            n.push(".");
-            n.push(e);
-            n
-        })
-        .collect();
     let mut out = Vec::new();
-    for name in &listing.names {
-        if name == image_name {
-            continue;
+    for name in listing.of_stem(stem).filter(|n| *n != image_name) {
+        let ext = Path::new(name).extension().and_then(|e| e.to_str());
+        if ext.is_some_and(|e| rule.has(&e.to_ascii_lowercase())) {
+            out.push(listing.dir.join(name));
         }
-        let candidate = Path::new(name);
-        let ext_matches = candidate
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| rule.has(&e.to_ascii_lowercase()))
-            .unwrap_or(false);
-        let same_stem = candidate.file_stem() == Some(stem);
-        if (same_stem && ext_matches) || full_name_sidecars.iter().any(|f| f == name) {
+    }
+    // `shot.jpg.xmp`: what is before its extension is the picture's whole name
+    for name in listing.of_stem(image_name).filter(|_| stem != image_name) {
+        let ext = Path::new(name).extension().and_then(|e| e.to_str());
+        if ext.is_some_and(|e| FULL_NAME_EXTS.contains(&e) && rule.has(e)) {
             out.push(listing.dir.join(name));
         }
     }

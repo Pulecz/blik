@@ -13,7 +13,7 @@ that is not so.
 
 | entry | what went wrong | test | before | now |
 |---|---|---|---|---|
-| 8 | a quit ended an export in the middle | `a_stopped_run_finishes_what_it_has_begun`; `ipc-test.py`, part `quitting` | 2 to 6 of 8 files (the friend's count) | green; `quitting` not run yet |
+| 8 | a quit ended an export in the middle | `a_stopped_run_finishes_what_it_has_begun`; `ipc-test.py`, part `quitting` | 4 of 48 files | 48 of 48; asked twice, 5 whole ones |
 | 9 | a copy that could not be written whole stayed | `tests/disk_full.rs` | `b.jpg` and `config.toml`, cut | green |
 | 12 | `blik check` called whole pictures damaged | `a_picture_over_the_limit_is_not_called_damaged`, `a_video_is_not_checked` | "1 damaged", exit 1 | green |
 | 13 | `blik -r check DIR` looked at DIR alone | `a_flag_before_a_command_is_refused_with_where_it_goes` | exit 0 | green |
@@ -59,7 +59,6 @@ error. The crate's lock stays broken after it, so Delete works again only after 
 - **Assumed:** a write to a dead network disk ends at some time. **Would break if:** it hangs: a quit then waits with it, for
   a copy as it did for a move.
 - **Assumed:** a user without `HOME` has an entry in the password file. **Would break if:** not: `~/x` is taken as written.
-- **Open:** part `quitting` of `ipc-test.py` needs a box with a free graphics card; both were busy on the day.
 - **Not covered:** the trash itself beside such a disk. Repairing it belongs into the `trash` crate.
 - A script that called `blik -r check DIR` gets exit code 2 now and the reason. It never did what it said.
 
