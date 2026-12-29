@@ -925,6 +925,11 @@ impl App {
                 ctx.request_repaint();
                 return false;
             }
+            // it ends the read of a large folder (T-626) and does nothing else
+            if chord.key == Key::Esc && chord.mods == Mods::NONE && self.end_folder_read() {
+                ctx.request_repaint();
+                return false;
+            }
             // Esc takes the card of the list's end away (T-458) and does nothing else
             if chord.key == Key::Esc && chord.mods == Mods::NONE && self.list_end.is_some() {
                 ctx.request_repaint();
@@ -1164,7 +1169,8 @@ impl App {
 
     /// What ran beside the window since the last frame: its results.
     fn polls(&mut self, ctx: &egui::Context) {
-        self.poll_save();
+        self.poll_saves();
+        self.poll_folder_read();
         self.poll_export();
         self.poll_png_copy();
         self.poll_png_backs(ctx);
@@ -1231,9 +1237,7 @@ fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
                     let mut mods = to_core_mods(*modifiers);
                     // `?`, `{` and `}` arrive with shift held on most layouts; the binding
                     // and mpv's name are the plain character.
-                    if matches!(k, Key::Char('?' | '{' | '}' | ':')) {
-                        mods.shift = false;
-                    }
+                    mods.shift &= !k.is_typed_sign();
                     (KeyChord::new(k, mods), *repeat)
                 }),
                 // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
@@ -1350,6 +1354,12 @@ pub(crate) fn to_core_key(k: egui::Key) -> Option<Key> {
         // mpv's x0.5 / x2 speed keys (T-217): shift+[ / shift+] arrive as their typed text
         E::OpenCurlyBracket => Key::Char('{'),
         E::CloseCurlyBracket => Key::Char('}'),
+        E::Quote => Key::Char('\''),
+        E::Backslash => Key::Char('\\'),
+        E::Backtick => Key::Char('`'),
+        E::Pipe => Key::Char('|'),
+        // a key of its own on a French keyboard; shift+1 comes as the digit (held_keys.rs)
+        E::Exclamationmark => Key::Char('!'),
         E::Num0 => Key::Char('0'),
         E::Num1 => Key::Char('1'),
         E::Num2 => Key::Char('2'),
@@ -1398,6 +1408,18 @@ pub(crate) fn to_core_key(k: egui::Key) -> Option<Key> {
         E::F10 => Key::F(10),
         E::F11 => Key::F(11),
         E::F12 => Key::F(12),
+        E::F13 => Key::F(13),
+        E::F14 => Key::F(14),
+        E::F15 => Key::F(15),
+        E::F16 => Key::F(16),
+        E::F17 => Key::F(17),
+        E::F18 => Key::F(18),
+        E::F19 => Key::F(19),
+        E::F20 => Key::F(20),
+        E::F21 => Key::F(21),
+        E::F22 => Key::F(22),
+        E::F23 => Key::F(23),
+        E::F24 => Key::F(24),
         _ => return None,
     })
 }
@@ -1416,6 +1438,25 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-626 (the audit's 23): what a config can name, the window sends. `<` and `>` come from the typed text.
+    #[test]
+    fn every_key_a_config_can_name_is_sent() {
+        let sent: Vec<Key> = egui::Key::ALL
+            .iter()
+            .filter_map(|k| to_core_key(*k))
+            .collect();
+        let named = (' '..='~')
+            .map(|c| c.to_string())
+            .chain((1..=24).map(|n| format!("f{n}")));
+        for name in named {
+            let Ok(chord) = name.parse::<KeyChord>() else {
+                continue;
+            };
+            let comes = sent.contains(&chord.key) || matches!(name.as_str(), "<" | ">");
+            assert_eq!(comes, chord.key.is_sent(), "{name}");
+        }
+    }
 
     #[test]
     fn a_macs_cmd_is_ctrl() {

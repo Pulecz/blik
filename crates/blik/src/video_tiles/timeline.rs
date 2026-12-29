@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use super::buttons::{sound_click, sound_face, strip_buttons, TileButton, MIN_TILE};
-use crate::glyph::{glyph_button, Look, SHOWN_FOR};
+use crate::glyph::{glyph_button, held_left, Look, SHOWN_FOR};
 use crate::strip_parts::{
     column, draw_band, draw_slider, draw_time_plate, px, time_at, track, volume_at, volume_stepped,
     wheel_steps,
@@ -237,10 +237,8 @@ impl App {
                 egui::Sense::click_and_drag(),
             )
         });
-        let band_down = band_resp.is_pointer_button_down_on();
-        let col_down = col_resp
-            .as_ref()
-            .is_some_and(egui::Response::is_pointer_button_down_on);
+        let band_down = held_left(&band_resp);
+        let col_down = col_resp.as_ref().is_some_and(held_left);
         // a press on the band or the slider focuses the tile, as a click on it does
         if (band_down || col_down) && t.focus != i {
             t.focus = i;

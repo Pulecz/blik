@@ -1,5 +1,5 @@
-//! The libmpv calls blik makes, from /usr/include/mpv/{client,render,render_gl}.h (mpv 0.41,
-//! libmpv.so.2; D-182).
+//! The libmpv calls blik makes, from /usr/include/mpv/{client,render,render_gl}.h (libmpv.so.2, held
+//! against mpv 0.42's; D-182).
 
 use std::ffi::{c_char, c_double, c_int, c_void, CStr};
 use std::sync::OnceLock;
@@ -90,9 +90,6 @@ pub const EVENT_END_FILE: c_int = 7;
 pub const EVENT_FILE_LOADED: c_int = 8;
 pub const EVENT_VIDEO_RECONFIG: c_int = 17;
 pub const EVENT_PLAYBACK_RESTART: c_int = 21;
-pub const FORMAT_FLAG_OBSERVE: c_int = 3;
-pub const FORMAT_INT64_OBSERVE: c_int = 4;
-pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
 pub const EVENT_PROPERTY_CHANGE: c_int = 22;
 pub const EVENT_HOOK: c_int = 25;
 pub const PARAM_NEXT_FRAME_INFO: c_int = 11;

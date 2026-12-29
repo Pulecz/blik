@@ -142,7 +142,7 @@ fn expand_home(p: &Path) -> PathBuf {
 }
 
 /// Open folder's refusal (D-148, D-150): plain, no apology (the owner, H-64).
-fn refusal(dir: &Path, limit: usize, recursive: bool) -> String {
+pub(crate) fn refusal(dir: &Path, limit: usize, recursive: bool) -> String {
     format!(
         "cannot open: {} holds more than {limit} pictures{} - pick a smaller folder or raise \
          [advanced] open_folder_limit (0 = no limit)",
@@ -440,22 +440,11 @@ impl App {
             }
             Purpose::OpenFolder => {
                 self.last_open_dir = Some(path.clone());
-                let recursive = self.open_folder_recursive;
-                let limit = self.open_folder_limit;
                 if !path.is_dir() {
                     self.alert(format!("not a folder: {}", path.display()));
-                } else if limit > 0 && blik_core::scan::more_images_than(&path, recursive, limit) {
-                    // D-148: a slip onto home or a whole disk must not load 100,000 pictures.
-                    if self.verbose {
-                        println!(
-                            "blik: open_folder refused: {} holds over {limit} images",
-                            path.display()
-                        );
-                    }
-                    self.alert(refusal(&path, limit, recursive));
-                } else {
+                } else if !self.disk_busy() {
                     // D-146: with its subfolders unless `[view] open_folder_recursive = false`.
-                    self.open_folder(path, recursive);
+                    self.read_folder(path, self.open_folder_recursive, self.open_folder_limit);
                 }
             }
             Purpose::Save(source) => self.start_save(source, path, ctx),
@@ -505,21 +494,18 @@ impl App {
             blik_core::besteffort::send(&tx, r);
             ctx.request_repaint();
         });
-        self.save_rx = Some(rx);
+        self.saves.push(rx);
         self.status = Some("saving a copy ...".to_string());
     }
 
-    /// The worker's answer: the copy joins the undo history.
-    pub(crate) fn poll_save(&mut self) {
-        let Some(rx) = &self.save_rx else {
-            return;
-        };
-        let r = match rx.try_recv() {
-            Ok(r) => r,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("the save worker stopped".to_string()),
-        };
-        self.save_rx = None;
+    /// Each frame: every copy that landed joins the undo history.
+    pub(crate) fn poll_saves(&mut self) {
+        for r in landed(&mut self.saves) {
+            self.save_landed(r);
+        }
+    }
+
+    fn save_landed(&mut self, r: Result<Saved, String>) {
         match r {
             Ok(saved) => {
                 if self.verbose {
@@ -541,6 +527,21 @@ impl App {
             }
         }
     }
+}
+
+/// The answers that came, a failure after what went well: the last one's words stay on the screen. A copy still on its way
+/// stays in `saves`.
+fn landed(saves: &mut Vec<SaveRx>) -> Vec<Result<Saved, String>> {
+    let mut came = Vec::new();
+    saves.retain(|rx| match rx.try_recv() {
+        Err(mpsc::TryRecvError::Empty) => true,
+        r => {
+            came.push(r.unwrap_or_else(|_| Err("the save worker stopped".to_string())));
+            false
+        }
+    });
+    came.sort_by_key(Result::is_err);
+    came
 }
 
 #[cfg(test)]
@@ -596,6 +597,27 @@ mod tests {
         assert!(r.contains("[advanced] open_folder_limit (0 = no limit)"));
         assert!(!r.to_lowercase().contains("sorry"), "{r}");
         assert!(!refusal(Path::new("/a"), 5, false).contains("subfolders"));
+    }
+
+    /// T-626: a second copy asked for while the first is on its way loses neither.
+    #[test]
+    fn every_copy_that_was_asked_for_lands() {
+        let (slow, first) = std::sync::mpsc::channel();
+        let (quick, second) = std::sync::mpsc::channel();
+        let (gone, third) = std::sync::mpsc::channel();
+        let mut saves = vec![first, second, third];
+        assert!(landed(&mut saves).is_empty() && saves.len() == 3);
+        quick.send(Err("full".to_string())).unwrap();
+        assert_eq!(landed(&mut saves).len(), 1);
+        assert_eq!(saves.len(), 2, "the slow one is still waited for");
+        drop(gone);
+        slow.send(Err("no answer".to_string())).unwrap();
+        let said = landed(&mut saves).into_iter().filter_map(Result::err);
+        assert_eq!(
+            said.collect::<Vec<_>>(),
+            ["no answer", "the save worker stopped"]
+        );
+        assert!(saves.is_empty());
     }
 
     #[test]

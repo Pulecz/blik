@@ -23,9 +23,10 @@
 ## command "none" to disable a default binding. Lines apply top to bottom, so a later line for the same key
 ## wins (blik warns when two spellings such as "esc" and "escape" name the same key).
 ##
-## Key names: letters/digits/punctuation as themselves ("a", "0", ",", "."); left right up down; space enter
-##   esc backspace delete tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt
-##   shift. (The super/logo key is accepted by the parser but never delivered by the egui front-end, so a
+## Key names: letters, digits and these signs as themselves: , . ; : / ? ' \ ` | ! [ ] { } < > ; left right up
+##   down; space enter esc backspace delete tab; home end pageup pagedown; plus minus equals (also "-" and "=");
+##   f1..f24. Any other sign is the key it is on ("#" on a US keyboard is "shift+3"): press it, and the status line
+##   shows its name. Modifiers: ctrl alt shift. (The super/logo key is accepted by the parser but never delivered by the egui front-end, so a
 ##   "super+..." bind never fires - blik warns about it.)
 ## Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 ##   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
@@ -1249,8 +1250,8 @@
 ##   open_folder_limit: File > Open folder... (ctrl+shift+o) first counts the pictures it would load
 ##     (with subfolders unless `[view] open_folder_recursive = false`) and refuses a folder that holds
 ##     more than this, with a line saying why; the list you had stays. It stops counting at the first
-##     picture past the limit, so a refusal is quick. A pick of your home folder or a whole disk can
-##     hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
+##     picture past the limit, so a refusal is quick. A folder with its subfolders is read beside the
+##     window; Esc stops that. A pick of your home folder or a whole disk can hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
 ##     shift+Enter are never limited: there you asked for that folder by name.
 ##   jpeg_scaled_first_paint: a JPEG at least twice the size of the window is first shown from a
 ##     smaller decode that still fills the window (fast, small in memory), and zooming in brings the

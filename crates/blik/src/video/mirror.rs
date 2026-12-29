@@ -349,12 +349,11 @@ impl Mirror {
         match id {
             EOF_ID => {
                 // SAFETY: a FLAG's data points at an int
-                let eof =
-                    have(ffi::FORMAT_FLAG_OBSERVE) && unsafe { *(prop.data as *const c_int) } != 0;
+                let eof = have(ffi::FORMAT_FLAG) && unsafe { *(prop.data as *const c_int) } != 0;
                 self.eof.store(eof, Ordering::Release);
             }
             PLAYLIST_POS_ID | DROPS_ID => {
-                let pos = if have(ffi::FORMAT_INT64_OBSERVE) {
+                let pos = if have(ffi::FORMAT_INT64) {
                     // SAFETY: an INT64's data points at an int64
                     unsafe { *(prop.data as *const i64) }
                 } else {
@@ -368,7 +367,7 @@ impl Mirror {
                 to.store(pos, Ordering::Release);
             }
             PAUSE_ID | FULLSCREEN_ID | MUTE_ID | VO_ID => {
-                let on = if have(ffi::FORMAT_FLAG_OBSERVE) {
+                let on = if have(ffi::FORMAT_FLAG) {
                     // SAFETY: a FLAG's data points at an int
                     1 + u8::from(unsafe { *(prop.data as *const c_int) } != 0)
                 } else {
@@ -386,7 +385,7 @@ impl Mirror {
                 }
             }
             TIME_POS_ID | DURATION_ID | VOLUME_ID => {
-                let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
+                let t = if have(ffi::FORMAT_DOUBLE) {
                     // SAFETY: a DOUBLE's data points at a double
                     unsafe { *(prop.data as *const f64) }
                 } else {

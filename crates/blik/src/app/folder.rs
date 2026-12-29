@@ -7,6 +7,8 @@ use blik_core::input::OrderPick;
 use blik_core::{scan_dir_with, sort_paths, ItemId, Source};
 use eframe::egui;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 /// A file an external program may rewrite (T-021): polled every 500 ms while it is the shown image.
@@ -17,17 +19,116 @@ pub(crate) struct Watch {
     pub(crate) next_check: Instant,
 }
 
+/// A folder's pictures and how long the scan took in ms; none where there are more than the limit.
+type Scanned = (Option<Vec<PathBuf>>, f64);
+
+/// A folder that a worker reads with those in it (T-626): it can be a whole disk, and the window goes on. Dropped, the
+/// worker stops.
+pub(crate) struct FolderRead {
+    dir: PathBuf,
+    recursive: bool,
+    rx: mpsc::Receiver<Scanned>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for FolderRead {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 impl App {
-    /// Open `dir` from the tree / the recent picker: load it, reveal it in the tree, remember it.
+    /// Open `dir` from the tree / the recent picker: load it, reveal it in the tree, remember it. With the folders in
+    /// it, it is the list once it is read.
     pub(crate) fn open_folder(&mut self, dir: PathBuf, recursive: bool) {
         if self.disk_busy() {
             return;
         }
+        if recursive {
+            self.read_folder(dir, recursive, 0);
+            return;
+        }
         self.load_dir(dir.clone(), recursive);
-        self.tree.reveal(&dir);
-        if let Some(e) = self.tree.remember(&dir) {
+        self.folder_opened(&dir);
+    }
+
+    fn folder_opened(&mut self, dir: &Path) {
+        self.tree.reveal(dir);
+        if let Some(e) = self.tree.remember(dir) {
             self.alert(format!("recent: {e}"));
         }
+    }
+
+    /// Read `dir` on a worker and open it, unless it holds more than `limit` pictures (0 = no limit).
+    pub(crate) fn read_folder(&mut self, dir: PathBuf, recursive: bool, limit: usize) {
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (root, stopped, wake) = (dir.clone(), Arc::clone(&stop), self.wake_ctx.clone());
+        let spawned = std::thread::Builder::new()
+            .name("blik-folder".into())
+            .spawn(move || {
+                let t = Instant::now();
+                let files = blik_core::scan::scan_dir_within(&root, recursive, limit, &stopped);
+                if tx.send((files, t.elapsed().as_secs_f64() * 1000.0)).is_ok() {
+                    wake.request_repaint();
+                }
+            });
+        match spawned {
+            Ok(_) => {
+                self.status = Some(format!("reading {} ... - Esc stops", dir.display()));
+                self.folder_read = Some(FolderRead {
+                    dir,
+                    recursive,
+                    rx,
+                    stop,
+                });
+            }
+            Err(e) => self.alert(format!("cannot read {}: no thread: {e}", dir.display())),
+        }
+    }
+
+    /// Whether a folder was being read; it is not any more.
+    pub(crate) fn end_folder_read(&mut self) -> bool {
+        let Some(read) = self.folder_read.take() else {
+            return false;
+        };
+        self.status = None;
+        if self.verbose {
+            println!("blik: folder read stopped: {}", read.dir.display());
+        }
+        true
+    }
+
+    /// Each frame: the folder that was read becomes the list.
+    pub(crate) fn poll_folder_read(&mut self) {
+        // a file operation keeps the list it was planned on until it lands
+        if self.disk_work().is_some() {
+            return;
+        }
+        let Some(read) = &self.folder_read else {
+            return;
+        };
+        let (files, ms) = match read.rx.try_recv() {
+            Ok(scanned) => scanned,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => (Some(Vec::new()), 0.0),
+        };
+        let (dir, recursive) = (read.dir.clone(), read.recursive);
+        self.folder_read = None;
+        if let Some(files) = files {
+            self.take_dir(dir.clone(), recursive, None, files, ms);
+            self.folder_opened(&dir);
+            return;
+        }
+        // D-148: a slip onto home or a whole disk must not load 100,000 pictures.
+        let limit = self.open_folder_limit;
+        if self.verbose {
+            println!(
+                "blik: open_folder refused: {} holds over {limit} images",
+                dir.display()
+            );
+        }
+        self.alert(crate::dialog::refusal(&dir, limit, recursive));
     }
 
     /// F5 (T-459): the shown picture from the disk again, its cached decode and thumbnail dropped.
@@ -111,13 +212,27 @@ impl App {
     /// `load_dir` on the folder's first file (`Some(true)`), its last (`Some(false)`), or the one last
     /// shown there.
     pub(crate) fn load_dir_at(&mut self, dir: PathBuf, recursive: bool, first: Option<bool>) {
+        let t = Instant::now();
+        let files = scan_dir_with(&dir, recursive);
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        self.take_dir(dir, recursive, first, files, ms);
+    }
+
+    /// The scanned `files` of `dir` become the list.
+    fn take_dir(
+        &mut self,
+        dir: PathBuf,
+        recursive: bool,
+        first: Option<bool>,
+        mut files: Vec<PathBuf>,
+        ms: f64,
+    ) {
         // Remember the folder being left (T-012), then return to the file last shown in the new one.
         self.note_session();
         let t = Instant::now();
-        let mut files = scan_dir_with(&dir, recursive);
         sort_paths(&mut files, self.sort, self.sort_reverse);
         let n = files.len();
-        let scan_ms = t.elapsed().as_secs_f64() * 1000.0;
+        let scan_ms = ms + t.elapsed().as_secs_f64() * 1000.0;
         let start = match first {
             Some(true) => 0,
             Some(false) => n.saturating_sub(1),
@@ -156,6 +271,7 @@ impl App {
     /// viewer texture) and the way back out of a book. The history stays (files can still go back on
     /// disk), detached from this new list.
     pub(crate) fn forget_list(&mut self) {
+        self.folder_read = None; // another list was chosen meanwhile
         self.prefetch.clear();
         self.thumbs.clear();
         self.grid_tex.clear();

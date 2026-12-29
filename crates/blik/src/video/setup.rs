@@ -561,16 +561,16 @@ fn watch(h: *mut ffi::mpv_handle) {
     // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
     // this property change
     for (id, prop, format) in [
-        (EOF_ID, "eof-reached", ffi::FORMAT_FLAG_OBSERVE),
-        (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
-        (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
-        (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
-        (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
-        (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
-        (VOLUME_ID, "volume", ffi::FORMAT_DOUBLE_OBSERVE),
-        (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
-        (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
-        (VO_ID, "vo-configured", ffi::FORMAT_FLAG_OBSERVE),
+        (EOF_ID, "eof-reached", ffi::FORMAT_FLAG),
+        (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64),
+        (PAUSE_ID, "pause", ffi::FORMAT_FLAG),
+        (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE),
+        (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG),
+        (DURATION_ID, "duration", ffi::FORMAT_DOUBLE),
+        (VOLUME_ID, "volume", ffi::FORMAT_DOUBLE),
+        (MUTE_ID, "mute", ffi::FORMAT_FLAG),
+        (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64),
+        (VO_ID, "vo-configured", ffi::FORMAT_FLAG),
     ]
     .into_iter()
     .chain(
@@ -590,11 +590,11 @@ fn watch(h: *mut ffi::mpv_handle) {
     // a blocking get on the window thread
     let name = CString::new("video-params/aspect").expect("no NUL");
     // SAFETY: valid handle, a NUL-terminated name
-    unsafe { ffi::mpv_observe_property(h, ASPECT_ID, name.as_ptr(), ffi::FORMAT_DOUBLE_OBSERVE) };
+    unsafe { ffi::mpv_observe_property(h, ASPECT_ID, name.as_ptr(), ffi::FORMAT_DOUBLE) };
     // a seek that starts and ends between two socket polls still reaches a controller (T-188)
     let name = CString::new("seeking").expect("no NUL");
     // SAFETY: valid handle, a NUL-terminated name
-    unsafe { ffi::mpv_observe_property(h, SEEKING_ID, name.as_ptr(), ffi::FORMAT_FLAG_OBSERVE) };
+    unsafe { ffi::mpv_observe_property(h, SEEKING_ID, name.as_ptr(), ffi::FORMAT_FLAG) };
     // T-409 (D-387): mpv's info lines, for its "Screenshot: 'PATH'" (`is_screenshot`), which a
     // key, uosc's menu and a socket's command all write; the other lines (a score a file) leave
     // the window asleep

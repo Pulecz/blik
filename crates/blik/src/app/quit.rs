@@ -41,7 +41,7 @@ impl App {
             || self.edit_run.is_some()
             || self.bulk.is_some()
             || self.undo_run.is_some()
-            || self.save_rx.is_some()
+            || !self.saves.is_empty()
             || self.png_copy.is_some()
             || self.png_backs.iter().any(|b| b.job.is_some())
             || matches!(self.rename, Some(rename::RenameRun::Working(_)))
@@ -107,21 +107,24 @@ impl App {
     /// it was planned on until it lands, so anything else that writes files or replaces the list is
     /// refused meanwhile (said in the status line). Viewing, riffling, zoom and the grid stay live.
     pub(crate) fn disk_busy(&mut self) -> bool {
-        if matches!(self.rename, Some(rename::RenameRun::Working(_))) {
-            self.alert("still renaming ... - wait for it to finish".to_string());
-            return true;
-        }
-        let doing = if let Some(r) = &self.cull {
-            format!("{} {}/{}", r.verb, r.done, r.total)
-        } else if self.edit_run.is_some() {
-            "writing the edit".to_string()
-        } else if let Some(r) = &self.undo_run {
-            r.words()
-        } else {
+        let Some(doing) = self.disk_work() else {
             return false;
         };
         self.alert(format!("still {doing} ... - wait for it to finish"));
         true
+    }
+
+    /// What that worker does, in words.
+    pub(crate) fn disk_work(&self) -> Option<String> {
+        if matches!(self.rename, Some(rename::RenameRun::Working(_))) {
+            Some("renaming".to_string())
+        } else if let Some(r) = &self.cull {
+            Some(format!("{} {}/{}", r.verb, r.done, r.total))
+        } else if self.edit_run.is_some() {
+            Some("writing the edit".to_string())
+        } else {
+            self.undo_run.as_ref().map(|r| r.words())
+        }
     }
 
     /// The reverse (D-107): a bulk write or an export is reading the files a cull would move away.

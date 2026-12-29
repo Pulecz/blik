@@ -229,7 +229,8 @@ its own and no number. With `[tree] count_below = true` a closed folder without 
 lie below it, for example "128 below"; that reads every folder below, which is slow on a network disk.
 
 In the tree: j and k move, l opens a branch, h closes it, Enter loads the folder, shift+Enter loads
-it with its subfolders, n makes a new folder, `.` shows the hidden ones, c the counts, r the folders
+it with its subfolders (blik goes on while it reads a large one, Esc stops that), n makes a new folder,
+`.` shows the hidden ones, c the counts, r the folders
 you had open lately (ctrl+r from anywhere; 1 to 9 opens one). A right click on a folder has the same as a menu, with
 your nine targets and the folder each holds now: a click on one gives it this folder instead.
 
@@ -558,7 +559,8 @@ beside it. `--config PATH` uses another file for one run, and `BLIK_CONFIG_HOME`
 **Keys** are lines such as `"ctrl+d" = "trash"` under `[keys.viewer]`, `[keys.grid]`, `[keys.tree]`,
 `[keys.compare]`, `[keys.collage]`, `[keys.video]` or `[keys.tiles]`. The command names are in chapter
 16, and `"none"` frees a key. Press a key that does nothing and the status line shows how it is
-written. On a video a freed key goes to mpv.
+written. On a video a freed key goes to mpv. Letters, digits and the signs , . ; : / ? ' \ ` | ! [ ] { } < > - = stand for
+themselves, `+` is `plus`. Another sign is written as the key it is on: `#` on a US keyboard is `shift+3`.
 
 **Targets** are lines such as `1 = "~/pictures/keep"` under `[targets]`.
 
@@ -662,12 +664,12 @@ offered too, without those that paste the name into such a text.
 | `tile_sound` | `"focused"` | whose sound plays: the tile with the keys, or `"all"` |
 | `tile_focus` | `"pointer"` | the pointer moving into a tile gives it the keys; `"click"` needs a click |
 | `tile_fill` | `"pause"` | what the others do while one tile fills the window; `"play"` lets them run |
-| `tile_outline_secs` | `0` | the outline of the tile with the keys goes after this many seconds; 0 never |
+| `tile_outline_secs` | `0` | the outline of the tile with the keys goes after this many seconds, at most 86400; 0 never |
 | `tiles_bar` | `"bottom"` | where the tiles' bar is: `"bottom"`, `"top"`, `"left"`, `"right"`, `"off"` |
-| `tiles_bar_hide_secs` | `3` | the bar goes this long after the pointer leaves it, and waits while the pointer is on a tile's buttons; 0 keeps it, beside the tiles |
+| `tiles_bar_hide_secs` | `3` | the bar goes this many seconds after the pointer leaves it, at most 86400, and waits while the pointer is on a tile's buttons; 0 keeps it, beside the tiles |
 | `tiles_close_all_confirm` | `true` | closing every tile asks first |
 | `clip_framedrop` | `"no"` | mpv's framedrop on clip screens; `"vo"` lets it skip late frames |
-| `clip_back_frames_mib` | `512` | video memory for frames already shown on clip screens; 0 is none |
+| `clip_back_frames_mib` | `512` | video memory for frames already shown on clip screens, in MiB, at most 1048576; 0 is none |
 
 ### [edit]
 | key | default | what it does |
@@ -693,7 +695,7 @@ offered too, without those that paste the name into such a text.
 | `avif_quality` | `70` | 1 to 100 |
 | `webp_quality` | `80` | 1 to 100, for lossy WebP |
 | `avif_speed` | `6` | 1 (slow, small) to 10 |
-| `jobs` | `0` | pictures at once; 0 is up to 4 |
+| `jobs` | `0` | pictures at once, at most 64; 0 is up to 4 |
 | `metadata` | `"all"` | copies carry the picture's metadata; `"none"` leaves it out |
 | `export_dir` | `""` | where copies go: `""` is an `export` folder beside the picture |
 
@@ -767,7 +769,7 @@ Each is a part of blik that can be switched off.
 | key | default | what it does |
 |---|---|---|
 | `thumb_workers` | `6` | pictures the grid reads at once, 1 to 64 |
-| `cache_mb` | `256` | memory for pictures read ahead, in MiB, at least 32 |
+| `cache_mb` | `256` | memory for pictures read ahead, in MiB, 32 to 4096 |
 | `decode_max_mb` | `2048` | the most memory for one picture while it is decoded, and for all thumbnails together, in MiB, 256 to 65536; the first start writes a quarter of the memory |
 | `gpu` | `true` | false draws on the processor and takes no graphics memory |
 | `renderer` | `"glow"` | `"vulkan"`, `"vulkan-performance"`, `"gl"` or `"glow"`; only `"glow"` plays videos. On Windows also `"dx12"`, which blik takes by itself where the PC has no OpenGL 3 |
@@ -791,7 +793,7 @@ Each is a part of blik that can be switched off.
 ### [advanced]
 | key | default | what it does |
 |---|---|---|
-| `open_folder_limit` | `20000` | Open folder refuses more pictures than this; 0 is no limit |
+| `open_folder_limit` | `20000` | Open folder refuses more pictures than this, at most 100000000; 0 is no limit |
 | `jpeg_scaled_first_paint` | `true` | a large JPEG shows at the window's size first, whole when you zoom |
 
 ## 16. Every command and its keys

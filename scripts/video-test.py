@@ -4313,7 +4313,6 @@ def collagevideo_part(rig, kb, ptr):
         check("a cell whose core starts shows its still until the core's first frame, never dark (T-277)",
               gap and all(g[0] is not None and g[0] >= 0.9 and "missing" not in g[2] for g in gap.values()), gap)
         # ---- a mark, a refused Delete ----
-        cur = ids.get(3)
         stops = len(b.lines("blik: collage cell stop "))
         tap(b, "m")
         marked = wait_for(lambda: b.lines("blik: marked 1"), 2)

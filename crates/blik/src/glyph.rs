@@ -28,6 +28,12 @@ pub(crate) struct Look {
     pub(crate) ink: Option<egui::Color32>,
 }
 
+/// The left button is held on it. egui's own words are true for any button: a right click on a timeline went to that place
+/// before its menu opened (T-626).
+pub(crate) fn held_left(resp: &egui::Response) -> bool {
+    resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down())
+}
+
 /// A tile button at `rect` (T-472): amber with a dark icon and 1 pt smaller while held, amber while
 /// lit, the resting fill otherwise (egui's hovered fill under the pointer); its words as the
 /// screen reader's label. A greyed one senses the hover only.
@@ -45,7 +51,7 @@ pub(crate) fn glyph_face(
         egui::Sense::click()
     };
     let resp = ui.interact(rect, id, sense);
-    let held = !look.off && resp.is_pointer_button_down_on();
+    let held = !look.off && held_left(&resp);
     let v = ui.visuals();
     let (fill, ink) = if look.off && look.bar {
         (look.rest, style::PROGRESS_MUTED)
@@ -98,4 +104,49 @@ pub(crate) fn glyph_button(
     look: Look,
 ) -> egui::Response {
     glyph_face(ui, rect, id, face, words, look).on_hover_text(words)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::held_left;
+    use eframe::egui::{self, PointerButton};
+
+    /// T-626: a right or middle press on a timeline is none of its own.
+    #[test]
+    fn only_the_left_button_pulls() {
+        let pressed = |button: Option<PointerButton>| {
+            let ctx = egui::Context::default();
+            let pos = egui::pos2(10.0, 10.0);
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(40.0, 40.0));
+            let mut held = (false, false);
+            let press = button.map(|button| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            // the first pass places the widget, the second one presses on it
+            for events in [
+                vec![egui::Event::PointerMoved(pos)],
+                press.into_iter().collect(),
+            ] {
+                let raw = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    let id = egui::Id::unique("band");
+                    let r = ui.interact(rect, id, egui::Sense::click_and_drag());
+                    held = (r.is_pointer_button_down_on(), held_left(&r));
+                });
+                out.textures_delta.clear();
+            }
+            held
+        };
+        assert_eq!(pressed(None), (false, false));
+        assert_eq!(pressed(Some(PointerButton::Primary)), (true, true));
+        for other in [PointerButton::Secondary, PointerButton::Middle] {
+            assert_eq!(pressed(Some(other)), (true, false), "{other:?}");
+        }
+    }
 }

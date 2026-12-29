@@ -109,7 +109,7 @@ def chart(metric, groups, invalid, out):
             errs.append(max(0.0, p95(vals) - med))
             bad = invalid.get((metric, v, cond), 0)
             labels.append((xs[-1], med + errs[-1], f"{med:.0f}\nN={len(vals)}" + (f" x{bad}" if bad else "")))
-        bars = ax.bar(xs, meds, width * 0.92, yerr=errs, capsize=3, label=cond, error_kw={"lw": 0.8})
+        ax.bar(xs, meds, width * 0.92, yerr=errs, capsize=3, label=cond, error_kw={"lw": 0.8})
         for x, y, t in labels:
             ax.text(x, y, t, ha="center", va="bottom", fontsize=7)
     ax.set_xticks(range(len(viewers)))

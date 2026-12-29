@@ -482,13 +482,8 @@ impl Playlist {
         Some(added)
     }
 
-    /// Flip the mark of every item in the list (T-329). Items set aside by a filter are not in the
+    /// Flip the mark of the items at the places `which` tells (T-329). Items set aside by a filter are not in the
     /// list, so they keep theirs. No range start survives: the next range starts nearest the cursor.
-    pub fn invert_marks(&mut self) {
-        self.invert_marks_of(|_| true);
-    }
-
-    /// The same for the items at the places `which` tells.
     pub fn invert_marks_of(&mut self, which: impl Fn(usize) -> bool) {
         self.mark_changes += 1;
         for (_, it) in self.items.iter().enumerate().filter(|(i, _)| which(*i)) {
@@ -849,7 +844,7 @@ mod tests {
         p.mark_toggle(4);
         // a filter hides 3 (marked) and 5 (unmarked)
         let aside = p.set_aside(&HashSet::from([3, 5]));
-        p.invert_marks();
+        p.invert_marks_of(|_| true);
         assert_eq!(marked(&p), vec![1, 2]);
         assert_eq!(
             p.mark_anchor(),
@@ -947,7 +942,7 @@ mod tests {
         // a mark is no change of the items, but one of the marked ones
         let mut last = pl.marked_changes();
         for step in [
-            |pl: &mut Playlist| pl.invert_marks(),
+            |pl: &mut Playlist| pl.invert_marks_of(|_| true),
             |pl: &mut Playlist| assert!(pl.mark_range().is_some()),
             |pl: &mut Playlist| pl.clear_marks(),
         ] {

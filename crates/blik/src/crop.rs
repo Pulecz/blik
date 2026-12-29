@@ -258,7 +258,8 @@ impl App {
                 (y - dh / 2.0) * scale + center.y,
             )
         };
-        if resp.drag_started() {
+        // a middle click that slips a little fits the picture, it draws no new frame
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             // egui calls it a drag some pixels after the press; the frame begins at the press
             let press = resp.ctx.input(|i| i.pointer.press_origin());
             if let Some(p) = press.or(resp.interact_pointer_pos()) {

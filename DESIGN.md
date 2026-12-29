@@ -2693,7 +2693,8 @@ shift+N copies), without a name of your own, and a URL picture cannot be saved a
   file does); **File > Open folder...** (ctrl+shift+o): the folder becomes the list, with its
   subfolders (D-146, the same walk as `--recursive`); `[view] open_folder_recursive = false`
   loads only that folder. A folder holding more than `[advanced] open_folder_limit` pictures
-  (default 20000, 0 = off) is refused with a line saying why, the list kept (D-148): a pick of
+  (default 20000, 0 = off) is refused with a line saying why, the list kept (D-148; read on a worker since
+  T-626, as every folder opened with its subfolders: the window goes on, Esc stops the read): a pick of
   home walked about 95,700 pictures in H-62.
   After H-64 (journal 0146): Open and Open folder open with the picker's path line ready
   (D-149, `[ui] picker_path_line`); the refusal reads "cannot open: ..." in amber on a dark

@@ -224,7 +224,7 @@ impl Heard {
                 wake = Wake2::Once;
             }
             ASPECT_ID => {
-                let reported = (prop.format == ffi::FORMAT_DOUBLE_OBSERVE && !prop.data.is_null())
+                let reported = (prop.format == ffi::FORMAT_DOUBLE && !prop.data.is_null())
                     // SAFETY: a DOUBLE's data points at a double
                     .then(|| unsafe { *(prop.data as *const f64) });
                 // the only writer: a load and a store on this thread never race
@@ -234,7 +234,7 @@ impl Heard {
             }
             SEEKING_ID => {
                 // SAFETY: a FLAG's data points at an int
-                let on = prop.format == ffi::FORMAT_FLAG_OBSERVE
+                let on = prop.format == ffi::FORMAT_FLAG
                     && !prop.data.is_null()
                     && unsafe { *(prop.data as *const c_int) } != 0;
                 // T-192: the value before the count, so a reader that sees the count

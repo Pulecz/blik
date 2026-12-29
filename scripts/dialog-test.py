@@ -25,7 +25,6 @@ Every blik is started here and stopped by its recorded pid; the rig stops what i
 import hashlib
 import http.server
 import importlib.util
-import json
 import os
 import re
 import shutil
@@ -82,11 +81,6 @@ class Blob(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
-
-
-def ipc_cmd(ipc, *args):
-    ipc.rid += 1
-    ipc.s.sendall(json.dumps({"command": list(args), "request_id": ipc.rid}).encode() + b"\n")
 
 
 def run(rig, kb):

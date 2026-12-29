@@ -52,7 +52,7 @@ EVENTS = {
 VOCAB = {
     "events", "digest", "of", "lines", "refused", "starts", "ms", "median", "p95", "shown", "ahead",
     "first", "video", "drops", "stalls", "worst", "by", "screen", "minutes", "rss", "peak", "mb",
-    "cpu", "max", "quits", "panics", "none", "at", "within", "2", "no", "lines", "versions", "pids",
+    "cpu", "max", "quits", "panics", "none", "at", "within", "2", "no", "versions", "pids",
     "paints", "per", "minute", "files", "-", "x", "=", "pid",
 }
 VOCAB |= FORMATS | CODECS | KINDS | SCREENS | set(EVENTS) | {k for ks in EVENTS.values() for k in ks}

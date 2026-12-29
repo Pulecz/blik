@@ -1016,7 +1016,7 @@ def run(rig, kb):
             return (a, b) if len(a) == 1 and len(b) == 1 else None
         got = wait_for(two_pages, timeout=5)
         if got:
-            (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = got[0][0], got[1][0]
+            (_, ay0, ax1, ay1), (bx0, by0, _, by1) = got[0][0], got[1][0]
             side = ax1 < bx0 and bx0 - ax1 <= 6 and abs((ay1 - ay0) - (by1 - by0)) <= 6
         else:
             side = False
@@ -2296,6 +2296,169 @@ def videos(rig, kb):
             b.stop()
 
 
+def hands(rig, kb):
+    """What the keyboard and the mouse do (T-626): signs as keys (the audit's entry 23), a right or middle press that pulls at
+    nothing, a large folder read beside the window, and tiles that rest while they are put in order."""
+    from PIL import Image  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+    env, drv = rig.env_for("blik-hands", fresh=True), rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    root = SCRATCH / "rig" / "hands"
+    if root.exists():
+        rig.scratch_rmtree(root)
+    here, into, deep = root / "here", root / "into", root / "deep"
+    for d in (here, into, deep):
+        d.mkdir(parents=True)
+    pics = [here / f"{i}.png" for i in range(5)]
+    for i, p in enumerate(pics):
+        Image.new("RGB", (640, 480), (50 * i, 90, 200)).save(p)
+    clip = root / "clip.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=60", "-c:v", "libx264",
+                    "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(clip)], check=True, timeout=60)
+    conf = root / "hands.toml"
+    conf.write_text('[tree]\nstart = "folder"\n\n[keys.viewer]\n"-" = "last"\n"\'" = "first"\n"\\\\" = "next"\n"`" = "prev"\n'
+                    '"shift+?" = "mark_toggle"\n"#" = "next"\n')
+    ptr = VirtualPointer(drv)
+    running, helpers = [], []
+
+    def start(name, *args):
+        b = Blik(env, rt / f"blik-hands-{name}.sock", "--config", str(conf), *map(str, args))
+        running.append(b)
+        c = Client(b.sock)
+        wait_for(lambda: any(f for _, f in sway_title(drv)))
+        return b, c
+
+    def at(b, x, y):
+        node = sway_node(drv, b.proc.pid)["rect"]
+        return round(node["x"] + x), round(node["y"] + y)
+
+    def last(b, pattern):
+        return next((m for x in reversed(b.out) if (m := re.match(pattern, x))), None)
+
+    def rests(b, what):
+        """Frames drawn in a second in which nothing happens."""
+        drawing_stopped(b, 0.3, 4)
+        n0, t0 = len(b.out), time.monotonic()
+        wait_for(lambda: time.monotonic() > t0 + 1, 2)
+        drawn = sum(x.startswith("blik: frame unix_ms=") for x in b.out[n0:])
+        check(f"hands: {what}: the window rests", drawn < 5, f"{drawn} frames in a second")
+
+    try:
+        # --- signs as keys
+        b, c = start("keys", pics[0])
+        wait_for(lambda: b.showing(pics[0]))
+        drawing_stopped(b, 0.3, 5)
+
+        def place():
+            return c.cmd("get_property", "playlist-pos").get("data")
+        for key, sign, want in (("minus", "-", 4), ("grave", "`", 3), ("backslash", "\\", 4), ("apostrophe", "'", 0)):
+            kb.tap(key)
+            check(f"hands: the key {sign} does what its line says", wait_for(lambda want=want: place() == want, 2), str(place()))
+        n0 = len(b.out)
+        kb.tap("shift+slash")
+        check("hands: shift+? is ?", wait_for(lambda: any(x.startswith("blik: marked 1") for x in b.out[n0:]), 2), str(b.out[n0:][-3:]))
+        check("hands: a sign that never comes is said at the start",
+              any("'#'" in x and "never fires" in x for x in b.out + b.err), str([x for x in b.err if "config" in x]))
+        r = c.cmd("keybind", "SHARP", "playlist-next")
+        check("hands: and refused to a program that binds it", r.get("error") != "success", str(r))
+        b.stop()
+
+        # --- the mouse: a right drag from the grid onto a folder moves nothing, a left one does
+        b, c = start("mouse", pics[0])
+        wait_for(lambda: b.showing(pics[0]))
+        c.cmd("blik", "toggle_grid")
+        c.cmd("blik", "toggle_tree")
+        row = wait_for(lambda: last(b, r"blik: tree row at (-?\d+),(-?\d+),(\d+),(\d+): .* name=into$"), 5)
+        drawing_stopped(b, 0.3, 5)
+        x, y, w, h = (int(row[i]) for i in range(1, 5)) if row else (0, 0, 200, 20)
+        cell, target = at(b, x + w + 90, 110), at(b, x + w / 2, y + h / 2)
+        n0 = len(b.out)
+        ptr.drag(*cell, *target, button="right")
+        drawing_stopped(b, 0.4, 5)
+        suite_waits.never(lambda: any(into.iterdir()), 0.5, "measured: a drop lands within 0.1 s")
+        check("hands: a right drag onto a folder moves no picture", not any(into.iterdir()) and len(list(here.iterdir())) == 5,
+              str([p.name for p in into.iterdir()]))
+        c.cmd("blik", "mark_clear")
+        ptr.drag(*cell, *target)
+        check("hands: a left drag moves it", wait_for(lambda: any(into.iterdir()), 5), str(b.out[n0:][-3:]))
+        b.stop()
+
+        # --- a folder with 300,000 other files: read beside the window
+        with (deep / "one.png").open("wb") as f:
+            f.write(pics[4].read_bytes())
+        for i in range(300):
+            d = deep / f"d{i:03}"
+            d.mkdir()
+            for k in range(1000):
+                os.close(os.open(d / f"{k}.txt", os.O_CREAT | os.O_WRONLY))
+        b, c = start("deep", deep / "one.png")
+        wait_for(lambda: b.showing(deep / "one.png"))
+        c.cmd("blik", "toggle_tree")
+        wait_for(lambda: last(b, r"blik: tree row at .* name=deep$"), 5)
+        drawing_stopped(b, 0.3, 10)
+        n0, pulse = len(b.out), Pulse(b.sock)
+        c.raw(json.dumps({"command": ["blik", "tree_open_recursive"]}))
+        read = wait_for(lambda: next((m for x in b.out[n0:] if (m := re.search(r"load_dir .* recursive=true, scan ([\d.]+) ms", x))), None), 60)
+        longest = pulse.end() * 1000
+        ms = float(read[1]) if read else 0
+        check("hands: the window answers while a large folder is read", read and longest < ms / 3 and ms > 100,
+              f"the longest answer {longest:.0f} ms, the read {ms:.0f} ms")
+        print(f"NOTE  hands: 300,000 files read in {ms:.0f} ms, the longest answer {longest:.0f} ms")
+        drawing_stopped(b, 0.3, 10)
+        n0 = len(b.out)
+        c.raw(json.dumps({"command": ["blik", "tree_open_recursive"]}))
+        wait_for(lambda: any(x.startswith("blik: frame unix_ms=") for x in b.out[n0:]), 5)
+        kb.tap("Escape")
+        check("hands: Esc stops the read", wait_for(lambda: any("folder read stopped" in x for x in b.out[n0:]), 5)
+              and b.proc.poll() is None and not any("load_dir" in x for x in b.out[n0:]), str(b.out[n0:][-4:]))
+        b.stop()
+        rig.scratch_rmtree(deep)
+
+        # --- a video's timeline: a right and a middle press go nowhere, a left one does
+        b, c = start("band", clip)
+        wait_for(lambda: (c.cmd("get_property", "time-pos").get("data") or 0) > 0.2)
+        c.cmd("set_property", "pause", True)
+        node = sway_node(drv, b.proc.pid)["rect"]
+        ptr.move_to(*at(b, node["width"] * 0.5, node["height"] - 60))
+        up = wait_for(lambda: last(b, r"blik: video strip at .*band at (\d+),(\d+),(\d+),(\d+)"), 5)
+        x, y, w, h = (int(up[i]) for i in range(1, 5)) if up else (0, 0, 100, 10)
+        there = at(b, x + w * 0.7, y + h / 2)
+        for button, goes in (("right", False), ("middle", False), ("left", True)):
+            n0 = len(b.out)
+            ptr.move_to(*there)
+            ptr.click(button)
+            drawing_stopped(b, 0.4, 3)
+            sought = any(x.startswith("blik: video strip seek") for x in b.out[n0:])
+            check(f"hands: a {button} press on the timeline {'goes there' if goes else 'goes nowhere'}", up and sought == goes, str(b.out[n0:][-3:]))
+        check("hands: and blik goes on", b.proc.poll() is None)
+        b.stop()
+
+        # --- the tiles' order: nothing moves, nothing is drawn
+        w = Blik(env, rt / "blik-hands-w.sock", "--config", str(conf), "--tiles")
+        running.append(w)
+        c = Client(w.sock)
+        for i in range(2):
+            sock = rt / f"blik-hands-t{i}.sock"
+            h = subprocess.Popen([str(BLIK), f"--tile-into={w.sock}", str(clip), f"--input-ipc-server={sock}"], env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            launch_ledger.started(h.pid, "blik")
+            helpers.append(h)
+            wait_for(sock.exists)
+            t = Client(sock)
+            t.cmd("set_property", "pause", True)
+            wait_for(lambda t=t: t.cmd("get_property", "pause").get("data") is True)
+        rests(w, "two tiles that are paused")
+        c.ok("hands: the tiles are put in order", "blik", "tiles_reorder")
+        rests(w, "the order mode")
+        w.stop()
+    finally:
+        for h in helpers:
+            if h.poll() is None:
+                h.terminate()
+        for b in running:
+            b.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -2313,11 +2476,11 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh or IPC=videos runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh, IPC=videos or IPC=hands runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
                  "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
                  "many": lambda: many(rig), "fresh": lambda: fresh(rig),
-                 "videos": lambda: videos(rig, kb)}
+                 "videos": lambda: videos(rig, kb), "hands": lambda: hands(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

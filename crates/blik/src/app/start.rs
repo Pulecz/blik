@@ -348,6 +348,7 @@ impl App {
             #[cfg(windows)]
             curtain: None,
             files_watch: loaded.files_watch,
+            folder_read: None,
             wake_ctx: seed.ctx,
             book_return: None,
             open_with: loaded.open_with.clone(),
@@ -615,7 +616,7 @@ impl App {
             preview_pool: None,
             window_w: 0.0,
             thumb_cache: loaded.perf_thumb_cache,
-            save_rx: None,
+            saves: Vec::new(),
             last_open_dir: None,
             last_save_dir: None,
             last_send_dir: None,

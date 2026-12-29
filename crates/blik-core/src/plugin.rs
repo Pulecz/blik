@@ -12,21 +12,6 @@ use std::time::Duration;
 /// Whether this build has the WASM runtime (the `wasm` feature).
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
-/// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &[
-    "histogram",
-    "shake",
-    "tilt",
-    "phone",
-    "genre",
-    "colours",
-    "screenshot",
-    "lut",
-    "peaking",
-    "assess",
-    "brisque",
-];
-
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
 

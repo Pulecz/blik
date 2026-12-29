@@ -1210,12 +1210,12 @@ def run(rig, kb):
             got = wait_for(lambda: next((m.groups() for line in b.out[n1:] if (m := report_re.match(line))), None), 15)
             want = int(got[1]) if got else 0
             wait_for(lambda: sum(line.startswith("blik: stats | ") for line in b.out[n1:]) >= want, 5)
-            lines = [line[len("blik: stats | "):] for line in b.out[n1:] if line.startswith("blik: stats | ")]
-            return got, lines, n1
-        got, lines, n1 = plate()
+            told = [line[len("blik: stats | "):] for line in b.out[n1:] if line.startswith("blik: stats | ")]
+            return got, told, n1
+        got, told, n1 = plate()
         want = cli(*sorted(sd.iterdir()))
-        check(f"`stats report` + Enter: the list's 4 files, the report's {len(lines)} lines blik stats's own ({got})",
-              bool(got) and got[0] == "4" and lines == want and len(want) >= 6, f"{lines} vs {want}")
+        check(f"`stats report` + Enter: the list's 4 files, the report's {len(told)} lines blik stats's own ({got})",
+              bool(got) and got[0] == "4" and told == want and len(want) >= 6, f"{told} vs {want}")
         wait_for(lambda: sum(bool(sframe_re.match(line)) for line in b.out[n1:]) >= 4, 5)
         frames = [m.groups() for line in b.out[n1:] if (m := sframe_re.match(line))]
         check("the stats box the same size and place from its first frame (T-321)",
@@ -1231,10 +1231,10 @@ def run(rig, kb):
         wait_for(lambda: any(line.startswith("blik: showing ") and "/s2.jpg (" in line for line in b.out[n2:]), 10)
         key("m", lambda: blik_focused(drv))
         wait_for(lambda: "blik: marked 2" in b.out[n2:], 5)
-        got, lines, n1 = plate()
+        got, told, n1 = plate()
         want = cli(sd / "s1.jpg", sd / "s2.jpg")
         check(f"m on two, `stats report`: the marked 2, blik stats s1.jpg s2.jpg's lines ({got})",
-              bool(got) and got[0] == "2" and lines == want, f"{lines} vs {want}")
+              bool(got) and got[0] == "2" and told == want, f"{told} vs {want}")
         key("Escape", lambda: blik_focused(drv))
         wait_for(lambda: "blik: stats closed" in b.out[n1:], 5)
         stop(b, started)

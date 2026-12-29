@@ -1000,7 +1000,14 @@ pub fn mpv_key(name: &str) -> Result<KeyChord, String> {
         },
     };
     chord.push(tok);
-    chord.join("+").parse::<KeyChord>()
+    let chord = chord.join("+").parse::<KeyChord>()?;
+    // T-626: mpv has a name for every sign, the window sends the key under it
+    if !chord.key.is_sent() {
+        return Err(format!(
+            "keybind: no key comes as '{name}', name the key (Shift+3)"
+        ));
+    }
+    Ok(chord)
 }
 
 /// mpv ASS text as plain text: override blocks `{...}` dropped, `\N` / `\n` line breaks, `\h` a space.
@@ -1631,6 +1638,10 @@ mod tests {
         assert_eq!(mpv_key("+"), Ok(plain(Key::Plus)));
         assert!(mpv_key("").is_err());
         assert!(mpv_key("NOSUCHKEY").is_err());
+        assert_eq!(mpv_key("-"), Ok(plain(Key::Minus)));
+        for never in ["#", "SHARP", "@"] {
+            assert!(mpv_key(never).is_err(), "{never} would never fire");
+        }
     }
 
     #[test]

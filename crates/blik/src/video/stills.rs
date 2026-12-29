@@ -1,6 +1,6 @@
 //! Pictures out of a video without playing it: the grid's cells, contact sheets, the grid's slideshow.
 
-use super::calls::{command, get};
+use super::calls::{command, get, next_frame_flags};
 use super::{err, ffi};
 use blik_core::DecodeError;
 use eframe::egui;
@@ -138,7 +138,7 @@ impl ThumbCore {
             (THUMB_ROTATION, c"current-tracks/video/demux-rotation"),
         ] {
             // SAFETY: valid handle, a static NUL-terminated name
-            unsafe { ffi::mpv_observe_property(h, id, name.as_ptr(), ffi::FORMAT_DOUBLE_OBSERVE) };
+            unsafe { ffi::mpv_observe_property(h, id, name.as_ptr(), ffi::FORMAT_DOUBLE) };
         }
         Ok(ThumbCore {
             h,
@@ -275,7 +275,7 @@ impl ThumbCore {
                     // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                     let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
                     // a DOUBLE's data points at a double; anything else (unavailable) clears it
-                    let v = if prop.format == ffi::FORMAT_DOUBLE_OBSERVE && !prop.data.is_null() {
+                    let v = if prop.format == ffi::FORMAT_DOUBLE && !prop.data.is_null() {
                         // SAFETY: checked above
                         unsafe { *(prop.data as *const f64) }
                     } else {
@@ -293,7 +293,8 @@ impl ThumbCore {
             }
             // this file's first real frame (not a redraw), taken at once so the core goes on
             if started && !taken && self.has_frame() {
-                if self.next_is_redraw() {
+                // a redraw request, not a new video frame
+                if next_frame_flags(self.rc) & ffi::FRAME_INFO_REDRAW != 0 {
                     self.take_pending()?;
                 } else {
                     self.render(self.px as usize, self.px as usize)?;
@@ -353,7 +354,7 @@ impl ThumbCore {
             if ev.event_id == ffi::EVENT_PROPERTY_CHANGE && ev.reply_userdata == THUMB_DURATION {
                 // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                 let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                if prop.format == ffi::FORMAT_DOUBLE_OBSERVE && !prop.data.is_null() {
+                if prop.format == ffi::FORMAT_DOUBLE && !prop.data.is_null() {
                     // SAFETY: checked above
                     self.dur = unsafe { *(prop.data as *const f64) };
                 }
@@ -367,21 +368,6 @@ impl ThumbCore {
         // SAFETY: the render context is ours; called on its own thread
         let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
         flags & ffi::UPDATE_FRAME != 0
-    }
-
-    /// The frame the renderer has next is a redraw request, not a new video frame.
-    fn next_is_redraw(&self) -> bool {
-        let mut info = ffi::mpv_render_frame_info {
-            flags: 0,
-            target_time: 0,
-        };
-        let param = ffi::mpv_render_param {
-            type_: ffi::PARAM_NEXT_FRAME_INFO,
-            data: (&mut info as *mut ffi::mpv_render_frame_info).cast(),
-        };
-        // SAFETY: the render context is ours; info outlives the call
-        let r = unsafe { ffi::mpv_render_context_get_info(self.rc, param) };
-        r >= 0 && info.flags & ffi::FRAME_INFO_REDRAW != 0
     }
 
     /// Take a frame the core holds out, unused, so the core goes on at once.

@@ -28,7 +28,27 @@ pub enum Key {
     F(u8),
 }
 
+/// The signs that a key can be named by. The window has no name for any other: a key that types one (`#`, a letter with an
+/// accent) comes as what it types without shift, or by its place on a US keyboard.
+const SIGNS: &str = ",.;:/?'\\`|![]{}<>";
+
+/// Those of them that come without shift, whether the keyboard asks for it or not: `?` is never `shift+?`.
+const TYPED: &str = "?{}:<>|!";
+
 impl Key {
+    /// Whether a front-end can send this key ([`SIGNS`]).
+    pub fn is_sent(self) -> bool {
+        match self {
+            Key::Char(c) => c.is_ascii_alphanumeric() || SIGNS.contains(c),
+            _ => true,
+        }
+    }
+
+    /// Whether shift belongs to the sign itself and is no modifier beside it ([`TYPED`]).
+    pub fn is_typed_sign(self) -> bool {
+        matches!(self, Key::Char(c) if TYPED.contains(c))
+    }
+
     /// The config spelling of this key - a token [`Key::from_token`] parses back to the same key.
     pub fn config_name(self) -> String {
         match self {
@@ -57,7 +77,8 @@ impl Key {
         }
     }
 
-    /// Parse a single key token (no modifiers): "left", "space", "plus", "f5", or a single char "l".
+    /// Parse a single key token (no modifiers): "left", "space", "plus", "f5", or a single char "l". `-` and `=` are
+    /// the keys `minus` and `equals`.
     fn from_token(tok: &str) -> Result<Key, String> {
         let t = tok.trim().to_ascii_lowercase();
         Ok(match t.as_str() {
@@ -76,8 +97,8 @@ impl Key {
             "pageup" => Key::PageUp,
             "pagedown" => Key::PageDown,
             "plus" => Key::Plus,
-            "minus" => Key::Minus,
-            "equals" | "equal" => Key::Equals,
+            "minus" | "-" => Key::Minus,
+            "equals" | "equal" | "=" => Key::Equals,
             _ => {
                 // f1..f24 ?
                 if let Some(n) = t.strip_prefix('f').and_then(|d| d.parse::<u8>().ok()) {
@@ -132,9 +153,6 @@ impl KeyChord {
         }
     }
 
-    /// The config spelling of the whole chord ("alt+shift+r") - exactly what a `[keys.*]` line binds it
-    /// with, and it parses back to `self`. The status line shows it when an UNBOUND chord is pressed, so
-    /// the user learns the spelling without docs (a satty idea, RESEARCH_satty sec 4).
     /// The key's name in mpv's input.conf (`Ctrl+LEFT`, `Q`, `SPACE`, `9`), for the `keypress`
     /// command that hands a key to libmpv on a video (T-116, D-180). A shifted letter is mpv's
     /// capital; other shifted printable keys keep `Shift+` (mpv names the symbol the layout types,
@@ -151,12 +169,11 @@ impl KeyChord {
                 shift = false;
                 c.to_ascii_uppercase().to_string()
             }
-            // `<` / `>` / `?` come from the typed text, already shifted (D-154)
-            Key::Char(c @ ('<' | '>' | '?')) => {
-                shift = false;
+            Key::Char(c) => {
+                // `<` / `>` / `?` and the like come already shifted (D-154)
+                shift &= !self.key.is_typed_sign();
                 c.to_string()
             }
-            Key::Char(c) => c.to_string(),
             Key::Left => "LEFT".to_string(),
             Key::Right => "RIGHT".to_string(),
             Key::Up => "UP".to_string(),
@@ -189,6 +206,9 @@ impl KeyChord {
         Some(out)
     }
 
+    /// The config spelling of the whole chord ("alt+shift+r") - exactly what a `[keys.*]` line binds it
+    /// with, and it parses back to `self`. The status line shows it when an UNBOUND chord is pressed, so
+    /// the user learns the spelling without docs (a satty idea, RESEARCH_satty sec 4).
     pub fn config_name(&self) -> String {
         let mut out = String::new();
         if self.mods.ctrl {
@@ -231,10 +251,9 @@ impl FromStr for KeyChord {
                 other => return Err(format!("unknown modifier '{other}' in '{s}'")),
             }
         }
-        Ok(KeyChord {
-            key: Key::from_token(key_tok)?,
-            mods,
-        })
+        let key = Key::from_token(key_tok)?;
+        mods.shift &= !key.is_typed_sign();
+        Ok(KeyChord { key, mods })
     }
 }
 
@@ -289,6 +308,25 @@ mod tests {
             },
         );
         assert_eq!(sup.mpv_name(), None);
+    }
+
+    /// T-626 (the audit's 23): a sign that names a key is the key that comes, and one that never comes is known.
+    #[test]
+    fn a_sign_is_the_key_that_types_it() {
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        assert_eq!(ch("-"), KeyChord::plain(Key::Minus));
+        assert_eq!(ch("ctrl+="), ch("ctrl+equals"));
+        for sign in SIGNS.chars() {
+            let chord = ch(&sign.to_string());
+            assert_eq!(chord, KeyChord::plain(Key::Char(sign)));
+            assert!(chord.key.is_sent(), "{sign}");
+            assert_eq!(chord.config_name().parse(), Ok(chord), "{sign}");
+        }
+        assert_eq!(ch("shift+?"), ch("?"), "shift is in the sign");
+        assert_ne!(ch("shift+/"), ch("/"), "here it is not");
+        for never in ["#", "\u{e9}", "@", "~", "\""] {
+            assert!(!ch(never).key.is_sent(), "{never}");
+        }
     }
 
     #[test]

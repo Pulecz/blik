@@ -82,8 +82,11 @@ impl App {
             self.tile_menu(ctx, rect);
         // T-365: in the reorder mode a click picks, a right click undoes; nothing reaches a tile's mpv
         } else if t.reorder.is_some() {
-            self.reorder_click(reorder_resp.as_ref().unwrap_or(resp), rect);
-            ctx.request_repaint();
+            let resp = reorder_resp.as_ref().unwrap_or(resp);
+            self.reorder_click(resp, rect);
+            if resp.clicked() || resp.secondary_clicked() {
+                ctx.request_repaint();
+            }
         } else {
             t.click(resp, rect, verbose);
             t.mouse(ctx, rect, over, by_pointer, profile, verbose);

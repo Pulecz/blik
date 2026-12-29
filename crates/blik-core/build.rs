@@ -24,7 +24,7 @@ fn main() {
     build_plugins();
 }
 
-/// The plugins blik ships (DESIGN 14.1); src/plugin.rs `BUILT_IN` names the same ones.
+/// The plugins blik ships (DESIGN 14.1), by their `[plugins]` key.
 #[cfg(feature = "wasm")]
 const PLUGINS: &[&str] = &[
     "histogram",

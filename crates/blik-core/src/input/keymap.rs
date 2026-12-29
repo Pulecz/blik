@@ -802,8 +802,8 @@ impl Keymap {
     /// Apply `(chord_string, command_string)` config entries in order, overriding/extending the mode (a
     /// later entry for the same key wins). Returns a warning per entry that failed to parse (bad key or
     /// command - skipped, never fatal), per pair of spellings that name the SAME key (`esc` and `escape`,
-    /// `L` and `l` - the later one silently won before), and per `super+` chord (no front-end delivers the
-    /// Super modifier today, so such a bind never fires).
+    /// `L` and `l` - the later one silently won before), and per chord that never fires: with `super+` (no front-end
+    /// delivers the Super modifier today) or of a sign no key is named by ([`Key::is_sent`]).
     pub fn apply_table(&mut self, mode: Mode, entries: &[(String, String)]) -> Vec<String> {
         let mode_name = mode.name();
         let mut warnings = Vec::new();
@@ -824,6 +824,11 @@ impl Keymap {
             if chord.mods.super_ {
                 warnings.push(format!(
                     "[keys.{mode_name}] '{k}': the super modifier is not delivered by the egui front-end, so this bind never fires"
+                ));
+            }
+            if !chord.key.is_sent() {
+                warnings.push(format!(
+                    "[keys.{mode_name}] '{k}': no key comes under this name, so this bind never fires - press the key, the status line shows how it is written"
                 ));
             }
             let cmd_str = c.trim();

@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// How to order a folder's images before the nav starts. `Natural` is the default (v0.5; DESIGN sec 5
 /// "natural sort as a named default mode") and, like `Name`, needs no per-file stat.
@@ -167,20 +168,39 @@ pub fn scan_dir(root: &Path) -> Vec<PathBuf> {
 /// subfolder in turn ([`natural_path_cmp`]). Unreadable entries are skipped. Synchronous: readdir-fast
 /// (153k entries in 1-2 s measured), but a huge subtree does block the caller.
 pub fn scan_dir_with(root: &Path, recursive: bool) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = image_walk(root, recursive).collect();
+    let files = image_walk(root, recursive, &GO_ON).collect();
+    in_order(files)
+}
+
+/// [`scan_dir_with`] for a worker (T-626): `None` once `root` holds more than `limit` images (H-63, D-148: File > Open
+/// folder's guard; 0 = no limit), at the first one past it, and at the next entry of any kind once `stop` is set.
+pub fn scan_dir_within(
+    root: &Path,
+    recursive: bool,
+    limit: usize,
+    stop: &AtomicBool,
+) -> Option<Vec<PathBuf>> {
+    let most = if limit == 0 { usize::MAX } else { limit };
+    let walk = image_walk(root, recursive, stop);
+    let files: Vec<PathBuf> = walk.take(most.saturating_add(1)).collect();
+    (files.len() <= most && !stop.load(Relaxed)).then(|| in_order(files))
+}
+
+fn in_order(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
     files.sort_by(|a, b| natural_path_cmp(a, b));
     drop_paired_raws(&mut files);
     files
 }
 
-/// Whether `root` holds more than `limit` images, by the walk [`scan_dir_with`] does; it stops at
-/// the first image past the limit, so a refusal is cheap (H-63, D-148: File > Open folder's guard).
-pub fn more_images_than(root: &Path, recursive: bool, limit: usize) -> bool {
-    image_walk(root, recursive).nth(limit).is_some()
-}
+/// Never set: the walk of a scan nobody stops.
+static GO_ON: AtomicBool = AtomicBool::new(false);
 
-/// The images under `root`, unsorted: one filesystem, dot-directories below the root pruned.
-fn image_walk(root: &Path, recursive: bool) -> impl Iterator<Item = PathBuf> {
+/// The images under `root`, unsorted, until `stop`: one filesystem, dot-directories below the root pruned.
+fn image_walk<'a>(
+    root: &Path,
+    recursive: bool,
+    stop: &'a AtomicBool,
+) -> impl Iterator<Item = PathBuf> + 'a {
     let mut walk = walkdir::WalkDir::new(root).same_file_system(true);
     if !recursive {
         walk = walk.max_depth(1);
@@ -192,6 +212,7 @@ fn image_walk(root: &Path, recursive: bool) -> impl Iterator<Item = PathBuf> {
                 || !e.file_type().is_dir()
                 || !e.file_name().to_string_lossy().starts_with('.')
         })
+        .take_while(|_| !stop.load(Relaxed))
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file() && is_listed(e.path()))
         .map(walkdir::DirEntry::into_path)
@@ -568,8 +589,15 @@ mod tests {
             "own files first, subfolders natural, .git pruned"
         );
         // H-63's guard counts the same walk: 6 images deep (the .git one pruned), 2 flat.
-        assert!(more_images_than(&dir, true, 5) && !more_images_than(&dir, true, 6));
-        assert!(more_images_than(&dir, false, 1) && !more_images_than(&dir, false, 2));
+        let stop = AtomicBool::new(false);
+        let within = |deep, limit| scan_dir_within(&dir, deep, limit, &stop);
+        assert!(within(true, 5).is_none() && within(false, 1).is_none());
+        assert_eq!(within(false, 2), Some(flat));
+        for limit in [0, 6] {
+            assert_eq!(within(true, limit), Some(scan_dir_with(&dir, true)));
+        }
+        stop.store(true, Relaxed);
+        assert_eq!(within(true, 0), None, "stopped");
         crate::testutil::remove_tree(&dir);
     }
 

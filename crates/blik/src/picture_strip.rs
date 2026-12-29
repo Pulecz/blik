@@ -13,7 +13,7 @@ use blik_core::input::Mode;
 use blik_core::{Command, ItemId};
 use eframe::egui;
 
-use crate::glyph::{glyph_button, glyph_face, Look};
+use crate::glyph::{glyph_button, glyph_face, held_left, Look};
 use crate::strip_parts::{
     draw_fitted, draw_place_plate, least, px, wake_zone, wheel_steps, Wake, THUMB,
 };
@@ -318,8 +318,9 @@ impl App {
         }
         // the band: a press or a drag goes to the place under the pointer, once a picture
         let band = ui.interact(at.band, salt.with("band"), egui::Sense::click_and_drag());
-        self.pic_strip.held = whole.is_pointer_button_down_on() || band.is_pointer_button_down_on();
-        if !band.is_pointer_button_down_on() {
+        let pulled = held_left(&band);
+        self.pic_strip.held = whole.is_pointer_button_down_on() || pulled;
+        if !pulled {
             self.pic_strip.asked = None;
         } else {
             if let Some(p) = band.interact_pointer_pos() {
@@ -335,8 +336,7 @@ impl App {
         }
         self.draw_place_band(&painter, at.band);
         let hover = ctx.input(|i| i.pointer.hover_pos());
-        if let Some(p) = hover.filter(|p| at.band.contains(*p) || band.is_pointer_button_down_on())
-        {
+        if let Some(p) = hover.filter(|p| at.band.contains(*p) || pulled) {
             let x = p.x.clamp(at.band.min.x, at.band.max.x);
             let pointer = egui::Stroke::new(1.0, style::BAND_POINTER);
             painter.vline(x, at.band.y_range(), pointer);

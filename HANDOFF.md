@@ -45,27 +45,6 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, 31 repaired
-A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
-Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
-reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
-`gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
-journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583), 15, 29, 30 and 33 (T-623, journal
-0584), 4, 10, 16, 18, 19 and 22 (T-624, journal 0585), 11, 24, 25, 26, 27 and 32 (T-625, journal 0587). The others
-are T-626.
-
-Should fix.
-20. **Code that nothing needs**, about 38 lines: `BUILT_IN` (`core/plugin.rs:15-28`), `compare::auto_split`,
-    `Playlist::invert_marks`, and `next_is_redraw` (`gui/video/stills.rs:372-386`, a copy of `calls::next_frame_flags`).
-    Mind the doc links in `core/compare.rs` and the row in `docs/unsafe-inventory.md`.
-
-Small.
-23. `"-"` and `"="` as keys are taken without a warning and never fire, nor do `'`, `\`, the backtick and F13
-    (`core/input/key.rs:62-98`); `minus` and `equals` work.
-
-Not read: most of `chrome.rs`, `dialog.rs`, `style.rs` and the tiles' drawing, `video/ffi.rs` against libmpv's headers,
-the fuzz targets, `scripts/`, `spikes/`; MANUAL.md was not held against every setting.
-
 ## Self-test (answer before working)
 1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-003, structural only;
    maybe later.)

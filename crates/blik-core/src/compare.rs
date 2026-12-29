@@ -163,12 +163,8 @@ fn shown_area(area: Pane, split: Split, strip_h: f32, dims: &[(u32, u32)]) -> f3
         .sum()
 }
 
-/// The split that shows the two pictures larger at fit (side by side wins a tie).
-pub fn auto_split(area: Pane, strip_h: f32, act_dims: (u32, u32), ref_dims: (u32, u32)) -> Split {
-    auto_split_of(area, strip_h, &[act_dims, ref_dims])
-}
-
-/// [`auto_split`] for 2 or 3 panes (`dims` in slot order); four panes are 2x2 either way.
+/// The split that shows 2 or 3 pictures larger at fit (`dims` in slot order; side by side wins a tie); four panes are
+/// 2x2 either way.
 pub fn auto_split_of(area: Pane, strip_h: f32, dims: &[(u32, u32)]) -> Split {
     let side = shown_area(area, Split::SideBySide, strip_h, dims);
     let stacked = shown_area(area, Split::Stacked, strip_h, dims);
@@ -246,7 +242,7 @@ pub struct Compare {
     pub slots: Vec<usize>,
     pub link: LinkMode,
     pub linked: bool,
-    /// `None` = automatic ([`auto_split`]); `v` sets it until compare closes.
+    /// `None` = automatic ([`auto_split_of`]); `v` sets it until compare closes.
     pub split: Option<Split>,
     /// Pairs (T-159, `--compare-pairs`, `loadlist ... compare-pairs`): the list is pictures 1-2,
     /// 3-4, ...; a navigation moves both panes to a whole pair ([`pair_target`]).
@@ -444,12 +440,12 @@ mod tests {
     fn auto_split_side_by_side_for_photos_on_a_wide_screen_and_stacked_for_panoramas() {
         let wide = Pane::new(0.0, 0.0, 3440.0, 1416.0);
         assert_eq!(
-            auto_split(wide, 22.0, (6000, 4000), (6000, 4000)),
+            auto_split_of(wide, 22.0, &[(6000, 4000), (6000, 4000)]),
             Split::SideBySide
         );
         let square = Pane::new(0.0, 0.0, 1416.0, 1416.0);
         assert_eq!(
-            auto_split(square, 22.0, (4000, 1000), (4000, 1000)),
+            auto_split_of(square, 22.0, &[(4000, 1000), (4000, 1000)]),
             Split::Stacked
         );
     }

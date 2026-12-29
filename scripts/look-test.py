@@ -158,7 +158,7 @@ class Look:
 
     def key_shift_first(self, name):
         """shift+`name` as fast fingers type it: shift comes up before the key does."""
-        from bench_kit.vkbd import CODES, MODS  # noqa: PLC0415
+        from bench_kit.vkbd import CODES  # noqa: PLC0415
         if not self.focused():
             raise RuntimeError(f"blik is not focused - shift+{name} not sent")
         with self.kb.held("shift"):
@@ -2395,7 +2395,7 @@ def bar(k):
     k.key("Return")
     says("rating:9 hill, 4 of 9; rating:9: stars go from 0 to 5", n0)
     drawing_stopped(b, 0.3, 5)
-    s, (x, y, w, h) = k.shot(), parts()["line"]
+    s, (x, y, w, _) = k.shot(), parts()["line"]
     check("bar: a word that cannot be read filters nothing, the next one does, and the line's edge is the alert's",
           filters(n0)[-1:] == ["rating:9 hill, 4 of 9; rating:9: stars go from 0 to 5"] and near(pixel(s, x + w // 2, y), ALERT, 12),
           (filters(n0), pixel(s, x + w // 2, y)))

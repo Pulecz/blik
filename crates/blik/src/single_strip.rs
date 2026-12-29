@@ -15,7 +15,7 @@ use blik_core::input::{Key, KeyChord, Mods};
 use blik_core::slideshow::Order;
 use blik_core::{units, Command};
 
-use crate::glyph::{glyph_button, glyph_face, Look, SHOWN_FOR};
+use crate::glyph::{glyph_button, glyph_face, held_left, Look, SHOWN_FOR};
 use crate::strip_lists::{List, Menu};
 use crate::strip_parts::{
     column, draw_band, draw_fitted, draw_place_plate, draw_slider, least, px, time_at, track,
@@ -472,7 +472,7 @@ impl App {
         // the band: a press or a drag seeks, once per pointer place
         let band = ui.interact(at.band, salt.with("band"), egui::Sense::click_and_drag());
         let duration = v.duration().filter(|d| *d > 0.0);
-        if !band.is_pointer_button_down_on() {
+        if !held_left(&band) {
             s.seek_at = None;
         } else if let (Some(p), Some(d)) = (band.interact_pointer_pos(), duration) {
             if s.seek_at != Some(p.x) {
@@ -495,7 +495,7 @@ impl App {
         match s.column {
             Some(c) => {
                 let col = ui.interact(c, salt.with("slider"), egui::Sense::click_and_drag());
-                if !col.is_pointer_button_down_on() {
+                if !held_left(&col) {
                     s.volume_at = None;
                 } else if let Some(p) = col.interact_pointer_pos() {
                     if s.volume_at != Some(p.y) {

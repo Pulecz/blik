@@ -840,6 +840,8 @@ struct App {
     folder_watch: Option<folder_watch::FolderWatchRun>,
     /// `[files] watch` (T-326).
     files_watch: bool,
+    /// The folder a worker reads to open it.
+    folder_read: Option<app::folder::FolderRead>,
     /// The context, for a repaint wake from a thread started after `App::new` (the folder watch).
     wake_ctx: egui::Context,
     /// Over the window until its first frames are drawn (T-556).
@@ -917,7 +919,8 @@ struct App {
     window_w: f32,
     /// `[perf] thumb_cache`.
     thumb_cache: bool,
-    save_rx: Option<dialog::SaveRx>,
+    /// The copies on their way to the disk: a slow address can take longer than the next one.
+    saves: Vec<dialog::SaveRx>,
     last_open_dir: Option<PathBuf>,
     last_save_dir: Option<PathBuf>,
     last_send_dir: Option<PathBuf>,

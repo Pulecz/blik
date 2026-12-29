@@ -443,8 +443,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             }
         }
         // A drag that started on a cell carries that cell's id - or the whole marked set when the
-        // cell is marked (the "marked-if-any" rule, scoped to the cell you grabbed).
-        if resp.drag_started() {
+        // cell is marked (the "marked-if-any" rule, scoped to the cell you grabbed). By the left button alone: a right
+        // click that slips onto a folder must move no file.
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin());
             if let Some(idx) = origin.and_then(idx_at) {
                 let shown = crate::bursts::face(&layout, idx, cursor);
