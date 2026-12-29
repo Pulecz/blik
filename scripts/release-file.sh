@@ -12,14 +12,20 @@ die() { echo "release-file: $*" >&2; exit 1; }
 [ -n "$tag" ] || die "usage: release-file.sh debian-13|debian-testing|fedora|opensuse|windows TAG"
 version=${tag#v}
 src=
-# at the end, and when a step fails: the last lines of the log written last, since nobody can open a file on GitHub's machine
+# at the end, and when a step fails: what failed in the log written last and its last lines, since nobody can open a file on
+# GitHub's machine
 ending() {
     local rc=$? log
     echo "release-file: $(df -h --output=avail . | tail -n 1 | tr -d " ") left on the disk"
     [ -z "$src" ] || rm -rf "$src"
     [ "$rc" != 0 ] || return 0
-    log=$(find pkg/rpm/out pkg/deb/out -name "*.log" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d" " -f2-)
-    [ -z "$log" ] || { echo "release-file: the end of $log:"; tail -n 60 "$log"; }
+    # one of the two folders is never there, and find says so with its status
+    log=$({ find pkg/rpm/out pkg/deb/out -name "*.log" -printf "%T@ %p\n" 2>/dev/null || true; } | sort -n | tail -n 1 | cut -d" " -f2-)
+    [ -n "$log" ] || return 0
+    echo "release-file: what failed in $log:"
+    grep -nE "panicked at|\.\.\. FAILED$|^error|No space left" -A 4 "$log" | tail -n 60 || true
+    echo "release-file: its end:"
+    tail -n 40 "$log"
 }
 trap ending EXIT
 one() { # one FILE...: the only file that matches

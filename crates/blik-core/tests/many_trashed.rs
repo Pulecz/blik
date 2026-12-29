@@ -4,7 +4,7 @@
 #![cfg(target_os = "linux")]
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use blik_core::fileops::{restore_trashed, trash_with_id, TrashId};
 
@@ -51,15 +51,34 @@ fn thousands_of_files_are_told_apart_in_a_full_trash() {
     let files: Vec<PathBuf> = (0..count)
         .map(|i| put(&d.join(format!("many/{i:05}.jpg")), ""))
         .collect();
-    let t = Instant::now();
-    let ids: Vec<TrashId> = files.iter().map(|f| gone(f)).collect();
-    let took = t.elapsed();
-    println!("{count} trashed: {:.0} ms", took.as_secs_f64() * 1000.0);
+    let mut each = Vec::with_capacity(count);
+    let ids: Vec<TrashId> = files
+        .iter()
+        .map(|f| {
+            let t = Instant::now();
+            let id = gone(f);
+            each.push(t.elapsed());
+            id
+        })
+        .collect();
+    println!(
+        "{count} trashed: {:?}",
+        each.iter().sum::<std::time::Duration>()
+    );
     assert_eq!(std::fs::read_dir(&info).unwrap().count(), count + 2);
     assert_eq!(
         name_of(&ids[count - 1]),
         format!("{:05}.jpg.trashinfo", count - 1)
     );
     std::fs::remove_dir_all(&d).unwrap();
-    assert!(took < Duration::from_millis(3500), "{took:?}");
+    // the usual file of the first thousand against that of the last: a slow disk is slow for both
+    let usual = |of: &mut [std::time::Duration]| {
+        of.sort();
+        of[of.len() / 2]
+    };
+    let (first, last) = (usual(&mut each[..1000]), usual(&mut each[count - 1000..]));
+    assert!(
+        last < first * 3,
+        "{first:?} a file at first, {last:?} at the end"
+    );
 }
