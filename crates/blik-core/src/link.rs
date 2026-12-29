@@ -221,17 +221,29 @@ fn within<T: Send + 'static>(
     rx.recv_timeout(long).ok()
 }
 
+/// Given back by hand: a program that another thread starts holds a copy of the file until it runs, and with it the lock.
+struct Turn(std::fs::File);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // closed next anyway
+        self.0.unlock().ok();
+    }
+}
+
 /// The turn for something that comes at most once in `every`, over all of blik's processes: held while it is kept, none
 /// while another holds it or when the last one is too fresh. A run folder that cannot be used gives none.
-fn seldom(what: &str, every: Duration) -> Option<std::fs::File> {
+fn seldom(what: &str, every: Duration) -> Option<Turn> {
     seldom_in(&crate::os::run_dir().ok()?, what, every)
 }
 
-fn seldom_in(dir: &Path, what: &str, every: Duration) -> Option<std::fs::File> {
+fn seldom_in(dir: &Path, what: &str, every: Duration) -> Option<Turn> {
     let mut open = std::fs::OpenOptions::new();
     open.read(true).write(true).create(true).truncate(false);
-    let mut file = open.open(dir.join(format!("{what}.last"))).ok()?;
+    let file = open.open(dir.join(format!("{what}.last"))).ok()?;
     file.try_lock().ok()?;
+    let turn = Turn(file);
+    let mut file = &turn.0;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     let mut last = String::new();
     file.read_to_string(&mut last).ok()?;
@@ -243,7 +255,7 @@ fn seldom_in(dir: &Path, what: &str, every: Duration) -> Option<std::fs::File> {
     file.set_len(0).ok()?;
     file.rewind().ok()?;
     write!(file, "{}", now.as_millis()).ok()?;
-    Some(file)
+    Some(turn)
 }
 
 /// The user's own program for it, or the desktop.
@@ -795,7 +807,14 @@ mod tests {
             seldom_in(&dir, "x", Duration::ZERO).is_none(),
             "one is at it"
         );
+        // a program being started holds a copy of the file
+        let copy = first.as_ref().unwrap().0.try_clone().unwrap();
         drop(first);
+        assert!(
+            seldom_in(&dir, "x", Duration::ZERO).is_some(),
+            "the turn is over"
+        );
+        drop(copy);
         assert!(seldom_in(&dir, "x", long).is_none(), "too soon");
         assert!(seldom_in(&dir, "y", long).is_some(), "another kind");
         assert!(seldom_in(&dir, "x", Duration::ZERO).is_some());
