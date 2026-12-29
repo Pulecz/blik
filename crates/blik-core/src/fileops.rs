@@ -29,6 +29,20 @@ pub fn occupied(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
+/// Why a file did not come back. `lost`: it is not where blik put it any more, so no later try can bring it, and its entry in
+/// the history goes: kept, it stood before every older step for good (T-621).
+#[derive(Debug)]
+pub struct Miss {
+    pub why: String,
+    pub lost: bool,
+}
+
+impl From<String> for Miss {
+    fn from(why: String) -> Miss {
+        Miss { why, lost: false }
+    }
+}
+
 /// A file in the trash: the place of its entry, and what lay there when blik had put the file in. A name is free again once
 /// the trash was emptied, so the place alone can be another file's by now (T-621).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,22 +113,83 @@ fn trashed_file(info: &Path) -> Option<PathBuf> {
     Some(trash.join("files").join(info.file_stem()?))
 }
 
-/// Send `path` to the Trash of macOS (recoverable).
-#[cfg(target_os = "macos")]
+/// Send `path` to the Trash of macOS or the Recycle Bin (recoverable).
+#[cfg(any(windows, target_os = "macos"))]
 pub fn trash(path: &Path) -> Result<(), String> {
     trash_with_id(path).map(|_| ())
 }
 
 /// Send `path` to the XDG trash (recoverable).
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn trash(path: &Path) -> Result<(), String> {
-    // the crate reads the table of the mounted disks and stops at a name that is not UTF-8 (T-622)
-    let deleted = std::panic::catch_unwind(|| trash::delete(path).map_err(|e| e.to_string()));
-    deleted
-        .unwrap_or_else(|_| Err(no_trash()))
-        .map_err(|e| format!("trash {}: {e}", path.display()))?;
+    in_one_call(&[path]).map_err(|e| format!("trash {}: {e}", path.display()))?;
     crate::thumb_cache::forget(path);
     Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_one_call(paths: &[&Path]) -> Result<(), String> {
+    // the crate reads the table of the mounted disks and stops at a name that is not UTF-8 (T-622)
+    let deleted = std::panic::catch_unwind(|| trash::delete_all(paths).map_err(|e| e.to_string()));
+    deleted.unwrap_or_else(|_| Err(no_trash()))
+}
+
+/// How many files go to [`trash_all`] at once. The shell of Windows takes 17 ms for a call, whatever is in it, and the bin
+/// is listed twice for each (T-630).
+pub const AT_ONCE: usize = if cfg!(windows) { 100 } else { 1 };
+
+/// [`trash_with_id`] for each of `paths`, in their order.
+#[cfg(not(windows))]
+pub fn trash_all(paths: &[&Path]) -> Vec<Result<Option<TrashId>, String>> {
+    paths.iter().map(|p| trash_with_id(p)).collect()
+}
+
+/// The same in as few calls as the bins allow. Where Windows has no bin, or a file is larger than it, nothing goes: the shell
+/// deletes such a file for good, and where the bin is switched off it does not even ask (T-630).
+#[cfg(windows)]
+pub fn trash_all(paths: &[&Path]) -> Vec<Result<Option<TrashId>, String>> {
+    use crate::recycled;
+    let mut bins = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    let mut files = Vec::new();
+    for (i, path) in paths.iter().enumerate() {
+        out.push(match recycled::File::of(path, &mut bins) {
+            Ok(file) => {
+                files.push((i, file));
+                Ok(None)
+            }
+            Err(e) => Err(format!("trash {}: {e}", path.display())),
+        });
+    }
+    let sizes = files.iter().map(|(_, f)| (&f.bin, f.size));
+    for call in recycled::calls(sizes, AT_ONCE) {
+        let some = &files[call];
+        let went = recycle(&some.iter().map(|(_, f)| f.at.clone()).collect::<Vec<_>>());
+        for ((i, _), went) in some.iter().zip(went) {
+            if went.is_ok() {
+                crate::thumb_cache::forget(paths[*i]);
+            }
+            out[*i] = went;
+        }
+    }
+    out
+}
+
+/// One call of the shell. When it fails, what is not in the bin is tried again alone, for a reason of its own.
+#[cfg(windows)]
+fn recycle(files: &[PathBuf]) -> Vec<Result<Option<TrashId>, String>> {
+    use crate::recycled::{bins, new_items, notes};
+    let before = notes(&bins(files));
+    let told = in_one_call(&files.iter().map(PathBuf::as_path).collect::<Vec<_>>());
+    // the drive's first deleted file makes its bin
+    let items = new_items(&before, &notes(&bins(files)), files);
+    let each = files.iter().zip(items);
+    each.map(|(file, item)| match (item, &told) {
+        (None, Err(e)) if files.len() == 1 => Err(format!("trash {}: {e}", file.display())),
+        (None, Err(_)) => recycle(std::slice::from_ref(file)).remove(0),
+        (item, _) => Ok(item.and_then(TrashId::of)),
+    })
+    .collect()
 }
 
 /// Why the trash cannot be used at all: the disk whose name stops it, so that somebody can do something about it.
@@ -142,7 +217,7 @@ fn no_trash() -> String {
 /// file in the two places its trash can be ([`trash_places`]), never the whole trash: the crate's
 /// `list()` stats every mount and waits for good on a dead one (T-162).
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn untrash(original: &Path) -> Result<(), String> {
+pub fn untrash(original: &Path) -> Result<(), Miss> {
     let name = original
         .file_name()
         .ok_or_else(|| format!("untrash {}: no file name", original.display()))?;
@@ -164,8 +239,11 @@ pub fn untrash(original: &Path) -> Result<(), String> {
         }
     }
     match newest.and_then(|(_, info)| TrashId::of(info)) {
-        Some(id) => restore_trashed(&id, original),
-        None => Err(format!("not found in trash: {}", original.display())),
+        Some(id) => Ok(restore_trashed(&id, original)?),
+        None => {
+            let why = format!("not found in trash: {}", original.display());
+            Err(Miss { why, lost: true })
+        }
     }
 }
 
@@ -306,25 +384,19 @@ fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// macOS lets no program list its Trash, so what [`trash_with_id`] did not hear cannot be found.
-#[cfg(target_os = "macos")]
-pub fn untrash(original: &Path) -> Result<(), String> {
-    Err(format!(
-        "{}: macOS did not say where it went - the Finder's Trash has it",
+/// macOS lets no program list its Trash, and Windows has another file of that name in its bin, or none when a person let it
+/// delete this one for good: what [`trash_with_id`] did not hear cannot be found.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn untrash(original: &Path) -> Result<(), Miss> {
+    let (system, bin) = match cfg!(windows) {
+        true => ("Windows", "look into the Recycle Bin"),
+        false => ("macOS", "the Finder's Trash has it"),
+    };
+    let why = format!(
+        "{}: {system} did not say where it went - {bin}",
         original.display()
-    ))
-}
-
-/// The same out of the Recycle Bin, for a file [`trash_with_id`] could not tell apart: Windows lists the whole bin.
-#[cfg(windows)]
-pub fn untrash(original: &Path) -> Result<(), String> {
-    let original = std::path::absolute(original).map_err(|e| format!("untrash: {e}"))?;
-    let same = |i: &trash::TrashItem| crate::recycled::same_path(&i.original_path(), &original);
-    let all = trash::os_limited::list().map_err(|e| format!("the Recycle Bin: {e}"))?;
-    match all.into_iter().filter(same).max_by_key(|i| i.time_deleted) {
-        Some(item) => trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}")),
-        None => Err(format!("not in the Recycle Bin: {}", original.display())),
-    }
+    );
+    Err(Miss { why, lost: true })
 }
 
 /// The `.trashinfo` files in `folders` whose name could belong to `name` (`name.trashinfo`,
@@ -378,13 +450,7 @@ pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
 /// The same on Windows: the id is where the file lies in the Recycle Bin (T-546).
 #[cfg(windows)]
 pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
-    let whole = std::path::absolute(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
-    let bins = crate::recycled::bins(&whole);
-    let before = crate::recycled::notes(&bins);
-    trash(path)?;
-    // the drive's first deleted file makes its bin
-    let after = crate::recycled::notes(&crate::recycled::bins(&whole));
-    Ok(crate::recycled::new_item(&before, &after, &whole).and_then(TrashId::of))
+    trash_all(&[path]).remove(0)
 }
 
 /// The same on macOS, whose own call says where the file went.
@@ -422,33 +488,24 @@ pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
     rename_noclobber(&id.at, original).map_err(|e| format!("restore: {e}"))
 }
 
-/// The same on Linux. Not by the crate: it makes an empty file at `original` and renames over it, and that empty file
-/// stayed there when the trash is on another disk (T-621).
-#[cfg(all(unix, not(target_os = "macos")))]
+/// The same on Linux and Windows. Not by the crate: on Linux it makes an empty file at `original` and renames over it, and
+/// that empty file stayed there when the trash is on another disk (T-621); on Windows the shell takes 0.14 s a file (T-630).
+#[cfg(not(target_os = "macos"))]
 pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
     id.check(original)?;
-    let file = trashed_file(&id.at).ok_or("restore: no trash item")?;
+    #[cfg(windows)]
+    let (note, file) = (crate::recycled::note_of(&id.at), Some(id.at.clone()));
+    #[cfg(not(windows))]
+    let (note, file) = (Some(id.at.clone()), trashed_file(&id.at));
+    let (Some(note), Some(file)) = (note, file) else {
+        return Err("restore: no trash item".into());
+    };
     if let Some(dir) = original.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("restore: {}: {e}", dir.display()))?;
     }
     rename_noclobber(&file, original).map_err(|e| format!("restore: {e}"))?;
-    crate::besteffort::remove_file(&id.at);
+    crate::besteffort::remove_file(&note);
     Ok(())
-}
-
-/// The same out of the Recycle Bin (the crate's RestoreCollision for an occupied original).
-#[cfg(windows)]
-pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
-    id.check(original)?;
-    // Windows finds a folder only by its whole path
-    let original = &std::path::absolute(original).map_err(|e| format!("restore: {e}"))?;
-    let item = trash::TrashItem {
-        id: id.at.clone().into(),
-        name: original.file_name().unwrap_or_default().to_os_string(),
-        original_parent: original.parent().unwrap_or(Path::new("/")).to_path_buf(),
-        time_deleted: 0,
-    };
-    trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}"))
 }
 
 /// Permanently delete `path` (NOT recoverable - the only such op; gated behind Shift+Delete in the keymap).

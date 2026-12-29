@@ -183,7 +183,7 @@ windows-zip:
     sh scripts/target-cap.sh
     bash scripts/windows-zip.sh
 
-# test the zip of windows-zip on the Windows PC (--folder target/windows/blik: windows-build's folder): sorting, undo, videos, every format, three ways of drawing; about a minute (T-547)
+# test the zip of windows-zip on the Windows PC (--folder target/windows/blik: windows-build's folder): sorting, undo, videos, every format, three ways of drawing; two and a half minutes (T-547)
 windows-test *ARGS:
     python -I scripts/windows-test.py {{ARGS}}
 

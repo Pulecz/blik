@@ -1240,7 +1240,9 @@ A version to try. Linux is the system blik is made for and tested on.
 It does what this manual says, with these differences:
 - a script cannot drive it (chapter 18);
 - colours are shown as sRGB, and an HDR video in the range of a normal screen;
-- the trash is the Recycle Bin; `u` takes a picture out of it again;
+- the trash is the Recycle Bin; `u` takes a picture out of it again. A stick or a network drive has no bin, and somebody may
+  have switched it off: Delete then says so and deletes nothing, while shift+Delete deletes for good as everywhere. To crop
+  or turn pictures there, set `undo = "memory"` under `[edit]`;
 - ctrl+c copies the picture itself, upright, not its file: that is what Paint, a letter or a chat takes;
 - `o`, open with, has your programs from `[open_with]`, then the default app, then the list that Windows keeps;
 - links in web pages (chapter 18) work after `blik link on` in a terminal, once more when you move blik's folder;

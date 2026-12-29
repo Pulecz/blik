@@ -62,6 +62,8 @@ public static class Desk {
   public static bool Seen(IntPtr h) { int hidden; return DwmGetWindowAttribute(h, 14, out hidden, 4) == 0 && hidden == 0; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint GetDlgItemText(IntPtr h, int item, System.Text.StringBuilder text, int size);
   public static string Text(IntPtr box) { var s = new System.Text.StringBuilder(2000); GetDlgItemText(box, 0xFFFF, s, 2000); return s.ToString(); }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder text, int size);
+  public static string Title(IntPtr h) { var s = new System.Text.StringBuilder(300); GetWindowText(h, s, 300); return s.ToString(); }
   public static uint Front() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   static void Send(byte vk, uint flags) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), flags, UIntPtr.Zero); }
   // Shift, ctrl or alt is held around the key as a finger holds it: blik asks whether it is down when its frame runs
@@ -140,6 +142,8 @@ function Shot($name) {
     $bits.Save("$Folder\$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
     $pen.Dispose(); $bits.Dispose()
 }
+# the bin as large as it was before "small"
+function BinBack { if ($binsize) { Set-ItemProperty $binkey MaxCapacity $binsize; Set-ItemProperty $binkey NukeOnDelete 0; $script:binsize = $null } }
 # a file that is being written anew is not there for a moment
 function Sum($file) { try { (Get-FileHash -InputStream (Bytes $file)).Hash } catch { $null } }
 
@@ -150,6 +154,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
         switch ($verb) {
             "fresh" {
                 if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
+                BinBack
                 $part = $rest; $failed = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
                 # what the part before left in blik's own folders stays beside, for a look
                 foreach ($d in $env:APPDATA, $env:LOCALAPPDATA) {
@@ -185,6 +190,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 Until "a program" { $null -ne ($script:blik = Get-Process blik -ErrorAction SilentlyContinue | Where-Object Path -eq "$Folder\blik\blik.exe") }
                 Until "a window" { $blik.Refresh(); $blik.MainWindowTitle.StartsWith("blik") }
             }
+            "asked" { Until "the question $rest" { [Desk]::Front() -eq $blik.Id -and [Desk]::Title([Desk]::GetForegroundWindow()) -like $rest } }
             "box" { Until "a small window with $rest" { [Desk]::Text($blik.MainWindowHandle).Contains($rest) } }
             "browse" {
                 # a browser as the PC has it, with a new profile that goes away with the folder
@@ -241,8 +247,24 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 $web = $null
             }
             "copy" { $a, $b = $rest -split " ", 2; Copy-Item $a $b }
+            "many" {
+                # "many N FILE FOLDER": a new folder with the file N times, named 0001 and so on
+                $n, $a, $b = $rest -split " ", 3; $all = [IO.File]::ReadAllBytes($a); $kind = [IO.Path]::GetExtension($a)
+                New-Item -ItemType Directory $b | Out-Null
+                foreach ($i in 1..$n) { [IO.File]::WriteAllBytes("$b\$($i.ToString("0000"))$kind", $all) }
+            }
             "rename" { $a, $b = $rest -split " ", 2; Move-Item $a $b }
             "remove" { Remove-Item $rest }
+            "pad" { $a, $n = $rest -split " (?=\d+$)"; $f = [IO.File]::OpenWrite($a); $f.SetLength($f.Length + [int]$n * 1MB); $f.Close() }
+            "small" {
+                # this account's bin holds N MB from now on, or is switched off ("none"), until the next part or the end. More than
+                # is in it already: Windows throws out the oldest to make room, and others test on this PC too
+                $id = (Get-Volume -DriveLetter C).UniqueId -replace "^.*(\{.*\}).*$", '$1'
+                $script:binkey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$id"
+                if (-not $binsize) { $script:binsize = (Get-ItemProperty $binkey).MaxCapacity }
+                if (-not $binsize) { throw "no size of the bin under $binkey" }
+                if ($rest -eq "none") { Set-ItemProperty $binkey NukeOnDelete 1 } else { Set-ItemProperty $binkey MaxCapacity ([int]$rest) }
+            }
             "bin" {
                 # how many things the Recycle Bin shows: "bin count" keeps the number, "bin same" and "bin more" compare
                 $count = { (New-Object -ComObject Shell.Application).NameSpace(10).Items().Count }
@@ -368,6 +390,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
         if ($part -eq "links") { Start-Process "$Folder\blik\blik.exe" "link off" -Wait }
     }
 }
+BinBack
 if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
 $lines.Add("DONE $rc")
 # written beside and renamed, so the reader never sees half a file

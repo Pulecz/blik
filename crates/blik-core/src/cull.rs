@@ -15,7 +15,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::fileops::{CompanionRule, DirListing, TrashId};
+use crate::fileops::{CompanionRule, DirListing, Miss, TrashId};
 use crate::{fileops, Item, ItemId, Playlist};
 
 /// One trashed item, enough to restore it: its ORIGINAL list index and the `Item` (whose source is the
@@ -42,9 +42,9 @@ fn at_home(path: &Path, home: Option<&Path>) -> Result<(), String> {
 }
 
 /// Put a trashed file back: by its recorded trash id when there is one (no listing), else by path.
-fn restore_from_trash(original: &Path, id: Option<&TrashId>) -> Result<(), String> {
+fn restore_from_trash(original: &Path, id: Option<&TrashId>) -> Result<(), Miss> {
     match id {
-        Some(id) => fileops::restore_trashed(id, original),
+        Some(id) => Ok(fileops::restore_trashed(id, original)?),
         None => fileops::untrash(original),
     }
 }
@@ -391,7 +391,12 @@ impl CullJob {
                 planned,
                 rule,
                 permanent,
-            } => run_trash(with_theirs(planned, &rule), permanent, tick),
+            } => run_trash(
+                with_theirs(planned, &rule),
+                permanent,
+                fileops::AT_ONCE,
+                tick,
+            ),
             Work::Send {
                 planned,
                 rule,
@@ -466,42 +471,57 @@ pub fn plan_trash(
     }))
 }
 
-fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
+/// `at_once` pictures go in one call, then the companions of those that went.
+fn run_trash(planned: Vec<Planned>, permanent: bool, at_once: usize, tick: &dyn Fn()) -> Done {
     let mut entries = Vec::new();
     let mut tally = Tally::default();
     // Ok(Some(id)): trashed and identified; Ok(None): permanently deleted, or trashed unidentified.
-    let delete = |p: &Path| -> Result<Option<TrashId>, String> {
+    let delete = |paths: Vec<&Path>| -> Vec<Result<Option<TrashId>, String>> {
         if permanent {
-            fileops::permanent_delete(p).map(|()| None)
+            let gone = |p: &&Path| fileops::permanent_delete(p).map(|()| None);
+            paths.iter().map(gone).collect()
         } else {
-            fileops::trash_with_id(p)
+            fileops::trash_all(&paths)
         }
     };
-    for plan in planned {
-        if tally.first_label.is_none() {
-            tally.first_label = Some(plan.item.source.label());
+    tally.first_label = planned.first().map(|p| p.item.source.label());
+    let mut planned = planned.into_iter();
+    loop {
+        let some: Vec<Planned> = planned.by_ref().take(at_once).collect();
+        if some.is_empty() {
+            break;
         }
-        let (home, gone) = crate::os::noting(home_of(&plan.item), || delete(&plan.path));
-        match gone {
-            Ok(trash_id) => {
-                let gone = with_companions(
-                    &plan.companions,
-                    |c| delete(c).map(|id| (c.clone(), id)),
-                    &mut tally.errors,
-                    &mut tally.first_error,
-                );
-                tally.companions += gone.len();
-                entries.push(TrashEntry {
-                    home,
-                    idx: plan.idx,
-                    item: plan.item,
-                    trash_id,
-                    companions: gone,
-                });
+        // before the first of them goes (`os::noting`)
+        let homes: Vec<_> = some
+            .iter()
+            .map(|p| home_of(&p.item).and_then(crate::os::real_place))
+            .collect();
+        let gone = delete(some.iter().map(|p| p.path.as_path()).collect());
+        let theirs = some.iter().zip(&gone).filter(|(_, gone)| gone.is_ok());
+        let theirs = theirs.flat_map(|(p, _)| p.companions.iter().map(PathBuf::as_path));
+        let mut theirs = delete(theirs.collect()).into_iter();
+        for ((plan, home), gone) in some.into_iter().zip(homes).zip(gone) {
+            match gone {
+                Ok(trash_id) => {
+                    let gone = with_companions(
+                        plan.companions.into_iter().zip(theirs.by_ref()),
+                        |(c, gone)| gone.map(|id| (c, id)),
+                        &mut tally.errors,
+                        &mut tally.first_error,
+                    );
+                    tally.companions += gone.len();
+                    entries.push(TrashEntry {
+                        home,
+                        idx: plan.idx,
+                        item: plan.item,
+                        trash_id,
+                        companions: gone,
+                    });
+                }
+                Err(e) => tally.fail(e),
             }
-            Err(e) => tally.fail(e),
+            tick();
         }
-        tick();
     }
     Done::Trash {
         entries,
@@ -694,19 +714,6 @@ impl Restorable for MoveEntry {
     }
 }
 
-/// Why a file did not come back. `lost`: it is not where blik put it any more, so no later try can bring it, and the entry
-/// goes: kept, it stood before every older step of the history for good (T-621).
-struct Miss {
-    why: String,
-    lost: bool,
-}
-
-impl From<String> for Miss {
-    fn from(why: String) -> Miss {
-        Miss { why, lost: false }
-    }
-}
-
 /// What a batch restore did: the ids put back (the front-end forgets their cached decodes), the entries that FAILED
 /// (kept for a retry), how many are lost, and the first error. The cursor went to the lowest landing index, so an undo
 /// shows the restored image.
@@ -878,7 +885,7 @@ fn run_untrash(entries: Vec<TrashEntry>, reinsert: bool, tick: &dyn Fn()) -> Don
                 restore_from_trash(p, e.trash_id.as_ref())?;
                 for (orig, id) in &e.companions {
                     if let Err(err) = restore_from_trash(orig, id.as_ref()) {
-                        companions.fail(err);
+                        companions.fail(err.why);
                     }
                 }
                 Ok(())
@@ -1282,6 +1289,29 @@ mod tests {
         undo_last(&mut pl, &mut slot);
         assert!(slot.is_none() && inbox.join("img_0.png").exists());
         cleanup(&[&inbox, &bin, &away]);
+    }
+
+    /// A file that no trash knows, as after a yes to Windows' "delete it for good?": its entry stood before every older step.
+    #[test]
+    fn what_is_in_no_trash_leaves_the_history() {
+        let (inbox, bin, mut pl, _) = setup(2, 0);
+        let gone = inbox.join("img_0.png");
+        std::fs::remove_file(&gone).unwrap();
+        let entry = TrashEntry {
+            idx: 0,
+            item: pl.items()[0].clone(),
+            trash_id: None,
+            companions: Vec::new(),
+            home: crate::os::real_place(&inbox),
+        };
+        let mut slot = Some(CullOp::Trashed(vec![entry]));
+        let said = undo_last(&mut pl, &mut slot).status;
+        assert!(slot.is_none(), "{said}");
+        assert!(
+            said.contains("1 failed: ") && !said.contains("retries"),
+            "{said}"
+        );
+        cleanup(&[&inbox, &bin]);
     }
 
     #[test]
@@ -1961,6 +1991,43 @@ mod tests {
         assert!(inbox.join("img_1.png").exists() && !bin.join("img_1.png").exists());
         assert!(matches!(redo, Some(CullRedo::Send { copy: false, .. })));
         cleanup(&[&inbox, &bin]);
+    }
+
+    /// However many go in one call: a picture that stays keeps its companions, and each takes its own along.
+    #[test]
+    fn many_at_once_leave_with_their_own_companions() {
+        for at_once in [1, 3, 100] {
+            let (inbox, bin, pl, _) = setup(7, 0);
+            for n in [0, 2, 3, 5] {
+                std::fs::write(inbox.join(format!("img_{n}.xmp")), b"x").unwrap();
+            }
+            std::fs::write(inbox.join("img_5.txt"), b"x").unwrap();
+            let ids: Vec<ItemId> = (0..7).collect();
+            let planned = with_theirs(plan(&pl, &ids), &CompanionRule::builtin());
+            // this one cannot go: a folder took its place
+            std::fs::remove_file(inbox.join("img_2.png")).unwrap();
+            std::fs::create_dir(inbox.join("img_2.png")).unwrap();
+            let ticks = std::cell::Cell::new(0);
+            let done = run_trash(planned, true, at_once, &|| ticks.set(ticks.get() + 1));
+            let Done::Trash { entries, tally, .. } = done else {
+                unreachable!()
+            };
+            assert_eq!(ticks.get(), 7);
+            assert_eq!((tally.errors, tally.companions), (1, 4), "{at_once}");
+            assert_eq!(tally.first_label.as_deref(), Some("img_0.png"));
+            let went = |e: &TrashEntry| (e.idx, e.companions.len(), e.home.is_some());
+            let went: Vec<_> = entries.iter().map(went).collect();
+            let theirs = [(0, 1), (1, 0), (3, 1), (4, 0), (5, 2), (6, 0)];
+            assert_eq!(went, theirs.map(|(idx, n)| (idx, n, true)), "{at_once}");
+            for e in &entries {
+                let stem = format!("img_{}.", e.idx);
+                let own = |c: &PathBuf| c.file_name().unwrap().to_string_lossy().starts_with(&stem);
+                assert!(e.companions.iter().all(|(c, _)| own(c)));
+            }
+            let left = std::fs::read_dir(&inbox).unwrap().count();
+            assert_eq!(left, 2, "img_2 and its companion stay");
+            cleanup(&[&inbox, &bin]);
+        }
     }
 
     #[test]

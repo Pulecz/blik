@@ -32,6 +32,8 @@ ROOT = Path(__file__).resolve().parent.parent
 KIT, EXARCH = ROOT.parent / "bench_kit", ROOT.parent / "exarch"
 HOST, NAME = "winpc", "blik-windows-test"
 THERE = rf"C:\exarch\work\{NAME}"
+# the same folder as another computer would have it
+SHARE = THERE.replace("C:", r"\\localhost\C$")
 FOLDER = ROOT / "target/windows/blik"
 
 
@@ -106,6 +108,70 @@ remove {THERE}\pics\p9.png
 title p3.png (2/3)
 quit
 file {THERE}\local\blik\state\events.log
+"""
+PARTS["many"] = rf"""
+many 1000 {THERE}\pics\p1.png {THERE}\heap
+start -v --config {THERE}\plain.toml {THERE}\heap
+title 0001.png (1/1000)
+said watch ready
+key ctrl+shift+m
+bin count
+key delete
+said blik: cull trashing 1000
+nofile {THERE}\heap\0001.png
+nofile {THERE}\heap\1000.png
+key u
+said blik: cull undoing 1000
+title 0001.png (1/1000)
+file {THERE}\heap\1000.png
+bin same
+quit
+"""
+# a file larger than the bin and a bin that is switched off: Windows deletes for good there, the second time without a word (T-630).
+# The other three are too large for one call of the shell
+PARTS["bin"] = rf"""
+small 60
+pad {THERE}\pics\p2.png 70
+pad {THERE}\pics\p3.png 25
+pad {THERE}\pics\p4.png 25
+start -v --config {THERE}\plain.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+said watch ready
+key ctrl+shift+m
+bin count
+key delete
+said blik: cull trashing 4
+said p2.png: larger than the Recycle Bin of C:\, 60 MB
+title p2.png (1/1)
+nofile {THERE}\pics\p1.png
+nofile {THERE}\pics\p3.png
+nofile {THERE}\pics\p4.png
+key u
+said blik: cull undoing 3
+title p1.png (1/4)
+file {THERE}\pics\p4.png
+bin same
+small none
+key delete
+said p2.png: the Recycle Bin of C:\ is switched off
+file {THERE}\pics\p2.png
+title p1.png (1/4)
+quit
+
+start -v --config {THERE}\plain.toml {SHARE}\pics\p1.png
+title p1.png (1/4)
+said watch ready
+key delete
+said p1.png: \\localhost\C$\ has no Recycle Bin
+file {THERE}\pics\p1.png
+key alt+c
+then crop line
+mouse drag 0.35 0.35 0.65 0.65
+then crop frame
+key enter
+then file kept as is (no trash here
+size {THERE}\pics\p1.png 640x400
+quit
 """
 PARTS["mouse"] = rf"""
 start -v --config {THERE}\plain.toml {THERE}\pics\p1.png
@@ -477,6 +543,8 @@ rename {THERE}\blik\away {THERE}\blik\lib
 # what --break PART puts wrong, so that the part must FAIL: (the step, what stands there instead)
 BREAKS = {
     "files": ("1 = \"@SLOT@\"", "1 = \"@ELSEWHERE@\""),
+    "many": ("key delete", "key right"),
+    "bin": ("small 60", "small 80"),
     "mouse": ("mouse left 0.5 0.5", "mouse none 0.5 0.5"),
     "views": ("click toolbar filter_videos", "click toolbar filter_pictures"),
     "menus": ("pick menu Tools|Compare on / off", "over menu Tools|Compare on / off"),
@@ -574,6 +642,11 @@ def session(folder, steps, fill, shots=None):
         return call(["bin/exarch", "run", HOST, "--", command], EXARCH, env, 300)
 
     clean = f"if (Test-Path {THERE}) {{ Remove-Item -Recurse -Force {THERE} }}"
+    # what the test left in the bin, by the notes there; the rest of the bin is not ours
+    emptied = (rf"$bin = 'C:\$Recycle.Bin\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
+               rf"foreach ($note in Get-ChildItem -Force -LiteralPath $bin -Filter '$I*') {{ $b = [IO.File]::ReadAllBytes($note.FullName); "
+               rf"if ($b[0] -eq 2 -and [Text.Encoding]::Unicode.GetString($b, 28, $b.Length - 28).StartsWith('{THERE}\')) "
+               rf"{{ Remove-Item -Force -LiteralPath $note.FullName, ($bin + '\$R' + $note.Name.Substring(2)) }} }}")
     try:
         there(clean)
         pushed = call(["bin/exarch", "push", HOST, str(send), THERE], EXARCH, env)
@@ -593,6 +666,7 @@ def session(folder, steps, fill, shots=None):
                 (shots / name).write_bytes(base64.b64decode(got.stdout))
     finally:
         there(clean)
+        there(emptied)
         fleet("release", HOST, NAME)
     return [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
 

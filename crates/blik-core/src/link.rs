@@ -458,7 +458,10 @@ pub mod registry {
         fn RegDeleteTreeW(root: Key, key: *const u16) -> i32;
     }
     /// `HKEY_CURRENT_USER`.
-    const USER: Key = 0x8000_0001_u32 as i32 as isize as Key;
+    pub(crate) const USER: Key = 0x8000_0001_u32 as i32 as isize as Key;
+    /// `HKEY_LOCAL_MACHINE`.
+    pub(crate) const ALL: Key = 0x8000_0002_u32 as i32 as isize as Key;
+    const ONLY_A_NUMBER: u32 = 0x10;
     const TEXT: u32 = 1;
     const ONLY_TEXT: u32 = 2;
     const NOT_THERE: i32 = 2;
@@ -491,6 +494,25 @@ pub mod registry {
                 std::io::Error::from_raw_os_error(e)
             )),
         }
+    }
+
+    /// The number `name` in `key`, if there is one.
+    pub(crate) fn number(root: Key, key: &str, name: &str) -> Option<u32> {
+        let (key, name) = (wide(key), wide(name));
+        let (mut data, mut bytes) = (0u32, 4u32);
+        // SAFETY: both texts end in a zero; the number has the four bytes the call is told
+        let said = unsafe {
+            RegGetValueW(
+                root,
+                key.as_ptr(),
+                name.as_ptr(),
+                ONLY_A_NUMBER,
+                std::ptr::null_mut(),
+                (&raw mut data).cast(),
+                &mut bytes,
+            )
+        };
+        (said == 0).then_some(data)
     }
 
     /// The program that answers now, as its command stands there.
