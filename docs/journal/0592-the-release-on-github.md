@@ -4,7 +4,7 @@
 - **Commits:** ca93f056, fdc3b4ed, 22368ec8, b75bfcfb, and the one with the second half
 - **Tier:** 2
 - **Decisions:** none new; D-457, D-459 and D-515 hold
-- **Done when:** T-628: the Mac's job and the five packages are green in the private trial repo, on a tag
+- **Done when:** T-628: the Mac's job and the five packages are green in the private trial repo, on a tag. They are
 
 ## What + why
 `release.yml` builds the packages people download, on GitHub, from a release's tag. It had never run. In a private repo with
@@ -32,6 +32,7 @@ the code alone it showed six faults of ours, none of which this PC could have sh
 | Windows zip | 59 min | builds all its libraries first |
 | Debian 13, tried on Ubuntu 26.04 too | 38 min | 30 GB left |
 | Fedora | 32 min | with room made on the disk: 34 GB free, not 13 |
+| Debian testing | 30 min | at the second try, with the test repaired |
 | openSUSE | 22 min | |
 | macOS, build and tests side by side | 7 and 11 min | |
 
