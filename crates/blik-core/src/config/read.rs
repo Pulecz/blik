@@ -103,14 +103,20 @@ pub fn parse_in(text: &str, label: &str, themes: Option<&Path>) -> LoadedConfig 
     let table: toml::Table = match toml::from_str(text) {
         Ok(t) => t,
         Err(e) => {
-            // a duplicate key is a parse error too: its message names the key, the span its line
             let line = e
                 .span()
                 .and_then(|s| text.get(..s.start))
                 .map(|before| before.matches('\n').count() + 1);
             let at = line.map_or(String::new(), |n| format!(":{n}"));
+            let message = e.message().trim();
+            // a duplicate key is a parse error too: the parser says where it stands, not which one it is
+            let key = e
+                .span()
+                .filter(|_| message == "duplicate key")
+                .and_then(|s| text.get(s)?.lines().next())
+                .map_or(String::new(), |k| format!(" {k}"));
             cfg.errors
-                .push(format!("config: {label}{at}: {}", e.message().trim()));
+                .push(format!("config: {label}{at}: {message}{key}"));
             return cfg;
         }
     };

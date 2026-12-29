@@ -237,12 +237,43 @@ pub fn replace_private(file: &Path, text: &str) -> Result<(), String> {
     put_private(file, text)
 }
 
-fn put_private(file: &Path, text: &str) -> Result<(), String> {
-    use std::io::Write;
-    // a log may stand in a folder where others write: never a file that is there, nor a name they can make first (T-580)
+/// A name for a new file beside `file`: it may stand in a folder where others write, so never a file that is there, nor a
+/// name they can make first (T-580).
+fn beside(file: &Path) -> PathBuf {
     let mut name = file.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{:016x}.tmp", unguessable()));
-    let tmp = file.with_file_name(name);
+    file.with_file_name(name)
+}
+
+/// Puts `text` in the place of `file`, one of the user's own: whole or not at all, with the rights the file has. `still` is
+/// asked right before, whether the file is what `text` was made from; `false` when it is not, and nothing is changed.
+pub fn replace_own(file: &Path, text: &str, still: impl FnOnce() -> bool) -> std::io::Result<bool> {
+    use std::io::Write;
+    // one its user closed against writing stays, though its folder would let another take its place
+    let was = never_waits(OpenOptions::new().append(true))
+        .open(file)?
+        .metadata()?;
+    let tmp = beside(file);
+    let mut to = create_like(&tmp, &[file])?;
+    let done = give_rights(&was, &to)
+        .and_then(|()| to.write_all(text.as_bytes()))
+        .and_then(|()| sync(&to))
+        .and_then(|()| {
+            let go = still();
+            if go {
+                std::fs::rename(&tmp, file)?;
+            }
+            Ok(go)
+        });
+    if !matches!(done, Ok(true)) {
+        crate::besteffort::remove_file(&tmp);
+    }
+    done
+}
+
+fn put_private(file: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let tmp = beside(file);
     let mut open = OpenOptions::new();
     let mut f = private(open.write(true).create_new(true))
         .open(&tmp)

@@ -20,7 +20,7 @@ kamadak-exif = "0.5"
 # resvg, so SVG text rendered as nothing anyway (T-025).
 resvg = { version = "0.44", default-features = false, features = ["raster-images"] }
 # preserve_order: `[keys.*]` entries apply in FILE order (last line wins), not BTreeMap order.
-toml = { version = "0.8", features = ["preserve_order"] }
+toml = { version = "1", features = ["preserve_order"] }
 walkdir = "2"
 # The freedesktop thumbnail cache (T-015, D-112): its file name is the md5 of the file URI, and its
 # PNG carries tEXt chunks (Thumb::URI / MTime / Size) that `image`'s PNG writer cannot write. `png`

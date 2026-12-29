@@ -183,11 +183,25 @@ fn init_at(file: &Path, text: &str) -> InitResult {
 
 /// `text` as the new file `file`, in one step: one that comes meanwhile, or a link, is not written over. Half a config
 /// does not stay (T-622): the next start took it for the user's own.
-fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
     let mut f = std::fs::File::create_new(file)?;
     std::io::Write::write_all(&mut f, text.as_bytes()).inspect_err(|_| {
         crate::besteffort::remove_file(file);
     })
+}
+
+/// The template as blik writes it on this machine.
+pub(super) fn template_here() -> String {
+    machine_config(DEFAULT_CONFIG, machine_ram_mib())
+}
+
+/// The template was just written as `file`: if that is the user's config, its next change is measured from now.
+pub(super) fn told_template(file: &Path) {
+    if config_file().as_deref() == Some(file) {
+        if let Some(marker) = state_dir().map(|d| d.join("config-template-id")) {
+            write_marker(&marker, &template_id());
+        }
+    }
 }
 
 /// Seed the user's config with the complete defaults, if absent (`decode_max_mb` sized to this machine,
@@ -198,11 +212,9 @@ pub fn init() -> InitResult {
     let Some(file) = config_file() else {
         return InitResult::Failed("no config dir (is HOME set?)".into());
     };
-    let result = init_at(&file, &machine_config(DEFAULT_CONFIG, machine_ram_mib()));
+    let result = init_at(&file, &template_here());
     if matches!(result, InitResult::Written(_)) {
-        if let Some(marker) = state_dir().map(|d| d.join("config-template-id")) {
-            write_marker(&marker, &template_id());
-        }
+        told_template(&file);
     }
     result
 }
