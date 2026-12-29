@@ -92,6 +92,25 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
+- **H-212** (2026-12-29, D-516, D-520; T-620) Install blik 0.8.4 and click a link that shows a file. The headless tests clicked
+  it in Chromium and in Firefox; only you have your browser, your file manager and your notices. About 3 minutes. One thing
+  of yours changes, by your hand: two lines in blik's config.toml, which you can take out again.
+  1. Install the package:
+
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.4-1-x86_64.pkg.tar.zst
+     ```
+
+     you should see: `upgrading blik` and no error.
+  2. After step 1, run the test and do the five things it prints:
+
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h197-link.sh
+     ```
+
+     you should see: six lines `CHECK ok`, then two questions with y or n.
+  Report back: "done", and one line for each n.
+
 - **H-211** (2026-12-29, T-627) Is this the settings window you want? I build it only after your yes. The drawing works by
   mouse and by keys: a private page
   The first board is the window itself, the others show one state each.
