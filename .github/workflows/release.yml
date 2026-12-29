@@ -47,6 +47,12 @@ jobs:
           gh repo clone "$GH_REPO" blik -- --quiet --depth 1 --branch "$TAG"
           test "$(git -C blik rev-parse HEAD)" = "$GITHUB_SHA"
           test "v$(sed -n 's/^version = "\(.*\)"/\1/p' blik/Cargo.toml | head -1)" = "$TAG"
+      # GitHub promises 14 GB, and Fedora 0.8.4 filled the disk: what it has for phones, .NET and Haskell goes from this machine
+      - name: room for the build
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup
+          df -h / | tail -1
       - name: build it and try it
         run: JOBS=$(nproc) bash blik/scripts/release-file.sh "$KIND" "$TAG"
       - name: into the draft release
