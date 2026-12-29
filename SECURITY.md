@@ -18,7 +18,7 @@ the code without being told what its author claims. Nobody outside has reviewed 
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 415 sites (0.8.4, those for macOS among them) carries a SAFETY note, listed in
+- `unsafe`: each of the 418 sites (0.8.5, those for macOS among them) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation
@@ -59,6 +59,10 @@ the code without being told what its author claims. Nobody outside has reviewed 
 - A link in a web page (`blik://show?path=...`, 0.8.4, journal 0589) shows a file in the file manager and does nothing else.
   blik follows none until you name folders, looks at nothing outside of them, and answers the page nothing. auditer has not
   read this yet.
+- The settings window (0.8.5, journals 0590 and 0594) writes `config.toml` when you press Save, and nothing else does after
+  the first start. The new text is read back and held against the old one before it takes its place, beside the file and
+  renamed over it, with the file's own rights. It starts one program, the text editor your desktop has, with that file.
+  auditer has not read this yet.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
   its lines, before the reply; a line that is not understood refuses the whole menu.
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder

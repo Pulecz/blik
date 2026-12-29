@@ -12,8 +12,7 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   the journal (docs/journal/, JOURNAL.md index). The long status log this section used to
   carry was deleted then - every line of it is in a journal entry.
 - One line again since 2026-12-27 (D-508): the branch `next` went into `main`, and 0.7.0 does not go out by itself. The
-  public one is 0.8: 0.8.4 is built (0.8.3 was tried with every package and the Windows zip, D-458, T-616), and more comes
-  into it first (D-515 to D-518);
+  public one is 0.8: 0.8.5 has all that goes into it (D-515 to D-518), the settings window last;
   left are the copy, auditer and the owner's push (docs/public-release.md). The ids T-596 to T-599, D-493 to D-495 and
   journals 0568, 0569 are 0.7.0's.
 - What the friend's branch `macos` brought (merged 2026-12-29, D-515) is DESIGN 61; its audit, at

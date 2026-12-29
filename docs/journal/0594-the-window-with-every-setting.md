@@ -78,3 +78,5 @@ changed.
 again by the window, and given back; then the file is what it was, byte for byte. Four settings of the whole program are seen
 at work: colours of a P3 picture, a picture over the memory limit, one from the web over its limit, and none from the web at
 all. The check for quick keys fails on the version before its repair.
+
+The Windows test has a part `settings`: the window by keys and mouse, a change in the file, a visit to the editor.

@@ -75,7 +75,7 @@ public static class Desk {
     foreach (byte h in held) Send(h, 2); }
 }
 "@
-$named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC; ":"=0; esc=0x1B; f2=0x71 }
+$named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC; ","=0xBC; down=0x28; ":"=0; esc=0x1B; f2=0x71 }
 $mods = @{ shift=0x10; ctrl=0x11; alt=0x12 }
 $blik = $null; $web = $null; $rc = 0; $since = 0; $failed = $false; $part = ""; $clock = $null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
@@ -105,7 +105,7 @@ function Focus {
 function Place($what, $new) {
     $where, $words = $what -split "\|", 2
     $gap = if ($where -like "list*") { "[^|]*?" } else { "(?: up| down)?" }
-    $at = if ($words) { "(?:^|[ :;*])" + [regex]::Escape($words) + $gap + "(?: at)? (-?\d+),(-?\d+),(\d+),(\d+)" } else { "^ at (-?\d+),(-?\d+),(\d+),(\d+)" }
+    $at = if ($words) { "(?:^|[ :;*])" + [regex]::Escape($words) + $gap + "(?: at)?[ =](-?\d+),(-?\d+),(\d+),(\d+)" } else { "^ at (-?\d+),(-?\d+),(\d+),(\d+)" }
     $script:found = $null
     Until "a place for $what" {
         $lines = @($(if ($new) { Since } else { Said }) -split "\r?\n" | Where-Object { $_.StartsWith("blik: $where") })
@@ -350,6 +350,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             }
             "file" { Until "the file $rest" { Test-Path -LiteralPath $rest } }
             "nofile" { Until "the file $rest to be gone" { -not (Test-Path -LiteralPath $rest) } }
+            "holds" { $file, $text = $rest -split " ", 2; Until "$text in $file" { [Text.Encoding]::UTF8.GetString((Bytes $file).ToArray()).Contains($text) } }
             "append" { $file, $text = $rest -split " ", 2; Add-Content $file $text -Encoding ASCII }
             "key" {
                 Focus; $acted = Get-Date

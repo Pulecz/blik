@@ -384,6 +384,33 @@ said chrome toolbar
 icon other
 quit
 """
+PARTS["settings"] = rf"""
+start -v --config {THERE}\plain.toml {THERE}\pics\p1.png
+title p1.png (1/4)
+key ctrl+,
+then settings open on look
+click settings places|page:pictures
+then settings page=pictures
+click settings places|control:view.sort_reverse
+then at=view.sort_reverse is="on" marks=", changed, not the default" unsaved=1
+key ctrl+s
+then settings saved 1
+holds {THERE}\plain.toml sort_reverse = true
+holds {THERE}\plain.toml chrome = "minimal"
+title p1.png (4/4)
+key ctrl+,
+type one of your own
+key down
+then at=keys is="none of your own"
+key enter
+then settings editor [keys]
+came OpenWith
+key esc
+then search=""
+key esc
+then settings closed, 0 taken back
+quit
+"""
 PARTS["commands"] = rf"""
 run 0 --version
 ran blik
@@ -555,6 +582,7 @@ BREAKS = {
     "slideshow": ("--image-display-duration=1", "--image-display-duration=inf"),
     "words": ("key 1", "key 2"),
     "icon": ("click first-run: icon blik-one-eye", "over first-run: icon blik-one-eye"),
+    "settings": ("click settings places|control:view.sort_reverse", "over settings places|control:view.sort_reverse"),
     "commands": ("run 0 undo", "run 0 --version"),
     "links": ("folders = ['{THERE}\\linked']", "folders = ['{THERE}\\pics']"),
     "clips": ("frames 175", "frames 17500"),

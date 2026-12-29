@@ -5834,7 +5834,7 @@ with" is the question that `OpenAs_RunDLL` asks. Searches: none new; the calls a
   so an edited copy of a picture stays the PNG it was made as.
 - **No black windows.** blik on Windows has no console, so each `ffprobe` it asks for a video's length would open one.
   `os::tool` starts them all without.
-- **The test** (T-616). `scripts/windows-test.py` has 20 parts, each with fresh copies of its pictures; `windows-drive.ps1`
+- **The test** (T-616). `scripts/windows-test.py` has 21 parts, each with fresh copies of its pictures; `windows-drive.ps1`
   plays them on the PC with keys and the mouse and looks at the disk, the screen, the clipboard and blik's own lines.
   `--break` puts one step of a part wrong, and the part must fail.
 - **The Recycle Bin** (T-630, D-522). The shell deletes for good where there is no bin, and says "done". So
