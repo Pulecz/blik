@@ -92,13 +92,13 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-209** (2026-12-27, T-620) Shall blik answer a link that shows a file in the file manager? The media library organizer
-  asks for it: its web page cannot open a folder on the computer you sit at, blik could. The link would be
-  `blik://show?path=...`; it opens the folder with the file marked, never the file. It does nothing until you name the
-  allowed folders in blik's settings.
-  - a) Yes, as the first thing after 0.8 is public (my pick). Against: the button in the organizer waits until then, and
-    auditer has to look at that one change by itself.
-  - b) Yes, now, into 0.8. For: auditer reads it together with the rest. Against: 0.8 gets later, and its first public
-    version has a door that every web page can knock on.
-  - c) No, the organizer makes a small program of its own. Against: one more program to install on every computer.
-  Report back: a, b or c. Done when: the row T-620 says which, and the organizer has its answer.
+- **H-210** (2026-12-29, T-629) Shall blik get keys that rate a picture? You ruled in Luminary that both programs write
+  ratings into the sidecar file (XMP) by the same rules. blik reads stars today and writes none. The digits 1 to 9 move a
+  picture into a folder in blik, so ratings need other keys.
+  - a) After 0.8: `ctrl+1` to `ctrl+5` rate, `ctrl+0` takes the rating away, one more key rejects (my pick). All six are
+    free today. Luminary measures first what darktable, RawTherapee, ART and Lightroom make of such a file. Against: until
+    then only Luminary rates.
+  - b) Now, inside 0.8. Against: one more thing that writes files auditer has to read, and Luminary's measurements may
+    change the rules a week later.
+  - c) No keys: blik shows ratings and Luminary sets them. Against: you leave blik for every star.
+  Report back: a, b or c. Done when: the row T-629 says which, and Luminary has its answer.

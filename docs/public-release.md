@@ -11,6 +11,10 @@ The copy was extended on 2026-12-27 by the 46 commits up to 0.8.3; the ids that 
 what the pass over the new lines found, and auditer's stamp. The letter to auditer waits for the standard's version after the
 owner's walk; what comes with that version goes into the copy first.
 
+**Since 2026-12-28 0.8 gets more before auditer reads it:** the Mac version (D-515, T-618), the repairs of a read by a friend of the
+owner (T-621 to T-626), the link that shows a file (D-516) and a settings window (D-518). So step 3 comes once more, with a
+rehearsal on GitHub (T-628).
+
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
 `SECURITY.md`, the issue and pull request forms, no home folder and no mail address in any file.
