@@ -2575,8 +2575,8 @@ def links(rig, kb):
     try:
         conf.write_text("")
         code, said = direct(link(pics / name))
-        check("links: without named folders nothing is shown, and the notice names the setting",
-              code == 1 and not desk.shown and len(desk.notes) == 1 and "[links] folders" in desk.notes[0], f"{code} {said} {desk.notes}")
+        check("links: without named folders nothing is shown, and the notice says where they are named",
+              code == 1 and not desk.shown and len(desk.notes) == 1 and "Settings, Other programs" in desk.notes[0], f"{code} {said} {desk.notes}")
         code, said = direct(link(pics / name))
         check("links: a second refusal within ten seconds shows no second notice", code == 1 and len(desk.notes) == 1, f"{desk.notes}")
         check("links: neither line says what the link said", name not in said and str(pics) not in desk.notes[0], said)
@@ -2591,7 +2591,7 @@ def links(rig, kb):
         for path in (pics / name, pics / "gone.jpg"):
             direct(link(path), PATH=str(bare))
         check("links: without dbus-send and notify-send gdbus asks both services", desk.shown == want and len(desk.notes) == 2 and
-              desk.notes[1].endswith("is not there"), f"{desk.shown} {desk.notes}")
+              desk.notes[1].endswith("is not there."), f"{desk.shown} {desk.notes}")
         opened = root / "opened"
         with open(os.open(bare / "xdg-open", os.O_CREAT | os.O_WRONLY, 0o755), "w") as f:
             f.write(f"#!/bin/sh\nprintf %s \"$*\" > '{opened}.part'\n/usr/bin/mv '{opened}.part' '{opened}'\n")

@@ -1936,6 +1936,7 @@ missing here.
 | D-520 | 2026-12-29 | How blik answers a link (D-516). A command, `blik link URL`, that takes exactly one word; a menu entry of its own, `blik-link.desktop`, hidden from the menu. First the link's text, then its path against `[links] folders` by text alone, then the disk, for ten seconds at most, and what the folders really are. The file manager is asked through `dbus-send` or `gdbus`; where none answers, `xdg-open` gets the folder; on Windows the system's own call marks the file, and `blik link on` and `off` write and remove the user's registry key. A refusal is a notice, one in ten seconds, that names the setting and never what the link said. Against: one more file in each package. Not taken: `%U` in `blik.desktop`, since files would then come as addresses too; a D-Bus library for two calls; `explorer /select,`, whose command line has rules of its own | 62, T-620 | the agent, within D-516 |
 | D-521 | 2026-12-29 | blik writes single settings into the user's config.toml, for the settings window, and nowhere else. Only the changed value's bytes change (`config/edit.rs`); the parser's own places come from `toml` 1, which replaces `toml` 0.8 at the version ds runs, three crates fewer in the lock file. A setting at its default has no line. Not taken: `toml_edit`, a second reader of the same file; writing the file anew from the settings, which would lose every comment | T-627 | the owner 2026-12-28, with the plan: "`toml` 0.8 becomes `toml` 1 in blik" |
 | D-522 | 2026-12-29 | On Windows nothing goes to the Recycle Bin unless its drive has one, it is on, and the file fits. Else blik refuses with the reason and touches nothing; an edit is refused the same way (D-048). Windows itself deletes for good there and reports success. Not taken: Windows' own question, which it leaves out where the bin is off; a question of our own before each delete, against D-018; deleting for good on a stick, which nobody asked for with `Delete` | T-630 | journal 0593 |
+| D-523 | 2026-12-29 | Four answers of the owner. The settings window is built as drawn, with the button "Only what I changed" (H-211). Keys that rate a picture come after 0.8: `ctrl+1` to `ctrl+5`, `ctrl+0` takes the rating away, one more key rejects (H-210, a). The friend who did the Mac work is "mac user" in everything public, without a name or an address. A notice of the desktop is a title and one short sentence, for a small box holds no more (H-212) | T-627, T-629, T-620, T-107 | the owner, 2026-12-29: "yes"; "your pick"; "we can just name him as mac user for the mac work"; "it doesn't fit to the whole notification window" |
 | D-379 | 2026-11-26 | blik's text fonts include egui's emoji fonts again (NotoEmoji, emoji-icon-font): crates/blik/Cargo.toml names `egui` at eframe's exact version with only `monochrome_emoji_fonts`, which egui 0.37 split out of `default_fonts`; Cargo keeps one egui. Why: from 0.6.103 (eframe 0.37, T-292) to 0.6.129 the media library organizer's U+2605 / U+2606 ratings and every emoji in blik's own text drew as boxes (T-392, POSTMORTEM 2026-11-26). Against: +743 KB of fonts; a second line to keep at eframe's version on each bump; system font fallback (mpv's way, any code point) left for later. | T-392 | The organizer's T-834 |
 | D-378 | 2026-11-26 | Spikes S32 (T-262) and S33 (T-263) run now, not after the public release (the owner, 2026-11-26: "do T-262, T-263 now, no reason to wait after release"). Supersedes D-306's order for these two rows only; the hybrid's build (DESIGN 32) still waits on D-309's ruling. Against: two M spikes before the image side's rest; a PASS does not yet move any app code. | T-262, T-263 | the owner |
 | D-377 | 2026-11-26 | `button_add`'s optional sixth word `keep` (DESIGN 40.5): a kept controller tile button stays in its row on any width, in add order left of the controller's others, after blik's own buttons (`i` too) went to the more list; at most 3 kept per list, a 4th refused; a tile too narrow for more + kept + maximize + close lists the kept ones, the last added first. Amends D-374. Against: on a very narrow tile the media library organizer's n can still reach the list; buttons that never leave the row would overflow the tile. | T-395 | The organizer's T-837 (round 0372), the owner's approval of the plan |
@@ -5883,17 +5884,17 @@ scheme". The call is in freedesktop.org's "File Manager DBus Interface".
 - **macOS:** not asked for. `blik link` says so.
 - **The test:** `IPC=links` clicks the link in Chromium and in Firefox; the part `links` of the Windows test in Edge.
 
-## 63. The settings window (T-627; D-518, D-521) - IN WORK 2026-12-29
-What it has to have and do stands in `../standard_desktop/settings-window.md`; here is what blik adds. The drawing waits for
-the owner's yes (H-211). Closest tool: the window of ds, whose writer was the model for this one.
+## 63. The settings window (T-627; D-518, D-521, D-523) - BUILT 2026-12-29
+What it has to have and do stands in `../standard_desktop/settings-window.md`; here is what blik adds. Drawn first, and built
+as the owner approved it (H-211). Closest tool: the window of ds, whose writer was the model for this one.
 
 - **One truth:** the text of the file. A change makes a new text, the reader of every start reads it, and what comes out is
   laid over the running program. So a value the window lets through is a value the next start takes.
 - **The writer** (`config/edit.rs`): `change` returns the text with one setting set or taken out; `write` puts it in place.
   In blik's template the heads of the tables are comments too (`# [view]`): the first setting of a table wakes its head, and
   when the last one goes the head is a comment again, so the file is what it was, byte for byte.
-- **What it does not touch:** a table written in one line, a key with its table before a point (`view.sort = ...`), a file
-  closed against writing. It says so, and the file stays.
+- **What it does not touch:** in a table written in one line, or where the table stands before a point (`view.sort = ...`), it
+  changes a value but adds and takes out none; a file closed against writing stays. It says so, and nothing is written.
 - **The table** (`config/pages.rs`): page, group, name, sentence, control, one row a setting. The window draws it and knows no
   setting of its own. A test compares it with what the reader takes: every word of a list, both ends of every number and one
   step beyond.
@@ -5908,3 +5909,16 @@ the owner's yes (H-211). Closest tool: the window of ds, whose writer was the mo
 - **The running program** (`app/settings_live.rs`): one arm a setting puts its value where it is used. A test compares the
   result with a program built anew from the same config. `Cancel` goes back to what ran when the window opened, not to the
   file. What only a start reads says "next start": `[view] hdr` is one of them, `[plugins] wasm` is not.
+- **The window** (`crates/blik/src/settings.rs`, its drawing in `settings/paint.rs`): `Ctrl+,`, Edit > Settings, the palette.
+  It has the keys itself: `At` says where they are, a key or a click becomes an `Act`, one place carries it out. egui's own
+  focus is given to a text field alone, while something is typed there. A frame draws first and takes the keys after it:
+  a field takes its letters while it is drawn, and an Enter behind them has to find them.
+- **Keys of the frame that opens it:** those behind `Ctrl+,` are for the window, those before it never were.
+- **Not the default** means: other than blik's default and other than what blik wrote into the first file. `[perf]
+  decode_max_mb` gets a value for the machine there; without this rule everybody would have "changed" it.
+- **Closing blik** with changes that are not saved says so and waits, once.
+- **Words are never cut.** Under 960 px the control stands under its words. A test draws each row of each page in four widths.
+- **Doors:** the icon opens the three cats; keys, colours, target folders and programs open config.toml in the editor, and only
+  when nothing is unsaved. An editor cannot be told a line in one way for all, so the message names the table to look for.
+- **What a screen reader hears: nothing yet.** Every control has its name, its state and its marks as words, but blik's egui is
+  built without the part that hands them on (`accesskit`), in this window as in all others.

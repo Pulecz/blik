@@ -48,7 +48,20 @@ pub enum No {
 }
 
 impl No {
-    /// The notice, or none: a link that blik does not know does nothing at all.
+    /// The same for a notice, whose box is small: mako shows five lines of 27 letters, the title among them.
+    pub fn notice(&self) -> &'static str {
+        match self {
+            No::Unknown => "blik does not know it.",
+            No::Off => "No folder is allowed yet. See Settings, Other programs.",
+            No::Elsewhere => "It points outside the folders you allow.",
+            No::Gone => "The file is not there.",
+            No::NoAnswer => "The disk does not answer.",
+            No::Failed(_) => "No file manager took it. See Settings, Other programs.",
+            No::Config => "config.toml has an error. Start blik to see it.",
+        }
+    }
+
+    /// What the terminal reads, or none: a link that blik does not know does nothing at all.
     pub fn words(&self) -> Option<&'static str> {
         Some(match self {
             No::Unknown => return None,
@@ -384,13 +397,16 @@ fn by_desktop(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const TITLE: &str = "blik: link not opened";
+
 /// A short notice on the desktop, at most one in 10 s; on Windows a small window, one at a time.
-pub fn tell(words: &str) {
+pub fn tell(no: &No) {
+    let words = no.notice();
     let Some(_turn) = seldom("link-notice", Duration::from_secs(10)) else {
         return;
     };
     #[cfg(windows)]
-    crate::os::say_in_window(words);
+    crate::os::say_in_window(&format!("{TITLE}\n\n{words}"));
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         const NAME: &str = "org.freedesktop.Notifications";
@@ -400,7 +416,7 @@ pub fn tell(words: &str) {
             "--app-name=blik",
             "--icon=blik",
             "--expire-time=10000",
-            "blik",
+            TITLE,
             words,
         ]);
         let said = cmd
@@ -419,12 +435,12 @@ pub fn tell(words: &str) {
                     "--method",
                     &format!("{NAME}.Notify"),
                 ],
-                &["blik", "0", "blik", "blik", words, "[]", "{}", "10000"],
+                &["blik", "0", "blik", TITLE, words, "[]", "{}", "10000"],
             );
         }
     }
     #[cfg(target_os = "macos")]
-    let _ = words;
+    let _ = (TITLE, words);
 }
 
 /// Windows learns from the user's own registry which program answers `blik://`: a zip installs nothing, so
@@ -741,6 +757,32 @@ mod tests {
         };
         assert_eq!(follow(l, &links), Err(gone));
         assert_eq!(No::Unknown.words(), None);
+    }
+
+    /// The owner's notice daemon cut the first texts off (H-212): what a box of 300 by 100 pixels holds.
+    #[test]
+    fn a_notice_fits_into_a_small_box() {
+        let lines = |text: &str| {
+            text.split(' ').fold((1, 0), |(n, at), word| match at {
+                0 => (n, word.len()),
+                at if at + 1 + word.len() <= 27 => (n, at + 1 + word.len()),
+                _ => (n + 1, word.len()),
+            })
+        };
+        let failed = No::Failed(String::new());
+        for no in [
+            No::Unknown,
+            No::Off,
+            No::Elsewhere,
+            No::Gone,
+            No::NoAnswer,
+            failed,
+            No::Config,
+        ] {
+            assert!(lines(TITLE).0 + lines(no.notice()).0 <= 4, "{no:?}");
+        }
+        // the first text had seven
+        assert!(lines(No::Off.words().unwrap()).0 > 4);
     }
 
     #[test]

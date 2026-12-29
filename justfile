@@ -297,6 +297,10 @@ ipc-test: bench-build
 window-test: bench-build
     python -I scripts/window-test.py
 
+# T-627: the settings window by keys and mouse: every setting there and back through config.toml, what a key or a click says
+settings-test: bench-build
+    python -I scripts/settings-test.py
+
 # T-162: blik's trash and undo with a FUSE mount that never answers present (stdlib, fusermount3, no root)
 dead-mount-test:
     python -I scripts/dead-mount-test.py

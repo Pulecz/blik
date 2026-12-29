@@ -11843,7 +11843,8 @@ SUITE_WORDS = {"answer": re.compile(r"answer|status", re.IGNORECASE),
                "collage": re.compile(r"collage", re.IGNORECASE),
                "compare": re.compile(r"compare", re.IGNORECASE),
                "ipc": re.compile(r"ipc|socket", re.IGNORECASE),
-               "plugin": re.compile(r"plugin|wasm", re.IGNORECASE)}
+               "plugin": re.compile(r"plugin|wasm", re.IGNORECASE),
+               "settings": re.compile(r"settings", re.IGNORECASE)}
 
 
 def file_items(path, since, words=VIDEO_WORDS, until="HEAD"):

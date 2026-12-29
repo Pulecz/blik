@@ -64,6 +64,7 @@ impl App {
             || self.compare_blinks()
             || self.dialog.is_some()
             || self.palette_box.is_some()
+            || self.settings.is_some()
             || self.open_menu.is_some()
             || self.help.is_some()
             || self.filter_bar.typing
@@ -174,6 +175,7 @@ impl App {
         );
         let boxes = (
             self.palette_box.is_some(),
+            self.settings.is_some(),
             self.open_menu.is_some(),
             self.dialog.is_some(),
             self.convert_chooser,

@@ -408,7 +408,7 @@ that commit, pointing to the new place.
   version; the agent's, on the packaged binary, alongside the owner's test (D-188, D-297). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
   The video part only on video changes (`VIDEO=auto|1|all|0`, D-249, D-263), the plugin / ipc / compare /
-  collage parts by their areas (D-258; `SUITES="..."` forces a list, `DRY=1` prints it).
+  collage / settings parts by their areas (D-258; `SUITES="..."` forces a list, `DRY=1` prints it).
 - `just clean` - the workspace and every spike's own target/ (nested ones too). `just clean-scratch` lists
   bench/scratch, with `yes` it deletes it; what has to stay (a drawing the owner is to see) lies in bench/local.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;

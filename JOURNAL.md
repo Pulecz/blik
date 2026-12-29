@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0594 | 2026-12-29 | The window with every setting | this commit | T-627; D-523, D-518, D-521 |
 | 0593 | 2026-12-29 | The Recycle Bin that deletes for good | this commit | T-630; D-522 |
 | 0592 | 2026-12-29 | The release, rehearsed on GitHub | this commit | T-628; D-457, D-459, D-515 |
 | 0591 | 2026-12-29 | Two suites for one, and what 0.8.4 was tested with | this commit | T-631; D-258, D-290, D-314 |

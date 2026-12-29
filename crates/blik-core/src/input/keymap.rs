@@ -324,6 +324,7 @@ fn picture_and_grid_keys() -> Binds {
         // the command palette (T-332, D-330)
         (p(Char(':')), Palette),
         (c(Char('p')), Palette),
+        (c(Char(',')), Settings),
         // quit
         (p(Char('q')), Quit),
         (p(Esc), Quit),
@@ -483,6 +484,7 @@ fn tree_keys() -> Binds {
         // the command palette (T-332, D-330)
         (p(Char(':')), Palette),
         (c(Char('p')), Palette),
+        (c(Char(',')), Settings),
         (p(Char('q')), Quit),
     ]);
     keys
@@ -570,6 +572,8 @@ fn video_keys() -> Binds {
         (p(F(1)), Help),
         // the palette on `:` only: ctrl+p stays mpv's menu (D-330)
         (p(Char(':')), Palette),
+        // mpv 0.42 binds no Ctrl+,
+        (c(Char(',')), Settings),
         (c(Char('o')), OpenFile),
         (cs(Char('o')), OpenFolder),
         (p(Char('q')), Quit),
@@ -632,6 +636,7 @@ fn tiles_keys() -> Binds {
         (p(F(1)), Help),
         // the palette on `:` only: ctrl+p stays the tile's mpv menu (D-330)
         (p(Char(':')), Palette),
+        (c(Char(',')), Settings),
         // Esc never quits the tiles window, with either key set (T-207, D-259): it leaves a
         // filled tile, else fullscreen, else nothing; q closes one tile at a time.
         (p(Esc), FullscreenOff),

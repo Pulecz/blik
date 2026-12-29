@@ -2,7 +2,7 @@
 
 use blik_core::check::Kind;
 use std::borrow::Cow;
-use std::sync::{Arc, Once, OnceLock};
+use std::sync::{Once, OnceLock};
 
 /// The input as a file of one format (T-295's split: one target per format, so its corpus and
 /// coverage are that format's): `sig` in front unless the input already starts with it, as a seed

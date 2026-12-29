@@ -26,6 +26,8 @@ desktop   look     66
 # answer, and its 25 s in the lanes' 95: testpc's numbers until a run here has given its own (T-601, 2026-12-27:
 # this PC was busy)
 desktop   answer   40
+# settings 53: its two halves side by side, 42 s with a debug build (T-627, 2026-12-29) + 25 %
+desktop   settings 53
 desktop   lanes    95
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 3 lanes since T-631, 2 before): the longest of its fleet runs of 2026-11-13
 # (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
@@ -48,6 +50,8 @@ testpc   dialog   38
 testpc   look     85
 # answer 40: the dev build, alone on the box (2026-12-27, 12 checks over 226 commands in nine places), 30 s + 25 %
 testpc   answer   40
+# settings 47: its two halves side by side, 37 s with a release build, 52 checks (T-627, 2026-12-29) + 25 %
+testpc   settings 47
 # lanes 140: seven suites with 1,078 checks (2026-12-24; 128 was for the 102 s of 2026-11-13, look alone grew from 24 s to
 # 54 s since): 129 s by its suites, 8 % over it
 # lanes 180: with the answer suite alone after them (2026-12-27; 139 s with it in a lane) + 25 %

@@ -53,6 +53,8 @@ area() {
             crates/blik/src/list_filter.rs scripts/answer-test.py ;;
         collage) echo crates/blik/src/collage.rs crates/blik-core/src/collage.rs \
             crates/blik-core/src/slideshow.rs scripts/collage-test.py ;;
+        settings) echo crates/blik/src/settings.rs crates/blik/src/settings/ crates/blik/src/app/settings_live.rs \
+            crates/blik-core/src/config/ crates/blik-core/default-config.toml scripts/settings-test.py ;;
     esac
 }
 # T-288: a suite whose files did not change still runs when a changed main.rs item names its word
@@ -88,7 +90,7 @@ if [ -n "$SUITES" ]; then
     echo "suites: $suites (SUITES)"
 else
     suites="chrome dialog look window"
-    for s in video plugin ipc answer compare collage; do
+    for s in video plugin ipc answer compare collage settings; do
         case "$s:${VIDEO:-auto}" in
             video:1|video:all) suites="$suites video"; echo "video part: runs (VIDEO=$VIDEO)"; continue ;;
             video:0) echo "NOTE: video part skipped: VIDEO=0"; continue ;;
@@ -237,5 +239,6 @@ if [ "$fail" = 0 ]; then
         rm -f "bench/scratch/installed-test-$t.out" "bench/scratch/installed-test-$t-timed.out"
     done
 fi
-rm -rf bench/scratch/chrome bench/scratch/dialog bench/scratch/look bench/scratch/look-0 bench/scratch/look-1
+rm -rf bench/scratch/chrome bench/scratch/dialog bench/scratch/look bench/scratch/look-0 bench/scratch/look-1 \
+    bench/scratch/look-settings-0 bench/scratch/look-settings-1
 exit "$fail"

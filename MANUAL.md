@@ -3,8 +3,8 @@
 blik shows pictures and videos, sorts them into folders by single keys, and stays out of the way.
 Everything has a key; the mouse works too and is never required.
 
-`?` (or F1) lists every key of what is on screen. `:` finds every command by name. Any key, any
-colour and every number below can be changed in one file, `config.toml` (chapter 14).
+`?` (or F1) lists every key of what is on screen. `:` finds every command by name. `Ctrl+,` opens the settings. They stand in
+one file, `config.toml`, with any key and any colour beside them (chapter 14).
 
 1. [Start](#1-start)
 2. [Looking at a picture](#2-looking-at-a-picture)
@@ -19,7 +19,7 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 11. [Videos and video tiles](#11-videos-and-video-tiles)
 12. [Comic books, RAW, pictures from the web](#12-comic-books-raw-pictures-from-the-web)
 13. [How it looks: bars, themes, colours](#13-how-it-looks-bars-themes-colours)
-14. [The config file](#14-the-config-file)
+14. [The settings and the config file](#14-the-settings-and-the-config-file)
 15. [Every setting](#15-every-setting)
 16. [Every command and its keys](#16-every-command-and-its-keys)
 17. [The command line](#17-the-command-line)
@@ -544,17 +544,36 @@ One colour alone goes under `[colors]` in the config file, over any theme:
 | `tree_gone` | a recent folder that is gone |
 | `tree_cursor_idle` | the tree's cursor without the keyboard |
 
-## 14. The config file
+## 14. The settings and the config file
 
-`blik init` writes `~/.config/blik/config.toml` with every setting at its default and an explanation
+**The settings window:** `Ctrl+,`, or Edit > Settings in the menu. Pages at the left, a page's settings at the right.
+
+- **A change shows at once** behind the window. `Save` (`Ctrl+S`) writes all of them into `config.toml` and closes. `Cancel`
+  puts everything back as it was. So does `Esc`: with changes that are not saved it first says how many there are, and a
+  second `Esc` takes them back.
+- **A letter searches** over all pages: names, sentences, choices, and the names in the file.
+- **By keys:** Tab goes from part to part, Up and Down over pages and rows, Right from the pages to the rows. On a row Left
+  and Right go one step, Enter opens a list or a text, a digit begins a number.
+- **Marks:** a blue dot is a change that is not saved. A yellow arrow is not blik's default; a click on it, or `Delete`, gives
+  the default back. "next start": blik reads this one only when it starts.
+- **"Only what I changed"** beside the search shows every setting that is not blik's default, from all pages.
+- **Defaults of this page** and **All defaults** are changes like any other. Your keys, folders, colours and programs stay.
+- **Keys, single colours, target folders and your own programs** are counted there. A click opens the file in your text
+  editor; blik reads it when it starts.
+
+Only the changed values change in the file: your comments and your order of lines stay, and a setting at its default has no
+line. Where a new line has no place, as in a table written in one line (`view = { sort = "size" }`), blik says so and leaves
+the file alone.
+
+**The file:** `blik init` writes `~/.config/blik/config.toml` with every setting at its default and an explanation
 beside it. In that file `##` explains and `# ` is a setting that is off: delete those two characters
 to turn it on, and those of its `[table]` line too. blik runs the same without the file.
 
 A misspelled key, a value of the wrong kind or a key written twice stops the start and names the
 line. A setting that an older blik had only warns.
 
-blik never changes this file. When an upgrade brings new defaults, they come as `config.toml.new`
-beside it. `--config PATH` uses another file for one run, and `BLIK_CONFIG_HOME` another folder.
+Only the settings window changes this file, when you save. When an upgrade brings new defaults, they come as
+`config.toml.new` beside it. `--config PATH` uses another file for one run, and `BLIK_CONFIG_HOME` another folder.
 
 **Keys** are lines such as `"ctrl+d" = "trash"` under `[keys.viewer]`, `[keys.grid]`, `[keys.tree]`,
 `[keys.compare]`, `[keys.collage]`, `[keys.video]` or `[keys.tiles]`. The command names are in chapter
@@ -1102,6 +1121,7 @@ others say where they hold.
 |---|---|---|
 | `help` | this help | `?` `f1` `shift+/` |
 | `palette` | command palette | `:` `ctrl+p` |
+| `settings` | every setting, in a window | `ctrl+,` |
 | `quit` | quit | `q` `esc` |
 
 <!-- /commands -->
@@ -1214,9 +1234,10 @@ ever looked at:
 folders = ["~/Pictures", "/srv/media"]
 ```
 
-A link that blik refuses shows a short notice with the setting's name, at most one in ten seconds. If your file manager cannot
-mark a file, the folder alone opens; `program` names another one. The package's menu entry `blik-link.desktop` is what the
-browser starts. On Windows `blik link on` does it (chapter 20), on macOS nothing does yet.
+The settings window has them too: `Ctrl+,`, Other programs. A link that blik refuses shows a short notice, at most one in ten
+seconds; in a terminal `blik link` says more. If your file manager cannot mark a
+file, the folder alone opens; `program` names another one. The package's menu entry `blik-link.desktop` is what the browser
+starts. On Windows `blik link on` does it (chapter 20), on macOS nothing does yet.
 
 ## 19. Files blik writes
 

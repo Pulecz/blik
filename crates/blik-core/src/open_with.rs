@@ -535,6 +535,31 @@ fn runnable(program: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join(program).is_file()))
 }
 
+/// Opens a text of blik's own, its config, in the program the desktop has for texts.
+pub fn edit_text(path: &Path) -> Result<(), String> {
+    // the name alone decides what Windows starts: one from `--config` may be anything
+    #[cfg(windows)]
+    return match path.extension() {
+        Some(e) if e.eq_ignore_ascii_case("toml") => crate::os::open_by_kind(path),
+        _ => crate::os::tool("notepad.exe")
+            .arg(path)
+            .spawn()
+            .map(drop)
+            .map_err(|e| format!("notepad: {e}")),
+    };
+    #[cfg(not(windows))]
+    {
+        let opens: &[&str] = if cfg!(target_os = "macos") {
+            &["open", "-t"]
+        } else {
+            &["xdg-open"]
+        };
+        let mut argv: Vec<OsString> = opens.iter().map(OsString::from).collect();
+        argv.push(std::path::absolute(path).map_err(|e| e.to_string())?.into());
+        spawn(&argv).map(drop)
+    }
+}
+
 /// Start `argv` detached: no shell, stdio to /dev/null, a thread reaps it. Only a failure to
 /// START is an error; what the program does afterwards is its own business. The receiver hears
 /// once, when the program has exited (T-362: a PNG edit goes back to its original's format then);

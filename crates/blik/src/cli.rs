@@ -312,7 +312,7 @@ pub fn run_link(args: &[String], config_path: Option<&Path>) -> i32 {
         No::Failed(why) => eprint_text!("blik link: {words} ({})", say::line(why)),
         _ => eprintln!("blik link: {words}"),
     }
-    link::tell(words);
+    link::tell(&no);
     1
 }
 

@@ -397,6 +397,7 @@ impl App {
             Command::TreeToggleCounts => self.tree_counts_toggle(),
             Command::Recent => self.show_recent_folders(),
             Command::Palette => self.open_palette(ctx),
+            Command::Settings => self.open_settings(ctx),
             Command::OrderTo(pick) => self.order_facing(pick, false, ctx),
             Command::OrderReverse => self.order_facing(self.order_now(), !self.turned, ctx),
             Command::ViewPicture => self.view_to(None),

@@ -506,6 +506,8 @@ pub struct LoadedConfig {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
+    /// The same where there is no such file yet: here the settings window writes one.
+    pub file: Option<PathBuf>,
 }
 
 /// An empty target table (no slots bound).
@@ -660,6 +662,7 @@ impl LoadedConfig {
             errors: Vec::new(),
             warnings: Vec::new(),
             path: None,
+            file: None,
         }
     }
 }

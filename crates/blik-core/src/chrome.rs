@@ -178,6 +178,8 @@ const EDIT: &[Item] = &[
     top(C::WriteFlipHorizontal),
     top(C::WriteFlipVertical),
     top(C::Crop),
+    Separator,
+    top(C::Settings),
 ];
 
 const VIEW: &[Item] = &[
@@ -649,6 +651,7 @@ impl Command {
             C::StatsReport => "Report on the folder",
             C::Help => "Keys",
             C::Palette => "Command palette...",
+            C::Settings => "Settings...",
             C::FullscreenOff => "Leave full screen",
             C::MoveToTarget(n) | C::CopyToTarget(n) | C::OpenWith(n) | C::SetTarget(n) => {
                 return format!("Target {n}");

@@ -67,6 +67,7 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
         Err(e) => {
             let mut cfg = LoadedConfig::builtin();
             cfg.themes_dir = path.parent().map(|d| d.join("themes"));
+            cfg.file = Some(path.clone());
             let said = format!("config: cannot read {}: {e}", path.display());
             use std::io::ErrorKind::{NotADirectory, NotFound};
             // a file where its folder should be: there is no config either
@@ -83,6 +84,7 @@ fn read_config(explicit: Option<&Path>) -> LoadedConfig {
     let themes = path.parent().map(|d| d.join("themes"));
     let mut cfg = parse_in(&text, &path.display().to_string(), themes.as_deref());
     cfg.themes_dir = themes;
+    cfg.file = Some(path.clone());
     cfg.path = Some(path);
     cfg
 }
@@ -2560,6 +2562,7 @@ mod tests {
         let missing = load(Some(&dir.join("nope.toml")));
         assert_eq!(missing.warnings.len(), 1, "an explicit missing file warns");
         assert!(missing.path.is_none());
+        assert!(missing.file.is_some(), "the settings window can write it");
         assert_eq!(missing.thumb_workers, DEFAULT_THUMB_WORKERS);
         crate::testutil::remove_tree(&dir);
     }

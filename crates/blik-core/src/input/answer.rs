@@ -93,6 +93,7 @@ impl Command {
             | C::Help
             | C::MenuBar
             | C::Palette
+            | C::Settings
             | C::FilterBar
             | C::OpenFile
             | C::OpenFolder

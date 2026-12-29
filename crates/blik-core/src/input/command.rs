@@ -397,6 +397,8 @@ pub enum Command {
     /// T-332 (D-330): the command palette, every command by name (`:` everywhere, ctrl+p but on a
     /// video and in the tiles).
     Palette,
+    /// T-627 (DESIGN 63): the settings window, every setting of config.toml in plain words.
+    Settings,
     /// T-332 (DESIGN 36.3 item 1): shift+o's order by name.
     OrderTo(OrderPick),
     /// The order there is, from its other end (T-613).
@@ -629,6 +631,7 @@ commands! {
     OpenFolder                          "open_folder"              "folders"       "open a folder...";
     SaveCopy                            "save_copy"                "export copies" "save a copy as...";
     Palette                             "palette"                  "app"           "command palette";
+    Settings                            "settings"                 "app"           "every setting, in a window";
     OrderTo(OrderPick::List)            "order_list"               "view"          "order: the list's own";
     OrderTo(OrderPick::Name)            "order_name"               "view"          "order: by name";
     OrderTo(OrderPick::Type)            "order_type"               "view"          "order: by type";

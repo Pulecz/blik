@@ -59,6 +59,7 @@
 ##   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 ##   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
 ##   help (the key list) | palette (every command by name; Up / Down, Enter runs, Esc closes) |
+##   settings (every setting, in a window: Ctrl+S saves, Esc takes back) |
 ##   view_picture view_grid view_rows view_details (the picture, or its folder in that view) |
 ##   order_list order_name order_type order_pixels order_size order_time order_rating order_sharpest
 ##   order_colour (an order by name) order_reverse (the same from its other end) |
@@ -281,6 +282,8 @@
 ## T-332: the command palette, every command by name (Esc closes it)
 # ":" = "palette"
 # "ctrl+p" = "palette"
+## T-627: every setting, in a window
+# "ctrl+," = "settings"
 
 ## quit
 # q = "quit"
@@ -342,6 +345,8 @@
 # f1 = "help"
 ## T-332: the command palette on `:`; ctrl+p stays mpv's menu here
 # ":" = "palette"
+## T-627: every setting, in a window
+# "ctrl+," = "settings"
 ## Esc never quits the tiles window: a filled tile goes back to its cell, else fullscreen ends (q closes
 ## one tile)
 # escape = "fullscreen_off"
@@ -455,6 +460,8 @@
 ## T-332: the command palette, every command by name (Esc closes it)
 # ":" = "palette"
 # "ctrl+p" = "palette"
+## T-627: every setting, in a window
+# "ctrl+," = "settings"
 # q = "quit"
 # escape = "quit"
 
@@ -547,6 +554,8 @@
 # f1 = "help"
 ## T-332: the command palette on `:`; ctrl+p stays mpv's menu here
 # ":" = "palette"
+## T-627: every setting, in a window
+# "ctrl+," = "settings"
 # "ctrl+o" = "open_file"
 # "ctrl+shift+o" = "open_folder"
 # q = "quit"
@@ -620,6 +629,8 @@
 ## T-332: the command palette, every command by name (Esc closes it)
 # ":" = "palette"
 # "ctrl+p" = "palette"
+## T-627: every setting, in a window
+# "ctrl+," = "settings"
 # q = "quit"
 
 ## Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.

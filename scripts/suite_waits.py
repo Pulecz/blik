@@ -65,7 +65,7 @@ def key_taken(b, n0, timeout):
     return wait_for(taken, timeout)
 
 
-def keys_done(b, n0, count, timeout):
+def keys_done(b, n0, count, timeout, period=0.02):
     """True once frames after line `n0` took `count` keys and the frame after the last of them began: the
     keys' frames ran to their end, for keys whose check is that nothing changed."""
     out = _lines(b)
@@ -82,12 +82,12 @@ def keys_done(b, n0, count, timeout):
             hit = seen >= count
         return False
 
-    return wait_for(done, timeout)
+    return wait_for(done, timeout, period)
 
 
-def key_done(b, n0, timeout):
+def key_done(b, n0, timeout, period=0.02):
     """keys_done for one key."""
-    return keys_done(b, n0, 1, timeout)
+    return keys_done(b, n0, 1, timeout, period)
 
 
 def frames_after(b, n0, count, timeout):

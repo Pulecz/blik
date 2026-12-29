@@ -140,9 +140,36 @@ pub fn modal<R>(
         })
 }
 
+/// A dialog that fills `rect` and places its parts by itself (T-627), so that nothing of it is laid out in last frame's
+/// size. The content gets what is inside its edge. It does not fade in: it shows a picked theme at once.
+pub fn modal_in<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    rect: egui::Rect,
+    content: impl FnOnce(&mut egui::Ui, egui::Rect) -> R,
+) -> egui::ModalResponse<R> {
+    let area = egui::Area::new(id)
+        .kind(egui::UiKind::Modal)
+        .sense(egui::Sense::hover())
+        .order(egui::Order::Foreground)
+        .fixed_pos(rect.min)
+        .fade_in(false);
+    egui::Modal::new(id)
+        .area(area)
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            let front = list_frame(ui).inner_margin(0.0);
+            let inside = rect.size() - front.total_margin().sum();
+            floating(ui, Level::Dialog, front, |ui| {
+                let (rect, _) = ui.allocate_exact_size(inside, egui::Sense::hover());
+                content(ui, rect)
+            })
+            .inner
+        })
+}
+
 /// A list at `at` that owns every click while it is open and dims nothing: a controller's menu over a
-/// video (T-552). `pad` is the room inside its frame; the content gets the frame's margins in all.
-#[cfg(feature = "video")]
+/// video (T-552), the words of a setting. `pad` is the room inside its frame; the content gets the frame's margins in all.
 pub fn modal_list<R>(
     ctx: &egui::Context,
     id: egui::Id,
@@ -195,6 +222,16 @@ pub fn prop(size: f32) -> FontId {
 /// Numbers, keys and paths at `size`.
 pub fn mono(size: f32) -> FontId {
     FontId::monospace(size)
+}
+
+/// What a text is typed on: the panel's colour toward black.
+pub fn field_ground(p: &Palette) -> Color32 {
+    color(blik_core::config::blend(p.panel_background, [0; 3], 0.35))
+}
+
+/// The row of a page that the pointer or the keys are on: fainter than the buttons that stand on it.
+pub fn row_ground(p: &Palette) -> Color32 {
+    color(blik_core::config::blend(p.panel_background, p.text, 0.06))
 }
 
 // --- plates ---

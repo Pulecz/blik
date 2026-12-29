@@ -6,6 +6,7 @@ use super::pages::{self, same, Door, Row};
 use super::settings::LoadedConfig;
 use super::write::template_here;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use toml::Value;
 
 /// One setting with its new value; `None` takes its line out of the file.
@@ -91,6 +92,7 @@ impl Draft {
         let mut read = super::parse_in(text, "", themes.as_deref());
         read.themes_dir = themes;
         read.path.clone_from(&self.file);
+        read.file.clone_from(&self.file);
         read
     }
 
@@ -109,10 +111,15 @@ impl Draft {
         self.changes.iter().any(|(r, _)| r.key == row.key)
     }
 
-    /// Whether it is not blik's default.
+    /// Whether it is neither blik's default nor what blik itself wrote into the first config.toml: `[perf] decode_max_mb` has a value
+    /// for the machine there, and nobody chose it.
     pub fn is_own(&self, row: &Row) -> bool {
-        !alike(self.now.value(row).as_ref(), row.default().as_ref())
-            && self.now.value(row).is_some()
+        static HERE: LazyLock<Option<Text>> = LazyLock::new(|| Text::new(template_here()).ok());
+        let Some(now) = self.now.value(row) else {
+            return false;
+        };
+        let first = HERE.as_ref().and_then(|t| t.value(row));
+        !row.default().is_some_and(|v| same(&v, &now)) && !first.is_some_and(|v| same(&v, &now))
     }
 
     /// How many settings are changed and not saved.

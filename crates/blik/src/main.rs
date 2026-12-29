@@ -50,6 +50,7 @@ mod own_colours;
 mod palette_ui;
 mod picture_strip;
 mod rename;
+mod settings;
 #[cfg_attr(windows, path = "signals_none.rs")]
 mod signals;
 #[cfg(feature = "video")]
@@ -816,6 +817,11 @@ struct App {
     stats_plate: Option<stats_ui::StatsPlate>,
     /// `:` / ctrl+p: the command palette while it is up (T-332, DESIGN 36).
     palette_box: Option<palette_ui::PaletteBox>,
+    /// Ctrl+,: the settings window while it is up (T-627, DESIGN 63), and the page it was closed on.
+    settings: Option<settings::Settings>,
+    settings_page: usize,
+    /// The config file, or where it would be: the settings window writes it.
+    config_file: Option<PathBuf>,
     /// The commands run through the palette this session, newest first (DESIGN 36.4).
     palette_recent: Vec<Command>,
     /// The `[colors]` roles the config set over its theme, kept over a theme switch (T-332).
