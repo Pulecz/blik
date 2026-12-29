@@ -13,7 +13,9 @@
 # box    suite    seconds
 desktop   video    150
 desktop   plugin   47
-desktop   ipc      39
+# ipc 67 and window 74 (T-631, 2026-12-29): testpc's numbers until a run here has given its own
+desktop   ipc      67
+desktop   window   74
 desktop   compare  13
 desktop   collage  37
 desktop   chrome   30
@@ -25,7 +27,7 @@ desktop   look     66
 # this PC was busy)
 desktop   answer   40
 desktop   lanes    95
-# testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 2 lanes): the longest of its fleet runs of 2026-11-13
+# testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 3 lanes since T-631, 2 before): the longest of its fleet runs of 2026-11-13
 # (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
 # suite's row is its seconds beside the others plus its timing checks alone (D-314)
 # chrome 35: T-336's names case (2026-11-24, the dev build, the fleet) took the suite alone to 28 s + 25 %
@@ -33,7 +35,10 @@ desktop   lanes    95
 # look 30: its own run of 0.6.146's package (2026-12-22, 79 checks), 24 s beside the others + 25 %
 testpc   video    309
 testpc   plugin   59
-testpc   ipc      45
+# ipc 67, window 74: 0.8.4's package (2026-12-29), the parts of one suite until then (122 s) in two: 54 s, and 59 s with
+# 40 pictures turned for 120, + 25 %
+testpc   ipc      67
+testpc   window   74
 testpc   compare  17
 testpc   collage  39
 testpc   chrome   35
@@ -46,4 +51,5 @@ testpc   answer   40
 # lanes 140: seven suites with 1,078 checks (2026-12-24; 128 was for the 102 s of 2026-11-13, look alone grew from 24 s to
 # 54 s since): 129 s by its suites, 8 % over it
 # lanes 180: with the answer suite alone after them (2026-12-27; 139 s with it in a lane) + 25 %
+# lanes 180 stays: nine suites with 1,306 checks on three lanes (2026-12-29, 0.8.4's package), 163 s
 testpc   lanes    180

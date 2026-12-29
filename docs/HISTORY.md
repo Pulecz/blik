@@ -691,5 +691,8 @@ dialog 40, answer 12, no fail).
 Windows does what it left to Linux programs: the clipboard, open with, ffmpeg's absence in its own words (T-619, D-514), and is
 tested with the mouse (T-616) = 0.8.3 (2026-12-27: the Arch package, Debian 13 with Ubuntu, Debian testing, Fedora, openSUSE,
 Nix and the Windows zip, each tried; testpc's suites on the Arch package look 341, ipc 352, chrome 119, compare 80, video's
-tools, rotated, containers and gridshow 79, collage 61, dialog 40, answer 12, no fail; Windows 385 steps, no fail). No tag for
-any of the four before auditer has read them.
+tools, rotated, containers and gridshow 79, collage 61, dialog 40, answer 12, no fail; Windows 385 steps, no fail).
+blik on a Mac, built by oneself (T-618, D-515); the 33 faults a friend's read of the whole code found, and what else was there
+(T-621 to T-626, D-517, D-519); a link in a web page shows a file (T-620, D-520) = 0.8.4 (2026-12-29, one Arch package; testpc's
+suites on it video 676, ipc with window 479, look 341, plugin 174, chrome 119, compare 80, collage 61, dialog 40, answer 12, no
+fail; GitHub's Mac built and tested the code of T-624). No tag for any of the five before auditer has read them.

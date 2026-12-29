@@ -20,9 +20,9 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2026-12-27):** 0.6.156 TAGGED: Windows with videos and every format, as a zip (D-452, D-456), turned lists (T-553), a menu
 on a tile (T-552), brightness and contrast (T-554). The code map: DESIGN sec 4, `just code-map`.
-Since then 0.7.0 to 0.8.3, UNTAGGED. The first public release, an alpha, is 0.8 (D-508, D-449), tagged once auditer has
+Since then 0.7.0 to 0.8.4, UNTAGGED. The first public release, an alpha, is 0.8 (D-508, D-449), tagged once auditer has
 stamped `../blik_public`, after the standard's next version (T-107, T-069; docs/public-release.md).
-Next: the Mac (T-618), a link (T-620), a settings window (T-627).
+Next: a settings window (T-627, 0.8.5), then the release round.
 The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
 ## Self-test (before the first edit of a session)

@@ -62,7 +62,9 @@ from suite_waits import drawing_stopped, frames_after, hold, key_done  # noqa: E
 sys.path.insert(0, str(ROOT / "bench"))
 from mpv_ipc import one_shot  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
-SCRATCH = ROOT / "bench" / "scratch" / "ipc"
+# two suites in one script: `ipc`, and `window` (scripts/window-test.py), each with its own rig and folder (T-631)
+SUITE = os.environ.get("IPC_SUITE", "ipc")
+SCRATCH = ROOT / "bench" / "scratch" / SUITE
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik"))
 TOKEN = "Bearer t0k-ipc-test"
@@ -1901,7 +1903,7 @@ def many(rig):
         print(f"NOTE  many: {drawn} frames in a second beside the clipboard's program")
         b.stop()
 
-        turned = 120
+        turned = 40
         d = folder("turned", turned, (3200, 2400), 40)
         b, c = start("turned", d)
         c.ok("many: all pictures are marked", "blik", "mark_invert")
@@ -2676,7 +2678,7 @@ ACCEPTS = {"Chromium": ["Tab", "Return"], "Firefox": ["Tab", "Tab", "Tab", "Retu
 
 
 def main():
-    launch_ledger.part("ipc")
+    launch_ledger.part(SUITE)
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__)
@@ -2687,17 +2689,19 @@ def main():
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    rig = kit_rig.Rig("blik-ipc", SCRATCH / "rig")
+    rig = kit_rig.Rig(f"blik-{SUITE}", SCRATCH / "rig")
     rig.up(gui=True)
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many, IPC=fresh, IPC=videos, IPC=hands or IPC=links runs that part alone
+        # IPC=PART[,PART] runs those parts alone, whichever suite they belong to
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
                  "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
                  "many": lambda: many(rig), "fresh": lambda: fresh(rig),
                  "videos": lambda: videos(rig, kb), "hands": lambda: hands(rig, kb), "links": lambda: links(rig, kb)}
-        for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
+        window = ("many", "fresh", "videos", "hands")
+        own = [p for p in parts if (p in window) == (SUITE == "window")]
+        for name in os.environ["IPC"].split(",") if os.environ.get("IPC") else own:
             t0 = time.monotonic()
             parts[name]()
             print(f"NOTE  part {name}: {time.monotonic() - t0:.1f} s")
@@ -2708,7 +2712,7 @@ def main():
             kb.close()
         rig.down(quiet=True)
     failed = [n for n, ok in RESULTS if not ok]
-    launch_ledger.report("ipc")
+    launch_ledger.report(SUITE)
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0
 

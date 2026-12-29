@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """T-276 (D-314): the headless suites but the video one, side by side. Each suite runs on one of the lanes
-(one per 8 CPU threads, as video-test's rigs: 4 on desktop, 2 on testpc; LANES=N sets it), the longest
+(one per 5 CPU threads and four at most: 4 on desktop, 3 on testpc, T-631; LANES=N sets it), the longest
 budget first onto the lane with the fewest seconds so far; a lane runs its suites one after another. A
 suite's output goes to
 bench/scratch/installed-test-SUITE.out, and when the suite ends its PASS / FAIL / NOTE / launches lines are
@@ -84,7 +84,7 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     blik, since, suites = argv[0], argv[1], argv[2:]
-    n = max(1, int(os.environ.get("LANES") or (os.cpu_count() or 8) // 8))
+    n = max(1, int(os.environ.get("LANES") or min(4, (os.cpu_count() or 8) // 5)))
     host = os.uname().nodename
     version = subprocess.run([blik, "--version"], capture_output=True, text=True, check=True).stdout.split()[1]
     weights = {s: budget(host, s) for s in suites}

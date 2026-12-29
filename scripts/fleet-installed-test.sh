@@ -5,7 +5,7 @@
 # uosc 5.13.0 and thumbfast (public mpv scripts) go from mpvtender's plugin folder, so the uosc checks run there
 # too (T-244, D-299); never the owner's mpv config.
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
-# BUDGET, VIDEO, PARTS, BARS and PALETTE_BENCH go along (PARTS=a,b: those video parts only, a check while
+# BUDGET, LANES, VIDEO, PARTS, BARS and PALETTE_BENCH go along (PARTS=a,b: those video parts only, a check while
 # a feature is built; BARS=name=ms: a speed bar for the run, D-295; PALETTE_BENCH=1: chrome-test runs only
 # the palette's 100000-name timing, image_viewer_organizator:B-85; START_BENCH=1: only blik's start to its
 # window's map, T-439; CV_HWDEC=vaapi-copy: the collage's cores on that hwdec; REPEAT=N: the suites N times
@@ -67,7 +67,7 @@ if [ -d "$plugins/uosc/src/uosc" ]; then
 fi
 [ -f "$plugins/thumbfast/thumbfast.lua" ] \
     && args+=(--ship "$plugins/thumbfast/thumbfast.lua=$R/bench/plugins/thumbfast.lua") && shipped=$(( shipped + 1 ))
-for k in BUDGET VIDEO PARTS LOOK BARS PALETTE_BENCH START_BENCH START_RUNS CV_HWDEC REPEAT; do
+for k in BUDGET LANES VIDEO PARTS LOOK BARS PALETTE_BENCH START_BENCH START_RUNS CV_HWDEC REPEAT; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
 log=bench/scratch/installed-test-$host.log

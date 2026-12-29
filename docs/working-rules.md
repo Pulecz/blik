@@ -339,7 +339,7 @@ file in the KB's root: the KB pulls it with `make intake`.
   `--no-default-features`, zero warnings), `just fmt-check`; a commit that adds or moves a feature
   gate also `just clippy-features` (each feature alone, 38 s, D-366). Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
-- One run per suite (D-258): the headless suites (plugin, ipc, compare, collage, video, chrome,
+- One run per suite (D-258): the headless suites (plugin, ipc, window, answer, compare, collage, video, chrome,
   dialog, look) run once per release, on the packaged binary through `just installed-test`, which
   picks the suites whose area changed since the last tag (`DRY=1` prints the pick); not also on
   the dev build. A suite run while a feature is built (its own new cases) is part of the build,

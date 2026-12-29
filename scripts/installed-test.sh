@@ -36,8 +36,8 @@ v=$("$blik" --version | awk '{print $2}')
 mark="bench/scratch/installed-test-$v.ok"
 mkdir -p bench/scratch
 # D-258: each headless suite runs once per release, here on the packaged binary, when the release
-# touched its area (files changed since the last tag before this version); chrome, dialog and look always
-# (under a minute). SUITES="a b" forces a list; VIDEO=1 / VIDEO=0 force the video part (D-249).
+# touched its area (files changed since the last tag before this version); chrome, dialog, look and window (T-631) always
+# (about a minute each). SUITES="a b" forces a list; VIDEO=1 / VIDEO=0 force the video part (D-249).
 tag=$(git describe --tags --abbrev=0 --exclude="v$v" 2>/dev/null || true)
 area() {
     case "$1" in
@@ -87,7 +87,7 @@ if [ -n "$SUITES" ]; then
     suites="$SUITES"
     echo "suites: $suites (SUITES)"
 else
-    suites="chrome dialog look"
+    suites="chrome dialog look window"
     for s in video plugin ipc answer compare collage; do
         case "$s:${VIDEO:-auto}" in
             video:1|video:all) suites="$suites video"; echo "video part: runs (VIDEO=$VIDEO)"; continue ;;

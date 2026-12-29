@@ -291,6 +291,10 @@ bench-test:
 ipc-test: bench-build
     python -I scripts/ipc-test.py
 
+# T-631: the window while it works: thousands of files, a file changed under it, videos that cannot play, the mouse
+window-test: bench-build
+    python -I scripts/window-test.py
+
 # T-162: blik's trash and undo with a FUSE mount that never answers present (stdlib, fusermount3, no root)
 dead-mount-test:
     python -I scripts/dead-mount-test.py
