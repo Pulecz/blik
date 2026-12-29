@@ -31,6 +31,8 @@ pub(crate) struct TimeRun {
     exif: usize,
     file_time: usize,
     without: usize,
+    /// For pictures that joined the list: nothing is said of it.
+    quiet: bool,
 }
 
 impl TimeRun {
@@ -57,6 +59,8 @@ pub(crate) struct SharpRun {
     unchanged: usize,
     measure_ms: f64,
     longest_frame: Duration,
+    /// For pictures that joined the list: nothing is said of it.
+    quiet: bool,
 }
 
 /// How often landings re-sort the list while the pass runs (D-257): often enough to watch it fill,
@@ -204,11 +208,13 @@ impl App {
         self.status = Some(line);
     }
 
-    /// The sidecars came in: the order by rating has something to go by.
-    pub(crate) fn ratings_read(&mut self) {
+    /// The sidecars came in, all of them at `first`: the order by rating has something to go by.
+    pub(crate) fn ratings_read(&mut self, first: bool) {
         if self.order_now() == OrderPick::Rating {
             self.apply_order();
-            self.say_order();
+            if first {
+                self.say_order();
+            }
         }
     }
 
@@ -408,6 +414,7 @@ impl App {
             exif,
             file_time,
             without,
+            quiet: false,
         });
         // with nothing left to read no thread wakes the window
         ctx.request_repaint();
@@ -464,13 +471,13 @@ impl App {
                     run.started.elapsed().as_secs_f64() * 1000.0
                 );
             }
-            if by_time {
+            if by_time && !run.quiet {
                 self.status = Some(format!("order: by time{turned}{note}"));
             }
             self.cap_note = Some(note);
             return;
         }
-        if landed && by_time {
+        if landed && by_time && !run.quiet {
             let (done, total) = run.progress();
             self.status = Some(format!(
                 "order: by time{turned}, reading {} / {total} ...",
@@ -485,7 +492,8 @@ impl App {
     #[cfg(feature = "wasm")]
     pub(crate) fn start_sharp_pass(&mut self, ctx: &egui::Context) -> std::io::Result<()> {
         use blik_core::sharpness::{Pass, PassState};
-        if self.sharp_pass.is_some() || self.sharp_state != PassState::None {
+        if self.sharp_pass.is_some() || (self.sharp_state != PassState::None && !self.sharp_lacks())
+        {
             return Ok(());
         }
         // the shown pictures first, then those a filter hides (T-200): the order covers them all
@@ -520,8 +528,59 @@ impl App {
             unchanged: 0,
             measure_ms: 0.0,
             longest_frame: Duration::ZERO,
+            quiet: false,
         });
         Ok(())
+    }
+
+    /// A picture of the list was not measured: it came after the pass.
+    #[cfg(feature = "wasm")]
+    fn sharp_lacks(&self) -> bool {
+        self.any_file(|p| !self.sharp_results.has(p))
+    }
+
+    /// Whether `is` holds for a file of the list, a hidden one too.
+    fn any_file(&self, is: impl Fn(&Path) -> bool) -> bool {
+        let mut all = self
+            .playlist
+            .items()
+            .iter()
+            .chain(self.list_filter.aside_items());
+        all.any(|it| it.source.path().is_some_and(&is))
+    }
+
+    /// Pictures that came after a pass over the list are read too, once the order or the filter goes by what it tells
+    /// (T-624): they stood at the end, as without a time or a number, until the folder was opened again.
+    fn passes_follow(&mut self, ctx: &egui::Context) {
+        let now = self.playlist.changes();
+        if self.passes_seen == now {
+            return;
+        }
+        let order = self.order_now();
+        if order == OrderPick::Time && self.cap_note.is_some() && self.cap_pass.is_none() {
+            self.passes_seen = now;
+            if self.any_file(|p| !self.cap_times.contains_key(p)) {
+                if let Err(e) = self.start_time_pass(ctx) {
+                    self.alert(format!("order by time: {e}"));
+                }
+                if let Some(run) = &mut self.cap_pass {
+                    run.quiet = true;
+                }
+            }
+        }
+        #[cfg(feature = "wasm")]
+        if (matches!(order, OrderPick::Sharpest | OrderPick::Colour)
+            || self.list_filter.asks_screenshots())
+            && self.sharp_state == blik_core::sharpness::PassState::Done
+        {
+            self.passes_seen = now;
+            if let Err(e) = self.start_sharp_pass(ctx) {
+                self.alert(format!("sharpness: {e}"));
+            }
+            if let Some(run) = &mut self.sharp_pass {
+                run.quiet = true;
+            }
+        }
     }
 
     /// Sort the list by `sort_by` over `sharp_base` (the list's own order): what nothing is known of
@@ -630,6 +689,7 @@ impl App {
         self.poll_pass();
         self.poll_time_pass();
         self.poll_facts(ctx);
+        self.passes_follow(ctx);
         if self.sharp_base.is_some() && self.playlist.len() != self.sharp_len {
             self.apply_order();
         }
@@ -701,16 +761,18 @@ impl App {
                     run.longest_frame.as_secs_f64() * 1000.0
                 );
             }
-            self.status = Some(format!(
-                "{what}: {} of {total} measured",
-                run.measured + run.unchanged
-            ));
+            if !run.quiet {
+                self.status = Some(format!(
+                    "{what}: {} of {total} measured",
+                    run.measured + run.unchanged
+                ));
+            }
             if std::mem::take(&mut self.keep_sharp_pending) {
                 self.keep_sharpest_now();
             }
             return;
         }
-        if landed {
+        if landed && !run.quiet {
             self.status = Some(format!("{what}: measuring {done} / {total} ..."));
         }
         self.sharp_pass = Some(run);
@@ -779,7 +841,7 @@ impl App {
                 self.alert("alt+d: the assess plugin is off ([plugins] wasm, assess)");
                 return;
             }
-            if self.sharp_state == PassState::Done {
+            if self.sharp_state == PassState::Done && !self.sharp_lacks() {
                 self.keep_sharpest_now();
                 return;
             }

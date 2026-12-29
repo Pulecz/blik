@@ -997,11 +997,13 @@ mod anim {
 
     /// A frame delay given as a `num/den` millisecond ratio, made safe for the `u16` clock: a zero
     /// denominator falls back to 100 ms (the browsers' convention), anything past `u16::MAX` clamps
-    /// instead of wrapping (a 70 s delay used to come out as ~4.5 s), and the floor is 20 ms (the
-    /// browsers' treatment of "0 delay" gifs).
+    /// instead of wrapping (a 70 s delay used to come out as ~4.5 s). 10 ms and less are 100 ms, as in every
+    /// browser: such files say "as fast as it goes" and were made to look right there (T-624).
     pub(super) fn frame_delay_ms(num: u32, den: u32) -> u16 {
-        let ms = num.checked_div(den).unwrap_or(100);
-        (ms.min(u16::MAX as u32) as u16).max(20)
+        match num.checked_div(den) {
+            None | Some(0..=10) => 100,
+            Some(ms) => ms.min(u16::MAX as u32) as u16,
+        }
     }
 }
 
@@ -1595,15 +1597,17 @@ mod tests {
     }
 
     #[test]
-    fn frame_delay_clamps_to_u16_and_floors_at_20ms() {
+    fn frame_delay_clamps_to_u16_and_is_as_in_a_browser() {
         assert_eq!(anim::frame_delay_ms(1000, 10), 100);
         assert_eq!(
             anim::frame_delay_ms(100, 0),
             100,
             "zero denominator -> 100 ms"
         );
-        assert_eq!(anim::frame_delay_ms(5, 1), 20, "floor");
-        assert_eq!(anim::frame_delay_ms(0, 1), 20, "zero delay -> floor");
+        assert_eq!(anim::frame_delay_ms(0, 1), 100, "no delay");
+        assert_eq!(anim::frame_delay_ms(10, 1), 100, "the least a GIF can say");
+        assert_eq!(anim::frame_delay_ms(20, 1), 20);
+        assert_eq!(anim::frame_delay_ms(16, 1), 16, "a WebP at 60 a second");
         assert_eq!(
             anim::frame_delay_ms(u32::MAX, 1),
             u16::MAX,

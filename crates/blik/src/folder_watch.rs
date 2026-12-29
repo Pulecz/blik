@@ -21,6 +21,8 @@ pub(crate) struct FolderWatchRun {
     watch: FolderWatch,
     /// The playlist's generation it follows.
     generation: u64,
+    /// The folder the list was made from.
+    root: Option<watch::FolderId>,
     /// New pictures waiting for the filter to show all again.
     held: Vec<PathBuf>,
     /// Which file each picture has, and its coming from the folders' listing: no batch is taken before.
@@ -48,6 +50,7 @@ impl App {
                 self.folder_watch = Some(FolderWatchRun {
                     watch,
                     generation: self.playlist.generation(),
+                    root: watch::FolderId::of(&self.cur_dir),
                     held: Vec::new(),
                     files: watch::Files::default(),
                     reading: Some(self.read_files()),
@@ -163,8 +166,16 @@ impl App {
             return;
         }
         if change.overflow {
-            // the kernel dropped events: the folder as it is now against the list
-            change = self.rescan_change();
+            // the kernel dropped events, and one of them can be that the folder went: another one has its name
+            // then, or none, which holds nothing. That is no reason to empty the list (T-624).
+            change = if change.root_gone || watch::FolderId::of(&self.cur_dir) != run.root {
+                Change {
+                    root_gone: true,
+                    ..Change::default()
+                }
+            } else {
+                self.rescan_change()
+            };
         }
         // the watch's absolute paths written as the list writes them (T-361)
         change.respell(&self.list_spelling());
@@ -209,7 +220,6 @@ impl App {
             .iter()
             .map(|p| spelling.spell(p))
             .collect();
-        let on_disk: HashSet<&Path> = now.iter().map(PathBuf::as_path).collect();
         let hidden = self.list_filter.aside_paths();
         let mut known: Vec<&Path> = self
             .playlist
@@ -218,20 +228,7 @@ impl App {
             .filter_map(|it| it.source.path())
             .collect();
         known.extend(hidden.iter().map(PathBuf::as_path));
-        let known_set: HashSet<&Path> = known.iter().copied().collect();
-        Change {
-            appeared: now
-                .iter()
-                .filter(|p| !known_set.contains(p.as_path()))
-                .cloned()
-                .collect(),
-            vanished: known
-                .iter()
-                .filter(|p| !on_disk.contains(*p))
-                .map(|p| p.to_path_buf())
-                .collect(),
-            ..Change::default()
-        }
+        Change::rescan(&known, &now)
     }
 
     /// Put one change into the list, the filter's hidden pictures and the caches.
@@ -239,6 +236,9 @@ impl App {
         for dir in change.folders() {
             self.tree.recount(dir);
         }
+        let names = change.renamed.iter();
+        let names: Vec<(&Path, &Path)> = names.map(|(a, b)| (a.as_path(), b.as_path())).collect();
+        self.names_follow(&names);
         let shown = self.playlist.current_id();
         let done = watch::apply(
             &mut self.playlist,

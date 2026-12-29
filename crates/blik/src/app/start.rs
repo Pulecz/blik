@@ -319,6 +319,7 @@ impl App {
             folder_pattern: loaded.organize_folder_pattern.clone(),
             genre_on: cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre,
             sharp_len: 0,
+            passes_seen: 0,
             sharp_workers: loaded.thumb_workers,
             #[cfg(feature = "wasm")]
             phone: None,

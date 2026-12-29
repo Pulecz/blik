@@ -217,6 +217,16 @@ struct Cache {
     /// T-313: URL items whose bytes are in and whose decode runs, so the window says "decoding" and
     /// no longer "fetching"; an id leaves when its result is published (or forgotten, or cleared).
     fetched: HashSet<ItemId>,
+    /// What the worker works on, and whether it was forgotten since: what comes of it is dropped then (T-624).
+    at_work: Option<ItemId>,
+    outdated: bool,
+}
+
+impl Cache {
+    /// The worker begins with `id`, before it reads a byte of it, a kept one's too.
+    fn begin(&mut self, id: ItemId) {
+        (self.at_work, self.outdated) = (Some(id), false);
+    }
 }
 
 struct Shared {
@@ -351,7 +361,7 @@ impl Prefetcher {
     /// file, a source path changed), so a cached decode - or a cached FAILURE, which would otherwise pin a
     /// "read error" on a file that now exists - is stale. If the id is inside the current window the window
     /// is marked dirty, so the app's next `set_want` (issued after every list mutation anyway) wakes the
-    /// worker to re-decode it: no extra wakeup of its own.
+    /// worker to re-decode it: no extra wakeup of its own. A decode of it that runs right now is dropped.
     pub fn forget(&self, id: ItemId) {
         self.forget_all(&HashSet::from([id]));
     }
@@ -366,6 +376,7 @@ impl Prefetcher {
                 c.no_full.remove(id);
                 c.fetched.remove(id);
             }
+            c.outdated |= c.at_work.is_some_and(|id| ids.contains(&id));
         }
         let mut w = self.shared.want.lock().unwrap();
         w.dirty |= w.items.iter().any(|(id, _)| ids.contains(id));
@@ -453,7 +464,8 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
         if let Some(fid) = full_id {
             if let Some((_, source)) = items.iter().find(|(id, _)| *id == fid) {
                 let already_full = {
-                    let c = shared.cache.lock().unwrap();
+                    let mut c = shared.cache.lock().unwrap();
+                    c.begin(fid);
                     c.ready
                         .get(&fid)
                         .is_some_and(|r| r.is_full && !r.other_colours(limits.reach))
@@ -483,6 +495,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     break;
                 }
             }
+            shared.cache.lock().unwrap().begin(*id);
             // A full-size entry under a fit bound (decoded before the bound existed) shrinks to its fit copy
             // from the cached frame: a 6-8 ms scale, no re-decode. The frame just served for `full_id` is
             // left alone this pass so the app gets a frame to upload it; the fit copy stays a later pass's
@@ -759,7 +772,7 @@ fn kept_source(shared: &Shared, id: ItemId) -> Option<Arc<[u8]>> {
     c.ready.get(&id).and_then(|r| r.source.clone())
 }
 
-/// Insert a decode result for `id` and re-apply the budget.
+/// Insert a decode result for `id` and re-apply the budget; nothing of a file that changed meanwhile.
 fn publish(
     shared: &Shared,
     id: ItemId,
@@ -775,6 +788,9 @@ fn publish(
     };
     {
         let mut c = shared.cache.lock().unwrap();
+        if c.outdated && c.at_work == Some(id) {
+            return;
+        }
         c.fetched.remove(&id);
         match result {
             Ok(entry) => {
@@ -1534,6 +1550,47 @@ mod tests {
         // ...and only once: dirty is consumed.
         pf.set_want(vec![missing]);
         assert_eq!(pf.generation(), gen_before + 1);
+    }
+
+    /// T-624: u right after a turn. The decode of the turned file was at work, its result came after the file was put back,
+    /// and the screen stayed turned. The picture on screen comes twice, whole and then fitted: neither may stay.
+    #[test]
+    fn what_was_forgotten_while_it_was_decoded_does_not_come_back() {
+        let d = crate::testutil::Scratch::new("prefetch", "outdated");
+        let file = d.join("a.png");
+        let grey = |file: &std::path::Path, shade: u8| {
+            let px = image::Rgba([shade, shade, shade, 255]);
+            image::RgbaImage::from_pixel(64, 48, px).save(file).unwrap();
+        };
+        grey(&file, 20);
+        let pf = Arc::new(Prefetcher::new(|| {}, 1 << 20));
+        pf.set_limits(Limits {
+            fit: (16, 12),
+            max_dim: 8192,
+            ..Limits::default()
+        });
+        // between the two results, on the worker itself: the file changes, and the window says so
+        let (landed, first) = std::sync::mpsc::channel();
+        let (again, rewritten) = (Arc::downgrade(&pf), file.clone());
+        let once = std::sync::Once::new();
+        pf.set_on_landed(move |_| {
+            let Some(pf) = again.upgrade() else { return };
+            let shade = pf.get(1).map(|r| r.frames.frames[0].image.rgba[0]);
+            once.call_once(|| {
+                grey(&rewritten, 200);
+                pf.forget(1);
+            });
+            crate::besteffort::send(&landed, shade);
+        });
+        let want = vec![(1, Source::File(file.clone())), (2, Source::File(file))];
+        pf.set_want(want.clone());
+        assert_eq!(first.recv().unwrap(), Some(20));
+        // the second picture of the window is there: the worker is done with the first
+        poll_some(|| pf.get(2)).expect("the second lands");
+        assert!(pf.get(1).is_none(), "the old picture came back");
+        pf.set_want(want);
+        let now = poll_some(|| pf.get(1)).expect("it is decoded again");
+        assert_eq!(now.frames.frames[0].image.rgba[0], 200);
     }
 
     #[test]

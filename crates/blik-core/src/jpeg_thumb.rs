@@ -235,7 +235,7 @@ const MAX_PREVIEWS: usize = 16;
 const HEADER_REACH: usize = 1 << 20;
 
 /// The embedded previews: the EXIF IFD1 thumbnail (copied: the EXIF reader owns its buffer) and the
-/// MPF images after the first (the photo), each place once and at most [`MAX_PREVIEWS`].
+/// MPF images after the first (the photo) that are smaller copies of it, each place once and at most [`MAX_PREVIEWS`].
 fn previews(b: &[u8]) -> Vec<Cow<'_, [u8]>> {
     let mut out = Vec::new();
     let mut cursor = std::io::Cursor::new(b);
@@ -260,8 +260,8 @@ fn previews(b: &[u8]) -> Vec<Cow<'_, [u8]>> {
         listed
             .into_iter()
             .skip(1)
-            .filter(|at| seen.insert(*at))
-            .filter_map(|(offset, size)| b.get(offset..offset.saturating_add(size)))
+            .filter(|i| i.preview && seen.insert((i.at, i.size)))
+            .filter_map(|i| b.get(i.at..i.at.saturating_add(i.size)))
             .take(MAX_PREVIEWS)
             .map(Cow::Borrowed),
     );
@@ -622,6 +622,22 @@ mod tests {
         let (thumb, served) = thumb(&f, 256).unwrap();
         assert_eq!((thumb.width, thumb.height), (256, 171));
         assert_eq!(served, Served::Preview);
+    }
+
+    /// T-624: an Ultra HDR photo lists its gain map where others list a preview: the photo's shape, a picture of its
+    /// brightness, and the thumbnail was that.
+    #[test]
+    fn a_gain_map_is_no_preview() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let map = jpeg(&picture(600, 400, 250));
+        for little in [true, false] {
+            let mut f = crate::check::with_mpf(photo.clone(), &map, little);
+            let base = f.windows(4).position(|w| w == b"MPF\0").unwrap() + 4;
+            f[base + 26 + 16..][..4].fill(0); // its kind: undefined
+            assert!(embedded(&f, (1200, 800), 256).is_none());
+            let (_, verdict) = crate::check::check_bytes(Some("jpg"), &f);
+            assert_eq!(verdict, crate::check::Verdict::Ok, "still a whole file");
+        }
     }
 
     /// T-518: an index naming one place 3000 times gives that preview once, one naming 3000 places

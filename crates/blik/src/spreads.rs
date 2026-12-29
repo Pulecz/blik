@@ -9,7 +9,8 @@ use eframe::egui;
 use blik_core::spread::{self, Page, Spread};
 use blik_core::{ItemId, Mode};
 
-use crate::{texture_of, App};
+use crate::compare::PaneKey;
+use crate::App;
 
 /// The session's spreads while `b` has them on (nothing is stored, D-241).
 #[derive(Default)]
@@ -240,18 +241,10 @@ impl App {
         second: ItemId,
     ) -> Option<Partner> {
         let r = self.ready_srgb(second)?;
-        let key = (second, 0usize, r.is_full);
+        let srgb = blik_core::colour::Space::Srgb;
+        let key = PaneKey::of(second, 0, &r, self.want_nearest, srgb);
         if self.spread_tex_key != Some(key) || self.spread_tex.is_none() {
-            let (tex, _) = texture_of(
-                ctx,
-                "spread",
-                &r.frames.frames[0].image,
-                self.max_tex,
-                self.want_nearest,
-                blik_core::colour::Space::Srgb,
-                self.tone,
-            );
-            self.spread_tex = Some(tex);
+            self.spread_tex = Some(key.texture(ctx, "spread", &r, self.max_tex, self.tone));
             self.spread_tex_key = Some(key);
         }
         let verbose = self.verbose;

@@ -136,6 +136,43 @@ impl FileId {
     }
 }
 
+/// Which folder has a name: the same name is another folder once a disk was taken out and its mount folder stayed (T-624).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderId {
+    /// The disk and the place on it; a place is given again once its folder is gone, so when it was made counts too.
+    #[cfg(unix)]
+    at: (u64, u64),
+    made: Option<std::time::SystemTime>,
+}
+
+impl FolderId {
+    /// None when there is no folder, or none that answers.
+    pub fn of(path: &Path) -> Option<FolderId> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(path).ok().filter(|m| m.is_dir())?;
+        Some(FolderId {
+            #[cfg(unix)]
+            at: (m.dev(), m.ino()),
+            made: m.created().ok(),
+        })
+    }
+}
+
+/// `map` is about files by their names, and these have got others, from the first to the second: all at once, so of two
+/// that were swapped each has the other's (T-624).
+pub fn names_follow<V>(map: &mut HashMap<PathBuf, V>, moves: &[(&Path, &Path)]) {
+    let kept: Vec<Option<V>> = moves.iter().map(|(from, _)| map.remove(*from)).collect();
+    for (_, to) in moves {
+        map.remove(*to);
+    }
+    for ((_, to), v) in moves.iter().zip(kept) {
+        if let Some(v) = v {
+            map.insert(to.to_path_buf(), v);
+        }
+    }
+}
+
 /// The file each picture of the list had when the list last knew. A rename says two names; only the file tells whether the
 /// list has taken it already, as with blik's own, or not (T-621).
 #[derive(Debug, Default)]
@@ -228,6 +265,19 @@ pub struct Change {
 }
 
 impl Change {
+    /// The folder's files as they are `now` against those the list holds, `known`, after events were lost.
+    pub fn rescan(known: &[&Path], now: &[PathBuf]) -> Change {
+        let had: HashSet<&Path> = known.iter().copied().collect();
+        let has: HashSet<&Path> = now.iter().map(PathBuf::as_path).collect();
+        let new = now.iter().filter(|p| !had.contains(p.as_path()));
+        let gone = known.iter().filter(|p| !has.contains(*p));
+        Change {
+            appeared: new.cloned().collect(),
+            vanished: gone.map(|p| p.to_path_buf()).collect(),
+            ..Change::default()
+        }
+    }
+
     /// The folders a file came into or left, each once.
     pub fn folders(&self) -> HashSet<&Path> {
         let renamed = self.renamed.iter().flat_map(|(a, b)| [a, b]);
@@ -559,6 +609,52 @@ fn places(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-624: what is known of a file by its name goes with it, of two that were swapped too.
+    #[test]
+    fn names_follow_their_files() {
+        let p = Path::new;
+        let mut map: HashMap<PathBuf, u8> = [("a", 1), ("b", 2), ("c", 3), ("d", 4)]
+            .map(|(n, v)| (n.into(), v))
+            .into();
+        // a and b swapped, c over d's old name, one nobody knows over e
+        let moves = [("a", "b"), ("b", "a"), ("c", "d"), ("x", "e")].map(|(a, b)| (p(a), p(b)));
+        names_follow(&mut map, &moves);
+        let mut left: Vec<(PathBuf, u8)> = map.into_iter().collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [("a", 2), ("b", 1), ("d", 3)].map(|(n, v)| (n.into(), v))
+        );
+    }
+
+    /// What a folder holds against what the list has, once events were lost.
+    #[test]
+    fn a_rescan_tells_what_came_and_what_went() {
+        let p = Path::new;
+        let change = Change::rescan(&[p("a"), p("b")], &["b".into(), "c".into()]);
+        assert_eq!(change.appeared, [PathBuf::from("c")]);
+        assert_eq!(change.vanished, [PathBuf::from("a")]);
+        assert!(change.renamed.is_empty() && !change.root_gone && !change.overflow);
+    }
+
+    /// T-624: a mount folder that stays when its disk goes has the same name and is another folder.
+    #[test]
+    fn a_folder_is_told_from_another_of_its_name() {
+        let d = crate::testutil::Scratch::new("watch", "folder-id");
+        let (a, b) = (d.join("a"), d.join("b"));
+        std::fs::create_dir(&a).unwrap();
+        let was = FolderId::of(&a);
+        assert!(was.is_some());
+        std::fs::write(a.join("x"), b"").unwrap();
+        assert_eq!(FolderId::of(&a), was, "whatever is in it");
+        std::fs::rename(&a, &b).unwrap();
+        assert_eq!(FolderId::of(&a), None);
+        assert_eq!(FolderId::of(&b), was);
+        std::fs::create_dir(&a).unwrap();
+        assert_ne!(FolderId::of(&a), was);
+        assert_eq!(FolderId::of(&b.join("x")), None, "a file is none");
+    }
 
     pub(super) fn scratch(name: &str) -> crate::testutil::Scratch {
         crate::testutil::Scratch::new("watch", name)

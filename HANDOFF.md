@@ -45,45 +45,24 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, 19 repaired
+## Audit of 2026-12-27: 33 entries, 25 repaired
 A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
 reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
 `gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
 journal 0582), 8, 9, 12, 13, 14, 17 and 21 (T-622, journal 0583), 15, 29, 30 and 33 (T-623, journal
-0584). The others are T-624 to T-626.
-
-Must fix: a file is lost, a wrong one is changed, or the result is plainly wrong.
-4. **An Ultra HDR photo has a grey thumbnail** (`core/jpeg_thumb.rs:239-286`, `core/check.rs:297-356`). Its gain map is
-   listed like a preview and is taken for one; with `thumb_cache` the grey picture also goes to the cache that file
-   managers read. Fix: keep the entry's type and take only large thumbnails (`attr & 0xFF0000 == 0x010000`). Shown with
-   a file made for the test: try a real phone photo first. Wrong pictures already in the cache stay until they are
-   cleared.
+0584), 4, 10, 16, 18, 19 and 22 (T-624, journal 0585). The others are T-625 and T-626.
 
 Should fix.
-10. **The old picture stays after an edit** (`core/prefetch.rs:355-368`). u right after turning a large PNG: the screen
-    stays turned, the file is not; F5 helps. Fix: the `in_flight` and `stale` of `core/thumbs.rs`, for both of a
-    decode's results.
 11. **A broken video stops the show** (`gui/video/threads.rs:77-140`). libmpv sends END_FILE with the reason error,
     nobody reads it: the slideshow and the collage wait for ever, black and without a word. On clip screens one broken
     reference keeps all tiles black, at 44 frames a second, even paused. Fix: read it (the reason error only), alert, go
     on; all three places.
-16. **Stars are lost after F2** (`gui/list_filter.rs:370-381`, `gui/rename.rs:538`), and files that join count as
-    unrated, until the folder is opened again; alt+d finds no near duplicates. Fix: read what the map lacks and merge
-    it.
-18. **The list is emptied when the folder goes during an overflow** (`gui/folder_watch.rs:122`), with its marks and no
-    alert, in any order of the two. Fix: no rescan when `root_gone` or the folder is not there; and a rescan that finds
-    nothing where files were counts as "gone", because the mount folder stays after an unmount.
-19. **Collage, spread and compare keep a coarse picture** (`gui/collage.rs:529-541`, `gui/spreads.rs:243`,
-    `gui/compare.rs:20` and `:449`), after a start in a small window that then grows. Compare past 200 %: one pane has
-    hard pixels, the other is smooth. Fix: the uploaded size and `want_nearest` in those keys.
 20. **Code that nothing needs**, about 38 lines: `BUILT_IN` (`core/plugin.rs:15-28`), `compare::auto_split`,
     `Playlist::invert_marks`, and `next_is_redraw` (`gui/video/stills.rs:372-386`, a copy of `calls::next_frame_flags`).
     Mind the doc links in `core/compare.rs` and the row in `docs/unsafe-inventory.md`.
 
 Small.
-22. GIFs with delay 0 play at 50 frames a second (`core/decode.rs:987-994`); ffmpeg takes 10. Unchecked: what browsers
-    do at 10 ms.
 23. `"-"` and `"="` as keys are taken without a warning and never fire, nor do `'`, `\`, the backtick and F13
     (`core/input/key.rs:62-98`); `minus` and `equals` work.
 24. A video of half a second or less holds the collage slideshow for ever (`gui/collage_video.rs:300-308`).

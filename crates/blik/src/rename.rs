@@ -537,7 +537,9 @@ impl App {
 
     /// The list's pictures at each `from` are at its `to` now: their sources follow, their caches forget them.
     fn follow_renames<'a>(&mut self, moves: impl Iterator<Item = (&'a Path, &'a Path)>) {
-        let to: HashMap<&Path, &Path> = moves.collect();
+        let moves: Vec<(&Path, &Path)> = moves.collect();
+        self.names_follow(&moves);
+        let to: HashMap<&Path, &Path> = moves.into_iter().collect();
         let found = self.playlist.with_files(to.keys().copied());
         let files = found.iter().map(|(from, id)| (*id, to[from].to_path_buf()));
         self.playlist.set_files(files.collect());

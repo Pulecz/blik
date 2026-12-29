@@ -744,5 +744,6 @@ impl App {
         for id in ids {
             self.grid_tex.remove(id);
         }
+        self.panes_edited(ids);
     }
 }

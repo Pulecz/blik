@@ -64,6 +64,16 @@ impl Results {
         self.map.insert(path, (stamp, measured));
     }
 
+    /// The files have these names now, from the first to the second.
+    pub fn follow(&mut self, moves: &[(&Path, &Path)]) {
+        crate::watch::names_follow(&mut self.map, moves);
+    }
+
+    /// Whether `path` was measured, with a number or without one.
+    pub fn has(&self, path: &Path) -> bool {
+        self.map.contains_key(path)
+    }
+
     /// The sharpness recorded for `path` (not re-checked against the disk: the pass does that).
     pub fn sharpness(&self, path: &Path) -> Option<f32> {
         self.map.get(path).and_then(|(_, m)| m.sharpness)

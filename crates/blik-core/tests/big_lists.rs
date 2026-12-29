@@ -11,8 +11,9 @@ use blik_core::scan::SortKey;
 use blik_core::watch::{self, Change};
 use blik_core::{Playlist, Source};
 
-/// What a test build needs a third of at most, and what was there before many times over.
-const LIMIT: Duration = Duration::from_millis(1500);
+/// Ten times what a test build needs on a quiet machine: beside other builds it took four times as long. What was there
+/// before needed 7 and 33 seconds.
+const LIMIT: Duration = Duration::from_secs(4);
 
 struct Folder(PathBuf);
 

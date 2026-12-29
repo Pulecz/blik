@@ -233,13 +233,19 @@ fn chained_trailer(b: &[u8], end: usize) -> Option<String> {
     }
 }
 
-fn mpf_trailer(b: &[u8], end: usize, images: &[(usize, usize)]) -> Option<String> {
+fn mpf_trailer(b: &[u8], end: usize, images: &[Listed]) -> Option<String> {
     let mut covered = vec![(0, end)];
     // T-518: each place is walked once, and pictures that lie side by side are never longer together
     // than the file; an index of overlapping ones ends there instead of walking the file per entry
     let mut seen = std::collections::HashSet::new();
     let mut walked = end;
-    for (i, &(start, size)) in images.iter().enumerate().skip(1) {
+    for (
+        i,
+        &Listed {
+            at: start, size, ..
+        },
+    ) in images.iter().enumerate().skip(1)
+    {
         if !seen.insert((start, size)) {
             continue;
         }
@@ -289,10 +295,20 @@ fn unexpected(b: &[u8], end: usize, at: usize) -> String {
     )
 }
 
-/// The images the camera's MPF index (APP2 `MPF\0`) lists, as (file offset, size); entry 0 is the
-/// main image (offset 0). Offsets of the others count from the index's own TIFF header. `None` when
-/// there is no index or it cannot be read.
-pub(crate) fn mpf_images(b: &[u8]) -> Option<Vec<(usize, usize)>> {
+/// An image a camera's index lists.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Listed {
+    /// Where it begins in the file.
+    pub at: usize,
+    pub size: usize,
+    /// The photo itself, smaller. Not so a gain map (an Ultra HDR photo's grey picture of its brightness), the second eye
+    /// of a stereo pair, or a part of a panorama.
+    pub preview: bool,
+}
+
+/// The images the camera's MPF index (APP2 `MPF\0`) lists; the first is the main image (offset 0). Offsets of the others
+/// count from the index's own TIFF header. `None` when there is no index or it cannot be read.
+pub(crate) fn mpf_images(b: &[u8]) -> Option<Vec<Listed>> {
     let mut pos = 2usize;
     while pos + 4 <= b.len() && b[pos] == 0xFF {
         let m = b[pos + 1];
@@ -313,7 +329,7 @@ pub(crate) fn mpf_images(b: &[u8]) -> Option<Vec<(usize, usize)>> {
     None
 }
 
-fn mpf_entries(t: &[u8], base: usize) -> Option<Vec<(usize, usize)>> {
+fn mpf_entries(t: &[u8], base: usize) -> Option<Vec<Listed>> {
     let little = match t.get(..2)? {
         b"II" => true,
         b"MM" => false,
@@ -345,8 +361,13 @@ fn mpf_entries(t: &[u8], base: usize) -> Option<Vec<(usize, usize)>> {
         let mut out = Vec::new();
         for k in 0..count / 16 {
             let q = off + k * 16;
-            let (size, offset) = (rd32(q + 4)?, rd32(q + 8)?);
-            out.push((if k == 0 { 0 } else { base + offset }, size));
+            let (kind, size, offset) = (rd32(q)?, rd32(q + 4)?, rd32(q + 8)?);
+            out.push(Listed {
+                at: if k == 0 { 0 } else { base + offset },
+                size,
+                // "large thumbnail" in the index's own words; a gain map's kind is 0, "undefined"
+                preview: kind & 0xFF_0000 == 0x01_0000,
+            });
         }
         return Some(out);
     }
@@ -395,7 +416,9 @@ pub(crate) fn with_mpf(mut main: Vec<u8>, preview: &[u8], little: bool) -> Vec<u
     main.extend_from_slice(preview);
     let entries = base + 26;
     let mut put = |at: usize, v: u32| main[at..at + 4].copy_from_slice(&w32(v));
+    put(entries, 0x2003_0000); // the photo
     put(entries + 4, main_len as u32);
+    put(entries + 16, 0x4001_0002); // its preview, the larger kind
     put(entries + 16 + 4, preview.len() as u32);
     put(entries + 16 + 8, (main_len - base) as u32);
     main
@@ -423,6 +446,7 @@ pub(crate) fn with_mpf_index(mut main: Vec<u8>, preview: &[u8], n: u32, step: u3
         let at = base + 26 + (k as usize + 1) * 16;
         let size = preview.len() as u32 - k * step;
         let offset = (main_len - base) as u32 + k * step;
+        main[at..at + 4].copy_from_slice(&0x4001_0001u32.to_le_bytes());
         main[at + 4..at + 8].copy_from_slice(&size.to_le_bytes());
         main[at + 8..at + 12].copy_from_slice(&offset.to_le_bytes());
     }

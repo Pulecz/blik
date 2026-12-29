@@ -384,7 +384,7 @@ impl App {
             color,
             egui::TextureOptions::LINEAR,
         );
-        self.cell_tex.insert(id, (tex.clone(), false));
+        self.cell_tex.insert(id, (tex.clone(), None));
         Some(VideoCell::Still(tex))
     }
 

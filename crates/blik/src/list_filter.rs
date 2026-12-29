@@ -39,8 +39,10 @@ pub(crate) struct FilterRun {
     aside: Vec<(Item, bool)>,
     /// Every id in the list's own order when the filter began (shift+o's base when it was on).
     own: Vec<ItemId>,
-    /// The sidecars' facts by path, read once per list.
+    /// The sidecars' facts by path, read once per list, and once for a picture that joins it.
     sidecars: Option<HashMap<PathBuf, Facts>>,
+    /// The list's change count when they were last asked for; None while nothing needs them.
+    side_asked: Option<u64>,
     /// The read of the sidecars on its thread.
     reading: Option<Receiver<HashMap<PathBuf, Facts>>>,
     /// What the words ask of the files, read so far: `read` of each in `files`.
@@ -102,6 +104,12 @@ impl FilterRun {
             .filter(|r| (1..=5).contains(r))
     }
 
+    /// `kind:screenshot` is in the filter.
+    #[cfg(feature = "wasm")]
+    pub(crate) fn asks_screenshots(&self) -> bool {
+        self.active.needs().screenshots
+    }
+
     /// What a picture's sidecar tells, once they are read.
     pub(crate) fn sidecar(&self, path: &Path) -> Option<&Facts> {
         self.sidecars.as_ref()?.get(path)
@@ -113,7 +121,7 @@ impl FilterRun {
 
     /// The sidecars are read or being read for this list.
     pub(crate) fn sidecars_asked(&self) -> bool {
-        self.sidecars.is_some() || self.reading.is_some()
+        self.side_asked.is_some()
     }
 
     /// The hidden pictures follow the folder too (T-326): one whose file went away leaves with
@@ -278,9 +286,31 @@ impl App {
         for it in edited.filter(|it| ids.contains(&it.id)) {
             if let Some(path) = it.source.path() {
                 run.files.remove(path);
-                run.asked = None;
+                // and nothing that was read of it before is taken
+                (run.asked, run.pass) = (None, None);
             }
         }
+    }
+
+    /// The files have these names now, from the first to the second, and what was read of them goes with them (T-624):
+    /// times and sharpness as they are; the sidecars and what the filter asked for are read again, a moment later.
+    pub(crate) fn names_follow(&mut self, moves: &[(&Path, &Path)]) {
+        if moves.is_empty() {
+            return;
+        }
+        blik_core::watch::names_follow(&mut self.cap_times, moves);
+        self.cap_changes += 1;
+        self.sharp_results.follow(moves);
+        let run = &mut self.list_filter;
+        for name in moves.iter().flat_map(|(from, to)| [from, to]) {
+            if let Some(read) = &mut run.sidecars {
+                read.remove(*name);
+            }
+            run.files.remove(*name);
+        }
+        // nothing read under the old names is taken; hidden pictures can be all there is to read
+        (run.asked, run.pass, run.reading) = (None, None, None);
+        run.side_asked = run.side_asked.map(|_| u64::MAX);
     }
 
     /// `kind:screenshot` needs shift+o's folder pass with the screenshot plugin; it starts here when it has not run.
@@ -301,16 +331,21 @@ impl App {
         }
     }
 
-    /// Read every picture's sidecar (the shown and the hidden) on a thread, off the window's; the
-    /// filter and the grid's stars (T-330) use the one read.
+    /// Read the sidecar of every picture (the shown and the hidden) whose sidecar was not read, on a thread, off the
+    /// window's; the filter and the grid's stars (T-330) use the one read.
     pub(crate) fn start_sidecar_read(&mut self, ctx: &egui::Context) {
-        let paths: Vec<PathBuf> = self
-            .playlist
-            .items()
-            .iter()
-            .chain(self.list_filter.aside.iter().map(|(it, _)| it))
-            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+        let run = &mut self.list_filter;
+        run.side_asked = Some(self.playlist.changes());
+        let known = |p: &Path| run.sidecars.as_ref().is_some_and(|s| s.contains_key(p));
+        let items = self.playlist.items().iter();
+        let paths: Vec<PathBuf> = items
+            .chain(run.aside.iter().map(|(it, _)| it))
+            .filter_map(|it| it.source.path().filter(|p| !known(p)))
+            .map(Path::to_path_buf)
             .collect();
+        if paths.is_empty() && run.sidecars.is_some() {
+            return;
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new()
@@ -346,10 +381,12 @@ impl App {
                             map.len()
                         );
                     }
-                    self.list_filter.sidecars = Some(map);
-                    self.list_filter.reading = None;
+                    let run = &mut self.list_filter;
+                    run.reading = None;
+                    let first = run.sidecars.is_none();
+                    run.sidecars.get_or_insert_default().extend(map);
                     again = true;
-                    self.ratings_read();
+                    self.ratings_read(first);
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -357,6 +394,13 @@ impl App {
                     self.alert("filter: the sidecar read stopped");
                 }
             }
+        }
+        // pictures that came or have another name since (T-624)
+        let asked = self.list_filter.side_asked;
+        if self.list_filter.reading.is_none()
+            && asked.is_some_and(|asked| asked != self.playlist.changes())
+        {
+            self.start_sidecar_read(ctx);
         }
         if !self.list_filter.is_on() {
             return;
@@ -407,10 +451,7 @@ impl App {
             Some(path) => query::Facts {
                 path,
                 marked: self.playlist.is_marked(it.id),
-                sidecar: run
-                    .sidecars
-                    .as_ref()
-                    .map(|s| s.get(path).unwrap_or(&no_side)),
+                sidecar: run.sidecar(path),
                 file: run.files.get(path),
                 screenshot: self.sharp_results.screenshot(path),
             },

@@ -215,7 +215,7 @@ struct App {
     /// Two-page spreads while `b` has them on (T-180, D-241), and the second page's texture.
     spreads: Option<spreads::Spreads>,
     spread_tex: Option<egui::TextureHandle>,
-    spread_tex_key: Option<(ItemId, usize, bool)>,
+    spread_tex_key: Option<compare::PaneKey>,
     /// The list reads right to left (T-181, D-242): a book's ComicInfo.xml says manga, or `alt+b`.
     /// Every new list starts left to right, a book from its own ComicInfo.xml.
     rtl: bool,
@@ -314,6 +314,8 @@ struct App {
     sharp_base: Option<Vec<ItemId>>,
     /// The list's length when the order was last applied: an undo or a new file re-applies it.
     sharp_len: usize,
+    /// The list's change count when its new pictures were last looked for (T-624).
+    passes_seen: u64,
     /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
     list_filter: list_filter::FilterRun,
     filter_bar: filter_bar::Bar,
@@ -569,8 +571,8 @@ struct App {
     collage: Option<collage::State>,
     /// `[collage]`: the count (+ / - change it), the layout cycle, pages or rolling (`r`).
     collage_cfg: blik_core::config::CollageConfig,
-    /// The cells' textures and whether each holds the full decode.
-    cell_tex: HashMap<ItemId, (egui::TextureHandle, bool)>,
+    /// The cells' textures and what each holds; None for a video's still.
+    cell_tex: HashMap<ItemId, (egui::TextureHandle, Option<compare::PaneKey>)>,
     /// The last `--verbose` collage line (printed again only when it changes).
     collage_printed: String,
     /// `--verbose`: egui's repaint causes counted per second (T-056, unda's `why:` line).

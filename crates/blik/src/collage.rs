@@ -10,7 +10,8 @@ use blik_core::collage::{self, Dir, Layout};
 use blik_core::compare::Pane;
 use blik_core::{Command, ItemId, Mode};
 
-use crate::{color, draw_image_quad_tinted, style, texture_of, App};
+use crate::compare::PaneKey;
+use crate::{color, draw_image_quad_tinted, style, App};
 
 /// The collage on screen: its cells (in placement order), the layout, whether the cursor's picture is
 /// open full size, and the rectangles drawn last frame (the cursor's up / down and a click use them).
@@ -526,19 +527,13 @@ impl App {
             }
             match self.ready_srgb(*id) {
                 Some(ready) => {
-                    let key = ready.is_full;
-                    let stale = self.cell_tex.get(id).is_none_or(|(_, k)| *k != key);
-                    if stale {
-                        let (tex, _) = texture_of(
-                            ctx,
-                            "cell",
-                            &ready.frames.frames[0].image,
-                            self.max_tex,
-                            false,
-                            blik_core::colour::Space::Srgb,
-                            Default::default(),
-                        );
-                        self.cell_tex.insert(*id, (tex, key));
+                    let srgb = blik_core::colour::Space::Srgb;
+                    let key = Some(PaneKey::of(*id, 0, &ready, false, srgb));
+                    if self.cell_tex.get(id).is_none_or(|(_, k)| *k != key) {
+                        let tex = key.map(|k| {
+                            k.texture(ctx, "cell", &ready, self.max_tex, Default::default())
+                        });
+                        self.cell_tex.extend(tex.map(|tex| (*id, (tex, key))));
                     }
                     if let Some((tex, _)) = self.cell_tex.get(id) {
                         draw_image_quad_tinted(

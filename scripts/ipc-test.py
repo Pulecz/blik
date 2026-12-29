@@ -28,8 +28,9 @@ the scratch HOME; a list with `#BLIK-VIEW` lines shows its pictures turned alone
 compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this); a list, a crop and
 a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside); a quit waits for the
 copies that are being written, a second one for those that are begun (T-622; IPC=quitting); the
-window answers while thousands of files are moved, named and turned back (T-623; IPC=many). Prints PASS / FAIL per check and
-exits non-zero on any FAIL.
+window answers while thousands of files are moved, named and turned back (T-623; IPC=many); the screen shows the file as it is
+now, and stars, times and sharpness stay with their file (T-624; IPC=fresh). Prints PASS / FAIL per check and exits non-zero
+on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -1910,6 +1911,232 @@ def many(rig):
         (root / "go").touch()
 
 
+def soft(shot, x0, x1, y):
+    """How many pixels of the row `y` between `x0` and `x1` are neither dark nor light: the width of a picture's edge."""
+    w, _, px = shot
+    row = [px[(y * w + x) * 3 + 1] for x in range(round(x0), round(x1))]
+    return sum(48 < v < 208 for v in row) if min(row) <= 48 and max(row) >= 208 else 99
+
+
+def fresh(rig):
+    """What is on screen is what the file holds, and what was read of a file stays with it (T-624): the turn undone at once
+    (the audit's entry 10), stars after another program's rename and for a new file (16), a folder that goes while the
+    kernel loses events (18), and pictures beside the current one once a small window grew (19)."""
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-fresh", fresh=True), rig.driver_env()
+    root = SCRATCH / "rig" / "fresh"
+    if root.exists():
+        rig.scratch_rmtree(root)
+    root.mkdir(parents=True)
+    running = []
+
+    def start(name, first):
+        b = Blik(env, Path(env["XDG_RUNTIME_DIR"]) / f"blik-fresh-{name}.sock", str(first))
+        running.append(b)
+        c = Client(b.sock)
+        wait_for(lambda: b.showing(first))
+        return b, c
+
+    def size(b, w, h):
+        subprocess.run(["swaymsg", f"[pid={b.proc.pid}] floating enable, resize set {w} {h}, move position 0 0"], env=drv,
+                       capture_output=True, check=True)
+        wait_for(lambda: (n := sway_node(drv, b.proc.pid)) and (n["rect"]["width"], n["rect"]["height"]) == (w, h))
+        drawing_stopped(b, 0.4, 10)
+
+    def rated(path, stars):
+        Path(f"{path}.xmp").write_text(
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            f'<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="{stars}"/></rdf:RDF></x:xmpmeta>')
+
+    def count(c):
+        return c.cmd("get_property", "playlist-count").get("data")
+
+    try:
+        # --- 19: a page of cells and two panes, made for a small window that grows
+        d = root / "edges"
+        d.mkdir()
+        half = Image.new("RGB", (2000, 3000))
+        half.paste((255, 255, 255), (1000, 0, 2000, 3000))
+        half.save(d / "00.png", compress_level=1)
+        for i in range(1, 78):
+            shutil.copyfile(d / "00.png", d / f"{i:02}.png")
+        for i in (78, 79):
+            half.resize((600, 900)).save(d / f"{i}.png")
+        b, c = start("edges", d / "00.png")
+
+        def far(i):
+            """Picture `i` in a small window, nowhere near one that was decoded for a large one."""
+            size(b, 320, 240)
+            c.cmd("set_property", "playlist-pos", i)
+            wait_for(lambda: b.showing(d / f"{i:02}.png"))
+            return next(x for x in b.out if x.startswith(f"blik: showing {d / f'{i:02}.png'} ")).split(" texture ")[-1].split()[0]
+        first = far(40)
+        check("fresh: decoded for the small window", first == "160x240", first)
+        c.ok("fresh: the collage in a small window", "blik", "collage")
+        drawing_stopped(b, 0.4, 10)
+        size(b, 1600, 900)
+        line = next((x for x in reversed(b.out) if x.startswith("blik: collage ") and " cells cursor " in x), "")
+        cells = [tuple(map(float, r.split(","))) for r in line.split(": ")[-1].split()]
+
+        def widths(places):
+            shot = grab(drv, sway_node(drv, b.proc.pid)["rect"])
+            return [soft(shot, x + w * 0.2, x + w * 0.8, round(y + h * 0.5)) for x, y, w, h in places]
+        got = suite_waits.grab_until(lambda: widths(cells), lambda g: max(g) <= 2, 5)
+        check("fresh: each cell is sharp after the window grew", len(cells) >= 4 and max(got) <= 2, f"edges of {got} px, cells {cells}")
+        c.ok("fresh: the collage closed", "blik", "collage")
+        first = far(70)
+        check("fresh: decoded for the small window again", first == "160x240", first)
+        c.ok("fresh: compare in a small window", "blik", "compare")
+        drawing_stopped(b, 0.4, 10)
+        size(b, 1600, 900)
+        panes = [(0, 0, 800, 800), (800, 0, 800, 800)]
+        got = suite_waits.grab_until(lambda: widths(panes), lambda g: max(g) <= 2, 5)
+        check("fresh: both panes are sharp after the window grew", max(got) <= 2, f"edges of {got} px")
+        c.ok("fresh: compare closed", "blik", "compare")
+        c.cmd("set_property", "playlist-pos", 78)
+        wait_for(lambda: b.showing(d / "78.png"))
+        c.ok("fresh: two whole pictures compared", "blik", "compare")
+        drawing_stopped(b, 0.4, 10)
+        for _ in range(6):
+            c.cmd("blik", "zoom_in")
+        got = suite_waits.grab_until(lambda: widths(panes), lambda g: max(g) == 0, 5)
+        check("fresh: past 200 % both panes have hard pixels", max(got) == 0, f"edges of {got} px")
+        b.stop()
+
+        # --- 10: a turn undone while the turned file is decoded
+        d = root / "turn"
+        d.mkdir()
+        big = Image.effect_noise((3600, 2400), 60).convert("RGB")
+        for i, colour in enumerate(CORNERS):
+            big.paste(colour, (1800 * (i % 2), 1200 * (i // 2) + 200, 1800 * (i % 2) + 1800, 1200 * (i // 2) + 1200))
+        big.save(d / "big.png", compress_level=1)
+        b, c = start("turn", d / "big.png")
+        c.ok("fresh: the picture is turned in its file", "blik", "write_rotate_cw")
+        turned_now = wait_for(lambda: Image.open(d / "big.png").size == (2400, 3600), 60)
+        back = wait_for(lambda: c.cmd("blik", "undo") and Image.open(d / "big.png").size == (3600, 2400), 30)
+        drawing_stopped(b, 1.0, 30)
+        rect = sway_node(drv, b.proc.pid)["rect"]
+        want = turned_corners(0, 0)
+
+        def corners():
+            return corners_seen(grab(drv, rect), (0, 0, rect["width"], rect["height"]))
+        got = suite_waits.grab_until(corners, lambda g: g == want, 3)
+        check("fresh: the turn undone at once is undone on screen", turned_now and back and got == want, f"corners {got}, not {want}")
+        b.stop()
+
+        # --- 10 again: the turned file in its cell of the collage
+        d = root / "cells"
+        d.mkdir()
+        img = Image.new("RGB", (900, 600))
+        for i, colour in enumerate(CORNERS):
+            img.paste(colour, (450 * (i % 2), 300 * (i // 2), 450 * (i % 2) + 450, 300 * (i // 2) + 300))
+        for i in range(2):
+            img.save(d / f"{i}.png")
+        b, c = start("cells", d / "0.png")
+        rect = sway_node(drv, b.proc.pid)["rect"]
+
+        def cells_now():
+            line = next((x for x in reversed(b.out) if x.startswith("blik: collage ") and " cells cursor " in x), "")
+            return [tuple(map(float, r.split(","))) for r in line.split(": ")[-1].split()]
+
+        def cell_corners():
+            shot = grab(drv, rect)
+            return [corners_seen(shot, (x, y, x + w, y + h)) for x, y, w, h in cells_now()]
+        flat, turned_one = turned_corners(0, 0), turned_corners(0, 90)
+        c.ok("fresh: one of two is turned in its file", "blik", "write_rotate_cw")
+        wait_for(lambda: Image.open(d / "0.png").size == (600, 900))
+        c.ok("fresh: a collage of the two", "blik", "collage")
+        got = suite_waits.grab_until(cell_corners, lambda g: g == [turned_one, flat], 5)
+        check("fresh: the turned one in its cell", got == [turned_one, flat], str(got))
+        c.ok("fresh: undone in the collage", "blik", "undo")
+        got = suite_waits.grab_until(cell_corners, lambda g: g == [flat, flat], 5)
+        check("fresh: turned back in its cell", got == [flat, flat], f"{got}, the file {Image.open(d / '0.png').size}")
+        b.stop()
+
+        # --- 16: stars and the time order after what another program did
+        d = root / "stars"
+        d.mkdir()
+        small = Image.new("RGB", (300, 200), (90, 120, 150))
+
+        def taken(name, hour):
+            exif = Image.Exif()
+            exif.get_ifd(0x8769)[0x9003] = f"2026:10:07 {hour:02}:00:00"
+            small.save(d / f".{name}", "JPEG", exif=exif)
+            os.rename(d / f".{name}", d / name)
+        for i in range(4):
+            if i < 2:
+                rated(d / f"{i}.jpg", 3)
+            taken(f"{i}.jpg", 10 + i)
+        b, c = start("stars", d / "0.jpg")
+        wait_for(lambda: any(x.startswith("blik: watch ready") for x in b.out))
+        c.ok("fresh: by time", "blik", "order_time")
+        c.ok("fresh: the grid, with its stars", "blik", "toggle_grid")
+        wait_for(lambda: any("sidecars read 4 files, 2 with" in x for x in b.out))
+        os.rename(d / "1.jpg.xmp", d / "z.jpg.xmp")
+        os.rename(d / "1.jpg", d / "z.jpg")
+        rated(d / "new.jpg", 4)
+        taken("new.jpg", 9)
+        check("fresh: the list follows the folder", wait_for(lambda: count(c) == 5, 5), str(count(c)))
+        c.cmd("blik", "toggle_grid")
+        c.cmd("blik", "first")
+        check("fresh: the new picture has its place in the order by time", wait_for(lambda: b.showing(d / "new.jpg"), 3), str(b.out[-3:]))
+        c.ok("fresh: only the rated ones", "blik", "filter_stars")
+        got = wait_for(lambda: count(c) == 3 and 3, 3) or count(c)
+        check("fresh: the renamed and the new picture have their stars", got == 3, f"{got} of 3 rated")
+        b.stop()
+
+        # --- 16 again: sharpness and near duplicates of what came after the pass
+        d = root / "sharp"
+        d.mkdir()
+        for i in range(3):
+            Image.effect_noise((12, 8), 90).resize((600, 400), Image.Resampling.BICUBIC).convert("RGB").save(d / f"{i}.png")
+        b, c = start("sharp", d / "0.png")
+        wait_for(lambda: any(x.startswith("blik: watch ready") for x in b.out))
+        c.ok("fresh: near duplicates, of which there are none", "blik", "mark_dupes_keep_sharpest")
+        wait_for(lambda: any("mark_dupes_keep_sharpest 0 marked" in x for x in b.out), 20)
+        c.ok("fresh: the sharpest first", "blik", "order_sharpest")
+        Image.effect_noise((600, 400), 90).convert("RGB").save(d / ".new.png")
+        os.rename(d / ".new.png", d / "new.png")
+        wait_for(lambda: count(c) == 4)
+        wait_for(lambda: sum(x.startswith("blik: sharpness pass") for x in b.out) == 2, 3)
+        c.cmd("blik", "first")
+        check("fresh: the new picture has its place in the order by sharpness", wait_for(lambda: b.showing(d / "new.png"), 3), str(b.out[-3:]))
+        Image.open(d / "0.png").save(d / ".same.jpg", quality=80)
+        os.rename(d / ".same.jpg", d / "same.jpg")
+        wait_for(lambda: count(c) == 5)
+        c.ok("fresh: near duplicates, of which there is one", "blik", "mark_dupes_keep_sharpest")
+        got = wait_for(lambda: next((x for x in b.out if "mark_dupes_keep_sharpest 1 marked in 1 groups" in x), None), 5)
+        check("fresh: the new near duplicate is found", got, str([x for x in b.out if "dupes" in x]))
+        b.stop()
+
+        # --- 18: the folder goes while blik is held and the kernel's queue runs over; an empty one has its name then
+        d = root / "gone"
+        d.mkdir()
+        for i in range(3):
+            small.save(d / f"{i}.jpg")
+        b, c = start("gone", d / "0.jpg")
+        wait_for(lambda: any(x.startswith("blik: watch ready") for x in b.out))
+        c.ok("fresh: a picture is marked", "blik", "mark_toggle")
+        events = int(Path("/proc/sys/fs/inotify/max_queued_events").read_text())
+        if events > 70_000:
+            print(f"NOTE  fresh: the kernel queues {events} events here, too many to lose one")
+        else:
+            os.kill(b.proc.pid, signal.SIGSTOP)
+            for i in range(events // 3 + 100):
+                (d / f"{i}.tmp").write_bytes(b"")
+                (d / f"{i}.tmp").unlink()
+            os.rename(d, root / "gone.away")
+            d.mkdir()
+            os.kill(b.proc.pid, signal.SIGCONT)
+            n0 = len(b.out)
+            wait_for(lambda: any("watch stopped" in x or "watch joined" in x or "alert" in x for x in b.out[n0:]), 3)
+            check("fresh: a folder that is gone keeps its list", count(c) == 3, f"{count(c)} of 3 left")
+        b.stop()
+    finally:
+        for b in running:
+            b.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1927,10 +2154,10 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting or IPC=many runs that part alone
+        # IPC=turned, IPC=menu, IPC=outside, IPC=quitting, IPC=many or IPC=fresh runs that part alone
         parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
                  "outside": lambda: outside(rig, kb), "quitting": lambda: quitting(rig, kb),
-                 "many": lambda: many(rig)}
+                 "many": lambda: many(rig), "fresh": lambda: fresh(rig)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

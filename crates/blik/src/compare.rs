@@ -2,9 +2,13 @@
 //! reference pane, the blink and the two strips. The geometry (split, cells, the linked view) lives in
 //! blik-core's `compare`.
 
+use std::collections::HashSet;
+
 use eframe::egui;
 
 use blik_core::compare::{self, Compare, Pane};
+use blik_core::prefetch::Ready;
+use blik_core::tone::Tone;
 use blik_core::{base_scale, Command, ItemId, Mode};
 
 use crate::{color, draw_image_quad, style, texture_of, App};
@@ -17,9 +21,45 @@ fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
 
-/// What a pane's texture holds: the item, its frame, whether that is the full decode, and the space of the
-/// window its pixels are for (T-527).
-pub(crate) type PaneKey = (ItemId, usize, bool, Space);
+/// What the texture of a picture beside the current one was made of: a pane of compare, a cell of the collage, the second
+/// page of a spread. Another key, another texture (T-624: the decode's size and the hard pixels were not in it, so a pane
+/// kept what a small window had needed).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct PaneKey {
+    pub(crate) id: ItemId,
+    frame: usize,
+    px: (u32, u32),
+    /// Each pixel a square: past 200 %.
+    hard: bool,
+    /// The space of the window its pixels are for (T-527).
+    space: Space,
+}
+
+impl PaneKey {
+    pub(crate) fn of(id: ItemId, frame: usize, r: &Ready, hard: bool, space: Space) -> PaneKey {
+        PaneKey {
+            id,
+            frame,
+            px: r.cached_dims(),
+            hard,
+            space,
+        }
+    }
+
+    /// The texture of `r`, whose key this is.
+    pub(crate) fn texture(
+        &self,
+        ctx: &egui::Context,
+        what: &str,
+        r: &Ready,
+        max_tex: u32,
+        tone: Tone,
+    ) -> egui::TextureHandle {
+        let img = &r.frames.frames[self.frame].image;
+        let space = self.space.unless(r.space());
+        texture_of(ctx, what, img, max_tex, self.hard, space, tone).0
+    }
+}
 
 /// What a strip shows of one picture, read once per picture: its file size and the date taken.
 pub(crate) struct Facts {
@@ -143,6 +183,21 @@ impl App {
             self.status = Some(format!("pair {} of {}", active / 2 + 1, len / 2));
         }
         Some(active)
+    }
+
+    /// The files of `ids` changed: no texture of a picture beside the current one is theirs any more, nor what its strip
+    /// says (T-624).
+    pub(crate) fn panes_edited(&mut self, ids: &HashSet<ItemId>) {
+        let theirs = |k: &Option<PaneKey>| k.is_some_and(|k| ids.contains(&k.id));
+        if theirs(&self.ref_tex_key) {
+            self.ref_tex_key = None;
+        }
+        if theirs(&self.spread_tex_key) {
+            self.spread_tex_key = None;
+        }
+        self.pin_tex.retain(|(k, _)| !ids.contains(&k.id));
+        self.cell_tex.retain(|id, _| !ids.contains(id));
+        self.compare_facts.retain(|f| !ids.contains(&f.id));
     }
 
     /// Compare closed (by `d` / Esc, or because its reference left the list): one pane again.
@@ -446,18 +501,10 @@ impl App {
         let ref_dims = ready.as_ref().map(|r| r.full_dims);
         if let Some(r) = &ready {
             let fidx = r.frames.frame_at(self.elapsed_ms());
-            let key = (reference, fidx, r.is_full, self.wide.in_this_frame());
+            let space = self.wide.in_this_frame();
+            let key = PaneKey::of(reference, fidx, r, self.want_nearest, space);
             if self.ref_tex_key != Some(key) || self.ref_tex.is_none() {
-                let (tex, _) = texture_of(
-                    ctx,
-                    "reference",
-                    &r.frames.frames[fidx].image,
-                    self.max_tex,
-                    self.want_nearest,
-                    key.3.unless(r.space()),
-                    self.tone,
-                );
-                self.ref_tex = Some(tex);
+                self.ref_tex = Some(key.texture(ctx, "reference", r, self.max_tex, self.tone));
                 self.ref_tex_key = Some(key);
             }
         }
@@ -541,7 +588,7 @@ impl App {
             .as_ref()
             .map(|c| c.pins.iter().map(|p| p.id).collect())
             .unwrap_or_default();
-        self.pin_tex.retain(|(k, _)| pins.contains(&k.0));
+        self.pin_tex.retain(|(k, _)| pins.contains(&k.id));
         for (i, id) in pins.into_iter().enumerate() {
             let Some(cell) = rects.get(2 + i).copied() else {
                 continue;
@@ -550,18 +597,11 @@ impl App {
             let dims = ready.as_ref().map(|r| r.full_dims);
             if let Some(r) = &ready {
                 let fidx = r.frames.frame_at(self.elapsed_ms());
-                let key = (id, fidx, r.is_full, self.wide.in_this_frame());
+                let space = self.wide.in_this_frame();
+                let key = PaneKey::of(id, fidx, r, self.want_nearest, space);
                 if !self.pin_tex.iter().any(|(k, _)| *k == key) {
-                    let (tex, _) = texture_of(
-                        ctx,
-                        "pin",
-                        &r.frames.frames[fidx].image,
-                        self.max_tex,
-                        self.want_nearest,
-                        key.3.unless(r.space()),
-                        self.tone,
-                    );
-                    self.pin_tex.retain(|(k, _)| k.0 != id);
+                    let tex = key.texture(ctx, "pin", r, self.max_tex, self.tone);
+                    self.pin_tex.retain(|(k, _)| k.id != id);
                     self.pin_tex.push((key, tex));
                 }
             }
@@ -576,7 +616,7 @@ impl App {
             let tex = self
                 .pin_tex
                 .iter()
-                .find(|(k, _)| k.0 == id)
+                .find(|(k, _)| k.id == id)
                 .map(|(_, t)| t.clone());
             match (tex, dims) {
                 (Some(tex), Some(d)) => self.draw_ref(painter, &tex, d, &view, cell.0, id),
@@ -623,9 +663,11 @@ impl App {
         };
         let scale = base_scale(view.mode, fw, fh, pane.width(), pane.height()) * view.zoom;
         let ppp = painter.ctx().pixels_per_point();
-        let [tw, th] = tex.resolution();
-        if (w as f32 * scale * ppp) > tw as f32 + 0.5 || (h as f32 * scale * ppp) > th as f32 + 0.5
-        {
+        // a texture smaller than the window needs is soon another one (T-166), as in `place`
+        let ([tw, th], fit) = (tex.resolution(), self.limits.wanted(w, h));
+        let have = (fit.0.max(tw as u32), fit.1.max(th as u32));
+        let need = (w as f32 * scale * ppp, h as f32 * scale * ppp);
+        if need.0 > have.0 as f32 + 0.5 || need.1 > have.1 as f32 + 0.5 {
             self.prefetch.want_full(id);
         }
         let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);

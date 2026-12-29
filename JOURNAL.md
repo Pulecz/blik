@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0585 | 2026-12-29 | Wrong or old pictures, lost stars | this commit | T-624 |
 | 0584 | 2026-12-29 | A frozen or restless window | this commit | T-623 |
 | 0583 | 2026-12-29 | Files cut off or wrongly reported | this commit | D-019; T-622 |
 | 0582 | 2026-12-29 | Eight ways a file was lost or mixed up | this commit | D-517, D-019; T-621 |
