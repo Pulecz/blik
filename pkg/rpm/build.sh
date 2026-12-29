@@ -48,7 +48,9 @@ distro() {
             deps=
             install='dnf -y -q install' ;;
         tumbleweed)
-            base=registry.opensuse.org/opensuse/tumbleweed@sha256:6d0db11a267f1d89916705ef0aec256a83fc1bce4cc345dc8f3da229ff3e670c
+            # blik: by name, not by digest (T-628): the registry deletes its images after some weeks, and what is installed
+            # into it below comes from the newest repository anyway; image.log says which one it was
+            base=registry.opensuse.org/opensuse/tumbleweed:latest
             tools='zypper --non-interactive install --no-recommends rpm-build cargo rust cargo-packaging rpmlint tar xz gzip && zypper clean --all'
             # shellcheck disable=SC2016
             deps='req=$(rpmspec -q --buildrequires "$f" | tr -d " "); [ -z "$req" ] || zypper --non-interactive install --no-recommends $req; zypper clean --all'
@@ -350,6 +352,7 @@ for d in $DISTROS; do
             "$base" "$tools" "$SPEC_NAME" "$SPEC_NAME" "$SPEC_NAME" "$deps" > "$WORK/Containerfile.$d"
         build_image "$image" "$out/image.log" -f "$WORK/Containerfile.$d" "$WORK/spec" \
             || die "$d: image build failed, $out/image.log"
+        podman image inspect --format "$base was {{.Digest}}" "$base" >> "$out/image.log"
     fi
 
     # Vendor step: once, in the first image, or in every image with --check-vendor.

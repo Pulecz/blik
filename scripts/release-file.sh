@@ -11,6 +11,16 @@ cd "$root"
 die() { echo "release-file: $*" >&2; exit 1; }
 [ -n "$tag" ] || die "usage: release-file.sh debian-13|debian-testing|fedora|opensuse|windows TAG"
 version=${tag#v}
+src=
+# at the end, and when a step fails: the last lines of the log written last, since nobody can open a file on GitHub's machine
+ending() {
+    local rc=$? log
+    [ -z "$src" ] || rm -rf "$src"
+    [ "$rc" != 0 ] || return 0
+    log=$(find pkg/rpm/out pkg/deb/out -name "*.log" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d" " -f2-)
+    [ -z "$log" ] || { echo "release-file: the end of $log:"; tail -n 60 "$log"; }
+}
+trap ending EXIT
 one() { # one FILE...: the only file that matches
     [ $# = 1 ] && [ -f "$1" ] || die "$kind: wanted one package, found: $*"
     echo "$1"
@@ -30,7 +40,6 @@ case $kind in
         # from the tag alone, as the others: its files in a new folder, nothing built before, every crate loaded anew
         mkdir -p target
         src=$(mktemp -d "$root/target/release-src.XXXXXX")
-        trap 'rm -rf "$src"' EXIT
         git archive "$tag" | tar -x -C "$src"
         SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$tag") WINDOWS_CRATES=$src/target/crates bash "$src/scripts/windows-zip.sh"
         made=$(one "$src/target/windows/blik-$version-windows-x86_64.zip") name=blik-$version-windows.zip ;;
