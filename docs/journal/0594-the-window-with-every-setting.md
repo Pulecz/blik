@@ -65,6 +65,7 @@ changed.
 | the live test, on a busy box | keys in the opening frame were lost |
 | the live test, the door | back from the editor the old count stood there: a hidden window draws nothing, so it never saw that it had lost the keyboard |
 | a test that was there | the template did not list the new key |
+| the package's own tests, on a loaded PC | a link's turn stayed taken: its lock ended with the last copy of the file, and a program being started has one |
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** `xdg-open` opens a `.toml` in a text editor. **Would break if:** another program is set for that kind of file;

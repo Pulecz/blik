@@ -2,14 +2,14 @@
 
 ![blik's logo: a cat whose ears are two mountains, with two yellow eyes](crates/blik/assets/blik-128.png)
 
-blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded:
-pulec had it written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
-[llm_slop_rules](https://git.pulec.foo/llm_slop_rules). No human wrote it line by line. Treat it as potentially dangerous: it
-may contain hallucinated code.
+blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded: pulec had it
+written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
+[llm_slop_rules](https://git.pulec.foo/llm_slop_rules). The macOS version is by a Mac user, with Claude Opus 5.6. No human
+wrote any of it line by line. Treat it as potentially dangerous: it may contain hallucinated code.
 
 This repo's home is https://git.pulec.foo/blik; a copy on GitHub is a mirror of it. Bug reports, pull requests and security
-reports, which stay private, go to GitHub and only there: https://github.com/Pulecz/blik/issues, and for a security problem what
-`SECURITY.md` says.
+reports, which stay private, go to GitHub and only there: https://github.com/Pulecz/blik/issues, and for a security problem
+what `SECURITY.md` says.
 
 Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
 (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
@@ -86,7 +86,8 @@ from the release's tag (`.github/workflows/release.yml`) and tried each in a fre
 not update themselves: a new version is a new download. Ubuntu before 26.04 has libraries too old for blik, and so has
 Debian 12.
 
-Some systems have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it has:
+Some systems have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it
+has:
 
 - Fedora 45: no JPEG XL. HEIC photos and H.265 videos need the decoders from RPM Fusion.
 - Tumbleweed: no histogram and no other plugin. HEIC photos and H.265 videos need the decoders from Packman.
@@ -113,11 +114,10 @@ To build one of the files yourself, with podman and git: `bash scripts/release-f
 - On Arch, `just build` makes a package: it stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `just` lists the recipes.
 
-  | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit |
-  |---|---|---|
-  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics | libjpeg-turbo, libheif, libwebp, libdeflate, libjxl, mpv, libarchive |
-  | `default` | cargo's default: all but heif, libwebp and wasm | libjpeg-turbo, libdeflate, libjxl, mpv, libarchive |
-  | `minimal` | none: the pure-Rust viewer | nothing |
+  | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit | |---|---|---| | `all` (the default) | turbo avif-out
+  heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics | libjpeg-turbo, libheif, libwebp, libdeflate, libjxl,
+  mpv, libarchive | | `default` | cargo's default: all but heif, libwebp and wasm | libjpeg-turbo, libdeflate, libjxl, mpv,
+  libarchive | | `minimal` | none: the pure-Rust viewer | nothing |
 
   `_features=(...)` lists features exactly and overrides the preset.
 
@@ -156,7 +156,8 @@ GitHub builds and tests each release that way. `target/release/blik` then runs f
   mapping, so an HDR video's screenshot is brighter than the window shows it, and the status line
   says so (D-387; blik's own tone-mapped one is T-410).
 - A password in an address (`https://user:password@host/...`) can be read in the list of running programs (`ps`) as long as
-  blik runs, and it stands in the log you ask for with `--log-file`, which only you can read. The manual, chapter 12, has more.
+  blik runs, and it stands in the log you ask for with `--log-file`, which only you can read. The manual, chapter 12, has
+  more.
 - On Debian 13 and Ubuntu 26.04 (mpv before 0.42 with ffmpeg before 8.1) a server that gets your `--http-header-fields` for a
   video can send blik on to another server, and that one gets them too.
 

@@ -26,6 +26,21 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 
+- **H-213** (2026-12-29, T-627; unblocks nothing) The settings window of 0.8.5 on your screen. The headless test turned all
+  130 settings; your screen, your settings, your editor and your notices are what it cannot know. blik gets a copy of your
+  `config.toml`, so nothing of yours changes.
+  1. Install the package:
+     ```sh
+     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.5-1-x86_64.pkg.tar.zst
+     ```
+     you should see: `blik-0.8.5-1` among the packages, no error.
+  2. Run the test, seven actions and three questions:
+     ```sh
+     cd ~/playground/claude/image_viewer_organizator && sh h198-settings.sh
+     ```
+     you should see: five lines `CHECK ok`, then `all checks ok`.
+  Report back: "h198 ran", and what looked wrong.
+
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
@@ -91,4 +106,13 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
 
 ## Decide
+
+- **H-214** (2026-12-29, T-632) Do keys, single colours, target folders and own programs get editors in the settings window?
+  Today it only counts them ("14 keys of your own"), and a click opens `config.toml` in your editor.
+  - **a) Now, in 0.8, before auditer reads (my pick).** auditer waits for your walk on the laptop anyway. Against: about 900
+    more lines for auditer, one more drawing for you to look at, and every package is built once more, as 0.8.6.
+  - **b) After the public release.** Against: the first strangers on Windows click on "All keys" and get Notepad, and auditer
+    reads the window a second time later.
+  - **c) Never.** Against: the four lists stay for people who edit files.
+  Done when: you answer a, b or c.
 
