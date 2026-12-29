@@ -42,7 +42,11 @@ mod list_box;
 mod list_end;
 mod list_filter;
 mod loupe;
+#[cfg(target_os = "macos")]
+mod mac;
 mod notice;
+#[cfg(not(windows))]
+mod own_colours;
 mod palette_ui;
 mod picture_strip;
 mod rename;
@@ -68,6 +72,7 @@ mod video_tiles;
 mod views;
 mod waits;
 #[cfg_attr(windows, path = "wide_colour_none.rs")]
+#[cfg_attr(target_os = "macos", path = "wide_colour_mac.rs")]
 mod wide_colour;
 mod words;
 
@@ -1076,6 +1081,8 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let (dir, grid) = (opened.cur_dir, flags.grid);
             let mut app = App::new(cc, playlist, loaded, dir, verbose, grid, started);
+            #[cfg(target_os = "macos")]
+            mac::install();
             // T-204: a signal quits as q does; the window's next frame takes it
             let wake = cc.egui_ctx.clone();
             if let Err(e) = signals::install(move || wake.request_repaint()) {

@@ -21,6 +21,10 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0581 | 2026-12-28 | macOS: an HDR video has its real brightness | this commit | as D-439; goes with 0578 |
+| 0580 | 2026-12-27 | macOS: a photo's wide colours on a Display P3 screen | this commit | as D-436, D-438; goes with 0578 |
+| 0579 | 2026-12-27 | macOS: blik says that the open folder's disk was taken out | this commit | goes with 0578 |
+| 0578 | 2026-12-27 | blik runs on macOS: a version to try, built by hand | this commit | D-515 (it was against D-458), DESIGN 61 |
 | 0577 | 2026-12-27 | Windows: the clipboard, open with, and a test with a mouse | the commits of T-619 and T-616 | D-514, DESIGN 60 |
 | 0576 | 2026-12-27 | Everything by mouse: the menus, the selector, the details | the commits of T-611 to T-614 and T-589 | D-509, D-510, D-511, D-513, DESIGN 59 |
 | 0575 | 2026-12-27 | The help from one table: one screen, everything, and a man page | the commits of T-615 and T-590 | D-512, DESIGN 59.6 |

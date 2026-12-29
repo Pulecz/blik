@@ -18,15 +18,45 @@ pub(crate) fn px(b: egui::Rect, ppp: f32) -> String {
     v.join(",")
 }
 
-/// This frame's wheel steps, up as true.
-pub(crate) fn wheel_steps(ctx: &egui::Context) -> Vec<bool> {
-    ctx.input(|i| {
-        let steps = i.events.iter().filter_map(|e| match e {
-            egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => Some(delta.y > 0.0),
-            _ => None,
-        });
-        steps.collect()
-    })
+/// This frame's wheel steps, up as true; `who` asks.
+pub(crate) fn wheel_steps(ctx: &egui::Context, who: &'static str) -> Vec<bool> {
+    let turned = |e: &egui::Event| match e {
+        egui::Event::MouseWheel { unit, delta, .. } if delta.y != 0.0 => Some((*unit, delta.y)),
+        _ => None,
+    };
+    let turns: Vec<_> = ctx.input(|i| i.events.iter().filter_map(turned).collect());
+    let steps = turns
+        .into_iter()
+        .flat_map(|(unit, y)| wheel_step(ctx, who, unit, y));
+    steps.collect()
+}
+
+/// The steps of one wheel event: one. But a Mac's trackpad sends its way in many small parts, which are summed for `who`.
+pub(crate) fn wheel_step(
+    ctx: &egui::Context,
+    who: &'static str,
+    unit: egui::MouseWheelUnit,
+    y: f32,
+) -> impl Iterator<Item = bool> {
+    let steps = if cfg!(target_os = "macos") && unit == egui::MouseWheelUnit::Point {
+        let rest = egui::Id::unique("wheel way").with(who);
+        ctx.data_mut(|d| whole_steps(d.get_temp_mut_or_default(rest), y))
+    } else {
+        1
+    };
+    std::iter::repeat_n(y > 0.0, steps)
+}
+
+/// Adds `y` points to the way so far and takes the whole steps out of it. Turning round starts anew.
+fn whole_steps(way: &mut f32, y: f32) -> usize {
+    const POINTS_PER_STEP: f32 = 50.0;
+    if *way * y < 0.0 {
+        *way = 0.0;
+    }
+    *way += y;
+    let steps = (*way / POINTS_PER_STEP).trunc();
+    *way -= steps * POINTS_PER_STEP;
+    steps.abs() as usize
 }
 
 /// The plate's picture at its largest, and the lowest one worth drawing.
@@ -402,6 +432,14 @@ mod tests {
         assert_eq!(level_label(Some(70.4), false), "70");
         assert_eq!(level_label(Some(70.0), true), "muted");
         assert_eq!(level_label(None, false), "?");
+    }
+
+    #[test]
+    fn a_swipe_of_small_parts_is_a_few_steps() {
+        let mut way = 0.0;
+        let swipe: usize = (0..40).map(|_| whole_steps(&mut way, 4.0)).sum();
+        assert_eq!((swipe, way), (3, 10.0));
+        assert_eq!((whole_steps(&mut way, -49.0), way), (0, -49.0));
     }
 
     #[cfg(feature = "video")]

@@ -263,7 +263,7 @@ impl App {
         // the wheel over a playing cell: its core's own binding (mpv 0.41: add volume 2 / -2)
         let over = ctx.pointer_hover_pos();
         for e in ctx.input(|i| i.events.clone()) {
-            if let egui::Event::MouseWheel { delta, .. } = e {
+            if let egui::Event::MouseWheel { unit, delta, .. } = e {
                 if delta.y == 0.0 {
                     continue;
                 }
@@ -271,11 +271,9 @@ impl App {
                 if let Some(c) =
                     hit.and_then(|(id, _)| self.cell_cores.cells.iter().find(|c| c.id == *id))
                 {
-                    c.video.key(if delta.y > 0.0 {
-                        "WHEEL_UP"
-                    } else {
-                        "WHEEL_DOWN"
-                    });
+                    for up in crate::strip_parts::wheel_step(ctx, "collage", unit, delta.y) {
+                        c.video.key(if up { "WHEEL_UP" } else { "WHEEL_DOWN" });
+                    }
                 }
             }
         }

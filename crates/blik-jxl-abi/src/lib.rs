@@ -101,6 +101,8 @@ pub struct Vtable {
 /// The module's file name, as cargo names a cdylib `blik_jxl`.
 pub const FILE_NAME: &str = if cfg!(windows) {
     "blik_jxl.dll"
+} else if cfg!(target_os = "macos") {
+    "libblik_jxl.dylib"
 } else {
     "libblik_jxl.so"
 };

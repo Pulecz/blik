@@ -21,6 +21,8 @@ mod calls;
 mod close;
 mod ffi;
 mod hdr;
+#[cfg(target_os = "macos")]
+mod layer_mac;
 mod mirror;
 mod player;
 mod render;
@@ -98,6 +100,9 @@ pub(crate) fn by_processor(renderer: &str) -> bool {
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
 struct Wake {
     pending: AtomicBool,
+    /// The screen's refresh signal draws the updates (`layer_mac`): the window is not asked to.
+    #[cfg(target_os = "macos")]
+    layer: AtomicBool,
     ctx: egui::Context,
     /// T-267: each update nudges a close waiting between the frames it takes.
     mirror: Arc<Mirror>,
@@ -213,6 +218,18 @@ pub struct Video {
     hdr: hdr::Switch,
     /// `HDR_OPTS` as the config and the profile left them.
     sdr_opts: [String; HDR_OPTS.len()],
+    /// Where an HDR video is drawn on macOS.
+    #[cfg(target_os = "macos")]
+    layer: Option<layer_mac::Layer>,
+    /// It could not be: no HDR for this core any more.
+    #[cfg(target_os = "macos")]
+    layer_failed: bool,
+    /// The window is out of sight, and the layer rests (`hide`).
+    #[cfg(target_os = "macos")]
+    hidden: bool,
+    /// The video's place in the window, in pixels.
+    #[cfg(target_os = "macos")]
+    area: egui::Rect,
 }
 
 #[cfg(test)]
@@ -245,10 +262,7 @@ mod tests {
                 "ffi::PARAM_OPENGL_INIT_PARAMS,",
                 "mpv_render_context_create(&mut rc",
             ),
-            (
-                "ffi::PARAM_OPENGL_FBO,",
-                "mpv_render_context_render(self.rc",
-            ),
+            ("ffi::PARAM_OPENGL_FBO,", "mpv_render_context_render(rc"),
         ] {
             for after in code.split(mark).skip(1) {
                 let (upto, _) = after.split_once(call).expect("the parameters' own call");

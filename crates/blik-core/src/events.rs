@@ -262,11 +262,26 @@ fn minutes() {
 
 /// The process's user + system CPU ticks (`/proc/self/stat` fields 14 and 15, read after the `)` that
 /// ends the name, which may hold spaces; read lossily).
+#[cfg(not(target_os = "macos"))]
 fn cpu_ticks() -> Option<u64> {
     let raw = std::fs::read(Path::new("/proc/self/stat")).ok()?;
     cpu_ticks_of(&String::from_utf8_lossy(&raw))
 }
 
+/// The process's user + system CPU ticks, from what `getrusage` says.
+#[cfg(target_os = "macos")]
+fn cpu_ticks() -> Option<u64> {
+    // SAFETY: a struct of plain numbers, for which zeros are a value
+    let mut got: libc::rusage = unsafe { std::mem::zeroed() };
+    // SAFETY: a live struct, which the call fills
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut got) } != 0 {
+        return None;
+    }
+    let secs = |t: libc::timeval| t.tv_sec as f64 + f64::from(t.tv_usec) / 1e6;
+    Some(((secs(got.ru_utime) + secs(got.ru_stime)) * clock_ticks()) as u64)
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
 fn cpu_ticks_of(stat: &str) -> Option<u64> {
     let rest = stat.get(stat.rfind(')')? + 1..)?;
     let f: Vec<&str> = rest.split_whitespace().collect();
@@ -297,8 +312,14 @@ fn rss_mb() -> Option<i64> {
     None
 }
 
+/// The memory in MB, as macOS counts it.
+#[cfg(target_os = "macos")]
+fn rss_mb() -> Option<i64> {
+    crate::os::footprint().map(|b| (b >> 20) as i64)
+}
+
 /// The resident set in MB (`/proc/self/statm`'s second field, in pages).
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn rss_mb() -> Option<i64> {
     let raw = std::fs::read(Path::new("/proc/self/statm")).ok()?;
     let pages: i64 = String::from_utf8_lossy(&raw)

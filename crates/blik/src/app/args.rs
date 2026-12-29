@@ -283,6 +283,12 @@ pub(crate) fn features_line() -> String {
 /// (auditer 57016cae); no other place, since a controller looks there.
 #[cfg(feature = "ipc")]
 pub(crate) fn auto_socket_path() -> Result<PathBuf, String> {
+    // macOS never sets it: blik's own folder among the user's temporary files
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+        let dir = blik_core::os::run_dir().map_err(|e| format!("[ipc] server = \"auto\": {e}"))?;
+        return Ok(dir.join(format!("blik-{}.sock", std::process::id())));
+    }
     auto_socket_below(std::env::var_os("XDG_RUNTIME_DIR"))
 }
 
@@ -442,7 +448,12 @@ pub(crate) fn open_files() -> Option<(u64, u64)> {
     if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
         return None;
     }
-    let n = std::fs::read_dir("/proc/self/fd").ok()?.count() as u64;
+    let mine = if cfg!(target_os = "macos") {
+        "/dev/fd"
+    } else {
+        "/proc/self/fd"
+    };
+    let n = std::fs::read_dir(mine).ok()?.count() as u64;
     Some((n, lim.rlim_cur))
 }
 

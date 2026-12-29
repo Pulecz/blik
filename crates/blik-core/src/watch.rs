@@ -27,13 +27,17 @@ use crate::scan::{self, SortKey};
 use crate::source::Source;
 use crate::ItemId;
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
+mod fsevents;
+#[cfg(all(unix, not(target_os = "macos")))]
 mod inotify;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 mod news;
 #[cfg(windows)]
 mod windows;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
+pub use fsevents::FolderWatch;
+#[cfg(all(unix, not(target_os = "macos")))]
 pub use inotify::{fs_type, FolderWatch};
 #[cfg(windows)]
 pub use windows::FolderWatch;
@@ -48,6 +52,19 @@ pub const MOST: Duration = Duration::from_millis(500);
 pub fn there(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|m| m.is_file() || m.is_dir())
+        && named_so(path)
+}
+
+/// Whether what lies at `path` has that very name. macOS' disks find `A.jpg` under `a.jpg` too.
+#[cfg(target_os = "macos")]
+fn named_so(path: &Path) -> bool {
+    path.canonicalize()
+        .map_or(true, |real| real.file_name() == path.file_name())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn named_so(_path: &Path) -> bool {
+    true
 }
 
 /// Why a folder is not watched.
@@ -97,7 +114,7 @@ pub struct Change {
     pub renamed: Vec<(PathBuf, PathBuf)>,
     /// The kernel's queue overflowed: events were lost, the list needs a rescan.
     pub overflow: bool,
-    /// The watched folder itself was deleted or moved away.
+    /// The watched folder itself was deleted or moved away, or its disk was taken out.
     pub root_gone: bool,
     /// The watch stopped (a subfolder's watch hit the limit): the list no longer follows.
     pub stopped: Option<Unwatched>,
@@ -627,8 +644,11 @@ mod tests {
         assert_eq!(eventless_mount(0xef53), None, "ext4 sends its events");
         assert_eq!(eventless_mount(0x9123_683e), None, "btrfs sends its events");
         // the temp folder is a local file system here
-        let t = fs_type(&std::env::temp_dir()).unwrap();
-        assert_eq!(eventless_mount(t), None, "{t:#x}");
+        #[cfg(target_os = "linux")]
+        {
+            let t = fs_type(&std::env::temp_dir()).unwrap();
+            assert_eq!(eventless_mount(t), None, "{t:#x}");
+        }
         assert_eq!(
             Unwatched::Mount("an NFS mount").plate(),
             "not watched: an NFS mount"

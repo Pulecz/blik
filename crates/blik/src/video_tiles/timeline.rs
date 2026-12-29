@@ -285,7 +285,7 @@ impl App {
             _ => {}
         }
         // the wheel: on the sound or its slider a step each, on the band the core's own (mpv's seek)
-        let wheel = wheel_steps(ctx);
+        let wheel = wheel_steps(ctx, "timeline");
         if let Some(p) = hover.filter(|_| !wheel.is_empty()) {
             if at.sound.contains(p) || column.is_some_and(|c| c.contains(p)) {
                 if let Some(mut now) = volume {

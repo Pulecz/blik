@@ -19,7 +19,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The package's place for the module.
-pub const INSTALLED: &str = "/usr/lib/blik/libblik_jxl.so";
+pub const INSTALLED: &str = if cfg!(target_os = "macos") {
+    "/usr/local/lib/blik/libblik_jxl.dylib"
+} else {
+    "/usr/lib/blik/libblik_jxl.so"
+};
 
 static MODULE: OnceLock<Result<&'static abi::Vtable, String>> = OnceLock::new();
 
@@ -98,6 +102,9 @@ fn candidates(exe: Option<&Path>) -> Vec<PathBuf> {
 
 fn open() -> Result<&'static abi::Vtable, String> {
     let exe = std::env::current_exe().ok();
+    // macOS names the link blik was started by, where Linux names blik
+    #[cfg(target_os = "macos")]
+    let exe = exe.map(|e| e.canonicalize().unwrap_or(e));
     let path = candidates(exe.as_deref())
         .into_iter()
         .find(|p| p.exists())
@@ -281,7 +288,7 @@ mod tests {
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../../target")
                     .join(p)
-                    .join("libblik_jxl.so")
+                    .join(abi::FILE_NAME)
             })
             .to_vec()
     }

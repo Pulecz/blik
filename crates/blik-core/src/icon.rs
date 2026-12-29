@@ -5,10 +5,13 @@
 //! that blik made says so in its first line; it is made anew when the package's entry has changed, and it goes when the
 //! first cat is picked again. In an entry the user wrote only the line with the icon changes. The folder's list of who
 //! opens what is made anew each time: GTK's programs leave blik out of "Open with" otherwise, since the entry hides the
-//! package's and they look its kinds of files up in the list beside it. On Windows the pick is a
+//! package's and they look its kinds of files up in the list beside it. On Windows and macOS the pick is a
 //! file beside the other things blik remembers, and the window takes it.
 
 use std::path::{Path, PathBuf};
+
+/// Whether the pick is a file of blik's own: there are no menu entries to hold it.
+const IN_A_FILE: bool = cfg!(any(windows, target_os = "macos"));
 
 /// One of the three cats.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -58,7 +61,7 @@ struct Places {
 
 impl Places {
     fn here() -> Option<Places> {
-        if cfg!(windows) {
+        if IN_A_FILE {
             let own = crate::config::state_dir()?.join("icon");
             return Some(Places {
                 own,
@@ -117,7 +120,7 @@ pub fn picked() -> Icon {
     let Some(p) = Places::here() else {
         return Icon::default();
     };
-    match cfg!(windows) {
+    match IN_A_FILE {
         true => crate::os::read_text(&p.own)
             .ok()
             .and_then(|t| Icon::from_name(&t))
@@ -128,13 +131,13 @@ pub fn picked() -> Icon {
 
 /// Whether a pick has an effect here: on Linux it needs a menu entry, which a blik that was only unpacked has not.
 pub fn can_pick() -> bool {
-    cfg!(windows) || Places::here().is_some_and(|p| p.package.is_some() || p.own.is_file())
+    IN_A_FILE || Places::here().is_some_and(|p| p.package.is_some() || p.own.is_file())
 }
 
 /// Picks `icon` for good. Says which file holds it now, `None` where none is needed.
 pub fn pick(icon: Icon) -> Result<Option<PathBuf>, String> {
     let p = Places::here().ok_or("no folder for it (is HOME set?)")?;
-    if cfg!(windows) {
+    if IN_A_FILE {
         crate::os::replace_private(&p.own, icon.name())?;
         return Ok(Some(p.own));
     }

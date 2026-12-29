@@ -4,6 +4,9 @@
 //! The compositor decodes a plain window with gamma 2.2, not with sRGB's own curve. So a picture is
 //! first written in sRGB's encoding, past 0..1 where sRGB does not reach, then decoded with gamma 2.2
 //! and moved to BT.2020: a colour sRGB can show looks the same in both windows.
+//!
+//! macOS decodes a window by its tag, so there the wide window is Display P3 with sRGB's curve: what its wide screens
+//! show, and a Display P3 photo keeps its codes.
 
 use std::sync::OnceLock;
 
@@ -26,6 +29,24 @@ pub(crate) const TO_SRGB: Matrix = [
     [-0.018_150_763, -0.100_578_9, 1.118_729_7],
 ];
 
+/// Linear sRGB to the wide window's linear primaries, and back.
+#[cfg(not(target_os = "macos"))]
+const TO_WIDE: Matrix = TO_2020;
+#[cfg(not(target_os = "macos"))]
+const FROM_WIDE: Matrix = TO_SRGB;
+#[cfg(target_os = "macos")]
+const TO_WIDE: Matrix = [
+    [0.822_462, 0.177_538, 0.0],
+    [0.033_194_2, 0.966_805_8, 0.0],
+    [0.017_082_7, 0.072_397_4, 0.910_519_9],
+];
+#[cfg(target_os = "macos")]
+const FROM_WIDE: Matrix = [
+    [1.224_940_2, -0.224_940_2, 0.0],
+    [-0.042_056_9, 1.042_056_9, 0.0],
+    [-0.019_637_6, -0.078_636, 1.098_273_6],
+];
+
 /// How far past 0..1 (linear) a profile's strongest colours must reach to count as wider than sRGB.
 const PAST: f32 = 0.005;
 
@@ -33,14 +54,40 @@ pub(crate) fn mul(m: &Matrix, v: [f32; 3]) -> [f32; 3] {
     [0, 1, 2].map(|r| m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2])
 }
 
-/// Linear light as sRGB's curve encodes it and gamma 2.2 decodes it again, for `v` of 0 or more.
-fn as_screen_decodes(v: f32) -> f32 {
-    let encoded = if v <= 0.003_130_8 {
+/// sRGB's own curve, for `v` of 0 or more.
+fn srgb_code(v: f32) -> f32 {
+    if v <= 0.003_130_8 {
         v * 12.92
     } else {
         1.055 * v.powf(1.0 / 2.4) - 0.055
-    };
-    encoded.powf(2.2)
+    }
+}
+
+/// The light of a code in blik's window, sRGB or wide, and back.
+#[cfg(not(target_os = "macos"))]
+fn decode(code: f32) -> f32 {
+    code.powf(2.2)
+}
+#[cfg(not(target_os = "macos"))]
+fn encode(light: f32) -> f32 {
+    light.powf(1.0 / 2.2)
+}
+#[cfg(target_os = "macos")]
+fn decode(code: f32) -> f32 {
+    if code <= 0.040_45 {
+        code / 12.92
+    } else {
+        ((code + 0.055) / 1.055).powf(2.4)
+    }
+}
+#[cfg(target_os = "macos")]
+fn encode(light: f32) -> f32 {
+    srgb_code(light)
+}
+
+/// Linear light as sRGB's curve encodes it and the window decodes it again, for `v` of 0 or more.
+fn as_screen_decodes(v: f32) -> f32 {
+    decode(srgb_code(v))
 }
 
 /// Steps of the tables below, over the square root of the light (even steps to the eye).
@@ -49,11 +96,11 @@ const STEPS: usize = 4096;
 const MOST: f32 = 2.1;
 
 struct Tables {
-    /// Gamma 2.2 at every 8-bit code.
+    /// [`decode`] at every 8-bit code.
     decode8: [f32; 256],
     /// [`as_screen_decodes`] over `sqrt(v / MOST)`.
     screen: Vec<f32>,
-    /// Linear light to an 8-bit gamma 2.2 code over its square root.
+    /// Linear light to the window's 8-bit code over its square root.
     encode8: Vec<u8>,
 }
 
@@ -62,12 +109,12 @@ fn tables() -> &'static Tables {
     T.get_or_init(|| {
         let at = |i: usize| (i as f32 / STEPS as f32).powi(2);
         Tables {
-            decode8: std::array::from_fn(|v| (v as f32 / 255.0).powf(2.2)),
+            decode8: std::array::from_fn(|v| decode(v as f32 / 255.0)),
             screen: (0..=STEPS + 1)
                 .map(|i| as_screen_decodes(at(i) * MOST))
                 .collect(),
             encode8: (0..=STEPS)
-                .map(|i| (at(i).powf(1.0 / 2.2) * 255.0).round() as u8)
+                .map(|i| (encode(at(i)) * 255.0).round() as u8)
                 .collect(),
         }
     })
@@ -158,7 +205,7 @@ pub fn exceeds_srgb(profile: &ColorProfile) -> bool {
     })
 }
 
-/// Rewrite `img` (RGBA8, alpha untouched) from `profile` to BT.2020 with gamma 2.2, its rows split over
+/// Rewrite `img` (RGBA8, alpha untouched) from `profile` for the wide window, its rows split over
 /// `threads`.
 pub fn convert(
     img: &mut DecodedImage,
@@ -171,7 +218,7 @@ pub fn convert(
     crate::srgb::in_bands(&mut img.rgba, row, threads, |band| {
         for p in band.as_chunks_mut::<4>().0 {
             let srgb = l.pixel(*p).map(|v| tab.screen(v));
-            for (c, v) in p.iter_mut().zip(mul(&TO_2020, srgb)) {
+            for (c, v) in p.iter_mut().zip(mul(&TO_WIDE, srgb)) {
                 *c = tab.encode(v);
             }
         }
@@ -179,7 +226,7 @@ pub fn convert(
     })
 }
 
-/// sRGB pixels (RGBA8, alpha untouched) for a window tagged BT.2020: a thumbnail beside a wide picture.
+/// sRGB pixels (RGBA8, alpha untouched) for the wide window: a thumbnail beside a wide picture.
 pub fn from_srgb(rgba: &mut [u8]) {
     let tab = tables();
     for p in rgba.as_chunks_mut::<4>().0 {
@@ -187,7 +234,7 @@ pub fn from_srgb(rgba: &mut [u8]) {
             continue; // a grey is the same code in both
         }
         let lin = [p[0], p[1], p[2]].map(|v| tab.decode8[usize::from(v)]);
-        for (c, v) in p.iter_mut().zip(mul(&TO_2020, lin)) {
+        for (c, v) in p.iter_mut().zip(mul(&TO_WIDE, lin)) {
             *c = tab.encode(v);
         }
     }
@@ -195,22 +242,22 @@ pub fn from_srgb(rgba: &mut [u8]) {
 
 /// A wide pixel's sRGB numbers, cut to what sRGB holds: what the loupe says and draws.
 pub fn to_srgb(rgb: [u8; 3]) -> [u8; 3] {
-    let lin = rgb.map(|v| (f32::from(v) / 255.0).powf(2.2));
-    mul(&TO_SRGB, lin).map(|v| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8)
+    let lin = rgb.map(|v| decode(f32::from(v) / 255.0));
+    mul(&FROM_WIDE, lin).map(|v| (encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8)
 }
 
-/// One of blik's own colours for a window tagged BT.2020. Plain rounding misses some by more than a step
+/// One of blik's own colours for the wide window. Plain rounding misses some by more than a step
 /// (S36: the accent by 1.4), so of the 64 codes around the exact value the one that comes back closest.
 pub fn own_colour(rgb: [u8; 3]) -> [u8; 3] {
     if rgb[0] == rgb[1] && rgb[1] == rgb[2] {
         return rgb;
     }
     let want = rgb.map(|v| f32::from(v) / 255.0);
-    let exact = mul(&TO_2020, want.map(|v| v.powf(2.2))).map(|v| v.powf(1.0 / 2.2) * 255.0);
+    let exact = mul(&TO_WIDE, want.map(decode)).map(|v| encode(v) * 255.0);
     let low = exact.map(|v| v.floor() as i32 - 1);
     let miss = |c: [u8; 3]| {
-        let back = mul(&TO_SRGB, c.map(|v| (f32::from(v) / 255.0).powf(2.2)))
-            .map(|v| v.clamp(0.0, 1.0).powf(1.0 / 2.2));
+        let back = mul(&FROM_WIDE, c.map(|v| decode(f32::from(v) / 255.0)))
+            .map(|v| encode(v.clamp(0.0, 1.0)));
         (0..3)
             .map(|k| (back[k] - want[k]).abs())
             .fold(0.0, f32::max)
@@ -256,6 +303,17 @@ mod tests {
             ([60, 40, 30], [56, 41, 30]),
             ([90, 140, 210], [111, 139, 209]),
         ];
+        // macOS' wide window is Display P3 itself
+        let cases = cases.map(|(from, want)| {
+            (
+                from,
+                if cfg!(target_os = "macos") {
+                    from
+                } else {
+                    want
+                },
+            )
+        });
         let mut img = image(&cases.map(|c| c.0));
         convert(&mut img, &ColorProfile::new_display_p3(), 1).unwrap();
         for (px, (from, want)) in img.rgba.as_chunks::<4>().0.iter().zip(cases) {
@@ -308,11 +366,13 @@ mod tests {
     fn a_thumbnail_takes_the_same_way_as_an_own_colour() {
         let mut rgba = [84, 160, 240, 9, 20, 20, 20, 255];
         from_srgb(&mut rgba);
+        let want = if cfg!(target_os = "macos") {
+            [103, 158, 234]
+        } else {
+            [126, 157, 233]
+        };
         assert!(
-            rgba[..3]
-                .iter()
-                .zip([126, 157, 233])
-                .all(|(a, b)| a.abs_diff(b) <= 1),
+            rgba[..3].iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1),
             "{rgba:?}"
         );
         assert_eq!(rgba[3..], [9, 20, 20, 20, 255]);

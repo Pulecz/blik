@@ -117,6 +117,11 @@ pub fn set_list_raws(on: bool) {
 /// [`set_list_books`] is on, a camera RAW once [`set_list_raws`] is on (a RAW beside a same-named
 /// picture is then dropped by [`drop_paired_raws`]: it stays that picture's companion, D-056).
 pub fn is_listed(p: &Path) -> bool {
+    // what macOS keeps of a file on a card that has no place for it: `._a.jpg` beside `a.jpg`
+    let beside = |n: &std::ffi::OsStr| n.as_encoded_bytes().starts_with(b"._");
+    if cfg!(target_os = "macos") && p.file_name().is_some_and(beside) {
+        return false;
+    }
     is_image(p)
         || (LIST_VIDEOS.load(std::sync::atomic::Ordering::Relaxed) && is_video(p))
         || (LIST_BOOKS.load(std::sync::atomic::Ordering::Relaxed)

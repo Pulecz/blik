@@ -2,6 +2,7 @@
 //! them; `scripts/dead-mount-test.py` runs each in its own process, with a FUSE mount that never
 //! answers present and XDG_DATA_HOME / BLIK_PROBE_DIR in its scratch dir (one filesystem, so the
 //! home trash is the file's trash), and reports which ones hang.
+#![cfg(not(target_os = "macos"))]
 
 use std::path::PathBuf;
 

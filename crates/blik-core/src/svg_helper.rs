@@ -9,6 +9,8 @@
 use crate::decode::DecodeError;
 use crate::DecodedImage;
 use std::io::{Read, Write};
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::process::{Child, Stdio};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -103,7 +105,7 @@ fn ask(
     time: Duration,
 ) -> Answer {
     let idle = waiting().helpers.pop().map(|(child, _)| child);
-    let mut child = match idle.map_or_else(|| start(program), Ok) {
+    let mut child = match idle.map_or_else(|| start(program, most), Ok) {
         Ok(child) => child,
         Err(e) => return Answer::NoHelper(e.to_string()),
     };
@@ -132,7 +134,9 @@ fn ask(
         };
         (got, to, from)
     });
-    if matches!(got, Answer::Drawn(_) | Answer::Refused(_)) {
+    // on macOS what a drawing gave back still counts as the helper's memory, so the next one gets a new helper
+    let again = cfg!(not(target_os = "macos"));
+    if again && matches!(got, Answer::Drawn(_) | Answer::Refused(_)) {
         (child.stdin, child.stdout) = (Some(to), Some(from));
         keep(child);
     } else {
@@ -183,8 +187,13 @@ fn keep(child: Child) {
     now.watched = std::thread::Builder::new().name(name).spawn(watch).is_ok();
 }
 
-fn start(program: &std::path::Path) -> std::io::Result<Child> {
+/// Starts a helper. On macOS its first drawing is its only one, so what that may take, `most` MB, is known here.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+fn start(program: &std::path::Path, most: usize) -> std::io::Result<Child> {
+    #[cfg(not(target_os = "macos"))]
     let mut cmd = crate::os::tool(program);
+    #[cfg(target_os = "macos")]
+    let mut cmd = limited(program, most);
     cmd.env(ASKED, "1")
         // one thread: each other one would take address space from the drawing
         .env("RAYON_NUM_THREADS", "1")
@@ -206,6 +215,32 @@ fn start(program: &std::path::Path) -> std::io::Result<Child> {
         unsafe { libc::fcntl(out.as_raw_fd(), libc::F_SETPIPE_SZ, 1 << 20) };
     }
     Ok(child)
+}
+
+/// macOS 26 and newer hold a program to its memory when it is started this way: over it, the kernel kills it. `taskpolicy`
+/// becomes the program, so the child is the helper itself.
+#[cfg(target_os = "macos")]
+fn limited(program: &std::path::Path, most: usize) -> Command {
+    const TASKPOLICY: &str = "/usr/sbin/taskpolicy";
+    /// What the program itself takes, and room for the helper to end itself first.
+    const OWN_MB: usize = 16;
+    static KNOWS_LIMITS: OnceLock<bool> = OnceLock::new();
+    let knows = KNOWS_LIMITS.get_or_init(|| {
+        let mut try_it = crate::os::tool(TASKPOLICY);
+        try_it.args(["-m", "64", "/usr/bin/true"]);
+        try_it.stdin(Stdio::null()).stdout(Stdio::null());
+        try_it
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    });
+    // a program that is not there is told by its own start; taskpolicy would only end
+    if !knows || !program.exists() {
+        return crate::os::tool(program);
+    }
+    let mut cmd = crate::os::tool(TASKPOLICY);
+    cmd.args(["-m", &(most + OWN_MB).to_string()]).arg(program);
+    cmd
 }
 
 fn send(to: &mut impl Write, bytes: &[u8], max_mb: usize, most: usize) -> std::io::Result<()> {
@@ -288,8 +323,65 @@ pub fn serve() {
     }
 }
 
+/// What the helper may take. macOS counts reserved address space in RLIMIT_AS, hundreds of gigabytes from the start, so the
+/// helper looks at its own memory while it draws, and ends itself. The kernel's limit behind it is set in `limited`.
+#[cfg(target_os = "macos")]
+mod limits {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    pub struct Limits {
+        /// The memory the program itself takes.
+        own: u64,
+        /// In bytes; 0 while nothing is drawn.
+        most: Arc<AtomicU64>,
+        watch: std::thread::Thread,
+    }
+
+    impl Limits {
+        pub fn new() -> Limits {
+            // shortcut: before macOS 26 a drawing can go over for as long as a look is away, drop this when those are not supported
+            const LOOK: Duration = Duration::from_millis(5);
+            let most = Arc::new(AtomicU64::new(0));
+            let limit = Arc::clone(&most);
+            let watch = std::thread::spawn(move || loop {
+                match limit.load(Ordering::Acquire) {
+                    0 => std::thread::park(),
+                    most if crate::os::footprint().is_none_or(|now| now > most) => {
+                        // SAFETY: ends the process at once, whatever its other thread is doing
+                        unsafe { libc::_exit(1) }
+                    }
+                    _ => std::thread::sleep(LOOK),
+                }
+            });
+            Limits {
+                own: crate::os::footprint().unwrap_or(0),
+                most,
+                watch: watch.thread().clone(),
+            }
+        }
+
+        /// The next drawing gets `mb`, and somewhat more than `time` should nobody be left to end it.
+        pub fn set(&self, mb: u64, time: Duration) {
+            let most = self.own.saturating_add(mb.saturating_mul(1 << 20));
+            self.most.store(most, Ordering::Release);
+            self.watch.unpark();
+            // SAFETY: a plain call; an alarm without a handler ends the process
+            unsafe { libc::alarm(time.as_secs() as u32 + 10) };
+        }
+
+        /// The drawing is done: no end is set.
+        pub fn rest(&self) {
+            self.most.store(0, Ordering::Release);
+            // SAFETY: a plain call
+            unsafe { libc::alarm(0) };
+        }
+    }
+}
+
 /// What the helper may take, which the system holds it to.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod limits {
     use std::time::Duration;
 
@@ -476,6 +568,26 @@ mod tests {
         assert!(matches!(got, Ok(Err(why)) if why.len() == REASON_MOST) && left == 0);
         assert!(answer(REASON_MOST + 1, REASON_MOST + 1).0.is_err());
         assert!(answer(9, 5).0.is_err(), "it died in the middle");
+    }
+
+    /// Perl reads its program from the standard input, and does not look at its own memory.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_kernel_ends_a_helper_over_its_memory() {
+        use std::os::unix::process::ExitStatusExt;
+        let perl = std::path::Path::new("/usr/bin/perl");
+        if limited(perl, 8).get_program() == perl {
+            return; // macOS 15 and older
+        }
+        let ended_by = |most: usize| {
+            let mut child = start(perl, most).unwrap();
+            let mut to = child.stdin.take().unwrap();
+            to.write_all(b"my $x = 'a' x 200_000_000;").unwrap();
+            drop(to);
+            child.wait().unwrap().signal()
+        };
+        assert_eq!(ended_by(8), Some(libc::SIGKILL));
+        assert_eq!(ended_by(1024), None);
     }
 
     #[test]

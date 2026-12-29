@@ -444,7 +444,7 @@ impl App {
                 run = Some(part);
             }
             if part == Part::Speed && hover.is_some_and(|p| rect.contains(p)) {
-                let steps = wheel_steps(ctx);
+                let steps = wheel_steps(ctx, "video strip");
                 if !steps.is_empty() {
                     let to = steps.iter().fold(speed, |x, up| speed_stepped(x, *up));
                     v.command_soon(&["set", "speed", &format!("{to:.1}")]);
@@ -509,7 +509,7 @@ impl App {
         // the wheel on the sound or its slider; elsewhere it stays mpv's (`video_content`)
         let on_slider = hover.zip(s.column).is_some_and(|(p, c)| c.contains(p));
         if over_sound || on_slider {
-            let steps = wheel_steps(ctx);
+            let steps = wheel_steps(ctx, "video strip sound");
             if let Some(now) = v.volume().filter(|_| !steps.is_empty()) {
                 set_volume(steps.iter().fold(now, |x, up| volume_stepped(x, *up)));
             }

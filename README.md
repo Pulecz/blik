@@ -79,6 +79,7 @@ blik is made for Wayland. On a desktop with X11 it works too, but videos are dec
 | openSUSE Tumbleweed | `blik-VERSION-opensuse.rpm`, then `sudo zypper install --allow-unsigned-rpm ./blik-*.rpm` |
 | Nix | `nix run github:Pulecz/blik/TAG -- PICTURE`, with flakes on |
 | Windows 10, 11 | `blik-VERSION-windows.zip`, a version to try: see Windows below |
+| macOS | no package, build it yourself: see macOS below |
 
 The files are on [GitHub's release page](https://github.com/Pulecz/blik/releases), each with its checksum. GitHub built them
 from the release's tag (`.github/workflows/release.yml`) and tried each in a fresh system. They are not signed, and they do
@@ -135,6 +136,17 @@ build has no HEIC, AVIF or JPEG XL, no lossless JPEG turns and no plugins: they 
 
 The same zip as GitHub's comes from `bash scripts/windows-zip.sh` on Linux with podman: 24 libraries from their pinned
 sources, then blik, all in one container; 10 minutes the first time, about 1 after that.
+
+## macOS
+A version to try, not a supported one, and there is no package. MANUAL.md chapter 21 says what differs. With
+[MacPorts](https://www.macports.org), in a copy of this repo:
+
+    sudo port install rust cargo pkgconfig libjpeg-turbo libdeflate libjxl libheif webp mpv
+    cargo build --release -p blik --features heif,libwebp
+    cargo build --release -p blik-jxl
+
+`target/release/blik` then runs from there; elsewhere it needs `libblik_jxl.dylib` beside it, for JPEG XL. mpv is for
+videos and can be left out. Homebrew has the same libraries; blik looks for them there too, but nobody has tried it.
 
 ## Known limits
 - A picture on a network mount (sshfs, NFS, SMB) opens after its whole file is read (a 7.5 MB photo

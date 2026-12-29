@@ -155,6 +155,12 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// eframe's own colour, not see-through: the window is one where an HDR video lies beneath it.
+    #[cfg(target_os = "macos")]
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [12.0 / 255.0, 12.0 / 255.0, 12.0 / 255.0, 1.0]
+    }
+
     /// Before egui reads the frame's events: a key keeps the name it went down with (T-492).
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.held_keys.rename(&mut raw_input.events);
@@ -216,6 +222,21 @@ impl eframe::App for App {
             if let Some(sig) = signals::take() {
                 self.signal_quit(sig, ctx);
             }
+            // the Dock quits a window that is out of sight too, where `ui` does not run
+            if cfg!(target_os = "macos") {
+                if self.close_is_new(ctx) {
+                    self.close_asked(ctx);
+                }
+                if self.quit_after_work {
+                    self.polls(ctx);
+                }
+            }
+        }
+        #[cfg(all(target_os = "macos", feature = "video"))]
+        if ctx.input(|i| i.viewport().visible()) == Some(false) {
+            if let Some(v) = self.video.as_mut() {
+                v.hide();
+            }
         }
         #[cfg(feature = "ipc")]
         self.ipc_logic(ctx);
@@ -266,12 +287,22 @@ impl App {
         let r = self.wide.reach();
         Reach {
             // brightness and contrast are counted in numbers that HDR has another scale for (T-554)
-            hdr: r.hdr
-                && self.compare.is_none()
-                && self.mode == Mode::Viewer
-                && self.tone.is_plain(),
+            hdr: r.hdr && self.may_be_hdr(),
             ..r
         }
+    }
+
+    fn may_be_hdr(&self) -> bool {
+        self.compare.is_none() && self.mode == Mode::Viewer && self.tone.is_plain()
+    }
+
+    /// Whether a video may be in HDR: on macOS it can be where a photo cannot.
+    #[cfg(feature = "video")]
+    pub(crate) fn video_hdr(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.may_be_wide() && self.may_be_hdr() && self.wide.video_hdr();
+        #[cfg(not(target_os = "macos"))]
+        self.reach().hdr
     }
 
     /// The space of this frame's window: of the pictures it shows, the one decoded past sRGB.
@@ -375,7 +406,8 @@ impl App {
             grid::lay(self, w, h - self.grid_bars_h, ctx);
         }
 
-        if window && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
+        // macOS: `logic` did
+        if window && !cfg!(target_os = "macos") && self.close_is_new(ctx) {
             self.close_asked(ctx);
         }
 
@@ -1121,6 +1153,11 @@ impl App {
         self.show_dialog(ctx);
     }
 
+    /// The window is asked to close, and not by blik itself.
+    fn close_is_new(&self, ctx: &egui::Context) -> bool {
+        ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed
+    }
+
     /// What ran beside the window since the last frame: its results.
     fn polls(&mut self, ctx: &egui::Context) {
         self.poll_save();
@@ -1363,7 +1400,8 @@ pub(crate) fn to_core_key(k: egui::Key) -> Option<Key> {
 /// Map egui modifiers to blik-core's. egui does not report the Linux Super/Logo key, so `super_` stays false.
 fn to_core_mods(m: egui::Modifiers) -> Mods {
     Mods {
-        ctrl: m.ctrl,
+        // a Mac's Cmd, which no other system sets, does what ctrl does
+        ctrl: m.ctrl || m.mac_cmd,
         alt: m.alt,
         shift: m.shift,
         super_: false,
@@ -1373,6 +1411,12 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_macs_cmd_is_ctrl() {
+        let cmd = egui::Modifiers::MAC_CMD;
+        assert!(to_core_mods(cmd).ctrl && !to_core_mods(egui::Modifiers::ALT).ctrl);
+    }
 
     #[test]
     fn curly_brackets_reach_mpv_as_its_speed_keys() {

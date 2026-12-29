@@ -71,6 +71,7 @@ pub const PARAM_API_TYPE: c_int = 1;
 pub const PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const PARAM_OPENGL_FBO: c_int = 3;
 pub const PARAM_FLIP_Y: c_int = 4;
+pub const PARAM_DEPTH: c_int = 5;
 pub const PARAM_WL_DISPLAY: c_int = 9;
 pub const PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
 pub const PARAM_SKIP_RENDERING: c_int = 13;
@@ -169,7 +170,7 @@ struct Lib {
 
 static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
 
-/// Loads libmpv (the mpv package's libmpv.so.2; on Windows the one beside blik.exe) once; every later call returns the first answer. The error
+/// Loads libmpv (the mpv package's libmpv.so.2; on macOS libmpv.2.dylib, on Windows the one beside blik.exe) once; every later call returns the first answer. The error
 /// names the library and the loader's reason, for the plate.
 pub fn load() -> Result<(), String> {
     LIB.get_or_init(open)
@@ -186,8 +187,11 @@ fn lib() -> &'static Lib {
 }
 
 fn open() -> Result<Lib, String> {
-    #[cfg(unix)]
-    let h = blik_core::module::open("libmpv.so.2".as_ref())
+    #[cfg(target_os = "macos")]
+    let h = blik_core::module::system("libmpv.2.dylib")
+        .map_err(|e| format!("cannot load libmpv.2.dylib (mpv from Homebrew or MacPorts): {e}"))?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let h = blik_core::module::system("libmpv.so.2")
         .map_err(|e| format!("cannot load libmpv.so.2 (the mpv package): {e}"))?;
     #[cfg(windows)]
     let h = blik_core::module::beside("libmpv-2.dll")

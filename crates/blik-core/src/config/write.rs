@@ -104,6 +104,7 @@ const TEMPLATE_PERF: &str =
 
 /// The machine's RAM in MiB from `/proc/meminfo`'s `MemTotal` line (kB); None when it is missing or
 /// not a number in kB.
+#[cfg(any(not(target_os = "macos"), test))]
 fn mem_total_mib(meminfo: &str) -> Option<u64> {
     let rest = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
     let mut parts = rest.split_whitespace();
@@ -149,7 +150,14 @@ fn machine_config(template: &str, ram_mib: Option<u64>) -> String {
     )
 }
 
+/// This machine's RAM in MiB; None when it cannot be read.
+#[cfg(target_os = "macos")]
+fn machine_ram_mib() -> Option<u64> {
+    crate::os::memory().map(|b| b >> 20)
+}
+
 /// This machine's RAM in MiB (`/proc/meminfo`, read-only, D-203); None when it cannot be read.
+#[cfg(not(target_os = "macos"))]
 fn machine_ram_mib() -> Option<u64> {
     std::fs::read_to_string("/proc/meminfo")
         .ok()

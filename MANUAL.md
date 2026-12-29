@@ -26,6 +26,7 @@ colour and every number below can be changed in one file, `config.toml` (chapter
 18. [Driving blik from a script](#18-driving-blik-from-a-script)
 19. [Files blik writes](#19-files-blik-writes)
 20. [The Windows version](#20-the-windows-version)
+21. [The macOS version](#21-the-macos-version)
 
 ## 1. Start
 
@@ -115,6 +116,7 @@ video is squeezed for a screen without HDR. blik never switches the screen; in s
 `swaymsg output DP-1 hdr on`. `[view] hdr = "off"` squeezes always. It needs what wide colours need.
 Highlights brighter than your screen are cut by the screen. To squeeze them instead, tell mpv what it can
 do, in `~/.config/blik/mpv/mpv.conf`: `target-peak=455`, with your screen's number of nits.
+On macOS (14 or newer) this is for videos only, on any screen that can go past white; nothing has to be switched on.
 
 A picture that cannot be read says why, with two buttons: read it again (F5) and what is known about
 the file (i). c copies the error.
@@ -1218,3 +1220,19 @@ If pictures look wrong, try `renderer = "dx12"` under `[perf]`; videos do not pl
 The tree starts with the drives. Folders that Windows hides are hidden there too, until `.` shows them. In `config.toml`
 write a folder with `/` or in single quotes, since `\` means something else between double ones: `1 = "D:/photos/keep"`.
 blik.exe started from a terminal writes there, but the terminal does not wait for it.
+
+## 21. The macOS version
+A version to try, which you build yourself (README.md). Linux is the system blik is made for and tested on.
+
+It does what this manual says, with these differences:
+- Cmd works as ctrl does, and Cmd+Q, Cmd+H and the Dock are macOS' own;
+- a photo's colours past sRGB show on every screen with Display P3, with no HDR and no setting; an HDR video alone in the window
+  has its real brightness on a screen that goes past white (macOS 14 or newer), an HDR photo shows in the range of a normal one;
+- the trash is macOS' own; `u` takes a picture out of it again;
+- ctrl+c and ctrl+shift+c use macOS' own programs, not `wl-copy`, unless `[clipboard]` names others;
+- `[perf] renderer` knows no `"gl"`, `"vulkan"` is Metal there, and `--no-gpu` has nothing to draw with;
+- `[ipc] server = "auto"` puts its socket into `$TMPDIR/blik-UID/`, UID being your user's number;
+- files whose names begin with `._` are left out: macOS puts them beside pictures on memory cards;
+- a comic book in a RAR5 archive that is encrypted or in several parts opens, and its pages say that they cannot be read.
+
+The files are where chapter 19 lists them, but for the icon you picked: that is a file in `~/.local/state/blik`.

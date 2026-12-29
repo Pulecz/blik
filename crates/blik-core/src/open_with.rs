@@ -7,7 +7,7 @@
 //!    PNG is deleted, T-362, D-356).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
-//! 3. `xdg-open`, the desktop's default for the file.
+//! 3. `xdg-open`, on macOS `open`, the desktop's default for the file.
 //!
 //! On Windows 2 and 3 are the program that belongs to the kind of file, and Windows' own question which one it shall
 //! be (D-514).
@@ -285,6 +285,13 @@ const ASKS_WINDOWS: [(&str, fn(&Path) -> Result<(), String>); 2] = [
     ("<ask>", crate::os::ask_for_program),
 ];
 
+/// The program that opens a file with its default app.
+const OPENER: &str = if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
 /// What the desktop has for the file, last in the chooser: its default app, on Windows also its list of programs.
 pub fn default_apps() -> Vec<Entry> {
     let entry = |name: &str, program: &str| Entry {
@@ -297,7 +304,7 @@ pub fn default_apps() -> Vec<Entry> {
             entry("default app", "<open>"),
             entry("another app, Windows asks", "<ask>"),
         ],
-        false => vec![entry("default app (xdg-open)", "xdg-open")],
+        false => vec![entry(&format!("default app ({OPENER})"), OPENER)],
     }
 }
 

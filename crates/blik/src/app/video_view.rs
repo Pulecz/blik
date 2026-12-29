@@ -566,7 +566,7 @@ impl App {
     /// The core's newest frame into its texture, at the size it shows. False when it has no place yet.
     #[cfg(feature = "video")]
     fn draw_video(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
-        let may_hdr = self.reach().hdr;
+        let may_hdr = self.video_hdr();
         let Some(v) = self.video.as_mut() else {
             return false;
         };
@@ -590,6 +590,8 @@ impl App {
             (area.width() * ppp).round() as i32,
             (area.height() * ppp).round() as i32,
         );
+        #[cfg(target_os = "macos")]
+        v.place(area * ppp);
         self.video_tex = Some(v.frame(frame, size));
         true
     }
@@ -753,9 +755,16 @@ impl App {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
         match self.video_tex {
+            Some(_) if self.video.as_ref().is_some_and(video::Video::beneath) => {
+                self.video_text_said = false;
+                painter.add(egui::Shape::Clear(rect));
+            }
             Some(id) => {
                 self.video_text_said = false;
-                if self.video.as_ref().is_some_and(video::Video::in_hdr) {
+                // never on macOS: only the layer is in HDR there, not the window
+                if cfg!(not(target_os = "macos"))
+                    && self.video.as_ref().is_some_and(video::Video::in_hdr)
+                {
                     self.wide.drew(Space::Hdr);
                 }
                 // libmpv draws the framebuffer top row first and letterboxes inside it
@@ -848,6 +857,7 @@ impl App {
                     modifiers,
                 } if has_menu
                     && (modifiers.ctrl
+                        || modifiers.mac_cmd
                         || !blik_core::input::video_click_pauses(
                             pauses_profile,
                             blik_core::input::MouseButton::Right,
@@ -876,14 +886,12 @@ impl App {
                         v.button(video::button_name(button), pressed);
                     }
                 }
-                egui::Event::MouseWheel { delta, .. }
+                egui::Event::MouseWheel { unit, delta, .. }
                     if hovered && delta.y != 0.0 && !wheel_is_strips && !menu_up =>
                 {
-                    v.key(if delta.y > 0.0 {
-                        "WHEEL_UP"
-                    } else {
-                        "WHEEL_DOWN"
-                    });
+                    for up in crate::strip_parts::wheel_step(ctx, "video", unit, delta.y) {
+                        v.key(if up { "WHEEL_UP" } else { "WHEEL_DOWN" });
+                    }
                 }
                 _ => {}
             }

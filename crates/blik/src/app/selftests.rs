@@ -575,7 +575,14 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
     );
 }
 
+/// The memory in kB, as macOS counts it (0 if unavailable).
+#[cfg(target_os = "macos")]
+fn rss_kb() -> usize {
+    blik_core::os::footprint().map_or(0, |b| (b >> 10) as usize)
+}
+
 /// Current resident set size in kB from /proc/self/status (0 if unavailable, e.g. non-Linux).
+#[cfg(not(target_os = "macos"))]
 fn rss_kb() -> usize {
     std::fs::read_to_string("/proc/self/status")
         .ok()

@@ -1,5 +1,5 @@
-//! What Linux and Windows do differently, in one place (T-541, DESIGN 47). blik is written for Linux; its Windows
-//! version is one to try. What a system cannot answer is said to be unknown here, never made up.
+//! What Linux, Windows and macOS do differently, in one place (T-541, DESIGN 47). blik is written for Linux; its Windows
+//! and macOS versions are ones to try. What a system cannot answer is said to be unknown here, never made up.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata, OpenOptions};
@@ -96,7 +96,7 @@ pub fn create_like(to: &Path, from: &[impl AsRef<Path>]) -> std::io::Result<File
     }
 }
 
-/// The group a new file in `dir` gets: the folder's where its setgid bit says so, else the user's own.
+/// The group a new file in `dir` gets: the folder's where its setgid bit says so, on macOS always; else the user's own.
 #[cfg(unix)]
 fn group_in(dir: Option<&Path>) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
@@ -108,8 +108,10 @@ fn group_in(dir: Option<&Path>) -> Option<u32> {
         }
     });
     let folder = dir.and_then(|d| std::fs::metadata(d).ok());
-    let its_own = folder.filter(|m| m.mode() & 0o2000 != 0).map(|m| m.gid());
-    its_own.or_else(|| Some(std::fs::metadata("/proc/self").ok()?.gid()))
+    let given = |m: &Metadata| cfg!(target_os = "macos") || m.mode() & 0o2000 != 0;
+    let its_own = folder.filter(given).map(|m| m.gid());
+    // SAFETY: getegid has no preconditions and cannot fail
+    its_own.or_else(|| Some(unsafe { libc::getegid() }))
 }
 
 /// The rights all of `from` give a file of `group`, without the bits that make a file a program; its user may always write
@@ -309,9 +311,96 @@ pub fn is_mount(dir: &Path) -> bool {
     rc == 0 && got.stx_attributes & libc::STATX_ATTR_MOUNT_ROOT as u64 != 0
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Whether another file system is mounted on the folder `dir`, by the system's own table: no server is asked.
+#[cfg(target_os = "macos")]
+pub fn is_mount(dir: &Path) -> bool {
+    mounts().iter().any(|m| m == dir)
+}
+
+#[cfg(windows)]
 pub fn is_mount(_dir: &Path) -> bool {
     false
+}
+
+/// The folders that something is mounted on, from what the system holds in memory: a server that is gone is not asked.
+#[cfg(target_os = "macos")]
+pub fn mounts() -> Vec<PathBuf> {
+    // SAFETY: with no buffer it only counts
+    let n = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
+    // room for some that come meanwhile
+    let mut all: Vec<libc::statfs> = Vec::with_capacity(usize::try_from(n).unwrap_or(0) + 8);
+    let size = std::mem::size_of_val(all.spare_capacity_mut()) as libc::c_int;
+    // SAFETY: a buffer of `size` bytes; it fills whole structs and says how many
+    unsafe {
+        let n = libc::getfsstat(all.as_mut_ptr(), size, libc::MNT_NOWAIT);
+        all.set_len(usize::try_from(n).unwrap_or(0).min(all.capacity()));
+    }
+    let name = |m: &libc::statfs| {
+        // SAFETY: the kernel ends the name with a NUL inside its field
+        let c = unsafe { std::ffi::CStr::from_ptr(m.f_mntonname.as_ptr()) };
+        name_of(c.to_bytes().to_vec()).map(PathBuf::from)
+    };
+    all.iter().filter_map(name).collect()
+}
+
+/// Whether `dir` lies on a disk of this Mac, not on a server or in a FUSE file system.
+#[cfg(target_os = "macos")]
+pub fn on_this_mac(dir: &Path) -> std::io::Result<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
+    // SAFETY: a struct of plain numbers and letters, for which zeros are a value
+    let mut got: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a live C string and a live struct, which the call fills
+    match unsafe { libc::statfs(name.as_ptr(), &mut got) } {
+        0 => Ok(got.f_flags & libc::MNT_LOCAL as u32 != 0),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// The memory this process takes, in bytes, as macOS itself counts it (Activity Monitor's "Memory").
+#[cfg(target_os = "macos")]
+pub fn footprint() -> Option<u64> {
+    // SAFETY: a struct of plain numbers, for which zeros are a value
+    let mut got: libc::rusage_info_v0 = unsafe { std::mem::zeroed() };
+    // SAFETY: getpid cannot fail; the struct is the one RUSAGE_INFO_V0 names, and the call fills it
+    let rc = unsafe {
+        libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V0, (&raw mut got).cast())
+    };
+    (rc == 0).then_some(got.ri_phys_footprint)
+}
+
+/// `File::sync_all`, which on macOS asks for more than some servers' disks can do: there what they can.
+pub fn sync(file: &std::fs::File) -> std::io::Result<()> {
+    let done = file.sync_all();
+    #[cfg(target_os = "macos")]
+    if let Err(e) = &done {
+        use std::os::fd::AsRawFd;
+        if matches!(e.raw_os_error(), Some(libc::ENOTSUP | libc::ENOTTY)) {
+            // SAFETY: the descriptor of a live file
+            return match unsafe { libc::fsync(file.as_raw_fd()) } {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            };
+        }
+    }
+    done
+}
+
+/// The computer's memory in bytes.
+#[cfg(target_os = "macos")]
+pub fn memory() -> Option<u64> {
+    let (mut bytes, mut len) = (0u64, size_of::<u64>());
+    // SAFETY: a NUL-terminated name, and a number of `len` bytes that the call fills; nothing is set
+    let rc = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut bytes).cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (rc == 0).then_some(bytes)
 }
 
 /// Whether a folder between `base` and `dir`, `dir` included, is a link. What blik puts below a folder it shows stays
@@ -442,7 +531,8 @@ pub fn run_dir_below(run: Option<std::ffi::OsString>) -> std::io::Result<PathBuf
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let user = std::fs::metadata("/proc/self")?.uid();
+        // SAFETY: geteuid has no preconditions and cannot fail
+        let user = unsafe { libc::geteuid() };
         let dir = match run.filter(|v| !v.is_empty()) {
             Some(run) => PathBuf::from(run).join("blik"),
             None => std::env::temp_dir().join(format!("blik-{user}")),
@@ -1081,10 +1171,15 @@ mod tests {
     }
 
     /// auditer 27647a4a (T-583): a mount was known only by the list from when the panel opened.
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[test]
     fn a_mount_is_known_without_a_list() {
-        assert!(is_mount(Path::new("/proc")));
+        let of_the_system = if cfg!(target_os = "macos") {
+            "/dev"
+        } else {
+            "/proc"
+        };
+        assert!(is_mount(Path::new(of_the_system)));
         for no in ["/proc/self", "/no/such/folder", ""] {
             assert!(!is_mount(Path::new(no)), "{no}");
         }

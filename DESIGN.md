@@ -3864,6 +3864,9 @@ on a screen that can show them, it is shown whole.
 - **The link is made with the window**, before it is on a screen: sway tells a window its screen's colours when it
   enters the screen, and a link made later is told sRGB for good. It costs no measurable start time. HDR switched
   while blik is idle: it follows at its next frame.
+- **On macOS** (`wide_colour_mac.rs`, journal 0580) the wide window is Display P3 with sRGB's curve, and `"auto"` means that
+  the window's screen shows Display P3, which macOS tells for each. An HDR video (30.2) is not in the window there but in a
+  layer beneath it, drawn by the screen's refresh signal (`video/layer_mac.rs`, journal 0581); an HDR photo is squeezed.
 - **`i`** says `colour: Display P3, wide`; `--verbose` says what the screen is and each change of the tag.
 - **Proof.** `just wide-test`: 8 P3 colours read from an HDR screen within 2 of the calculated value. The screen is a
   headless one that a preload lets claim HDR; the owner's monitor is H-200.
@@ -4465,8 +4468,8 @@ when its window gains focus [RESEARCH_Emulsion.md].
 - While one of blik's own file runs is on its worker (a cull, an undo, a write-back, F2 or
   datefolders, a bulk turn, an export), the batches wait: blik's own update lands with the
   run, and the batch then finds those files where blik put them, so nothing counts twice.
-- A queue overflow rescans the folder against the list; the folder deleted or moved says so
-  and ends the watch.
+- A queue overflow rescans the folder against the list; the folder deleted or moved, or its
+  disk unmounted, says so and ends the watch.
 - Not watched: a folder whose `statfs` type sends no events for changes made elsewhere
   (FUSE, which sshfs is, NFS, SMB, 9p, Ceph, AFS), and the system's inotify limit reached.
   The status line names the reason: `not watched: an sshfs or other FUSE mount`.
@@ -5824,3 +5827,23 @@ with" is the question that `OpenAs_RunDLL` asks. Searches: none new; the calls a
 - **The test** (T-616). `scripts/windows-test.py` has 17 parts, each with fresh copies of its pictures; `windows-drive.ps1`
   plays them on the PC with keys and the mouse and looks at the disk, the screen, the clipboard and blik's own lines.
   `--break` puts one step of a part wrong, and the part must fail.
+
+## 61. blik on macOS (T-618; D-515) - MERGED 2026-12-29
+A version to try, by a friend of the owner, built by hand (README, MANUAL 21). His journals 0578 to 0581 say how each part
+works and what he did not try. Nobody else here has a Mac: GitHub's builds it and runs the tests (T-628), what it looks like
+is his word. Closest tools: mpv, whose own macOS output he read for the HDR layer; qView and nomacs, which have a macOS build.
+Searches: his, in the journals.
+
+- **One place for what differs:** `os.rs`, as for Windows. `cfg(unix)` means Linux and macOS together; what is Linux's alone
+  (`/proc`, inotify, the XDG trash) says so. A line that names `/proc`, `wl-copy` or `xdg-open` needs its arm for macOS.
+- **The folder watch** is FSEvents (`watch/fsevents.rs`), decided by the same `news.rs` as on Windows. A disk taken out ends
+  it.
+- **The trash** is macOS' own call, which says where the file went; the id has the file's number too, so undo takes back that
+  very file.
+- **Quit:** Cmd+Q, the Dock and a logout close the window the way its button does (`mac.rs`), so a file being written is
+  finished.
+- **Colour:** the window is Display P3 while such a photo shows (`wide_colour_mac.rs`), an HDR video lies in a layer beneath
+  the window (`video/layer_mac.rs`), an HDR photo is squeezed.
+- **The SVG helper** is held to its memory by `taskpolicy -m` (macOS 26), before that by looking at itself every 5 ms.
+- **Left out:** no package and no download, for macOS stops what has no paid signature. The wasm plugins, an Intel Mac and
+  other screens were not tried.
