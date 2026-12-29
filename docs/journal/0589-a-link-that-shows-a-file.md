@@ -1,11 +1,11 @@
 # 0589 - A link in a web page shows a file
 
 - **Date:** 2026-12-29
-- **Commits:** 6531b03f; released as 0.8.4-1
+- **Commits:** 6531b03f; released as 0.8.4-1; the click on Windows came with a later one
 - **Tier:** 2
 - **Decisions:** D-516 (what was asked and ruled), D-520 (how it is built)
 - **Done when:** T-620's row: a DESIGN section, a test for each refusal, the link followed from a browser on Linux and on
-  Windows. The click on Windows is still to come: the PC was booked by another project
+  Windows. Both done
 
 ## What + why
 A web page can start no program. The media library organizer's page lists files that lie on this computer and could only
@@ -31,6 +31,12 @@ Each of the 17 checks in `link.rs` was taken out once and a test failed each tim
 Firefox 162, each with a new profile and a real click, the browser's question answered by keys. The file's name has blanks,
 a comma, quotes, `&`, `%` and two accents. And once by eye with Nautilus 51: the file is marked, through the desktop's
 service and with `[links] program = ["nautilus", "--select", "{path}"]`.
+
+**On Windows** (`just windows-test --part links`, 17 steps in 5 s, on the build of 0.8.4): `blik link on`, a page in Edge with
+a new profile, a real click, a click on "Open". The Explorer opens with a file marked whose name has an accent, a comma and an
+`&`; a link that leads outside gets its notice; `blik link off`. With another folder named in the config the part fails, as it
+should. The first run found the question and did not know it: Edge draws it inside its own window now, where the test waited
+for a second one. It asks for the button by name, the way a screen reader does (UI Automation).
 
 ## Where it differs from what was asked and planned
 - **A menu entry of its own,** `blik-link.desktop`, not a line in `blik.desktop`. That one says `%F`, "give me file names",

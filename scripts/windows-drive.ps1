@@ -76,7 +76,7 @@ public static class Desk {
 $named = @{ right=0x27; left=0x25; enter=0x0D; delete=0x2E; ">"=0xBE; "<"=0xBC; ":"=0; esc=0x1B; f2=0x71 }
 $mods = @{ shift=0x10; ctrl=0x11; alt=0x12 }
 $blik = $null; $web = $null; $rc = 0; $since = 0; $failed = $false; $part = ""; $clock = $null
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 [Desk]::SetProcessDPIAware() | Out-Null
 
 function Until($what, $test, $secs = 15) {
@@ -192,9 +192,12 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 Until "the page in the browser" { $web.Refresh(); $web.MainWindowTitle.StartsWith("links") -and [Desk]::Seen($web.MainWindowHandle) } 40
             }
             "visit" {
-                # a click on the page, then yes to the browser's own question, which is a window beside the browser's
+                # a click on the page, then yes to the browser's own question. Edge draws it inside its window, where only a
+                # screen reader's way finds it: a button "Open", clicked where it is
                 $page = $web.MainWindowHandle
-                $asks = { [Desk]::GetForegroundWindow() -ne $page -and [Desk]::Front() -eq $web.Id }
+                $auto = [Windows.Automation.AutomationElement]
+                $yes = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $auto::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)), (New-Object Windows.Automation.PropertyCondition $auto::NameProperty, "Open")
+                $asks = { $script:open = $auto::FromHandle($page).FindFirst([Windows.Automation.TreeScope]::Descendants, $yes); $null -ne $open }
                 [Desk]::SetForegroundWindow($page) | Out-Null
                 Until "the browser in front" { [Desk]::GetForegroundWindow() -eq $page }
                 $w, $h = [Desk]::Size($page)
@@ -202,9 +205,17 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 [Desk]::Press($true, $false); [Desk]::Press($false, $false)
                 Until "the browser's question" $asks
                 Shot "asks"
-                [Desk]::Key(0x09, $false, @())
                 # it takes no answer in the first moment, so that nobody says yes by accident
-                Until "the browser to take the yes" { if (& $asks) { [Desk]::Key(0x0D, $false, @()); Start-Sleep -Milliseconds 300 }; -not (& $asks) }
+                Until "the browser to take the yes" {
+                    if (& $asks) {
+                        $at = $open.Current.BoundingRectangle
+                        [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ([int]($at.X + $at.Width / 2)), ([int]($at.Y + $at.Height / 2))
+                        Start-Sleep -Milliseconds 60
+                        [Desk]::Press($true, $false); [Desk]::Press($false, $false)
+                        Start-Sleep -Milliseconds 300
+                    }
+                    -not (& $asks)
+                }
             }
             "marked" {
                 $found = $null; $shell = New-Object -ComObject Shell.Application
