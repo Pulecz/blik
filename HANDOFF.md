@@ -45,44 +45,21 @@ Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sec
   `println!` is blik's own and prints one plain line (`print_text!` for several), a wait of a
   float comes from `units::wait`. A decoder asks `check_need` before it starts.
 
-## Audit of 2026-12-27: 33 entries, none fixed
+## Audit of 2026-12-27: 33 entries, 8 repaired
 A read of the whole repo at `4a85aaa1` (branch `macos`; what it finds is in `main`'s code too). Then each one was run on
 Arch Linux ARM, in a VM: a debug build, real libmpv 0.42, a headless sway. The entries hold 36 findings: 33 were
-reproduced, 2 in part (22, 29), 1 is for Windows only (14). No fix below has been built. Paths are below `crates/`;
-`core` is `blik-core/src`, `gui` is `blik/src`. The entries are not TASKS rows yet; that, and the order, is the owner's
-to say.
+reproduced, 2 in part (22, 29), 1 is for Windows only (14). Paths are below `crates/`; `core` is `blik-core/src`,
+`gui` is `blik/src`. The numbers of the repaired ones are gone from the list: 1, 2, 3, 5, 6, 7, 28 and 31 (T-621,
+journal 0582). The others are T-622 to T-626.
 
 Must fix: a file is lost, a wrong one is changed, or the result is plainly wrong.
-1. **A moved photo's RAW joins another photo** (`core/cull.rs:585-644`). The target holds another IMG_1.JPG: the moved
-   one becomes `IMG_1 (1).JPG`, its IMG_1.CR2 and .xmp keep their names and now belong to the other. shift+Delete there
-   removed the moved photo's RAW for good. The mirror case too: only IMG_1.CR2 is taken. Fix: one ` (n)` free for the
-   whole group, as `core/organize.rs` picks it, in shared code; without its `to_str` for names that are not UTF-8.
-2. **Undo after the trash was emptied** (`core/edit_undo.rs:384-392`, `core/fileops.rs` `restore_trashed`). A trash id
-   on Linux is only a path, and the name is used again. Three results, all seen: (a) one edit: the photo stays edited
-   and blik says that the original is back; (b) two edits: the photo leaves its folder, the only copy is in the trash;
-   (c) another file of that name was trashed since: undo puts THAT file at the photo's path and reports success. The
-   undo of a delete does (c) too. Fix: before anything moves, check that the trash holds the very file blik put there
-   (size and mtime in the record); if not, refuse and drop the record. Putting the edited file back when the restore
-   fails is not enough: in (a) and (c) nothing fails.
-3. **A list sent over the socket keeps the old list's filter and rename plan** (`gui/ipc.rs:964-986`). Filter folder A,
-   `loadlist` B, clear the filter: A's files are in B's list, and Delete trashed one. A waiting F2 plan renamed a file
-   in A. Fix: `self.forget_list();` in place of the copied lines, and a case in `scripts/ipc-test.py`.
 4. **An Ultra HDR photo has a grey thumbnail** (`core/jpeg_thumb.rs:239-286`, `core/check.rs:297-356`). Its gain map is
    listed like a preview and is taken for one; with `thumb_cache` the grey picture also goes to the cache that file
    managers read. Fix: keep the entry's type and take only large thumbnails (`attr & 0xFF0000 == 0x010000`). Shown with
    a file made for the test: try a real phone photo first. Wrong pictures already in the cache stay until they are
    cleared.
-5. **`pack --pdf` turns pages twice** (`core/pack.rs:365-375`). PNG, TIFF, WebP and HEIC with Orientation 6 come out
-   turned by 180 degrees; JPEGs with 2, 4, 5 or 7 lose it; the summary says 0 failed. Fix: delete the three lines,
-   `decode_first` has turned the picture already. Test: a PNG with Orientation 6.
 
 Should fix.
-6. **Enter crops the next file** (`gui/app/commands.rs:78-100`). The file under the crop frame is moved away by another
-   program: the frame stays, Enter cut the next picture. Fix: `self.crop = None;` in `on_current_changed()`, out of
-   `go()`.
-7. **A mark moves to another picture** (`core/watch.rs:148-163`). img3 to img4, then img2 to img3, by another program:
-   blik still showed the marked picture and Delete trashed the other one. Also with a swap, and with the renames in
-   several batches, so a fix inside `settle()` alone is not complete: compare the file's inode, or size and mtime.
 8. **A quit cuts off exports** (`gui/app/quit.rs:35-40`). `writing()` lacks `export`, `save_rx` and the `png_backs`
    jobs. Fast disk: 2 to 6 of 8 files, no word about it. Slow disk: up to one cut file per job, under its final name.
    Fix: add the three, and let a second quit end a long export, as for videos.
@@ -136,13 +113,9 @@ Small.
 26. Reorder mode: a tile that closes or moves shifts the picks to other tiles (`gui/video_tiles.rs:750-1066`).
 27. After `loadlist` on a tile's socket, its `i` panel and `shown` event tell of the old list
     (`gui/video_tiles/socket.rs:491-503`).
-28. Two keys in one frame, when the window was stalled: `:` then Delete trashed a picture (`gui/app/frame.rs:844-858`).
-    Fix: `prompt_open()` in `keys_taken()`.
 29. The undo of a bulk turn runs on the window's thread (`gui/app/edits.rs:431-515`): 0.4 s for 1,000 files on a RAM
     disk; not measured on a real one.
 30. The window draws without end while a `[clipboard]` program stays in the foreground (`gui/app/frame.rs:457-472`).
-31. An edit of a picture named by a link replaces the link (`core/edit_undo.rs:234-294`); u brings it back with undo =
-    "trash".
 32. A quit does not wait for a controller that reads slowly, once any client has left (`gui/ipc.rs:287-312`).
 33. `blik NAME` from inside the folder, or a RAW beside its JPEG, asks the disk for every file before the window opens
     (`gui/app/args.rs:64-73`): 10,002 calls, 8 s at 0.8 ms each.

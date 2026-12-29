@@ -41,10 +41,7 @@ fn crop_undo_round_trips_through_the_system_trash() {
     let second = second.unwrap();
     match &second {
         EditUndo::Trash { trash_id, .. } => {
-            assert!(
-                trash_id.starts_with(data_home.to_str().unwrap()),
-                "{trash_id}"
-            )
+            assert!(trash_id.at.starts_with(&data_home), "{trash_id:?}")
         }
         other => panic!("expected a trash record, got {other:?}"),
     }

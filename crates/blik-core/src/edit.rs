@@ -19,7 +19,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::edit_undo::{memory_bytes, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy};
+use crate::edit_undo::{
+    link_words, memory_bytes, real_file, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy,
+};
 
 /// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,7 +223,10 @@ pub fn write_transform_undoable(
 ) -> Result<(WriteOutcome, Option<EditUndo>), String> {
     let extra = view.into().then(op.orient());
     let mut sink = Sink::new(policy, bin);
-    let outcome = write_extra(path, op, extra, options, &mut sink)?;
+    let outcome = match write_extra(path, op, extra, options, &mut sink)? {
+        WriteOutcome::Done(msg) => WriteOutcome::Done(msg + &link_words(path)),
+        asks @ WriteOutcome::NeedsLossyConfirm(_) => asks,
+    };
     Ok((outcome, sink.record))
 }
 
@@ -302,8 +307,12 @@ pub struct BulkResult {
     pub written: Vec<PathBuf>,
     pub lossless: usize,
     pub reencoded: usize,
-    /// Left as they were: unsupported formats, and unaligned JPEGs without `lossy`.
+    /// Left as they were: unsupported formats, unaligned JPEGs without `lossy`, and [`Self::again`].
     pub skipped: usize,
+    /// More names of files in `written`: they show the new picture too.
+    pub again: Vec<PathBuf>,
+    /// How many of `written` are links (D-517).
+    pub links: usize,
     /// Errors, with the file name.
     pub failed: Vec<String>,
 }
@@ -320,6 +329,11 @@ impl BulkResult {
         );
         if let Some(first) = self.failed.first() {
             s.push_str(&format!(", {} failed ({first})", self.failed.len()));
+        }
+        match self.links {
+            0 => {}
+            1 => s.push_str("; one is a link: the file it leads to changed"),
+            n => s.push_str(&format!("; {n} are links: the files they lead to changed")),
         }
         s
     }
@@ -345,7 +359,10 @@ pub fn write_bulk(
     // Memory mode keeps every original of the run in RAM until the history lets go; the cap is the
     // run's total, so a 1000-photo run cannot hold 1000 originals (D-108).
     let mut held = 0u64;
+    // two names of one file: it is turned once
+    let mut turned = std::collections::HashSet::new();
     for (path, turn) in paths {
+        let real = real_file(path);
         let class = bulk_class(path, *turn, op);
         let skip = match &class {
             BulkClass::Unsupported(_) => true,
@@ -355,6 +372,9 @@ pub fn write_bulk(
         let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         if skip {
             r.skipped += 1;
+        } else if turned.contains(&real) {
+            r.skipped += 1;
+            r.again.push(path.clone());
         } else if policy.mode == UndoMode::Memory && held + len > policy.memory_cap_bytes {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             r.failed.push(format!(
@@ -372,6 +392,8 @@ pub fn write_bulk(
                     held += rec.as_ref().map_or(0, memory_bytes);
                     r.records.extend(rec);
                     r.written.push(path.clone());
+                    r.links += usize::from(real != *path);
+                    turned.insert(real);
                 }
                 // The header said lossless but libjpeg-turbo refused: left as is, like a skip.
                 Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => r.skipped += 1,
@@ -454,16 +476,15 @@ pub fn write_crop_undoable(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
     }?;
-    Ok((msg, sink.record))
+    Ok((msg + &link_words(path), sink.record))
 }
 
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
 fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Result<String, String> {
     let _picture = crate::share::Scope::enter();
-    let img =
-        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let oriented = apply_orient_dynamic(&img, view);
+    let (img, exif) = open_png(path)?;
+    let oriented = apply_orient_dynamic(&img, exif.then(view));
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
         return Err("crop region is outside the image - file kept as is".to_string());
     }
@@ -478,6 +499,16 @@ fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Resul
     .map_err(|e| format!("encode PNG: {e}"))?;
     sink.commit(path, &bytes, false)?;
     Ok(format!("cropped to {w}x{h} on disk (PNG re-encoded)"))
+}
+
+/// The PNG at `path` as it is stored, and the turn its EXIF asks for (T-621: a turn or a cut was made as if it had none, on
+/// another part of the picture than the one shown).
+fn open_png(path: &Path) -> Result<(image::DynamicImage, Orient), String> {
+    let img =
+        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let bytes = crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let turn = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
+    Ok((img, Orient::from_exif(turn)))
 }
 
 fn op_word(op: EditOp) -> &'static str {
@@ -503,7 +534,7 @@ fn op_verb(op: EditOp) -> &'static str {
 
 /// PNG: decode, apply the net transform, re-encode. `DynamicImage` keeps the pixel type (16-bit and
 /// grayscale PNGs round-trip as themselves), and PNG encoding is lossless, so this is pixel-exact.
-/// PNG has no EXIF orientation in blik's decode path, so only the view rotation composes with `op`.
+/// The PNG written has no EXIF, so what that said of the picture's turn goes into the pixels, as for a JPEG.
 fn write_png(
     path: &Path,
     op: EditOp,
@@ -512,10 +543,8 @@ fn write_png(
     sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
     let _picture = crate::share::Scope::enter();
-    let img =
-        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let net = extra;
-    let out = apply_orient_dynamic(&img, net);
+    let (img, exif) = open_png(path)?;
+    let out = apply_orient_dynamic(&img, exif.then(extra));
     let mut bytes = Vec::new();
     out.write_to(
         &mut std::io::Cursor::new(&mut bytes),
@@ -1057,6 +1086,101 @@ mod tests {
 
     fn scratch_dir(name: &str) -> crate::testutil::Scratch {
         crate::testutil::Scratch::new("edit", name)
+    }
+
+    /// T-621: a PNG with an EXIF orientation. What is written is the picture as it was shown, turned or cut.
+    #[test]
+    fn a_png_with_an_orientation_is_turned_and_cut_as_it_is_shown() {
+        let d = scratch_dir("png-exif");
+        let shown = |p: &Path| {
+            let bytes = std::fs::read(p).unwrap();
+            let img = crate::decode::decode_first(Some("png"), &bytes).unwrap();
+            image::RgbaImage::from_raw(img.width, img.height, img.rgba).unwrap()
+        };
+        let tiff = [
+            &b"II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00"[..],
+            &[0; 6],
+        ]
+        .concat();
+        let p = d.join("a.png");
+        let fresh = || {
+            let (img, mut png) = (probe(), Vec::new());
+            let mut info = png::Info::with_size(img.width(), img.height());
+            info.color_type = png::ColorType::Rgb;
+            info.bit_depth = png::BitDepth::Eight;
+            info.exif_metadata = Some(tiff.clone().into());
+            let e = png::Encoder::with_info(&mut png, info).unwrap();
+            e.write_header().unwrap().write_image_data(&img).unwrap();
+            std::fs::write(&p, &png).unwrap();
+            shown(&p)
+        };
+        let before = fresh();
+        assert_eq!(before.dimensions(), (2, 3), "shown upright");
+        done(write_transform(
+            &p,
+            EditOp::RotateCW,
+            0,
+            &EditOptions::new(true),
+        ));
+        assert_eq!(shown(&p), image::imageops::rotate90(&before));
+        fresh();
+        let rect = CropRect {
+            x: 1,
+            y: 1,
+            w: 1,
+            h: 2,
+        };
+        write_crop(&p, rect, 0).unwrap();
+        assert_eq!(
+            shown(&p),
+            image::imageops::crop_imm(&before, 1, 1, 1, 2).to_image()
+        );
+    }
+
+    /// T-621 (D-517): links among the marked. The file behind is turned once, however many names it has, and the line says
+    /// how many are links.
+    #[cfg(unix)]
+    #[test]
+    fn many_marked_turn_the_file_behind_a_link_once() {
+        let d = scratch_dir("links");
+        for n in ["a.png", "b.png"] {
+            probe().save(d.join(n)).unwrap();
+        }
+        for (to, n) in [("a.png", "l.png"), ("b.png", "m.png")] {
+            std::os::unix::fs::symlink(to, d.join(n)).unwrap();
+        }
+        let names = ["a.png", "l.png", "m.png"].map(|n| (d.join(n), Orient::from_quarters(0)));
+        let r = write_bulk(
+            &names,
+            EditOp::RotateCW,
+            &EditOptions::new(true),
+            false,
+            UndoPolicy::OFF,
+            &NoTrash,
+            &|| {},
+        );
+        assert_eq!((r.written.len(), r.skipped, r.links), (2, 1, 1), "{r:?}");
+        assert_eq!(r.again, [d.join("l.png")]);
+        let line = r.line(EditOp::RotateCW);
+        assert!(
+            line.ends_with("one is a link: the file it leads to changed"),
+            "{line}"
+        );
+        for n in ["a.png", "b.png"] {
+            assert_eq!(image::image_dimensions(d.join(n)).unwrap(), (2, 3), "{n}");
+        }
+        assert!(d.join("l.png").symlink_metadata().unwrap().is_symlink());
+        let one = done(write_transform(
+            &d.join("m.png"),
+            EditOp::RotateCW,
+            0,
+            &EditOptions::new(true),
+        ));
+        let said = format!(
+            "it is a link: the file in {} changed",
+            d.canonicalize().unwrap().display()
+        );
+        assert!(one.ends_with(&said), "{one}");
     }
 
     /// Unwrap a write that must have actually written (Done), returning its status message.

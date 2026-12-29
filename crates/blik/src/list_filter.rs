@@ -118,24 +118,47 @@ impl FilterRun {
 
     /// The hidden pictures follow the folder too (T-326): one whose file went away leaves with
     /// its mark, a renamed one takes its new name (or leaves, renamed to a kind no list holds);
-    /// returns how many left.
-    pub(crate) fn follow(&mut self, change: &blik_core::watch::Change) -> usize {
+    /// returns how many left. `list` has taken the change already: a hidden picture whose name one of its pictures has now
+    /// leaves too.
+    pub(crate) fn follow(
+        &mut self,
+        change: &blik_core::watch::Change,
+        list: &blik_core::Playlist,
+    ) -> usize {
         let before = self.aside.len();
         self.aside.retain(|(it, _)| {
             it.source
                 .path()
                 .is_none_or(|path| !change.vanished.iter().any(|v| path.starts_with(v)))
         });
-        for (from, to) in &change.renamed {
-            let listed = blik_core::scan::is_listed(to);
-            self.aside.retain_mut(|(it, _)| {
-                if it.source.path() != Some(from.as_path()) {
-                    return true;
-                }
-                it.source = it.source.moved(to.clone());
-                listed
-            });
+        if change.renamed.is_empty() || self.aside.is_empty() {
+            return before - self.aside.len();
         }
+        // all at once: of two names that were swapped, each is the other's new one
+        let new: HashMap<&Path, &PathBuf> = change
+            .renamed
+            .iter()
+            .rev()
+            .map(|(from, to)| (from.as_path(), to))
+            .collect();
+        let taken: HashSet<&Path> = change.renamed.iter().map(|(_, to)| to.as_path()).collect();
+        let shown: HashSet<&Path> = list
+            .items()
+            .iter()
+            .filter_map(|it| it.source.path())
+            .collect();
+        self.aside.retain_mut(|(it, _)| {
+            let Some(path) = it.source.path() else {
+                return true;
+            };
+            match new.get(path) {
+                Some(to) => {
+                    it.source = it.source.moved(to.to_path_buf());
+                    blik_core::scan::is_listed(to) && !shown.contains(to.as_path())
+                }
+                None => !(taken.contains(path) && shown.contains(path)),
+            }
+        });
         before - self.aside.len()
     }
 }

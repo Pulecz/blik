@@ -103,6 +103,113 @@ pub fn eventless_mount(f_type: u32) -> Option<&'static str> {
     }
 }
 
+/// Which file has a name, whatever the name is. On Unix its number, which a folder's listing says without a look at the
+/// file; on Windows its size and time, which that listing says there. A card with FAT may give a file another number later:
+/// its files are then not known again, and [`Change::settle`] does without.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileId([u64; 2]);
+
+impl FileId {
+    fn of(path: &Path) -> Option<FileId> {
+        Some(Self::from_meta(&path.symlink_metadata().ok()?))
+    }
+
+    #[cfg(unix)]
+    fn from_meta(m: &std::fs::Metadata) -> FileId {
+        FileId([std::os::unix::fs::MetadataExt::ino(m), 0])
+    }
+
+    #[cfg(windows)]
+    fn from_meta(m: &std::fs::Metadata) -> FileId {
+        use std::os::windows::fs::MetadataExt;
+        FileId([m.file_size(), m.last_write_time()])
+    }
+
+    #[cfg(unix)]
+    fn listed(e: &std::fs::DirEntry) -> Option<FileId> {
+        Some(FileId([std::os::unix::fs::DirEntryExt::ino(e), 0]))
+    }
+
+    #[cfg(windows)]
+    fn listed(e: &std::fs::DirEntry) -> Option<FileId> {
+        Some(Self::from_meta(&e.metadata().ok()?))
+    }
+}
+
+/// The file each picture of the list had when the list last knew. A rename says two names; only the file tells whether the
+/// list has taken it already, as with blik's own, or not (T-621).
+#[derive(Debug, Default)]
+pub struct Files(HashMap<ItemId, FileId>);
+
+impl Files {
+    /// The files of `folders`, by the path a list that writes the folders so has for them. One listing each.
+    pub fn read(folders: &HashSet<PathBuf>) -> HashMap<PathBuf, FileId> {
+        let mut out = HashMap::new();
+        for dir in folders {
+            let listed = if dir.as_os_str().is_empty() {
+                std::fs::read_dir(".")
+            } else {
+                std::fs::read_dir(dir)
+            };
+            for e in listed.into_iter().flatten().flatten() {
+                if let Some(id) = FileId::listed(&e) {
+                    out.insert(dir.join(e.file_name()), id);
+                }
+            }
+        }
+        out
+    }
+
+    /// The folders of `items`, for [`Self::read`].
+    pub fn folders<'a>(items: impl Iterator<Item = &'a Item>) -> HashSet<PathBuf> {
+        let dirs: HashSet<&Path> = items.filter_map(|it| it.source.path()?.parent()).collect();
+        dirs.into_iter().map(Path::to_path_buf).collect()
+    }
+
+    /// What [`Self::read`] found, for the list's `items`.
+    pub fn learn<'a>(
+        &mut self,
+        items: impl Iterator<Item = &'a Item>,
+        read: &HashMap<PathBuf, FileId>,
+    ) {
+        for it in items {
+            if let Some(id) = it.source.path().and_then(|p| read.get(p)) {
+                self.0.insert(it.id, *id);
+            }
+        }
+    }
+
+    /// [`Change::settle`] with these files: `items` are the list's, hidden ones too.
+    pub fn settle<'a>(&self, items: impl Iterator<Item = &'a Item>, change: &mut Change) {
+        let at: HashMap<&Path, ItemId> = if change.renamed.is_empty() {
+            HashMap::new()
+        } else {
+            items
+                .filter_map(|it| Some((it.source.path()?, it.id)))
+                .collect()
+        };
+        change.settle(there, |from, to| {
+            let had = at.get(from).and_then(|id| self.0.get(id));
+            had.is_some_and(|had| FileId::of(to) == Some(*had))
+        });
+    }
+
+    /// After [`apply`]: the pictures `change` touched have the files they have now.
+    pub fn touched<'a>(&mut self, items: impl Iterator<Item = &'a Item>, change: &Change) {
+        let new = change.renamed.iter().map(|(_, to)| to);
+        let paths: HashSet<&Path> = new.chain(&change.appeared).map(PathBuf::as_path).collect();
+        if paths.is_empty() {
+            return;
+        }
+        for it in items {
+            let path = it.source.path().filter(|p| paths.contains(p));
+            if let Some(id) = path.and_then(FileId::of) {
+                self.0.insert(it.id, id);
+            }
+        }
+    }
+}
+
 /// One batch of the folder's changes.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Change {
@@ -144,12 +251,18 @@ impl Change {
     /// Taken in event order, the leaving would win, and the list would lose a file that is on disk.
     /// So the list ends as the folder is: a vanished path that exists again is dropped, an appeared
     /// one gone again too; a rename whose new name is gone again is dropped, its old name vanished
-    /// if that is gone as well; a rename whose old name is back is the new name appearing.
-    pub fn settle(&mut self, exists: impl Fn(&Path) -> bool) {
+    /// if that is gone as well.
+    ///
+    /// A rename whose old name is there again has two readings. Another program moved names up or swapped them, and the
+    /// file has the new name: the picture and its mark go with it. Or blik did it itself and the list knows: then the old
+    /// name is another picture's. `moved(old, new)` says whether the list's picture at `old` is the file at `new`; if not,
+    /// the new name is one that appeared.
+    pub fn settle(&mut self, exists: impl Fn(&Path) -> bool, moved: impl Fn(&Path, &Path) -> bool) {
         let mut renamed = Vec::with_capacity(self.renamed.len());
-        for (from, to) in std::mem::take(&mut self.renamed) {
+        for (from, to) in last_names(std::mem::take(&mut self.renamed)) {
             match (exists(&from), exists(&to)) {
                 (false, true) => renamed.push((from, to)),
+                (true, true) if moved(&from, &to) => renamed.push((from, to)),
                 (true, true) => self.appeared.push(to),
                 (false, false) => self.vanished.push(from),
                 (true, false) => {}
@@ -175,6 +288,23 @@ impl Change {
             *to = spelling.spell(to);
         }
     }
+}
+
+/// Each rename with the last name its file got in the batch: `a` to `b`, then `b` to `c`, is `a` to `c` and `b` to `c`, since
+/// a list knows the file by either. One that ends where it began is none.
+fn last_names(renamed: Vec<(PathBuf, PathBuf)>) -> Vec<(PathBuf, PathBuf)> {
+    // backwards: what a file that has this name now is called at the end
+    let mut later: HashMap<PathBuf, PathBuf> = HashMap::new();
+    let mut out = Vec::with_capacity(renamed.len());
+    for (from, to) in renamed.into_iter().rev() {
+        let last = later.remove(&to).unwrap_or(to);
+        later.insert(from.clone(), last.clone());
+        if from != last {
+            out.push((from, last));
+        }
+    }
+    out.reverse();
+    out
 }
 
 /// The list's own spelling of its folders, keyed by their absolute form (T-361). Only folders
@@ -286,23 +416,26 @@ pub fn apply(
         }
     }
     let mut appeared: Vec<PathBuf> = change.appeared.clone();
+    // all at once: of two names that were swapped, each is the other's new one
+    let mut moves: Vec<(ItemId, &PathBuf)> = Vec::new();
     for (from, to) in &change.renamed {
-        match at.get(from).copied() {
-            Some(id) if scan::is_listed(to) => {
-                if let Some(other) = at.get(to).copied().filter(|o| *o != id) {
-                    leave.insert(other); // the rename replaced another listed file
-                }
-                list.set_file(id, to.clone());
-                at.remove(from);
-                at.insert(to.clone(), id);
-                done.renamed.push(id);
-            }
-            Some(id) => {
-                leave.insert(id); // renamed to a kind the list does not hold
-            }
+        match at.remove(from) {
+            Some(id) => moves.push((id, to)),
             None if scan::is_listed(to) => appeared.push(to.clone()),
             None => {}
         }
+    }
+    let mut placed: HashSet<&Path> = HashSet::new();
+    for (id, to) in moves {
+        if !scan::is_listed(to) || !placed.insert(to) {
+            leave.insert(id); // a kind the list does not hold, or a name another one has now
+            continue;
+        }
+        if let Some(other) = at.insert(to.clone(), id) {
+            leave.insert(other); // the rename replaced another listed file
+        }
+        list.set_file(id, to.clone());
+        done.renamed.push(id);
     }
     let stem_key = |p: &Path| {
         (
@@ -450,7 +583,7 @@ mod tests {
             appeared: vec![d.join("c.jpg"), d.join("n.jpg"), d.join("brief.jpg")],
             ..Change::default()
         };
-        c.settle(exists);
+        c.settle(exists, |_, _| false);
         assert_eq!(
             c.vanished,
             vec![d.join("gone.jpg")],
@@ -552,7 +685,7 @@ mod tests {
             ],
             ..Change::default()
         };
-        c.settle(exists);
+        c.settle(exists, |_, _| false);
         assert_eq!(
             c.renamed,
             vec![
@@ -565,6 +698,63 @@ mod tests {
         apply(&mut list, &c, SortKey::Natural, false, true);
         assert_eq!(names(&list), ["b.jpg", "new.jpg", "x.jpg", "y.jpg"]);
         assert!(list.items().iter().any(|it| it.id == shown));
+    }
+
+    /// T-621: names moved up by one, or swapped, by another program. The mark stays with its picture, in one batch, in
+    /// several, and when blik itself did it and its list knows already.
+    #[test]
+    fn a_mark_stays_with_its_picture_when_names_move_up_or_swap() {
+        let swap = [("2.jpg", "t.jpg"), ("3.jpg", "2.jpg"), ("t.jpg", "3.jpg")];
+        let up = [("3.jpg", "4.jpg"), ("2.jpg", "3.jpg"), ("1.jpg", "2.jpg")];
+        for (steps, moved) in [(swap, "2.jpg"), (up, "4.jpg")] {
+            for (batch, by_blik) in [(3, false), (1, false), (3, true)] {
+                let d = scratch("shift");
+                for n in ["1.jpg", "2.jpg", "3.jpg"] {
+                    std::fs::write(d.join(n), n).unwrap();
+                }
+                let mut list = list_of(&d, &["1.jpg", "2.jpg", "3.jpg"]);
+                let mut held = held_by(&list);
+                let marked = list.items()[2].id;
+                list.mark_toggle(marked);
+                for (from, to) in steps {
+                    std::fs::rename(d.join(from), d.join(to)).unwrap();
+                    if by_blik {
+                        let at =
+                            |p: &Path| list.items().iter().find(|i| i.source.path() == Some(p));
+                        if let Some(id) = at(&d.join(from)).map(|i| i.id) {
+                            list.set_file(id, d.join(to));
+                        }
+                    }
+                }
+                for part in steps.chunks(batch) {
+                    let mut c = Change {
+                        renamed: part.iter().map(|(a, b)| (d.join(a), d.join(b))).collect(),
+                        ..Change::default()
+                    };
+                    take(&mut list, &mut c, &mut held);
+                }
+                let case = format!("{steps:?} by {batch}, blik {by_blik}");
+                let at = list.items().iter().find(|i| i.id == marked);
+                let at = at.and_then(|i| i.source.path()).unwrap();
+                assert_eq!(at, d.join(moved), "{case}");
+                assert_eq!(std::fs::read(at).unwrap(), b"3.jpg", "{case}");
+                assert!(list.is_marked(marked) && list.marked_count() == 1, "{case}");
+                assert_eq!(list.items().len(), 3, "{case}");
+            }
+        }
+    }
+
+    fn held_by(list: &Playlist) -> Files {
+        let mut files = Files::default();
+        let read = Files::read(&Files::folders(list.items().iter()));
+        files.learn(list.items().iter(), &read);
+        files
+    }
+
+    fn take(list: &mut Playlist, c: &mut Change, held: &mut Files) {
+        held.settle(list.items().iter(), c);
+        apply(list, c, SortKey::Natural, false, true);
+        held.touched(list.items().iter(), c);
     }
 
     #[test]

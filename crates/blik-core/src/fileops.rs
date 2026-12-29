@@ -28,6 +28,76 @@ pub fn occupied(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
+/// A file in the trash: the place of its entry, and what lay there when blik had put the file in. A name is free again once
+/// the trash was emptied, so the place alone can be another file's by now (T-621).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashId {
+    /// The entry: a `.trashinfo` file on Linux, the file itself on Windows and macOS.
+    pub at: PathBuf,
+    /// [`mark_of`] that entry.
+    pub mark: String,
+}
+
+impl TrashId {
+    pub(crate) fn of(at: PathBuf) -> Option<TrashId> {
+        let mark = mark_of(&at)?;
+        Some(TrashId { at, mark })
+    }
+
+    /// Whether the trash still holds the very file.
+    pub fn holds(&self) -> bool {
+        mark_of(&self.at).as_ref() == Some(&self.mark)
+    }
+
+    /// [`Self::holds`], or the words for a refusal.
+    pub fn check(&self, original: &Path) -> Result<(), String> {
+        if self.holds() {
+            return Ok(());
+        }
+        Err(format!("not in the trash any more: {}", original.display()))
+    }
+}
+
+/// Size and time of the note and of the file beside it. Each delete writes a note of its own, so it tells two files apart
+/// that have the same size and time.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn mark_of(info: &Path) -> Option<String> {
+    Some(format!("{} {}", looks(info)?, looks(&trashed_file(info)?)?))
+}
+
+#[cfg(windows)]
+fn mark_of(file: &Path) -> Option<String> {
+    looks(file)
+}
+
+/// The file's number; 0 for an empty one, which gets a new number at each rename on a card.
+#[cfg(target_os = "macos")]
+fn mark_of(file: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = file.symlink_metadata().ok()?;
+    Some(if m.len() == 0 { 0 } else { m.ino() }.to_string())
+}
+
+/// Size and time of what lies at `path`, never through a link.
+#[cfg(not(target_os = "macos"))]
+fn looks(path: &Path) -> Option<String> {
+    let m = path.symlink_metadata().ok()?;
+    let t = filetime::FileTime::from_last_modification_time(&m);
+    Some(format!(
+        "{}:{}.{:09}",
+        m.len(),
+        t.unix_seconds(),
+        t.nanoseconds()
+    ))
+}
+
+/// The file a note in the trash belongs to: `info/a.jpg.trashinfo` is that of `files/a.jpg`.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn trashed_file(info: &Path) -> Option<PathBuf> {
+    let trash = info.parent()?.parent()?;
+    Some(trash.join("files").join(info.file_stem()?))
+}
+
 /// Send `path` to the Trash of macOS (recoverable).
 #[cfg(target_os = "macos")]
 pub fn trash(path: &Path) -> Result<(), String> {
@@ -75,8 +145,8 @@ pub fn untrash(original: &Path) -> Result<(), String> {
             newest = Some((at, info));
         }
     }
-    match newest.as_ref().and_then(|(_, info)| info.to_str()) {
-        Some(id) => restore_trashed(id, original),
+    match newest.and_then(|(_, info)| TrashId::of(info)) {
+        Some(id) => restore_trashed(&id, original),
         None => Err(format!("not found in trash: {}", original.display())),
     }
 }
@@ -255,13 +325,13 @@ fn info_files_named(
     out
 }
 
-/// [`trash`] that also says WHICH trash item `path` became - its `.trashinfo` path, the id
+/// [`trash`] that also says WHICH trash item `path` became, the id
 /// [`restore_trashed`] takes - so undo never has to list the trash. The crate's delete does not
 /// return it, and older items may share the name, so the id is the info file that was not there
 /// before. `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
 /// [`untrash`]). `Err`: nothing was trashed.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
     let name = path
         .file_name()
         .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
@@ -271,42 +341,33 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     let after = info_files_named(&places, name);
     let mut new = after.difference(&before);
     Ok(match (new.next(), new.next()) {
-        (Some(id), None) => id.to_str().map(str::to_string),
+        (Some(info), None) => TrashId::of(info.clone()),
         _ => None,
     })
 }
 
 /// The same on Windows: the id is where the file lies in the Recycle Bin (T-546).
 #[cfg(windows)]
-pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
     let whole = std::path::absolute(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
     let bins = crate::recycled::bins(&whole);
     let before = crate::recycled::notes(&bins);
     trash(path)?;
     // the drive's first deleted file makes its bin
     let after = crate::recycled::notes(&crate::recycled::bins(&whole));
-    Ok(crate::recycled::new_item(&before, &after, &whole))
+    Ok(crate::recycled::new_item(&before, &after, &whole).and_then(TrashId::of))
 }
 
-/// The number that tells a file in macOS' Trash apart; 0 for an empty one, which gets a new number at each rename on a card.
+/// The same on macOS, whose own call says where the file went.
 #[cfg(target_os = "macos")]
-fn number(path: &Path) -> Option<u64> {
-    use std::os::unix::fs::MetadataExt;
-    let m = path.symlink_metadata().ok()?;
-    Some(if m.len() == 0 { 0 } else { m.ino() })
-}
-
-/// The same on macOS, whose own call says where the file went: the id is the file's number, a colon and that path. By the
-/// number undo knows the very file: once the Trash was emptied, another one can lie there under the same name.
-#[cfg(target_os = "macos")]
-pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+pub fn trash_with_id(path: &Path) -> Result<Option<TrashId>, String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let fail = |e: &dyn std::fmt::Display| format!("trash {}: {e}", path.display());
     let whole = std::path::absolute(path).map_err(|e| fail(&e))?;
     let name = whole
         .to_str()
         .ok_or_else(|| fail(&"its name is no UTF-8"))?;
-    let ino = number(path).ok_or_else(|| fail(&"it is not there"))?;
+    let mark = mark_of(path).ok_or_else(|| fail(&"it is not there"))?;
     let went = objc2::rc::autoreleasepool(|_| {
         let mut to = None;
         let from = NSURL::fileURLWithPath(&NSString::from_str(name));
@@ -317,36 +378,43 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     })?;
     crate::thumb_cache::forget(path);
     // from another disk it may be a copy with a number of its own
-    let same = |to: &String| number(Path::new(to)) == Some(ino);
-    Ok(went.filter(same).map(|to| format!("{ino}:{to}")))
-}
-
-/// Restore what [`trash_with_id`] calls `id` to `original`. Refuses an occupied original, and another file than that one.
-#[cfg(target_os = "macos")]
-pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
-    let item = id.split_once(':').and_then(|(ino, at)| {
-        let is = number(Path::new(at))?;
-        (ino.parse() == Ok(is)).then_some(Path::new(at))
+    let went = went.map(|at| TrashId {
+        at: at.into(),
+        mark,
     });
-    match item {
-        Some(at) => rename_noclobber(at, original).map_err(|e| format!("restore: {e}")),
-        None => Err(format!("not in the trash any more: {}", original.display())),
-    }
+    Ok(went.filter(TrashId::holds))
 }
 
-/// Restore the trash item `id` (a `.trashinfo` path from [`trash_with_id`]; on Windows the file in the
-/// Recycle Bin) to `original`, without listing the trash. Refuses an occupied original (the crate's
-/// RestoreCollision).
-#[cfg(not(target_os = "macos"))]
-pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
-    if !Path::new(id).exists() {
-        return Err(format!("not in the trash any more: {}", original.display()));
+/// Restore what [`trash_with_id`] calls `id` to `original`, without listing the trash. Refuses an occupied original, and
+/// another file than that one.
+#[cfg(target_os = "macos")]
+pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
+    id.check(original)?;
+    rename_noclobber(&id.at, original).map_err(|e| format!("restore: {e}"))
+}
+
+/// The same on Linux. Not by the crate: it makes an empty file at `original` and renames over it, and that empty file
+/// stayed there when the trash is on another disk (T-621).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
+    id.check(original)?;
+    let file = trashed_file(&id.at).ok_or("restore: no trash item")?;
+    if let Some(dir) = original.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("restore: {}: {e}", dir.display()))?;
     }
+    rename_noclobber(&file, original).map_err(|e| format!("restore: {e}"))?;
+    crate::besteffort::remove_file(&id.at);
+    Ok(())
+}
+
+/// The same out of the Recycle Bin (the crate's RestoreCollision for an occupied original).
+#[cfg(windows)]
+pub fn restore_trashed(id: &TrashId, original: &Path) -> Result<(), String> {
+    id.check(original)?;
     // Windows finds a folder only by its whole path
-    #[cfg(windows)]
     let original = &std::path::absolute(original).map_err(|e| format!("restore: {e}"))?;
     let item = trash::TrashItem {
-        id: id.into(),
+        id: id.at.clone().into(),
         name: original.file_name().unwrap_or_default().to_os_string(),
         original_parent: original.parent().unwrap_or(Path::new("/")).to_path_buf(),
         time_deleted: 0,
@@ -364,21 +432,44 @@ pub fn permanent_delete(path: &Path) -> Result<(), String> {
 /// A destination in `dir` for a file named `name` that does not collide: `foo.png`, else `foo (1).png`,
 /// `foo (2).png`, ...
 pub fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
-    let dest = dir.join(name);
-    if !occupied(&dest) {
-        return dest;
-    }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let ext = p.extension().and_then(|s| s.to_str());
-    for n in 1.. {
-        let cand = match ext {
-            Some(e) => format!("{stem} ({n}).{e}"),
-            None => format!("{stem} ({n})"),
-        };
-        let dest = dir.join(cand);
-        if !occupied(&dest) {
-            return dest;
+    let name = Path::new(name);
+    let stem = name.file_stem().unwrap_or(name.as_os_str());
+    let mut one = group_dests(name, &[], dir, stem, |p| !occupied(p));
+    one.pop().unwrap_or_default()
+}
+
+/// Where `image` and its `companions` go in `dir`, the image first, when its stem there is `stem`: all of them under the
+/// first ` (n)` that leaves every name `free`. With a number of its own, or none, a RAW or a sidecar would belong to
+/// another picture there (T-621).
+pub fn group_dests(
+    image: &Path,
+    companions: &[PathBuf],
+    dir: &Path,
+    stem: &OsStr,
+    free: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let with = |stem: &OsStr, of: &Path| {
+        let mut name = stem.to_os_string();
+        if let Some(ext) = of.extension() {
+            name.push(".");
+            name.push(ext);
+        }
+        name
+    };
+    for n in 0.. {
+        let mut stem = stem.to_os_string();
+        if n > 0 {
+            stem.push(format!(" ({n})"));
+        }
+        let name = with(&stem, image);
+        let mut dests = vec![dir.join(&name)];
+        dests.extend(companions.iter().map(|c| {
+            // shot.jpg.xmp goes by the whole name, shot.xmp by the stem
+            let whole = c.file_stem() == image.file_name();
+            dir.join(with(if whole { &name } else { &stem }, c))
+        }));
+        if dests.iter().all(|d| free(d)) {
+            return dests;
         }
     }
     unreachable!("the collision counter is unbounded")
@@ -453,17 +544,23 @@ fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
         .map_err(|e| NoClobber::Failed(format!("rm after copy {}: {e}", from.display())))
 }
 
-/// Move `from` into directory `dir`, returning the final destination path. Renames on name collision; on a
-/// cross-filesystem move (rename returns EXDEV) falls back to copy + delete (see [`copy_then_remove`]).
-pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
+/// `step` takes `from` into `dir` (made when it is not there) under the first name that is free for it and its
+/// `companions`; returns where it is now, and the companions' places in their order, for the caller to fill.
+fn into_dir(
+    from: &Path,
+    companions: &[PathBuf],
+    dir: &Path,
+    step: fn(&Path, &Path) -> Result<(), NoClobber>,
+) -> Result<(PathBuf, Vec<PathBuf>), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    let name = from
-        .file_name()
-        .ok_or_else(|| format!("no file name: {}", from.display()))?;
+    let (Some(_), Some(stem)) = (from.file_name(), from.file_stem()) else {
+        return Err(format!("no file name: {}", from.display()));
+    };
     loop {
-        let dest = unique_dest(dir, name);
-        match move_noclobber(from, &dest) {
-            Ok(()) => return Ok(dest),
+        let mut rest = group_dests(from, companions, dir, stem, |p| !occupied(p));
+        let dest = rest.remove(0);
+        match step(from, &dest) {
+            Ok(()) => return Ok((dest, rest)),
             // the name was free a moment ago; something took it - the next one
             Err(NoClobber::Taken) => continue,
             Err(NoClobber::Failed(e)) => return Err(e),
@@ -471,16 +568,32 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Copy `from` into directory `dir`, returning the final destination path. Renames on name collision; a
-/// failed copy leaves no partial file. Unlike [`move_into`] the source is LEFT in place - cull "copy" tags
+/// Move `from` into directory `dir`, returning where it is now and where its `companions` belong ([`group_dests`]; each by
+/// [`rename_noclobber`]). Renames on name collision; on a cross-filesystem move (rename returns EXDEV) falls back to
+/// copy + delete (see [`copy_then_remove`]).
+pub fn move_into(
+    from: &Path,
+    companions: &[PathBuf],
+    dir: &Path,
+) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    into_dir(from, companions, dir, move_noclobber)
+}
+
+/// Copy `from` into directory `dir`, returning what [`move_into`] does (the companions by [`copy_noclobber`]). Renames on
+/// name collision; a failed copy leaves no partial file. Unlike [`move_into`] the source is LEFT in place - cull "copy" tags
 /// an image into a bin without removing it from the inbox. Undo of a copy is deleting the made copy (see
 /// [`permanent_delete`]).
-pub fn copy_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    let name = from
-        .file_name()
-        .ok_or_else(|| format!("no file name: {}", from.display()))?;
-    copy_retrying(from, dir, name)
+pub fn copy_into(
+    from: &Path,
+    companions: &[PathBuf],
+    dir: &Path,
+) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    into_dir(from, companions, dir, copy_new)
+}
+
+/// Copy `from` to the exact path `to`, never over anything.
+pub fn copy_noclobber(from: &Path, to: &Path) -> Result<(), String> {
+    said(copy_new(from, to), to)
 }
 
 /// [`copy_new`] under the first free name in `dir`, retried when a racing file takes it.
@@ -531,13 +644,14 @@ pub fn copy_for_edit(from: &Path) -> Result<PathBuf, String> {
         .unwrap_or_else(|| Path::new("."));
     let stem = from
         .file_stem()
-        .and_then(|s| s.to_str())
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
-    let name = match from.extension().and_then(|e| e.to_str()) {
-        Some(ext) => format!("{stem} (edit).{ext}"),
-        None => format!("{stem} (edit)"),
-    };
-    copy_retrying(from, dir, OsStr::new(&name))
+    let mut name = stem.to_os_string();
+    name.push(" (edit)");
+    if let Some(ext) = from.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    copy_retrying(from, dir, &name)
 }
 
 /// Move `from` back to the exact path `to` (undo of a move). REFUSES if anything now occupies `to`: an undo
@@ -566,7 +680,11 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
 /// cards) fall back to check-then-rename, the same small race [`move_back`] accepts. Across filesystems:
 /// copy (create-new) + remove, as a cross-device move. `to`'s folder must exist.
 pub fn rename_noclobber(from: &Path, to: &Path) -> Result<(), String> {
-    move_noclobber(from, to).map_err(|e| match e {
+    said(move_noclobber(from, to), to)
+}
+
+fn said(done: Result<(), NoClobber>, to: &Path) -> Result<(), String> {
+    done.map_err(|e| match e {
         NoClobber::Taken => format!("{}: the name is taken - nothing replaced", to.display()),
         NoClobber::Failed(m) => m,
     })
@@ -842,7 +960,7 @@ mod tests {
         store(&a, stamp, &img, 256).unwrap();
         store(&a, stamp, &img, 512).unwrap();
         assert!(load(&a, stamp, 256).is_some());
-        let moved = move_into(&a, &d.join("sub")).unwrap();
+        let moved = move_into(&a, &[], &d.join("sub")).unwrap().0;
         assert!(
             load(&a, stamp, 256).is_none() && load(&a, stamp, 512).is_none(),
             "the old path's entries are gone, both tiers"
@@ -995,7 +1113,7 @@ mod tests {
         touch(&f);
         // seed a collision in the target
         touch(&dst.join("img.png"));
-        let landed = move_into(&f, &dst).unwrap();
+        let landed = move_into(&f, &[], &dst).unwrap().0;
         assert_eq!(landed, dst.join("img (1).png"));
         assert!(!f.exists());
         assert!(landed.exists());
@@ -1013,7 +1131,7 @@ mod tests {
         let f = src.join("pic.png");
         touch(&f);
         touch(&dst.join("pic.png")); // force a collision
-        let made = copy_into(&f, &dst).unwrap();
+        let made = copy_into(&f, &[], &dst).unwrap().0;
         assert_eq!(made, dst.join("pic (1).png"));
         assert!(f.exists(), "copy leaves the source in place");
         assert!(made.exists());
@@ -1040,7 +1158,7 @@ mod tests {
         let dst = scratch();
         let f = src.join("img.png");
         std::fs::write(&f, b"original").unwrap();
-        let landed = move_into(&f, &dst).unwrap();
+        let landed = move_into(&f, &[], &dst).unwrap().0;
         // Something else appears at the original path before the undo.
         std::fs::write(&f, b"occupant").unwrap();
         let err = move_back(&landed, &f).unwrap_err();
@@ -1077,7 +1195,7 @@ mod tests {
         // move_back must refuse to clobber a dangling link at the original path.
         let f = src.join("img.png");
         touch(&f);
-        let landed = move_into(&f, &dst).unwrap();
+        let landed = move_into(&f, &[], &dst).unwrap().0;
         std::os::unix::fs::symlink(src.join("nowhere"), &f).unwrap();
         assert!(move_back(&landed, &f).is_err());
         assert!(f.symlink_metadata().unwrap().file_type().is_symlink());
@@ -1160,7 +1278,7 @@ mod tests {
         let e = move_back(&src, &there).unwrap_err();
         assert!(e.contains("destination exists"), "{e}");
         // and a free name still works, keeping the bytes
-        let moved = move_into(&src, &d.join("bin")).unwrap();
+        let moved = move_into(&src, &[], &d.join("bin")).unwrap().0;
         assert_eq!(std::fs::read(&moved).unwrap(), b"new");
         assert!(!occupied(&src));
         std::fs::remove_dir_all(&d).unwrap();
@@ -1228,6 +1346,29 @@ mod tests {
     }
 
     /// T-575: a drive from elsewhere can bring a trash that is none.
+    /// T-621: a trash on another disk. The crate's way back left an empty file where the photo was, and the photo in the
+    /// trash; the next undo found the place taken.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_comes_back_from_a_trash_on_another_disk() {
+        let d = crate::testutil::Scratch::new("fileops", "far-trash");
+        let trash = PathBuf::from(format!("/dev/shm/blik-far-trash-{}", std::process::id()));
+        for part in ["files", "info"] {
+            std::fs::create_dir_all(trash.join(part)).unwrap();
+        }
+        std::fs::write(trash.join("files/a.jpg"), b"photo").unwrap();
+        let info = trash.join("info/a.jpg.trashinfo");
+        std::fs::write(&info, b"[Trash Info]").unwrap();
+        let id = TrashId::of(info.clone()).unwrap();
+        let back = d.join("folder/a.jpg");
+        let done = restore_trashed(&id, &back);
+        let left = info.exists() || trash.join("files/a.jpg").exists();
+        crate::testutil::remove_tree(&trash);
+        done.unwrap();
+        assert_eq!(std::fs::read(&back).unwrap(), b"photo");
+        assert!(!left, "nothing stays in the trash");
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn a_drive_s_trash_is_the_user_s_own() {

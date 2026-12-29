@@ -32,7 +32,7 @@ pub fn new_item(
     before: &HashSet<PathBuf>,
     after: &HashSet<PathBuf>,
     path: &Path,
-) -> Option<String> {
+) -> Option<PathBuf> {
     let names_it = |n: &&PathBuf| {
         crate::os::read_file(n)
             .ok()
@@ -43,8 +43,7 @@ pub fn new_item(
     let (Some(note), None) = (new.next(), new.next()) else {
         return None;
     };
-    let file = note.with_file_name(note.file_name()?.to_str()?.replacen("$I", "$R", 1));
-    file.to_str().map(str::to_string)
+    Some(note.with_file_name(note.file_name()?.to_str()?.replacen("$I", "$R", 1)))
 }
 
 /// The old path in a note: 8 bytes of version, 8 of size, 8 of time; since Windows 10 (version 2) the path's length in
@@ -113,7 +112,7 @@ mod tests {
         put("$IBBBBBB.png", r"C:\p\a.png");
         put("$ICCCCCC.png", r"C:\p\of another program.png");
         let id = new_item(&before, &notes(&bin), Path::new(r"c:\P\a.png")).unwrap();
-        assert!(id.ends_with("$RBBBBBB.png"), "{id}");
+        assert!(id.ends_with("$RBBBBBB.png"), "{id:?}");
         let none = new_item(&before, &notes(&bin), Path::new(r"C:\p\b.png"));
         assert_eq!(none, None);
         put("$IDDDDDD.png", r"C:\p\a.png");

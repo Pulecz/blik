@@ -6,8 +6,9 @@
 //! own update of the list lands with the run, so the batch waits for it and finds those files
 //! already where blik put them (no picture counted twice).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use blik_core::watch::{self, Change, FolderWatch};
@@ -21,6 +22,9 @@ pub(crate) struct FolderWatchRun {
     generation: u64,
     /// New pictures waiting for the filter to show all again.
     held: Vec<PathBuf>,
+    /// Which file each picture has, and its coming from the folders' listing: no batch is taken before.
+    files: watch::Files,
+    reading: Option<Receiver<HashMap<PathBuf, watch::FileId>>>,
 }
 
 impl App {
@@ -44,6 +48,8 @@ impl App {
                     watch,
                     generation: self.playlist.generation(),
                     held: Vec::new(),
+                    files: watch::Files::default(),
+                    reading: Some(self.read_files()),
                 });
                 None
             }
@@ -54,6 +60,40 @@ impl App {
                 Some(why.plate())
             }
         }
+    }
+
+    /// The files behind the list's names, read on a thread.
+    fn read_files(&self) -> Receiver<HashMap<PathBuf, watch::FileId>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let folders = watch::Files::folders(self.playlist.items().iter());
+        let wake = self.wake_ctx.clone();
+        std::thread::spawn(move || {
+            blik_core::besteffort::send(&tx, watch::Files::read(&folders));
+            wake.request_repaint();
+        });
+        rx
+    }
+
+    /// The thread's answer, when it is there; false while it is not.
+    fn files_read(&mut self) -> bool {
+        let Some(run) = &mut self.folder_watch else {
+            return false;
+        };
+        let Some(rx) = &run.reading else {
+            return true;
+        };
+        match rx.try_recv() {
+            Ok(read) => {
+                let hidden = self.list_filter.aside_items();
+                run.files
+                    .learn(self.playlist.items().iter().chain(hidden), &read);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            // it could not: the list does without
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+        }
+        run.reading = None;
+        true
     }
 
     /// One of blik's own file runs is on its worker: the watch's batches wait.
@@ -87,7 +127,7 @@ impl App {
                 );
             }
         }
-        if self.own_file_work() {
+        if self.own_file_work() || !self.files_read() {
             return;
         }
         let Some(run) = &mut self.folder_watch else {
@@ -123,14 +163,18 @@ impl App {
             // the kernel dropped events: the folder as it is now against the list
             change = self.rescan_change();
         }
+        // the watch's absolute paths written as the list writes them (T-361)
+        change.respell(&self.list_spelling());
         // the batch may hold a file's leaving and its coming back (a cull and its undo): the list
         // ends as the folder is now
-        change.settle(blik_core::watch::there);
+        if let Some(run) = &self.folder_watch {
+            let hidden = self.list_filter.aside_items();
+            let all = self.playlist.items().iter().chain(hidden);
+            run.files.settle(all, &mut change);
+        }
         if change.is_empty() {
             return;
         }
-        // the watch's absolute paths written as the list writes them (T-361)
-        change.respell(&self.list_spelling());
         let root_gone = change.root_gone;
         self.take_change(&change, filtered);
         if root_gone {
@@ -200,7 +244,12 @@ impl App {
             self.sort_reverse,
             !filtered,
         );
-        let hidden_left = self.list_filter.follow(change);
+        let hidden_left = self.list_filter.follow(change, &self.playlist);
+        if let Some(run) = &mut self.folder_watch {
+            let hidden = self.list_filter.aside_items();
+            let all = self.playlist.items().iter().chain(hidden);
+            run.files.touched(all, change);
+        }
         for id in done.left.iter().chain(&done.renamed) {
             if Some(*id) == self.playlist.current_id() {
                 continue; // a renamed shown picture keeps its pixels: the same bytes

@@ -294,7 +294,7 @@ impl App {
                     self.status = Some(format!("writing {}/{} ...", run.done, run.total));
                 }
                 Ok(BulkMsg::Finished(r)) => {
-                    for p in &r.written {
+                    for p in r.written.iter().chain(&r.again) {
                         if let Some(id) = self.listed(p) {
                             self.turn_written(id);
                             self.after_disk_edit(id);

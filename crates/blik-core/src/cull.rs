@@ -12,10 +12,10 @@
 //! record so `u` retries it; an op that changed nothing leaves the previous undo record intact; and the
 //! cursor keeps the SAME image current through a batch cull (only culling the current image advances).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::fileops::{CompanionRule, DirListing};
+use crate::fileops::{CompanionRule, DirListing, TrashId};
 use crate::{fileops, Item, ItemId, Playlist};
 
 /// One trashed item, enough to restore it: its ORIGINAL list index and the `Item` (whose source is the
@@ -25,8 +25,8 @@ use crate::{fileops, Item, ItemId, Playlist};
 pub struct TrashEntry {
     pub idx: usize,
     pub item: Item,
-    pub trash_id: Option<String>,
-    pub companions: Vec<(PathBuf, Option<String>)>,
+    pub trash_id: Option<TrashId>,
+    pub companions: Vec<(PathBuf, Option<TrashId>)>,
     /// Where its folder really was ([`home_of`]).
     pub home: Option<PathBuf>,
 }
@@ -42,7 +42,7 @@ fn at_home(path: &Path, home: Option<&Path>) -> Result<(), String> {
 }
 
 /// Put a trashed file back: by its recorded trash id when there is one (no listing), else by path.
-fn restore_from_trash(original: &Path, id: Option<&str>) -> Result<(), String> {
+fn restore_from_trash(original: &Path, id: Option<&TrashId>) -> Result<(), String> {
     match id {
         Some(id) => fileops::restore_trashed(id, original),
         None => fileops::untrash(original),
@@ -134,9 +134,10 @@ struct Planned {
 /// Snapshot each target id that is a file source, BEFORE any mutation - so undo can restore exact
 /// positions. Skips non-file sources (future URL/bytes variants). With `companions`, lists each source
 /// folder ONCE (a batch of N images from one folder = one readdir) and attaches every companion
-/// (`fileops::companions`).
+/// (`fileops::companions`), to the first of the images that share it (`a.jpg`, `a.png`, `a.cr2`).
 fn plan(pl: &Playlist, ids: &[ItemId], companions: &CompanionRule) -> Vec<Planned> {
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
+    let mut taken: HashSet<PathBuf> = HashSet::new();
     ids.iter()
         .filter_map(|&id| {
             let idx = pl.index_of(id)?;
@@ -147,7 +148,9 @@ fn plan(pl: &Playlist, ids: &[ItemId], companions: &CompanionRule) -> Vec<Planne
                 let listing = listings
                     .entry(dir.clone())
                     .or_insert_with(|| DirListing::read(&dir));
-                fileops::companions(&path, listing, companions)
+                let mut all = fileops::companions(&path, listing, companions);
+                all.retain(|c| taken.insert(c.clone()));
+                all
             } else {
                 Vec::new()
             };
@@ -164,13 +167,13 @@ fn plan(pl: &Playlist, ids: &[ItemId], companions: &CompanionRule) -> Vec<Planne
 /// Apply `op` to each companion of one image (after the image's own op succeeded), returning what
 /// succeeded and the first failure. A companion failure never fails the image: the image is where the
 /// user sent it; the status line reports the stragglers.
-fn with_companions<T>(
-    companions: &[PathBuf],
-    mut op: impl FnMut(&Path) -> Result<T, String>,
+fn with_companions<C, T>(
+    companions: impl IntoIterator<Item = C>,
+    mut op: impl FnMut(C) -> Result<T, String>,
     errors: &mut usize,
     first_error: &mut Option<String>,
 ) -> Vec<T> {
-    let mut done = Vec::with_capacity(companions.len());
+    let mut done = Vec::new();
     for c in companions {
         match op(c) {
             Ok(v) => done.push(v),
@@ -328,12 +331,12 @@ enum Done {
         tally: Tally,
     },
     UndoTrash {
-        restored: Vec<(TrashEntry, Result<(), String>)>,
+        restored: Vec<(TrashEntry, Result<(), Miss>)>,
         reinsert: bool,
         companions: Tally,
     },
     UndoMove {
-        restored: Vec<(MoveEntry, Result<(), String>)>,
+        restored: Vec<(MoveEntry, Result<(), Miss>)>,
         dir: Option<PathBuf>,
         reinsert: bool,
         companions: Tally,
@@ -449,7 +452,7 @@ fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
     let mut entries = Vec::new();
     let mut tally = Tally::default();
     // Ok(Some(id)): trashed and identified; Ok(None): permanently deleted, or trashed unidentified.
-    let delete = |p: &Path| -> Result<Option<String>, String> {
+    let delete = |p: &Path| -> Result<Option<TrashId>, String> {
         if permanent {
             fileops::permanent_delete(p).map(|()| None)
         } else {
@@ -465,7 +468,7 @@ fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
             Ok(trash_id) => {
                 let gone = with_companions(
                     &plan.companions,
-                    |c| delete(c).map(|id| (c.to_path_buf(), id)),
+                    |c| delete(c).map(|id| (c.clone(), id)),
                     &mut tally.errors,
                     &mut tally.first_error,
                 );
@@ -577,22 +580,20 @@ fn run_copy(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
     let mut made = Vec::new();
     let mut tally = Tally::default();
     let mut images = 0;
-    let copy = |from: &Path| {
-        let m = fileops::copy_into(from, &dir)?;
-        let stamp = crate::edit_undo::Stamp::of(&m)?;
-        Ok::<_, String>((m, stamp))
-    };
+    let stamped = |m: PathBuf| crate::edit_undo::Stamp::of(&m).map(|stamp| (m, stamp));
     for plan in &planned {
         if tally.first_label.is_none() {
             tally.first_label = Some(plan.item.source.label());
         }
-        match copy(&plan.path) {
-            Ok(m) => {
+        let copied = fileops::copy_into(&plan.path, &plan.companions, &dir)
+            .and_then(|(dest, rest)| Ok((stamped(dest)?, rest)));
+        match copied {
+            Ok((m, rest)) => {
                 images += 1;
                 made.push(m);
                 let copies = with_companions(
-                    &plan.companions,
-                    copy,
+                    plan.companions.iter().zip(rest),
+                    |(c, to)| fileops::copy_noclobber(c, &to).and_then(|()| stamped(to)),
                     &mut tally.errors,
                     &mut tally.first_error,
                 );
@@ -620,13 +621,13 @@ fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
         if tally.first_label.is_none() {
             tally.first_label = Some(plan.item.source.label());
         }
-        let go = || fileops::move_into(&plan.path, &dir);
+        let go = || fileops::move_into(&plan.path, &plan.companions, &dir);
         let (home, gone) = crate::os::noting(home_of(&plan.item), go);
         match gone {
-            Ok(dest) => {
+            Ok((dest, rest)) => {
                 let moved = with_companions(
-                    &plan.companions,
-                    |c| fileops::move_into(c, &dir).map(|d| (d, c.to_path_buf())),
+                    plan.companions.into_iter().zip(rest),
+                    |(c, to)| fileops::rename_noclobber(&c, &to).map(|()| (to, c)),
                     &mut tally.errors,
                     &mut tally.first_error,
                 );
@@ -674,13 +675,27 @@ impl Restorable for MoveEntry {
     }
 }
 
+/// Why a file did not come back. `lost`: it is not where blik put it any more, so no later try can bring it, and the entry
+/// goes: kept, it stood before every older step of the history for good (T-621).
+struct Miss {
+    why: String,
+    lost: bool,
+}
+
+impl From<String> for Miss {
+    fn from(why: String) -> Miss {
+        Miss { why, lost: false }
+    }
+}
+
 /// What a batch restore did: the ids put back (the front-end forgets their cached decodes), the lowest
 /// landing index (the cursor goes there, so an undo shows the restored image), the entries that FAILED
-/// (kept for a retry), and the first error.
+/// (kept for a retry), how many are lost, and the first error.
 struct Restored<E> {
     ids: Vec<ItemId>,
     lowest_landing: Option<usize>,
     failed: Vec<E>,
+    lost: usize,
     first_error: Option<String>,
 }
 
@@ -688,9 +703,9 @@ struct Restored<E> {
 /// order [`reinsert_batch`] puts them back in).
 fn restore_files<E: Restorable>(
     mut entries: Vec<E>,
-    mut restore: impl FnMut(&E) -> Result<(), String>,
+    mut restore: impl FnMut(&E) -> Result<(), Miss>,
     tick: &dyn Fn(),
-) -> Vec<(E, Result<(), String>)> {
+) -> Vec<(E, Result<(), Miss>)> {
     entries.sort_by_key(|e| e.idx());
     entries
         .into_iter()
@@ -709,13 +724,14 @@ fn restore_files<E: Restorable>(
 /// undo and its later retries.
 fn reinsert_batch<E: Restorable>(
     pl: &mut Playlist,
-    results: Vec<(E, Result<(), String>)>,
+    results: Vec<(E, Result<(), Miss>)>,
     reinsert: bool,
 ) -> Restored<E> {
     let mut out = Restored {
         ids: Vec::new(),
         lowest_landing: None,
         failed: Vec::new(),
+        lost: 0,
         first_error: None,
     };
     for (entry, result) in results {
@@ -726,15 +742,19 @@ fn reinsert_batch<E: Restorable>(
                 out.ids.push(entry.into_item().id);
             }
             Ok(()) => {
-                let idx = entry.idx().saturating_sub(out.failed.len());
+                let idx = entry.idx().saturating_sub(out.failed.len() + out.lost);
                 let item = entry.into_item();
                 out.ids.push(item.id);
                 let landing = pl.insert(idx, item);
                 out.lowest_landing = Some(out.lowest_landing.map_or(landing, |l| l.min(landing)));
             }
-            Err(message) => {
-                out.first_error.get_or_insert(message);
-                out.failed.push(entry);
+            Err(miss) => {
+                out.first_error.get_or_insert(miss.why);
+                if miss.lost {
+                    out.lost += 1;
+                } else {
+                    out.failed.push(entry);
+                }
             }
         }
     }
@@ -744,7 +764,8 @@ fn reinsert_batch<E: Restorable>(
     out
 }
 
-/// `undo: moved 3 back` / `undo: moved 2 back, 1 failed (u retries): <first error>`; a companion that
+/// `undo: moved 3 back` / `undo: moved 2 back, 1 failed (u retries): <first error>` (without the hint when all of them are
+/// lost); a companion that
 /// did not come back is noted (the image did, so the entry is done - a retry would refuse the occupied
 /// original).
 fn undo_status(
@@ -752,24 +773,26 @@ fn undo_status(
     tail: &str,
     done: usize,
     total: usize,
+    lost: usize,
     first_error: Option<&str>,
-    companion_errors: usize,
-    first_companion_error: Option<&str>,
+    companions: &Tally,
 ) -> String {
     let failed = total.saturating_sub(done);
     let mut text = if failed == 0 {
         format!("undo: {verb} {done} {tail}")
     } else {
+        let hint = if lost < failed { " (u retries)" } else { "" };
         format!(
-            "undo: {verb} {done} {tail}, {failed} failed (u retries): {}",
+            "undo: {verb} {done} {tail}, {failed} failed{hint}: {}",
             first_error.unwrap_or("unknown error")
         )
     };
-    if companion_errors > 0 {
+    if companions.errors > 0 {
         text.push_str(&format!(
-            "; {companion_errors} companion file{} not restored: {}",
-            if companion_errors == 1 { "" } else { "s" },
-            first_companion_error.unwrap_or("unknown error")
+            "; {} companion file{} not restored: {}",
+            companions.errors,
+            if companions.errors == 1 { "" } else { "s" },
+            companions.first_error.as_deref().unwrap_or("unknown error")
         ));
     }
     text
@@ -831,16 +854,19 @@ fn run_untrash(entries: Vec<TrashEntry>, reinsert: bool, tick: &dyn Fn()) -> Don
         entries,
         |e| match e.item.source.path() {
             Some(p) => {
+                if let Some(why) = e.trash_id.as_ref().and_then(|id| id.check(p).err()) {
+                    return Err(Miss { why, lost: true });
+                }
                 at_home(p, e.home.as_deref())?;
-                restore_from_trash(p, e.trash_id.as_deref())?;
+                restore_from_trash(p, e.trash_id.as_ref())?;
                 for (orig, id) in &e.companions {
-                    if let Err(err) = restore_from_trash(orig, id.as_deref()) {
+                    if let Err(err) = restore_from_trash(orig, id.as_ref()) {
                         companions.fail(err);
                     }
                 }
                 Ok(())
             }
-            None => Err("not a file source".to_string()),
+            None => Err("not a file source".to_string().into()),
         },
         tick,
     );
@@ -861,6 +887,10 @@ fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Do
         entries,
         |e| match e.item.source.path() {
             Some(p) => {
+                if !fileops::occupied(&e.dest) {
+                    let why = format!("not there any more: {}", e.dest.display());
+                    return Err(Miss { why, lost: true });
+                }
                 at_home(p, e.home.as_deref())?;
                 fileops::move_back(&e.dest, p)?;
                 restore_companions(
@@ -872,7 +902,7 @@ fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Do
                 );
                 Ok(())
             }
-            None => Err("not a file source".to_string()),
+            None => Err("not a file source".to_string().into()),
         },
         tick,
     );
@@ -918,9 +948,9 @@ fn run_uncopy(
         "copies",
         total - failed.len() - kept,
         total,
+        kept,
         first_error.as_deref(),
-        0,
-        None,
+        &Tally::default(),
     );
     Done::UndoCopy {
         text,
@@ -1033,9 +1063,9 @@ pub fn apply(
                 "from trash",
                 restored.ids.len(),
                 total,
+                restored.lost,
                 restored.first_error.as_deref(),
-                companions.errors,
-                companions.first_error.as_deref(),
+                &companions,
             );
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Trashed(restored.failed));
@@ -1059,9 +1089,9 @@ pub fn apply(
                 "back",
                 restored.ids.len(),
                 total,
+                restored.lost,
                 restored.first_error.as_deref(),
-                companions.errors,
-                companions.first_error.as_deref(),
+                &companions,
             );
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Moved(restored.failed));
@@ -1134,6 +1164,7 @@ pub fn plan_redo(
 mod tests {
     use super::*;
     use crate::Source;
+    use std::ffi::OsString;
     use std::path::Path;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -1456,6 +1487,82 @@ mod tests {
         cleanup(&[&inbox, &bin]);
     }
 
+    /// T-621: the picture was renamed for the one that had its name there, its RAW and its sidecars were not, and joined
+    /// that other picture. A name that is not UTF-8 is a name too.
+    #[test]
+    fn a_name_that_is_taken_there_renames_the_picture_and_its_companions_alike() {
+        let mut stems = vec![OsString::from("IMG_1")];
+        #[cfg(target_os = "linux")]
+        stems.push(std::os::unix::ffi::OsStringExt::from_vec(
+            b"IMG\xff".to_vec(),
+        ));
+        let rests = [".JPG", ".CR2", ".xmp", ".JPG.xmp"];
+        for (stem, copy, there) in stems
+            .iter()
+            .flat_map(|s| [false, true].map(|c| (s, c)))
+            .flat_map(|(s, c)| [".JPG", ".CR2", ".JPG.xmp"].map(|t| (s, c, t)))
+        {
+            let (inbox, bin) = (scratch(), scratch());
+            let at = |dir: &Path, n: &str, rest: &str| {
+                let mut name = stem.clone();
+                name.push(n);
+                name.push(rest);
+                dir.join(name)
+            };
+            for rest in rests {
+                std::fs::write(at(&inbox, "", rest), rest).unwrap();
+            }
+            std::fs::write(at(&bin, "", there), "another picture's").unwrap();
+            let mut pl = Playlist::new([Source::File(at(&inbox, "", ".JPG"))], 0);
+            let mut undo = None;
+            let rule = CompanionRule::builtin();
+            let o = send_to_dir(&mut pl, &mut undo, &[0], &bin, copy, "", &rule);
+            assert!(o.status.contains("+3 companions"), "{}", o.status);
+            for rest in rests {
+                let read = std::fs::read(at(&bin, " (1)", rest));
+                assert_eq!(
+                    read.ok().as_deref(),
+                    Some(rest.as_bytes()),
+                    "{there} {rest}"
+                );
+            }
+            assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 5);
+            undo_last(&mut pl, &mut undo);
+            assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
+            for rest in rests {
+                assert!(at(&inbox, "", rest).exists(), "{rest} is back");
+            }
+            cleanup(&[&inbox, &bin]);
+        }
+    }
+
+    /// Two pictures of one name and one RAW: it goes along once, and nobody is told that something failed.
+    #[test]
+    fn two_pictures_that_share_a_raw_take_it_along_once() {
+        for permanent in [None, Some(true)] {
+            let (inbox, bin) = (scratch(), scratch());
+            for n in ["a.jpg", "a.png", "a.cr2"] {
+                std::fs::write(inbox.join(n), n).unwrap();
+            }
+            let both = ["a.jpg", "a.png"].map(|n| Source::File(inbox.join(n)));
+            let mut pl = Playlist::new(both, 0);
+            let mut undo = None;
+            let rule = CompanionRule::builtin();
+            let o = match permanent {
+                Some(p) => trash_ids(&mut pl, &mut undo, &[0, 1], p, &rule),
+                None => send_to_dir(&mut pl, &mut undo, &[0, 1], &bin, false, "", &rule),
+            };
+            assert!(o.status.contains("2 images +1 companion"), "{}", o.status);
+            assert!(!o.status.contains("failed"), "{}", o.status);
+            if permanent.is_none() {
+                for n in ["a.jpg", "a.png", "a.cr2"] {
+                    assert_eq!(std::fs::read(bin.join(n)).unwrap(), n.as_bytes());
+                }
+            }
+            cleanup(&[&inbox, &bin]);
+        }
+    }
+
     #[test]
     fn send_to_dir_moves_an_explicit_id_set_and_undoes() {
         let (inbox, bin, mut pl, _) = setup(4, 0);
@@ -1772,16 +1879,22 @@ mod tests {
             ),
             "nothing moved (1 failed: boom)"
         );
+        let (none, mut busy) = (Tally::default(), Tally::default());
+        busy.fail("busy".to_string());
         assert_eq!(
-            undo_status("moved", "back", 2, 2, None, 0, None),
+            undo_status("moved", "back", 2, 2, 0, None, &none),
             "undo: moved 2 back"
         );
         assert_eq!(
-            undo_status("restored", "from trash", 1, 3, Some("gone"), 0, None),
+            undo_status("restored", "from trash", 1, 3, 1, Some("gone"), &none),
             "undo: restored 1 from trash, 2 failed (u retries): gone"
         );
         assert_eq!(
-            undo_status("moved", "back", 1, 1, None, 1, Some("busy")),
+            undo_status("restored", "from trash", 1, 3, 2, Some("gone"), &none),
+            "undo: restored 1 from trash, 2 failed: gone"
+        );
+        assert_eq!(
+            undo_status("moved", "back", 1, 1, 0, None, &busy),
             "undo: moved 1 back; 1 companion file not restored: busy"
         );
     }

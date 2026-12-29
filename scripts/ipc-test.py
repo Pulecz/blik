@@ -25,7 +25,9 @@ the same colour, and the book line on screen until it fades; an opened book's li
 back (T-189, D-239), from the command line and by Enter; a held Right over pictures slower to read
 than the key repeat shows each one in turn, none skipped (T-185, D-240); nothing is written under
 the scratch HOME; a list with `#BLIK-VIEW` lines shows its pictures turned alone, in the grid, a collage, a
-compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this). Prints PASS / FAIL per check and exits non-zero on any FAIL.
+compare and a view tile, and a write takes the turn over once (T-553; IPC=turned runs only this); a list, a crop and
+a mark keep to their pictures when another program renames or takes the files (T-621; IPC=outside). Prints PASS / FAIL
+per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -1601,6 +1603,133 @@ def menu(rig, kb):
         w.stop()
 
 
+def outside(rig, kb):
+    """What another program does to the files, or the controller to the list, reaches no other picture than the one meant
+    (T-621, the audit's entries 3, 6, 7 and 28)."""
+    from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    env, drv = rig.env_for("blik-outside", fresh=True), rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    ptr = VirtualPointer(drv)
+    windows = []
+
+    def folder(name, count):
+        d = SCRATCH / "rig" / f"outside-{name}"
+        if d.exists():
+            rig.scratch_rmtree(d)
+        d.mkdir(parents=True)
+        for i in range(1, count + 1):
+            Image.new("RGB", (400, 300), (40 * i, 90, 200 - 30 * i)).save(d / f"{i}.png")
+        return d, {i: (d / f"{i}.png").read_bytes() for i in range(1, count + 1)}
+
+    def start(name, first):
+        b = Blik(env, rt / f"blik-{name}.sock", str(first))
+        windows.append(b)
+        c = Client(b.sock)
+        wait_for(lambda: b.showing(first) and any(x.startswith("blik: watch ready") for x in b.out))
+        wait_for(lambda: any(f for _, f in sway_title(drv)))
+        drawing_stopped(b, 0.3, 5)
+        return b, c
+
+    def count(c):
+        return c.cmd("get_property", "playlist-count").get("data")
+
+    def trashed():
+        return [p.read_bytes() for p in Path(env["HOME"]).rglob("Trash/files/*")]
+
+    def press(b, key):
+        n0 = len(b.out)
+        kb.tap(key)
+        return key_done(b, n0, 3) and frames_after(b, n0, 2, 3)
+
+    try:
+        # 3: a filter and a rename that wait for Enter belong to the list they were made for
+        (a, _), (other, _) = folder("a", 4), folder("b", 2)
+        (a / "1.png.xmp").write_text('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+                                     '<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="5"/></rdf:RDF></x:xmpmeta>')
+        dated = Image.Exif()
+        dated.get_ifd(0x8769)[0x9003] = "2026:10:07 14:32:05"  # the name it is planned to get
+        dated_one = a / "dated.jpg"
+        Image.new("RGB", (400, 300), (90, 40, 160)).save(dated_one, exif=dated)
+        listing = other / "b.pl"
+        listing.write_text("1.png\n2.png\n")
+        b, c = start("list", a / "1.png")
+        c.ok("list: the filter", "blik", "filter_rated")
+        check("list: the filter shows the rated one", wait_for(lambda: count(c) == 1), str(count(c)))
+        c.ok("list: loadlist", "loadlist", str(listing), "replace")
+        c.ok("list: the filter off", "blik", "filter_all")
+        frames_after(b, len(b.out), 2, 2)
+        check("list: a new list has nothing of the one before, whose filter goes off", count(c) == 2, str(count(c)))
+        c.ok("list: the first list again", "loadfile", str(dated_one), "replace")
+        wait_for(lambda: b.showing(dated_one))
+        n0 = len(b.out)
+        c.ok("list: a rename is planned", "blik", "rename_marked")
+        waits = wait_for(lambda: any(x.startswith("blik: rename line ") for x in b.out[n0:]), 5)
+        c.ok("list: loadlist", "loadlist", str(listing), "replace")
+        press(b, "Return")
+        drawing_stopped(b, 0.3, 5)
+        check("list: a rename planned for the list before is not carried out", waits and dated_one.exists(), str(sorted(p.name for p in a.iterdir())))
+        b.stop()
+
+        # 6: the picture under the crop's frame is taken away
+        d, _ = folder("crop", 3)
+        b, c = start("crop", d / "1.png")
+        n0 = len(b.out)
+        press(b, "alt+c")
+        r = wait_for(lambda: sway_node(drv, b.proc.pid))["rect"]
+        x, y = r["x"] + r["width"] // 2, r["y"] + r["height"] // 2
+        with kb.held("shift"):
+            ptr.drag(x - 60, y - 60, x + 60, y + 60)
+        framed = wait_for(lambda: any(line.startswith("blik: crop frame ") for line in b.out[n0:]), 3)
+        os.rename(d / "1.png", d / "1.gone")
+        left = wait_for(lambda: count(c) == 2, 5)
+        press(b, "Return")
+        c.cmd("get_property", "pid")
+        drawing_stopped(b, 0.5, 5)
+        check("crop: the frame goes with its picture, and Enter does not cut the next one",
+              framed and left and Image.open(d / "2.png").size == (400, 300), str((framed, left, Image.open(d / "2.png").size)))
+        b.stop()
+
+        # 7: names move up by one, the marked picture's too
+        d, was = folder("names", 4)
+        b, c = start("names", d / "1.png")
+        c.cmd("set_property", "playlist-pos", 2)
+        wait_for(lambda: b.showing(d / "3.png"))
+        c.ok("names: 3.png is marked", "blik", "mark_toggle")
+        n0 = len(b.out)
+        for i in (4, 3, 2):
+            os.rename(d / f"{i}.png", d / f"{i + 1}.png")
+        wait_for(lambda: any(x.startswith("blik: watch joined ") for x in b.out[n0:]), 5)
+        drawing_stopped(b, 0.3, 5)
+        c.ok("names: the marked to the trash", "blik", "trash")
+        gone = wait_for(trashed, 5) or []
+        check("names: Delete takes the picture that was marked, under the name it has now", gone == [was[3]] and not (d / "4.png").exists(),
+              str(([next((i for i in was if was[i] == g), None) for g in gone], sorted(p.name for p in d.iterdir()))))
+        n0 = len(b.out)
+        c.ok("names: undo", "blik", "undo")
+        back = wait_for(lambda: (d / "4.png").exists() and count(c) == 4, 5)
+        check("names: undo brings it back", back and (d / "4.png").read_bytes() == was[3] and not trashed())
+
+        # 28: two keys while the window stands still
+        for key, what in (("shift+semicolon", "the palette"), ("ctrl+f", "the filter's line")):
+            n0 = len(b.out)
+            os.kill(b.proc.pid, signal.SIGSTOP)
+            kb.tap(key)
+            kb.tap("Delete")
+            os.kill(b.proc.pid, signal.SIGCONT)
+            both = wait_for(lambda: any(re.search(r"^blik: frame .* keys=([2-9])", x) for x in b.out[n0:]), 5)
+            drawing_stopped(b, 0.5, 5)
+            check(f"keys: Delete in the frame that opens {what} trashes nothing", both and not trashed() and count(c) == 4,
+                  str((both, len(trashed()), count(c))))
+            press(b, "Escape")
+            c.cmd("blik", "filter_all")
+        c.cmd("quit")
+    finally:
+        ptr.close()
+        for w in windows:
+            w.stop()
+
+
 def main():
     launch_ledger.part("ipc")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
@@ -1618,8 +1747,9 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        # IPC=turned or IPC=menu runs that part alone
-        parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb)}
+        # IPC=turned, IPC=menu or IPC=outside runs that part alone
+        parts = {"run": lambda: run(rig, kb), "turned": lambda: turned(rig), "menu": lambda: menu(rig, kb),
+                 "outside": lambda: outside(rig, kb)}
         for name in [os.environ["IPC"]] if os.environ.get("IPC") else parts:
             t0 = time.monotonic()
             parts[name]()

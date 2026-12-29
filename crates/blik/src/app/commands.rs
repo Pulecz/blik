@@ -58,10 +58,6 @@ impl App {
         };
         if next != self.playlist.cursor() {
             self.playlist.go(next);
-            // Mouse navigation bypasses execute(): neither a lossy-confirm nor a half-framed crop
-            // survives leaving the image.
-            self.pending_lossy = None;
-            self.crop = None;
             self.on_current_changed();
         }
     }
@@ -76,6 +72,10 @@ impl App {
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
     /// clock, and re-center the prefetch window.
     pub(crate) fn on_current_changed(&mut self) {
+        // Neither a lossy-confirm nor a half-framed crop survives leaving the image, by a key, by the mouse, or because
+        // another program took the file away: Enter cut the next picture then (T-621).
+        self.pending_lossy = None;
+        self.crop = None;
         self.zoom_settle();
         // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
         if self.compare.is_none() {

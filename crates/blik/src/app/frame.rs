@@ -862,9 +862,11 @@ impl App {
         }
     }
 
-    /// Something is up that takes the keys: a chord before this one may have opened it.
+    /// Something is up that takes the keys: a chord before this one, in the same frame, may have opened it. `:` and Delete
+    /// from one stalled moment put a picture into the trash (T-621).
     fn keys_taken(&self) -> bool {
-        self.exit_dialog
+        self.prompt_open()
+            || self.exit_dialog
             || self.quit_confirmed
             || self.crop.is_some()
             || self.convert_chooser.is_some()
@@ -875,8 +877,8 @@ impl App {
             || self.stats_shown()
             || self.failure_up()
             || self.first_run
-            || self.dialog.is_some()
-            || self.strip_types()
+            || self.rename_waits()
+            || self.fix_confirm.is_some()
     }
 
     /// Each chord looked up and its command run. A held key's auto-repeat only drives movement-like

@@ -961,24 +961,7 @@ impl App {
         match mode {
             LoadMode::Replace | LoadMode::ComparePairs => {
                 self.playlist.replace(sources, 0);
-                self.book_return = None; // a new list: alt+Up has no book to leave (T-182)
-                self.rtl = false; // a new list reads left to right (T-181, D-242)
-                #[cfg(feature = "video")]
-                {
-                    self.video_hint_shown = false; // the hint once per list (D-245)
-                }
-                self.prefetch.clear();
-                self.thumbs.clear();
-                self.grid_tex.clear();
-                self.tex = None;
-                self.tex_key = None;
-                self.history.detach_all();
-                self.grid_shape.new_list();
-                self.file_facts.forget();
-                self.marked_size.forget();
-                self.grid_painted = false;
-                self.grid_scroll_y = 0.0;
-                self.grid_scroll_to_cursor = true;
+                self.forget_list();
                 self.on_current_changed();
                 if mode == LoadMode::ComparePairs {
                     self.compare_pairs_start()?;

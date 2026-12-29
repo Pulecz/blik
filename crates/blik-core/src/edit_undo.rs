@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::edit::Orient;
+use crate::fileops::TrashId;
 
 /// Built-in `[edit] undo_memory_mb`.
 pub const DEFAULT_UNDO_MEMORY_MB: usize = 512;
@@ -104,10 +105,10 @@ impl Stamp {
 /// One undoable edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditUndo {
-    /// The original is the trash item `trash_id` (on Linux: the path of its `.trashinfo` file).
+    /// The original is the trash item `trash_id`.
     Trash {
         path: PathBuf,
-        trash_id: String,
+        trash_id: TrashId,
         edited: Stamp,
     },
     /// The original bytes and mtime, in RAM (never persisted).
@@ -136,9 +137,13 @@ impl EditUndo {
         }
     }
 
-    /// Whether the file is still exactly what the edit wrote (an undo can still work).
+    /// Whether the file is still exactly what the edit wrote and the other version is still there (an undo can still work).
     pub fn still_matches(&self) -> bool {
-        Stamp::of(self.path()).ok() == Some(self.edited())
+        let kept = match self {
+            EditUndo::Trash { trash_id, .. } => trash_id.holds(),
+            EditUndo::Memory { .. } | EditUndo::Inverse { .. } => true,
+        };
+        kept && Stamp::of(self.path()).ok() == Some(self.edited())
     }
 
     fn edited(&self) -> Stamp {
@@ -153,16 +158,16 @@ impl EditUndo {
 /// The trash operations edit undo needs. The real one is [`SystemTrash`]; unit tests use a folder.
 pub trait TrashBin {
     /// Move `path` to the trash; return the id of the item it became.
-    fn trash(&self, path: &Path) -> Result<String, String>;
+    fn trash(&self, path: &Path) -> Result<TrashId, String>;
     /// Put the item `id` back at `original`, where it came from (refuses an occupied original).
-    fn restore(&self, id: &str, original: &Path) -> Result<(), String>;
+    fn restore(&self, id: &TrashId, original: &Path) -> Result<(), String>;
 }
 
 /// The XDG trash, through the `trash` crate (the same trash cull uses, `fileops::trash`).
 pub struct SystemTrash;
 
 impl TrashBin for SystemTrash {
-    fn trash(&self, path: &Path) -> Result<String, String> {
+    fn trash(&self, path: &Path) -> Result<TrashId, String> {
         match crate::fileops::trash_with_id(path)? {
             Some(id) => Ok(id),
             None => {
@@ -182,7 +187,7 @@ impl TrashBin for SystemTrash {
         }
     }
 
-    fn restore(&self, id: &str, original: &Path) -> Result<(), String> {
+    fn restore(&self, id: &TrashId, original: &Path) -> Result<(), String> {
         crate::fileops::restore_trashed(id, original)
     }
 }
@@ -191,10 +196,10 @@ impl TrashBin for SystemTrash {
 pub struct NoTrash;
 
 impl TrashBin for NoTrash {
-    fn trash(&self, path: &Path) -> Result<String, String> {
+    fn trash(&self, path: &Path) -> Result<TrashId, String> {
         Err(format!("trash {}: not used without undo", path.display()))
     }
-    fn restore(&self, _: &str, _: &Path) -> Result<(), String> {
+    fn restore(&self, _: &TrashId, _: &Path) -> Result<(), String> {
         Err("nothing to restore".into())
     }
 }
@@ -218,7 +223,8 @@ impl<'a> Sink<'a> {
     /// Replace `path` with `bytes` (atomically: tmp beside it + rename), keeping the original where
     /// the policy says. Every failure leaves the file as it was and removes the tmp. A lossless
     /// rotate / flip keeps its original too (D-108): turning the file back gives the same picture
-    /// but not the same bytes, so undo restores the original instead.
+    /// but not the same bytes, so undo restores the original instead. Behind a link the file it leads to is the one that
+    /// changes ([`real_file`]); the record names the link.
     pub(crate) fn commit(
         &mut self,
         path: &Path,
@@ -227,12 +233,13 @@ impl<'a> Sink<'a> {
     ) -> Result<(), String> {
         let done = self.commit_inner(path, bytes, keep_mtime);
         // a kept mtime would let the cached thumbnail pass for the new picture (T-015, D-112)
-        crate::thumb_cache::forget(path);
+        forget_thumbs(path);
         done
     }
 
-    fn commit_inner(&mut self, path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
+    fn commit_inner(&mut self, name: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
         self.record = None;
+        let path = &real_file(name);
         match self.policy.mode {
             UndoMode::Off => overwrite_atomic(path, bytes, keep_mtime),
             UndoMode::Memory => {
@@ -249,7 +256,7 @@ impl<'a> Sink<'a> {
                     .map_err(|e| format!("read {}: {e}", path.display()))?;
                 overwrite_atomic(path, bytes, keep_mtime)?;
                 self.record = Some(EditUndo::Memory {
-                    path: absolute(path),
+                    path: absolute(name),
                     original,
                     original_stamp,
                     edited: Stamp::of(path)?,
@@ -285,13 +292,39 @@ impl<'a> Sink<'a> {
                     original_stamp.set_mtime(path);
                 }
                 self.record = Some(EditUndo::Trash {
-                    path: absolute(path),
+                    path: absolute(name),
                     trash_id: id,
                     edited: Stamp::of(path)?,
                 });
                 Ok(())
             }
         }
+    }
+}
+
+/// The file an edit of `path` changes: the one it leads to when `path` is a link (D-517). The edited picture took the link's
+/// place before, and the file stayed as it was (T-621).
+pub(crate) fn real_file(path: &Path) -> PathBuf {
+    let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    let real = link.then(|| path.canonicalize().ok()).flatten();
+    real.unwrap_or_else(|| path.to_path_buf())
+}
+
+/// What a write to `path` adds to its message when that is a link: which file changed (D-517). Else nothing.
+pub(crate) fn link_words(path: &Path) -> String {
+    let real = real_file(path);
+    if real == path {
+        return String::new();
+    }
+    let dir = real.parent().unwrap_or(&real).display();
+    format!("; it is a link: the file in {dir} changed")
+}
+
+fn forget_thumbs(path: &Path) {
+    crate::thumb_cache::forget(path);
+    let real = real_file(path);
+    if real != path {
+        crate::thumb_cache::forget(&real);
     }
 }
 
@@ -355,7 +388,7 @@ pub(crate) fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> R
 /// undo it is the redo, after a redo the undo again (D-061) - the same three shapes serve both ways.
 pub fn undo(rec: &EditUndo, bin: &dyn TrashBin, redo: bool) -> Result<(String, EditUndo), String> {
     let done = undo_inner(rec, bin, redo);
-    crate::thumb_cache::forget(rec.path());
+    forget_thumbs(rec.path());
     done
 }
 
@@ -382,14 +415,23 @@ fn undo_inner(
     }
     match rec {
         EditUndo::Trash { trash_id, .. } => {
+            // before anything moves: an emptied trash gave its place to another file, or to none (T-621)
+            if !trash_id.holds() {
+                return Err(format!(
+                    "{verb}: the {back} {name} is not in the trash any more - file kept as is"
+                ));
+            }
+            let real = &real_file(path);
             let current_id = bin
-                .trash(path)
+                .trash(real)
                 .map_err(|e| format!("{verb}: {e} - file kept as is"))?;
-            bin.restore(trash_id, path).map_err(|e| {
-                format!(
-                    "{verb}: {e}; the {other} {name} is in the trash too - restore it from there"
-                )
-            })?;
+            bin.restore(trash_id, real)
+                .map_err(|e| match bin.restore(&current_id, real) {
+                    Ok(()) => format!("{verb}: {e} - file kept as is"),
+                    Err(_) => format!(
+                        "{verb}: {e}; the {other} {name} is in the trash too - restore it from there"
+                    ),
+                })?;
             let reverse = EditUndo::Trash {
                 path: path.to_path_buf(),
                 trash_id: current_id,
@@ -409,8 +451,9 @@ fn undo_inner(
         } => {
             let current = crate::os::read_file(path)
                 .map_err(|e| format!("{verb}: read {}: {e}", path.display()))?;
-            overwrite_atomic(path, original, false)?;
-            original_stamp.set_mtime(path);
+            let real = &real_file(path);
+            overwrite_atomic(real, original, false)?;
+            original_stamp.set_mtime(real);
             let reverse = EditUndo::Memory {
                 path: path.to_path_buf(),
                 original: current,
@@ -526,7 +569,12 @@ fn write_record(file: &Path, rec: &EditUndo) -> Result<(), String> {
     match rec {
         EditUndo::Trash { trash_id, .. } => {
             t.insert("kind".into(), "trash".into());
-            t.insert("trash_id".into(), trash_id.as_str().into());
+            let at = trash_id
+                .at
+                .to_str()
+                .ok_or("the trash's path is not UTF-8")?;
+            t.insert("trash_id".into(), at.into());
+            t.insert("trash_mark".into(), trash_id.mark.as_str().into());
         }
         EditUndo::Inverse {
             extra, keep_mtime, ..
@@ -564,7 +612,10 @@ fn load_from(file: &Path) -> Option<EditUndo> {
     match t.get("kind")?.as_str()? {
         "trash" => Some(EditUndo::Trash {
             path,
-            trash_id: t.get("trash_id")?.as_str()?.to_string(),
+            trash_id: TrashId {
+                at: t.get("trash_id")?.as_str()?.into(),
+                mark: t.get("trash_mark")?.as_str()?.to_string(),
+            },
             edited,
         }),
         "inverse" => Some(EditUndo::Inverse {
@@ -589,13 +640,15 @@ pub(crate) mod tests {
     /// and refuses an occupied original (the real crate's RestoreCollision).
     pub(crate) struct FolderTrash {
         dir: PathBuf,
-        items: RefCell<Vec<(String, PathBuf)>>,
+        items: RefCell<Vec<TrashId>>,
         pub(crate) refuse: bool,
     }
 
     impl FolderTrash {
         pub(crate) fn new(dir: &Path) -> FolderTrash {
-            std::fs::create_dir_all(dir).unwrap();
+            for part in ["files", "info"] {
+                std::fs::create_dir_all(dir.join(part)).unwrap();
+            }
             FolderTrash {
                 dir: dir.to_path_buf(),
                 items: RefCell::new(Vec::new()),
@@ -609,31 +662,34 @@ pub(crate) mod tests {
     }
 
     impl TrashBin for FolderTrash {
-        fn trash(&self, path: &Path) -> Result<String, String> {
+        fn trash(&self, path: &Path) -> Result<TrashId, String> {
             if self.refuse {
                 return Err(format!(
                     "trash {}: no trash on this filesystem",
                     path.display()
                 ));
             }
-            let id = format!("item{}", self.items.borrow().len());
-            std::fs::rename(path, self.dir.join(&id)).map_err(|e| e.to_string())?;
-            self.items
-                .borrow_mut()
-                .push((id.clone(), path.to_path_buf()));
+            let name = format!("item{}", self.items.borrow().len());
+            let file = self.dir.join("files").join(&name);
+            let note = self.dir.join("info").join(format!("{name}.trashinfo"));
+            std::fs::write(&note, path.display().to_string()).map_err(|e| e.to_string())?;
+            std::fs::rename(path, &file).map_err(|e| e.to_string())?;
+            // the entry is the note on Linux, the file elsewhere
+            let at = if cfg!(any(windows, target_os = "macos")) {
+                file
+            } else {
+                note
+            };
+            let id = TrashId::of(at).ok_or("no item")?;
+            self.items.borrow_mut().push(id.clone());
             Ok(id)
         }
 
-        fn restore(&self, id: &str, _: &Path) -> Result<(), String> {
-            let items = self.items.borrow();
-            let (_, orig) = items
-                .iter()
-                .find(|(i, _)| i == id)
-                .ok_or("not in the trash")?;
-            if orig.exists() {
-                return Err("restore collision".into());
-            }
-            std::fs::rename(self.dir.join(id), orig).map_err(|e| e.to_string())
+        fn restore(&self, id: &TrashId, orig: &Path) -> Result<(), String> {
+            let nth = self.items.borrow().iter().position(|i| i == id);
+            let nth = nth.ok_or("not in the trash")?;
+            let file = self.dir.join("files").join(format!("item{nth}"));
+            crate::fileops::rename_noclobber(&file, orig)
         }
     }
 
@@ -805,7 +861,10 @@ pub(crate) mod tests {
         };
         let trash = EditUndo::Trash {
             path: d.join("a b.jpg"),
-            trash_id: "/home/user/.local/share/Trash/info/a b.jpg.trashinfo".into(),
+            trash_id: TrashId {
+                at: "/home/user/.local/share/Trash/info/a b.jpg.trashinfo".into(),
+                mark: "81:1700000000.000000005 7:1700000000.000000123".into(),
+            },
             edited,
         };
         save_to(&file, &trash).unwrap();
@@ -843,7 +902,10 @@ pub(crate) mod tests {
         let file = d.join("state/edit-undo.toml");
         let of = |name: &[u8]| EditUndo::Trash {
             path: d.join(std::ffi::OsStr::from_bytes(name)),
-            trash_id: "id".into(),
+            trash_id: TrashId {
+                at: "/trash/info/a.jpg.trashinfo".into(),
+                mark: "1:2.3".into(),
+            },
             edited: Stamp {
                 len: 7,
                 mtime_s: 1_700_000_000,
@@ -875,6 +937,33 @@ pub(crate) mod tests {
             assert_eq!(mode_of(&f), mode & 0o777, "{name}");
         }
         crate::testutil::remove_tree(&d);
+    }
+
+    /// T-621 (D-517): an edit through a link put a plain file in the link's place, and the picture it led to stayed as it was.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_through_a_link_changes_the_file_behind_it() {
+        for mode in [UndoMode::Trash, UndoMode::Memory, UndoMode::Off] {
+            let d = scratch(&format!("link-{mode:?}"));
+            let (real, link) = (d.join("real.jpg"), d.join("link.jpg"));
+            std::fs::write(&real, b"original").unwrap();
+            std::os::unix::fs::symlink("real.jpg", &link).unwrap();
+            let bin = FolderTrash::new(&d.join("bin"));
+            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+            sink.commit(&link, b"edited", false).unwrap();
+            let led = |what: &[u8]| {
+                assert!(link.symlink_metadata().unwrap().is_symlink(), "{mode:?}");
+                assert_eq!(std::fs::read(&real).unwrap(), what, "{mode:?}");
+            };
+            led(b"edited");
+            if let Some(rec) = sink.record.take() {
+                let (_, redo) = undo(&rec, &bin, false).unwrap();
+                led(b"original");
+                undo(&redo, &bin, true).unwrap();
+                led(b"edited");
+            }
+            crate::testutil::remove_tree(&d);
+        }
     }
 
     #[test]

@@ -565,7 +565,7 @@ mod tests {
         }
         let last = d.join("in/real.png");
         let mut c = gather(&w, |c| c.appeared.contains(&last));
-        c.settle(super::super::there);
+        c.settle(super::super::there, |_, _| false);
         assert_eq!(c.appeared, vec![last]);
     }
 

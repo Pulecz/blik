@@ -253,7 +253,11 @@ A move, a copy, the trash, a crop and a rename are all undone the same way.
 
 Nothing is ever overwritten: a file of the same name at the target gets a number. Files that belong
 to a picture travel with it: the RAW of a pair, `photo.jpg.xmp`, `photo.json` (`[cull]
-companion_exts`). A move to another drive runs in the background while you go on.
+companion_exts`), and get the same number, so they still belong to it there. A move to another drive
+runs in the background while you go on.
+
+Undo takes from the trash only the very file blik put there. When the trash was emptied since, it says
+so and leaves your folder as it is.
 
 Targets set in the tree are kept only when you say so: on quitting, blik asks Save, Forget or Stay.
 
@@ -271,6 +275,9 @@ Targets set in the tree are kept only when you say so: on quitting, blik asks Sa
 A JPEG is turned and cropped without loss. One whose size does not allow it says so first, and the
 same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and HEIC are refused,
 because each save would cost quality. u gives the file back byte for byte.
+
+A picture that is a link: the file it leads to changes, the link stays, and blik says in which folder
+that file lies.
 
 **The crop.** Drag a frame; a drag inside moves it, its corners and sides resize it. shift snaps to
 common shapes, ctrl to a square, alt grows it from the middle. The line at the bottom says what the

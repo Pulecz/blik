@@ -12,7 +12,7 @@ pub struct Saved {
     pub path: PathBuf,
     pub stamp: Stamp,
     /// The trash item undo made (`fileops::trash_with_id`), for redo.
-    pub trash_id: Option<String>,
+    pub trash_id: Option<fileops::TrashId>,
 }
 
 /// The name the picker starts with: the picture's own name, or a URL's last segment. A server chooses the latter, so only the
@@ -99,7 +99,7 @@ pub fn redo(s: &Saved) -> Result<(String, Saved), String> {
     let name = name_of(&s.path);
     let id = s
         .trash_id
-        .as_deref()
+        .as_ref()
         .ok_or_else(|| format!("{name}: not found in the trash"))?;
     fileops::restore_trashed(id, &s.path)?;
     Ok((

@@ -350,13 +350,14 @@ pub fn plan_with(
     }
     let mut out = Plan::default();
     let mut linked: HashMap<PathBuf, bool> = HashMap::new();
+    let mut going: HashSet<PathBuf> = HashSet::new();
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     let mut taken: HashSet<PathBuf> = HashSet::new();
     let width = inputs.len().max(1).to_string().len();
     let mut counter = 0usize;
     for input in inputs {
         let path = &input.path;
-        let (Some(dir), Some(stem), Some(name)) = (
+        let (Some(dir), Some(stem), Some(_)) = (
             path.parent(),
             path.file_stem().and_then(|s| s.to_str()),
             path.file_name().and_then(|s| s.to_str()),
@@ -364,7 +365,6 @@ pub fn plan_with(
             out.not_utf8 += 1;
             continue;
         };
-        let ext = path.extension().and_then(|e| e.to_str());
         let exif = crate::exif::of_file(path);
         let date = exif.as_ref().and_then(capture_date_of).or_else(|| {
             if mtime_fallback {
@@ -432,44 +432,12 @@ pub fn plan_with(
         let listing = listings
             .entry(dir.to_path_buf())
             .or_insert_with(|| DirListing::read(dir));
-        let companions = fileops::companions(path, listing, rule);
-        // The first ` (n)` for which the image AND every companion target are free.
-        let mut chosen = None;
-        for n in 0..10_000 {
-            let new_stem = if n == 0 {
-                target_stem.clone()
-            } else {
-                format!("{target_stem} ({n})")
-            };
-            let new_name = match ext {
-                Some(e) => format!("{new_stem}.{e}"),
-                None => new_stem.clone(),
-            };
-            let mut targets = vec![target_dir.join(&new_name)];
-            for c in &companions {
-                let cname = c.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                let new_c = match cname.strip_prefix(name) {
-                    // full-name sidecar: shot.jpg.xmp -> <new name>.xmp
-                    Some(rest) if rest.starts_with('.') => format!("{new_name}{rest}"),
-                    // same-stem companion: shot.xmp -> <new stem>.xmp
-                    _ => match Path::new(cname).extension().and_then(|e| e.to_str()) {
-                        Some(ce) => format!("{new_stem}.{ce}"),
-                        None => new_stem.clone(),
-                    },
-                };
-                targets.push(target_dir.join(new_c));
-            }
-            if targets
-                .iter()
-                .all(|t| !fileops::occupied(t) && !taken.contains(t))
-            {
-                chosen = Some(targets);
-                break;
-            }
-        }
-        let Some(targets) = chosen else {
-            continue;
-        };
+        let mut companions = fileops::companions(path, listing, rule);
+        // a.jpg, a.png and one a.cr2: it goes with the first
+        companions.retain(|c| going.insert(c.clone()));
+        let free = |t: &Path| !taken.contains(t) && !fileops::occupied(t);
+        let targets =
+            fileops::group_dests(path, &companions, &target_dir, target_stem.as_ref(), free);
         out.images += 1;
         let sources = std::iter::once(path.clone()).chain(companions);
         for (i, (from, to)) in sources.zip(targets).enumerate() {
@@ -1314,6 +1282,19 @@ mod tests {
             &CompanionRule::builtin(),
         );
         assert_eq!((p.images, p.undated), (1, 0), "mtime fallback opts in");
+    }
+
+    /// T-621: two pictures and one RAW of one name. The plan moved the RAW twice, and the run failed at the second time.
+    #[test]
+    fn a_raw_that_two_pictures_share_is_moved_once() {
+        let d = scratch("shared");
+        let both = ["P1.jpg", "P1.jpeg"].map(|n| dated(&d, n, "2026:10:07 14:32:05"));
+        std::fs::write(d.join("P1.cr2"), b"r").unwrap();
+        let rule = CompanionRule::builtin();
+        let p = plan(&inputs(&both, &d), &rename_kind(), false, &rule);
+        let from: Vec<_> = p.moves.iter().map(|m| m.from.as_path()).collect();
+        assert_eq!(from, [&both[0], &d.join("P1.cr2"), &both[1]]);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]

@@ -362,7 +362,7 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
             });
         }
     }
-    let mut img = crate::decode::decode_first(
+    let img = crate::decode::decode_first(
         path.extension()
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase)
@@ -370,9 +370,6 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
         &bytes,
     )
     .map_err(|e| format!("decode {}: {e}", path.display()))?;
-    if let Some(o) = crate::exif::read_orientation_bytes(&bytes).filter(|o| *o != 1) {
-        img = crate::exif::apply_orientation(img, o);
-    }
     let mut rgb = Vec::with_capacity((img.width * img.height * 3) as usize);
     for p in img.rgba.as_chunks::<4>().0 {
         let a = u32::from(p[3]);
@@ -694,6 +691,38 @@ mod tests {
                 .unwrap();
             assert!(String::from_utf8_lossy(&o.stdout).contains("Pages:           2"));
         }
+        crate::testutil::remove_tree(&d);
+    }
+
+    /// T-621: a decoded page was turned by its EXIF twice, a PNG with Orientation 6 came out on its head.
+    #[test]
+    fn a_decoded_page_is_turned_by_its_exif_once() {
+        let d = scratch("pdf-once");
+        let page = d.join("a.png");
+        // 4x2: the left half red, the right half blue; upright (turned 90 to the right) red is above blue
+        let mut rgb = Vec::new();
+        for _ in 0..2 {
+            rgb.extend([255, 0, 0].repeat(2));
+            rgb.extend([0, 0, 255].repeat(2));
+        }
+        let mut png = Vec::new();
+        let mut info = png::Info::with_size(4, 2);
+        info.color_type = png::ColorType::Rgb;
+        info.bit_depth = png::BitDepth::Eight;
+        let tiff = [
+            &b"II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00"[..],
+            &[0; 6],
+        ]
+        .concat();
+        info.exif_metadata = Some(tiff.into());
+        let e = png::Encoder::with_info(&mut png, info).unwrap();
+        e.write_header().unwrap().write_image_data(&rgb).unwrap();
+        std::fs::write(&page, &png).unwrap();
+        let p = page_image(&page).unwrap();
+        assert_eq!((p.width, p.height, p.rotate), (2, 4, 0));
+        let px = miniz_oxide::inflate::decompress_to_vec_zlib(&p.data).unwrap();
+        assert_eq!(px[..3], [255, 0, 0], "red is above");
+        assert_eq!(px[px.len() - 3..], [0, 0, 255]);
         crate::testutil::remove_tree(&d);
     }
 
