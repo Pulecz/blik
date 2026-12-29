@@ -1,7 +1,7 @@
 # 0589 - A link in a web page shows a file
 
 - **Date:** 2026-12-29
-- **Commits:** this commit
+- **Commits:** 6531b03f; released as 0.8.4-1
 - **Tier:** 2
 - **Decisions:** D-516 (what was asked and ruled), D-520 (how it is built)
 - **Done when:** T-620's row: a DESIGN section, a test for each refusal, the link followed from a browser on Linux and on
