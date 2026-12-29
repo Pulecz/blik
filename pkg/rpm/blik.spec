@@ -161,7 +161,7 @@ install -Dm0644 -t %{buildroot}%{_mandir}/man1 pkg/blik.1
 desktop-file-validate %{buildroot}%{_datadir}/applications/blik.desktop %{buildroot}%{_datadir}/applications/blik-link.desktop
 %if 0%{?fedora}
 # not cargo_test, which compiles the tests with the release's flags, link-time optimisation for each of 19 programs among them
-CARGO_HOME=.cargo RUSTFLAGS= cargo test -j${RPM_BUILD_NCPUS} --no-fail-fast --config 'profile.dev.package."*".opt-level=0' --package blik --package blik-core --no-default-features --features %{features} -- %{skips}
+CARGO_HOME=.cargo CARGO_INCREMENTAL=0 RUSTFLAGS= cargo test -j${RPM_BUILD_NCPUS} --no-fail-fast --config 'profile.dev.package."*".opt-level=0' --package blik --package blik-core --no-default-features --features %{features} -- %{skips}
 %endif
 %if 0%{?suse_version}
 # the test programs look for the JPEG XL module beside themselves

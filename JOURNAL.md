@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0592 | 2026-12-29 | The release, rehearsed on GitHub | this commit | T-628; D-457, D-459, D-515 |
 | 0591 | 2026-12-29 | Two suites for one, and what 0.8.4 was tested with | this commit | T-631; D-258, D-290, D-314 |
 | 0590 | 2026-12-29 | The settings window: what writes your config.toml, one value at a time | this commit | D-518, D-521; T-627 |
 | 0589 | 2026-12-29 | A link in a web page shows a file | this commit | D-520; T-620 |

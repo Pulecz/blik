@@ -15,6 +15,7 @@ src=
 # at the end, and when a step fails: the last lines of the log written last, since nobody can open a file on GitHub's machine
 ending() {
     local rc=$? log
+    echo "release-file: $(df -h --output=avail . | tail -n 1 | tr -d " ") left on the disk"
     [ -z "$src" ] || rm -rf "$src"
     [ "$rc" != 0 ] || return 0
     log=$(find pkg/rpm/out pkg/deb/out -name "*.log" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d" " -f2-)

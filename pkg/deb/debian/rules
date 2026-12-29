@@ -17,7 +17,10 @@ export CARGO_HOME := $(CURDIR)/debian/cargo-home
 export CARGO_NET_OFFLINE := true
 # the plugins are WebAssembly; Debian has no rust-lld, its lld package has the same linker under this name
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER := wasm-ld
-export RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/usr/src/blik -C link-arg=-Wl,-z,relro,-z,now -C strip=none -C debuginfo=1
+# what a second build would start from: nobody makes one here, and it filled the disk of GitHub's machine
+export CARGO_INCREMENTAL := 0
+FLAGS := --remap-path-prefix=$(CURDIR)=/usr/src/blik -C link-arg=-Wl,-z,relro,-z,now -C strip=none
+export RUSTFLAGS := $(FLAGS) -C debuginfo=1
 
 %:
 	dh $@
@@ -40,6 +43,7 @@ override_dh_auto_build:
 # blik-core's and blik's own tests, with the same features; for JPEG XL they open the module from target/debug. The libraries are
 # compiled without optimisation for them, as in dist/PKGBUILD: otherwise that takes longer than the program itself
 DEPS_FAST := --config 'profile.dev.package."*".opt-level=0'
+override_dh_auto_test: export RUSTFLAGS := $(FLAGS) -C debuginfo=0
 override_dh_auto_test:
 	$(if $(JXL),cargo build --locked $(DEPS_FAST) --package blik-jxl)
 	cargo test --locked $(DEPS_FAST) --no-fail-fast --package blik --package blik-core --no-default-features --features $(FEATURES) \

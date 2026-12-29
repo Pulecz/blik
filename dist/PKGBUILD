@@ -100,6 +100,7 @@ check() {
 	export RUSTUP_TOOLCHAIN=stable
 	export CARGO_HOME="$srcdir/cargo-home"
 	export CARGO_TARGET_DIR=target
+	export CARGO_INCREMENTAL=0  # what a second build would start from: there is none
 	# Same feature set as build(): the heif fixture tests run (D-051; v0.4.2-v0.6.0 shipped a
 	# heif decode that refused every file because only default features were tested).
 	# No --release: test builds keep overflow checks and debug_assert! (make-dist.md 8).
