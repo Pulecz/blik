@@ -74,6 +74,11 @@ changed.
   `prompt_open`: `keys_taken` is the list to look at.
 - **Known:** a screen reader hears nothing: blik's egui is built without `accesskit`, here and everywhere else.
 
+## The owner's run
+`h198-settings.sh` on the owner's screen, 2026-12-29, 0.8.5: five checks ok, the editor opened, the window and the notice look
+right (H-213). The suites on the package and the Windows test were stopped for the owner's other programs; they run once, on
+0.8.6, which has the four editors (D-524).
+
 ## How to verify
 `just settings-test`: 52 checks. All 130 settings are turned by keys in the window, saved, read by Python's TOML reader, read
 again by the window, and given back; then the file is what it was, byte for byte. Four settings of the whole program are seen

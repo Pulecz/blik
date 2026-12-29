@@ -26,21 +26,6 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 
-- **H-213** (2026-12-29, T-627; unblocks nothing) The settings window of 0.8.5 on your screen. The headless test turned all
-  130 settings; your screen, your settings, your editor and your notices are what it cannot know. blik gets a copy of your
-  `config.toml`, so nothing of yours changes.
-  1. Install the package:
-     ```sh
-     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.5-1-x86_64.pkg.tar.zst
-     ```
-     you should see: `blik-0.8.5-1` among the packages, no error.
-  2. Run the test, seven actions and three questions:
-     ```sh
-     cd ~/playground/claude/image_viewer_organizator && sh h198-settings.sh
-     ```
-     you should see: five lines `CHECK ok`, then `all checks ok`.
-  Report back: "h198 ran", and what looked wrong.
-
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
@@ -107,12 +92,15 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-214** (2026-12-29, T-632) Do keys, single colours, target folders and own programs get editors in the settings window?
-  Today it only counts them ("14 keys of your own"), and a click opens `config.toml` in your editor.
-  - **a) Now, in 0.8, before auditer reads (my pick).** auditer waits for your walk on the laptop anyway. Against: about 900
-    more lines for auditer, one more drawing for you to look at, and every package is built once more, as 0.8.6.
-  - **b) After the public release.** Against: the first strangers on Windows click on "All keys" and get Notepad, and auditer
-    reads the window a second time later.
-  - **c) Never.** Against: the four lists stay for people who edit files.
+- **H-215** (2026-12-29, T-632) Are these the four editors you want? I build them only after your yes. The twelve new boards
+  are at the right of the drawing you know: a private page
+  - **Colours:** a click on a colour opens three sliders under it, colour, strength and light. Against: most programs have a
+    square there; sliders go by keys too, and need less code.
+  - **Folders 1 to 9:** a field and `Choose` for each. Against: nothing I know of.
+  - **Keys:** a click on `+` waits for the new key; a key that is in use is named and taken only after `Take it`; a click on a
+    key offers another one or takes it away. Against: `Esc` itself can be given only in the file, as it ends the waiting.
+  - **Programs:** `One more program` lists what your system has for pictures, or you write one. Against: the list is as good
+    as what the programs say of themselves.
+  - a) Yes, all four so. b) Yes, with changes: say which, or leave a comment on the board. c) No.
   Done when: you answer a, b or c.
 
