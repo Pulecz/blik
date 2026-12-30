@@ -3,9 +3,10 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
 
-**The release is 0.8 (D-508), and 0.8.6 is what goes out** unless a repair makes it 0.8.7. What stands below as done for 0.7.0
-stays done. Since then came the Mac version (D-515, T-618), the repairs of a read by a friend of the owner (T-621 to T-626), the
-link that shows a file (D-516) and the settings window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
+**The release is 0.8 (D-508), and 0.8.7 is what goes out** (names people know, D-526; what the owner still changes
+there is 0.8.7-2). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
+the repairs of a read by a friend of the owner (T-621 to T-626), the link that shows a file (D-516) and the settings
+window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
 
 **The copy was made anew on 2026-12-30,** for the last time: the friend's ten commits say "mac user" at
 `mac-user@blik.invalid`, an address that is nobody's (D-523). 6b3614f6, up to which auditer has read, keeps its id. Every line
@@ -67,7 +68,7 @@ would refuse every commit here.
 ## The day
 Each step on the owner's own yes, after auditer's stamp, and after llm_slop_rules, auditer, bench_kit and llm_lessons_learned
 are out.
-1. The signed tag `v0.8.6` in `../blik_public`, on the commit of the release; the owner's passphrase.
+1. The signed tag `v0.8.7` in `../blik_public`, on the commit of the release; the owner's passphrase.
 2. An empty place on the own server, then the push there, `main` and the tag. A look at the page: up to here it can be taken back.
 3. An empty public repo on GitHub, then the same push there. The tag starts `release.yml` (about half an hour, five files as a
    draft) and `macos.yml`. A public repo pays nothing for them.

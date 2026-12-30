@@ -9,6 +9,8 @@ and found the names invented and a list that jumps, so 0.8.7 comes before the re
 1. **0.8.7 for Arch** is the names and the list. The owner reads the 161 names no program has (H-218); what they change goes
    in as 0.8.7-2, docs/names.md first (tests hold the table and the program together).
 2. **Then, once and not before their answer:** GitHub (five packages and the Mac), Windows only the part `settings`, Nix.
+   The README's six pictures and the film show 0.8.2's words ("done", "zoom together"): `just demo` on the package, after the
+   answer too.
    `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone, and docs/names.md, which a test reads.
 3. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
    `standard_handoff.md` and is one commit here. When it and 0.8.7 are in and tested, the public copy grows by both, and
