@@ -26,6 +26,18 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 
+- **H-216** (2026-12-30, T-632 done) A key, a colour, a folder and a program of your own, set in the settings window of 0.8.6 on
+  your screen, with your keyboard and your programs. Nothing of yours changes: blik gets a copy of your settings.
+  1. Install it:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sudo pacman -U dist/blik-0.8.6-1-x86_64.pkg.tar.zst
+     ```
+  2. Run the test, eight actions; it says each of them:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h199-own-keys.sh
+     ```
+  Report back: "h199 ran", and what looked wrong.
+
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
@@ -92,4 +104,13 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-Nothing now.
+- **H-217** (2026-12-30, unblocks T-633) blik's words, before or after the public release? You ruled in two other
+  projects that a thing is called what people know it as. blik's 230 commands and 130 settings were named by sessions:
+  "read the picture again" is Reload elsewhere, "One more program" is Add. In the file manager 136 of 363 names were
+  wrong.
+  - a) Before (proposal): about an hour of mine, as 0.8.7, while auditer reads the four repos before blik. You read the
+    names that no other viewer has, some 100 lines. Against: one more version, package round and extension of the public
+    copy.
+  - b) After: nothing waits. Against: the first strangers learn the odd words, and a new name confuses them once more.
+  - c) Only the worst twenty before, the rest after. Against: you read two lists.
+  Done when: T-633 has your letter.
