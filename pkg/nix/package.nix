@@ -116,7 +116,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Keyboard-driven viewer for pictures and videos that sorts them into folders";
-    homepage = "https://git.pulec.foo/blik";
+    homepage = "https://github.com/Pulecz/blik";
     license = lib.licenses.gpl3Plus;
     mainProgram = "blik";
     platforms = [ "x86_64-linux" ];

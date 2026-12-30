@@ -19,8 +19,8 @@ Build-Depends:
  libheif-plugin-libde265 <!nocheck>,
 Rules-Requires-Root: no
 Standards-Version: 4.7.2
-Homepage: https://git.pulec.foo/blik
-Vcs-Git: https://git.pulec.foo/blik
+Homepage: https://github.com/Pulecz/blik
+Vcs-Git: https://github.com/Pulecz/blik
 
 Package: blik
 Architecture: amd64
