@@ -22,10 +22,10 @@ step 3 comes once more; the rehearsal on GitHub is done (T-628, 0.8.4).
   "mac user" (D-523), so the second case below counts:
   - He agrees: a row `contributor<TAB>COMMIT<TAB>why` in `.release-check`, his name in the README's first block. The ids do
     not depend on it, so the copy can be made before.
-  - He wants the name alone or none: `scrub-history` changes the owner's name and nobody else's, so its kit needs a new kind
-    of row first. The letter lies in llm_vibecoding_standard since 2026-12-29; the row changes the ids of his ten commits and
-    of all after them, so the last copy waits for that version. blik would write "mac user" at `mac-user@blik.invalid`, an
-    address that is nobody's. The README's first block says then that a Mac user made the Mac version.
+  - He wants the name alone or none: the kit 2.43.1 has a `person` row for it, and it stands in `blik-drop.tsv` since
+    2026-12-30: ten commits say "mac user" at `mac-user@blik.invalid`, an address that is nobody's. Their ids and all after
+    them change once. `.release-check` gets the `contributor` row with one of the new ids. The README's first block says that
+    a Mac user made the Mac version.
 - One file of code differed from here, a test in `link.rs` with a made-up home folder. It has another folder now.
 
 ## Ready in the files
@@ -68,7 +68,7 @@ would refuse every commit here.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
    it, and the history is never rewritten again. The signed tag of 0.8 goes on the stamped commit or the one that adds the
    stamp, signed with the SSH key that signs for all public projects and does nothing else (llm_vibecoding_standard:D-065).
-   The owner pushes: zabagit first, then the mirror, after llm_slop_rules, auditer, bench_kit and llm_lessons_learned are out
+   The owner pushes: the own server first, then GitHub (every public link names GitHub, D-525), after llm_slop_rules, auditer, bench_kit and llm_lessons_learned are out
    (llm_vibecoding_standard:D-061). The commands with the addresses are in the standard's private notes for the day of the
    push, tried there; the session prints them with blik's name. Right after it the owner switches on private reports on GitHub
    (Settings, Advanced Security, Private vulnerability reporting) and watches the repo: the link in SECURITY.md leads nowhere

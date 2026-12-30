@@ -11,7 +11,7 @@ alone, and nobody else on the machine can open it. It is not "blik is safe on ho
 trusts and where each input is held, is DESIGN.md section 34.
 
 ## What has been checked (0.6.104 .. 0.8.3, 2026-11-14 .. 2026-12-27)
-auditer is [fuguhiki](https://git.pulec.foo/fuguhiki), a tool of the same owner: scanners, and a language model that reads
+auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release

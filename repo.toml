@@ -1,5 +1,4 @@
-# How zabagit, the git site that is this repo's home, shows it: who wrote it, where its issues are, and where the same code
-# is too.
+# How a git site shows this repo: who wrote it, where its issues are, and where strangers find it.
 
 [provenance]
 design = "llm"

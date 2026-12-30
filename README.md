@@ -4,11 +4,10 @@
 
 blik is a fast, keyboard-driven viewer for pictures and videos that also sorts them, for Linux. It was vibecoded: pulec had it
 written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, following
-[llm_slop_rules](https://git.pulec.foo/llm_slop_rules). The macOS version is by a Mac user, with Claude Opus 5.6. No human
+[llm_slop_rules](https://github.com/Pulecz/llm_slop_rules). The macOS version is by a Mac user, with Claude Opus 5.6. No human
 wrote any of it line by line. Treat it as potentially dangerous: it may contain hallucinated code.
 
-This repo's home is https://git.pulec.foo/blik; a copy on GitHub is a mirror of it. Bug reports, pull requests and security
-reports, which stay private, go to GitHub and only there: https://github.com/Pulecz/blik/issues, and for a security problem
+Bug reports and pull requests go to https://github.com/Pulecz/blik/issues. For a security problem, which stays private, do
 what `SECURITY.md` says.
 
 Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later

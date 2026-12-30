@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""The AUR's PKGBUILD, written from dist/PKGBUILD (T-069): python -I scripts/aur-pkgbuild.py https://git.pulec.foo/blik > PKGBUILD
+"""The AUR's PKGBUILD, written from dist/PKGBUILD (T-069): python -I scripts/aur-pkgbuild.py https://github.com/Pulecz/blik > PKGBUILD
 
 One recipe, two sources: dist/PKGBUILD builds from the committed tree, the AUR's from the release tag of URL. What
 differs is replaced here, and a line that is no longer there stops the script. The checksum is `updpkgsums`' work, once
