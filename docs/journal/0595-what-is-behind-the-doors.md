@@ -1,7 +1,7 @@
 # 0595 - What is behind the doors
 
 - **Date:** 2026-12-30
-- **Commits:** ff44ec0a (below the window), this commit (the window); comes with 0.8.6
+- **Commits:** ff44ec0a (below the window), b8308b8b (the window), 5f85013a (the manual); 0.8.6
 - **Tier:** 2
 - **Decisions:** D-524, D-521
 - **Done when:** T-632: in the real window each of the four sets, changes and takes out something by keys and by mouse, blik

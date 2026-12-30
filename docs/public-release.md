@@ -12,8 +12,8 @@ new lines found, and auditer's stamp. The letter to auditer waits for the standa
 comes with that version goes into the copy first.
 
 **Since 2026-12-28 0.8 got more before auditer reads it:** the Mac version (D-515, T-618), the repairs of a read by a friend
-of the owner (T-621 to T-626), the link that shows a file (D-516) and a settings window (D-518). All of it is in 0.8.5. So
-step 3 comes once more; the rehearsal on GitHub is done (T-628, 0.8.4).
+of the owner (T-621 to T-626), the link that shows a file (D-516) and a settings window (D-518, D-524). All of it is in 0.8.6.
+So step 3 comes once more; the rehearsal on GitHub is done (T-628, 0.8.4).
 
 **The copy was tried on 2026-12-29** in a scratch folder, at 9c83d3d9, with the first merge in the history:
 - It has to be made with `--anew` once more. The row that the owner took out on 2026-12-28 had been in the copy for a day, so
