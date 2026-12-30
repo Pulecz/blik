@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0596 | 2026-12-30 | Names people know, and a list that stays where it is scrolled | this commit | T-634; D-526, D-524 |
+| 0596 | 2026-12-30 | Names people know, and a list that stays where it is scrolled | this commit | T-633, T-634, T-635, T-636; D-526, D-524 |
 | 0595 | 2026-12-30 | What is behind the doors | ff44ec0a, b8308b8b | T-632; D-524, D-521 |
 | 0594 | 2026-12-29 | The window with every setting | this commit | T-627; D-523, D-518, D-521 |
 | 0593 | 2026-12-29 | The Recycle Bin that deletes for good | this commit | T-630; D-522 |

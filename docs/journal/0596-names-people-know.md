@@ -40,6 +40,10 @@ texts in 42 files, which no table holds. They were read through once, all of the
 files around the program: the comments of the config template, `--help`, the man page, the manual, and the test scripts
 that read a word off the screen.
 
+**0.8.7 goes to the owner before the 208 are read** (161 rows on a page, families as one). A name is easier to judge in its
+menu than in a list, and what they change is 0.8.7-2. GitHub, the Mac and the public copy wait for their answer, so those
+builds run once.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps

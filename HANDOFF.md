@@ -4,22 +4,21 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
-0.8.6 is built and installed, all suites green on the Arch package and Nix (docs/HISTORY.md). The owner ran h199 and
-found the names invented and a list that jumps, so 0.8.7 comes before the release (D-526, T-633 to T-636). In this
-order:
-1. **0.8.6 on GitHub and on Windows:** runs 52802388557 (five packages) and 52802388593 (Mac) began at 21:43 on
-   2026-12-30. The zip goes into `target/windows/`, then `~/.cache/blik/run-0.8.6/win/win86.sh`. The part `settings` has
-   never run there; that a `.toml` without a program brings Windows' own question is a guess.
-2. **0.8.7:** the table `docs/names.md`, then the program, then the package, the suites, GitHub once more, Windows only
-   `settings`.
+0.8.6 is tried everywhere: the Arch package, Nix, GitHub's five packages and Mac, Windows (490 steps). The owner ran h199
+and found the names invented and a list that jumps, so 0.8.7 comes before the release (D-526, T-633 to T-636). In this order:
+1. **0.8.7 for Arch** is the names and the list. The owner reads the 161 names no program has (H-218); what they change goes
+   in as 0.8.7-2, docs/names.md first (tests hold the table and the program together).
+2. **Then, once and not before their answer:** GitHub (five packages and the Mac), Windows only the part `settings`, Nix.
+   `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone, and docs/names.md, which a test reads.
 3. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
    `standard_handoff.md` and is one commit here. When it and 0.8.7 are in and tested, the public copy grows by both, and
    one line with the two commits goes to auditer; it then asks the owner for the go (45 calls, 11.0M new tokens).
 4. **The release day:** docs/public-release.md, "The day".
 - The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30
   leaves it out by name, and the owner approved that.
-- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.6/` (commit.sh, chain86.sh, suites86both.sh, nix86.sh,
-  win/win86.sh). The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need `bench/scratch/s22/clips`.
+- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.7/` (commit.sh, chain87.sh, suites87both.sh, nix87.sh;
+  Windows: `~/.cache/blik/run-0.8.6/win/`). The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py).
+  The suites need `bench/scratch/s22/clips`.
 
 ## What blik is
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland.
