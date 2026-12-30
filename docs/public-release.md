@@ -3,30 +3,17 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
 
-**Since 2026-12-27 the release is 0.8 (D-508).** What stands below as done for 0.7.0 stays done; step 3 came once more for 0.8
-and is done: 0.8.3, all packages and the Windows zip built and tried (T-616, journal 0577). Then the copy grows by the new
-commits, and auditer reads what 0.8 changed together with its last look at 0.7.0's fixes. The copy was extended on 2026-12-27
-by the 46 commits up to 0.8.3; the ids that auditer has read are the same (6b3614f6 is in it). `release-check` with the AUR's
-recipe named fails on two things: the read-through row, which is written once the owner has answered what the pass over the
-new lines found, and auditer's stamp. The letter to auditer waits for the standard's version after the owner's walk; what
-comes with that version goes into the copy first.
+**The release is 0.8 (D-508), and 0.8.6 is what goes out** unless a repair makes it 0.8.7. What stands below as done for 0.7.0
+stays done. Since then came the Mac version (D-515, T-618), the repairs of a read by a friend of the owner (T-621 to T-626), the
+link that shows a file (D-516) and the settings window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
 
-**Since 2026-12-28 0.8 got more before auditer reads it:** the Mac version (D-515, T-618), the repairs of a read by a friend
-of the owner (T-621 to T-626), the link that shows a file (D-516) and a settings window (D-518, D-524). All of it is in 0.8.6.
-So step 3 comes once more; the rehearsal on GitHub is done (T-628, 0.8.4).
+**The copy was made anew on 2026-12-30,** for the last time: the friend's ten commits say "mac user" at
+`mac-user@blik.invalid`, an address that is nobody's (D-523). 6b3614f6, up to which auditer has read, keeps its id. Every line
+that is new since the last read-through was gone over for names, private paths and swear words: the documents and the messages
+were read, of the code each word that the repo did not have before was looked at. One swear word, in a message, went out by
+the owner's list of words. The owner's yes to new lines is of 2026-12-25 (H-205). From here on the copy only grows.
 
-**The copy was tried on 2026-12-29** in a scratch folder, at 9c83d3d9, with the first merge in the history:
-- It has to be made with `--anew` once more. The row that the owner took out on 2026-12-28 had been in the copy for a day, so
-  23 commits get other ids. All of them are newer than 6b3614f6, and that one keeps its id: what auditer has read stays.
-- `release-check` has three new failures, all about the friend. His answer came on 2026-12-29: no name and no address, he is
-  "mac user" (D-523), so the second case below counts:
-  - He agrees: a row `contributor<TAB>COMMIT<TAB>why` in `.release-check`, his name in the README's first block. The ids do
-    not depend on it, so the copy can be made before.
-  - He wants the name alone or none: the kit 2.43.1 has a `person` row for it, and it stands in `blik-drop.tsv` since
-    2026-12-30: ten commits say "mac user" at `mac-user@blik.invalid`, an address that is nobody's. Their ids and all after
-    them change once. `.release-check` gets the `contributor` row with one of the new ids. The README's first block says that
-    a Mac user made the Mac version.
-- One file of code differed from here, a test in `link.rs` with a made-up home folder. It has another folder now.
+`release-check` fails on auditer's stamp alone. The two sums of the AUR's recipe come after the tag.
 
 ## Ready in the files
 README (who wrote it, why not the others, licences), `LICENSE`, the built-in fonts' licences, `CONTRIBUTING.md`,
@@ -68,14 +55,27 @@ would refuse every commit here.
 5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
    it, and the history is never rewritten again. The signed tag of 0.8 goes on the stamped commit or the one that adds the
    stamp, signed with the SSH key that signs for all public projects and does nothing else (llm_vibecoding_standard:D-065).
-   The owner pushes: the own server first, then GitHub (every public link names GitHub, D-525), after llm_slop_rules, auditer, bench_kit and llm_lessons_learned are out
-   (llm_vibecoding_standard:D-061). The commands with the addresses are in the standard's private notes for the day of the
-   push, tried there; the session prints them with blik's name. Right after it the owner switches on private reports on GitHub
-   (Settings, Advanced Security, Private vulnerability reporting) and watches the repo: the link in SECURITY.md leads nowhere
-   before. On the tag GitHub builds the five files people download into a draft release (D-459); the owner looks at it and
-   publishes it. Then `updpkgsums` and the AUR.
+   The owner pushes: the own server first, then GitHub (every public link names GitHub, D-525), after llm_slop_rules, auditer,
+   bench_kit and llm_lessons_learned are out (llm_vibecoding_standard:D-061). The commands with the addresses are in the
+   standard's private notes for the day of the push, tried there; the session prints them with blik's name. Right after it the
+   owner switches on private reports on GitHub (Settings, Advanced Security, Private vulnerability reporting) and watches the
+   repo: the link in SECURITY.md leads nowhere before. On the tag GitHub builds the five files people download into a draft
+   release (D-459); the owner looks at it and publishes it. Then `updpkgsums` and the AUR.
 6. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how
    long it took, what a stranger would need to know. Its T-072 waits for that.
+
+## The day
+Each step on the owner's own yes, after auditer's stamp, and after llm_slop_rules, auditer, bench_kit and llm_lessons_learned
+are out.
+1. The signed tag `v0.8.6` in `../blik_public`, on the commit of the release; the owner's passphrase.
+2. An empty place on the own server, then the push there, `main` and the tag. A look at the page: up to here it can be taken back.
+3. An empty public repo on GitHub, then the same push there. The tag starts `release.yml` (about half an hour, five files as a
+   draft) and `macos.yml`. A public repo pays nothing for them.
+4. Private vulnerability reporting and the watch on the repo, both in the browser.
+5. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
+6. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
+7. A clone as a stranger, and the answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
+The commands with the addresses are in the standard's private notes for the day of the push.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746

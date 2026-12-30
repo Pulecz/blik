@@ -3,30 +3,22 @@
 Onboarding for a fresh session: what is carried in-head, plus a self-test. Do the self-test
 first; if any item fails, stop and fix your understanding before touching anything.
 
-## Next session: 0.8.6, then the release round (written 2026-12-29; delete this section when it is done)
-The plan of 2026-12-28 is closed. 0.8.5 is installed and its test on the owner's screen passed. In this order:
-1. **The four editors (T-632, D-524).** The owner's answer to the drawing first: H-215 in TODO_human.md. Then build.
-   - Colours: `config/edit.rs` writes them already, `[colors]` is a table of single values.
-   - Folders: `state_dir()/targets.toml` (set in the tree, saved at the end) is laid over config.toml at each start. The
-     window shows what counts, and a folder it saves goes out of that file, else nothing changes.
-   - Keys: `[keys.SET]` says key = command; `"none"` takes a default away; compare and collage fall back to the viewer's. The
-     last of two spellings of one key wins. egui keeps some keys for itself (gui_lessons_learned, "egui acts on keys of its
-     own").
-   - Programs: the order in the file is the order in `o`, and `e` starts the first. `open_with::desktop_apps()` has the list
-     to pick from. A record is a list, or a table with `command` and `copy` (true, false, "png").
-   - The live test: `scripts/settings-test.py`; the page's rule: `../standard_desktop/settings-window.md`, 34 to 36.
-2. **0.8.6:** the suites on testpc, the Windows test (its part `settings` has never run; that a `.toml` without a program
-   brings Windows' own question is a guess), the Arch package, the install line. No suite ran on the package of 0.8.5. The
-   time of the suites with `settings` in them is not measured: correct the row of the budgets.
-3. **The other packages** of 0.8.6, two at a time on testpc. **4. The public copy and auditer's letter:**
-   docs/public-release.md; both wait for the standard: its `scrub-history` needs the `person` row, and its next version comes
-   after the owner's walk.
-- Owed to the knowledge bases, each only with its evidence: a release workflow is rehearsed in a private repo (journal 0592);
-  a worker wakes the window, the window does not ask for the next frame (0584); a texture's key holds size and filter (0585).
-- The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. Ask once more with 0.8.6.
-- Scripts for all this, with their paths and the version set: `~/.cache/blik/run-0.8.6/` (commit.sh, gate.sh, chain86.sh,
-  suites86both.sh, pkgs86-start.sh, win/win86.sh); not run there yet. The drawing's source: `~/.cache/blik/settings-canvas/`
-  (editors.py). auditer's letter: `bench/scratch/auditer-letter-draft.md`. The suites need `bench/scratch/s22/clips`.
+## What is left of the release round (written 2026-12-30; delete this section when it is done)
+0.8.6 is built, and all suites are green on the Arch package (docs/HISTORY.md). In this order:
+1. **GitHub's five packages and its Mac.** The code of b27cc111 was pushed to the private trial repo at 18:27 on 2026-12-30,
+   runs 52802388557 and 52802388593; they waited for a machine. `~/.cache/blik/github-trial/watch.sh RUN...` waits for them.
+   The code of the package has not changed since.
+2. **The Windows test** on the zip that comes out of it: `~/.cache/blik/run-0.8.6/win/win86.sh`, the zip in `target/windows/`.
+   The part `settings` has never run there; that a `.toml` without a program brings Windows' own question is a guess.
+3. **The standard's kit 2.43.2,** not out yet on 2026-12-30: auditer found five more rows in the scripts of 2.43.1 (its
+   T-246). It comes as `standard_handoff.md`, is one commit here, and then the public copy grows by it; auditer reads blik
+   after that.
+4. **The release day:** docs/public-release.md, "The day".
+- H-217 asks whether blik's names are held against other programs before the release (T-633).
+- The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30 leaves it
+  out by name, and the owner approved that.
+- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.6/` (commit.sh, chain86.sh, suites86both.sh, nix86.sh,
+  win/win86.sh). The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need `bench/scratch/s22/clips`.
 
 ## What blik is
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland.

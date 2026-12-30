@@ -697,4 +697,8 @@ blik on a Mac, built by oneself (T-618, D-515); the 33 faults a friend's read of
 suites on it video 676, ipc with window 479, look 341, plugin 174, chrome 119, compare 80, collage 61, dialog 40, answer 12, no
 fail; GitHub's Mac built and tested the code of T-624).
 A window with all 130 settings (T-627, D-518) = 0.8.5 (2026-12-29, one Arch package, its own 1,295 tests; tried on the owner's
-screen; no suite ran on it, they run on 0.8.6). No tag for any of the six before auditer has read them.
+screen; no suite ran on it, they run on 0.8.6).
+Keys, single colours, the folders of the keys 1 to 9 and own programs have an editor each in the settings window (T-632, D-524)
+= 0.8.6 (2026-12-30, one Arch package, its own 1,329 tests; testpc's suites on it ipc with window 479, look 341, plugin 174,
+video's tile, grid and slideshow parts 123, chrome 119, settings 108, compare 80, collage 61, dialog 40, answer 12, no fail).
+No tag for any of the seven before auditer has read them.
