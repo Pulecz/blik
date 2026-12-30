@@ -281,8 +281,10 @@ def film(rig, kb, library):
                             "-f", str(raw)], env=drv, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
     s = None
     try:
-        if not wait_for(lambda: raw.exists() and raw.stat().st_size > 0, 10):
-            raise RuntimeError("the recorder wrote nothing: " + (SCRATCH / "recorder.log").read_text()[-300:])
+        # its own word that it records: the file has no byte before some buffer is full, long after for a still screen
+        said = SCRATCH / "recorder.log"
+        if not wait_for(lambda: "Output #0" in said.read_text(), 10):
+            raise RuntimeError("the recorder did not start: " + said.read_text()[-300:])
         s = Stage(rig, kb, library, "film", '[ui]\nchrome = "minimal"\n[grid]\ncell = 190\n' + CULL, [str(SEEN / KEEPERS / "granite-cliffs.jpg")])
         first = next(int(m[1]) for x in s.b.out if (m := re.match(r"blik: frame unix_ms=(\d+) ", x))) / 1000
         scenes(s)

@@ -54,6 +54,10 @@ read again: about 20 leftovers. The largest was no word but a habit: a refusal b
 **The owner read the 161 rows the same evening:** "I don't see anything wrong, good changes". None changed, "picture" stays.
 So 0.8.7-2 has the leftovers repaired and nothing else.
 
+**The README's pictures say the same words now.** The film did not start at first: its script waited until the recording had
+a byte, and a screen that stands still gives the recorder so little that it keeps it in its buffer for more than ten
+seconds. It waits for the recorder's own word now.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps
