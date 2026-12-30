@@ -942,7 +942,7 @@ fn under(ui: &egui::Ui, r: Rect, top: f32, ink: egui::Color32) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::super::paint::tests::{painted, painted_in, places};
+    use super::super::paint::tests::{in_each, painted, painted_in, places};
     use super::*;
     use blik_core::config::draft::KeyTo;
     use blik_core::config::programs::Program;
@@ -1063,41 +1063,41 @@ mod tests {
 
     #[test]
     fn the_colours_have_room() {
-        for size in WIDTHS.map(|w| vec2(w, 800.0)) {
+        in_each(&WIDTHS, |size| {
             let mut s = open(Door::Colors);
             all_in_place(&mut s, size);
             for key in ["accent", "tree_cursor_idle"] {
                 s.tracks_open(key);
                 all_in_place(&mut s, size);
             }
-        }
+        });
     }
 
     #[test]
     fn the_folders_have_room() {
-        for size in WIDTHS.map(|w| vec2(w, 800.0)) {
+        in_each(&WIDTHS, |size| {
             all_in_place(&mut open(Door::Targets), size);
-        }
+        });
     }
 
     #[test]
     fn the_keys_of_every_place_have_room() {
-        for size in WIDTHS.map(|w| vec2(w, 800.0)) {
+        in_each(&WIDTHS, |size| {
             let mut s = open(Door::Keys);
             for mode in Mode::ALL {
                 s.own.keys.place = mode;
                 s.own_in_sight();
                 all_in_place(&mut s, size);
             }
-        }
+        });
     }
 
     /// The four things that can stand under a command, under the ones with the most keys and the longest words.
     #[test]
     fn a_question_about_a_key_has_room() {
-        let mut s = open(Door::Keys);
         let taken: KeyChord = "k".parse().unwrap();
-        for size in WIDTHS.map(|w| vec2(w, 800.0)) {
+        in_each(&WIDTHS, |size| {
+            let mut s = open(Door::Keys);
             for cmd in [Command::Next, Command::Fit, Command::Last] {
                 let plus = Spot::Plus(Mode::Viewer, cmd);
                 s.key_press(plus);
@@ -1127,12 +1127,12 @@ mod tests {
                     s.follow = true;
                 }
             }
-        }
+        });
     }
 
     #[test]
     fn the_programs_have_room() {
-        for size in WIDTHS.map(|w| vec2(w, 800.0)) {
+        in_each(&WIDTHS, |size| {
             let mut s = open(Door::OpenWith);
             all_in_place(&mut s, size);
             for n in 0..3 {
@@ -1144,7 +1144,7 @@ mod tests {
             (s.list, s.follow) = (Some(0), true);
             let shown = painted(&mut s, size);
             assert!(places(&shown).contains_key("line0"), "{size}");
-        }
+        });
     }
 
     /// The head goes under the way back where the window is small, and the keys go down from it and up to it.

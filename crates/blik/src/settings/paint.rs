@@ -1013,11 +1013,20 @@ pub(super) mod tests {
             .collect()
     }
 
+    /// `test` in a window of each width, side by side: the package tests an unoptimised egui, where one after the other took 39 s.
+    pub(in crate::settings) fn in_each(widths: &[f32], test: impl Fn(egui::Vec2) + Sync) {
+        std::thread::scope(|all| {
+            for wide in widths {
+                all.spawn(|| test(vec2(*wide, 800.0)));
+            }
+        });
+    }
+
     /// Every name, sentence, heading and choice of every page, in the full box and in the narrow window.
     #[test]
     fn no_word_of_a_page_is_cut_and_every_control_is_in_its_row() {
-        for wide in [1280.0, NARROW, NARROW - 1.0, 660.0] {
-            let size = vec2(wide, 800.0);
+        in_each(&[1280.0, NARROW, NARROW - 1.0, 660.0], |size| {
+            let ctx = egui::Context::default();
             for page in pages_here() {
                 let mut s = open(page);
                 let keys: Vec<_> = s.order().iter().map(|r| r.key).collect();
@@ -1025,7 +1034,7 @@ pub(super) mod tests {
                 for key in keys {
                     // each comes into sight when the keys are on it
                     (s.at, s.follow) = (At::Row(key), true);
-                    let seen = painted(&mut s, size);
+                    let seen = painted_in(&ctx, &mut s, size);
                     assert!(
                         !seen.sizing && seen.cut.is_empty(),
                         "{size}: {:?}",
@@ -1043,7 +1052,7 @@ pub(super) mod tests {
                 }
                 assert!(met > 0);
             }
-        }
+        });
     }
 
     /// The box stays in a small window, and the way out in the box.

@@ -143,7 +143,8 @@ mod tests {
         let gone = dir.join("blik-no-such-folder");
         assert_eq!(looks.is_there(&gone, &ctx), None);
         let (_, rx) = looks.news.as_ref().unwrap();
-        for _ in 0..2 {
+        // the second question has the first answer already where that thread was the quicker one
+        while looks.seen.values().any(Option::is_none) {
             let (d, there) = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
             looks.seen.insert(d, Some(there));
         }
