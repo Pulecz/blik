@@ -5920,12 +5920,13 @@ as the owner approved it (H-211). Closest tool: the window of ds, whose writer w
   decode_max_mb` gets a value for the machine there; without this rule everybody would have "changed" it.
 - **Closing blik** with changes that are not saved says so and waits, once.
 - **Words are never cut.** Under 960 px the control stands under its words. A test draws each row of each page in four widths.
-- **Doors:** the icon opens the three cats; keys, colours, target folders and programs open config.toml in the editor, and only
-  when nothing is unsaved. An editor cannot be told a line in one way for all, so the message names the table to look for.
+- **Doors:** the icon opens the three cats; keys, colours, target folders and programs each an editor of the window (section
+  64). From there config.toml opens in the user's own editor too, only when nothing is unsaved. An editor cannot be told a
+  line in one way for all, so the message names the table to look for.
 - **What a screen reader hears: nothing yet.** Every control has its name, its state and its marks as words, but blik's egui is
   built without the part that hands them on (`accesskit`), in this window as in all others.
 
-## 64. What is behind the four doors (T-632; D-524) - BUILDING since 2026-12-30
+## 64. What is behind the four doors (T-632; D-524) - BUILT 2026-12-30
 Single colours, the folders of the keys 1 to 9, the keys and the user's programs, each in an editor of its own inside the
 settings window. Drawn first (twelve boards), built as drawn.
 
@@ -5945,3 +5946,18 @@ settings window. Drawn first (twelve boards), built as drawn.
   line, a list over several, or `[open_with.NAME]`; it moves whole, with the user's comment above it, into the place of the
   other. A line cannot stand behind such a table; there blik says that it has to be changed by hand. A record that is
   touched gets its `{path}` written down, which blik adds at the end anyway.
+- **The window** (`crates/blik/src/settings/editor.rs`, one file each below it): an editor stands where the page's rows were,
+  with the way back, "Open the file" and what puts all of it back at first. A place in it is a `Spot`, what a key or a click
+  asks for a `Do`; an editor gives its spots line by line, and all keys move in these lines. `Esc` ends one thing at a time: a
+  text, a question, what is open, the search, the editor. Letters search the settings, in the keys editor the commands of all
+  places.
+- **A colour** has three sliders (colour, strength, light), a field, and a word when the user's own is hard to read on the
+  bars (WCAG 2.2: 4.5 to 1 for words, 3 to 1 for the frame). It is the user's choice all the same.
+- **A folder** is asked for on a thread of its own: one on a sleeping disk holds no frame. While the list of folders is up the
+  settings step back; egui would let nothing under them have the keys.
+- **A new key is the next one that is pressed.** egui keeps some keys for itself: `ctrl+q` closes the window and `ctrl` with
+  plus, minus and 0 makes everything larger. Both rest while a key is awaited and for as long as the user has given that key a
+  command (`App::free_keys`). `ctrl+x` came to blik as "cut" only; it is a key everywhere now. `ctrl+v` never comes: the
+  window says so. A key in use is asked about, with what the other command keeps; a key of mpv's as well.
+- **A program written by hand** is in the window alone until it has a name and something to start. Those the system has for
+  pictures are read on a thread when the editor opens; Windows has no such list.

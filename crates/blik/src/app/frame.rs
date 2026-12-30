@@ -1162,6 +1162,7 @@ impl App {
         self.show_failure(ctx);
         self.show_palette(ctx);
         self.show_settings(ctx);
+        self.free_keys(ctx);
         self.show_first_run(ctx);
         self.show_dialog(ctx);
     }
@@ -1199,9 +1200,14 @@ impl App {
     }
 }
 
-/// This frame's key presses as chords, and whether each is a held key's repeat. RAW events, not the
-/// filtered `i.events`: egui's focus traversal claims Tab.
+/// This frame's key presses as chords, and whether each is a held key's repeat.
 fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
+    event_chords(ctx).into_iter().flatten().collect()
+}
+
+/// For each event of this frame the key it is, if it is one. RAW events, not the filtered `i.events`: egui's focus
+/// traversal claims Tab.
+pub(crate) fn event_chords(ctx: &egui::Context) -> Vec<Option<(KeyChord, bool)>> {
     ctx.input(|i| {
         // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
         // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
@@ -1216,7 +1222,7 @@ fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
         i.raw
             .events
             .iter()
-            .filter_map(|ev| match ev {
+            .map(|ev| match ev {
                 egui::Event::Key {
                     key,
                     pressed: true,
@@ -1263,6 +1269,18 @@ fn window_chords(ctx: &egui::Context) -> Vec<(KeyChord, bool)> {
                         Key::Delete,
                         Mods {
                             shift: true,
+                            ..Mods::NONE
+                        },
+                    ),
+                    false,
+                )),
+                // the same with ctrl+x, everywhere
+                egui::Event::Cut => Some((
+                    KeyChord::new(
+                        Key::Char('x'),
+                        Mods {
+                            ctrl: true,
+                            shift: i.modifiers.shift,
                             ..Mods::NONE
                         },
                     ),

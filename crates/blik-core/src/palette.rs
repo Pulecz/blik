@@ -3,7 +3,7 @@
 //! digits rule (go to picture N), and the one refusal function that both the palette and `execute`
 //! read, so a dimmed row and a refused key can never disagree (D-333).
 
-use crate::input::{Command, OrderPick};
+use crate::input::{Command, Mode, OrderPick};
 
 /// At most this many commands run through the palette come first on an empty line (DESIGN 36.4).
 pub const RECENT: usize = 5;
@@ -336,6 +336,48 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         )),
         _ => None,
     }
+}
+
+/// Whether `cmd` can do something in `mode`, at one time or another: what the settings window has a line for there. The tree
+/// and the tiles have their own commands and blik's; what else is given a key there stands there all the same.
+pub fn acts_in(cmd: Command, mode: Mode, videos: bool) -> bool {
+    let any = State {
+        videos,
+        sharp: true,
+        colours: true,
+        time_order: true,
+        book_return: true,
+        ..State::default()
+    };
+    let group = cmd.group();
+    let tree = group == "folders" && cmd.name().starts_with("tree_") && cmd != Command::TreeHop;
+    let state = match mode {
+        Mode::Tree if group != "folders" && group != "app" => return false,
+        Mode::Tiles if group != "tiles" && group != "app" => return false,
+        Mode::Tree | Mode::Viewer => any,
+        Mode::Grid => State { grid: true, ..any },
+        Mode::Compare => State {
+            compare: true,
+            clip_screens: videos,
+            ..any
+        },
+        Mode::Collage => State {
+            collage: true,
+            ..any
+        },
+        Mode::Video => State { video: true, ..any },
+        Mode::Tiles => State { tiles: true, ..any },
+    };
+    let grid = matches!(
+        cmd,
+        Command::GridUp | Command::GridDown | Command::GridPageUp | Command::GridPageDown
+    );
+    let tiles = matches!(cmd, Command::TileSoundTo(_) | Command::TilesBarTo(_));
+    (!tree || mode == Mode::Tree)
+        && (!grid || mode == Mode::Grid)
+        && (!tiles || mode == Mode::Tiles)
+        && (videos || group != "tiles")
+        && refusal(cmd, &state, "").is_none()
 }
 
 /// Whether `cmd` changes only how the shown picture is seen, its zoom or its turn: in the grid nobody sees it, and
@@ -803,6 +845,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// T-632: the settings window has a line for each command somewhere, and for each only where it does something.
+    #[test]
+    fn every_command_has_a_place_for_its_key() {
+        for cmd in Command::all() {
+            let there = |m: &&Mode| acts_in(cmd, **m, true);
+            let n = Mode::ALL.iter().filter(there).count();
+            assert!(n > 0, "{}", cmd.name());
+        }
+        let only = |cmd, mode| {
+            let all = Mode::ALL.iter().filter(|m| acts_in(cmd, **m, true));
+            assert_eq!(all.collect::<Vec<_>>(), [&mode], "{}", cmd.name());
+        };
+        only(Command::TreeUp, Mode::Tree);
+        only(Command::TileNext, Mode::Tiles);
+        only(Command::GridLarger, Mode::Grid);
+        only(Command::CompareSwap, Mode::Compare);
+        only(Command::CollageMore, Mode::Collage);
+        only(Command::VideoStats, Mode::Video);
+        for mode in Mode::ALL {
+            assert!(acts_in(Command::Quit, mode, true), "{}", mode.name());
+        }
+        assert!(!acts_in(Command::ZoomIn, Mode::Grid, true));
+        assert!(!acts_in(Command::TilesToggle, Mode::Viewer, false));
     }
 
     #[test]

@@ -750,6 +750,12 @@ impl Keymap {
     /// command), ordered by [`Command::GROUPS`], then command name, then chord: the help overlay's
     /// rows (T-028).
     pub fn bindings(&self, mode: Mode) -> Vec<(String, Command)> {
+        let all = self.chords(mode).into_iter();
+        all.map(|(chord, cmd)| (chord.config_name(), cmd)).collect()
+    }
+
+    /// [`Keymap::bindings`] with the keys themselves.
+    pub fn chords(&self, mode: Mode) -> Vec<(KeyChord, Command)> {
         let table = match mode {
             Mode::Viewer | Mode::Compare | Mode::Collage => &self.viewer,
             Mode::Grid => &self.grid,
@@ -763,17 +769,16 @@ impl Keymap {
             Mode::Collage => Some(&self.collage),
             _ => None,
         };
-        let mut out: Vec<(String, Command)> = table
+        let mut out: Vec<(KeyChord, Command)> = table
             .iter()
             .filter(|(chord, _)| own.is_none_or(|o| !o.contains_key(chord)))
-            .map(|(chord, cmd)| (chord.config_name(), *cmd))
+            .chain(own.into_iter().flatten())
+            .map(|(chord, cmd)| (*chord, *cmd))
             .collect();
-        if let Some(o) = own {
-            out.extend(o.iter().map(|(chord, cmd)| (chord.config_name(), *cmd)));
-        }
         let rank = |c: Command| Command::GROUPS.iter().position(|g| *g == c.group());
-        out.sort_by(|a, b| {
-            (rank(a.1), a.1.name(), a.0.len(), &a.0).cmp(&(rank(b.1), b.1.name(), b.0.len(), &b.0))
+        out.sort_by_cached_key(|(chord, cmd)| {
+            let key = chord.config_name();
+            (rank(*cmd), cmd.name(), key.len(), key)
         });
         out
     }

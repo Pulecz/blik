@@ -3,7 +3,7 @@
 
 mod own;
 
-pub use own::{Folder, KeyTo};
+pub use own::{as_written, Folder, KeyTo};
 
 use super::edit;
 use super::pages::{self, same, Control, Door, Row};

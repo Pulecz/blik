@@ -2,6 +2,7 @@
 //! stands in it is blik-core's table (`config/pages.rs`), what is changed and not saved its `Draft`. Here is what a key, a
 //! click and a typed text do; `settings/paint.rs` draws it.
 
+mod editor;
 mod paint;
 
 use std::collections::HashSet;
@@ -12,7 +13,9 @@ use blik_core::config::LoadedConfig;
 use blik_core::{Key, KeyChord, Mods};
 use eframe::egui;
 
-use crate::app::frame::{to_core_key, to_core_mods};
+use editor::{Do, Own, Spot};
+
+use crate::app::frame::{event_chords, to_core_key, to_core_mods};
 use crate::app::video_view::Host;
 use crate::{style, App};
 
@@ -26,6 +29,8 @@ enum At {
     Only,
     Pages,
     Row(&'static str),
+    /// In the editor that is open in the place of the rows.
+    Own(Spot),
     Button(Button),
 }
 
@@ -47,6 +52,7 @@ enum Act {
     /// Opens the setting's list, or closes it.
     List(&'static Row),
     Door(&'static Row, Door),
+    Own(Do),
     Page(usize),
     /// The keys go there, by a key: what is typed has to count first.
     Go(At),
@@ -67,7 +73,7 @@ enum Asked {
 
 /// A text that is being typed, or was refused.
 struct Typed {
-    key: &'static str,
+    at: At,
     text: String,
     why: Option<String>,
 }
@@ -82,6 +88,12 @@ pub(crate) struct Settings {
     draft: Draft,
     /// What ran when the window opened: `Cancel` gives it back.
     before: LoadedConfig,
+    /// What an editor shows: the settings as a start would have them now.
+    now: LoadedConfig,
+    /// The editor in the place of the rows.
+    own: Own,
+    /// The list of folders is up: the settings wait behind it.
+    away: bool,
     /// The settings that were other than that for a moment.
     touched: Vec<&'static Row>,
     page: usize,
@@ -99,13 +111,13 @@ pub(crate) struct Settings {
     asked: Option<Asked>,
     said: Option<Said>,
     /// The row under the pointer, while the pointer moved last.
-    over: Option<&'static str>,
+    over: Option<At>,
     /// The pointer is on a button for defaults.
     kept: bool,
     /// A key moved: its row comes into sight.
     follow: bool,
     /// What the rows were drawn for last: another page begins at its top.
-    view: (usize, String, bool),
+    view: String,
     /// egui's own focus is in one of our fields since the last frame, so it takes the typed letters.
     fielded: bool,
     /// Where the caret goes next: a field, and whether all of it is selected.
@@ -143,7 +155,10 @@ impl Settings {
         Settings {
             themes: themes.map_or(Vec::new(), |d| blik_core::config::own_themes(&d)),
             draft,
+            now: before.clone(),
             before,
+            own: Own::new(),
+            away: false,
             touched: Vec::new(),
             page,
             at: At::Pages,
@@ -158,7 +173,7 @@ impl Settings {
             over: None,
             kept: false,
             follow: false,
-            view: (page, String::new(), false),
+            view: String::new(),
             fielded: false,
             caret: None,
             earlier: (0, 0),
@@ -256,21 +271,23 @@ impl Settings {
     fn typing(&self) -> bool {
         match self.at {
             At::Search => true,
-            At::Row(key) => self.typed.as_ref().is_some_and(|t| t.key == key),
-            _ => false,
+            at => self.typed.as_ref().is_some_and(|t| t.at == at),
         }
     }
 
     fn field(&self) -> Option<egui::Id> {
         match self.at {
             At::Search => Some(search_id()),
-            At::Row(key) if self.typing() => Some(field_id(key)),
+            at if self.typing() => Some(field_id(at)),
             _ => None,
         }
     }
 
     /// The row the keys go to from the pages.
     fn first_row(&self) -> Option<At> {
+        if self.own.door.is_some() {
+            return self.own_first();
+        }
         let rows = self.order();
         let last = self.row.filter(|k| rows.iter().any(|r| r.key == *k));
         last.or(rows.first().map(|r| r.key)).map(At::Row)
@@ -278,6 +295,7 @@ impl Settings {
 
     /// `Tab`: the parts in their order.
     fn part(&self, on: bool) -> At {
+        let door = self.own.door.is_some();
         let mut parts = vec![At::Search, At::Only, At::Pages];
         parts.extend(self.first_row());
         parts.extend(
@@ -289,8 +307,16 @@ impl Settings {
             ]
             .map(At::Button),
         );
+        // an editor has its own way back to what was at first
+        let page = |p: &At| {
+            matches!(
+                p,
+                At::Only | At::Button(Button::PageDefaults | Button::AllDefaults)
+            )
+        };
+        parts.retain(|p| !door || !page(p));
         let here = |p: &At| match (p, self.at) {
-            (At::Row(_), At::Row(_)) => true,
+            (At::Row(_), At::Row(_)) | (At::Own(_), At::Own(_)) => true,
             (p, at) => *p == at,
         };
         let n = parts.len();
@@ -314,6 +340,8 @@ impl Settings {
                 Act::Go(At::Row(rows.get(to)?.key))
             }
             At::Search | At::Only if down => Act::Go(self.first_row()?),
+            At::Own(_) => return self.own_line(if down { 1 } else { -1 }),
+            At::Button(_) if !down && self.own.door.is_some() => return self.own_line(-1),
             At::Button(_) if !down => Act::Go(At::Row(rows.last()?.key)),
             _ => return None,
         })
@@ -411,6 +439,9 @@ impl Settings {
         if let (Some(n), Some(row)) = (self.list, row) {
             return self.list_key(row, n, chord);
         }
+        if let (Some(n), At::Own(_)) = (self.list, self.at) {
+            return self.add_key(n, chord);
+        }
         if key == Key::Esc {
             return (!repeat).then(|| self.escape()).flatten();
         }
@@ -424,7 +455,7 @@ impl Settings {
         match (key, self.at) {
             (Key::Up | Key::Down, _) => self.line(key == Key::Down),
             (Key::Enter, At::Search) => self.first_row().map(Act::Go),
-            (Key::Enter, at) if typing => Some(Act::Go(at)),
+            (Key::Enter, at) if typing => self.next_field().or(Some(Act::Go(at))),
             // the field had not got egui's focus yet
             (Key::Backspace, _) if typing && !self.fielded => {
                 match self.typed.as_mut() {
@@ -434,6 +465,7 @@ impl Settings {
                 None
             }
             _ if typing => None,
+            (_, At::Own(spot)) => self.own_key(spot, key, repeat),
             (Key::Home, At::Row(_)) => self.order().first().map(|r| Act::Go(At::Row(r.key))),
             (Key::End, At::Row(_)) => self.order().last().map(|r| Act::Go(At::Row(r.key))),
             (Key::Right | Key::Enter | Key::Space, At::Pages) => self.first_row().map(Act::Go),
@@ -462,6 +494,8 @@ impl Settings {
     fn escape(&mut self) -> Option<Act> {
         if self.typed.take().is_some() {
             self.said = None;
+        } else if self.own.door.is_some() {
+            return self.own_escape();
         } else if self.over_all() {
             self.search.clear();
             self.only = false;
@@ -488,26 +522,18 @@ impl Settings {
                 Some(t) => t.text.push_str(text),
                 None => self.search.push_str(text),
             }
-        } else if !text.trim().is_empty() {
+        } else if !text.trim().is_empty() && !self.own_letters(text) {
             let digit = text.starts_with(|c: char| c.is_ascii_digit());
-            let row = match self.at {
-                At::Row(key) => {
-                    row_of(key).filter(|r| digit && matches!(r.control, Control::Number(_)))
-                }
-                _ => None,
-            };
-            match row {
-                Some(row) => {
-                    self.typed = Some(Typed {
-                        key: row.key,
-                        text: text.to_string(),
-                        why: None,
-                    });
-                }
-                None => {
-                    self.at = At::Search;
-                    self.search.push_str(text);
-                }
+            let number = |key| row_of(key).is_some_and(|r| matches!(r.control, Control::Number(_)));
+            if digit && matches!(self.at, At::Row(key) if number(key)) {
+                self.typed = Some(Typed {
+                    at: self.at,
+                    text: text.to_string(),
+                    why: None,
+                });
+            } else {
+                self.at = At::Search;
+                self.search.push_str(text);
             }
         }
         self.caret = self.field().map(|id| (id, false));
@@ -516,6 +542,10 @@ impl Settings {
 
     /// The line beside the buttons, and whether it is a refusal or a warning.
     fn line_said(&self) -> (String, bool) {
+        // the next key is taken for something: nothing else is said meanwhile, but why it did not do
+        if self.waits() && self.said.is_none() {
+            return self.own_said();
+        }
         if let Some(why) = self.typed.as_ref().and_then(|t| t.why.as_ref()) {
             return (why.clone(), true);
         }
@@ -546,11 +576,13 @@ impl Settings {
                 false,
             );
         }
-        let at = match self.at {
-            At::Row(key) => Some(key),
+        if self.own.door.is_some() {
+            return self.own_said();
+        }
+        let row = match self.over.unwrap_or(self.at) {
+            At::Row(key) => row_of(key),
             _ => None,
         };
-        let row = self.over.or(at).and_then(row_of);
         (row.map_or(String::new(), place), false)
     }
 
@@ -563,6 +595,7 @@ impl Settings {
 
     /// After every step: the keys are on something that is in sight.
     fn in_sight(&mut self) {
+        self.own_in_sight();
         if let At::Row(key) = self.at {
             if self.order().iter().any(|r| r.key == key) {
                 self.row = Some(key);
@@ -602,14 +635,21 @@ impl Settings {
         let at = match self.at {
             At::Row(key) => key.to_string(),
             At::Button(b) => format!("{b:?}"),
+            At::Own(spot) => spot.name(),
             at => format!("{at:?}"),
         };
-        let row = match self.at {
-            At::Row(key) => row_of(key),
-            _ => None,
+        let (is, marks) = match self.at {
+            At::Row(key) => {
+                row_of(key).map_or_else(Default::default, |r| (self.words(r), self.marks(r)))
+            }
+            At::Own(spot) => {
+                let (own, changed) = self.own_marks(spot);
+                let changed = if changed { ", changed" } else { "" };
+                let own = if own { ", your own" } else { "" };
+                (self.own_is(spot), format!("{changed}{own}"))
+            }
+            _ => Default::default(),
         };
-        let is = row.map_or(String::new(), |r| self.words(r));
-        let marks = row.map_or(String::new(), |r| self.marks(r));
         let (line, loud) = self.line_said();
         let list = self.list.map_or("-".to_string(), |n| n.to_string());
         let typed = self
@@ -671,8 +711,13 @@ fn search_id() -> egui::Id {
     egui::Id::unique("settings search")
 }
 
-fn field_id(key: &str) -> egui::Id {
-    egui::Id::unique("settings field").with(key)
+fn field_id(at: At) -> egui::Id {
+    let id = egui::Id::unique("settings field");
+    match at {
+        At::Own(spot) => id.with(spot.name()),
+        At::Row(key) => id.with(key),
+        _ => id,
+    }
 }
 
 impl App {
@@ -723,12 +768,22 @@ impl App {
         let Some(mut s) = self.settings.take() else {
             return;
         };
+        if self.dialog.is_some() {
+            self.settings = Some(s);
+            return;
+        }
+        if std::mem::take(&mut s.away) {
+            // the key that ended the list of folders is not for the settings
+            let events = ctx.input(|i| i.raw.events.len());
+            s.earlier = (ctx.cumulative_frame_nr(), events);
+        }
         s.look_again(ctx);
         let painted = s.paint(ctx, &self.palette);
         let mut stays = true;
         let mut did = !painted.acts.is_empty();
         for act in painted.acts {
             stays = stays && self.settings_do(&mut s, act, ctx);
+            s.own_in_sight();
         }
         if stays && s.cats {
             did |= self.settings_cats(&mut s, ctx);
@@ -740,9 +795,20 @@ impl App {
             } else {
                 0
             };
-            for event in events.iter().skip(before) {
+            let chords = event_chords(ctx);
+            // what a key types comes right behind it: not where the key itself was the answer
+            let mut taken = false;
+            for (event, chord) in events.iter().zip(chords).skip(before) {
                 did = true;
-                stays = self.settings_event(&mut s, event, ctx);
+                let types = matches!(event, egui::Event::Text(_));
+                if s.waits() {
+                    taken = true;
+                    self.settings_key(&mut s, event, chord, ctx);
+                } else if !(taken && types) {
+                    taken = false;
+                    stays = self.settings_event(&mut s, event, ctx);
+                }
+                s.own_in_sight();
                 if !stays {
                     break;
                 }
@@ -773,6 +839,43 @@ impl App {
             }
         }
         self.settings = Some(s);
+    }
+
+    /// An event while the next key is the new one for a command.
+    fn settings_key(
+        &mut self,
+        s: &mut Settings,
+        event: &egui::Event,
+        chord: Option<(KeyChord, bool)>,
+        ctx: &egui::Context,
+    ) {
+        match (event, chord) {
+            (_, Some((chord, false))) => {
+                if let Some(step) = s.key_pressed(chord) {
+                    self.settings_step(s, step, ctx);
+                }
+            }
+            // egui makes the clipboard's text of it, and while that is empty only the key's way up is there
+            (egui::Event::Paste(_), _) => s.no_key("ctrl+v"),
+            (
+                egui::Event::Key {
+                    key: egui::Key::V,
+                    pressed: false,
+                    modifiers,
+                    ..
+                },
+                _,
+            ) if modifiers.command => s.no_key("ctrl+v"),
+            (
+                egui::Event::Key {
+                    key, pressed: true, ..
+                },
+                None,
+            ) if to_core_key(*key).is_none() && !only_modifies(*key) => {
+                s.no_key(&format!("{key:?}").to_lowercase())
+            }
+            _ => {}
+        }
     }
 
     /// One key or letter. False when the window closes.
@@ -820,7 +923,17 @@ impl App {
         // a click elsewhere: what is typed counts, or stays there with its reason
         let settled = match &act {
             Act::Leave | Act::Cancel => true,
-            Act::Type(row, _) if s.typed.as_ref().is_some_and(|t| t.key == row.key) => true,
+            Act::Type(row, _) if s.typed_at(At::Row(row.key)) => true,
+            Act::Own(Do::Type(spot, _)) if s.typed_at(At::Own(*spot)) => true,
+            // what was typed there goes with it
+            Act::Own(Do::Drop(Spot::Swatch(k))) if s.typed_at(At::Own(Spot::Hex(k))) => {
+                s.typed = None;
+                true
+            }
+            Act::Own(Do::Drop(Spot::Folder(n))) if s.typed_at(At::Own(Spot::Folder(*n))) => {
+                s.typed = None;
+                true
+            }
             _ => self.settings_settle(s, ctx),
         };
         match act {
@@ -831,7 +944,7 @@ impl App {
             }
             Act::Set(row, value) => {
                 (s.at, s.list) = (At::Row(row.key), None);
-                if s.typed.as_ref().is_some_and(|t| t.key == row.key) {
+                if s.typed_at(s.at) {
                     s.typed = None;
                 }
                 let step = s.draft.set(row, value);
@@ -839,15 +952,15 @@ impl App {
             }
             Act::Type(row, all) => {
                 s.at = At::Row(row.key);
-                if s.typed.as_ref().is_none_or(|t| t.key != row.key) {
+                if !s.typed_at(s.at) {
                     s.typed = Some(Typed {
-                        key: row.key,
+                        at: s.at,
                         text: field_text(row, s.draft.value(row).as_ref()),
                         why: None,
                     });
                 }
                 if all {
-                    s.caret = Some((field_id(row.key), true));
+                    s.caret = Some((field_id(s.at), true));
                 }
             }
             Act::List(row) => {
@@ -858,9 +971,15 @@ impl App {
             }
             Act::Door(row, door) => {
                 s.at = At::Row(row.key);
-                self.settings_door(s, row, door);
+                self.settings_door(s, row, door, ctx);
+            }
+            Act::Own(act) => {
+                if settled {
+                    self.settings_own(s, act, ctx);
+                }
             }
             Act::Page(page) => {
+                s.own_shut();
                 s.search.clear();
                 (s.page, s.at, s.row) = (page, At::Pages, None);
                 (s.only, s.list) = (false, None);
@@ -877,9 +996,10 @@ impl App {
             }
             Act::Save if !settled => {
                 if let Some(t) = &s.typed {
-                    (s.at, s.follow) = (At::Row(t.key), true);
+                    (s.at, s.follow) = (t.at, true);
                 }
             }
+            Act::Save if s.half_made() => {}
             Act::Save => return self.settings_save(s, ctx),
         }
         true
@@ -890,7 +1010,15 @@ impl App {
         let Some(t) = s.typed.as_ref() else {
             return true;
         };
-        let Some(row) = row_of(t.key) else {
+        let row = match t.at {
+            At::Row(key) => row_of(key),
+            At::Own(spot) => {
+                let text = t.text.clone();
+                return self.settle_own(s, spot, &text, ctx);
+            }
+            _ => None,
+        };
+        let Some(row) = row else {
             return true;
         };
         let now = s.draft.value(row);
@@ -923,6 +1051,7 @@ impl App {
                     }
                 }
                 self.settings_to(&step.rows, &step.config, ctx);
+                (s.now, s.own.stale) = (step.config, true);
             }
             Err(why) => s.say(why, true),
         }
@@ -1033,16 +1162,25 @@ impl App {
         holds
     }
 
-    /// Opens what is not one value: the cats here, everything else in the user's editor.
-    fn settings_door(&mut self, s: &mut Settings, row: &'static Row, door: Door) {
-        if door == Door::Icon {
-            if blik_core::icon::can_pick() {
-                (s.cats, self.cats.pick) = (true, self.icon);
-            } else {
-                s.say("The icon cannot be changed here", true);
-            }
-            return;
+    /// Opens what is not one value: the cats, or an editor in the place of the page's rows.
+    fn settings_door(
+        &mut self,
+        s: &mut Settings,
+        row: &'static Row,
+        door: Door,
+        ctx: &egui::Context,
+    ) {
+        if door != Door::Icon {
+            self.settings_editor(s, row, door, ctx);
+        } else if blik_core::icon::can_pick() {
+            (s.cats, self.cats.pick) = (true, self.icon);
+        } else {
+            s.say("The icon cannot be changed here", true);
         }
+    }
+
+    /// The file itself, in the program the user has for texts.
+    fn settings_file(&mut self, s: &mut Settings, row: &'static Row) {
         let n = s.draft.unsaved();
         if n > 0 {
             let your = if n == 1 {
@@ -1137,7 +1275,28 @@ impl App {
     }
 }
 
+/// Shift, ctrl, alt and the system's key: a key of their own for egui, and only half of one for blik.
+fn only_modifies(key: egui::Key) -> bool {
+    use egui::Key as E;
+    matches!(
+        key,
+        E::ShiftLeft
+            | E::ShiftRight
+            | E::ControlLeft
+            | E::ControlRight
+            | E::AltLeft
+            | E::AltRight
+            | E::SuperLeft
+            | E::SuperRight
+    )
+}
+
 impl Settings {
+    /// Whether something is typed at `at`, or was refused there.
+    fn typed_at(&self, at: At) -> bool {
+        self.typed.as_ref().is_some_and(|t| t.at == at)
+    }
+
     /// Back from another program, perhaps the editor: the file as it is now, unless something here is not saved.
     fn look_again(&mut self, ctx: &egui::Context) {
         // a window that was hidden drew nothing without the keyboard: the event tells
@@ -1154,6 +1313,7 @@ impl Settings {
                     .themes()
                     .map_or(Vec::new(), |d| blik_core::config::own_themes(&d));
                 self.draft = draft;
+                (self.now, self.own.stale) = (self.draft.config(), true);
             }
             Err(e) => self.say(
                 format!("config.toml has an error: {e}. Nothing is saved before that is right."),

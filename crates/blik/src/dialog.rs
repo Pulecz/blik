@@ -30,6 +30,8 @@ pub(crate) enum Purpose {
         copy: bool,
         ids: Vec<blik_core::ItemId>,
     },
+    /// The folder of a key from 1 to 9, for the settings (T-632).
+    Slot(u8),
     /// An audio or a subtitle file for the video (T-496).
     #[cfg(feature = "video")]
     Track(crate::strip_lists::TrackKind),
@@ -232,6 +234,21 @@ impl App {
         self.put_up_dialog(Purpose::Send { copy, ids }, dir, None, &title, ctx);
     }
 
+    /// The folder of the key `n`, asked by the settings: from the one it has, where that is there.
+    pub(crate) fn open_slot_dialog(&mut self, n: u8, has: Option<PathBuf>, ctx: &egui::Context) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let dir = has
+            .or(self.last_send_dir.clone())
+            .unwrap_or_else(pictures_dir);
+        let title = format!("The folder of the key {n}");
+        if self.verbose {
+            println!("blik: dialog '{title}' in {}", dir.display());
+        }
+        self.put_up_dialog(Purpose::Slot(n), dir, None, &title, ctx);
+    }
+
     /// The picker for a file with an audio or a subtitle track, in the video's folder.
     #[cfg(feature = "video")]
     pub(crate) fn open_track_dialog(
@@ -326,7 +343,9 @@ impl App {
         }
         match purpose {
             Purpose::Open => picker.pick_file(),
-            Purpose::OpenFolder | Purpose::Send { .. } => picker.pick_directory(),
+            Purpose::OpenFolder | Purpose::Send { .. } | Purpose::Slot(_) => {
+                picker.pick_directory();
+            }
             Purpose::Save(_) => picker.save_file(),
             #[cfg(feature = "video")]
             Purpose::Track(kind) => {
@@ -382,7 +401,11 @@ impl App {
         let Some(d) = self.dialog.as_mut() else {
             return;
         };
-        if std::mem::take(&mut d.path_line_pending) {
+        // the settings lay over the window in the last frame: for this one egui lets nothing under them have the focus
+        let covered = d.path_line_pending && ctx.memory(|m| m.top_modal_layer().is_some());
+        if covered {
+            ctx.request_repaint();
+        } else if std::mem::take(&mut d.path_line_pending) {
             // egui-file-dialog 0.15 keeps `open_path_edit` private; its own `/` binding opens the path
             // line with the cursor in it, so the picker gets that key once, on its first frame.
             ctx.input_mut(|i| {
@@ -461,6 +484,7 @@ impl App {
                     self.alert(format!("not a folder: {}", path.display()));
                 }
             }
+            Purpose::Slot(n) => self.settings_chosen(n, &path, ctx),
             #[cfg(feature = "video")]
             Purpose::Track(kind) => self.load_track(kind, &path),
         }

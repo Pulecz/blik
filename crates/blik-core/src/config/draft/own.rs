@@ -148,7 +148,7 @@ fn written(mode: Mode, chord: &KeyChord) -> String {
 }
 
 /// `dir` as a person writes it: `~` for the home folder.
-fn as_written(dir: &Path) -> String {
+pub fn as_written(dir: &Path) -> String {
     let below = crate::os::home().and_then(|h| dir.strip_prefix(h).ok().map(Path::to_path_buf));
     match below {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
@@ -210,6 +210,11 @@ impl Draft {
         self.step(Vec::new(), own)
     }
 
+    pub fn color_changed(&self, key: &str) -> bool {
+        let is = |o: &Own| matches!(o, Own::Color(k, _) if *k == key);
+        self.own.iter().any(is)
+    }
+
     /// The user's own colour for `key`; `None` where the theme's counts.
     pub fn color(&self, key: &str) -> Option<[u8; 3]> {
         color_in(&self.now, key)
@@ -217,9 +222,8 @@ impl Draft {
 
     /// The theme's colours, without the user's own over them.
     pub fn theme_colors(&self) -> Palette {
-        let ui = self.now.table.get("ui").and_then(|t| t.get("theme"));
-        let name = ui.and_then(Value::as_str).unwrap_or("dark");
-        read_theme(name, self.themes().as_deref()).map_or_else(|_| Palette::default(), |(p, _)| p)
+        read_theme(self.theme(), self.themes().as_deref())
+            .map_or_else(|_| Palette::default(), |(p, _)| p)
     }
 
     /// `None`: the theme's again. A colour that is the theme's stays the user's own when it was picked: another theme keeps it.
@@ -315,6 +319,29 @@ impl Draft {
             own.push(Own::Key(*mode, *chord, to));
         }
         self.put_own(own)
+    }
+
+    /// The keys that are changed, each with what it does in the file as it is.
+    pub fn keys_changed(&self) -> Vec<(Mode, KeyChord, Option<Command>)> {
+        let keys = self.own.iter().filter_map(|o| match o {
+            Own::Key(mode, chord, _) => Some((*mode, *chord)),
+            _ => None,
+        });
+        let keys: Vec<_> = keys.collect();
+        let was = (!keys.is_empty()).then(|| keymap_of(&self.saved.table));
+        let of = |(m, k): (Mode, KeyChord)| (m, k, was.as_ref().and_then(|w| w.own(m, &k)));
+        keys.into_iter().map(of).collect()
+    }
+
+    /// The programs as the file has them.
+    pub fn programs_saved(&self) -> Vec<Program> {
+        programs_in(&self.saved)
+    }
+
+    /// The name of the theme the single colours lie over.
+    pub fn theme(&self) -> &str {
+        let ui = self.now.table.get("ui").and_then(|t| t.get("theme"));
+        ui.and_then(Value::as_str).unwrap_or("dark")
     }
 
     /// The user's programs in their order.

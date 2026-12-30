@@ -50,7 +50,8 @@ testpc   dialog   38
 testpc   look     85
 # answer 40: the dev build, alone on the box (2026-12-27, 12 checks over 226 commands in nine places), 30 s + 25 %
 testpc   answer   40
-# settings 47: its two halves side by side, 37 s with a release build, 52 checks (T-627, 2026-12-29) + 25 %
+# settings 47: its two halves side by side, 37 s with a release build, 52 checks (T-627, 2026-12-29) + 25 %; the four editors
+# are a third rig beside them, 28 s, all of it 40 s with 107 checks (T-632, 2026-12-30)
 testpc   settings 47
 # lanes 140: seven suites with 1,078 checks (2026-12-24; 128 was for the 102 s of 2026-11-13, look alone grew from 24 s to
 # 54 s since): 129 s by its suites, 8 % over it

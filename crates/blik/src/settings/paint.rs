@@ -13,11 +13,11 @@ const EDGE: f32 = 12.0;
 /// Under this width of the window a control stands under its words: beside them the longest sentence has no room.
 const NARROW: f32 = 960.0;
 const HEAD: f32 = 50.0;
-const FIELD_H: f32 = 28.0;
+pub(super) const FIELD_H: f32 = 28.0;
 /// The room a setting's control has, its way back to the default among it.
 const CONTROL: f32 = 362.0;
-const BACK: f32 = 24.0;
-const GAP: f32 = 8.0;
+pub(super) const BACK: f32 = 24.0;
+pub(super) const GAP: f32 = 8.0;
 
 /// What a frame of it did.
 pub(super) struct Painted {
@@ -32,36 +32,38 @@ pub(super) struct Painted {
 
 /// How a button looks.
 #[derive(Clone, Copy, PartialEq)]
-enum Face {
+pub(super) enum Face {
     Plain,
     /// It is on.
     Lit,
     /// The one that ends well.
     Main,
+    /// It takes something away.
+    Away,
 }
 
 /// The colours of one frame, and what comes together while it is drawn.
-struct Drawing<'a> {
-    p: &'a Palette,
-    text: Color32,
-    dim: Color32,
-    faint: Color32,
-    line: Stroke,
-    rest: Color32,
-    hover: Color32,
-    selected: Color32,
-    accent: Color32,
-    field: Color32,
-    narrow: bool,
+pub(super) struct Drawing<'a> {
+    pub(super) p: &'a Palette,
+    pub(super) text: Color32,
+    pub(super) dim: Color32,
+    pub(super) faint: Color32,
+    pub(super) line: Stroke,
+    pub(super) rest: Color32,
+    pub(super) hover: Color32,
+    pub(super) selected: Color32,
+    pub(super) accent: Color32,
+    pub(super) field: Color32,
+    pub(super) narrow: bool,
     /// The pointer moved, clicked or scrolled since the last frame.
-    pointed: bool,
-    over: Option<&'static str>,
-    kept: bool,
+    pub(super) pointed: bool,
+    pub(super) over: Option<At>,
+    pub(super) kept: bool,
     /// The control whose list is open.
-    list_at: Option<Rect>,
-    acts: Vec<Act>,
-    places: Vec<(String, Rect)>,
-    cut: Vec<String>,
+    pub(super) list_at: Option<Rect>,
+    pub(super) acts: Vec<Act>,
+    pub(super) places: Vec<(String, Rect)>,
+    pub(super) cut: Vec<String>,
 }
 
 impl<'a> Drawing<'a> {
@@ -89,15 +91,15 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    fn place(&mut self, ui: &egui::Ui, name: impl Into<String>, rect: Rect) {
+    pub(super) fn place(&mut self, ui: &egui::Ui, name: impl Into<String>, rect: Rect) {
         let seen = rect.intersect(ui.clip_rect());
         if seen.is_positive() {
             self.places.push((name.into(), seen));
         }
     }
 
-    /// `words` as one line in `rect`, its height's middle; where it ends.
-    fn put(
+    /// `words` as one line in `rect`, its height's middle; where it ends. blik's own words have room: one that is cut is a fault.
+    pub(super) fn put(
         &mut self,
         ui: &egui::Ui,
         rect: Rect,
@@ -105,20 +107,104 @@ impl<'a> Drawing<'a> {
         font: egui::FontId,
         ink: Color32,
     ) -> f32 {
-        let galley = ui
-            .painter()
-            .layout_job(style::one_line(words, font, ink, rect.width()));
-        let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
-        let end = at.x + galley.size().x;
-        if galley.elided {
+        let (end, cut) = Self::line_of(ui, rect, words, font, ink);
+        if cut {
             self.cut.push(words.to_string());
         }
-        ui.painter().galley(at, galley, ink);
         end
     }
 
+    /// The same for words of the user's, which can be longer than any place.
+    pub(super) fn put_any(
+        &self,
+        ui: &egui::Ui,
+        rect: Rect,
+        words: &str,
+        font: egui::FontId,
+        ink: Color32,
+    ) -> f32 {
+        Self::line_of(ui, rect, words, font, ink).0
+    }
+
+    fn line_of(
+        ui: &egui::Ui,
+        rect: Rect,
+        words: &str,
+        font: egui::FontId,
+        ink: Color32,
+    ) -> (f32, bool) {
+        let job = style::one_line(words, font, ink, rect.width());
+        let galley = ui.painter().layout_job(job);
+        let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+        let said = (at.x + galley.size().x, galley.elided);
+        ui.painter().galley(at, galley, ink);
+        said
+    }
+
+    /// The arrow that takes something back; whether it was clicked.
+    pub(super) fn back_arrow(&self, ui: &egui::Ui, at: Rect, id: &str, words: &str) -> bool {
+        let resp = ui.interact(at, Id::unique("settings back").with(id), Sense::click());
+        if resp.hovered() {
+            ui.painter().rect_filled(at, 4.0, self.hover);
+        }
+        let ink = Stroke::new(1.6, color(self.p.mark));
+        let to = |x: f32, y: f32| at.min + vec2(4.0 + x, 4.0 + y);
+        let head = vec![to(6.0, 2.0), to(2.5, 5.5), to(6.0, 9.0)];
+        ui.painter().add(egui::Shape::line(head, ink));
+        // the bow: along the top, half around, back below
+        let mut bow = vec![to(2.5, 5.5)];
+        for step in 0..=12 {
+            let turn = std::f32::consts::PI * step as f32 / 12.0;
+            bow.push(to(9.5 + 4.0 * turn.sin(), 9.5 - 4.0 * turn.cos()));
+        }
+        bow.push(to(6.0, 13.5));
+        ui.painter().add(egui::Shape::line(bow, ink));
+        says(&resp, egui::Role::Button, words.to_string(), None);
+        resp.on_hover_text(words).clicked()
+    }
+
+    /// `lines` over everything else, under `from` or above it: the line that was clicked, and whether a click beside them
+    /// closes the list.
+    pub(super) fn list(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        from: Rect,
+        lines: &[list_box::Line],
+        on: usize,
+    ) -> (Option<usize>, bool) {
+        let pad = style::STEP;
+        let all = list_box::LINE_H * lines.len() as f32;
+        let screen = ctx.content_rect().shrink(EDGE);
+        let (below, above) = (screen.bottom() - from.bottom(), from.top() - screen.top());
+        let around = 2.0 * pad + 6.0;
+        let up = below < all + around && above > below;
+        let high = all
+            .min(if up { above } else { below } - around)
+            .max(list_box::LINE_H);
+        let y = if up {
+            from.top() - high - around + 2.0
+        } else {
+            from.bottom() + 2.0
+        };
+        let id = Id::unique("settings list").with(id);
+        let shown = style::modal_list(ctx, id, pos2(from.left(), y), pad, |ui, around| {
+            ui.set_width(from.width() - around.x);
+            let sizing = ui.is_sizing_pass();
+            let listed = list_box::list(ui, lines, on, None, Some(on), high, self.p);
+            (listed, sizing)
+        });
+        let (listed, sizing) = shown.inner;
+        if !sizing {
+            for (n, r) in listed.rects.iter().enumerate() {
+                self.places.push((format!("line{n}"), *r));
+            }
+        }
+        (listed.clicked, shown.backdrop_response.clicked())
+    }
+
     /// The keys are here.
-    fn outline(&self, ui: &egui::Ui, rect: Rect, on: bool) {
+    pub(super) fn outline(&self, ui: &egui::Ui, rect: Rect, on: bool) {
         if on {
             let edge = Stroke::new(2.0, self.accent);
             ui.painter()
@@ -126,7 +212,7 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    fn button(
+    pub(super) fn button(
         &self,
         ui: &egui::Ui,
         rect: Rect,
@@ -137,15 +223,14 @@ impl<'a> Drawing<'a> {
     ) -> egui::Response {
         let resp = ui.interact(rect, id, Sense::click());
         let fill = match face {
-            _ if resp.hovered() && face != Face::Plain => self.selected,
+            Face::Lit | Face::Main => self.selected,
             _ if resp.hovered() => self.hover,
-            Face::Plain => self.rest,
-            _ => self.selected,
+            _ => self.rest,
         };
-        let edge = if face == Face::Plain {
-            self.line
-        } else {
-            Stroke::new(1.0, self.accent)
+        let edge = match face {
+            Face::Plain => self.line,
+            Face::Away => Stroke::new(1.0, style::alert(self.p)),
+            _ => Stroke::new(1.0, self.accent),
         };
         ui.painter()
             .rect(rect, 4.0, fill, edge, egui::StrokeKind::Inside);
@@ -157,7 +242,7 @@ impl<'a> Drawing<'a> {
     }
 
     /// A field with `text` in it.
-    fn typed(
+    pub(super) fn typed(
         &self,
         ui: &mut egui::Ui,
         rect: Rect,
@@ -205,16 +290,22 @@ impl<'a> Drawing<'a> {
 }
 
 /// What a text field shows beside its text.
-struct Field {
-    name: String,
-    empty: &'static str,
-    font: egui::FontId,
-    align: Align2,
-    bad: bool,
+pub(super) struct Field {
+    pub(super) name: String,
+    pub(super) empty: &'static str,
+    pub(super) font: egui::FontId,
+    pub(super) align: Align2,
+    pub(super) bad: bool,
+}
+
+/// Whether the pointer moves what `resp` is: in the frame it lets go too, for its last way comes with that one.
+pub(super) fn slid(resp: &egui::Response) -> bool {
+    let left = egui::PointerButton::Primary;
+    resp.dragged_by(left) || resp.drag_stopped_by(left) || resp.clicked()
 }
 
 /// How wide `words` are on a button or a line.
-fn wide(ui: &egui::Ui, words: &str, size: f32) -> f32 {
+pub(super) fn wide(ui: &egui::Ui, words: &str, size: f32) -> f32 {
     let galley =
         ui.painter()
             .layout_no_wrap(words.to_string(), style::prop(size), Color32::PLACEHOLDER);
@@ -222,7 +313,7 @@ fn wide(ui: &egui::Ui, words: &str, size: f32) -> f32 {
 }
 
 /// What its owner presses there does.
-fn says(resp: &egui::Response, role: egui::Role, name: String, on: Option<bool>) {
+pub(super) fn says(resp: &egui::Response, role: egui::Role, name: String, on: Option<bool>) {
     resp.widget_info(|| match on {
         Some(on) => egui::WidgetInfo::selected(role, true, on, &name),
         None => egui::WidgetInfo::labeled(role, true, &name),
@@ -254,7 +345,10 @@ impl Settings {
                 body.split_left_right_at_x(body.left() + if d.narrow { 170.0 } else { 186.0 });
             self.paint_head(ui, &mut d, head);
             self.paint_pages(ui, &mut d, nav);
-            self.paint_rows(ui, &mut d, rows);
+            match self.own.door {
+                Some(door) => self.paint_own(ui, &mut d, rows, door),
+                None => self.paint_rows(ui, &mut d, rows),
+            }
             self.paint_foot(ui, &mut d, foot);
             for (a, b) in [
                 (head.left_bottom(), head.right_bottom()),
@@ -272,7 +366,11 @@ impl Settings {
         }
         if !sizing {
             self.follow = false;
-            self.paint_list(ctx, &mut d);
+            if self.own.door.is_some() {
+                self.paint_add(ctx, &mut d);
+            } else {
+                self.paint_list(ctx, &mut d);
+            }
         }
         let ppp = ctx.pixels_per_point();
         let places = d.places.iter().map(|(name, r)| {
@@ -300,28 +398,25 @@ impl Settings {
         );
         let title = r.with_max_x(only.left() - GAP);
         d.put(ui, title, "Settings", style::prop(style::TITLE), d.text);
-        let face = if self.only { Face::Lit } else { Face::Plain };
-        let resp = d.button(
-            ui,
-            only,
-            Id::unique("settings only"),
-            words,
-            face,
-            self.at == At::Only,
-        );
-        says(
-            &resp,
-            egui::Role::Button,
-            words.to_string(),
-            Some(self.only),
-        );
-        if resp.clicked() {
-            d.acts.push(Act::Only);
+        // an editor shows one thing only
+        if self.own.door.is_none() {
+            let face = if self.only { Face::Lit } else { Face::Plain };
+            let id = Id::unique("settings only");
+            let resp = d.button(ui, only, id, words, face, self.at == At::Only);
+            let role = egui::Role::Button;
+            says(&resp, role, words.to_string(), Some(self.only));
+            if resp.clicked() {
+                d.acts.push(Act::Only);
+            }
+            d.place(ui, "only", only);
         }
-        d.place(ui, "only", only);
         let mut text = self.search.clone();
         let field = Field {
-            name: "Search all settings".to_string(),
+            name: match self.own.door {
+                Some(Door::Keys) => "Search all keys",
+                _ => "Search all settings",
+            }
+            .to_string(),
             empty: "Search: any letter begins",
             font: style::prop(style::BODY),
             align: Align2::LEFT_CENTER,
@@ -350,7 +445,7 @@ impl Settings {
                 let page = &PAGES[n];
                 let (rect, resp) =
                     ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::click());
-                let here = n == self.page && !self.over_all();
+                let here = n == self.page && (self.own.door.is_some() || !self.over_all());
                 if here && self.at == At::Pages && self.follow {
                     ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
                 }
@@ -389,7 +484,7 @@ impl Settings {
             .id_salt("settings rows")
             .auto_shrink([false, false])
             .animated(false);
-        let view = (self.page, self.search.clone(), self.only);
+        let view = format!("{} {} {}", self.page, self.only, self.search);
         if self.view != view {
             area = area.vertical_scroll_offset(0.0);
             self.view = view;
@@ -444,10 +539,10 @@ impl Settings {
             d.acts.push(Act::Go(At::Row(row.key)));
         }
         if ui.rect_contains_pointer(r) {
-            d.over = Some(row.key);
+            d.over = Some(At::Row(row.key));
         }
         d.place(ui, format!("row:{}", row.key), r);
-        if self.at == At::Row(row.key) || self.over == Some(row.key) {
+        if self.at == At::Row(row.key) || self.over == Some(At::Row(row.key)) {
             ui.painter().rect_filled(r, 4.0, style::row_ground(d.p));
         }
         let own = !is_door(row) && self.draft.is_own(row);
@@ -512,37 +607,9 @@ impl Settings {
     /// Back to blik's own value.
     fn paint_back(&self, ui: &egui::Ui, d: &mut Drawing, row: &'static Row, c: egui::Pos2) {
         let at = Rect::from_center_size(c, egui::Vec2::splat(BACK));
-        let resp = ui.interact(
-            at,
-            Id::unique("settings back").with(row.key),
-            Sense::click(),
-        );
-        if resp.hovered() {
-            ui.painter().rect_filled(at, 4.0, d.hover);
-        }
-        let ink = Stroke::new(1.6, color(d.p.mark));
-        let to = |x: f32, y: f32| at.min + vec2(4.0 + x, 4.0 + y);
-        let head = vec![to(6.0, 2.0), to(2.5, 5.5), to(6.0, 9.0)];
-        ui.painter().add(egui::Shape::line(head, ink));
-        // the bow: along the top, half around, back below
-        let mut bow = vec![to(2.5, 5.5)];
-        for step in 0..=12 {
-            let turn = std::f32::consts::PI * step as f32 / 12.0;
-            bow.push(to(9.5 + 4.0 * turn.sin(), 9.5 - 4.0 * turn.cos()));
-        }
-        bow.push(to(6.0, 13.5));
-        ui.painter().add(egui::Shape::line(bow, ink));
-        let words = format!(
-            "Back to the default: {}",
-            row.control.words(row.default().as_ref())
-        );
-        says(
-            &resp,
-            egui::Role::Button,
-            format!("{}. {words}", row.name),
-            None,
-        );
-        if resp.on_hover_text(words).clicked() {
+        let default = row.control.words(row.default().as_ref());
+        let words = format!("{}. Back to the default: {default}", row.name);
+        if d.back_arrow(ui, at, row.key, &words) {
             d.acts.push(Act::Set(row, None));
         }
         d.place(ui, format!("back:{}", row.key), at);
@@ -745,7 +812,7 @@ impl Settings {
         let x = bar.left() + bar.width() * share;
         ui.painter().rect_filled(bar, 2.0, d.hover);
         ui.painter().rect_filled(bar.with_max_x(x), 2.0, d.accent);
-        let held = resp.dragged_by(egui::PointerButton::Primary);
+        let held = slid(&resp);
         let knob = if resp.hovered() || held {
             d.text
         } else {
@@ -753,7 +820,7 @@ impl Settings {
         };
         ui.painter()
             .circle_filled(pos2(x, bar.center().y), KNOB, knob);
-        if held || resp.clicked() {
+        if held {
             if let Some(p) = resp.interact_pointer_pos() {
                 let to = f64::from((p.x - bar.left()) / bar.width().max(1.0));
                 let to = s.near(s.low + to * (s.high - s.low));
@@ -773,7 +840,8 @@ impl Settings {
         at: Rect,
         value: Option<&Value>,
     ) {
-        let typed = self.typed.as_ref().filter(|t| t.key == row.key);
+        let place = At::Row(row.key);
+        let typed = self.typed.as_ref().filter(|t| t.at == place);
         let mut text = typed.map_or_else(|| field_text(row, value), |t| t.text.clone());
         let was = text.clone();
         let here = typed.is_some();
@@ -791,9 +859,9 @@ impl Settings {
             align,
             bad: typed.is_some_and(|t| t.why.is_some()),
         };
-        let resp = d.typed(ui, at, field_id(row.key), &mut text, field);
+        let resp = d.typed(ui, at, field_id(place), &mut text, field);
         if text != was {
-            if let Some(t) = self.typed.as_mut().filter(|t| t.key == row.key) {
+            if let Some(t) = self.typed.as_mut().filter(|t| t.at == place) {
                 (t.text, t.why) = (text, None);
                 (self.asked, self.said) = (None, None);
             }
@@ -820,37 +888,11 @@ impl Settings {
                 ..Default::default()
             })
             .collect();
-        let pad = style::STEP;
-        let all = list_box::LINE_H * lines.len() as f32;
-        let screen = ctx.content_rect().shrink(EDGE);
-        let (below, above) = (screen.bottom() - from.bottom(), from.top() - screen.top());
-        let around = 2.0 * pad + 6.0;
-        let up = below < all + around && above > below;
-        let high = all
-            .min(if up { above } else { below } - around)
-            .max(list_box::LINE_H);
-        let y = if up {
-            from.top() - high - around + 2.0
-        } else {
-            from.bottom() + 2.0
-        };
-        let id = Id::unique("settings list").with(key);
-        let shown = style::modal_list(ctx, id, pos2(from.left(), y), pad, |ui, around| {
-            ui.set_width(from.width() - around.x);
-            let sizing = ui.is_sizing_pass();
-            let listed = list_box::list(ui, &lines, on, None, Some(on), high, d.p);
-            (listed, sizing)
-        });
-        let (listed, sizing) = shown.inner;
-        if let Some(act) = listed.clicked.and_then(|n| self.pick(row, n)) {
+        let (clicked, beside) = d.list(ctx, key, from, &lines, on);
+        if let Some(act) = clicked.and_then(|n| self.pick(row, n)) {
             d.acts.push(act);
-        } else if shown.backdrop_response.clicked() {
+        } else if beside {
             d.acts.push(Act::List(row));
-        }
-        if !sizing {
-            for (n, r) in listed.rects.iter().enumerate() {
-                d.places.push((format!("line{n}"), *r));
-            }
         }
     }
 
@@ -873,6 +915,9 @@ impl Settings {
             (Button::Cancel, "Cancel", Face::Plain),
         ] {
             let keeps = matches!(button, Button::PageDefaults | Button::AllDefaults);
+            if keeps && self.own.door.is_some() {
+                continue;
+            }
             let w = wide(ui, words, style::BODY) + if keeps { 24.0 } else { 34.0 };
             let at = if keeps {
                 left += w + GAP;
@@ -921,13 +966,21 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::collections::HashMap;
 
     /// One frame of `s` in a window of `size`, after the one that only measures.
-    fn painted(s: &mut Settings, size: egui::Vec2) -> Painted {
-        let ctx = egui::Context::default();
+    pub(in crate::settings) fn painted(s: &mut Settings, size: egui::Vec2) -> Painted {
+        painted_in(&egui::Context::default(), s, size)
+    }
+
+    /// The same in a window that is there already: its letters are not made anew each time.
+    pub(in crate::settings) fn painted_in(
+        ctx: &egui::Context,
+        s: &mut Settings,
+        size: egui::Vec2,
+    ) -> Painted {
         let p = Palette::default();
         let mut last = None;
         for _ in 0..3 {
@@ -947,7 +1000,7 @@ mod tests {
         Settings::new(draft, before, page)
     }
 
-    fn places(seen: &Painted) -> HashMap<&str, Rect> {
+    pub(in crate::settings) fn places(seen: &Painted) -> HashMap<&str, Rect> {
         let parts = seen.places.split(' ').filter_map(|p| p.rsplit_once('='));
         parts
             .map(|(name, at)| {
