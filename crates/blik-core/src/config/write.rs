@@ -62,6 +62,25 @@ pub fn save_targets_state(targets: &[Option<PathBuf>; 9]) -> Result<PathBuf, Str
     Ok(file)
 }
 
+/// Takes `slots` (1 to 9) out of the state file: from now on config.toml says them. Without the file there is nothing to do.
+pub fn forget_targets(file: &Path, slots: &[u8]) -> Result<(), String> {
+    let mut saved = [const { None }; 9];
+    let mut warnings = Vec::new();
+    overlay_targets_from(file, &mut saved, &mut warnings);
+    if let Some(why) = warnings.pop() {
+        return Err(why);
+    }
+    let mut had = false;
+    for n in slots {
+        let slot = saved.get_mut(usize::from(*n).wrapping_sub(1));
+        had |= slot.and_then(Option::take).is_some();
+    }
+    if had {
+        save_targets_to(file, &saved)?;
+    }
+    Ok(())
+}
+
 fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), String> {
     let mut slots = toml::Table::new();
     for (i, t) in targets.iter().enumerate() {
@@ -380,6 +399,13 @@ mod tests {
             "an unsaved slot keeps config"
         );
         assert_eq!(targets[4], Some(PathBuf::from("/with space/print")));
+        // a slot config.toml has now goes, the others stay; a file that is not there is not made
+        forget_targets(&file, &[1, 2]).unwrap();
+        let mut left = no_targets();
+        overlay_targets_from(&file, &mut left, &mut warnings);
+        assert_eq!((&left[0], &left[4]), (&None, &saved[4]));
+        forget_targets(&dir.join("nope.toml"), &[1]).unwrap();
+        assert!(!dir.join("nope.toml").exists());
         // missing file: silent no-op; broken file: one warning, nothing applied
         overlay_targets_from(&dir.join("nope.toml"), &mut targets, &mut warnings);
         assert!(warnings.is_empty());
@@ -387,6 +413,8 @@ mod tests {
         overlay_targets_from(&file, &mut targets, &mut warnings);
         assert_eq!(warnings.len(), 1);
         assert_eq!(targets[0], Some(PathBuf::from("/keep")));
+        assert!(forget_targets(&file, &[1]).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[targets\n");
         crate::testutil::remove_tree(&dir);
     }
 

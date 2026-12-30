@@ -50,15 +50,27 @@ pub fn change(
     name: &str,
     value: Option<&Value>,
 ) -> Result<String, String> {
+    change_in(text, &[section], name, value)
+}
+
+/// The same in a table of a table: `["keys", "viewer"]` is `[keys.viewer]`.
+pub fn change_in(
+    text: &str,
+    path: &[&str],
+    name: &str,
+    value: Option<&Value>,
+) -> Result<String, String> {
     let doc = DeTable::parse(text).map_err(|e| format!("it has an error: {}", e.message()))?;
-    let mut tables = doc.get_ref().iter();
-    let table = match tables.find(|(k, _)| k.get_ref() == section) {
-        None => None,
-        Some((_, v)) => match v.get_ref() {
-            DeValue::Table(t) => Some(t),
-            _ => return Err(BY_HAND.into()),
-        },
-    };
+    let mut table = Some(doc.get_ref());
+    for part in path {
+        let inner = table.and_then(|t| t.iter().find(|(k, _)| k.get_ref() == part));
+        table = match inner.map(|(_, v)| v.get_ref()) {
+            None => None,
+            Some(DeValue::Table(t)) => Some(t),
+            Some(_) => return Err(BY_HAND.into()),
+        };
+    }
+    let section = path.join(".");
     // where each setting of the table stands: its name, then its value
     let places: Vec<(&str, Range<usize>, Range<usize>)> = table
         .into_iter()
@@ -75,21 +87,60 @@ pub fn change(
         }
         (Some(v), None) => {
             let ends: Vec<usize> = places.iter().map(|(.., at)| at.end).collect();
-            added(text, section, &format!("{name} = {v}"), name, &ends)
+            added(
+                text,
+                path,
+                &format!("{} = {v}", key_text(name)),
+                name,
+                &ends,
+            )
         }
         (None, Some((_, key, at))) => {
-            taken(text, section, name, key, at, places.len() == 1).map_or(Vec::new(), |t| vec![t])
+            taken(text, &section, name, key, at, places.len() == 1).map_or(Vec::new(), |t| vec![t])
         }
     };
     tries
         .into_iter()
-        .find(|new| says_only(text, new, section, name, value))
+        .find(|new| says_only(text, new, path, name, value))
         .ok_or_else(|| BY_HAND.into())
+}
+
+/// `name` as a key of the file: bare where it can be, else in quotes. The toml crate's own text of a string can be one over
+/// several lines, which a key cannot be.
+pub(super) fn key_text(name: &str) -> String {
+    let bare = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    if !name.is_empty() && name.bytes().all(bare) {
+        return name.to_string();
+    }
+    let mut out = String::from("\"");
+    for c in name.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Whether `written`, the left side of a line, is the key `name`.
+fn is_key(written: &str, name: &str) -> bool {
+    let written = written.trim();
+    let quoted = |q: char| written.strip_prefix(q).and_then(|w| w.strip_suffix(q));
+    written == name || written == key_text(name) || quoted('"').or(quoted('\'')) == Some(name)
 }
 
 /// `text` with the line `line` in `[section]`: under the commented default, else after the table's last setting, whose values
 /// end at `ends`. A table that is only a comment wakes. Where that says anything else, the table comes at the file's end.
-fn added(text: &str, section: &str, line: &str, name: &str, ends: &[usize]) -> Vec<String> {
+pub(super) fn added(
+    text: &str,
+    path: &[&str],
+    line: &str,
+    name: &str,
+    ends: &[usize],
+) -> Vec<String> {
+    let section = path.join(".");
     let stop = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let open = |t: &str| !t.is_empty() && !t.ends_with('\n');
     let all = blocks(text);
@@ -123,7 +174,8 @@ fn added(text: &str, section: &str, line: &str, name: &str, ends: &[usize]) -> V
     if !text.is_empty() {
         end.push_str(stop);
     }
-    end.push_str(&format!("[{section}]{stop}{line}{stop}"));
+    let head: Vec<String> = path.iter().map(|p| key_text(p)).collect();
+    end.push_str(&format!("[{}]{stop}{line}{stop}", head.join(".")));
     within.into_iter().chain([end]).collect()
 }
 
@@ -151,27 +203,23 @@ fn taken(
     let mut new = text.to_string();
     match default_of(section, name) {
         Some(d) if note || twin.is_none() => {
-            new.replace_range(start..at.end, &format!("# {name} = {d}"));
+            new.replace_range(start..at.end, &format!("# {} = {d}", key_text(name)));
         }
         _ => new.replace_range(start..end, ""),
     }
-    if let Some(b) = block.filter(|b| last && b.live && b.name == section) {
-        let like_ours = |l: &str| uncommented(l).is_some_and(|l| l.contains(" = "));
-        if text.get(b.lines.clone())?.lines().any(like_ours) {
-            new.insert_str(b.head.start, "# ");
-        }
+    if let Some(b) = block.filter(|b| last && b.live && b.name == section && b.is_ours(text)) {
+        new.insert_str(b.head.start, "# ");
     }
     Some(new)
 }
 
 /// Whether `new` is `old` with that one setting changed and nothing else.
-fn says_only(old: &str, new: &str, section: &str, name: &str, value: Option<&Value>) -> bool {
+fn says_only(old: &str, new: &str, path: &[&str], name: &str, value: Option<&Value>) -> bool {
     let read = |t: &str| toml::from_str::<toml::Table>(t).ok();
     let (Some(mut want), Some(mut got)) = (read(old), read(new)) else {
         return false;
     };
-    let empty = || Value::Table(Default::default());
-    let Some(table) = want.entry(section).or_insert_with(empty).as_table_mut() else {
+    let Some(table) = table_at(&mut want, path) else {
         return false;
     };
     match value {
@@ -179,19 +227,38 @@ fn says_only(old: &str, new: &str, section: &str, name: &str, value: Option<&Val
         None => drop(table.remove(name)),
     }
     // a head without a setting says nothing, whether it is there or not
-    got.entry(section).or_insert_with(empty);
-    want == got
+    table_at(&mut got, path).is_some() && want == got
+}
+
+/// The table at `path`, made where there is none; `None` where something else has its name.
+pub(super) fn table_at<'a>(
+    table: &'a mut toml::Table,
+    path: &[&str],
+) -> Option<&'a mut toml::Table> {
+    let empty = || Value::Table(Default::default());
+    path.iter().try_fold(table, |t, part| {
+        t.entry(*part).or_insert_with(empty).as_table_mut()
+    })
 }
 
 /// A table of the file: its head and its lines up to the next table. One that is only a comment counts, as the template's.
-struct Block {
-    name: String,
-    live: bool,
-    head: Range<usize>,
-    lines: Range<usize>,
+pub(super) struct Block {
+    pub(super) name: String,
+    pub(super) live: bool,
+    pub(super) head: Range<usize>,
+    pub(super) lines: Range<usize>,
 }
 
-fn blocks(text: &str) -> Vec<Block> {
+impl Block {
+    /// Whether it came from the template: commented settings stand in it, and its head may sleep with them.
+    pub(super) fn is_ours(&self, text: &str) -> bool {
+        let like_ours = |l: &str| uncommented(l).is_some_and(|l| l.contains(" = "));
+        text.get(self.lines.clone())
+            .is_some_and(|t| t.lines().any(like_ours))
+    }
+}
+
+pub(super) fn blocks(text: &str) -> Vec<Block> {
     let mut all: Vec<Block> = Vec::new();
     let mut at = 0;
     for line in text.split_inclusive('\n') {
@@ -236,7 +303,7 @@ fn name_of(line: &str) -> Option<String> {
 
 /// What a comment says without its `#`; `None` for a line that is none. The template's words have two of them, and with
 /// one gone they are still a comment.
-fn uncommented(line: &str) -> Option<&str> {
+pub(super) fn uncommented(line: &str) -> Option<&str> {
     let said = line.trim_start().strip_prefix('#')?;
     Some(said.strip_prefix(' ').unwrap_or(said))
 }
@@ -257,7 +324,7 @@ fn commented(text: &str, within: &Range<usize>, name: &str) -> Option<(Range<usi
         let Some(said) = uncommented(line) else {
             continue;
         };
-        if said.split_once('=').is_none_or(|(k, _)| k.trim() != name) {
+        if said.split_once('=').is_none_or(|(k, _)| !is_key(k, name)) {
             continue;
         }
         let one = (start..at, said.to_string());
@@ -275,7 +342,7 @@ fn commented(text: &str, within: &Range<usize>, name: &str) -> Option<(Range<usi
 }
 
 /// The end of the line `at` is in, its line break with it.
-fn line_end(text: &str, at: usize) -> usize {
+pub(super) fn line_end(text: &str, at: usize) -> usize {
     let rest = text.get(at..).unwrap_or_default();
     rest.find('\n').map_or(text.len(), |i| at + i + 1)
 }

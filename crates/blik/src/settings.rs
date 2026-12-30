@@ -685,13 +685,14 @@ impl App {
             self.alert("settings: the whole window has them, not one tile");
             return;
         }
-        let draft = match Draft::open(self.config_file.as_deref()) {
+        let mut draft = match Draft::open(self.config_file.as_deref()) {
             Ok(draft) => draft,
             Err(e) => {
                 self.alert(format!("settings: config.toml has an error: {e}"));
                 return;
             }
         };
+        draft.folders_are(&self.targets);
         let before = self.as_running(draft.config());
         if self.verbose {
             println!("blik: settings open on {}", PAGES[self.settings_page].id);
@@ -977,8 +978,16 @@ impl App {
             let later = rows
                 .filter(|r| r.next_start && s.draft.is_changed(r))
                 .count();
-            match s.draft.save() {
-                Ok(step) => self.settings_step(s, Ok(step), ctx),
+            let folders = s.draft.folders_changed();
+            let state = blik_core::config::targets_state_file();
+            match s.draft.save_over(state.as_deref()) {
+                Ok(step) => {
+                    self.settings_step(s, Ok(step), ctx);
+                    for n in folders.into_iter().map(|n| usize::from(n) - 1) {
+                        // the file has them: nothing to ask about at the end
+                        self.targets_loaded[n].clone_from(&self.targets[n]);
+                    }
+                }
                 Err(e) => {
                     let why = e
                         .split_once(" is not written: ")
@@ -1017,6 +1026,9 @@ impl App {
         let holds = s.draft.unsaved() > 0 && s.asked != Some(Asked::Quit);
         if holds {
             (s.asked, s.said, s.typed) = (Some(Asked::Quit), None, None);
+        } else {
+            // folders that were tried and not saved are no question at the end
+            self.targets.clone_from(&s.before.targets);
         }
         holds
     }
@@ -1136,7 +1148,7 @@ impl Settings {
         {
             return;
         }
-        match Draft::open(self.draft.file()) {
+        match self.draft.again() {
             Ok(draft) => {
                 self.themes = draft
                     .themes()

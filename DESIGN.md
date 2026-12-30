@@ -5924,3 +5924,24 @@ as the owner approved it (H-211). Closest tool: the window of ds, whose writer w
   when nothing is unsaved. An editor cannot be told a line in one way for all, so the message names the table to look for.
 - **What a screen reader hears: nothing yet.** Every control has its name, its state and its marks as words, but blik's egui is
   built without the part that hands them on (`accesskit`), in this window as in all others.
+
+## 64. What is behind the four doors (T-632; D-524) - BUILDING since 2026-12-30
+Single colours, the folders of the keys 1 to 9, the keys and the user's programs, each in an editor of its own inside the
+settings window. Drawn first (twelve boards), built as drawn.
+
+- **A change is what is wanted,** not a text (`config/draft/own.rs`): it is made again in the file as it is when it is saved.
+  The window counts one for each colour, folder and key, and for each program that is new, other or gone; another order of
+  the same programs is one more.
+- **Colours:** `[colors]` has the user's own, everything else is the theme's. A colour that is picked stays the user's,
+  also when the theme has the same: another theme shall not change it.
+- **Folders:** the state file (`targets.toml`, written from the tree) wins over config.toml, so the draft starts with what the
+  running window has. A folder saved here goes out of the state file, after config.toml is written; a state file that
+  cannot be read stops the save before anything is written. A folder is a whole path or begins with `~`.
+- **Keys:** the keymap that comes out of the new text is the truth. A default is taken away by `none`; what a key does at
+  first needs no line. Of several spellings of one key one line is left at most. In compare and in the collage a key without
+  a line of its own is the picture's, so `none` there gives the picture's back. The logo key and signs no key is named by are
+  refused. A key profile (`--keys=NAME`) stays over all of it.
+- **Programs** (`config/programs.rs`): the first is what `e` starts, so the order of the lines is a setting. A record is one
+  line, a list over several, or `[open_with.NAME]`; it moves whole, with the user's comment above it, into the place of the
+  other. A line cannot stand behind such a table; there blik says that it has to be changed by hand. A record that is
+  touched gets its `{path}` written down, which blik adds at the end anyway.

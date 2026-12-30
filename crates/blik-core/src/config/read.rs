@@ -1282,14 +1282,14 @@ pub(crate) fn targets_from_toml(
 }
 
 /// A leading `~/` or a bare `~` is the home folder; otherwise the path verbatim.
-fn expand_tilde(s: &str) -> PathBuf {
+pub(super) fn expand_tilde(s: &str) -> PathBuf {
     crate::os::below_home(s, crate::os::home()).unwrap_or_else(|| PathBuf::from(s))
 }
 
 /// Overlay the `[keys.<mode>]` tables onto `keymap`. Entries apply in FILE order (the `toml` crate's
 /// `preserve_order`), so when two spellings name the same key the later line wins - and warns. `label`
 /// names the source in warnings. Returns non-fatal warnings.
-fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<String> {
+pub(super) fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<String> {
     let mut warnings = Vec::new();
     if let Some(keys) = table.get("keys").and_then(|v| v.as_table()) {
         for (mode_name, mode_val) in keys {

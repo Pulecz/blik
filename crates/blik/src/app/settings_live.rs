@@ -1,6 +1,7 @@
 //! A changed setting in the running window (T-627, D-518): the settings window shows what a value does before it is saved, and
 //! `Cancel` brings back what ran before it. What only a start can do says so in its row (`Row::next_start`).
 
+use super::frame::Keys;
 use crate::loupe::next_form;
 use crate::{grid, grid_names, style, App};
 use blik_core::burst::Show;
@@ -14,6 +15,10 @@ impl App {
     /// `c`, with what keys and menus changed since the start in place of what the file says.
     pub(crate) fn as_running(&self, mut c: LoadedConfig) -> LoadedConfig {
         c.palette = self.palette;
+        c.colors_over.clone_from(&self.colors_over);
+        c.keymap.clone_from(&self.keymap);
+        c.targets.clone_from(&self.targets);
+        c.open_with.clone_from(&self.open_with);
         c.ui_chrome = self.chrome;
         c.view_colour_management = blik_core::colour::enabled();
         c.slideshow_secs = self.slideshow_secs;
@@ -56,11 +61,11 @@ impl App {
         }
         #[cfg(feature = "video")]
         {
-            // the tiles still to come; the command line's keys and the folders picked at run time stay
+            // the tiles still to come, with the command line's keys over the config's as here
             if let Some((_, seed)) = self.view_seed.as_mut() {
                 **seed = LoadedConfig {
-                    keymap: seed.keymap.clone(),
-                    targets: seed.targets.clone(),
+                    keymap: self.keymap.clone(),
+                    targets: self.targets.clone(),
                     perf_gpu: seed.perf_gpu,
                     ..c.clone()
                 };
@@ -77,11 +82,22 @@ impl App {
     /// One setting. False where nothing here takes it.
     fn setting_to(&mut self, key: &str, c: &LoadedConfig, ctx: &egui::Context) -> bool {
         match key {
-            "ui.theme" => {
+            "ui.theme" | "colors" => {
                 self.palette = c.palette;
                 self.colors_over.clone_from(&c.colors_over);
                 ctx.all_styles_mut(|s| style::apply_visuals(s, &c.palette));
             }
+            "keys" => {
+                let mut keymap = c.keymap.clone();
+                if let Some(profile) = self.keymap.profile() {
+                    // a profile of blik's own says nothing new here
+                    drop(keymap.apply_profile(profile));
+                }
+                (self.keys, self.keymap) = (Keys::new(&keymap), keymap);
+            }
+            // `targets_loaded` follows when they are saved: until then the quit has nothing to ask about them
+            "targets" => self.targets.clone_from(&c.targets),
+            "open_with" => self.open_with.clone_from(&c.open_with),
             "ui.chrome" => (self.chrome, self.menu_bar_shown) = (c.ui_chrome, false),
             "ui.picker_path_line" => self.picker_path_line = c.ui_picker_path_line,
             "mouse.click_navigates" => self.mouse_click_navigates = c.mouse_click_navigates,
@@ -461,6 +477,10 @@ mod tests {
             a.prefetch.cache_bytes(),
             a.thumb_cache,
             a.thumbs.disk_cache(),
+            blik_core::Mode::ALL.map(|m| a.keymap.bindings(m)),
+            a.keys.of(blik_core::Mode::Viewer, blik_core::Command::Help),
+            a.targets,
+            a.open_with,
         );
         #[cfg(feature = "video")]
         say!(
@@ -552,6 +572,56 @@ mod tests {
             live.settings_to(&step.rows, &was, &ctx);
             let off = differ(&filled(&live), &before);
             assert!(off.is_empty(), "{} taken back: {off:#?}", row.key);
+        }
+    }
+
+    /// T-632: what is behind the doors too, and a key profile of the command line stays over the keys.
+    #[test]
+    fn what_a_person_made_works_at_once_and_goes_again() {
+        use blik_core::config::draft::KeyTo;
+        use blik_core::config::programs::Program;
+        use blik_core::{Command, KeyProfile, Mode};
+        let ctx = egui::Context::default();
+        let mut d = Draft::open(None).unwrap();
+        let key = |k: &str, to| [(Mode::Viewer, k.parse().unwrap(), to)];
+        for profile in [None, Some(KeyProfile::Mpv)] {
+            let laid = |mut c: LoadedConfig| {
+                if let Some(p) = profile {
+                    assert_eq!(c.keymap.apply_profile(p), [""; 0]);
+                }
+                c
+            };
+            let was = laid(d.config());
+            let mut live = app(&was);
+            let before = filled(&live);
+            let program = Program {
+                was: None,
+                name: "GIMP".into(),
+                argv: vec!["gimp".into(), "{path}".into()],
+                copy: blik_core::open_with::EditCopy::Same,
+            };
+            for n in 0..5 {
+                let step = match n {
+                    0 => d.set_color("accent", Some([1, 2, 3])),
+                    1 => d.set_folder(4, "/four"),
+                    2 => d.set_programs(vec![program.clone()]),
+                    // `space` is one of the profile's, `f12` nobody's
+                    3 => d.set_keys(&key("f12", KeyTo::Does(Command::Help))),
+                    _ => d.set_keys(&key("space", KeyTo::Does(Command::Help))),
+                };
+                let step = step.unwrap();
+                assert_eq!(step.rows.len(), 1, "{n}");
+                live.settings_to(&step.rows, &step.config, &ctx);
+                let fresh = app(&laid(step.config));
+                let off = differ(&filled(&live), &filled(&fresh));
+                assert!(off.is_empty(), "{n}: {off:#?}");
+                let hidden = n == 4 && profile.is_some();
+                assert_eq!(filled(&live) == before, hidden, "{n}");
+                let step = d.take_back();
+                live.settings_to(&step.rows, &was, &ctx);
+                let off = differ(&filled(&live), &before);
+                assert!(off.is_empty(), "{n} taken back: {off:#?}");
+            }
         }
     }
 

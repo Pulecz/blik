@@ -29,6 +29,17 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// All of them, in the order of the help and of the settings.
+    pub const ALL: [Mode; 7] = [
+        Mode::Viewer,
+        Mode::Grid,
+        Mode::Tree,
+        Mode::Compare,
+        Mode::Collage,
+        Mode::Video,
+        Mode::Tiles,
+    ];
+
     /// The `[keys.<name>]` table name.
     pub fn name(self) -> &'static str {
         match self {
@@ -699,6 +710,20 @@ impl Keymap {
                 .then(|| self.bound(mode, &plain))
                 .flatten()
         })
+    }
+
+    /// What `chord` does by the table of `mode` alone: compare and the collage have the viewer's keys behind their own.
+    pub fn own(&self, mode: Mode, chord: &KeyChord) -> Option<Command> {
+        let table = match mode {
+            Mode::Viewer => &self.viewer,
+            Mode::Grid => &self.grid,
+            Mode::Tree => &self.tree,
+            Mode::Compare => &self.compare,
+            Mode::Collage => &self.collage,
+            Mode::Video => &self.video,
+            Mode::Tiles => &self.tiles,
+        };
+        table.get(chord).copied()
     }
 
     fn bound(&self, mode: Mode, chord: &KeyChord) -> Option<Command> {

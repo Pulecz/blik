@@ -1,10 +1,15 @@
 //! What the settings window changed and has not saved yet (T-627, D-518). Its only state is the text of config.toml: a change
 //! makes a new text, and that is read as a start would read it, so the window can hold no value the file could not.
 
+mod own;
+
+pub use own::{Folder, KeyTo};
+
 use super::edit;
-use super::pages::{self, same, Door, Row};
+use super::pages::{self, same, Control, Door, Row};
 use super::settings::LoadedConfig;
 use super::write::template_here;
+use own::Own;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use toml::Value;
@@ -20,7 +25,14 @@ pub struct Draft {
     /// The same with the changes in it.
     now: Text,
     changes: Vec<Change>,
+    /// The changes behind the doors.
+    own: Vec<Own>,
+    /// The folders behind the keys 1 to 9 as they are in the running window: the tree sets them too.
+    folders: Folders,
 }
+
+/// The folders of the keys 1 to 9.
+type Folders = [Option<PathBuf>; 9];
 
 /// A text of config.toml and its values.
 #[derive(Clone)]
@@ -73,8 +85,10 @@ impl Draft {
         Ok(Draft {
             file,
             now: saved.clone(),
+            folders: own::folders_in(&saved.table),
             saved,
             changes: Vec::new(),
+            own: Vec::new(),
         })
     }
 
@@ -84,7 +98,10 @@ impl Draft {
 
     /// The settings with the changes, as a start would have them.
     pub fn config(&self) -> LoadedConfig {
-        self.read(&self.now.text)
+        LoadedConfig {
+            targets: self.folders_now(),
+            ..self.read(&self.now.text)
+        }
     }
 
     fn read(&self, text: &str) -> LoadedConfig {
@@ -108,13 +125,19 @@ impl Draft {
 
     /// Whether it is changed and not saved.
     pub fn is_changed(&self, row: &Row) -> bool {
-        self.changes.iter().any(|(r, _)| r.key == row.key)
+        match row.control {
+            Control::Door(door) => self.own.iter().any(|o| o.door() == door),
+            _ => self.changes.iter().any(|(r, _)| r.key == row.key),
+        }
     }
 
     /// Whether it is neither blik's default nor what blik itself wrote into the first config.toml: `[perf] decode_max_mb` has a value
     /// for the machine there, and nobody chose it.
     pub fn is_own(&self, row: &Row) -> bool {
         static HERE: LazyLock<Option<Text>> = LazyLock::new(|| Text::new(template_here()).ok());
+        if let Control::Door(door) = row.control {
+            return self.count(door).is_some_and(|n| n > 0);
+        }
         let Some(now) = self.now.value(row) else {
             return false;
         };
@@ -124,7 +147,7 @@ impl Draft {
 
     /// How many settings are changed and not saved.
     pub fn unsaved(&self) -> usize {
-        self.changes.len()
+        self.changes.len() + self.own.iter().map(|o| self.many(o)).sum::<usize>()
     }
 
     /// How many things of the user's own are behind `door`; `None` where config.toml does not say it.
@@ -133,7 +156,7 @@ impl Draft {
         let len = |name: &str| table(name).map_or(0, toml::Table::len);
         match door {
             Door::Colors => Some(len("colors")),
-            Door::Targets => Some(len("targets")),
+            Door::Targets => Some(self.folders_now().iter().flatten().count()),
             Door::OpenWith => Some(len("open_with")),
             Door::Keys => {
                 let sets = table("keys").into_iter().flat_map(|t| t.values());
@@ -145,7 +168,7 @@ impl Draft {
 
     /// Changes `row`; `None` gives blik's default back. A value a start would not take changes nothing and says why.
     pub fn set(&mut self, row: &'static Row, value: Option<Value>) -> Result<Step, String> {
-        self.step(vec![(row, value)])
+        self.step(vec![(row, value)], Vec::new())
     }
 
     /// The field of `row` with `typed` in it. An empty one is the default where the setting may not be empty.
@@ -163,14 +186,21 @@ impl Draft {
         &mut self,
         rows: impl IntoIterator<Item = &'static Row>,
     ) -> Result<Step, String> {
-        self.step(rows.into_iter().map(|r| (r, None)).collect())
+        self.step(rows.into_iter().map(|r| (r, None)).collect(), Vec::new())
     }
 
     /// The file's settings again.
     pub fn take_back(&mut self) -> Step {
-        let before = std::mem::replace(&mut self.now, self.saved.clone());
+        let before = self.held();
+        self.now = self.saved.clone();
         self.changes.clear();
+        self.own.clear();
         self.since(&before)
+    }
+
+    /// What counts now, to tell later what is other.
+    fn held(&self) -> (Text, Folders) {
+        (self.now.clone(), self.folders_now())
     }
 
     /// Writes the changes into the file as it is now, which another program may have changed meanwhile.
@@ -179,13 +209,28 @@ impl Draft {
             .file
             .clone()
             .ok_or("this system names no folder for settings")?;
-        edit::write(&file, |text| with(text, &self.changes))?;
-        let before = self.now.clone();
+        edit::write(&file, |text| with(text, &self.changes, &self.own))?;
+        let before = self.held();
+        let folders = self.folders_now();
         *self = Self::open(Some(&file))?;
+        self.folders = folders;
         Ok(self.since(&before))
     }
 
-    fn step(&mut self, new: Vec<Change>) -> Result<Step, String> {
+    /// The same settings from the file as it is now.
+    pub fn again(&self) -> Result<Draft, String> {
+        let mut new = Self::open(self.file.as_deref())?;
+        let was = own::folders_in(&self.saved.table);
+        for ((folder, was), now) in new.folders.iter_mut().zip(was).zip(&self.folders) {
+            // what the tree has set stays before what the file says
+            if was != *now {
+                folder.clone_from(now);
+            }
+        }
+        Ok(new)
+    }
+
+    fn step(&mut self, new: Vec<Change>, own: Vec<Own>) -> Result<Step, String> {
         let mut changes = self.changes.clone();
         for (row, value) in new {
             let value = value.filter(|v| !row.default().is_some_and(|d| same(&d, v)));
@@ -195,19 +240,32 @@ impl Draft {
                 changes.push((row, value));
             }
         }
-        let now = Text::new(with(&self.saved.text, &changes)?)?;
+        let own = self.with_own(own);
+        let now = Text::new(with(&self.saved.text, &changes, &own)?)?;
         let (was, read) = (self.config(), self.read(&now.text));
-        let news = |said: &&String| !was.warnings.contains(said) && !was.errors.contains(said);
+        // back to what the file says is no news either
+        let file = std::cell::LazyCell::new(|| self.read(&self.saved.text));
+        let in_file = |said: &String| file.warnings.contains(said) || file.errors.contains(said);
+        let news = |said: &&String| {
+            !was.warnings.contains(said) && !was.errors.contains(said) && !in_file(said)
+        };
         if let Some(why) = read.errors.iter().chain(&read.warnings).find(news) {
             return Err(reason(why));
         }
-        let before = std::mem::replace(&mut self.now, now);
-        self.changes = changes;
+        let before = self.held();
+        (self.now, self.changes, self.own) = (now, changes, own);
         Ok(self.since(&before))
     }
 
-    fn since(&self, before: &Text) -> Step {
-        let other = |r: &&Row| !alike(before.counts(r).as_ref(), self.now.counts(r).as_ref());
+    fn since(&self, before: &(Text, Folders)) -> Step {
+        let (text, folders) = before;
+        // as text: a table is like another one when only its order differs
+        let said = |t: &Text, name: &str| t.table.get(name).map(Value::to_string);
+        let other = |r: &&Row| match r.control {
+            Control::Door(Door::Targets) => *folders != self.folders_now(),
+            Control::Door(_) => said(text, r.key) != said(&self.now, r.key),
+            _ => !alike(text.counts(r).as_ref(), self.now.counts(r).as_ref()),
+        };
         Step {
             config: self.config(),
             rows: pages::all().map(|p| p.row).filter(other).collect(),
@@ -224,13 +282,16 @@ fn alike(a: Option<&Value>, b: Option<&Value>) -> bool {
 }
 
 /// `text` with every one of `changes` in it.
-fn with(text: &str, changes: &[Change]) -> Result<String, String> {
+fn with(text: &str, changes: &[Change], own: &[Own]) -> Result<String, String> {
     let mut text = text.to_string();
     for (row, value) in changes {
         if let Some((table, name)) = row.place() {
             text = edit::change(&text, table, name, value.as_ref())
                 .map_err(|e| format!("{}: {e}", row.in_file()))?;
         }
+    }
+    for o in own {
+        text = o.put(&text)?;
     }
     Ok(text)
 }
@@ -262,7 +323,6 @@ fn reason(said: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::pages::Control;
     use super::super::tests::scratch;
     use super::*;
 
@@ -270,11 +330,11 @@ mod tests {
         pages::all().find(|p| p.row.key == key).unwrap().row
     }
 
-    fn of(text: &str) -> Draft {
+    pub(super) fn of(text: &str) -> Draft {
         Draft::of(None, text.to_string()).unwrap()
     }
 
-    fn keys(step: &Step) -> Vec<&'static str> {
+    pub(super) fn keys(step: &Step) -> Vec<&'static str> {
         step.rows.iter().map(|r| r.key).collect()
     }
 

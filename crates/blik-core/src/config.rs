@@ -21,6 +21,7 @@
 pub mod draft;
 pub mod edit;
 pub mod pages;
+pub mod programs;
 mod read;
 mod settings;
 mod strict;
