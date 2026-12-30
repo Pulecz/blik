@@ -58,6 +58,12 @@ So 0.8.7-2 has the leftovers repaired and nothing else.
 a byte, and a screen that stands still gives the recorder so little that it keeps it in its buffer for more than ten
 seconds. It waits for the recorder's own word now.
 
+**A suite that never ran looked like a broken program.** In the first round on 0.8.7-2 chrome-test ended after one second,
+rc 1, without a check. Its log was gone with the next run, so the cause is measured, not read: a test rig refuses to start
+above 1.5 busy cores that are not its own, and beside two other suites 5 of 43 readings are above that. suite-lanes.py starts
+such a suite again (eight times at most) and says so. The whole round after it: ten suites, 1,416 checks, 171 s, all pass; the
+video suite 232 of 232.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps

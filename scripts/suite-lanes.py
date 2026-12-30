@@ -11,6 +11,10 @@ Then each suite's seconds (side by side plus alone) against its budget and the p
 the `lanes` row (scripts/suite-budgets.txt, T-238; BUDGET=N sets every budget). Every wait is a process's
 exit; nothing sleeps.
 
+A rig refuses to start above 1.5 busy cores that are not its own, and the suites of the other lanes are not its own:
+two of them pass that bar in 5 of 43 readings (testpc, 2026-12-31). The box was looked at before the lanes start, so a
+suite refused before its first check is started again (TRIES at most), and a NOTE says how often.
+
 usage, from the repo root: [LANES=N] [BUDGET=N] python -I scripts/suite-lanes.py BLIK SINCE SUITE...   (exit 1 on a FAIL)"""
 
 import os
@@ -26,6 +30,8 @@ TIMED = ("plugin", "collage")  # the suites whose timing checks run alone (plugi
 ALONE = ("answer",)  # several windows at a time: beside it the other lanes' rigs would find the box busy
 SUMMARY = re.compile(r"^(\d+)/(\d+) checks PASS$")
 SHOWN = re.compile(r"^(PASS|FAIL|NOTE|launches) ")
+REFUSED = "rig: refusing to start, the box is busy"  # bench_kit/loadcheck.py, refuse_above
+TRIES = 8  # each reads the box for a second first
 
 
 def budget(host, name):
@@ -50,7 +56,23 @@ def lanes_for(suites, n, weights):
 
 
 def run_suite(suite, blik, since, timed, out):
-    """One suite to its exit: (passed, total, ok, seconds); its whole output in `out`."""
+    """One suite to its exit: (passed, total, ok, seconds); its whole output in `out`. Started again when its rig was
+    refused beside the other lanes and nothing was checked yet."""
+    for refused in range(TRIES):
+        res = run_once(suite, blik, since, timed, out)
+        text = out.read_text(errors="replace")
+        if res[2] or REFUSED not in text or re.search(r"^(PASS|FAIL) ", text, re.M):
+            break
+    else:
+        refused = TRIES
+    if refused:
+        end = "never started" if refused == TRIES else "then started"
+        out.write_text(f"NOTE  its rig was refused {refused} times beside the other lanes, {end}\n" + text)
+    return res
+
+
+def run_once(suite, blik, since, timed, out):
+    """One start of a suite to its exit, as run_suite gives it."""
     env = dict(os.environ, BLIK=blik, BLIK_OLD="none", SINCE=since)
     env.pop("SUITE_TIMED", None)
     if timed:
